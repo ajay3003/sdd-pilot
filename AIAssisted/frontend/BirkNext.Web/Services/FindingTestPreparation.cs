@@ -37,7 +37,7 @@ public sealed class FindingTestPreparation(IServiceProvider services, Func<Task<
             }
         }
         catch (Exception e) when (e is not OperationCanceledException) { return new(null, [], [], "The selected application could not be read."); }
-        if (key is null) return new(null, [], [], "No application is selected: choose one in Project Sources, then prepare tests in its plans.");
+        if (key is null) return new(null, [], [], "No application is selected: choose one in Prosjektkilder, then prepare tests in its plans.");
         if (Get<ITestPlanSuggestionsApiService>() is not { } api) return new(key, [], [], "Test planning is not available in this host.");
         var (workspace, error) = await api.ProjectAsync(key, environment);
         if (workspace is null) return new(key, [], [], error ?? "The application's test plans could not be read.");

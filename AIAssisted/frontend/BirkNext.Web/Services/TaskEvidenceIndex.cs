@@ -35,7 +35,7 @@ public static class SddSourceAssessment
                 : new(SourceLinkageState.Recorded, snapshot.SnapshotId, $"Source snapshot recorded for this workspace ({snapshot.AnalysisStatus}).");
         if (lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == lifecycle.CurrentProjectImportId) is { SourceSnapshotId: { } imported } import
             && import.SourceState is "Created" or "Reused")
-            return new(SourceLinkageState.ImportedProject, imported.ToString(), $"Source snapshot imported in Project Sources from {import.ArchiveFileName}.");
+            return new(SourceLinkageState.ImportedProject, imported.ToString(), $"Source snapshot imported in Prosjektkilder from {import.ArchiveFileName}.");
         return new(SourceLinkageState.Unavailable, null, "No Source Analysis snapshot is linked to this project.");
     }
 

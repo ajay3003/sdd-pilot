@@ -43,8 +43,8 @@ public static class ImportSuggestions
     {
         const string root = "Root solution file ";
         return options.ArchiveBasis.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-            ? $"same root solution file {options.ArchiveBasis[root.Length..]}"
-            : $"same archive name «{options.ArchiveName}»";
+            ? $"samme løsningsfil (solution) i roten: {options.ArchiveBasis[root.Length..]}"
+            : $"samme arkivnavn «{options.ArchiveName}»";
     }
 
     /// <summary>The roles a person confirmed on an import that a tester can tick again (unknown or retired values are skipped).</summary>
@@ -62,11 +62,11 @@ public static class ImportSuggestions
         var declarations = technologies.Where(t => t.Area == "Cloud" && IsDeclaration(t.TechnologyId)).ToList();
         var codeFiles = technologies.Where(t => t.Area == "Language").Sum(t => t.Files);
         if (declarations.Count > 0 && declarations.Sum(t => t.Files) >= codeFiles)
-            result.Add(new(PackageEvidenceRole.Infrastructure, $"{string.Join(", ", declarations.Select(t => t.DisplayName).Distinct())} files found"));
+            result.Add(new(PackageEvidenceRole.Infrastructure, $"{string.Join(", ", declarations.Select(t => t.DisplayName).Distinct())}-filer funnet"));
         if (technologies.Where(t => t.Area == "Contract" && t.TechnologyId.StartsWith("contract.", StringComparison.Ordinal)).Select(t => t.DisplayName).Distinct().ToList() is { Count: > 0 } contracts)
             result.Add(new(PackageEvidenceRole.Contracts, $"{string.Join(", ", contracts)} found"));
         if (!preview.Source.Detected && preview.Documents.Count > 0)
-            result.Add(new(PackageEvidenceRole.Documentation, $"only documents ({preview.Documents.Count}), no source"));
+            result.Add(new(PackageEvidenceRole.Documentation, $"bare dokumenter ({preview.Documents.Count}), ingen kildekode"));
         return [.. result.OrderBy(s => ImportRoleChoice.Choices.ToList().IndexOf(s.Role))];
     }
 
@@ -79,7 +79,7 @@ public static class ImportSuggestions
     {
         var name = archiveName.ToLowerInvariant();
         return name.Contains("terraform", StringComparison.Ordinal) || name.Contains("-iac", StringComparison.Ordinal) || name.StartsWith("iac", StringComparison.Ordinal)
-            ? $"The name «{archiveName}» suggests infrastructure. The content decides."
+            ? $"Navnet «{archiveName}» tyder på infrastruktur. Innholdet avgjør."
             : null;
     }
 }

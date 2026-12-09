@@ -14,9 +14,9 @@
                 @if (TitleLevel is 2 or 3 or 4)
                 {
                     <div class="gsl-title">
-                        @if (TitleLevel == 2) { <h2 class="gsl-heading"><span class="visually-hidden">Step @index: </span>@StepTitle(step)</h2> }
-                        else if (TitleLevel == 3) { <h3 class="gsl-heading"><span class="visually-hidden">Step @index: </span>@StepTitle(step)</h3> }
-                        else { <h4 class="gsl-heading"><span class="visually-hidden">Step @index: </span>@StepTitle(step)</h4> }
+                        @if (TitleLevel == 2) { <h2 class="gsl-heading"><span class="visually-hidden">@StepWord @index: </span>@StepTitle(step)</h2> }
+                        else if (TitleLevel == 3) { <h3 class="gsl-heading"><span class="visually-hidden">@StepWord @index: </span>@StepTitle(step)</h3> }
+                        else { <h4 class="gsl-heading"><span class="visually-hidden">@StepWord @index: </span>@StepTitle(step)</h4> }
                         <SemanticStatusBadge Status="@(step.Status ?? GuidedWorkflow.Status(step.State))" QualifiedLabel="@step.StatusLabel" TestId="gsl-status" />
                     </div>
                 }
@@ -51,6 +51,8 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public string TestId { get; set; } = "gsl";
     [Parameter] public string Label { get; set; } = "Workflow steps";
+    /// <summary>The hidden word before each step number for screen readers ("Steg" on Norwegian pages).</summary>
+    [Parameter] public string StepWord { get; set; } = "Step";
     /// <summary>The test id of each step item (default <c>gsl-step</c>).</summary>
     [Parameter] public string StepTestId { get; set; } = "gsl-step";
     /// <summary>When 2–4, each step title is a real heading of that level (for pages where the steps are the page's main structure).</summary>

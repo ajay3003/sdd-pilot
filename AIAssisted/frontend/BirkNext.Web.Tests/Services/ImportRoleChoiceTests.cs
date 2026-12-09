@@ -24,7 +24,7 @@ public sealed class ImportRoleChoiceTests
         var outcome = ImportRoleChoice.Apply(record, lifecycle, new SourceSetupView(), [PackageEvidenceRole.Documentation, PackageEvidenceRole.PrimaryApplicationSource]);
         record.ConfirmedRoles.Should().Equal(nameof(PackageEvidenceRole.Documentation));
         outcome.Refused.Should().Equal(PackageEvidenceRole.PrimaryApplicationSource);
-        outcome.Message("Tiltak 2").Should().Contain("Not saved").And.Contain("Primary application source");
+        outcome.Message("Tiltak 2").Should().Contain("Ikke lagret").And.Contain("Hovedkilde for applikasjonen");
     }
 
     [Fact]
@@ -37,6 +37,6 @@ public sealed class ImportRoleChoiceTests
         var outcome = ImportRoleChoice.Apply(record, lifecycle, null, [PackageEvidenceRole.Contracts]);
         outcome.Verified.Should().BeFalse();
         record.ConfirmedRoles.Should().Equal(nameof(PackageEvidenceRole.Contracts));
-        outcome.Message("Tiltak 2").Should().Contain("could not be checked");
+        outcome.Message("Tiltak 2").Should().Contain("kunne ikke sjekkes");
     }
 }

@@ -33,7 +33,7 @@ public sealed class ProjectImportPresentationTests
 
         ProjectImportPresentation.Outcome(preview, discovery, new ProjectImportSourceResult { State = ProjectImportSourceState.Created, SnapshotStatus = SourceAnalysisStatus.Ready })
             .Should().Be(ProjectImportOutcome.Imported);
-        ProjectImportPresentation.Roles(discovery).Should().OnlyContain(r => r.Tone == ProjectImportTone.Neutral && r.Status == "Not detected");
+        ProjectImportPresentation.Roles(discovery).Should().OnlyContain(r => r.Tone == ProjectImportTone.Neutral && r.Status == "Ikke funnet");
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class ProjectImportPresentationTests
         preview = preview with { Source = preview.Source with { UnsupportedSourceFiles = 4 } };
 
         ProjectImportPresentation.Notes(preview, discovery, new ProjectImportSourceResult { State = ProjectImportSourceState.Created, SnapshotStatus = SourceAnalysisStatus.Partial })
-            .Should().Contain(n => n.Contains("4 source files"));
+            .Should().Contain(n => n.Contains("4 kildefiler"));
     }
 
     [Fact]
@@ -80,9 +80,9 @@ public sealed class ProjectImportPresentationTests
         ProjectImportPresentation.SourcePreview(detected).Status.Should().NotContain("Target");
         ProjectImportPresentation.SourcePreview(new ProjectImportSourceDetection()).Tone.Should().Be(ProjectImportTone.Neutral);
         ProjectImportPresentation.TargetEnvironment(configured: false).Should().Match<ProjectImportSourceRow>(r =>
-            r.Tone == ProjectImportTone.Neutral && r.Status == "Not selected" && r.Detail.Contains("Required only for runtime reviews"));
-        ProjectImportPresentation.TargetEnvironment(false, null, unavailable: true, null).Status.Should().Be("Unavailable", "a stored but unresolvable environment is not 'none'");
-        ProjectImportPresentation.TargetEnvironment(true, "Development", false, null).Status.Should().Be("Selected: Development");
+            r.Tone == ProjectImportTone.Neutral && r.Status == "Ikke valgt" && r.Detail.Contains("Trengs bare for kjøringer"));
+        ProjectImportPresentation.TargetEnvironment(false, null, unavailable: true, null).Status.Should().Be("Ikke tilgjengelig", "a stored but unresolvable environment is not 'none'");
+        ProjectImportPresentation.TargetEnvironment(true, "Development", false, null).Status.Should().Be("Valgt: Development");
         ProjectImportPresentation.TargetEnvironment(configured: true).Tone.Should().Be(ProjectImportTone.Neutral);
     }
 
@@ -94,8 +94,8 @@ public sealed class ProjectImportPresentationTests
             ("b/research.md", "# Research: Checkout\n\n## Decision\n\n## Alternatives considered\n\n## Rationale\n"));
 
         ProjectImportPresentation.Notes(preview, discovery, null).Should()
-            .Contain(n => n.StartsWith("Research: 2 documents were detected and kept")).And.NotContain(n => n.Contains("Research Explorer"));
+            .Contain(n => n.StartsWith("Research / støttedokumenter: 2 dokumenter ble funnet og tatt vare på")).And.NotContain(n => n.Contains("Research Explorer"));
         ProjectImportPresentation.Roles(discovery).Single(r => r.Role == BirkNext.Web.Services.WorkspaceArtifactType.Research).Detail
-            .Should().Be("Imported without a selection — needs selection after import");
+            .Should().Be("Importeres uten valg — må velges etter importen");
     }
 }

@@ -42,7 +42,7 @@ public sealed record TraceabilityRoleInput(ArtifactExplorerState State, string? 
     {
         null => null,
         { Source: ExplorerArtifactSource.SampleProject } => "Sample Project",
-        { Origin: "ProjectImport" } => "Project Sources",
+        { Origin: "ProjectImport" } => "Prosjektkilder",
         _ => "Workspace import",
     };
 }
@@ -84,7 +84,7 @@ public sealed record TraceabilityInputs(string? Scope, string? ProjectName, IRea
 
     public string SourceLabel => Source switch
     {
-        TraceabilityArtifactSource.ProjectImport => "Project Sources",
+        TraceabilityArtifactSource.ProjectImport => "Prosjektkilder",
         TraceabilityArtifactSource.SampleProject => "Sample Project",
         _ => "Manual workspace",
     };

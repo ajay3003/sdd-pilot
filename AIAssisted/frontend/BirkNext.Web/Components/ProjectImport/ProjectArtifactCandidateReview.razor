@@ -5,22 +5,22 @@
 @inject IServiceProvider Services
 @* Every artifact candidate of the current project by role, grouped by module (Spec-Kit sub-project). Discovery is not selection: all candidates
    are kept; a module with one candidate uses it automatically; several need an explicit choice ("Use for <module>"). A simple project
-   (one module) shows one list and no module wording. *@
+   (one module) shows one list and no module wording. Norwegian since 2026-12-09 (it is shown on Prosjektkilder only). *@
 @if (Explorer is not null)
 {
 <section class="pac" aria-labelledby="@(LabelledBy ?? "pac-heading")" data-testid="pac" data-has-modules="@(_overview?.HasModules == true ? "true" : "false")">
-    @if (LabelledBy is null) { <h2 id="pac-heading">Artifact candidates</h2> }
+    @if (LabelledBy is null) { <h2 id="pac-heading">Prosjektdokumenter</h2> }
     @if (_overview is null)
     {
-        <InlineLoading Text="Loading artifact candidates…" Class="pac-muted" />
+        <InlineLoading Text="Laster prosjektdokumenter …" Class="pac-muted" />
     }
     else if (_overview.Error is not null)
     {
-        <p class="pac-muted" role="status" data-testid="pac-error">The project's documents could not be read: @_overview.Error</p>
+        <p class="pac-muted" role="status" data-testid="pac-error">Prosjektets dokumenter kunne ikke leses: @_overview.Error</p>
     }
     else if (_overview.Roles.All(r => r.Candidates.Count == 0))
     {
-        <p class="pac-muted" role="status" data-testid="pac-none">No supported project documents detected.</p>
+        <p class="pac-muted" role="status" data-testid="pac-none">Fant ingen støttede prosjektdokumenter.</p>
     }
     else
     {
@@ -34,21 +34,21 @@
         @if (_overview.HasModules)
         {
             <div class="pac-focus">
-                <label for="@($"{_id}-focus")">Review module</label>
+                <label for="@($"{_id}-focus")">Modul å gå gjennom</label>
                 <select id="@($"{_id}-focus")" class="pac-select" data-testid="pac-focus" value="@(_overview.Focus ?? NoFocus)" @onchange="FocusChanged">
-                    @if (_overview.Focus is null) { <option value="@NoFocus">Choose a module</option> }
+                    @if (_overview.Focus is null) { <option value="@NoFocus">Velg en modul</option> }
                     @foreach (var module in _overview.Modules) { <option value="@module">@ArtifactModules.Label(module)</option> }
                 </select>
                 <span class="pac-muted" data-testid="pac-scope">@(focus is null
-                    ? "Showing all modules. Choose a module to inspect its features and project documents; each module is reviewed on its own documents."
-                    : $"Showing {ArtifactModules.Label(focus)} only: its own documents and the project-wide documents that apply to it.")</span>
+                    ? "Viser alle moduler. Velg en modul for å se funksjonene og prosjektdokumentene dens; hver modul gjennomgås på sine egne dokumenter."
+                    : $"Viser bare {ArtifactModules.Label(focus)}: modulens egne dokumenter og dokumentene for hele prosjektet som gjelder den.")</span>
             </div>
         }
         var focusPacks = packOverview.Packs.Where(p => _overview.Focus is { } f ? p.Module == f : !_overview.HasModules).ToList();
         @if (focusPacks.Count > 1)
         {
             <details class="pac-packs" data-testid="pac-packs">
-                <summary>@(_overview.HasModules ? ArtifactModules.Label(_overview.Focus) : "This project") · @focusPacks.Count feature packs</summary>
+                <summary>@(_overview.HasModules ? ArtifactModules.Label(_overview.Focus) : "Dette prosjektet") · @focusPacks.Count funksjonspakker</summary>
                 <ul class="pac-pack-list">
                     @foreach (var pack in focusPacks) { <li data-testid="pac-pack">@pack.DisplayName <span class="pac-muted">· @pack.Pack</span></li> }
                 </ul>
@@ -57,7 +57,7 @@
         <ul class="pac-roles">
             @foreach (var role in _overview.Roles.Where(r => r.Candidates.Count > 0 && (focus is null || summaries.ContainsKey(r.Role))))
             {
-                var label = ArtifactExplorerRoles.Label(role.Role);
+                var label = ImportProjectOverview.Title(role.Role);
                 var summary = summaries.GetValueOrDefault(role.Role);
                 <li class="pac-role" data-testid="pac-role" data-role="@role.Role">
                     <div class="pac-role-head">
@@ -68,7 +68,7 @@
                         @if (summary?.Href is { } reviewHref) { <a class="pac-review" href="@reviewHref" data-testid="pac-role-review">@summary.ActionLabel</a> }
                     </div>
                     <details>
-                        <summary>Show details<span class="visually-hidden"> of @label documents</span></summary>
+                        <summary>Vis detaljer<span class="visually-hidden"> om dokumenttypen @label</span></summary>
                         @foreach (var module in role.Modules.Where(m => m.Candidates > 0 && (focus is null || m.Module == focus || m.Module == ArtifactModules.ProjectLevel)))
                         {
                             var candidates = role.Candidates.Where(c => !_overview.HasModules || c.Module == module.Module).ToList();
@@ -88,24 +88,24 @@
                                         var selected = module.SelectedId == candidate.Id || inPacks && packPeers == 1;
                                         <li class="pac-candidate @(selected ? "is-selected" : "")" data-testid="pac-candidate">
                                             <span class="pac-path">@(candidate.SourcePath ?? candidate.FileName)</span>
-                                            <span class="pac-meta">@candidate.DisplayName@(candidate.Feature is { } f ? $" · feature pack {f}" : inPacks ? " · shared by the module's feature packs" : "")</span>
-                                            <span class="pac-meta pac-reason" data-testid="pac-module-reason">Module: @ArtifactModules.Explain(candidate.SourcePath ?? candidate.FileName, moduleRoots)</span>
+                                            <span class="pac-meta">@candidate.DisplayName@(candidate.Feature is { } f ? $" · funksjonspakke {f}" : inPacks ? " · delt av funksjonspakkene i modulen" : "")</span>
+                                            <span class="pac-meta pac-reason" data-testid="pac-module-reason">Modul: @ArtifactModules.Explain(candidate.SourcePath ?? candidate.FileName, moduleRoots)</span>
                                             @if (packFile)
                                             {
-                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">Primary @label for this feature</Tag>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">Hoveddokument (@label) for denne funksjonen</Tag>
                                             }
                                             else if (inPacks && packPeers == 1)
                                             {
-                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(candidate.Feature is null ? "Shared document" : "This feature's document")</Tag>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(candidate.Feature is null ? "Felles dokument" : "Dokumentet til denne funksjonen")</Tag>
                                             }
                                             else if (selected)
                                             {
-                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(module.Reason == ExplorerSelectionReason.OnlyArtifact ? "Used · only document found" : "Used")</Tag>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(module.Reason == ExplorerSelectionReason.OnlyArtifact ? "Brukes · eneste dokument funnet" : "Brukes")</Tag>
                                             }
                                             else
                                             {
                                                 <Button Class="pac-use" data-testid="pac-use" OnClick="() => UseAsync(role.Role, candidate.Id, module.Module)">
-                                                    @(inPacks && candidate.Feature is { } usePack ? $"Use for pack {usePack}" : _overview.HasModules ? $"Use for {module.Label}" : $"Use this {label}")
+                                                    @(inPacks && candidate.Feature is { } usePack ? $"Bruk for pakken {usePack}" : _overview.HasModules ? $"Bruk for {module.Label}" : $"Bruk dette dokumentet ({label})")
                                                 </Button>
                                             }
                                         </li>
@@ -178,25 +178,25 @@
         if (Services.GetService(typeof(IWorkspaceAutoSaveService)) is not IWorkspaceAutoSaveService autoSave) return;
         _saveWarning = await autoSave.SaveNowAsync()
             ? null
-            : "The selection is shown in this session but could not be saved to the workspace, so it will be lost on reload. Check that the BirkNext backend is running.";
+            : "Valget vises i denne økten, men kunne ikke lagres i arbeidsområdet, så det forsvinner når siden lastes på nytt. Sjekk at BirkNext-backend kjører.";
     }
 
     private string CountText(ArtifactRoleOverview role) => _overview!.HasModules
-        ? $"{role.Candidates.Count} found across {role.ModulesWithCandidates} module{(role.ModulesWithCandidates == 1 ? "" : "s")}"
-        : $"{role.Candidates.Count} found";
+        ? $"{role.Candidates.Count} funnet i {role.ModulesWithCandidates} modul{(role.ModulesWithCandidates == 1 ? "" : "er")}"
+        : $"{role.Candidates.Count} funnet";
 
     /// <summary>"1 requires clarification" only for genuine same-pack (or same shared location) ambiguity; valid separate packs are clear.</summary>
     private static string StateText(ArtifactRoleOverview role, ImportRoleSummary? summary)
     {
         var clarify = summary?.RequiresClarification ?? role.ModulesNeedingSelection;
-        return clarify > 0 ? ImportProjectOverview.Clarification(clarify) : "No choice needed";
+        return clarify > 0 ? ImportProjectOverview.Clarification(clarify) : "Ingen valg trengs";
     }
 
     private static string ModuleText(ArtifactModuleRoleState module) => module.Packs > 1
-        ? $"{module.Candidates} found across {module.Packs} feature packs" + (module.AmbiguousInPack ? " · a feature requires clarification" : " · one per feature")
+        ? $"{module.Candidates} funnet i {module.Packs} funksjonspakker" + (module.AmbiguousInPack ? " · en funksjon må avklares" : " · én per funksjon")
         : module.NeedsSelection
-        ? $"{module.Candidates} found · requires clarification"
-        : module.Candidates == 1 ? "1 found · used automatically" : $"{module.Candidates} found · one in use";
+        ? $"{module.Candidates} funnet · må avklares"
+        : module.Candidates == 1 ? "1 funnet · brukes automatisk" : $"{module.Candidates} funnet · én i bruk";
 
     public void Dispose()
     {

@@ -130,14 +130,14 @@ public sealed class ProjectImportBackTests : BunitContext
         var header = cut.Find(".page-header-actions [data-testid=pi-back]");
         header.TagName.Should().Be("BUTTON");
         header.GetAttribute("type").Should().Be("button");
-        header.TextContent.Trim().Should().Be("Back to Project Sources");
+        header.TextContent.Trim().Should().Be("Tilbake til Prosjektkilder");
         header.ClassList.Should().Contain("ui-btn-secondary").And.NotContain("btn-primary");
 
         var importGroup = cut.Find("[data-testid=pi-import-actions]");
-        importGroup.QuerySelector("[data-testid=pi-back-bottom]")!.TextContent.Trim().Should().Be("Back to Project Sources");
+        importGroup.QuerySelector("[data-testid=pi-back-bottom]")!.TextContent.Trim().Should().Be("Tilbake til Prosjektkilder");
         importGroup.QuerySelector("[data-testid=pi-import-another]").Should().NotBeNull();
         cut.Find("#pi-import-actions-heading").TextContent.Should().Be("Import");
-        cut.Find("#pi-next-heading").TextContent.Should().Be("Next steps");
+        cut.Find("#pi-next-heading").TextContent.Should().Be("Neste steg");
         var next = cut.Find("[data-testid=pi-next]");
         next.QuerySelector("[data-testid=pi-open-documents]")!.ClassList.Should().Contain("ui-btn-primary", "the next step stays the primary action");
         next.QuerySelector("[data-testid=pi-back], [data-testid=pi-back-bottom], [data-testid=pi-import-another]").Should().BeNull();
@@ -157,7 +157,7 @@ public sealed class ProjectImportBackTests : BunitContext
         AssertPreImportView(cut);
         cut.Find("[data-testid=pi-current-archive]").TextContent.Should().Be("orders-a.zip", "the imported project stays the current project");
         RevealUpload(cut);
-        cut.Find("#pi-choose-heading").TextContent.Should().Be("Import a ZIP");
+        cut.Find("#pi-choose-heading").TextContent.Should().Be("Importer en ZIP");
         _activation.Current!.ImportId.Should().Be(record.ImportId, "Back is navigation, not a rollback to the previous project");
         _activation.Current!.SourceSnapshotId.Should().Be(SnapshotA, "the Source Analysis snapshot stays linked");
         _repository.SddLifecycle.Revisions.Should().Contain(r => r.ProjectImportId == record.ImportId, "the imported documents stay");
@@ -312,7 +312,7 @@ public sealed class ProjectImportBackTests : BunitContext
         Choose(cut, "pi-choose-file", "orders-a.zip");
         cut.Find("[data-testid=pi-import]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-commit-failure]"));
-        cut.Find("[data-testid=pi-back]").TextContent.Should().Be("Cancel import", "a preview, also after a failed commit, can be left without importing (2026-11-22)");
+        cut.Find("[data-testid=pi-back]").TextContent.Should().Be("Avbryt import", "a preview, also after a failed commit, can be left without importing (2026-11-22)");
 
         cut.Find("[data-testid=pi-cancel]").Click();
 

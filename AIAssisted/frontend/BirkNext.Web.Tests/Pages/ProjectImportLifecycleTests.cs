@@ -121,8 +121,8 @@ public sealed class ProjectImportLifecycleTests : BunitContext
 
         cut.Find("[data-testid=pi-fingerprint]").TextContent.Should().Be(new string('b', 12));
         cut.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("billing").And.NotContain("shop");
-        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("No source detected").And.NotContain("Source detected 7");
-        cut.FindAll("[data-testid=pi-role][data-state=Detected]").Select(r => r.GetAttribute("data-role")).Should().Equal("Plan");
+        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Ingen kildekode funnet").And.NotContain("Kildekode funnet 7");
+        cut.FindAll("[data-testid=pi-role][data-state=Funnet]").Select(r => r.GetAttribute("data-role")).Should().Equal("Plan");
         cut.Markup.Should().NotContain("shop/.specify").And.NotContain("constitution.md");
     }
 
@@ -165,7 +165,7 @@ public sealed class ProjectImportLifecycleTests : BunitContext
         Choose(cut);
 
         cut.Find("[data-testid=pi-source-status]").TextContent.Should()
-            .Contain("This archive contains no source files that Source Analysis reads. Project documents can still be imported.");
+            .Contain("Arkivet har ingen kildefiler som Source Analysis leser. Prosjektdokumenter kan fortsatt importeres.");
     }
 
     // ── Current imported project: the source part is exact ─────────────────────────────────────────────────────────────
@@ -192,20 +192,20 @@ public sealed class ProjectImportLifecycleTests : BunitContext
     }
 
     [Theory]
-    [InlineData(ProjectImportSourceState.NotCreated, "Source detected — no snapshot", "Source Analysis is turned off")]
-    [InlineData(ProjectImportSourceState.Failed, "Source detected — snapshot not created", "choose the same ZIP again")]
+    [InlineData(ProjectImportSourceState.NotCreated, "Kildekode funnet — ingen kildeanalyse", "Source Analysis is turned off")]
+    [InlineData(ProjectImportSourceState.Failed, "Kildekode funnet — kildeanalysen ble ikke laget", "velg den samme ZIP-en igjen")]
     public void CurrentImport_WithoutSnapshot_SaysWhy_AndNeverOffersAnEmptySourceAnalysis(ProjectImportSourceState state, string status, string detail)
     {
         Activate(state, message: state == ProjectImportSourceState.NotCreated ? "Source Analysis is turned off in Feature Visibility, so no source snapshot was created." : null);
 
         var cut = Render<ProjectImportPage>();
 
-        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("Not created", "the tester view says it plainly");
-        cut.Find("[data-testid=pi-current-success]").TextContent.Should().Contain("shop imported successfully", "the import succeeded; only its source analysis is missing");
+        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("Ikke laget", "the tester view says it plainly");
+        cut.Find("[data-testid=pi-current-success]").TextContent.Should().Contain("shop er importert", "the import succeeded; only its source analysis is missing");
         cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().Contain(status, "the exact state stays in Technical details");
         cut.Find("[data-testid=pi-current-source-detail]").TextContent.Should().Contain(detail);
         cut.FindAll("[data-testid=pi-current-open-source]").Should().BeEmpty("there is no snapshot to open");
-        cut.Markup.Should().NotContain("Source detected, no snapshot yet");
+        cut.Markup.Should().NotContain("Kildekode funnet, ingen kildeanalyse ennå");
     }
 
     [Fact]
@@ -215,8 +215,8 @@ public sealed class ProjectImportLifecycleTests : BunitContext
 
         var cut = Render<ProjectImportPage>();
 
-        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("No source code");
-        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().Contain("No source in this archive");
+        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("Ingen kildekode");
+        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().Contain("Ingen kildekode i dette arkivet");
         cut.FindAll("[data-testid=pi-current-open-source], [data-testid=pi-current-retry-source]").Should().BeEmpty();
     }
 
@@ -233,7 +233,7 @@ public sealed class ProjectImportLifecycleTests : BunitContext
         };
         var cut = Render<ProjectImportPage>();
         cut.Find("[data-testid=pi-current-source-detail]").TextContent.Should().Be("The source snapshot could not be saved.");
-        cut.Find("[data-testid=pi-current-retry-source]").TextContent.Should().Be("Retry creating source analysis");
+        cut.Find("[data-testid=pi-current-retry-source]").TextContent.Should().Be("Prøv å lage kildeanalysen på nytt");
 
         cut.Find("[data-testid=pi-current-retry-source]").Click();
 
@@ -260,7 +260,7 @@ public sealed class ProjectImportLifecycleTests : BunitContext
         cut.Find("[data-testid=pi-import]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-result]"));
-        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("Imported with notes");
+        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("Importert med merknader");
         cut.Find("[data-testid=pi-retry-source]").Should().NotBeNull();
         cut.FindAll("[data-testid=pi-open-source]").Should().BeEmpty("no snapshot exists yet");
         _repository.SddLifecycle.ProjectImports.Single().SourceState.Should().Be(nameof(ProjectImportSourceState.Failed));

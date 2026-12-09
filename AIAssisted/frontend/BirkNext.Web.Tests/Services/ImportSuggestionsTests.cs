@@ -42,7 +42,7 @@ public sealed class ImportSuggestionsTests
         var known = ImportSuggestions.Known(options, Lifecycle())!;
 
         known.Name.Should().Be("M2LB.Common");
-        known.Reason.Should().Be("same root solution file M2LB.Common.slnx");
+        known.Reason.Should().Be("samme løsningsfil (solution) i roten: M2LB.Common.slnx");
         (known.ProjectId, known.ProjectName).Should().Be(("app-m2lb", "M2LB"), "R8: the project of that component's last import");
         known.Roles.Should().Equal([PackageEvidenceRole.SupportingSource, PackageEvidenceRole.Contracts], "the LAST import's confirmed roles; a retired value is skipped");
         known.LastImportedAt.Should().Be(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
@@ -67,7 +67,7 @@ public sealed class ImportSuggestionsTests
 
         var known = ImportSuggestions.Known(options, Lifecycle())!;
 
-        known.Reason.Should().Be("same archive name «Tiltak 2»");
+        known.Reason.Should().Be("samme arkivnavn «Tiltak 2»");
         known.ProjectId.Should().BeNull("nothing is guessed: no import of that component is recorded in this workspace");
         known.Roles.Should().BeEmpty();
     }
@@ -88,7 +88,7 @@ public sealed class ImportSuggestionsTests
             },
         };
         ImportSuggestions.FromContent(preview).Select(s => (s.Role, s.Why)).Should().Equal(
-            (PackageEvidenceRole.Infrastructure, "Terraform files found"), (PackageEvidenceRole.Contracts, "OpenAPI found"));
+            (PackageEvidenceRole.Infrastructure, "Terraform-filer funnet"), (PackageEvidenceRole.Contracts, "OpenAPI found"));
 
         // An application with helper scripts and Azure SDK use is not offered «Infrastructure evidence»; Terraform outnumbered by code neither.
         var app = preview with { Source = preview.Source with { Technologies =
@@ -101,7 +101,7 @@ public sealed class ImportSuggestionsTests
         var documents = new ProjectImportPreview { Documents = [new ProjectImportDocument("docs/a.md", "a.md", 10, "# A")] };
         ImportSuggestions.FromContent(documents).Should().ContainSingle().Which.Role.Should().Be(PackageEvidenceRole.Documentation);
 
-        ImportSuggestions.NameHint("Terraform-iac-m2lb").Should().Contain("suggests infrastructure").And.Contain("content decides");
+        ImportSuggestions.NameHint("Terraform-iac-m2lb").Should().Contain("tyder på infrastruktur").And.Contain("Innholdet avgjør");
         ImportSuggestions.NameHint("Tiltak 2 – Sikkert digitalt økosystem").Should().BeNull();
         ImportSuggestions.NameHint("M2LB.Common").Should().BeNull();
     }

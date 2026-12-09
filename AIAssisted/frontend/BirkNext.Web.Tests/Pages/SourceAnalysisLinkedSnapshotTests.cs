@@ -87,7 +87,7 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
 
         Selected(cut).Should().Be(linked.Id.ToString());
         cut.Find("[data-testid=sa-source-state]").TextContent.Should().Be("Current");
-        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Project Sources");
+        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Prosjektkilder");
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
 
         var import = Render<ProjectImportPage>();
         ImportFormSteps.Upload(import).UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3], "skole.zip"));
-        import.WaitForAssertion(() => import.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Source detected"));
+        import.WaitForAssertion(() => import.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Kildekode funnet"));
         import.Find("[data-testid=pi-import]").Click();
         import.WaitForAssertion(() => import.Find("[data-testid=pi-result]"));
         var href = import.Find("[data-testid=pi-open-source]").GetAttribute("href")!;

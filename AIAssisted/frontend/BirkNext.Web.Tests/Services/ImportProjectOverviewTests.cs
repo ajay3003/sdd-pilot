@@ -35,9 +35,9 @@ public class ImportProjectOverviewTests
     // ── What was imported ─────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData(5, true, "Project documents and source code imported")]
-    [InlineData(5, false, "Project documents imported · no source code detected")]
-    [InlineData(0, true, "Source code imported · no supported project documents found")]
+    [InlineData(5, true, "Prosjektdokumenter og kildekode importert")]
+    [InlineData(5, false, "Prosjektdokumenter importert · ingen kildekode funnet")]
+    [InlineData(0, true, "Kildekode importert · ingen støttede prosjektdokumenter funnet")]
     public void ImportedKind_DocumentsOnly_SourceOnly_AndBoth_AreAllValid(int documents, bool source, string expected) =>
         ImportProjectOverview.ImportedKind(Record(documents), Source(source)).Should().Be(expected);
 
@@ -47,7 +47,7 @@ public class ImportProjectOverviewTests
         var workspace = await SnapshotAsync(File("Person/specs/001-a/spec.md", "Specification"), File("Person/specs/002-b/spec.md", "Specification"),
             File("Adapter/specs/001-c/spec.md", "Specification"));
         var summary = ImportProjectOverview.Summary(Record(3), workspace, Source(true, Guid.NewGuid()));
-        summary.Should().Be("2 modules · 3 feature packs · 3 documents · source code available");
+        summary.Should().Be("2 moduler · 3 funksjonspakker · 3 dokumenter · kildekode tilgjengelig");
         summary.Should().NotContainAny("Snapshot", "fingerprint", ".zip");
     }
 
@@ -64,9 +64,9 @@ public class ImportProjectOverviewTests
     public void ImportSucceeds_EvenWithoutASourceAnalysis_AndTheTwoStatusesStaySeparate()
     {
         var notCreated = ImportProjectOverview.SourceAnalysis(sourceDetected: true, snapshotId: null, snapshot: null, "The source snapshot could not be saved.", canRetry: true);
-        notCreated.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.NotCreated && a.Status == "Not created" && a.Tone == ProjectImportTone.Partial);
-        notCreated.Explanation.Should().Contain("The import succeeded");
-        ImportProjectOverview.SourceAnalysis(false, null, null).Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.NoSource && a.Status == "No source code");
+        notCreated.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.NotCreated && a.Status == "Ikke laget" && a.Tone == ProjectImportTone.Partial);
+        notCreated.Explanation.Should().Contain("Importen lyktes");
+        ImportProjectOverview.SourceAnalysis(false, null, null).Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.NoSource && a.Status == "Ingen kildekode");
     }
 
     [Fact]
@@ -75,10 +75,10 @@ public class ImportProjectOverviewTests
         var analysis = ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), TerraformOnly());
 
         analysis.State.Should().Be(ImportAnalysisState.NoApplicationCode);
-        analysis.Status.Should().Be("Partial · no application code", "the backend Failed is the code analyzer's outcome only");
+        analysis.Status.Should().Be("Delvis · ingen applikasjonskode", "the backend Failed is the code analyzer's outcome only");
         analysis.Tone.Should().Be(ProjectImportTone.Partial);
-        analysis.Explanation.Should().Contain("No supported production project");
-        analysis.Areas.Should().Be("Infrastructure as Code, Configuration complete · CI/CD, Contracts partial · Architecture not supported · no supported application code");
+        analysis.Explanation.Should().Contain("Fant ikke noe støttet produksjonsprosjekt");
+        analysis.Areas.Should().Be("Infrastructure as Code, Configuration fullført · CI/CD, Contracts delvis · Architecture ikke støttet · ingen støttet applikasjonskode");
         analysis.HasDetails.Should().BeTrue();
     }
 
@@ -88,21 +88,21 @@ public class ImportProjectOverviewTests
         var analysis = ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), Snap("Failed", ("Application code", "NotDetected"), ("Architecture", "Unsupported"),
             ("Infrastructure as Code", "NotDetected"), ("Configuration", "NotDetected"), ("CI/CD", "Failed"), ("Contracts", "NotDetected")));
 
-        analysis.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Failed && a.Status == "Failed" && a.Tone == ProjectImportTone.Rejected,
+        analysis.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Failed && a.Status == "Feilet" && a.Tone == ProjectImportTone.Rejected,
             "Partial is never used to hide a source nothing could be read from");
-        analysis.Areas.Should().Contain("CI/CD failed");
+        analysis.Areas.Should().Contain("CI/CD feilet");
     }
 
     [Fact]
     public void ReadyAndPartial_KeepTheSnapshotsOwnStatus_WithAreaOutcomes()
     {
         ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), Snap("Ready", ("Application code", "Complete"), ("Architecture", "Complete")))
-            .Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Ready && a.Status == "Ready" && !a.HasDetails && a.Areas == "Application code complete · Architecture complete");
+            .Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Ready && a.Status == "Klar" && !a.HasDetails && a.Areas == "Applikasjonskode fullført · Architecture fullført");
         var partial = ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), Snap("Partial", ("Application code", "Partial"), ("Architecture", "Complete"), ("Contracts", "NotDetected")));
-        partial.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Partial && a.Status == "Partial" && a.HasDetails);
-        partial.Areas.Should().Be("Application code partial · Architecture complete", "an area not detected in the source says nothing and is omitted");
+        partial.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Partial && a.Status == "Delvis" && a.HasDetails);
+        partial.Areas.Should().Be("Applikasjonskode delvis · Architecture fullført", "an area not detected in the source says nothing and is omitted");
         // An older backend sends no areas: the snapshot's own wording, never a guess.
-        ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), Snap("Failed")).Status.Should().Be("No production project found");
+        ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), Snap("Failed")).Status.Should().Be("Fant ikke noe produksjonsprosjekt");
     }
 
     // ── Source role ───────────────────────────────────────────────────────────
@@ -134,10 +134,10 @@ public class ImportProjectOverviewTests
         // The M2LB-named IaC repository is Infrastructure as Code only: its name never makes it the M2LB application source.
         ImportProjectOverview.SourceRole(setup, terraform, true)!.Status.Should().Be("Infrastructure as Code");
         // A shared library is genuinely not the application source: Not identified, with what was checked.
-        ImportProjectOverview.SourceRole(setup, common, true).Should().Match<ImportSourceRole>(r => !r.Identified && r.Status == "Not identified"
-            && r.Detail!.StartsWith("Checked as M2LB application: It contains none of the expected components"));
-        ImportProjectOverview.SourceRole(setup, Guid.NewGuid(), true)!.Detail.Should().Contain("matches no source requirement of Skolenærvær");
-        ImportProjectOverview.SourceRole(setup, null, false)!.Status.Should().Be("No source");
+        ImportProjectOverview.SourceRole(setup, common, true).Should().Match<ImportSourceRole>(r => !r.Identified && r.Status == "Ikke identifisert"
+            && r.Detail!.StartsWith("Sjekket som M2LB application: It contains none of the expected components"));
+        ImportProjectOverview.SourceRole(setup, Guid.NewGuid(), true)!.Detail.Should().Contain("passer ikke til noe kildekrav i Skolenærvær");
+        ImportProjectOverview.SourceRole(setup, null, false)!.Status.Should().Be("Ingen kildekode");
         ImportProjectOverview.SourceRole(new SourceSetupView(), mu, true).Should().BeNull("without a testing setup a source role means nothing");
     }
 
@@ -151,12 +151,12 @@ public class ImportProjectOverviewTests
         var items = ImportProjectOverview.Attention(null, setup, Source(true), environmentSelected: false);
 
         var source = items.Single(i => i.Key == "setup-skolenaervaer-m2lb");
-        source.Text.Should().Be("M2LB application source missing", "never the bare \"M2LB: Not found\"");
-        source.Detail.Should().Contain("M2LB.Common.zip was checked but does not match").And.Contain("Expected: M2LB application repository source archive");
+        source.Text.Should().Be("Kilden M2LB application mangler", "never the bare \"M2LB: Not found\"");
+        source.Detail.Should().Contain("M2LB.Common.zip ble sjekket, men passer ikke").And.Contain("Forventet: M2LB application repository source archive");
         source.Group.Should().Be(ImportAttentionGroup.TestingSetup);
         items.Single(i => i.Key == "source-analysis").Group.Should().Be(ImportAttentionGroup.SourceAnalysis);
         items.Single(i => i.Key == "test-environment").Should().Match<ImportAttentionItem>(i => i.Group == ImportAttentionGroup.Environment && i.Informational);
-        ImportProjectOverview.Grouped(items).Select(g => g.Title).Should().Equal("Testing setup", "Source analysis", "Environment");
+        ImportProjectOverview.Grouped(items).Select(g => g.Title).Should().Equal("Testoppsett", "Kildeanalyse", "Testmiljø");
     }
 
     // ── Project contents ──────────────────────────────────────────────────────
@@ -166,9 +166,9 @@ public class ImportProjectOverviewTests
     {
         var workspace = await SnapshotAsync(File("specs/001-a/spec.md", "Specification"), File("specs/002-b/spec.md", "Specification"), File("specs/003-c/spec.md", "Specification"));
         var spec = ImportProjectOverview.Contents(workspace.Overview!).Single(r => r.Role == WorkspaceArtifactType.Specification);
-        spec.Found.Should().Be("3 specifications found");
+        spec.Found.Should().Be("3 spesifikasjoner funnet");
         spec.RequiresClarification.Should().Be(0);
-        spec.ActionLabel.Should().Be("Review specifications");
+        spec.ActionLabel.Should().Be("Gå gjennom spesifikasjoner");
         ImportProjectOverview.Attention(workspace, null, null, environmentSelected: true).Should().BeEmpty();
     }
 
@@ -194,11 +194,11 @@ public class ImportProjectOverviewTests
         contents.Single(r => r.Role == WorkspaceArtifactType.Specification).RequiresClarification.Should().Be(0, "one specification per pack is valid");
         var plan = contents.Single(r => r.Role == WorkspaceArtifactType.Plan);
         plan.RequiresClarification.Should().Be(1);
-        ImportProjectOverview.Clarification(plan.RequiresClarification).Should().Be("1 requires clarification");
+        ImportProjectOverview.Clarification(plan.RequiresClarification).Should().Be("1 må avklares");
         var item = ImportProjectOverview.Attention(workspace, null, null, true).Should().ContainSingle(i => i.Key == "ambiguous-Plan").Subject;
-        item.Text.Should().Be("1 Plan requires clarification");
+        item.Text.Should().Be("1 plan må avklares");
         item.Detail.Should().Contain("001-a").And.NotContain("002-b");
-        item.ActionLabel.Should().Be("Choose file");
+        item.ActionLabel.Should().Be("Velg fil");
     }
 
     [Fact]
@@ -208,8 +208,8 @@ public class ImportProjectOverviewTests
             File("specs/001-a/spec.md", "Specification"), File("specs/002-b/spec.md", "Specification"),
             File("data-model.md", "DataModel"), File("specs/001-a/data-model.md", "DataModel"));
         var contents = ImportProjectOverview.Contents(workspace.Overview!);
-        contents.Single(r => r.Role == WorkspaceArtifactType.Constitution).Note.Should().Be("Shared constitutions detected");
-        contents.Single(r => r.Role == WorkspaceArtifactType.DataModel).Note.Should().Be("Includes shared/base models");
+        contents.Single(r => r.Role == WorkspaceArtifactType.Constitution).Note.Should().Be("Felles constitutions funnet");
+        contents.Single(r => r.Role == WorkspaceArtifactType.DataModel).Note.Should().Be("Inkluderer felles modeller/basismodeller");
         contents.Should().OnlyContain(r => r.RequiresClarification == 0, "a shared document and a pack's own layer never compete");
     }
 
@@ -223,12 +223,12 @@ public class ImportProjectOverviewTests
         var mu = new TestPackSourceStatus(new TestPackSourceRole("mu", "MU", "MU source"), TestPackSourceState.ReviewRequired)
         { Candidates = [Candidate("aaa"), Candidate("bbb")] };
         var line = ImportProjectOverview.Line(mu);
-        line.State.Should().Be("2 possible sources found");
+        line.State.Should().Be("2 mulige kilder funnet");
         line.NeedsAttention.Should().BeTrue();
-        line.ActionLabel.Should().Be("Choose source");
+        line.ActionLabel.Should().Be("Velg kilde");
         var setup = new SourceSetupView { BindingsRead = true, Packs = [new TestPackSourceSetup("demo", "Demo", [mu])] };
-        ImportProjectOverview.Attention(null, setup, null, true).Single().Text.Should().Be("MU source requires clarification");
-        ImportProjectOverview.SetupHeadline(setup.Packs[0]).Should().Be("1 setup item requires attention");
+        ImportProjectOverview.Attention(null, setup, null, true).Single().Text.Should().Be("Kilden MU må avklares");
+        ImportProjectOverview.SetupHeadline(setup.Packs[0]).Should().Be("1 punkt i oppsettet trenger oppfølging");
     }
 
     [Fact]
@@ -249,14 +249,14 @@ public class ImportProjectOverviewTests
         gap.RecognisedAs.Should().Be("Message hub");
         gap.MissingLabel.Should().Be("Downstream application");
         gap.Journeys.Should().Equal("Intake", "Closing");
-        ImportProjectOverview.PartnerSourceText(gap).Should().Contain("recognised as Message hub in Demo Testing").And.Contain("Downstream repository source archive")
-            .And.Contain("not the file name");
+        ImportProjectOverview.PartnerSourceText(gap).Should().Contain("gjenkjent som Message hub i Demo Testing").And.Contain("Downstream repository source archive")
+            .And.Contain("ikke filnavnet");
         ImportProjectOverview.PartnerSourceGaps(setup, Guid.NewGuid()).Should().BeEmpty("an import the pack did not recognise is not asked for a partner");
         ImportProjectOverview.PartnerSourceGaps(setup with { Packs = [new TestPackSourceSetup("demo", "Demo Testing", [hub, downstream with { State = TestPackSourceState.AvailableNotBound }])] }, hubSnapshot)
             .Should().BeEmpty("once the partner source is imported nothing is asked");
         var item = ImportProjectOverview.Attention(null, setup, new ProjectImportCurrentSource(ProjectImportTone.Available, "", "", hubSnapshot, false, true), true)
             .Single(i => i.Key == "setup-demo-downstream");
-        item.Text.Should().Be("Also import the Downstream application source");
+        item.Text.Should().Be("Importer også kilden Downstream application");
     }
 
     [Fact]
@@ -283,9 +283,9 @@ public class ImportProjectOverviewTests
         var iac = new TestPackSourceStatus(new TestPackSourceRole("iac", "Infrastructure", "") { Requirement = TestPackSourceRequirement.Optional, RequiresInfrastructureAsCode = true },
             TestPackSourceState.Available) { Candidates = [Candidate("ddd")] };
 
-        ImportProjectOverview.Line(m2lb).Should().Match<ImportSetupLine>(l => l.State == "Found" && !l.NeedsAttention, "available without a binding is not incomplete");
-        ImportProjectOverview.Line(reference).State.Should().Be("Built-in test reference available");
-        ImportProjectOverview.Line(iac).Should().Match<ImportSetupLine>(l => l.State == "Infrastructure information available" && l.Optional && !l.NeedsAttention);
+        ImportProjectOverview.Line(m2lb).Should().Match<ImportSetupLine>(l => l.State == "Funnet" && !l.NeedsAttention, "available without a binding is not incomplete");
+        ImportProjectOverview.Line(reference).State.Should().Be("Innebygd testreferanse tilgjengelig");
+        ImportProjectOverview.Line(iac).Should().Match<ImportSetupLine>(l => l.State == "Infrastrukturinformasjon tilgjengelig" && l.Optional && !l.NeedsAttention);
         var setup = new SourceSetupView { Packs = [new TestPackSourceSetup("demo", "Demo", [m2lb, reference, iac])] };
         ImportProjectOverview.Attention(null, setup, null, true).Should().BeEmpty();
     }
@@ -293,10 +293,10 @@ public class ImportProjectOverviewTests
     [Fact]
     public void TestEnvironment_NotSelected_IsANote_AndSelected_StopsAsking()
     {
-        ImportProjectOverview.TestEnvironment(null).Should().Be("Test environment: Not selected");
-        ImportProjectOverview.TestEnvironment("Development").Should().Be("Test environment: Development");
+        ImportProjectOverview.TestEnvironment(null).Should().Be("Testmiljø: Ikke valgt");
+        ImportProjectOverview.TestEnvironment("Development").Should().Be("Testmiljø: Development");
         ImportProjectOverview.Attention(null, null, null, environmentSelected: false).Single()
-            .Should().Match<ImportAttentionItem>(i => i.Key == "test-environment" && i.Informational && i.ActionLabel == "Select test environment");
+            .Should().Match<ImportAttentionItem>(i => i.Key == "test-environment" && i.Informational && i.ActionLabel == "Velg testmiljø");
         ImportProjectOverview.Attention(null, null, null, environmentSelected: true).Should().BeEmpty();
     }
 
@@ -307,9 +307,9 @@ public class ImportProjectOverviewTests
     {
         PreviousImportRow Row(bool source, string documents) => new("k", PreviousImportOrigin.ProjectImport, "i", "M2LB.Common", "M2LB.Common.zip", "f",
             new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero), source ? Guid.NewGuid() : null, "Ready", documents, source, [], [], []);
-        ImportProjectOverview.Contents(Row(true, "2 documents")).Should().Be("Source + 2 documents");
-        ImportProjectOverview.Contents(Row(true, "No project documents")).Should().Be("Source only");
-        ImportProjectOverview.Contents(Row(false, "4 documents · 1 role(s) to choose")).Should().Be("4 documents");
-        ImportProjectOverview.Imported(new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero)).Should().Be("Imported 24 Oct 2026");
+        ImportProjectOverview.Contents(Row(true, "2 dokumenter")).Should().Be("Kildekode + 2 dokumenter");
+        ImportProjectOverview.Contents(Row(true, "Ingen prosjektdokumenter")).Should().Be("Bare kildekode");
+        ImportProjectOverview.Contents(Row(false, "4 dokumenter · 1 rolle(r) å velge")).Should().Be("4 dokumenter");
+        ImportProjectOverview.Imported(new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero)).Should().Be("Importert 24. okt. 2026");
     }
 }

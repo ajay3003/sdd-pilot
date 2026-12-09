@@ -45,7 +45,7 @@ public sealed record ImportSetupLine(string Key, string Label, string State, boo
 /// </summary>
 public static class ImportProjectOverview
 {
-    private static string S(int n) => n == 1 ? "" : "s";
+    private static string S(int n) => n == 1 ? "" : "er";
 
     /// <summary>"14 modules · 28 feature packs · 167 documents · source code available": only counts that exist.</summary>
     public static string Summary(SddProjectImportRecord record, CurrentWorkspaceSnapshot? workspace, ProjectImportCurrentSource source)
@@ -53,11 +53,11 @@ public static class ImportProjectOverview
         var parts = new List<string>();
         if (workspace?.Overview is { } o)
         {
-            if (o.HasModules) parts.Add($"{o.Modules} modules");
-            if (o.PackCount > 0) parts.Add($"{o.PackCount} feature pack{S(o.PackCount)}");
+            if (o.HasModules) parts.Add($"{o.Modules} moduler");
+            if (o.PackCount > 0) parts.Add($"{o.PackCount} funksjonspakke{(o.PackCount == 1 ? "" : "r")}");
         }
-        parts.Add(record.ArtifactDocumentCount == 0 ? "no project documents" : $"{record.ArtifactDocumentCount} document{S(record.ArtifactDocumentCount)}");
-        parts.Add(source.SourceDetected ? "source code available" : "no source code detected");
+        parts.Add(record.ArtifactDocumentCount == 0 ? "ingen prosjektdokumenter" : $"{record.ArtifactDocumentCount} dokument{S(record.ArtifactDocumentCount)}");
+        parts.Add(source.SourceDetected ? "kildekode tilgjengelig" : "ingen kildekode funnet");
         return string.Join(" · ", parts);
     }
 
@@ -65,10 +65,10 @@ public static class ImportProjectOverview
     public static string ImportedKind(SddProjectImportRecord record, ProjectImportCurrentSource source) =>
         (record.ArtifactDocumentCount > 0, source.SourceDetected) switch
         {
-            (true, true) => "Project documents and source code imported",
-            (true, false) => "Project documents imported · no source code detected",
-            (false, true) => "Source code imported · no supported project documents found",
-            _ => "Nothing supported was found in this archive",
+            (true, true) => "Prosjektdokumenter og kildekode importert",
+            (true, false) => "Prosjektdokumenter importert · ingen kildekode funnet",
+            (false, true) => "Kildekode importert · ingen støttede prosjektdokumenter funnet",
+            _ => "Ingenting støttet ble funnet i dette arkivet",
         };
 
     /// <summary>The current project's Source Analysis (see <see cref="SourceAnalysis(bool, Guid?, SourceSetupSnapshot?, string?, bool)"/>).</summary>
@@ -84,9 +84,9 @@ public static class ImportProjectOverview
     {
         if (snapshotId is null)
             return sourceDetected
-                ? new(ImportAnalysisState.NotCreated, "Not created", ProjectImportTone.Partial,
-                    canRetry ? "The import succeeded, but no source analysis was created. You can retry without uploading again." : notCreatedDetail, null)
-                : new(ImportAnalysisState.NoSource, "No source code", ProjectImportTone.Neutral, null, null);
+                ? new(ImportAnalysisState.NotCreated, "Ikke laget", ProjectImportTone.Partial,
+                    canRetry ? "Importen lyktes, men ingen kildeanalyse ble laget. Du kan prøve igjen uten å laste opp på nytt." : notCreatedDetail, null)
+                : new(ImportAnalysisState.NoSource, "Ingen kildekode", ProjectImportTone.Neutral, null, null);
         var areas = snapshot?.Areas ?? [];
         var summary = AreaSummary(areas);
         if (areas.Count > 0)
@@ -98,37 +98,38 @@ public static class ImportProjectOverview
             {
                 case BirkNext.Snapshots.SnapshotProcessingStatus.Completed:
                     return noCode
-                        ? new(ImportAnalysisState.NoApplicationCode, "Available · no application code", ProjectImportTone.Available,
-                            "No supported production project was found, so code-level analysis did not run. The other source evidence was fully analyzed.", summary)
-                        : new(ImportAnalysisState.Ready, "Ready", ProjectImportTone.Available, null, summary);
+                        ? new(ImportAnalysisState.NoApplicationCode, "Tilgjengelig · ingen applikasjonskode", ProjectImportTone.Available,
+                            NoCodeComplete, summary)
+                        : new(ImportAnalysisState.Ready, "Klar", ProjectImportTone.Available, null, summary);
                 case BirkNext.Snapshots.SnapshotProcessingStatus.Partial:
                     return noCode && areas.Any(Usable)
-                        ? new(ImportAnalysisState.NoApplicationCode, "Partial · no application code", ProjectImportTone.Partial,
-                            "No supported production project was found, so code-level analysis did not run. The other source evidence is available.", summary)
-                        : new(ImportAnalysisState.Partial, "Partial", ProjectImportTone.Partial, "Some areas could not be fully analyzed.", summary);
+                        ? new(ImportAnalysisState.NoApplicationCode, "Delvis · ingen applikasjonskode", ProjectImportTone.Partial,
+                            NoCodePartial, summary)
+                        : new(ImportAnalysisState.Partial, "Delvis", ProjectImportTone.Partial, SomeAreas, summary);
                 case BirkNext.Snapshots.SnapshotProcessingStatus.Failed:
-                    return new(ImportAnalysisState.Failed, "Failed", ProjectImportTone.Rejected,
-                        "Nothing in this source could be analyzed: no supported production project and no architecture, infrastructure, configuration, CI/CD or contract evidence.", summary);
+                    return new(ImportAnalysisState.Failed, "Feilet", ProjectImportTone.Rejected, NothingAnalyzed, summary);
             }
         }
         return snapshot?.Status switch
         {
-            null => new(ImportAnalysisState.Available, "Available", ProjectImportTone.Available, null, null),
-            "Ready" => new(ImportAnalysisState.Ready, "Ready", ProjectImportTone.Available, null, summary),
-            "Partial" => new(ImportAnalysisState.Partial, "Partial", ProjectImportTone.Partial, "Some areas could not be fully analyzed.", summary),
-            _ when areas.Count == 0 => new(ImportAnalysisState.NoApplicationCode, "No production project found", ProjectImportTone.Partial,
-                "Code analysis found no supported production project. Source Analysis shows which other areas hold evidence.", null),
+            null => new(ImportAnalysisState.Available, "Tilgjengelig", ProjectImportTone.Available, null, null),
+            "Ready" => new(ImportAnalysisState.Ready, "Klar", ProjectImportTone.Available, null, summary),
+            "Partial" => new(ImportAnalysisState.Partial, "Delvis", ProjectImportTone.Partial, SomeAreas, summary),
+            _ when areas.Count == 0 => new(ImportAnalysisState.NoApplicationCode, "Fant ikke noe produksjonsprosjekt", ProjectImportTone.Partial,
+                "Kodeanalysen fant ikke noe støttet produksjonsprosjekt. Source Analysis viser hvilke andre områder som har innhold.", null),
             // Judged on what the package contains: an infrastructure/configuration-only package whose areas were all extracted is not Partial
             // for lacking application code; Partial only when an area it does contain is incomplete.
             _ when areas.Any(Usable) && areas.Where(a => a.Area != "Application code" && Usable(a)).All(a => a.Status == "Complete") =>
-                new(ImportAnalysisState.NoApplicationCode, "Available · no application code", ProjectImportTone.Available,
-                    "No supported production project was found, so code-level analysis did not run. The other source evidence was fully analyzed.", summary),
-            _ when areas.Any(Usable) => new(ImportAnalysisState.NoApplicationCode, "Partial · no application code", ProjectImportTone.Partial,
-                "No supported production project was found, so code-level analysis did not run. The other source evidence is available.", summary),
-            _ => new(ImportAnalysisState.Failed, "Failed", ProjectImportTone.Rejected,
-                "Nothing in this source could be analyzed: no supported production project and no architecture, infrastructure, configuration, CI/CD or contract evidence.", summary),
+                new(ImportAnalysisState.NoApplicationCode, "Tilgjengelig · ingen applikasjonskode", ProjectImportTone.Available, NoCodeComplete, summary),
+            _ when areas.Any(Usable) => new(ImportAnalysisState.NoApplicationCode, "Delvis · ingen applikasjonskode", ProjectImportTone.Partial, NoCodePartial, summary),
+            _ => new(ImportAnalysisState.Failed, "Feilet", ProjectImportTone.Rejected, NothingAnalyzed, summary),
         };
     }
+
+    private const string NoCodeComplete = "Fant ikke noe støttet produksjonsprosjekt, så analysen av koden ble ikke kjørt. Resten av kildekoden ble analysert fullt ut.";
+    private const string NoCodePartial = "Fant ikke noe støttet produksjonsprosjekt, så analysen av koden ble ikke kjørt. Resten av kildekoden er tilgjengelig.";
+    private const string SomeAreas = "Noen områder kunne ikke analyseres fullt ut.";
+    private const string NothingAnalyzed = "Ingenting i denne kilden kunne analyseres: ikke noe støttet produksjonsprosjekt, og ingen arkitektur, infrastruktur, konfigurasjon, CI/CD eller kontrakter.";
 
     private static bool Usable(SourceSetupArea area) => area.Status is "Complete" or "Partial";
 
@@ -139,16 +140,16 @@ public static class ImportProjectOverview
         if (areas.Count == 0) return null;
         string Names(string status) => string.Join(", ", areas.Where(a => a.Status == status && a.Area != "Application code").Select(a => a.Area));
         var parts = new List<string>();
-        if (Names("Complete") is { Length: > 0 } complete) parts.Add($"{complete} complete");
-        if (Names("Partial") is { Length: > 0 } partial) parts.Add($"{partial} partial");
-        if (Names("Failed") is { Length: > 0 } failed) parts.Add($"{failed} failed");
-        if (Names("Unsupported") is { Length: > 0 } unsupported) parts.Add($"{unsupported} not supported");
+        if (Names("Complete") is { Length: > 0 } complete) parts.Add($"{complete} fullført");
+        if (Names("Partial") is { Length: > 0 } partial) parts.Add($"{partial} delvis");
+        if (Names("Failed") is { Length: > 0 } failed) parts.Add($"{failed} feilet");
+        if (Names("Unsupported") is { Length: > 0 } unsupported) parts.Add($"{unsupported} ikke støttet");
         switch (areas.FirstOrDefault(a => a.Area == "Application code")?.Status)
         {
-            case "Complete": parts.Insert(0, "Application code complete"); break;
-            case "Partial": parts.Insert(0, "Application code partial"); break;
-            case "Failed": parts.Add("application code could not be read"); break;
-            case "NotDetected": parts.Add("no supported application code"); break;
+            case "Complete": parts.Insert(0, "Applikasjonskode fullført"); break;
+            case "Partial": parts.Insert(0, "Applikasjonskode delvis"); break;
+            case "Failed": parts.Add("applikasjonskoden kunne ikke leses"); break;
+            case "NotDetected": parts.Add("ingen støttet applikasjonskode"); break;
         }
         return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
@@ -161,62 +162,70 @@ public static class ImportProjectOverview
     public static ImportSourceRole? SourceRole(SourceSetupView? setup, Guid? snapshotId, bool sourceDetected)
     {
         if (setup is not { Packs.Count: > 0 }) return null;
-        if (!sourceDetected && snapshotId is null) return new("No source", "A document-only import never satisfies a source requirement.", false);
-        if (snapshotId is not { } id) return new("Not determined", "The source role is recognized from the source analysis, which does not exist yet.", false);
+        if (!sourceDetected && snapshotId is null) return new("Ingen kildekode", "En import med bare dokumenter oppfyller aldri et krav om kildekode.", false);
+        if (snapshotId is not { } id) return new("Ikke bestemt", "Kilderollen finnes ut fra kildeanalysen, som ikke finnes ennå.", false);
         var matches = setup.Packs.SelectMany(p => p.Sources).Where(s => s.Candidates.Any(c => c.SnapshotId == id)).ToList();
         if (matches.Count > 0)
         {
             var matchedOn = matches.SelectMany(s => s.Candidates.Where(c => c.SnapshotId == id).SelectMany(c => c.MatchedOn)).Distinct().Take(2).ToList();
             return new(string.Join(" · ", matches.Select(s => s.Role.Label).Distinct()),
-                matchedOn.Count > 0 ? $"Recognized from the source contents: {string.Join(", ", matchedOn)}." : "Recognized from the source contents.", true);
+                matchedOn.Count > 0 ? $"Gjenkjent ut fra innholdet i kilden: {string.Join(", ", matchedOn)}." : "Gjenkjent ut fra innholdet i kilden.", true);
         }
         var nearMiss = setup.Packs.SelectMany(p => p.Sources).SelectMany(s => s.NearMisses.Where(n => n.SnapshotId == id).Select(n => (s.Role.Label, n.Reason))).FirstOrDefault();
-        return new("Not identified", nearMiss.Reason is { } reason
-            ? $"Checked as {nearMiss.Label}: {reason}"
-            : $"It matches no source requirement of {string.Join(", ", setup.Packs.Select(p => p.DisplayName))}. Shared libraries and unrelated repositories stay unidentified.", false);
+        return new("Ikke identifisert", nearMiss.Reason is { } reason
+            ? $"Sjekket som {nearMiss.Label}: {reason}"
+            : $"Den passer ikke til noe kildekrav i {string.Join(", ", setup.Packs.Select(p => p.DisplayName))}. Felles biblioteker og urelaterte repoer forblir uidentifisert.", false);
     }
 
     /// <summary>"Test environment: Development" or "Not selected" — the environment runtime and integration reviews use. Configured is not tested.</summary>
     public static string TestEnvironment(string? environmentName) =>
-        string.IsNullOrWhiteSpace(environmentName) ? "Test environment: Not selected" : $"Test environment: {environmentName}";
+        string.IsNullOrWhiteSpace(environmentName) ? "Testmiljø: Ikke valgt" : $"Testmiljø: {environmentName}";
 
     // ── Project contents ─────────────────────────────────────────────────────────────
 
     /// <summary>"Specifications, Plans, Tasks, Data Models, Constitutions": every document type the project has.</summary>
     public static string DocumentTypes(ProjectPackOverview overview) =>
-        string.Join(", ", overview.Roles.Where(r => r.Found).Select(r => r.Role switch
-        {
-            WorkspaceArtifactType.Tasks => "Tasks",
-            WorkspaceArtifactType.Research => "Research",
-            _ => Title(r.Role) + "s",
-        }));
+        string.Join(", ", overview.Roles.Where(r => r.Found).Select(r => Plural(r.Role)));
 
+    /// <summary>2026-12-09: Norwegian like the rest of Prosjektkilder. Spec Kit's own file concepts (constitution) keep their name.</summary>
     public static string Title(WorkspaceArtifactType role) => role switch
     {
         WorkspaceArtifactType.Constitution => "Constitution",
-        WorkspaceArtifactType.Specification => "Specification",
+        WorkspaceArtifactType.Specification => "Spesifikasjon",
         WorkspaceArtifactType.Plan => "Plan",
-        WorkspaceArtifactType.Tasks => "Tasks",
-        WorkspaceArtifactType.DataModel => "Data Model",
-        WorkspaceArtifactType.Research => "Research / supporting analysis",
+        WorkspaceArtifactType.Tasks => "Oppgaver",
+        WorkspaceArtifactType.DataModel => "Datamodell",
+        WorkspaceArtifactType.Research => "Research / støttedokumenter",
+        _ => ArtifactExplorerRoles.Label(role),
+    };
+
+    /// <summary>"Spesifikasjoner", "Planer", "Oppgaver", "Datamodeller", "Constitutions", "Research": the document type as a list entry.</summary>
+    public static string Plural(WorkspaceArtifactType role) => role switch
+    {
+        WorkspaceArtifactType.Constitution => "Constitutions",
+        WorkspaceArtifactType.Specification => "Spesifikasjoner",
+        WorkspaceArtifactType.Plan => "Planer",
+        WorkspaceArtifactType.Tasks => "Oppgaver",
+        WorkspaceArtifactType.DataModel => "Datamodeller",
+        WorkspaceArtifactType.Research => "Research",
         _ => ArtifactExplorerRoles.Label(role),
     };
 
     private static string Noun(WorkspaceArtifactType role, int count) => role switch
     {
         WorkspaceArtifactType.Constitution => count == 1 ? "constitution" : "constitutions",
-        WorkspaceArtifactType.Specification => count == 1 ? "specification" : "specifications",
-        WorkspaceArtifactType.Plan => count == 1 ? "plan" : "plans",
-        WorkspaceArtifactType.Tasks => count == 1 ? "task set" : "task sets",
-        WorkspaceArtifactType.DataModel => count == 1 ? "data model" : "data models",
-        WorkspaceArtifactType.Research => count == 1 ? "supporting document" : "supporting documents",
-        _ => "documents",
+        WorkspaceArtifactType.Specification => count == 1 ? "spesifikasjon" : "spesifikasjoner",
+        WorkspaceArtifactType.Plan => count == 1 ? "plan" : "planer",
+        WorkspaceArtifactType.Tasks => count == 1 ? "oppgavesett" : "oppgavesett",
+        WorkspaceArtifactType.DataModel => count == 1 ? "datamodell" : "datamodeller",
+        WorkspaceArtifactType.Research => count == 1 ? "støttedokument" : "støttedokumenter",
+        _ => "dokumenter",
     };
 
-    /// <summary>The tester's review action for a role ("Review specifications"); Research has no explorer.</summary>
+    /// <summary>The tester's review action for a role ("Gå gjennom spesifikasjoner"); Research has no explorer.</summary>
     public static (string Label, string? Href) ReviewAction(WorkspaceArtifactType role) => role == WorkspaceArtifactType.Research
-        ? ("Supporting documents are kept as context", null)
-        : ($"Review {(role == WorkspaceArtifactType.Tasks ? "tasks" : Noun(role, 2))}", ProjectInputPresentation.ExplorerRoute(role));
+        ? ("Støttedokumenter tas vare på som kontekst", null)
+        : ($"Gå gjennom {(role == WorkspaceArtifactType.Tasks ? "oppgaver" : Noun(role, 2))}", ProjectInputPresentation.ExplorerRoute(role));
 
     /// <summary>
     /// One summary per role that has documents: "40 specifications found across 13 modules", how many places require clarification (genuine
@@ -225,12 +234,12 @@ public static class ImportProjectOverview
     public static IReadOnlyList<ImportRoleSummary> Contents(ProjectPackOverview overview) =>
         [.. overview.Roles.Where(r => r.Found).Select(r =>
         {
-            var found = $"{r.Documents} {Noun(r.Role, r.Documents)} found" + (overview.HasModules ? $" across {r.ModulesWithRole} module{S(r.ModulesWithRole)}" : "");
+            var found = $"{r.Documents} {Noun(r.Role, r.Documents)} funnet" + (overview.HasModules ? $" i {r.ModulesWithRole} modul{S(r.ModulesWithRole)}" : "");
             var note = r.Role switch
             {
-                WorkspaceArtifactType.Constitution when r.SharedDocuments > 0 => "Shared constitutions detected",
-                WorkspaceArtifactType.DataModel when r.SharedDocuments > 0 && r.Documents > r.SharedDocuments => "Includes shared/base models",
-                WorkspaceArtifactType.Research => "Context for reviewers; not reviewed on its own",
+                WorkspaceArtifactType.Constitution when r.SharedDocuments > 0 => "Felles constitutions funnet",
+                WorkspaceArtifactType.DataModel when r.SharedDocuments > 0 && r.Documents > r.SharedDocuments => "Inkluderer felles modeller/basismodeller",
+                WorkspaceArtifactType.Research => "Kontekst for den som går gjennom; gjennomgås ikke alene",
                 _ => null,
             };
             var (label, href) = ReviewAction(r.Role);
@@ -252,20 +261,20 @@ public static class ImportProjectOverview
                 : role.Candidates.Count(a => a.Module == ArtifactModules.ProjectLevel && a.Feature is null);
             if (own.Count == 0 && projectShared == 0) continue;
             var found = own.Count > 0
-                ? $"{own.Count} {Noun(role.Role, own.Count)} for {label}" + (projectShared > 0 ? $" · plus {projectShared} project-wide" : "")
-                : $"Uses {projectShared} project-wide {Noun(role.Role, projectShared)}";
+                ? $"{own.Count} {Noun(role.Role, own.Count)} for {label}" + (projectShared > 0 ? $" · pluss {projectShared} for hele prosjektet" : "")
+                : $"Bruker {projectShared} {Noun(role.Role, projectShared)} for hele prosjektet";
             var ownShared = own.Count(a => a.Feature is null);
             var note = role.Role switch
             {
-                WorkspaceArtifactType.Constitution when own.Count == 0 => "Shared project-wide constitution",
-                WorkspaceArtifactType.Constitution when ownShared > 0 => "Shared by this module's feature packs",
-                WorkspaceArtifactType.DataModel when ownShared > 0 && own.Count > ownShared => "Includes shared/base models",
-                WorkspaceArtifactType.Research => "Context for reviewers; not reviewed on its own",
+                WorkspaceArtifactType.Constitution when own.Count == 0 => "Felles constitution for hele prosjektet",
+                WorkspaceArtifactType.Constitution when ownShared > 0 => "Delt av funksjonspakkene i denne modulen",
+                WorkspaceArtifactType.DataModel when ownShared > 0 && own.Count > ownShared => "Inkluderer felles modeller/basismodeller",
+                WorkspaceArtifactType.Research => "Kontekst for den som går gjennom; gjennomgås ikke alene",
                 _ => null,
             };
             var clarify = overview.Role(role.Role).Ambiguities.Count(a => a.Module == module);
             var (action, href) = ReviewAction(role.Role);
-            if (href is not null) action = own.Count > 0 ? $"{action} for {label}" : role.Role == WorkspaceArtifactType.Constitution ? "Review shared constitution" : $"{action} (project-wide)";
+            if (href is not null) action = own.Count > 0 ? $"{action} for {label}" : role.Role == WorkspaceArtifactType.Constitution ? "Gå gjennom felles constitution" : $"{action} (hele prosjektet)";
             summaries.Add(new ImportRoleSummary(role.Role, Title(role.Role), found, note, clarify, action, href));
         }
         return summaries;
@@ -285,14 +294,14 @@ public static class ImportProjectOverview
         {
             var label = ArtifactModules.Label(focus);
             if (roles.Cast<WorkspaceArtifactType?>().FirstOrDefault(r => modules.Roles.Any(o => o.Role == r && o.Candidates.Any(a => a.Module == focus))) is { } own)
-                return (ProjectInputPresentation.ExplorerRoute(own), $"Review {label} in {Explorer(own)}");
+                return (ProjectInputPresentation.ExplorerRoute(own), $"Gå gjennom {label} i {Explorer(own)}");
             if (roles.Contains(WorkspaceArtifactType.Constitution))
-                return (ProjectInputPresentation.ExplorerRoute(WorkspaceArtifactType.Constitution), "Review shared constitution");
+                return (ProjectInputPresentation.ExplorerRoute(WorkspaceArtifactType.Constitution), "Gå gjennom felles constitution");
         }
-        return (ProjectInputPresentation.ExplorerRoute(roles[0]), $"Review documents in {Explorer(roles[0])}");
+        return (ProjectInputPresentation.ExplorerRoute(roles[0]), $"Gå gjennom dokumentene i {Explorer(roles[0])}");
     }
 
-    public static string Clarification(int count) => count == 1 ? "1 requires clarification" : $"{count} require clarification";
+    public static string Clarification(int count) => $"{count} må avklares";
 
     // ── Testing setup ────────────────────────────────────────────────────────────────
 
@@ -305,15 +314,15 @@ public static class ImportProjectOverview
         var infrastructure = status.Role.RequiresInfrastructureAsCode;
         var (state, attention) = status.State switch
         {
-            TestPackSourceState.ReferenceAvailable => ("Built-in test reference available", false),
-            TestPackSourceState.ReferenceUnavailable => ("Built-in test reference could not be loaded", true),
+            TestPackSourceState.ReferenceAvailable => ("Innebygd testreferanse tilgjengelig", false),
+            TestPackSourceState.ReferenceUnavailable => ("Innebygd testreferanse kunne ikke lastes", true),
             TestPackSourceState.ReviewRequired when SourceSetupPresentation.IsAmbiguous(status) =>
-                ($"{status.Candidates.Select(c => c.Fingerprint).Distinct(StringComparer.Ordinal).Count()} possible sources found", true),
-            TestPackSourceState.ReviewRequired => ("Source found · its integration binding needs review", true),
-            TestPackSourceState.Bound or TestPackSourceState.Available or TestPackSourceState.AvailableNotBound when infrastructure => ("Infrastructure information available", false),
-            TestPackSourceState.Bound or TestPackSourceState.Available or TestPackSourceState.AvailableNotBound => ("Found", false),
-            TestPackSourceState.NotProvided => (infrastructure ? "Optional infrastructure information not provided" : "Optional · not provided", false),
-            _ => ("Not found", true),
+                ($"{status.Candidates.Select(c => c.Fingerprint).Distinct(StringComparer.Ordinal).Count()} mulige kilder funnet", true),
+            TestPackSourceState.ReviewRequired => ("Kilde funnet · koblingen til integrasjonen må gjennomgås", true),
+            TestPackSourceState.Bound or TestPackSourceState.Available or TestPackSourceState.AvailableNotBound when infrastructure => ("Infrastrukturinformasjon tilgjengelig", false),
+            TestPackSourceState.Bound or TestPackSourceState.Available or TestPackSourceState.AvailableNotBound => ("Funnet", false),
+            TestPackSourceState.NotProvided => (infrastructure ? "Valgfri infrastrukturinformasjon ikke lagt til" : "Valgfri · ikke lagt til", false),
+            _ => ("Ikke funnet", true),
         };
         var action = attention || status.State is TestPackSourceState.NotProvided ? primary : null;
         return new ImportSetupLine(status.Role.Key, label, state, attention, optional, action?.Text, action?.AccessibleName, action?.Href);
@@ -337,7 +346,7 @@ public static class ImportProjectOverview
     public static string SetupHeadline(TestPackSourceSetup pack)
     {
         var n = pack.Sources.Select(Line).Count(l => l.NeedsAttention);
-        return n == 0 ? "No setup item requires attention" : $"{n} setup item{S(n)} require{(n == 1 ? "s" : "")} attention";
+        return n == 0 ? "Ingenting i oppsettet trenger oppfølging" : $"{n} punkt{(n == 1 ? "" : "er")} i oppsettet trenger oppfølging";
     }
 
     // ── Needs attention ──────────────────────────────────────────────────────────────
@@ -360,7 +369,7 @@ public static class ImportProjectOverview
             static bool Imported(TestPackSourceRole role) => role.Provider == TestPackSourceProvider.ImportedSource && !role.RequiresInfrastructureAsCode;
             var recognised = pack.Sources.Where(s => Imported(s.Role) && s.Candidates.Any(c => c.SnapshotId == id)).ToList();
             if (recognised.Count == 0) continue;
-            var asLabel = string.Join(" and ", recognised.Select(s => s.Role.Label).Distinct());
+            var asLabel = string.Join(" og ", recognised.Select(s => s.Role.Label).Distinct());
             foreach (var missing in pack.Sources.Where(s => Imported(s.Role) && s.Role.Requirement == TestPackSourceRequirement.Required
                          && s.State == TestPackSourceState.Missing && !recognised.Contains(s)))
             {
@@ -374,9 +383,9 @@ public static class ImportProjectOverview
 
     /// <summary>"Also import the M2LB application source: this ZIP is MU in Skolenærvær Testing …" — one plain sentence per gap.</summary>
     public static string PartnerSourceText(PartnerSourceGap gap) =>
-        $"This ZIP was recognised as {gap.RecognisedAs} in {gap.PackName}, which works together with {gap.MissingLabel}. "
-        + (gap.Journeys.Count > 0 ? $"Test scenarios for {string.Join(", ", gap.Journeys)} need the {gap.MissingLabel} source as well. " : "")
-        + $"Import {gap.ExpectedArtifact ?? $"the {gap.MissingLabel} source"} too — the order does not matter. Recognised from the code's components and projects, not the file name.";
+        $"Denne ZIP-en ble gjenkjent som {gap.RecognisedAs} i {gap.PackName}, som virker sammen med {gap.MissingLabel}. "
+        + (gap.Journeys.Count > 0 ? $"Testscenarioene for {string.Join(", ", gap.Journeys)} trenger også kilden til {gap.MissingLabel}. " : "")
+        + $"Importer {gap.ExpectedArtifact ?? $"kilden til {gap.MissingLabel}"} også — rekkefølgen spiller ingen rolle. Gjenkjent ut fra komponentene og prosjektene i koden, ikke filnavnet.";
 
     public static IReadOnlyList<ImportAttentionItem> Attention(CurrentWorkspaceSnapshot? workspace, SourceSetupView? setup, ProjectImportCurrentSource? source, bool environmentSelected)
     {
@@ -388,8 +397,8 @@ public static class ImportProjectOverview
             {
                 var n = role.Ambiguities.Count;
                 var noun = Noun(role.Role, n);
-                items.Add(new($"ambiguous-{role.Role}", $"{n} {Cap(noun)} require{(n == 1 ? "s" : "")} clarification",
-                    $"Several possible files in one feature or folder — where: {string.Join("; ", role.Ambiguities.Select(a => a.Where))}.", "Choose file",
+                items.Add(new($"ambiguous-{role.Role}", $"{n} {noun} må avklares",
+                    $"Flere mulige filer i én funksjon eller mappe — hvor: {string.Join("; ", role.Ambiguities.Select(a => a.Where))}.", "Velg fil",
                     ProjectInputPresentation.ExplorerRoute(role.Role)));
             }
         }
@@ -401,28 +410,28 @@ public static class ImportProjectOverview
                 // The exact role that is missing ("M2LB application source missing"), and what was checked — never "M2LB: Not found".
                 var text = status.State switch
                 {
-                    _ when SourceSetupPresentation.IsAmbiguous(status) => $"{status.Role.Label} source requires clarification",
-                    TestPackSourceState.Missing => $"{status.Role.Label} source missing",
-                    TestPackSourceState.ReviewRequired => $"{status.Role.Label} source binding needs review",
+                    _ when SourceSetupPresentation.IsAmbiguous(status) => $"Kilden {status.Role.Label} må avklares",
+                    TestPackSourceState.Missing => $"Kilden {status.Role.Label} mangler",
+                    TestPackSourceState.ReviewRequired => $"Koblingen til kilden {status.Role.Label} må gjennomgås",
                     _ => $"{status.Role.Label}: {line.State}",
                 };
-                var expected = status.State == TestPackSourceState.Missing && status.Role.ExpectedArtifact is { Length: > 0 } artifact ? $" Expected: {artifact}." : "";
+                var expected = status.State == TestPackSourceState.Missing && status.Role.ExpectedArtifact is { Length: > 0 } artifact ? $" Forventet: {artifact}." : "";
                 // The source this import works with: say why it matters for this import instead of only "missing".
                 if (partners.FirstOrDefault(g => g.PackId == pack.PackId && g.RoleKey == status.Role.Key) is { } partner)
                 {
-                    items.Add(new($"setup-{pack.PackId}-{status.Role.Key}", $"Also import the {status.Role.Label} source", PartnerSourceText(partner),
-                        line.ActionLabel ?? "Import ZIP", line.Href ?? "#pi-setup-heading", Group: ImportAttentionGroup.TestingSetup));
+                    items.Add(new($"setup-{pack.PackId}-{status.Role.Key}", $"Importer også kilden {status.Role.Label}", PartnerSourceText(partner),
+                        line.ActionLabel ?? "Importer ZIP", line.Href ?? "#pi-setup-heading", Group: ImportAttentionGroup.TestingSetup));
                     continue;
                 }
                 items.Add(new($"setup-{pack.PackId}-{status.Role.Key}", text, $"{pack.DisplayName}: {SourceSetupPresentation.Sentence(status)}{expected}",
-                    line.ActionLabel ?? "Review setup", line.Href ?? "#pi-setup-heading", Group: ImportAttentionGroup.TestingSetup));
+                    line.ActionLabel ?? "Se oppsettet", line.Href ?? "#pi-setup-heading", Group: ImportAttentionGroup.TestingSetup));
             }
         if (source is { SnapshotId: null, SourceDetected: true })
-            items.Add(new("source-analysis", "Source analysis was not created for this project", source.Detail, source.CanRetry ? "Retry" : "View details", "#pi-current-heading",
+            items.Add(new("source-analysis", "Kildeanalysen ble ikke laget for dette prosjektet", source.Detail, source.CanRetry ? "Prøv igjen" : "Vis detaljer", "#pi-current-heading",
                 Group: ImportAttentionGroup.SourceAnalysis));
         if (!environmentSelected)
-            items.Add(new("test-environment", "No test environment selected", "Integration and runtime reviews need one. Document review does not.",
-                "Select test environment", NavigationCatalog.TargetEnvironmentsRoute, Informational: true, Group: ImportAttentionGroup.Environment));
+            items.Add(new("test-environment", "Ingen testmiljø valgt", "Integrasjonsgjennomganger og kjøringer trenger et testmiljø. Gjennomgang av dokumenter gjør ikke det.",
+                "Velg testmiljø", NavigationCatalog.TargetEnvironmentsRoute, Informational: true, Group: ImportAttentionGroup.Environment));
         return items;
     }
 
@@ -432,40 +441,46 @@ public static class ImportProjectOverview
 
     public static string GroupTitle(ImportAttentionGroup group) => group switch
     {
-        ImportAttentionGroup.Documents => "Project documents",
-        ImportAttentionGroup.TestingSetup => "Testing setup",
-        ImportAttentionGroup.SourceAnalysis => "Source analysis",
-        _ => "Environment",
+        ImportAttentionGroup.Documents => "Prosjektdokumenter",
+        ImportAttentionGroup.TestingSetup => "Testoppsett",
+        ImportAttentionGroup.SourceAnalysis => "Kildeanalyse",
+        _ => "Testmiljø",
     };
 
     // ── Previously imported projects ─────────────────────────────────────────────────
 
-    /// <summary>"24 Oct 2026".</summary>
-    public static string Date(DateTimeOffset at) => at.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly string[] Months = ["jan.", "feb.", "mars", "apr.", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."];
+
+    /// <summary>"24. okt. 2026" (bokmål; built by hand so it does not depend on the browser's culture data).</summary>
+    public static string Date(DateTimeOffset at) { var d = at.ToLocalTime(); return $"{d.Day}. {Months[d.Month - 1]} {d.Year}"; }
 
     /// <summary>An area status in words: "Not detected", "Not analyzed" (the snapshot predates the area).</summary>
     public static string AreaStatus(string status) => status switch
     {
-        "NotDetected" => "Not detected",
-        "NotAnalyzed" => "Not analyzed",
+        "NotDetected" => "Ikke funnet",
+        "NotAnalyzed" => "Ikke analysert",
+        "Complete" => "Fullført",
+        "Partial" => "Delvis",
+        "Failed" => "Feilet",
+        "Unsupported" => "Ikke støttet",
+        "Ready" => "Klar",
         _ => status,
     };
 
-    /// <summary>"Imported 24 Oct 2026".</summary>
-    public static string Imported(DateTimeOffset at) => "Imported " + at.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>"Importert 24. okt. 2026".</summary>
+    public static string Imported(DateTimeOffset at) => "Importert " + Date(at);
 
-    /// <summary>"Source + 2 documents", "Source only", "2 documents" — what the earlier import holds.</summary>
+    /// <summary>"Kildekode + 2 dokumenter", "Bare kildekode", "2 dokumenter" — what the earlier import holds.</summary>
     public static string Contents(PreviousImportRow row)
     {
-        var documents = row.Documents.StartsWith("No ", StringComparison.Ordinal) ? null : row.Documents.Split(" · ")[0];
+        var documents = row.Documents.StartsWith("Ingen ", StringComparison.Ordinal) ? null : row.Documents.Split(" · ")[0];
         return (row.HasSource, documents) switch
         {
-            (true, { } d) => $"Source + {d}",
-            (true, null) => "Source only",
+            (true, { } d) => $"Kildekode + {d}",
+            (true, null) => "Bare kildekode",
             (false, { } d) => d,
-            _ => "Nothing recorded",
+            _ => "Ingenting registrert",
         };
     }
 
-    private static string Cap(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

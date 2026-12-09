@@ -136,7 +136,7 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
 
             // 1. Project Sources → Import from folder: the pop-up with three tabs; the project's own ZIP is suggested and preselected.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Project Sources", new() { Timeout = 120000 });
+            await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Prosjektkilder", new() { Timeout = 120000 });
             await page.GetByTestId("pi-header-folder").ClickAsync();
             var dialog = page.GetByTestId("psi");
             await Assertions.Expect(page.GetByTestId("psi-tabs")).ToBeVisibleAsync(new() { Timeout = 60000 });
@@ -149,7 +149,7 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
             // 2. One click per optional tab; the import order is the project first.
             await ChooseAsync(page, "Component", componentZip);
             await ChooseAsync(page, "Infrastructure", infraZip);
-            await Assertions.Expect(page.GetByTestId("psi-order")).ToContainTextAsync("the project first");
+            await Assertions.Expect(page.GetByTestId("psi-order")).ToContainTextAsync("prosjektet først");
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-dialog.png"), FullPage = true });
             await page.GetByTestId("psi-import").ClickAsync();
 
@@ -183,7 +183,7 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
             output.WriteLine("Modul: " + string.Join(" | ", await modules.AllInnerTextsAsync()));
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-modules.png"), FullPage = true });
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Project Sources", new() { Timeout = 120000 });
+            await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Prosjektkilder", new() { Timeout = 120000 });
 
             // 4. The same component again: «Already imported», nothing imported twice; the project is not required once it is imported.
             await page.GetByTestId("pi-header-folder").ClickAsync();

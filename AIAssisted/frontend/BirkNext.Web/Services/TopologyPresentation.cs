@@ -269,7 +269,7 @@ public static class TopologyPresentation
     /// <summary>What the group's action means and where it is done (the owner page); the action itself stays on each item.</summary>
     public static string NextAction(TopologyGapAction action) => action switch
     {
-        TopologyGapAction.ImportSource => "Import the missing source in Project Sources. Topology imports nothing itself.",
+        TopologyGapAction.ImportSource => "Import the missing source in Prosjektkilder. Topology imports nothing itself.",
         TopologyGapAction.BindSource => "Bind the available source in Integration Quality Review → Setup & Evidence (available is not bound).",
         TopologyGapAction.ReviewCandidates => "Choose one source among the candidates in Integration Quality Review → Setup & Evidence; the newest is never chosen automatically.",
         TopologyGapAction.ReanalyzeSource => "Re-analyze the source in Source Analysis.",

@@ -348,7 +348,7 @@ public sealed class GitSourcesUiTests : BunitContext
         cut.Find("[data-testid=giw-commit-problem]");
         cut.Find("[data-testid=giw-import]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=giw-commit]").Change(Sha.ToUpperInvariant());
-        cut.Find("[data-testid=giw-roles]").TextContent.Should().Contain("Contracts").And.Contain("step 3", "the repository's roles from its last import are suggested again, confirmed in the import's step 3");
+        cut.Find("[data-testid=giw-roles]").TextContent.Should().Contain("Kontrakter").And.Contain("steg 3", "the repository's roles from its last import are suggested again, confirmed in the import's step 3");
         cut.Find("[data-testid=giw-import]").Click();
 
         cut.WaitForAssertion(() => queued.Should().NotBeNull());

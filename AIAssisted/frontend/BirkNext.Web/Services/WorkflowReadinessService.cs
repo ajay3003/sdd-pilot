@@ -717,7 +717,7 @@ public sealed class WorkflowReadinessService : IWorkflowReadinessService, IDispo
             },
             binding switch
             {
-                SourceBindingState.NoSource => "Add a source snapshot (Project Sources or Source Analysis) to review implementation evidence. Implementation is Not assessed.",
+                SourceBindingState.NoSource => "Add a source snapshot (Prosjektkilder or Source Analysis) to review implementation evidence. Implementation is Not assessed.",
                 SourceBindingState.NotEstablished => "Source snapshot is available, but this Artifact Pack is not yet mapped to source evidence. Implementation is Not assessed until explicit CodeLinks are bound.",
                 SourceBindingState.NoScope => "Source snapshot is available. Choose a module (Artifact Pack) first: its source binding is evaluated for that pack. Implementation is Not assessed.",
                 _ => "Explicit source-backed evidence is recorded for this Artifact Pack.",

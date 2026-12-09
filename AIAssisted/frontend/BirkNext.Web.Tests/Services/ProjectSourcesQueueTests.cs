@@ -46,8 +46,8 @@ public sealed class ProjectSourcesQueueTests
     [Fact]
     public void Components_wait_for_the_project_unless_it_is_already_imported()
     {
-        ProjectSourcesQueue.Blocked([], false).Should().Be("Choose at least one ZIP file.");
-        ProjectSourcesQueue.Blocked([Common], false).Should().Contain("project's ZIP file first");
+        ProjectSourcesQueue.Blocked([], false).Should().Be("Velg minst én ZIP-fil.");
+        ProjectSourcesQueue.Blocked([Common], false).Should().Contain("prosjektets ZIP-fil først");
         ProjectSourcesQueue.Blocked([Common], projectAlreadyImported: true).Should().BeNull();
         ProjectSourcesQueue.Blocked([Project, Common, Iac], false).Should().BeNull();
     }
@@ -106,6 +106,6 @@ public sealed class ProjectSourcesQueueTests
         ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.Mixed, BirkNext.Specifications.SpecificationFormatDetectionKind.Both).Should().BeNull("per module reads both");
         ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.SpecKit, BirkNext.Specifications.SpecificationFormatDetectionKind.None).Should().BeNull("nothing to compare with");
         ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.SpecKit, BirkNext.Specifications.SpecificationFormatDetectionKind.OpenSpec)
-            .Should().Be("Read as Spec Kit, as set for this source; the ZIP looks like OpenSpec.");
+            .Should().Be("Lest som Spec Kit, slik det er satt for denne kilden; ZIP-en ser ut som OpenSpec.");
     }
 }

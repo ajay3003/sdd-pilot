@@ -544,7 +544,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
 
         // Tester actions grouped, each with an owner and one action; the raw checks stay behind a disclosure.
         page.FindAll("[data-testid=snt-blocker-group]").Select(group => group.GetAttribute("data-group")).Should().Equal("source", "authentication");
-        page.FindAll("[data-testid=snt-blocker-owner]").Select(o => o.TextContent).Should().Equal("Owner: Project Sources", "Owner: Target Environment");
+        page.FindAll("[data-testid=snt-blocker-owner]").Select(o => o.TextContent).Should().Equal("Owner: Prosjektkilder", "Owner: Target Environment");
         page.Find("[data-testid=snt-blocker-details-body]").HasAttribute("hidden").Should().BeTrue("the prerequisite checks are collapsed");
         page.FindAll("[data-testid=snt-attention-item]").Select(li => li.GetAttribute("data-key")).Should().Equal("altinn-auth", "source:MM");
         page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-source-badge]").Should().OnlyContain(badge => badge.TextContent == "Source: BirkNext");

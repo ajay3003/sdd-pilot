@@ -210,7 +210,7 @@
            environment ID only adds legacy per-target snapshots an earlier version stored; blank lists the workspace's snapshots. *@
         <label for="sdd-source-environment">Source Analysis environment ID (optional)</label>
         <input id="sdd-source-environment" @bind="_sourceEnvironment" aria-describedby="sdd-source-environment-help" />
-        <p id="sdd-source-environment-help" class="field-help">Leave blank to use the project's Source Analysis snapshots (for example from Project Sources).</p>
+        <p id="sdd-source-environment-help" class="field-help">Leave blank to use the project's Source Analysis snapshots (for example from Prosjektkilder).</p>
         <button data-testid="ier-load-snapshots" @onclick="LoadSourceSnapshotsAsync">Load Source Analysis snapshots</button>
         @if (!string.IsNullOrWhiteSpace(_sourceMessage)) { <p role="status" data-testid="ier-source-message">@_sourceMessage</p> }
         @foreach (var source in Artifacts.SddLifecycle.SourceSnapshots.OrderByDescending(x => x.AnalyzedAt))

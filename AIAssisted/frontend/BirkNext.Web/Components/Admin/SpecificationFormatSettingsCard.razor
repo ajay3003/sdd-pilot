@@ -10,7 +10,7 @@
     <header class="gsx-header">
         <div>
             <h2 id="sfx-title" class="gsx-title">Specification format</h2>
-            <p class="gsx-subtitle">Which specification format BirkNext reads for each application. Project Sources detects the format and stores it here; change it only to correct it. Spec Kit is the default.</p>
+            <p class="gsx-subtitle">Which specification format BirkNext reads for each application. Prosjektkilder detects the format and stores it here; change it only to correct it. Spec Kit is the default.</p>
         </div>
         @if (Selected is { } shown)
         {
@@ -25,7 +25,7 @@
     }
     else if (_view.Applications.Count == 0)
     {
-        <p class="gsx-notice" data-testid="sfx-empty">No application has been imported yet. Project Sources detects the format of the first import and stores it here.</p>
+        <p class="gsx-notice" data-testid="sfx-empty">No application has been imported yet. Prosjektkilder detects the format of the first import and stores it here.</p>
     }
     else
     {

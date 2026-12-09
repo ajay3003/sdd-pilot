@@ -12,27 +12,27 @@
    fetches before importing, so each import is a new snapshot of the current code; earlier snapshots are never replaced. Opening reads only
    local state; a remote is contacted only when the tester imports with "latest" ticked. *@
 <section class="giw" aria-labelledby="giw-title" data-testid="giw">
-    <h3 id="giw-title" class="giw-title">Import from Git</h3>
-    <p class="giw-muted">Uses the Git installed on this computer and its sign-in (Git Credential Manager or SSH keys). Read-only: BirkNext never pushes and never changes your working folders.</p>
+    <h3 id="giw-title" class="giw-title">Importer fra Git</h3>
+    <p class="giw-muted">Bruker Git som er installert på denne maskinen, og innloggingen der (Git Credential Manager eller SSH-nøkler). Bare lesing: BirkNext pusher aldri og endrer aldri arbeidsmappene dine.</p>
 
     @if (_status is null)
     {
-        <ReviewStageList Stages="@([new ReviewStage("status", "Reading the Git installation", ReviewStageState.Running)])" TestId="giw-loading" />
+        <ReviewStageList Stages="@([new ReviewStage("status", "Leser Git-installasjonen", ReviewStageState.Running)])" TestId="giw-loading" />
     }
     else if (_status.Installation is not { Found: true })
     {
         <p class="giw-muted" data-testid="giw-not-connected">@(_status.Installation?.Problem ?? _status.Message)
-            <a href="@ManageHref">Git Sources in System Settings</a>.</p>
+            <a href="@ManageHref">Git Sources i System Settings</a>.</p>
     }
     else if (_environmentId is null)
     {
-        <p class="giw-muted" data-testid="giw-no-project">Choose a Target Environment (your BirkNext project) first: repositories are connected per project.</p>
+        <p class="giw-muted" data-testid="giw-no-project">Velg først et testmiljø (BirkNext-prosjektet ditt): repositoryer kobles til per prosjekt.</p>
     }
     else if (_links.Count == 0)
     {
         @if (_error is not null) { <p class="giw-error" role="alert" data-testid="giw-error">@_error</p> }
-        <p class="giw-muted" data-testid="giw-empty">No repository is connected to @(_projectName ?? "this project") yet.
-            Add its Git URL once in <a href="@ManageHref" data-testid="giw-manage">System Settings → Git Sources</a>; it is then listed here and on every page that uses repositories.</p>
+        <p class="giw-muted" data-testid="giw-empty">Ingen repository er koblet til @(_projectName ?? "dette prosjektet") ennå.
+            Legg inn Git-adressen én gang i <a href="@ManageHref" data-testid="giw-manage">System Settings → Git Sources</a>; da vises det her og på alle sider som bruker repositoryer.</p>
     }
     else
     {
@@ -43,13 +43,13 @@
             <label for="giw-repo" class="giw-label">Repository</label>
             <div class="giw-pick-row">
                 <select id="giw-repo" class="form-control giw-select" value="@(_choice?.Link.Id ?? "")" disabled="@Busy" @onchange="e => ChooseAsync(e.Value?.ToString())" data-testid="giw-repo">
-                    <option value="">Choose a repository…</option>
+                    <option value="">Velg et repository …</option>
                     @foreach (var link in _links)
                     {
                         <option value="@link.Id" data-testid="giw-repo-option">@GitSourcesPresentation.PickerLabel(link)</option>
                     }
                 </select>
-                <a href="@ManageHref" class="giw-small" data-testid="giw-manage">Add or manage repositories</a>
+                <a href="@ManageHref" class="giw-small" data-testid="giw-manage">Legg til eller administrer repositoryer</a>
             </div>
         </div>
 
@@ -58,26 +58,26 @@
             var link = choice.Link;
             <div class="giw-chosen" data-testid="giw-chosen" data-repo="@link.Id">
                 <p class="giw-muted giw-small" data-testid="giw-repo-facts">@GitSourcesPresentation.KindLabel(link) · @GitSourcesPresentation.FetchText(link, DateTimeOffset.UtcNow)
-                    @if (link.LastImport is { } last) { <span data-testid="giw-linked"> · last imported @last.CommitSha[..8] (@last.Branch, @last.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</span> }
-                    else { <span data-testid="giw-never-imported"> · not imported yet</span> }
+                    @if (link.LastImport is { } last) { <span data-testid="giw-linked"> · sist importert @last.CommitSha[..8] (@last.Branch, @last.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</span> }
+                    else { <span data-testid="giw-never-imported"> · ikke importert ennå</span> }
                 </p>
                 @if (GitSourcesPresentation.FetchHint(link.LastFetchFailure) is { } hint) { <p class="giw-muted giw-small" data-testid="giw-hint">@hint</p> }
                 @Configure(link, choice)
 
                 @if (Session.ChosenRoles.Count > 0)
                 {
-                    <p class="giw-muted giw-small" data-testid="giw-roles">Roles from its last import: @string.Join(", ", Session.ChosenRoles.Order().Select(ApplicationContexts.RoleLabel)) · you confirm them in step 3.</p>
+                    <p class="giw-muted giw-small" data-testid="giw-roles">Roller fra forrige import: @string.Join(", ", Session.ChosenRoles.Order().Select(ApplicationContexts.RoleLabelNorwegian)) · du bekrefter dem i steg 3.</p>
                 }
 
                 <label class="giw-latest"><input type="checkbox" checked="@choice.GetLatest" disabled="@(choice.Commit is { Length: > 0 })" @onchange="e => choice.GetLatest = (bool)e.Value!" data-testid="giw-latest" />
-                    Get the latest code first <span class="giw-muted giw-small">(fetches the branch now, so this import is a new snapshot of the current code)</span></label>
+                    Hent den nyeste koden først <span class="giw-muted giw-small">(henter grenen nå, så denne importen blir en ny kildeanalyse av den gjeldende koden)</span></label>
 
                 <div class="giw-review" data-testid="giw-review">
-                    <p class="giw-muted giw-small">The import goes through the same review as a ZIP. It becomes a new snapshot; earlier snapshots are never replaced.</p>
-                    <Button Variant="ButtonVariant.Primary" Disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))" OnClick="ImportAsync" data-testid="giw-import">Import @link.Repository</Button>
+                    <p class="giw-muted giw-small">Importen går gjennom de samme stegene som en ZIP. Den blir en ny kildeanalyse; tidligere kildeanalyser erstattes aldri.</p>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))" OnClick="ImportAsync" data-testid="giw-import">Importer @link.Repository</Button>
                     @if (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null)
                     {
-                        <p class="giw-muted giw-small" data-testid="giw-needs-fetch">Nothing has been fetched from this repository yet: tick “Get the latest code first”.</p>
+                        <p class="giw-muted giw-small" data-testid="giw-needs-fetch">Ingenting er hentet fra dette repositoryet ennå: kryss av for «Hent den nyeste koden først».</p>
                     }
                 </div>
             </div>
@@ -156,19 +156,19 @@
         choice.CommitProblem = null;
         if (string.IsNullOrWhiteSpace(choice.Commit)) { choice.Commit = null; return; }
         choice.Commit = choice.Commit.Trim().ToLowerInvariant();
-        if (!GitSourcePolicy.IsCommitSha(choice.Commit)) choice.CommitProblem = "A full 40-character commit SHA is required.";
+        if (!GitSourcePolicy.IsCommitSha(choice.Commit)) choice.CommitProblem = "En fullstendig commit-SHA på 40 tegn kreves.";
     }
 
-    private Task ImportAsync() => Act(_choice is { GetLatest: true, Commit: null } ? "Getting the latest code. If Git Credential Manager opens a sign-in window, complete it there…" : "Saving the branch and roles…", async () =>
+    private Task ImportAsync() => Act(_choice is { GetLatest: true, Commit: null } ? "Henter den nyeste koden. Hvis Git Credential Manager åpner et innloggingsvindu, fullfør innloggingen der …" : "Lagrer grenen og rollene …", async () =>
     {
-        if (_environmentId is not { } environment) { _error = "Choose a Target Environment (BirkNext project) first."; return; }
+        if (_environmentId is not { } environment) { _error = "Velg først et testmiljø (BirkNext-prosjekt)."; return; }
         if (_choice is not { } c) return;
         var roles = Session.ChosenRoles.Select(r => r.ToString()).ToList();
         if (c.GetLatest && c.Commit is null)
         {
             var (fetched, fetchError) = await Git.FetchAsync(c.Link.Id, c.Link.EnvironmentId);
-            if (fetched is null) { _error = $"Getting the latest code from {c.Link.Repository} failed: {fetchError}"; return; }
-            if (fetched.LastFetchFailure is { } failure) { _error = $"Getting the latest code from {c.Link.Repository} failed: {fetched.LastFetchProblem ?? GitSourcePolicy.Describe(failure)}"; c.Link = fetched; return; }
+            if (fetched is null) { _error = $"Henting av den nyeste koden fra {c.Link.Repository} feilet: {fetchError}"; return; }
+            if (fetched.LastFetchFailure is { } failure) { _error = $"Henting av den nyeste koden fra {c.Link.Repository} feilet: {fetched.LastFetchProblem ?? GitSourcePolicy.Describe(failure)}"; c.Link = fetched; return; }
             c.Link = fetched;
         }
         // The branch and roles are the link's (shown in Source Management); a specific commit is this import only, never a pin.
@@ -183,14 +183,14 @@
     private RenderFragment Configure(GitSourceLink link, Choice choice) => __builder =>
     {
         <div class="giw-config" data-testid="giw-config">
-            <label>Branch
+            <label>Gren
                 <select value="@choice.Branch" @onchange="e => choice.Branch = e.Value?.ToString() ?? choice.Branch" data-testid="giw-branch">
                     @if (choice.Branches.All(b => b.Name != choice.Branch)) { <option value="@choice.Branch">@choice.Branch</option> }
-                    @foreach (var b in choice.Branches) { <option value="@b.Name">@b.Name@(b.IsDefault ? " (default)" : "") · @b.CommitSha[..8]@(b.CommittedAt is { } d ? $" · {d.UtcDateTime:yyyy-MM-dd}" : "")</option> }
+                    @foreach (var b in choice.Branches) { <option value="@b.Name">@b.Name@(b.IsDefault ? " (standard)" : "") · @b.CommitSha[..8]@(b.CommittedAt is { } d ? $" · {d.UtcDateTime:yyyy-MM-dd}" : "")</option> }
                 </select>
             </label>
-            <label>Specific commit (optional)
-                <input class="form-control" @bind="choice.Commit" @bind:after="() => CheckCommit(choice)" placeholder="40-character SHA" spellcheck="false" data-testid="giw-commit" />
+            <label>Bestemt commit (valgfritt)
+                <input class="form-control" @bind="choice.Commit" @bind:after="() => CheckCommit(choice)" placeholder="SHA på 40 tegn" spellcheck="false" data-testid="giw-commit" />
             </label>
             @if (choice.CommitProblem is { } problem) { <span class="giw-error giw-small" data-testid="giw-commit-problem">@problem</span> }
         </div>

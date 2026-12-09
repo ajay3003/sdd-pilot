@@ -96,7 +96,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         Preview = null; Discovery = null; Classified = 0; ClassifyTotal = 0; UploadedBytes = 0; UploadTotalBytes = size; GitRevision = null; AutoDrafts = [];
         FileName = fileName;
         Phase = ProjectImportPhase.Validating;
-        Progress = new ProjectImportCommitEvent { Stage = "Uploading and validating the archive", Detail = "Reading the ZIP and checking its entries." };
+        Progress = new ProjectImportCommitEvent { Stage = "Laster opp og kontrollerer arkivet", Detail = "Leser ZIP-en og sjekker filene i den." };
         StartedAt = DateTimeOffset.UtcNow;
         Notify();
         var run = operations.Start(new OperationRequest(OperationKind.ProjectImportUpload, $"Checking {fileName}", new OperationContext(fileName, "project-import:upload"), Route)
@@ -112,16 +112,16 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     {
         try
         {
-            progress.Stage("Uploading the archive", fileName, 0, size, "bytes");
+            progress.Stage("Laster opp arkivet", fileName, 0, size, "byte");
             await using var source = await open(ct);
             await using var counted = new CountingStream(source, read =>
             {
                 UploadedBytes = read;
-                progress.Stage("Uploading the archive", fileName, read, size, "bytes");
+                progress.Stage("Laster opp arkivet", fileName, read, size, "byte");
                 Notify();
             });
             var (preview, error) = await api.PreviewAsync(fileName, counted, ct);
-            if (preview is null) return Fail(error ?? new("IMPORT_PREVIEW_FAILED", "validation", "The archive could not be previewed. Nothing was imported."));
+            if (preview is null) return Fail(error ?? new("IMPORT_PREVIEW_FAILED", "validation", "Arkivet kunne ikke forhåndsvises. Ingenting ble importert."));
             return await AdoptAsync(preview, setup, progress, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -132,16 +132,16 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
             Notify();
             throw;
         }
-        catch (IOException) { return Fail(new("ARCHIVE_TOO_LARGE", "upload", "The selected ZIP exceeds the 50 MB upload limit.", Limit: MaxUploadBytes)); }
-        catch (HttpRequestException ex) { return Fail(new("IMPORT_UNAVAILABLE", "upload", $"{BackendRequestClassifier.FromException("Project import", ex).UserMessage} Nothing was imported.")); }
-        catch (TaskCanceledException) { return Fail(new("IMPORT_TIMEOUT", "upload", "The archive check did not finish before the request timed out. Nothing was imported; retry.")); }
-        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { return Fail(new("IMPORT_PREVIEW_FAILED", "validation", BackendRequestClassifier.FromException("Project import", ex).UserMessage)); }
+        catch (IOException) { return Fail(new("ARCHIVE_TOO_LARGE", "upload", "Den valgte ZIP-en er større enn grensen på 50 MB for opplasting.", Limit: MaxUploadBytes)); }
+        catch (HttpRequestException ex) { return Fail(new("IMPORT_UNAVAILABLE", "upload", $"{BackendRequestClassifier.FromException("Import av prosjekt", ex).UserMessage} Ingenting ble importert.")); }
+        catch (TaskCanceledException) { return Fail(new("IMPORT_TIMEOUT", "upload", "Kontrollen av arkivet ble ikke ferdig før forespørselen gikk ut på tid. Ingenting ble importert; prøv igjen.")); }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { return Fail(new("IMPORT_PREVIEW_FAILED", "validation", BackendRequestClassifier.FromException("Import av prosjekt", ex).UserMessage)); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Type only: the message can carry paths or response text.
             Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ProjectImportSession>.Instance,
                 "Project import preview failed before a backend answer. Exception type {ExceptionType}", ex.GetType().FullName);
-            return Fail(new("IMPORT_PREVIEW_FAILED", "validation", "The archive could not be previewed. Nothing was imported; choose it again and retry."));
+            return Fail(new("IMPORT_PREVIEW_FAILED", "validation", "Arkivet kunne ikke forhåndsvises. Ingenting ble importert; velg det igjen og prøv på nytt."));
         }
 
         OperationOutcome Fail(SourceUploadFailure failure)
@@ -162,7 +162,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         if (ChosenRoles.Count == 0) DetectRoles = true;
         Phase = ProjectImportPhase.Classifying;
         ClassifyTotal = preview.Documents.Count;
-        progress.Stage("Detecting document roles", null, 0, ClassifyTotal, "documents");
+        progress.Stage("Finner dokumentroller", null, 0, ClassifyTotal, "dokumenter");
         Notify();
         // The page loads the source setup asynchronously; a file chosen before it arrived would otherwise be checked without the stored snapshots, and
         // a re-zipped archive with the same content would not be recognised. Read it here when it is missing (null again only if unreadable).
@@ -171,14 +171,14 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         Discovery = await ProjectImportArtifactDiscovery.FromAsync(preview, new Progress<(int Done, int Total)>(p =>
         {
             Classified = p.Done; ClassifyTotal = p.Total;
-            progress.Stage("Detecting document roles", null, p.Done, p.Total, "documents");
+            progress.Stage("Finner dokumentroller", null, p.Done, p.Total, "dokumenter");
             Notify();
         }));
         ct.ThrowIfCancellationRequested();
         Phase = ProjectImportPhase.Preview;
         StartedAt = null;
         Notify();
-        return OperationOutcome.Success(Route, "Review the import");
+        return OperationOutcome.Success(Route, "Se gjennom importen");
     }
 
     /// <summary>Repositories still to import from one Azure DevOps selection (each through its own review), and how many were selected.</summary>
@@ -208,7 +208,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         Preview = null; Discovery = null; Classified = 0; ClassifyTotal = 0; UploadedBytes = 0; UploadTotalBytes = 0; GitRevision = null; AutoDrafts = [];
         FileName = label;
         Phase = ProjectImportPhase.Validating;
-        Progress = new ProjectImportCommitEvent { Stage = "Reading the commit with Git", Detail = "Resolving the branch to its commit and validating the archive." };
+        Progress = new ProjectImportCommitEvent { Stage = "Leser commiten med Git", Detail = "Finner commiten for grenen og kontrollerer arkivet." };
         StartedAt = DateTimeOffset.UtcNow;
         Notify();
         var run = operations.Start(new OperationRequest(OperationKind.ProjectImportUpload, $"Checking {label}", new OperationContext(label, "project-import:git"), Route)
@@ -216,14 +216,14 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
             IdempotencyKey = "project-import", Cancellable = true,
         }, async (progress, ct) =>
         {
-            progress.Stage("Reading the commit with Git", label, 0, 1, "steps");
+            progress.Stage("Leser commiten med Git", label, 0, 1, "steg");
             try
             {
                 var (result, error) = await fetch(ct);
                 if (result?.Preview is not { } preview)
                 {
                     StartedAt = null; Phase = ProjectImportPhase.Choose; ShowUpload = true; InputGeneration++;
-                    Failure = new("GIT_IMPORT_FAILED", "git", (result?.Failure ?? error ?? "The commit could not be imported.") + " Nothing was imported.");
+                    Failure = new("GIT_IMPORT_FAILED", "git", (result?.Failure ?? error ?? "Commiten kunne ikke importeres.") + " Ingenting ble importert.");
                     Notify();
                     return OperationOutcome.Failure(Failure.Message, canRetry: false);
                 }
@@ -248,10 +248,10 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     public Task<OperationSnapshot> StartImportAsync()
     {
         if (IsBusy && _running is { } running) return running;
-        if (Preview is not { } preview || Discovery is not { } discovery) return Task.FromResult(new OperationSnapshot { Status = OperationStatus.Failed, Error = "Nothing to import." });
+        if (Preview is not { } preview || Discovery is not { } discovery) return Task.FromResult(new OperationSnapshot { Status = OperationStatus.Failed, Error = "Ingenting å importere." });
         var retryOf = Failure is not null ? OperationId : null;
         Failure = null; KeptSelectionNote = null;
-        Progress = new ProjectImportCommitEvent { Stage = "Starting the project import", Detail = "Sending the staged archive to the existing import service." };
+        Progress = new ProjectImportCommitEvent { Stage = "Starter importen av prosjektet", Detail = "Sender det mellomlagrede arkivet til importtjenesten." };
         StartedAt = DateTimeOffset.UtcNow;
         Phase = ProjectImportPhase.Importing;
         Notify();
@@ -270,44 +270,44 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     {
         ProjectImportCommitResult? commit;
         SourceUploadFailure? error;
-        progress.Stage("Starting the project import");
+        progress.Stage("Starter importen av prosjektet");
         var events = new Progress<ProjectImportCommitEvent>(update =>
         {
             if (Phase != ProjectImportPhase.Importing) return;
             Progress = update;
             // Stage n of N is reported as text: stages differ in size, so it is not an overall percentage.
-            progress.Stage(update.Stage, update.StageNumber is { } n && update.StageCount is { } c ? $"Source Analysis stage {n} of {c}" : update.Detail);
+            progress.Stage(update.Stage, update.StageNumber is { } n && update.StageCount is { } c ? $"Source Analysis, steg {n} av {c}" : update.Detail);
             Notify();
         });
         try { (commit, error) = await api.CommitWithProgressAsync(preview.StagingId, events, ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Cancelled before a result: nothing is activated (Source Analysis stops between work units; a completed snapshot is reused on retry).
-            Restore(new SourceUploadFailure("IMPORT_CANCELLED", "commit", "The import was cancelled. Nothing was activated in this workspace; the staged archive can be imported again."));
+            Restore(new SourceUploadFailure("IMPORT_CANCELLED", "commit", "Importen ble avbrutt. Ingenting ble tatt i bruk i dette arbeidsområdet; det mellomlagrede arkivet kan importeres på nytt."));
             throw;
         }
-        catch (HttpRequestException ex) { (commit, error) = (null, new SourceUploadFailure("IMPORT_UNAVAILABLE", "upload", $"{BackendRequestClassifier.FromException("Project import", ex).UserMessage} Nothing was activated; retry.")); }
-        catch (TaskCanceledException) { (commit, error) = (null, new SourceUploadFailure("IMPORT_TIMEOUT", "upload", "The import did not finish before the request timed out. Nothing was activated in this workspace; retry — the same archive reuses a snapshot that was already created.")); }
-        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { (commit, error) = (null, new SourceUploadFailure("IMPORT_RESPONSE_INVALID", "commit", BackendRequestClassifier.FromException("Project import", ex).UserMessage)); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { (commit, error) = (null, new SourceUploadFailure("IMPORT_FAILED", "commit", "The import stopped before a result was returned. Retry the staged archive; a completed source snapshot will be reused.")); }
+        catch (HttpRequestException ex) { (commit, error) = (null, new SourceUploadFailure("IMPORT_UNAVAILABLE", "upload", $"{BackendRequestClassifier.FromException("Import av prosjekt", ex).UserMessage} Ingenting ble tatt i bruk; prøv igjen.")); }
+        catch (TaskCanceledException) { (commit, error) = (null, new SourceUploadFailure("IMPORT_TIMEOUT", "upload", "Importen ble ikke ferdig før forespørselen gikk ut på tid. Ingenting ble tatt i bruk i dette arbeidsområdet; prøv igjen — det samme arkivet gjenbruker en kildeanalyse som allerede er laget.")); }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { (commit, error) = (null, new SourceUploadFailure("IMPORT_RESPONSE_INVALID", "commit", BackendRequestClassifier.FromException("Import av prosjekt", ex).UserMessage)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { (commit, error) = (null, new SourceUploadFailure("IMPORT_FAILED", "commit", "Importen stoppet før et resultat kom tilbake. Prøv det mellomlagrede arkivet igjen; en ferdig kildeanalyse blir gjenbrukt.")); }
         if (commit is null)
         {
             // Nothing is activated without a commit result: the workspace never holds half an import.
             Restore(error);
             await RecordFailureAsync(preview, error);
-            if (Phase == ProjectImportPhase.Choose) return OperationOutcome.Failure(error?.Message ?? "The import failed.", canRetry: false);
-            return OperationOutcome.Failure(error?.Message ?? "The import failed.");
+            if (Phase == ProjectImportPhase.Choose) return OperationOutcome.Failure(error?.Message ?? "Importen feilet.", canRetry: false);
+            return OperationOutcome.Failure(error?.Message ?? "Importen feilet.");
         }
         // Point of no return: from here the workspace is updated; a cancellation that arrives now is refused.
-        if (!progress.BeginFinalization("Activating project documents", "Applying the classified candidates to the Shared Artifact Repository."))
+        if (!progress.BeginFinalization("Tar i bruk prosjektdokumentene", "Legger de klassifiserte dokumentene i det felles dokumentlageret."))
         {
-            Restore(new SourceUploadFailure("IMPORT_CANCELLED", "commit", "The import was cancelled. Nothing was activated in this workspace; the staged archive can be imported again."));
+            Restore(new SourceUploadFailure("IMPORT_CANCELLED", "commit", "Importen ble avbrutt. Ingenting ble tatt i bruk i dette arbeidsområdet; det mellomlagrede arkivet kan importeres på nytt."));
             ct.ThrowIfCancellationRequested();
         }
         Commit = commit;
         try
         {
-            Progress = new ProjectImportCommitEvent { Stage = "Activating project documents", Detail = "Applying the classified candidates to the Shared Artifact Repository." };
+            Progress = new ProjectImportCommitEvent { Stage = "Tar i bruk prosjektdokumentene", Detail = "Legger de klassifiserte dokumentene i det felles dokumentlageret." };
             Notify();
             // The import belongs to its own project. If the user selected another project while it ran, it is recorded but not made current.
             var keepSelection = SelectionKey() != selectionAtStart;
@@ -324,9 +324,9 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
             activation.SettleDocuments(record.ImportId, setup);
             ResultSummary = ImportActivitySummary.Of(repository.SddLifecycle, record, setup, DateTimeOffset.UtcNow);
             KeptSelectionNote = keepSelection
-                ? $"“{preview.ProjectName}” was imported. You selected another project while it ran, so that selection was kept — use “Use as current project” to switch."
+                ? $"«{preview.ProjectName}» ble importert. Du valgte et annet prosjekt mens importen pågikk, så det valget ble beholdt — bruk «Bruk som gjeldende prosjekt» for å bytte."
                 : null;
-            Progress = new ProjectImportCommitEvent { Stage = "Saving the workspace", Detail = "Saving the import selection and provenance." };
+            Progress = new ProjectImportCommitEvent { Stage = "Lagrer arbeidsområdet", Detail = "Lagrer valget fra importen og hvor innholdet kommer fra." };
             Notify();
             SaveWarning = !await autoSave.SaveNowAsync();
             if (commit.Source.SnapshotId is not null) await applicability.RefreshAsync();
@@ -348,11 +348,11 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
             Phase = ProjectImportPhase.Result;
             StartedAt = null;
             Notify();
-            return OperationOutcome.Success(Route, keepSelection ? "Imported (selection kept)" : "Open the imported project");
+            return OperationOutcome.Success(Route, keepSelection ? "Importert (valget beholdt)" : "Åpne det importerte prosjektet");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Failure = new("PROJECT_IMPORT_ACTIVATION_FAILED", "workspace", "The workspace update did not finish. Source Analysis may already have saved its snapshot; retry this staged archive to continue.", CorrelationId: null);
+            Failure = new("PROJECT_IMPORT_ACTIVATION_FAILED", "workspace", "Oppdateringen av arbeidsområdet ble ikke ferdig. Source Analysis kan allerede ha lagret kildeanalysen; prøv dette mellomlagrede arkivet igjen for å fortsette.", CorrelationId: null);
             Phase = ProjectImportPhase.Preview;
             StartedAt = null;
             Notify();
@@ -374,18 +374,18 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
             var view = await evidence.GetAsync(null, refresh: true);
             var application = ApplicationContexts.Find(repository.SddLifecycle, record.ApplicationId);
             if (view.EnvironmentId is not { Length: > 0 } environmentId)
-                return text + " Saved in Source Management. No Target Environment is active, so no environment's Project roles were changed.";
+                return text + " Lagret i Source Management. Ingen testmiljø er aktivt, så ingen roller i et testmiljøs prosjekt ble endret.";
             var identity = evidence.TargetApplicationOf(environmentId);
             if (identity is null || application is null || !TargetApplications.SameApplication(identity, application.Name))
-                return text + $" Saved in Source Management. {view.EnvironmentName}'s Target Application is {(identity?.Name ?? "not chosen")}, not {application?.Name ?? record.ProjectName}, so its Project roles were not changed — assign them there if this source belongs to it.";
+                return text + $" Lagret i Source Management. Målapplikasjonen til {view.EnvironmentName} er {(identity?.Name ?? "ikke valgt")}, ikke {application?.Name ?? record.ProjectName}, så rollene i prosjektet ble ikke endret — tildel dem der hvis kilden hører til.";
             var result = await evidence.AssociateAsync(environmentId, [.. roles.Accepted.Select(r => new SourceAssociationChoice(record.ImportId, r))]);
             return result.Saved
-                ? text + $" Saved in Source Management and in {view.EnvironmentName} → Project."
-                : text + $" Saved in Source Management; {view.EnvironmentName} → Project was not changed: {string.Join(" ", result.Problems)}";
+                ? text + $" Lagret i Source Management og i {view.EnvironmentName} → Project."
+                : text + $" Lagret i Source Management; {view.EnvironmentName} → Project ble ikke endret: {string.Join(" ", result.Problems)}";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return text + " Saved in Source Management; the Target Environment's Project roles could not be updated — assign them there.";
+            return text + " Lagret i Source Management; rollene i testmiljøets prosjekt kunne ikke oppdateres — tildel dem der.";
         }
     }
 
@@ -406,8 +406,8 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         if (activity?.CurrentContextId is null || Target != ImportTarget.CurrentApplication || error?.Code == "IMPORT_CANCELLED" || OperationId is not { } attempt) return;
         await activity.RecordAsync(new ProjectActivityRecordRequest
         {
-            Type = ProjectActivityType.ImportFailed, Status = ProjectActivityStatus.Failed, SourceModule = "Project Sources",
-            Title = $"Import failed: {preview.Archive.FileName}", Summary = error?.Message, PackageId = preview.ImportId, PackageName = preview.ProjectName,
+            Type = ProjectActivityType.ImportFailed, Status = ProjectActivityStatus.Failed, SourceModule = "Prosjektkilder",
+            Title = $"Importen feilet: {preview.Archive.FileName}", Summary = error?.Message, PackageId = preview.ImportId, PackageName = preview.ProjectName,
             RelatedEntityType = "ImportAttempt", RelatedEntityId = attempt.ToString("N"), Route = Route, IdempotencyKey = $"import-failed:{attempt:N}",
         });
     }

@@ -12,7 +12,8 @@ namespace BirkNext.Web.Services.ProjectImport;
 public sealed record ImportActivitySummary(string ApplicationId, string ApplicationName, string PackageName, PackageEvidenceRole Role, int Documents,
     string? AnalysisStatus, int Attention)
 {
-    public string RoleLabel => ApplicationContexts.RoleLabel(Role);
+    /// <summary>2026-12-09: Norwegian — shown on Prosjektkilder and in its activity events.</summary>
+    public string RoleLabel => ApplicationContexts.RoleLabelNorwegian(Role);
 
     /// <summary>
     /// "Supporting/shared source · 4 SDD documents · Source Analysis Partial". Only the package's own facts: application-wide setup items
@@ -24,12 +25,12 @@ public sealed record ImportActivitySummary(string ApplicationId, string Applicat
         get
         {
             var parts = new List<string> { RoleLabel };
-            if (Documents > 0) parts.Add($"{Documents} SDD document{(Documents == 1 ? "" : "s")}");
+            if (Documents > 0) parts.Add($"{Documents} SDD-dokument{(Documents == 1 ? "" : "er")}");
             else if (Role is PackageEvidenceRole.PrimaryApplicationSource or PackageEvidenceRole.RelatedApplicationSource or PackageEvidenceRole.Documentation)
-                parts.Add("No SDD project documents detected");
+                parts.Add("Ingen SDD-prosjektdokumenter funnet");
             // "Partial · no application code": an infrastructure, contracts or supporting package never claims application code.
             if (AnalysisStatus is { } status)
-                parts.Add($"Source Analysis {(Role is PackageEvidenceRole.PrimaryApplicationSource or PackageEvidenceRole.RelatedApplicationSource ? status : status.Replace(" · no application code", ""))}");
+                parts.Add($"Source Analysis {(Role is PackageEvidenceRole.PrimaryApplicationSource or PackageEvidenceRole.RelatedApplicationSource ? status : status.Replace(" · ingen applikasjonskode", ""))}");
             return string.Join(" · ", parts);
         }
     }
@@ -38,7 +39,7 @@ public sealed record ImportActivitySummary(string ApplicationId, string Applicat
     {
         if (ApplicationContexts.Find(lifecycle, record.ApplicationId) is not { } application) return null;
         var package = ApplicationContexts.Packages(lifecycle, application.Id, setup).FirstOrDefault(p => p.ImportId == record.ImportId);
-        var source = ProjectImportPresentation.CurrentSource(record, now);
+        var source = ProjectImportPresentation.CurrentSource(record, now, norwegian: true);
         var snapshot = setup is null ? null : ProjectImportHistory.SnapshotsOf(record, setup.Snapshots).OrderByDescending(s => s.SnapshotId == record.SourceSnapshotId).FirstOrDefault();
         var analysis = ImportProjectOverview.SourceAnalysis(source, snapshot);
         // Application-wide setup (every package of the workspace counts), never this package alone; the environment note is not an attention item.
@@ -53,8 +54,8 @@ public sealed record ImportActivitySummary(string ApplicationId, string Applicat
     {
         ProjectContextId = ApplicationId, ProjectName = ApplicationName, Type = ProjectActivityType.ImportCompleted,
         // Attention only for the package's own problem (its source analysis was not created or failed), never for application-wide setup.
-        Status = AnalysisStatus is "Not created" || AnalysisStatus?.StartsWith("Failed", StringComparison.Ordinal) == true ? ProjectActivityStatus.Attention : ProjectActivityStatus.Imported, SourceModule = "Project Sources",
-        Title = $"Imported {PackageName}", Summary = Line, PackageId = record.ImportId, PackageName = PackageName,
+        Status = AnalysisStatus is "Ikke laget" || AnalysisStatus?.StartsWith("Feilet", StringComparison.Ordinal) == true ? ProjectActivityStatus.Attention : ProjectActivityStatus.Imported, SourceModule = "Prosjektkilder",
+        Title = $"Importert: {PackageName}", Summary = Line, PackageId = record.ImportId, PackageName = PackageName,
         RelatedEntityType = "ImportedPackage", RelatedEntityId = record.ImportId, Route = ProjectImportSession.Route,
         IdempotencyKey = $"import:{record.ImportId}:{committedAt.UtcTicks}",
     };

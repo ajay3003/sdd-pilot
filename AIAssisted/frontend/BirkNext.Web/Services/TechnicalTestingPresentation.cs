@@ -575,7 +575,7 @@ public static class TechnicalTestingPresentation
     {
         if (f.ProjectKey is null)
             return [.. Stages.Select(s => new GuidedStep(s.Id, s.Title, GuidedStepState.Waiting, "No project", s.Question + " Select or import a project first.",
-                DisabledReason: "Select a project first (Project Sources → Use)."))];
+                DisabledReason: "Select a project first (Prosjektkilder → Use)."))];
         var inScope = InScope(f);
         var applies = inScope.Count;
         var notRead = f.Areas.Count(a => a.Applicability is null);

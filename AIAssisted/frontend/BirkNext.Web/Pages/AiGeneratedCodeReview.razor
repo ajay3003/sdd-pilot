@@ -446,7 +446,7 @@
 
     private IReadOnlyList<AiReadinessItem> Readiness =>
     [
-        new("source", "Source snapshot", CurrentSnapshot is not null, CurrentSnapshot is { } c ? $"{c.ArchiveName} · {T.Short(c.Fingerprint)}" : "Source evidence required — open Source Analysis or Project Sources"),
+        new("source", "Source snapshot", CurrentSnapshot is not null, CurrentSnapshot is { } c ? $"{c.ArchiveName} · {T.Short(c.Fingerprint)}" : "Source evidence required — open Source Analysis or Prosjektkilder"),
         new("code-risk", "Code-risk observations", CurrentSnapshot?.HasConsumerEvidence == true, CurrentSnapshot?.ConsumerSummary ?? CurrentSnapshot?.ConsumerEvidenceNote ?? "Needs a snapshot", "Source-level rules"),
         new("baseline", "Baseline snapshot", _baselineId is not null, _baselineId is null ? "Not selected (optional)" : "Selected", "Change, contract and configuration drift rules"),
         new("specification", "Specification", Workspace.Specification is not null, Workspace.Specification is null ? "Not loaded" : "Loaded", "Requirements alignment"),

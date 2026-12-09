@@ -108,7 +108,7 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             foreach (var service in new[] { "SkoleService", "AutorisasjonService", "Frontend" })
                 real.Should().Contain(o => o[1].Contains(service), $"{service} is one of M2LB's modules");
             foreach (var n in componentNames)
-                output.WriteLine(real.Any(o => o[0].StartsWith($"[{n}]")) ? $"{n}: listed as a module" : $"{n}: not in «Modul» (no specification document in its ZIP; listed only in Project Sources and Dependency Review)");
+                output.WriteLine(real.Any(o => o[0].StartsWith($"[{n}]")) ? $"{n}: listed as a module" : $"{n}: not in «Modul» (no specification document in its ZIP; listed only in Prosjektkilder and Dependency Review)");
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "real-m2lb-modules.png"), FullPage = true });
 
             // 3. Different modules give different scenarios.

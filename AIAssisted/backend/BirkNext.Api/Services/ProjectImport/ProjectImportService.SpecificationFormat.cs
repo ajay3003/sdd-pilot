@@ -36,7 +36,7 @@ public sealed partial class ProjectImportService
     {
         if (staging.Find(stagingId) is not { Committed: null } staged || specificationRouter is null) return null;
         var options = await FormatOptionsAsync(staged, ct);
-        return options.ChoiceRequired ? new ProjectImportChoiceException(FormatChoiceRequiredCode, options.Reason ?? "Choose the specification format first.") : null;
+        return options.ChoiceRequired ? new ProjectImportChoiceException(FormatChoiceRequiredCode, options.Reason ?? "Velg spesifikasjonsformatet først.") : null;
     }
 
     private async Task<ProjectImportFormatOptions> FormatOptionsAsync(StagedProjectImport staged, CancellationToken ct)
@@ -50,10 +50,10 @@ public sealed partial class ProjectImportService
         if (choice is not null)
         {
             if (stored is { } s && NeedsConfirmation(s, choice.Format) && !choice.ConfirmChange)
-                reason = $"{name} is stored as {SpecificationFormatMarker.Label(s)}. Confirm that this import is to be read as {SpecificationFormatMarker.Label(choice.Format)}. {Consequence(s, choice.Format)}";
+                reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}. Bekreft at denne importen skal leses som {SpecificationFormatMarker.Label(choice.Format)}. {Consequence(s, choice.Format)}";
         }
         else if (stored is { } s && detection.Format is { } d && effective is { } e && !Compatible(e, d))
-            reason = $"{name} is stored as {SpecificationFormatMarker.Label(s)}, but the archive looks like {SpecificationFormatMarker.Label(d)}. Choose the format. {Consequence(s, d)}";
+            reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}, men arkivet ser ut som {SpecificationFormatMarker.Label(d)}. Velg formatet. {Consequence(s, d)}";
         return new ProjectImportFormatOptions
         {
             Detection = detection, ApplicationKey = key, ApplicationName = name, Stored = stored, Choice = choice,
@@ -81,13 +81,13 @@ public sealed partial class ProjectImportService
 
     private static string Consequence(SpecificationFormat from, SpecificationFormat to) => (from, to) switch
     {
-        (SpecificationFormat.Mixed, _) => $"If the import is read as {SpecificationFormatMarker.Label(to)}, the modules in the other format are not read, and their scenarios disappear from the new version. Earlier imports keep the format they were read with.",
-        (SpecificationFormat.SpecKit, SpecificationFormat.Mixed) => "The OpenSpec folders were read as Spec Kit in earlier versions; now they are read as OpenSpec, so their scenarios get new identities. The Spec Kit modules are unchanged.",
+        (SpecificationFormat.Mixed, _) => $"Hvis importen leses som {SpecificationFormatMarker.Label(to)}, leses ikke modulene i det andre formatet, og scenarioene deres forsvinner fra den nye versjonen. Tidligere importer beholder formatet de ble lest med.",
+        (SpecificationFormat.SpecKit, SpecificationFormat.Mixed) => "OpenSpec-mappene ble lest som Spec Kit i tidligere versjoner; nå leses de som OpenSpec, så scenarioene deres får nye identiteter. Spec Kit-modulene er uendret.",
         _ => FlipConsequence,
     };
 
-    private const string FlipConsequence = "If the import is read in another format than earlier versions, every scenario gets a new identity: testplans, method choices and "
-        + "run history do not follow them automatically. Earlier imports keep the format they were read with.";
+    private const string FlipConsequence = "Hvis importen leses i et annet format enn tidligere versjoner, får hvert scenario en ny identitet: testplaner, metodevalg og "
+        + "kjørehistorikk følger ikke med automatisk. Tidligere importer beholder formatet de ble lest med.";
 
     /// <summary>The format the import is read as (choice, stored/effective, detected), or null = the route decides as before (Spec Kit when nothing is stored).</summary>
     private (SpecificationFormat? Format, bool Remember) ResolvedFormat(StagedProjectImport staged, string? applicationKey)

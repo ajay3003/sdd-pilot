@@ -68,7 +68,7 @@ public sealed record GeneratedDocumentView(
 public static partial class GeneratedDocumentationExplorer
 {
     public const string RepositoryLevel = "Repository level";
-    public const string ContentUnavailableText = "The generated artifact was detected, but its content was not captured during the import in Project Sources (imports made before non-Markdown capture keep metadata only). Re-import the project to capture it; nothing is fabricated.";
+    public const string ContentUnavailableText = "The generated artifact was detected, but its content was not captured during the import in Prosjektkilder (imports made before non-Markdown capture keep metadata only). Re-import the project to capture it; nothing is fabricated.";
     public const string Origin = "Generated · implementation-derived documentation";
     public const string PartialCoverage = "Some content could not be mapped to structured concepts. All source content remains available in Source view.";
 

@@ -52,7 +52,7 @@ public sealed class SourceStateConsistencyTests
     public void NoPage_SaysMissing_OrAsksToImport_WhenAMatchingSnapshotExists(string kind)
     {
         var (status, own) = Fixture(kind);
-        SourceSetupPresentation.CardState(status).Should().NotBe("Missing");
+        SourceSetupPresentation.CardState(status).Should().NotBe("Mangler");
         SourceSetupPresentation.Primary(status, "#import")!.Href.Should().NotBe("#import", "a stored compatible snapshot is used, never imported again");
         SourceGuidancePresentation.SourceShort(status).Should().NotContain("missing");
         IntegrationTemplatePresentation.Evidence(status, own).Should().NotBe(TemplateEvidenceState.Missing);
@@ -62,7 +62,7 @@ public sealed class SourceStateConsistencyTests
     public void OnlyNoMatch_IsMissing_AndOffersImport()
     {
         var (status, own) = Fixture("missing");
-        SourceSetupPresentation.CardState(status).Should().Be("Missing");
+        SourceSetupPresentation.CardState(status).Should().Be("Mangler");
         SourceSetupPresentation.Primary(status, "#import")!.Href.Should().Be("#import");
         IntegrationTemplatePresentation.Evidence(status, own).Should().Be(TemplateEvidenceState.Missing);
     }

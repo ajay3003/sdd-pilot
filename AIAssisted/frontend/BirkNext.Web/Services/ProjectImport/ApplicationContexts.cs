@@ -58,11 +58,11 @@ public static class ApplicationContexts
     public static string? NameProblem(SddLifecycleState lifecycle, string? name, string? exceptApplicationId = null)
     {
         var trimmed = name?.Trim() ?? "";
-        if (trimmed.Length == 0) return "Enter a project name.";
-        if (trimmed.Length > MaxNameLength) return $"Use at most {MaxNameLength} characters.";
+        if (trimmed.Length == 0) return "Skriv inn et prosjektnavn.";
+        if (trimmed.Length > MaxNameLength) return $"Bruk høyst {MaxNameLength} tegn.";
         return lifecycle.Applications.Any(a => a.Id != exceptApplicationId && string.Equals(a.Name?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)
                                              && Imports(lifecycle, a.Id).Count > 0)
-            ? $"A project named “{trimmed}” already exists. Choose another name, or choose that project under Belongs to project."
+            ? $"Det finnes allerede et prosjekt som heter «{trimmed}». Velg et annet navn, eller velg det prosjektet under «Hører til prosjekt»."
             : null;
     }
 
@@ -72,7 +72,7 @@ public static class ApplicationContexts
     /// </summary>
     public static string? Rename(SddLifecycleState lifecycle, string applicationId, string? name)
     {
-        if (Find(lifecycle, applicationId) is not { } application) return "The project no longer exists.";
+        if (Find(lifecycle, applicationId) is not { } application) return "Prosjektet finnes ikke lenger.";
         if (NameProblem(lifecycle, name, applicationId) is { } problem) return problem;
         application.Name = name!.Trim();
         application.NameBasis = ManualBasis;
@@ -241,6 +241,19 @@ public static class ApplicationContexts
         PackageEvidenceRole.GeneratedDocumentation => "Generated documentation",
         PackageEvidenceRole.Contracts => "Contracts/schemas",
         _ => "Not classified yet",
+    };
+
+    /// <summary>2026-12-09: <see cref="RoleLabel"/> in bokmål, for Prosjektkilder (the import page, its pop-up and Git wizard). Other pages keep English.</summary>
+    public static string RoleLabelNorwegian(PackageEvidenceRole role) => role switch
+    {
+        PackageEvidenceRole.PrimaryApplicationSource => "Hovedkilde for applikasjonen",
+        PackageEvidenceRole.RelatedApplicationSource => "Kilde til relatert applikasjon/system",
+        PackageEvidenceRole.SupportingSource => "Støttekilde/felles kilde",
+        PackageEvidenceRole.Documentation => "Dokumentasjon",
+        PackageEvidenceRole.Infrastructure => "Infrastruktur",
+        PackageEvidenceRole.GeneratedDocumentation => "Generert dokumentasjon",
+        PackageEvidenceRole.Contracts => "Kontrakter/skjemaer",
+        _ => "Ikke klassifisert ennå",
     };
 
     /// <summary>

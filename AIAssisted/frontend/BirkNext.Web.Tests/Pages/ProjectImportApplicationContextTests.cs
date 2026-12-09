@@ -170,16 +170,16 @@ public sealed class ProjectImportApplicationContextTests : BunitContext
         cut.FindAll("[data-testid=pi-current-heading], .pi-current-eyebrow").Select(e => e.TextContent).Should().NotContain("Current project");
         // Application-wide readiness: M2LB found from M2LB.zip; MU stays missing (not imported).
         // 2026-12-09: the project's testing setup is read in «Testing setup detected» (the project card no longer repeats it).
-        cut.Find("[data-testid=pi-setup-line][data-role=m2lb]").TextContent.Should().Contain("Found");
-        cut.Find("[data-testid=pi-setup-line][data-role=mu]").TextContent.Should().Contain("Not found");
-        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().NotContain(t => t.Contains("M2LB application source missing"));
-        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("Also import the MU (Meldingsutveksleren) source") && t.Contains("recognised as M2LB application"));
+        cut.Find("[data-testid=pi-setup-line][data-role=m2lb]").TextContent.Should().Contain("Funnet");
+        cut.Find("[data-testid=pi-setup-line][data-role=mu]").TextContent.Should().Contain("Ikke funnet");
+        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().NotContain(t => t.Contains("Kilden M2LB application mangler"));
+        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("Importer også kilden MU (Meldingsutveksleren)") && t.Contains("gjenkjent som M2LB application"));
 
         // Two import events under the application's stable id (never a name or archive), each referencing its own package.
         _activity.Recorded.Should().HaveCount(2).And.OnlyContain(r => r.ProjectContextId == app.Id && r.Type == ProjectActivityType.ImportCompleted);
-        _activity.Recorded.Select(r => r.Title).Should().BeEquivalentTo(["Imported M2LB", "Imported M2LB.Common"]);
-        _activity.Recorded.Single(r => r.PackageId == common.ImportId).Summary.Should().StartWith("Supporting/shared source");
-        _activity.Recorded.Single(r => r.PackageId == m2lb.ImportId).Summary.Should().StartWith("Primary application source");
+        _activity.Recorded.Select(r => r.Title).Should().BeEquivalentTo(["Importert: M2LB", "Importert: M2LB.Common"]);
+        _activity.Recorded.Single(r => r.PackageId == common.ImportId).Summary.Should().StartWith("Støttekilde/felles kilde");
+        _activity.Recorded.Single(r => r.PackageId == m2lb.ImportId).Summary.Should().StartWith("Hovedkilde for applikasjonen");
         _activity.Recorded.Should().OnlyContain(r => r.Status == ProjectActivityStatus.Imported || r.Status == ProjectActivityStatus.Attention,
             "an import is never Completed/passed/reviewed");
     }
@@ -205,22 +205,22 @@ public sealed class ProjectImportApplicationContextTests : BunitContext
     {
         QueueCommon();
         var cut = ImportQueued(1);
-        cut.Find("[data-testid=pi-result-role]").TextContent.Should().Be("Supporting/shared source");
+        cut.Find("[data-testid=pi-result-role]").TextContent.Should().Be("Støttekilde/felles kilde");
         cut.Find("[data-testid=pi-result-application]").TextContent.Should().Be("M2LB");
-        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("Import means BirkNext found and recorded the contents").And.Contain("nothing has been reviewed or tested yet");
+        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("Import betyr at BirkNext har funnet og registrert innholdet").And.Contain("ingenting er gjennomgått eller testet ennå");
         cut.Find("[data-testid=pi-back]").Click();
 
         var app = _repository.SddLifecycle.Applications.Single();
         app.Name.Should().Be("M2LB");
         app.NameBasis.Should().Be(ApplicationContexts.SharedSourceBasis);
-        cut.Find("[data-testid=pi-current-role-note]").TextContent.Should().Contain("This package is not the primary M2LB application source");
-        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("M2LB application source missing"));
+        cut.Find("[data-testid=pi-current-role-note]").TextContent.Should().Contain("Denne pakken er ikke hovedkilden til M2LB");
+        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("Kilden M2LB application mangler"));
 
         // Adding M2LB resolves it; M2LB.Common stays.
         QueueM2lb();
         ImportQueued(1, cut);
         cut.Find("[data-testid=pi-back]").Click();
-        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().NotContain(t => t.Contains("M2LB application source missing"));
+        cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().NotContain(t => t.Contains("Kilden M2LB application mangler"));
         cut.FindAll("[data-testid=pi-application-package]").Should().HaveCount(2);
     }
 
@@ -239,8 +239,8 @@ public sealed class ProjectImportApplicationContextTests : BunitContext
         var m2lb = lifecycle.ProjectImports.Single(i => i.ProjectName == "M2LB");
         orders.ApplicationId.Should().NotBe(m2lb.ApplicationId);
         lifecycle.CurrentApplicationId.Should().Be(orders.ApplicationId);
-        _activity.Recorded.Single(r => r.Title == "Imported Orders").ProjectContextId.Should().Be(orders.ApplicationId);
-        _activity.Recorded.Single(r => r.Title == "Imported M2LB").ProjectContextId.Should().Be(m2lb.ApplicationId);
+        _activity.Recorded.Single(r => r.Title == "Importert: Orders").ProjectContextId.Should().Be(orders.ApplicationId);
+        _activity.Recorded.Single(r => r.Title == "Importert: M2LB").ProjectContextId.Should().Be(m2lb.ApplicationId);
     }
 
     [Fact]

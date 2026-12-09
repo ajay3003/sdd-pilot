@@ -88,7 +88,7 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
             empty.GetAttribute("data-state").Should().Be("NoWorkspace");
             empty.QuerySelector("h2")!.TextContent.Should().Be("No project is currently loaded");
             empty.QuerySelector("a.btn-primary")!.GetAttribute("href").Should().Be("project-import");
-            empty.QuerySelector("a.btn-primary")!.TextContent.Should().Be("Open Project Sources");
+            empty.QuerySelector("a.btn-primary")!.TextContent.Should().Be("Open Prosjektkilder");
             empty.QuerySelector("a[href='demo-projects']")!.TextContent.Should().Be("Open a Demo Project");
             empty.QuerySelector("[data-testid='artifact-explorer-import-toggle']")!.TextContent.Trim().Should().Be($"Import {label.ToLowerInvariant()} only");
             cut.Markup.Should().NotContain($"No {label} artifact is loaded");

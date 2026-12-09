@@ -177,14 +177,14 @@ public sealed class SddDashboardTests
     [Fact]
     public void An_import_records_only_its_own_facts_and_is_attention_only_for_its_own_analysis_problem()
     {
-        var infra = new ImportActivitySummary("app", "M2LB", "Terraform-iac-m2lbm01", PackageEvidenceRole.Infrastructure, 0, "Partial · no application code", Attention: 1);
-        infra.Line.Should().Be("Infrastructure evidence · Source Analysis Partial");
+        var infra = new ImportActivitySummary("app", "M2LB", "Terraform-iac-m2lbm01", PackageEvidenceRole.Infrastructure, 0, "Delvis · ingen applikasjonskode", Attention: 1);
+        infra.Line.Should().Be("Infrastruktur · Source Analysis Delvis");
         var record = new SddProjectImportRecord { ImportId = "import-1" };
         infra.Request(record, T0).Status.Should().Be(ProjectActivityStatus.Imported, "application-wide setup items are not the package's problem");
 
         var primary = new ImportActivitySummary("app", "M2LB", "M2LB", PackageEvidenceRole.PrimaryApplicationSource, 228, "Partial", Attention: 1);
-        primary.Line.Should().Be("Primary application source · 228 SDD documents · Source Analysis Partial");
-        new ImportActivitySummary("app", "M2LB", "M2LB", PackageEvidenceRole.PrimaryApplicationSource, 0, "Not created", 0).Request(record, T0).Status
+        primary.Line.Should().Be("Hovedkilde for applikasjonen · 228 SDD-dokumenter · Source Analysis Partial");
+        new ImportActivitySummary("app", "M2LB", "M2LB", PackageEvidenceRole.PrimaryApplicationSource, 0, "Ikke laget", 0).Request(record, T0).Status
             .Should().Be(ProjectActivityStatus.Attention);
     }
 }

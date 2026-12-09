@@ -10,10 +10,10 @@
 {
     var headingId = $"pi-setup-{Slug(pack.PackId)}";
     <section class="pi-card pi-setup" aria-labelledby="@headingId" data-testid="pi-source-setup" data-pack="@pack.PackId">
-        <h2 id="@headingId">@pack.DisplayName source setup</h2>
+        <h2 id="@headingId">Kildeoppsett for @pack.DisplayName</h2>
         <p class="pi-setup-progress" data-testid="pi-setup-progress">@S.Progress(pack)</p>
-        <p class="pi-muted pi-setup-note" data-testid="pi-setup-note">@(pack.Sources.Any(S.IsReference) ? $"{pack.DisplayName} uses imported source evidence and Test Pack reference metadata. " : "")Imported source packages are matched by their content in any stored import, not by file name or by which project is current.@(pack.Sources.Any(S.IsReference) ? " Test Pack references are built into BirkNext and do not need to be uploaded." : "")@(Setup.BindingsRead ? "" : " No target environment is selected, so bindings are not shown.")</p>
-        <div class="pi-source-grid" role="list" aria-label="@($"{pack.DisplayName} sources")">
+        <p class="pi-muted pi-setup-note" data-testid="pi-setup-note">@(pack.Sources.Any(S.IsReference) ? $"{pack.DisplayName} bruker importerte kilder og metadata fra Test Pack-referanser. " : "")Importerte kildepakker kjennes igjen på innholdet i alle lagrede importer, ikke på filnavnet eller på hvilket prosjekt som er gjeldende.@(pack.Sources.Any(S.IsReference) ? " Test Pack-referanser er innebygd i BirkNext og trenger ikke lastes opp." : "")@(Setup.BindingsRead ? "" : " Ingen testmiljø er valgt, så koblingene vises ikke.")</p>
+        <div class="pi-source-grid" role="list" aria-label="@($"Kilder for {pack.DisplayName}")">
             @foreach (var source in pack.Sources.OrderBy(S.Order))
             {
                 var reference = S.IsReference(source);
@@ -35,11 +35,11 @@
                     @if (S.BindingLine(source, Setup.BindingsRead, boundTo) is { } binding) { <p class="pi-source-binding" data-testid="pi-setup-binding">@binding</p> }
                     @if (S.JourneysText(source, pack.JourneyNames) is { Length: > 0 } journeys)
                     {
-                        <p class="pi-source-usedby"><span class="pi-source-label">Used by</span> <span data-testid="pi-setup-journeys">@journeys</span></p>
+                        <p class="pi-source-usedby"><span class="pi-source-label">Brukes av</span> <span data-testid="pi-setup-journeys">@journeys</span></p>
                     }
                     else if (source.Role.Capabilities.Count > 0)
                     {
-                        <p class="pi-source-usedby"><span class="pi-source-label">Used for</span> @source.Role.Capabilities[0]@(source.Role.Capabilities.Count > 1 ? $" and {source.Role.Capabilities.Count - 1} more" : "")</p>
+                        <p class="pi-source-usedby"><span class="pi-source-label">Brukes til</span> @source.Role.Capabilities[0]@(source.Role.Capabilities.Count > 1 ? $" og {source.Role.Capabilities.Count - 1} til" : "")</p>
                     }
                     <p class="pi-source-sentence" data-testid="pi-setup-detail">@S.Sentence(source)</p>
                     @if (primary is { } action)
@@ -53,22 +53,22 @@
                     {
                         var available = source.State == TestPackSourceState.ReferenceAvailable;
                         <details class="pi-source-details pi-reference-details" data-testid="pi-setup-reference">
-                            <summary><span aria-hidden="true">@(available ? "View reference details" : "View diagnostics")</span><span class="visually-hidden">@(available ? $"View {source.Role.Label} reference details" : $"View {source.Role.Label} reference diagnostics")</span></summary>
+                            <summary><span aria-hidden="true">@(available ? "Vis detaljer om referansen" : "Vis feilsøking")</span><span class="visually-hidden">@(available ? $"Vis detaljer om referansen {source.Role.Label}" : $"Vis feilsøking for referansen {source.Role.Label}")</span></summary>
                             @if (source.Reference is { } info)
                             {
                                 @if (available)
                                 {
                                     <dl class="pi-source-facts" data-testid="pi-reference-facts">
-                                        <div><dt>Reference type</dt><dd data-testid="pi-reference-kind">@info.Kind</dd></div>
+                                        <div><dt>Referansetype</dt><dd data-testid="pi-reference-kind">@info.Kind</dd></div>
                                         @foreach (var fact in info.Facts) { <div data-testid="pi-reference-fact"><dt>@fact.Label</dt><dd>@fact.Value</dd></div> }
-                                        @if (info.Provenance.Count > 0) { <div><dt>Document</dt><dd>@string.Join(" · ", info.Provenance)</dd></div> }
-                                        @if (info.Fingerprint is { } fingerprint) { <div><dt>Fingerprint</dt><dd><code title="@fingerprint">@ProjectImportPresentation.ShortFingerprint(fingerprint)</code></dd></div> }
-                                        @if (S.JourneysText(source, pack.JourneyNames) is { Length: > 0 } referenceUsedBy) { <div><dt>Used by</dt><dd>@referenceUsedBy</dd></div> }
+                                        @if (info.Provenance.Count > 0) { <div><dt>Dokument</dt><dd>@string.Join(" · ", info.Provenance)</dd></div> }
+                                        @if (info.Fingerprint is { } fingerprint) { <div><dt>Fingeravtrykk</dt><dd><code title="@fingerprint">@ProjectImportPresentation.ShortFingerprint(fingerprint)</code></dd></div> }
+                                        @if (S.JourneysText(source, pack.JourneyNames) is { Length: > 0 } referenceUsedBy) { <div><dt>Brukes av</dt><dd>@referenceUsedBy</dd></div> }
                                     </dl>
                                     <p class="pi-reference-limit" data-testid="pi-reference-limitation">@info.Limitation</p>
                                     @if (info.NotProven.Count > 0)
                                     {
-                                        <p class="pi-muted">It does not prove:</p>
+                                        <p class="pi-muted">Den beviser ikke:</p>
                                         <ul class="pi-list" data-testid="pi-reference-not-proven">@foreach (var item in info.NotProven) { <li>@item</li> }</ul>
                                     }
                                 }
@@ -79,30 +79,30 @@
                             }
                             @if (source.Candidates.Count > 0)
                             {
-                                <p class="pi-muted" data-testid="pi-reference-imported">Also imported as source evidence (additional; it does not replace the reference): @string.Join(", ", source.Candidates.Select(c => c.ArchiveFileName).Distinct())</p>
+                                <p class="pi-muted" data-testid="pi-reference-imported">Også importert som kilde (i tillegg; den erstatter ikke referansen): @string.Join(", ", source.Candidates.Select(c => c.ArchiveFileName).Distinct())</p>
                             }
                         </details>
                     }
                     else
                     {
                     <details class="pi-source-details" data-testid="pi-setup-details">
-                        <summary><span aria-hidden="true">Details</span><span class="visually-hidden">View @source.Role.Label source details</span></summary>
+                        <summary><span aria-hidden="true">Detaljer</span><span class="visually-hidden">Vis detaljer om kilden @source.Role.Label</span></summary>
                         <dl class="pi-source-facts">
-                            <div><dt>Expected source</dt><dd>@source.Role.ExpectedArtifact</dd></div>
-                            <div><dt>Requirement</dt><dd data-testid="pi-setup-requirement-text">@S.RequirementText(source.Role)</dd></div>
-                            @if (source.Role.Capabilities.Count > 0) { <div><dt>Used for</dt><dd><ul class="pi-list">@foreach (var capability in source.Role.Capabilities) { <li>@capability</li> }</ul></dd></div> }
-                            @if (S.JourneysText(source, pack.JourneyNames) is { Length: > 0 } usedBy) { <div><dt>Used by</dt><dd>@usedBy</dd></div> }
-                            @if (source.Integrations.Count > 0) { <div><dt>Integrations</dt><dd data-testid="pi-setup-integrations">@string.Join(", ", source.Integrations)</dd></div> }
-                            <div><dt>Matching</dt><dd>@(source.Candidates.Count == 0 ? "No compatible stored snapshot found." : $"{source.Candidates.Count} compatible stored snapshot{(source.Candidates.Count == 1 ? "" : "s")}")</dd></div>
+                            <div><dt>Forventet kilde</dt><dd>@source.Role.ExpectedArtifact</dd></div>
+                            <div><dt>Krav</dt><dd data-testid="pi-setup-requirement-text">@S.RequirementText(source.Role)</dd></div>
+                            @if (source.Role.Capabilities.Count > 0) { <div><dt>Brukes til</dt><dd><ul class="pi-list">@foreach (var capability in source.Role.Capabilities) { <li>@capability</li> }</ul></dd></div> }
+                            @if (S.JourneysText(source, pack.JourneyNames) is { Length: > 0 } usedBy) { <div><dt>Brukes av</dt><dd>@usedBy</dd></div> }
+                            @if (source.Integrations.Count > 0) { <div><dt>Integrasjoner</dt><dd data-testid="pi-setup-integrations">@string.Join(", ", source.Integrations)</dd></div> }
+                            <div><dt>Treff</dt><dd>@(source.Candidates.Count == 0 ? "Fant ingen lagret kildeanalyse som passer." : $"{source.Candidates.Count} lagret{(source.Candidates.Count == 1 ? "" : "e")} kildeanalyse{(source.Candidates.Count == 1 ? "" : "r")} som passer")</dd></div>
                         </dl>
                         @if (source.Candidates.Count > 0)
                         {
                             <ul class="pi-list" data-testid="pi-setup-candidates">
                                 @foreach (var candidate in source.Candidates)
                                 {
-                                    <li data-testid="pi-setup-candidate">@candidate.ArchiveFileName · imported @candidate.AnalyzedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · <code title="@candidate.Fingerprint">@ProjectImportPresentation.ShortFingerprint(candidate.Fingerprint)</code> ·
-                                        @(candidate.Bound ? "Bound (canonical)" : "Not bound")
-                                        @if (candidate.MatchedOn.Count > 0) { <span class="pi-muted" data-testid="pi-setup-matched"> — why it matches: @string.Join(", ", candidate.MatchedOn)</span> }
+                                    <li data-testid="pi-setup-candidate">@candidate.ArchiveFileName · importert @candidate.AnalyzedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · <code title="@candidate.Fingerprint">@ProjectImportPresentation.ShortFingerprint(candidate.Fingerprint)</code> ·
+                                        @(candidate.Bound ? "Koblet (gjeldende)" : "Ikke koblet")
+                                        @if (candidate.MatchedOn.Count > 0) { <span class="pi-muted" data-testid="pi-setup-matched"> — hvorfor den passer: @string.Join(", ", candidate.MatchedOn)</span> }
                                     </li>
                                 }
                             </ul>
@@ -110,7 +110,7 @@
                         @if (source.NearMisses.Count > 0)
                         {
                             <ul class="pi-list" data-testid="pi-setup-nearmisses">
-                                @foreach (var miss in source.NearMisses) { <li><strong>@miss.ArchiveFileName</strong> was checked: @miss.Reason</li> }
+                                @foreach (var miss in source.NearMisses) { <li><strong>@miss.ArchiveFileName</strong> ble sjekket: @miss.Reason</li> }
                             </ul>
                         }
                         <p class="pi-muted">@source.Detail</p>

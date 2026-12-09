@@ -25,6 +25,15 @@ public sealed record XmlFixtureAutoDraftOutcome(string Context, string? Alias, b
         XmlFixtureAutoDraftKind.NotApplicable => "Not applicable",
         _ => "Failed",
     };
+    /// <summary>The same outcome in Norwegian, for Prosjektkilder.</summary>
+    public static string LabelNorwegian(XmlFixtureAutoDraftKind kind) => kind switch
+    {
+        XmlFixtureAutoDraftKind.Created => "Utkast laget",
+        XmlFixtureAutoDraftKind.AlreadyCurrent => "Allerede laget",
+        XmlFixtureAutoDraftKind.NeedsDecision => "Trenger en beslutning",
+        XmlFixtureAutoDraftKind.NotApplicable => "Ikke relevant",
+        _ => "Feilet",
+    };
 }
 
 /// <summary>
@@ -153,7 +162,7 @@ public static class XmlFixtureAutoDraft
             EnvironmentId: environmentId, Contract: context.SchemaName, TestDataBindings: XmlFixturePresentation.BindingsText(context, aliases),
             Capabilities: context.FixtureCapabilities, ValueMappings: XmlValueMappings.ProvenanceText(mappings), ManualChanges: false,
             TestDataValueVersions: used.Count == 0 ? null : TestDataValueVersions.Format(used),
-            SourceSelection: $"Automatic after the import in Project Sources · the imported snapshot · {selection.ContractReason}");
+            SourceSelection: $"Automatic after the import in Prosjektkilder · the imported snapshot · {selection.ContractReason}");
         var builder = new SchemaGeneratedXmlStore();
         var item = builder.Save(package, xsd.File, "Test Data XML fixture", null, xml, null, null, facts);
         var entry = builder.Register(item.Id, null, context.CanonicalFixtureAlias!, "positive", null, facts);

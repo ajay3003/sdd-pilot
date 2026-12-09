@@ -66,7 +66,7 @@ public sealed class ArtifactPackTests : BunitContext
         var rows = ProjectImportPresentation.Roles(ProjectImportArtifactDiscovery.From(Preview(new string('q', 64), false,
             ("specs/001-cart/spec.md", Spec), ("specs/002-refund/spec.md", SpecB))));
         rows.Single(r => r.Role == WorkspaceArtifactType.Specification).Should().Match<ProjectImportRoleRow>(r =>
-            r.Status == "2 artifacts across 2 packs" && r.Detail == "One per artifact pack" && r.Tone == ProjectImportTone.Available);
+            r.Status == "2 dokumenter i 2 pakker" && r.Detail == "Ett per dokumentpakke" && r.Tone == ProjectImportTone.Available);
     }
 
     [Fact]

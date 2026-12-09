@@ -20,9 +20,9 @@ public static class ImportRoleChoice
         public string Message(string packageName)
         {
             if (Accepted.Count == 0 && Refused.Count == 0) return "";
-            var text = Accepted.Count > 0 ? $"Roles of {packageName}: {string.Join(", ", Accepted.Select(ApplicationContexts.RoleLabel))}." : $"No role of {packageName} was saved.";
-            if (Refused.Count > 0) text += $" Not saved — its content does not show it: {string.Join(", ", Refused.Select(ApplicationContexts.RoleLabel))}.";
-            if (!Verified) text += " The content could not be checked (Source Analysis not reachable); review the roles in Source Management.";
+            var text = Accepted.Count > 0 ? $"Roller for {packageName}: {string.Join(", ", Accepted.Select(ApplicationContexts.RoleLabelNorwegian))}." : $"Ingen rolle for {packageName} ble lagret.";
+            if (Refused.Count > 0) text += $" Ikke lagret — innholdet viser det ikke: {string.Join(", ", Refused.Select(ApplicationContexts.RoleLabelNorwegian))}.";
+            if (!Verified) text += " Innholdet kunne ikke sjekkes (Source Analysis svarer ikke); se over rollene i Source Management.";
             return text;
         }
     }

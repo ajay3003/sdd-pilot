@@ -260,7 +260,7 @@ public static class DashboardPresentation
         var names = workspace.Evidence?.Sources.Select(s => System.IO.Path.GetFileNameWithoutExtension(s.ArchiveFileName)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? [];
         var count = Math.Max(workspace.DocumentSourceCount, names.Count);
         return $"Project view: counts across {count} contributing source package{(count == 1 ? "" : "s")}{(names.Count > 0 ? $" ({string.Join(", ", names)})" : "")}, "
-            + "including project-level documents and candidates. Project Sources counts one package at a time, so its numbers can be lower.";
+            + "including project-level documents and candidates. Prosjektkilder counts one package at a time, so its numbers can be lower.";
     }
 
     public static IReadOnlyList<DashboardFoundFact> Found(CurrentWorkspaceSnapshot workspace, WorkflowReadiness? workflow)
@@ -299,7 +299,7 @@ public static class DashboardPresentation
         var items = new List<DashboardAttentionItem>();
         if (workspace.State == CurrentWorkspaceState.Error)
         {
-            items.Add(new("workspace-error", "The project's documents could not be read.", workspace.Error, "Open Project Sources", ProjectInputPresentation.ProjectImportRoute));
+            items.Add(new("workspace-error", "The project's documents could not be read.", workspace.Error, "Open Prosjektkilder", ProjectInputPresentation.ProjectImportRoute));
             return items;
         }
         if (!workspace.WorkspaceLoaded) return items;

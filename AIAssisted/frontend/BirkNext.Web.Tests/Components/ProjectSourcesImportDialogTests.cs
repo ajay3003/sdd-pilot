@@ -67,7 +67,7 @@ public sealed class ProjectSourcesImportDialogTests : BunitContext
 
         cut.Find("[data-testid=psi-chip][data-file='M2LB.zip']").GetAttribute("aria-pressed").Should().Be("true", "a required single choice is not a toggle");
         Disabled(cut).Should().BeFalse();
-        cut.Find("[data-testid=psi-import]").TextContent.Should().Contain("Import 1 source");
+        cut.Find("[data-testid=psi-import]").TextContent.Should().Contain("Importer 1 kilde");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class ProjectSourcesImportDialogTests : BunitContext
         cut.FindAll("[data-testid=psi-tabs] [role=tab]")[1].Click();
         cut.Find("[data-testid=psi-chip][data-file='M2LB.Common.zip']").Click();
         Disabled(cut).Should().BeFalse();
-        cut.Find("[data-testid=psi-import]").TextContent.Should().Contain("Import 2 sources");
+        cut.Find("[data-testid=psi-import]").TextContent.Should().Contain("Importer 2 kilder");
         cut.FindAll("[data-testid=psi-use-project]").Should().BeEmpty("nothing to fix while the project is chosen");
     }
 }

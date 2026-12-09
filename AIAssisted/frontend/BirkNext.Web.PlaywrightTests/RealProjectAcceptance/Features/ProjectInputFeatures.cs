@@ -58,7 +58,7 @@ public sealed class ProjectImportFeature : AcceptanceFeature
         var ambiguous = await session.Page.Locator("[data-testid=pi-role]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-role') + '=' + e.getAttribute('data-state'))");
         // A role is imported when it has a detected artifact or several candidates; "Not found"/"Missing" states are absent roles.
         var detected = ambiguous.Count(r => r.Split('=', 2)[1] is var state && state.Length > 0
-            && !System.Text.RegularExpressions.Regex.IsMatch(state, "not|missing|absent|none", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            && !System.Text.RegularExpressions.Regex.IsMatch(state, "not|missing|absent|none|ikke|mangler|ingen", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         context.Shared[ImportRolesKey] = ambiguous.Select(r => r.Split('=', 2)).Where(r => r.Length == 2)
             .ToDictionary(r => r[0], r => r[1], StringComparer.OrdinalIgnoreCase) as IReadOnlyDictionary<string, string>;
         var sourceState = await session.AttrAsync("[data-testid=pi-source]", "data-state");

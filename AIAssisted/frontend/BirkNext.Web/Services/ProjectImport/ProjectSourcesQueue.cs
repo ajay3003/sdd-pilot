@@ -32,20 +32,22 @@ public static class ProjectSourcesQueue
 
     public static string KindLabel(ProjectSourceKind kind) => kind switch
     {
-        ProjectSourceKind.Project => "Project", ProjectSourceKind.Component => "Components", _ => "Infrastructure",
+        ProjectSourceKind.Project => "Prosjekt", ProjectSourceKind.Component => "Komponenter", _ => "Infrastruktur",
     };
 
-    public static string FormatLabel(ProjectSourceSpecFormat format) => format switch
+    /// <param name="norwegian">2026-12-09: Prosjektkilder (the import pop-up) is Norwegian; System Settings stays English.</param>
+    public static string FormatLabel(ProjectSourceSpecFormat format, bool norwegian = false) => format switch
     {
-        ProjectSourceSpecFormat.SpecKit => "Spec Kit", ProjectSourceSpecFormat.OpenSpec => "OpenSpec", ProjectSourceSpecFormat.Mixed => "Per module (Spec Kit + OpenSpec)",
-        _ => "Detect from the ZIP",
+        ProjectSourceSpecFormat.SpecKit => "Spec Kit", ProjectSourceSpecFormat.OpenSpec => "OpenSpec",
+        ProjectSourceSpecFormat.Mixed => norwegian ? "Per modul (Spec Kit + OpenSpec)" : "Per module (Spec Kit + OpenSpec)",
+        _ => norwegian ? "Finn ut fra ZIP-en" : "Detect from the ZIP",
     };
 
     /// <summary>2026-12-09: what the import found, in the same words (for the note when a source's own format differs from it).</summary>
     public static string? DetectedLabel(SpecificationFormatDetectionKind kind) => kind switch
     {
         SpecificationFormatDetectionKind.SpecKit => "Spec Kit", SpecificationFormatDetectionKind.OpenSpec => "OpenSpec",
-        SpecificationFormatDetectionKind.Both => "both Spec Kit and OpenSpec", _ => null,
+        SpecificationFormatDetectionKind.Both => "både Spec Kit og OpenSpec", _ => null,
     };
 
     /// <summary>A note when the format set for the source is not what the ZIP looks like: the set format is used (an explicit choice wins), and
@@ -59,7 +61,7 @@ public static class ProjectSourcesQueue
             (ProjectSourceSpecFormat.Mixed, _) => true,
             _ => false,
         };
-        return agrees ? null : $"Read as {FormatLabel(set)}, as set for this source; the ZIP looks like {found}.";
+        return agrees ? null : $"Lest som {FormatLabel(set, true)}, slik det er satt for denne kilden; ZIP-en ser ut som {found}.";
     }
 
     /// <summary>The import order: the project first, then components, then infrastructure (each in the order chosen).</summary>
@@ -92,10 +94,10 @@ public static class ProjectSourcesQueue
     /// <summary>Why the chosen set cannot start (null when it can): the project must be among them unless it is already imported.</summary>
     public static string? Blocked(IReadOnlyCollection<ProjectSourceDefinition> chosen, bool projectAlreadyImported)
     {
-        if (chosen.Count == 0) return "Choose at least one ZIP file.";
+        if (chosen.Count == 0) return "Velg minst én ZIP-fil.";
         return chosen.Any(s => s.Kind == ProjectSourceKind.Project) || projectAlreadyImported
             ? null
-            : "Choose the project's ZIP file first: components and infrastructure are added to an imported project.";
+            : "Velg prosjektets ZIP-fil først: komponenter og infrastruktur legges til i et importert prosjekt.";
     }
 
     public static SpecificationFormat? ToFormat(ProjectSourceSpecFormat format) => format switch
@@ -131,12 +133,12 @@ public static class ProjectSourcesQueue
         var projectName = view.Project.ProjectName;
         foreach (var item in Order(queue))
         {
-            if (ct.IsCancellationRequested) { item.State = QueueItemState.Skipped; item.Detail = "Stopped."; changed(); continue; }
+            if (ct.IsCancellationRequested) { item.State = QueueItemState.Skipped; item.Detail = "Stoppet."; changed(); continue; }
             var project = ImportedProject(activation.Lifecycle, projectName);
             if (item.Source.Kind != ProjectSourceKind.Project && project is null)
             {
                 item.State = QueueItemState.Skipped;
-                item.Detail = $"Not imported: {projectName} is not imported, so there is no project to add it to.";
+                item.Detail = $"Ikke importert: {projectName} er ikke importert, så det finnes ikke noe prosjekt å legge den til i.";
                 changed();
                 continue;
             }
@@ -166,15 +168,15 @@ public static class ProjectSourcesQueue
         var source = item.Source;
         void Set(QueueItemState state, string? detail = null) { item.State = state; item.Detail = detail; changed(); }
 
-        Set(QueueItemState.Reading, $"Reading {source.ZipFile} from {view.Project.Folder}");
+        Set(QueueItemState.Reading, $"Leser {source.ZipFile} fra {view.Project.Folder}");
         var (bytes, readError) = await sources.ReadArchiveAsync(view.Project.Key, source.ZipFile, ct);
         if (bytes is null) { Set(QueueItemState.Failed, readError); return; }
 
-        Set(QueueItemState.Checking, "Checking the archive");
+        Set(QueueItemState.Checking, "Sjekker arkivet");
         await session.StartPreviewAsync(source.ZipFile, bytes.LongLength, _ => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false)), setup);
         if (session.Preview is not { } preview || session.Failure is { } failure && session.Phase != ProjectImportPhase.Preview)
         {
-            Set(QueueItemState.Failed, session.Failure?.Message ?? "The archive could not be checked.");
+            Set(QueueItemState.Failed, session.Failure?.Message ?? "Arkivet kunne ikke sjekkes.");
             session.Reset();
             return;
         }
@@ -182,7 +184,7 @@ public static class ProjectSourcesQueue
         {
             await session.DiscardQuietlyAsync(preview.StagingId);
             session.Reset();
-            Set(QueueItemState.AlreadyImported, $"Already imported {duplicate.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} — the same content; nothing was imported again.");
+            Set(QueueItemState.AlreadyImported, $"Allerede importert {duplicate.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} — samme innhold; ingenting ble importert på nytt.");
             return;
         }
 
@@ -207,7 +209,7 @@ public static class ProjectSourcesQueue
             else
             {
                 await AbandonAsync(session, preview);
-                Set(QueueItemState.Failed, "The ZIP has both Spec Kit and OpenSpec documents. Choose its format in the pop-up (for example «Per module»), or in System Settings → Target Environments → Project.");
+                Set(QueueItemState.Failed, "ZIP-en har både Spec Kit- og OpenSpec-dokumenter. Velg formatet i vinduet (for eksempel «Per modul»), eller i System Settings → Target Environments → Project.");
                 return;
             }
         }
@@ -216,15 +218,15 @@ public static class ProjectSourcesQueue
         foreach (var role in Roles(source)) session.ChosenRoles.Add(role);
         session.DetectRoles = session.ChosenRoles.Count == 0;
 
-        Set(QueueItemState.Importing, "Importing and analysing the source");
+        Set(QueueItemState.Importing, "Importerer og analyserer kildekoden");
         await session.StartImportAsync();
         if (session.Commit is null || session.Phase != ProjectImportPhase.Result)
         {
-            Set(QueueItemState.Failed, session.Failure?.Message ?? "The import did not finish.");
+            Set(QueueItemState.Failed, session.Failure?.Message ?? "Importen ble ikke fullført.");
             if (session.Phase == ProjectImportPhase.Preview) await AbandonAsync(session, preview);
             return;
         }
-        Set(QueueItemState.Imported, $"Imported into {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}" + (formatNote is null ? "" : ". " + formatNote));
+        Set(QueueItemState.Imported, $"Importert til {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}" + (formatNote is null ? "" : ". " + formatNote));
     }
 
     private static async Task AbandonAsync(ProjectImportSession session, ProjectImportPreview preview)

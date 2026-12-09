@@ -94,7 +94,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var cut = ImportFirst();
         var button = cut.Find("[data-testid=pi-import-another]");
         button.TagName.Should().Be("BUTTON");
-        button.TextContent.Trim().Should().Be("Import another ZIP");
+        button.TextContent.Trim().Should().Be("Importer en ZIP til");
         button.Click();
         cut.Find("[data-testid=pi-choose] [data-testid=pi-choose-file]");
         cut.FindAll("[data-testid=pi-choose] [data-testid=pi-contains]").Should().BeEmpty("the content question comes after the ZIP");
@@ -137,11 +137,11 @@ public sealed class ProjectImportAnotherTests : BunitContext
         // With a current project the upload block is collapsed; Import another project reveals it and moves focus to its file chooser.
         page.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
         var another = page.Find("[data-testid=pi-current] [data-testid=pi-current-import-another]");
-        another.TextContent.Trim().Should().Be("Import ZIP");
+        another.TextContent.Trim().Should().Be("Importer ZIP");
         another.GetAttribute("aria-expanded").Should().Be("false");
         another.Click();
         page.Find("[data-testid=pi-current-import-another]").GetAttribute("aria-expanded").Should().Be("true");
-        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Maximum 50 MB · documents up to 1 MB each");
+        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Høyst 50 MB · dokumenter høyst 1 MB hver");
         page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
         _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "revealing the upload changes nothing");
         Choose(page, "pi-choose-file", "billing-b.zip");
@@ -154,7 +154,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var cut = ImportFirst();
         Queue("orders-a-copy.zip", ShaA, SnapshotA);
         Choose(cut, "pi-import-another-file", "orders-a-copy.zip");
-        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Already imported");
+        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Allerede importert");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate is never re-imported silently");
     }
 
@@ -209,7 +209,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         Choose(cut, "pi-import-another-file", "billing-b.zip");
         cut.FindAll("[data-testid=pi-header-import]").Should().BeEmpty();
         cut.FindAll("[data-testid=pi-header-git]").Should().BeEmpty();
-        cut.Find("[data-testid=pi-back]").TextContent.Trim().Should().Be("Cancel import");
+        cut.Find("[data-testid=pi-back]").TextContent.Trim().Should().Be("Avbryt import");
         cut.Find("[data-testid=pi-step-change][data-step='1']").Click();
         cut.FindAll("[data-testid=pi-preview]").Should().BeEmpty();
         cut.Find("[data-testid=pi-choose]");
@@ -223,12 +223,12 @@ public sealed class ProjectImportAnotherTests : BunitContext
     {
         var cut = Render<ProjectImportPage>();
         var header = cut.Find("[data-testid=pi-header-import]");
-        header.TextContent.Trim().Should().Be("Import ZIP");
+        header.TextContent.Trim().Should().Be("Importer ZIP");
         header.ClassList.Should().Contain("ui-btn-secondary", "2026-12-09: Import from folder is the primary action");
         cut.Find("[data-testid=pi-header-folder]").ClassList.Should().Contain("ui-btn-primary");
         header.GetAttribute("aria-controls").Should().Be("pi-choose");
         header.GetAttribute("aria-expanded").Should().Be("false", "like Connected Systems, the form opens on request");
-        cut.Find("[data-testid=pi-start]").TextContent.Should().Contain("No project is imported yet");
+        cut.Find("[data-testid=pi-start]").TextContent.Should().Contain("Ingen prosjekter er importert ennå");
         cut.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
         header.Click();
         cut.FindAll("[data-testid=pi-intent]").Should().BeEmpty("no application exists yet: the first import needs no intent choice");
@@ -242,7 +242,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
     public void After_an_import_Import_ZIP_stays_in_the_header_and_opens_the_upload_above_the_current_import()
     {
         var cut = ImportFirst();
-        cut.Find("[data-testid=pi-header-import]").TextContent.Trim().Should().Be("Import ZIP", "also on the result of an import");
+        cut.Find("[data-testid=pi-header-import]").TextContent.Trim().Should().Be("Importer ZIP", "also on the result of an import");
         cut.Dispose();
         var page = Render<ProjectImportPage>();
         page.FindAll("[data-testid=pi-choose]").Should().BeEmpty("with a current import the form is collapsed until asked for");
@@ -267,16 +267,16 @@ public sealed class ProjectImportAnotherTests : BunitContext
         cut.FindAll("[data-testid=pi-contains]").Should().BeEmpty("nothing is asked before the ZIP");
         Choose(cut, "pi-choose-file", "orders-a.zip");
 
-        cut.Find("[data-testid=pi-step-contents] [data-testid=pi-contains]").TextContent.Should().Contain("What does this ZIP contain?");
+        cut.Find("[data-testid=pi-step-contents] [data-testid=pi-contains]").TextContent.Should().Contain("Hva inneholder denne ZIP-en?");
         cut.FindAll("[data-testid=pi-zip-role]").Select(r => r.GetAttribute("data-role")).Should().Equal(ImportRoleChoice.Choices.Select(c => c.ToString()));
         cut.FindAll("[data-testid=pi-zip-role]").Should().OnlyContain(r => !r.HasAttribute("checked"), "nothing is ticked for the tester");
         cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeTrue("a new component: the content decides unless the tester says otherwise");
-        cut.Find("[data-testid=pi-roles-where]").GetAttribute("title").Should().Contain("Manage sources", "the explanation is an ⓘ, not a paragraph");
+        cut.Find("[data-testid=pi-roles-where]").GetAttribute("title").Should().Contain("Administrer kilder", "the explanation is an ⓘ, not a paragraph");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeFalse();
 
         cut.Find("[data-testid=pi-zip-detect]").Change(false);
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("the import waits for an answer");
-        cut.Find("[data-testid=pi-roles-required]").TextContent.Should().Contain("step 3");
+        cut.Find("[data-testid=pi-roles-required]").TextContent.Should().Contain("steg 3");
         cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").Change(true);
         cut.FindAll("[data-testid=pi-roles-required]").Should().BeEmpty();
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeFalse();
@@ -289,7 +289,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         _activation.CurrentApplication.Should().NotBeNull("the first import created the application");
         var page = Render<ProjectImportPage>();
         page.Find("[data-testid=pi-header-import]").Click();
-        page.Find("#pi-choose-heading").TextContent.Should().Be("Import a ZIP");
+        page.Find("#pi-choose-heading").TextContent.Should().Be("Importer en ZIP");
         page.FindAll("[data-testid=pi-intent]").Should().BeEmpty("the project is confirmed once the ZIP is known");
         page.Find("[data-testid=pi-choose-cancel]").Click();
         page.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
@@ -298,7 +298,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         Queue("billing-b.zip", ShaB, SnapshotB);
         Choose(page, "pi-choose-file", "billing-b.zip");
         var step = page.Find("[data-testid=pi-step-project]");
-        step.TextContent.Should().Contain("Belongs to project");
+        step.TextContent.Should().Contain("Hører til prosjekt");
         var current = _activation.CurrentApplication!;
         page.Find("[data-testid=pi-target-project] option[selected]").GetAttribute("value").Should().Be(current.Id, "the current project is the safe default: nothing is replaced");
         page.Find("[data-testid=pi-target-project] option[selected]").TextContent.Should().Be(current.Name);
@@ -347,16 +347,16 @@ public sealed class ProjectImportAnotherTests : BunitContext
 
         page.WaitForAssertion(() => page.Find("[data-testid=pi-project-suggested]"));
         page.Find("[data-testid=pi-target-project] option[selected]").GetAttribute("value").Should().Be(ordersProject.Id, "R8: the component's own project, not the current one");
-        page.Find("[data-testid=pi-choose-target]").TextContent.Should().Contain("orders-a was last imported into orders-a");
+        page.Find("[data-testid=pi-choose-target]").TextContent.Should().Contain("orders-a ble sist importert til orders-a");
         page.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeTrue();
-        page.Find("[data-testid=pi-app-suggested]").TextContent.Should().Contain("same archive name «orders-a»");
+        page.Find("[data-testid=pi-app-suggested]").TextContent.Should().Contain("samme arkivnavn «orders-a»");
         page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").HasAttribute("checked").Should().BeTrue("R3: the roles of its last import");
         page.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse();
-        page.Find("[data-testid=pi-roles-suggested]").TextContent.Should().Contain("As the last import of orders-a");
+        page.Find("[data-testid=pi-roles-suggested]").TextContent.Should().Contain("Som ved forrige import av orders-a");
         page.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("2", "2026-12-09: the flow opens the first step to confirm — the suggested project & component");
-        page.Find("[data-testid=pi-flow-step][data-step='2'] [data-testid=gsl-status]").TextContent.Should().Contain("Suggested");
+        page.Find("[data-testid=pi-flow-step][data-step='2'] [data-testid=gsl-status]").TextContent.Should().Contain("Forslag");
         ImportFormSteps.ContinueToImport(page);
-        page.Find("[data-testid=pi-flow-step][data-step='2']").TextContent.Should().Contain($"Project {ordersProject.Name}").And.Contain("new version of orders-a");
+        page.Find("[data-testid=pi-flow-step][data-step='2']").TextContent.Should().Contain($"Prosjekt {ordersProject.Name}").And.Contain("ny versjon av orders-a");
 
         // Everything stays editable: the tester's own choice replaces the suggestion.
         page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").Change(false);
@@ -377,10 +377,10 @@ public sealed class ProjectImportAnotherTests : BunitContext
         Choose(cut, "pi-choose-file", "orders-a.zip");
         var name = cut.Find("[data-testid=pi-new-project-name]");
         name.GetAttribute("value").Should().Be("orders-a", "the suggestion is the name read from the ZIP");
-        cut.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("Suggested").And.Contain("orders-a");
+        cut.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("Foreslått").And.Contain("orders-a");
 
         name.Input("   ");
-        cut.Find("[data-testid=pi-new-project-name-problem]").TextContent.Should().Be("Enter a project name.");
+        cut.Find("[data-testid=pi-new-project-name-problem]").TextContent.Should().Be("Skriv inn et prosjektnavn.");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a project is never created without a name");
 
         cut.Find("[data-testid=pi-new-project-name]").Input("Order handling");
@@ -402,7 +402,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var page = Render<ProjectImportPage>();
         Choose(page, "pi-choose-file", "billing-b.zip");
         page.FindAll("[data-testid=pi-new-project-name]").Should().BeEmpty();
-        page.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("orders-a").And.Contain("package billing-b");
+        page.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("orders-a").And.Contain("pakke billing-b");
     }
 
     [Fact]
@@ -418,7 +418,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         page.Find("[data-testid=pi-rename-input]").GetAttribute("value").Should().Be(application.Name);
         page.Find("[data-testid=pi-rename-input]").Input("billing");
         page.Find("[data-testid=pi-rename]").Submit();
-        page.Find("[data-testid=pi-rename-problem]").TextContent.Should().Contain("already exists");
+        page.Find("[data-testid=pi-rename-problem]").TextContent.Should().Contain("finnes allerede");
         application.Name.Should().Be("orders-a", "a refused name changes nothing");
 
         page.Find("[data-testid=pi-rename-input]").Input("Order handling");
@@ -438,13 +438,13 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var lifecycle = new SddLifecycleState();
         lifecycle.Applications.Add(new SddApplicationContext { Id = "a", Name = "M2LB" });
         lifecycle.ProjectImports.Add(new SddProjectImportRecord { ImportId = "i", ApplicationId = "a" });
-        ApplicationContexts.NameProblem(lifecycle, "").Should().Be("Enter a project name.");
-        ApplicationContexts.NameProblem(lifecycle, new string('x', ApplicationContexts.MaxNameLength + 1)).Should().Contain("at most");
-        ApplicationContexts.NameProblem(lifecycle, " m2lb ").Should().Contain("already exists");
+        ApplicationContexts.NameProblem(lifecycle, "").Should().Be("Skriv inn et prosjektnavn.");
+        ApplicationContexts.NameProblem(lifecycle, new string('x', ApplicationContexts.MaxNameLength + 1)).Should().Contain("høyst");
+        ApplicationContexts.NameProblem(lifecycle, " m2lb ").Should().Contain("finnes allerede");
         ApplicationContexts.NameProblem(lifecycle, "M2LB", exceptApplicationId: "a").Should().BeNull("a project keeps its own name");
         ApplicationContexts.SuggestedName("M2LB.Common").Should().Be("M2LB");
         ApplicationContexts.Rename(lifecycle, "a", "  M2LB Skole ").Should().BeNull();
         lifecycle.Applications[0].Name.Should().Be("M2LB Skole");
-        ApplicationContexts.Rename(lifecycle, "missing", "x").Should().Be("The project no longer exists.");
+        ApplicationContexts.Rename(lifecycle, "missing", "x").Should().Be("Prosjektet finnes ikke lenger.");
     }
 }

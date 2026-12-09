@@ -101,7 +101,7 @@ public sealed class ProjectImportBackgroundTests : BunitContext
         Session.Phase = ProjectImportPhase.Importing;
         Session.NotifyChanged();
 
-        page.WaitForAssertion(() => page.Find("[data-testid=pi-elapsed]").TextContent.Should().Contain("Elapsed: 2:0"));
+        page.WaitForAssertion(() => page.Find("[data-testid=pi-elapsed]").TextContent.Should().Contain("Tid brukt: 2:0"));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class ProjectImportBackgroundTests : BunitContext
         var back = Render<ProjectImportPage>();
         back.Find("[data-testid=pi-progress]").Should().NotBeNull();
         back.Find("[data-testid=pi-status]").TextContent.Should().Contain("Analyzing source architecture");
-        back.Find("[data-testid=pi-stage-count]").TextContent.Should().Contain("stage 3 of 17");
+        back.Find("[data-testid=pi-stage-count]").TextContent.Should().Contain("trinn 3 av 17");
         back.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
 
         // Completes only after activation and save; it is recorded under its own project, the user's selection is kept.
@@ -138,7 +138,7 @@ public sealed class ProjectImportBackgroundTests : BunitContext
         _repository.SddLifecycle.ProjectImports.Should().ContainSingle(i => i.ImportId == _preview.ImportId);
         _repository.ProjectName.Should().Be("Other sample project", "a late import never replaces the project selected meanwhile");
         _repository.SddLifecycle.CurrentProjectImportId.Should().BeNull();
-        back.Find("[data-testid=pi-kept-selection]").TextContent.Should().Contain("selection was kept");
+        back.Find("[data-testid=pi-kept-selection]").TextContent.Should().Contain("det valget ble beholdt");
         Services.GetRequiredService<NavigationSectionState>().View.Should().Be(WorkspaceView.ScrumMaster, "the import never changes the Workspace View");
         _commits.Should().Be(1);
     }
@@ -186,7 +186,7 @@ public sealed class ProjectImportBackgroundTests : BunitContext
         _repository.SddLifecycle.ProjectImports.Should().BeEmpty("a cancelled import activates nothing");
         Operations.Find(other.Operation.Id)!.IsActive.Should().BeTrue("other operations are not affected");
         page.WaitForAssertion(() => page.Find("[data-testid=pi-preview]"));
-        page.Find("[data-testid=pi-commit-failure]").TextContent.Should().Contain("The import was cancelled").And.Contain("Nothing was activated");
+        page.Find("[data-testid=pi-commit-failure]").TextContent.Should().Contain("Importen ble avbrutt").And.Contain("Ingenting ble tatt i bruk");
         Operations.Cancel(other.Operation.Id);
     }
 

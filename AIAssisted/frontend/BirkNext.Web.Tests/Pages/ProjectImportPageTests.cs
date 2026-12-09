@@ -79,15 +79,15 @@ public sealed class ProjectImportPageTests : BunitContext
     public void InitialState_OffersOneArchiveForDocumentsSourceOrBoth()
     {
         var cut = Render<ProjectImportPage>();
-        cut.Find("[data-testid=pi-start]").TextContent.Should().Contain("No project is imported yet").And.Contain("source code, project documents or both");
+        cut.Find("[data-testid=pi-start]").TextContent.Should().Contain("Ingen prosjekter er importert ennå").And.Contain("kildekode, prosjektdokumenter eller begge deler");
         cut.FindAll("[data-testid=pi-current]").Should().BeEmpty();
 
         cut.Find("[data-testid=pi-header-import]").Click();
-        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Import a ZIP");
+        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Importer en ZIP");
         cut.FindAll("[data-testid=pi-contains]").Should().BeEmpty("2026-12-08: the ZIP first, its contents are confirmed after it is read");
         cut.Find("[data-testid=pi-choose] [data-testid=pi-source-only-note]");
         cut.Find("[data-testid=pi-choose-file]").GetAttribute("accept").Should().Be(".zip");
-        cut.Find("[data-testid=pi-choose-file]").GetAttribute("aria-label").Should().Contain("Choose the ZIP");
+        cut.Find("[data-testid=pi-choose-file]").GetAttribute("aria-label").Should().Contain("Velg ZIP-filen");
     }
 
     [Fact]
@@ -130,11 +130,11 @@ public sealed class ProjectImportPageTests : BunitContext
 
         var cut = ChooseArchive();
 
-        cut.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("shop").And.Contain("root folder");
-        cut.FindAll("[data-testid=pi-role][data-state=Detected]").Select(r => r.GetAttribute("data-role"))
+        cut.Find("[data-testid=pi-project-name]").TextContent.Should().Contain("shop").And.Contain("rotmappen");
+        cut.FindAll("[data-testid=pi-role][data-state=Funnet]").Select(r => r.GetAttribute("data-role"))
             .Should().BeEquivalentTo(["Constitution", "Specification", "Plan", "Tasks"]);
-        cut.Find("[data-testid=pi-role][data-role=DataModel]").TextContent.Should().Contain("Not detected").And.Contain("Optional");
-        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Source detected");
+        cut.Find("[data-testid=pi-role][data-role=DataModel]").TextContent.Should().Contain("Ikke funnet").And.Contain("Valgfri");
+        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Kildekode funnet");
         cut.FindAll("[data-testid=pi-technology]").Select(t => t.TextContent).Should().Contain(["C#", "Terraform"]);
         _repository.SddLifecycle.ProjectImports.Should().BeEmpty("the preview activates nothing");
         _api.Verify(a => a.CommitWithProgressAsync(It.IsAny<Guid>(), It.IsAny<IProgress<ProjectImportCommitEvent>?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -156,11 +156,11 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.Find("[data-testid=pi-source]").GetAttribute("data-state").Should().Be("Created");
         cut.Find("[data-testid=pi-snapshot-id]").TextContent.Should().Be(snapshot.ToString()[..8]);
         cut.Find("[data-testid=pi-import-id]").TextContent.Should().Be(_preview.ImportId);
-        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("nothing has been reviewed or tested yet");
+        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("ingenting er gjennomgått eller testet ennå");
         cut.Find("[data-testid=pi-open-source]").GetAttribute("href").Should().Be($"source-analysis?snapshot={snapshot:D}", "the exact snapshot is linked by id");
         cut.Find("[data-testid=pi-open-documents]").GetAttribute("href").Should().Be("constitution-explorer");
-        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Selected").And.Contain("does not own or change the source snapshot");
-        cut.Find("[data-testid=pi-open-documents]").TextContent.Should().Be("Review documents in Constitution Explorer");
+        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Valgt").And.Contain("Det eier eller endrer ikke kildeanalysen");
+        cut.Find("[data-testid=pi-open-documents]").TextContent.Should().Be("Gå gjennom dokumentene i Constitution Explorer");
         _previews.Should().Be(1, "the archive is uploaded once");
         _repository.SddLifecycle.ProjectImports.Single().SourceSnapshotId.Should().Be(snapshot);
         _autoSave.Verify(a => a.SaveNowAsync(), Times.Once);
@@ -187,8 +187,8 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.Find("[data-testid=pi-progress] progress").HasAttribute("value").Should().BeFalse("an active analysis has no truthful percentage");
         cut.Find("[data-testid=pi-status]").TextContent.Should().Contain("Analyzing source architecture");
         cut.Find("[data-testid=pi-stage-detail]").TextContent.Should().Contain("component and dependency evidence");
-        cut.Find("[data-testid=pi-stage-count]").TextContent.Should().Contain("stage 3 of 17");
-        cut.Find("[data-testid=pi-elapsed]").TextContent.Should().Contain("Elapsed:");
+        cut.Find("[data-testid=pi-stage-count]").TextContent.Should().Contain("trinn 3 av 17");
+        cut.Find("[data-testid=pi-elapsed]").TextContent.Should().Contain("Tid brukt:");
         cut.FindAll("[data-testid=pi-result]").Should().BeEmpty("backend completion has not arrived");
 
         response.SetResult((_commit, null));
@@ -208,8 +208,8 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.Find("[data-testid=pi-import]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-commit-failure]").Should().NotBeNull());
-        cut.Find("[data-testid=pi-commit-failure]").TextContent.Should().Contain("trace-safe-123").And.Contain("reuses a completed snapshot");
-        cut.Find("[data-testid=pi-import]").TextContent.Should().Contain("Retry import");
+        cut.Find("[data-testid=pi-commit-failure]").TextContent.Should().Contain("trace-safe-123").And.Contain("brukes et ferdig øyeblikksbilde om igjen");
+        cut.Find("[data-testid=pi-import]").TextContent.Should().Contain("Prøv importen på nytt");
         _repository.SddLifecycle.ProjectImports.Should().BeEmpty("a failed commit result does not activate a partial workspace");
 
         cut.Find("[data-testid=pi-import]").Click();
@@ -224,7 +224,7 @@ public sealed class ProjectImportPageTests : BunitContext
         _preview = ProjectImportActivationTests.Preview(new string('b', 64), source: false, Docs);
         _commit = ProjectImportActivationTests.Commit(_preview, ProjectImportSourceState.NotDetected);
         var cut = ChooseArchive();
-        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("No source detected");
+        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Ingen kildekode funnet");
 
         cut.Find("[data-testid=pi-import]").Click();
 
@@ -244,7 +244,7 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.Find("[data-testid=pi-import]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-result]"));
-        cut.Find("[data-testid=pi-artifacts-none]").TextContent.Should().Contain("No supported project artifacts detected");
+        cut.Find("[data-testid=pi-artifacts-none]").TextContent.Should().Contain("Fant ingen støttede prosjektdokumenter");
         cut.Find("[data-testid=pi-artifacts-none] .ui-tag").ClassList.Should().Contain("ui-color-neutral");
         cut.Find("[data-testid=pi-open-source]").ClassList.Should().Contain("ui-btn-primary");
         cut.FindAll(".pi-tone-rejected").Should().BeEmpty();
@@ -257,13 +257,13 @@ public sealed class ProjectImportPageTests : BunitContext
             ("a/spec.md", ProjectImportActivationTests.Spec), ("b/spec.md", ProjectImportActivationTests.Spec.Replace("Cart", "Checkout"))));
         _commit = ProjectImportActivationTests.Commit(_preview, ProjectImportSourceState.Created, Guid.NewGuid());
         var cut = ChooseArchive();
-        cut.Find("[data-testid=pi-role][data-role=Specification]").GetAttribute("data-state").Should().Be("2 candidates");
+        cut.Find("[data-testid=pi-role][data-role=Specification]").GetAttribute("data-state").Should().Be("2 kandidater");
 
         cut.Find("[data-testid=pi-import]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-result]"));
         cut.Find("[data-testid=pi-result]").GetAttribute("data-outcome").Should().Be(nameof(ProjectImportOutcome.ImportedWithNotes));
-        cut.Find("[data-testid=pi-notes]").TextContent.Should().Contain("Specification").And.Contain("all are kept");
+        cut.Find("[data-testid=pi-notes]").TextContent.Should().Contain("Spesifikasjon").And.Contain("alle tas vare på");
         cut.Find("[data-testid=pi-source]").GetAttribute("data-state").Should().Be("Created");
     }
 
@@ -285,7 +285,7 @@ public sealed class ProjectImportPageTests : BunitContext
         var cut = ChooseArchive();
 
         cut.Find("[data-testid=pi-target]").GetAttribute("data-state").Should().Be("selected");
-        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Selected: Development").And.NotContain("Not selected");
+        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Valgt: Development").And.NotContain("Ikke valgt");
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed class ProjectImportPageTests : BunitContext
         var cut = ChooseArchive();
 
         cut.Find("[data-testid=pi-target]").GetAttribute("data-state").Should().Be("unavailable");
-        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Unavailable").And.Contain("could not be loaded");
+        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Ikke tilgjengelig").And.Contain("kunne ikke lastes");
     }
 
     [Fact]
@@ -310,8 +310,8 @@ public sealed class ProjectImportPageTests : BunitContext
         _preview = WithSource(ProjectImportActivationTests.Preview(new string('e', 64), source: true, Docs));
         _commit = ProjectImportActivationTests.Commit(_preview, ProjectImportSourceState.Created, Guid.NewGuid());
         var cut = ChooseArchive();
-        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Source detected").And.Contain("a new Source Analysis snapshot will be created").And.NotContain("Target");
-        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Not selected").And.Contain("Required only for runtime reviews");
+        cut.Find("[data-testid=pi-source-status]").TextContent.Should().Contain("Kildekode funnet").And.Contain("en ny kildeanalyse lages").And.NotContain("Target");
+        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Ikke valgt").And.Contain("Trengs bare for kjøringer");
         cut.FindAll("[data-testid=pi-select-target]").Should().BeEmpty("a Target Environment is not a prerequisite of the import");
 
         cut.Find("[data-testid=pi-import]").Click();
@@ -319,7 +319,7 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-source]").GetAttribute("data-state").Should().Be("Created"));
         cut.FindAll("[data-testid=pi-retry-source]").Should().BeEmpty("no retry is needed because a target is absent");
         cut.FindAll("[data-testid=pi-notes] li").Select(n => n.TextContent).Should().NotContain(n => n.Contains("Target Environment"));
-        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Not selected");
+        cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Ikke valgt");
         _repository.SddLifecycle.ProjectImports.Single().SourceState.Should().Be("Created");
         _api.Verify(a => a.CommitWithProgressAsync(_preview.StagingId, It.IsAny<IProgress<ProjectImportCommitEvent>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -358,7 +358,7 @@ public sealed class ProjectImportPageTests : BunitContext
         var failure = cut.Find("[data-testid=pi-failure]");
         failure.GetAttribute("data-code").Should().Be("ARCHIVE_PATH_TRAVERSAL");
         failure.GetAttribute("role").Should().Be("alert");
-        failure.TextContent.Should().Contain("Archive rejected").And.Contain("Nothing was imported");
+        failure.TextContent.Should().Contain("Arkivet ble avvist").And.Contain("Ingenting ble importert");
         _repository.SddLifecycle.ProjectImports.Should().BeEmpty();
         _api.Verify(a => a.CommitWithProgressAsync(It.IsAny<Guid>(), It.IsAny<IProgress<ProjectImportCommitEvent>?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -370,7 +370,7 @@ public sealed class ProjectImportPageTests : BunitContext
 
         var cut = ChooseArchive();
 
-        cut.Find("[data-testid=pi-nothing]").TextContent.Should().Contain("Nothing to import");
+        cut.Find("[data-testid=pi-nothing]").TextContent.Should().Contain("Ingenting å importere");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue();
     }
 
@@ -385,11 +385,11 @@ public sealed class ProjectImportPageTests : BunitContext
 
         cut.Find("[data-testid=pi-current-name]").TextContent.Should().Be("shop");
         cut.Find("[data-testid=pi-current-fingerprint]").TextContent.Should().Be(new string('9', 12));
-        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("Available", "the snapshot id is technical detail");
-        cut.Find("[data-testid=pi-current-source]").TextContent.Should().NotContain("Snapshot ");
-        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().StartWith("Snapshot ");
-        cut.Find("[data-testid=pi-close]").TextContent.Should().Be("Clear current import");
-        cut.Find("[data-testid=pi-close-help]").TextContent.Should().Contain("Imported data remains available in history").And.Contain("nothing is deleted");
+        cut.Find("[data-testid=pi-current-source-status]").TextContent.Should().Be("Tilgjengelig", "the snapshot id is technical detail");
+        cut.Find("[data-testid=pi-current-source]").TextContent.Should().NotContain("Øyeblikksbilde ");
+        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().StartWith("Kildeanalyse ");
+        cut.Find("[data-testid=pi-close]").TextContent.Should().Be("Fjern gjeldende import");
+        cut.Find("[data-testid=pi-close-help]").TextContent.Should().Contain("Importerte data finnes fortsatt i historikken").And.Contain("ingenting slettes");
         var importId = _repository.SddLifecycle.CurrentProjectImportId;
         cut.Find("[data-testid=pi-close]").Click();
         _repository.SddLifecycle.CurrentProjectImportId.Should().BeNull();

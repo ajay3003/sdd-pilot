@@ -9,28 +9,28 @@
 @* Project Sources → Import from folder (2026-12-09): one pop-up with three tabs — Project (required), Components and Infrastructure (optional).
    Each tab suggests the ZIP files of the project's folder (System Settings → Target Environments → Project): the seeded source's file first,
    then the folder's other ZIP files. One click chooses a file; the tab's specification format is the project's setting and can be changed here.
-   «Import» runs them in one go, the project first (ProjectSourcesQueue), each through the ordinary import. English (Import is English). *@
-<Dialog Title="Import from the project folder" Icon="IconName.FolderFile" Size="UiSize.Lg" OnClose="CloseAsync" CanClose="@(!_running)"
+   «Importer» runs them in one go, the project first (ProjectSourcesQueue), each through the ordinary import. Norwegian (2026-12-09: Prosjektkilder is Norwegian). *@
+<Dialog Title="Importer fra prosjektmappen" Icon="IconName.FolderFile" Size="UiSize.Lg" OnClose="CloseAsync" CanClose="@(!_running)"
         Description="@Description" data-testid="psi">
     <ChildContent>
         @if (_views is null)
         {
-            <p data-testid="psi-loading"><Spinner Label="Reading the project's folder…" /></p>
+            <p data-testid="psi-loading"><Spinner Label="Leser prosjektmappen …" /></p>
         }
         else if (_view is null)
         {
-            <p data-testid="psi-none">No project sources are set up. Add the project, its components and their ZIP folder in
+            <p data-testid="psi-none">Ingen prosjektkilder er satt opp. Legg til prosjektet, komponentene og ZIP-mappen deres i
                 <a href="/admin/system-settings?section=target-environments">System Settings → Target Environments → Project</a>.</p>
         }
         else if (_queue is not null)
         {
-            <ol class="psi-queue" data-testid="psi-queue" aria-label="Import queue">
+            <ol class="psi-queue" data-testid="psi-queue" aria-label="Importkø">
                 @foreach (var item in ProjectSourcesQueue.Order(_queue))
                 {
                     <li class="psi-queue-item" data-testid="psi-queue-item" data-file="@item.Source.ZipFile" data-state="@item.State">
                         <span class="psi-queue-name"><strong>@item.Source.Name</strong> <span class="psi-muted">@item.Source.ZipFile</span></span>
                         <Tag Color="@StateColor(item.State)" Size="UiSize.Sm" data-testid="psi-queue-state">@StateLabel(item.State)</Tag>
-                        @if (item.State is QueueItemState.Reading or QueueItemState.Checking or QueueItemState.Importing) { <Spinner Label="Working" ShowLabel="false" /> }
+                        @if (item.State is QueueItemState.Reading or QueueItemState.Checking or QueueItemState.Importing) { <Spinner Label="Arbeider" ShowLabel="false" /> }
                         @if (item.Detail is { } detail) { <span class="psi-queue-detail" data-testid="psi-queue-detail">@detail</span> }
                     </li>
                 }
@@ -44,25 +44,25 @@
         {
             @if (_views.Count > 1)
             {
-                <Field For="psi-project" Label="Project">
+                <Field For="psi-project" Label="Prosjekt">
                     <select id="psi-project" class="pi-select" data-testid="psi-project" value="@_view.Project.Key" @onchange="e => ChooseProject(e.Value?.ToString())">
                         @foreach (var v in _views) { <option value="@v.Project.Key">@v.Project.ProjectName</option> }
                     </select>
                 </Field>
             }
-            <Tabs Items="TabItems()" Selected="@_tab.ToString()" SelectedChanged="k => _tab = Enum.Parse<ProjectSourceKind>(k)" Label="Sources to import" data-testid="psi-tabs" />
+            <Tabs Items="TabItems()" Selected="@_tab.ToString()" SelectedChanged="k => _tab = Enum.Parse<ProjectSourceKind>(k)" Label="Kilder som skal importeres" data-testid="psi-tabs" />
             <div class="psi-tab" role="tabpanel" data-testid="psi-tab" data-kind="@_tab">
                 <p class="psi-lead">@TabLead(_tab)</p>
                 @if (_view.FolderState != "ok")
                 {
                     <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="psi-folder-problem">@_view.FolderProblem</Alert>
                 }
-                <div class="psi-suggest-head"><Tag Color="UiColor.Info" Icon="IconName.Information" Size="UiSize.Sm">Suggested</Tag>
-                    <span class="psi-muted">from <code data-testid="psi-folder">@_view.Project.Folder</code></span></div>
+                <div class="psi-suggest-head"><Tag Color="UiColor.Info" Icon="IconName.Information" Size="UiSize.Sm" Title="ZIP-filene i prosjektmappen. Den som står i prosjektets innstillinger, kommer først.">Forslag</Tag>
+                    <span class="psi-muted">fra <code data-testid="psi-folder">@_view.Project.Folder</code></span></div>
                 @{ var suggestions = ProjectSourcesQueue.Suggestions(_view, _tab); }
                 @if (suggestions.Count == 0)
                 {
-                    <p class="psi-muted" data-testid="psi-no-suggestions">No ZIP file is suggested here. @(_tab == ProjectSourceKind.Project ? "" : "This is optional.")</p>
+                    <p class="psi-muted" data-testid="psi-no-suggestions">Ingen ZIP-fil er foreslått her. @(_tab == ProjectSourceKind.Project ? "" : "Dette er valgfritt.")</p>
                 }
                 <div class="psi-suggestions" data-testid="psi-chips">
                     @foreach (var suggestion in suggestions)
@@ -71,31 +71,31 @@
                         <Chip Text="@s.Source.ZipFile" Icon="IconName.Package" Selected="@IsChosen(s.Source)" Disabled="@(!s.Found)"
                               Title="@ChipTitle(s)" SelectedChanged="on => Toggle(s.Source, on)" data-testid="psi-chip" data-file="@s.Source.ZipFile"
                               data-seeded="@(s.Seeded ? "true" : "false")" data-found="@(s.Found ? "true" : "false")" />
-                        @if (!s.Found) { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="psi-chip-missing">File not found</Tag> }
+                        @if (!s.Found) { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="psi-chip-missing">Finner ikke filen</Tag> }
                     }
                 </div>
                 @{ var chosen = Chosen(_tab); }
                 @if (chosen.Count > 0)
                 {
-                    <ul class="psi-chosen" data-testid="psi-chosen" aria-label="Chosen @ProjectSourcesQueue.KindLabel(_tab).ToLowerInvariant()">
+                    <ul class="psi-chosen" data-testid="psi-chosen" aria-label="Valgte @ProjectSourcesQueue.KindLabel(_tab).ToLowerInvariant()">
                         @foreach (var source in chosen)
                         {
                             var item = source;
                             var formatId = "psi-format-" + (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(item.ZipFile);
                             <li data-testid="psi-chosen-item" data-file="@item.ZipFile">
                                 <div class="psi-chosen-name"><strong>@item.Name</strong>
-                                    @foreach (var role in ProjectSourcesQueue.Roles(item)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm">@ApplicationContexts.RoleLabel(role)</Tag> }
-                                    @if (item.Roles.Count == 0) { <span class="psi-muted">roles detected from the content</span> }</div>
-                                <label class="psi-format" for="@formatId"><span class="psi-muted">Specifications</span>
+                                    @foreach (var role in ProjectSourcesQueue.Roles(item)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm">@ApplicationContexts.RoleLabelNorwegian(role)</Tag> }
+                                    @if (item.Roles.Count == 0) { <span class="psi-muted">rollene finnes ut fra innholdet</span> }</div>
+                                <label class="psi-format" for="@formatId"><span class="psi-muted">Spesifikasjoner</span>
                                     <select id="@formatId" class="pi-select" data-testid="psi-format" data-file="@item.ZipFile" value="@item.SpecFormat.ToString()"
                                             @onchange="e => SetFormat(item, e.Value?.ToString())">
-                                        @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>()) { <option value="@format">@ProjectSourcesQueue.FormatLabel(format)</option> }
+                                        @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>()) { <option value="@format">@ProjectSourcesQueue.FormatLabel(format, true)</option> }
                                     </select></label>
                             </li>
                         }
                     </ul>
                 }
-                    <p class="psi-muted" data-testid="psi-format-help">Each ZIP is read in its own specification format, from the project's settings. «Detect from the ZIP» uses what the import finds; choose «Per module» when one ZIP has both Spec Kit and OpenSpec.</p>
+                    <p class="psi-muted" data-testid="psi-format-help">Hver ZIP leses i sitt eget spesifikasjonsformat, fra prosjektets innstillinger. «Finn ut fra ZIP-en» bruker det importen finner; velg «Per modul» når én ZIP har både Spec Kit og OpenSpec.</p>
             </div>
         }
     </ChildContent>
@@ -109,21 +109,21 @@
                 @* 2026-12-09 (user: «I have already chosen Project zip, why button is disabled»): the fix is one click away. *@
                 @if (SuggestedProject() is { } fix && !_chosen.Any(c => c.Kind == ProjectSourceKind.Project))
                 {
-                    <Button Size="UiSize.Sm" Icon="IconName.Folder" OnClick="() => UseProject(fix)" data-testid="psi-use-project">Use @fix.ZipFile as the project</Button>
+                    <Button Size="UiSize.Sm" Icon="IconName.Folder" OnClick="() => UseProject(fix)" data-testid="psi-use-project">Bruk @fix.ZipFile som prosjektet</Button>
                 }
             }
-            else { <span class="psi-muted" data-testid="psi-order">Imported in this order: the project first, then components, then infrastructure.</span> }
-            <Button Variant="ButtonVariant.Tertiary" OnClick="CloseAsync" data-testid="psi-cancel">Cancel</Button>
+            else { <span class="psi-muted" data-testid="psi-order">Importeres i denne rekkefølgen: prosjektet først, så komponentene, så infrastrukturen.</span> }
+            <Button Variant="ButtonVariant.Tertiary" OnClick="CloseAsync" data-testid="psi-cancel">Avbryt</Button>
             <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" Disabled="@(blocked is not null || Session.IsBusy)" OnClick="StartAsync" data-testid="psi-import">
-                Import @AllChosen().Count @(AllChosen().Count == 1 ? "source" : "sources")</Button>
+                Importer @AllChosen().Count @(AllChosen().Count == 1 ? "kilde" : "kilder")</Button>
         }
         else if (_running)
         {
-            <Button Variant="ButtonVariant.Secondary" Icon="IconName.Stop" Disabled="@_stopping" OnClick="Stop" data-testid="psi-stop">Stop after this one</Button>
+            <Button Variant="ButtonVariant.Secondary" Icon="IconName.Stop" Disabled="@_stopping" OnClick="Stop" data-testid="psi-stop" Title="Den som importeres nå, fullføres; de neste importeres ikke.">Stopp etter denne</Button>
         }
         else
         {
-            <Button Variant="ButtonVariant.Primary" OnClick="CloseAsync" data-testid="psi-close">Close</Button>
+            <Button Variant="ButtonVariant.Primary" OnClick="CloseAsync" data-testid="psi-close">Lukk</Button>
         }
     </Footer>
 </Dialog>
@@ -141,8 +141,8 @@
     private CancellationTokenSource? _stop;
 
     private string? Description => _view is null ? null
-        : _queue is null ? $"{_view.Project.ProjectName}: choose the ZIP files to import. Components and infrastructure are optional."
-        : _running ? $"Importing into {_view.Project.ProjectName}, one at a time." : $"{_view.Project.ProjectName}: the import is finished.";
+        : _queue is null ? $"{_view.Project.ProjectName}: velg ZIP-filene som skal importeres. Komponenter og infrastruktur er valgfritt."
+        : _running ? $"Importerer til {_view.Project.ProjectName}, én om gangen." : $"{_view.Project.ProjectName}: importen er ferdig.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -165,15 +165,15 @@
     }
 
     private IReadOnlyList<Tabs.TabItem> TabItems() =>
-        [.. ProjectSourcesQueue.Kinds.Select(k => new Tabs.TabItem(k.ToString(), ProjectSourcesQueue.KindLabel(k) + (k == ProjectSourceKind.Project ? "" : " (optional)"),
+        [.. ProjectSourcesQueue.Kinds.Select(k => new Tabs.TabItem(k.ToString(), ProjectSourcesQueue.KindLabel(k) + (k == ProjectSourceKind.Project ? "" : " (valgfritt)"),
             k switch { ProjectSourceKind.Project => IconName.Folder, ProjectSourceKind.Component => IconName.PuzzlePiece, _ => IconName.Layers },
             Chosen(k).Count is var n and > 0 ? n : null))];
 
     private static string TabLead(ProjectSourceKind kind) => kind switch
     {
-        ProjectSourceKind.Project => "The project's own source: imported first. Components and infrastructure are added to it.",
-        ProjectSourceKind.Component => "Other applications and libraries the project uses. Each is a component of the project; one already imported gets a new version.",
-        _ => "Infrastructure as code (Terraform and pipelines) for the project's environments.",
+        ProjectSourceKind.Project => "Prosjektets egen kildekode: importeres først. Komponenter og infrastruktur legges til i det.",
+        ProjectSourceKind.Component => "Andre applikasjoner og biblioteker prosjektet bruker. Hver er en komponent i prosjektet; en som allerede er importert, får en ny versjon.",
+        _ => "Infrastruktur som kode (Terraform og pipelines) for prosjektets miljøer.",
     };
 
     private bool IsChosen(ProjectSourceDefinition source) => _chosen.Any(c => string.Equals(c.ZipFile, source.ZipFile, StringComparison.OrdinalIgnoreCase));
@@ -216,11 +216,11 @@
 
     private static string ChipTitle(ProjectSourceSuggestion s)
     {
-        if (!s.Found) return s.Source.ZipFile + " is not in the folder.";
+        if (!s.Found) return s.Source.ZipFile + " finnes ikke i mappen.";
         var title = s.Source.Name;
         if (s.Bytes is { } bytes) title += " · " + (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB";
         if (s.Source.Description is { } description) title += " — " + description;
-        if (!s.Seeded) title += " (not in the project's settings)";
+        if (!s.Seeded) title += " (ikke i prosjektets innstillinger)";
         return title;
     }
 
@@ -245,9 +245,9 @@
     {
         var q = _queue ?? [];
         string Count(QueueItemState s, string label) => q.Count(i => i.State == s) is var n and > 0 ? $"{n} {label}" : "";
-        var parts = new[] { Count(QueueItemState.Imported, "imported"), Count(QueueItemState.AlreadyImported, "already imported"),
-            Count(QueueItemState.Failed, "failed"), Count(QueueItemState.Skipped, "not imported") }.Where(p => p.Length > 0);
-        return string.Join(" · ", parts) + ". Imported does not mean reviewed or tested.";
+        var parts = new[] { Count(QueueItemState.Imported, "importert"), Count(QueueItemState.AlreadyImported, "allerede importert"),
+            Count(QueueItemState.Failed, "feilet"), Count(QueueItemState.Skipped, "ikke importert") }.Where(p => p.Length > 0);
+        return string.Join(" · ", parts) + ". Importert betyr ikke gjennomgått eller testet.";
     }
 
     private static UiColor StateColor(QueueItemState state) => state switch
@@ -258,8 +258,8 @@
 
     private static string StateLabel(QueueItemState state) => state switch
     {
-        QueueItemState.Waiting => "Waiting", QueueItemState.Reading => "Reading", QueueItemState.Checking => "Checking", QueueItemState.Importing => "Importing",
-        QueueItemState.Imported => "Imported", QueueItemState.AlreadyImported => "Already imported", QueueItemState.Failed => "Failed", _ => "Not imported",
+        QueueItemState.Waiting => "Venter", QueueItemState.Reading => "Leser", QueueItemState.Checking => "Sjekker", QueueItemState.Importing => "Importerer",
+        QueueItemState.Imported => "Importert", QueueItemState.AlreadyImported => "Allerede importert", QueueItemState.Failed => "Feilet", _ => "Ikke importert",
     };
 
     private async Task CloseAsync()

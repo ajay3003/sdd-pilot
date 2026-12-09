@@ -23,7 +23,7 @@
 <div class="sp-page">
     <div class="sp-page-header">
         <h1 class="sp-page-title">Demo Projects</h1>
-        <p class="sp-page-desc">Demo Projects are optional built-in examples for exploring BirkNext without uploading your own project. Their documents are detected the same way as an imported project's, and every review reads them through the same workspace. For real work, use <a href="project-import" data-testid="sp-import-project-link">Open Project Sources</a>. One ZIP can contain source code, project documents, or both.</p>
+        <p class="sp-page-desc">Demo Projects are optional built-in examples for exploring BirkNext without uploading your own project. Their documents are detected the same way as an imported project's, and every review reads them through the same workspace. For real work, use <a href="project-import" data-testid="sp-import-project-link">Open Prosjektkilder</a>. One ZIP can contain source code, project documents, or both.</p>
     </div>
 
     @if (string.IsNullOrWhiteSpace(Workspace.CurrentProject)
@@ -34,7 +34,7 @@
         <div class="sp-workspace-banner" role="status" data-testid="sp-imported-project">
             Current project: <strong>@imported.ProjectName</strong> — artifact source: imported project archive <code>@imported.ArchiveFileName</code>.
             Opening a Demo Project below makes it the current project instead; the import stays available as history.
-            <a href="project-import" data-testid="sp-open-import">Open Project Sources</a>
+            <a href="project-import" data-testid="sp-open-import">Open Prosjektkilder</a>
         </div>
     }
 
@@ -76,8 +76,8 @@
         <section class="sp-empty" aria-labelledby="sp-empty-title" data-testid="sp-empty">
             <div class="sp-empty-icon" aria-hidden="true">📂</div>
             <h2 class="sp-empty-title" id="sp-empty-title">No demo projects are installed.</h2>
-            <p class="sp-empty-hint">Use Project Sources to review your own project.</p>
-            <a class="sp-btn sp-btn-primary sp-empty-action" href="project-import" data-testid="sp-empty-import">Open Project Sources</a>
+            <p class="sp-empty-hint">Use Prosjektkilder to review your own project.</p>
+            <a class="sp-btn sp-btn-primary sp-empty-action" href="project-import" data-testid="sp-empty-import">Open Prosjektkilder</a>
             <details class="sp-empty-details" data-testid="sp-empty-details">
                 <summary>Technical details</summary>
                 @if (_meta?.Source == "config")

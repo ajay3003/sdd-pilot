@@ -46,10 +46,10 @@ public static class ProjectImportPresentation
 
     public static string OutcomeTitle(ProjectImportOutcome outcome) => outcome switch
     {
-        ProjectImportOutcome.Imported => "Project imported",
-        ProjectImportOutcome.ImportedWithNotes => "Project imported — some items need attention",
-        ProjectImportOutcome.NothingToImport => "Nothing to import",
-        _ => "Archive rejected",
+        ProjectImportOutcome.Imported => "Prosjektet er importert",
+        ProjectImportOutcome.ImportedWithNotes => "Prosjektet er importert — noe trenger oppfølging",
+        ProjectImportOutcome.NothingToImport => "Ingenting å importere",
+        _ => "Arkivet ble avvist",
     };
 
     public static ProjectImportTone OutcomeTone(ProjectImportOutcome outcome) => outcome switch
@@ -66,22 +66,22 @@ public static class ProjectImportPresentation
         var notes = new List<string>();
         foreach (var role in discovery.AmbiguousRoles)
             notes.Add(HasExplorer(role.Role)
-                ? $"{ArtifactExplorerRoles.Label(role.Role)}: {role.Documents.Count} documents were detected and all are kept. Review them under Artifact candidates or in the {ArtifactExplorerRoles.Label(role.Role)} Explorer."
-                : $"{ArtifactExplorerRoles.Label(role.Role)}: {role.Documents.Count} documents were detected and kept; none is selected.");
+                ? $"{ImportProjectOverview.Title(role.Role)}: {role.Documents.Count} dokumenter ble funnet, og alle tas vare på. Gå gjennom dem under Prosjektdokumenter eller i {ArtifactExplorerRoles.Label(role.Role)} Explorer."
+                : $"{ImportProjectOverview.Title(role.Role)}: {role.Documents.Count} dokumenter ble funnet og tatt vare på; ingen er valgt.");
         if (discovery.NeedsReview.Count > 0)
-            notes.Add($"{Count(discovery.NeedsReview.Count, "document")} could fit more than one role and were not imported as artifacts.");
+            notes.Add($"{Count(discovery.NeedsReview.Count, "dokument", "dokumenter")} kan passe til mer enn én rolle og ble ikke importert som prosjektdokumenter.");
         if (discovery.Skipped.Count > 0)
-            notes.Add($"{Count(discovery.Skipped.Count, "document")} could not be read (too large, binary or over the document limit).");
+            notes.Add($"{Count(discovery.Skipped.Count, "dokument", "dokumenter")} kunne ikke leses (for stort, binært eller over grensen for antall dokumenter).");
         if (source is { State: ProjectImportSourceState.NotCreated or ProjectImportSourceState.Failed } && !string.IsNullOrWhiteSpace(source.Message))
             notes.Add(source.Message!);
         else if (source is null && preview.Source.Detected)
-            notes.Add("Source was detected, but no source snapshot was created.");
+            notes.Add("Kildekode ble funnet, men ingen kildeanalyse ble laget.");
         if (source is { State: ProjectImportSourceState.Created or ProjectImportSourceState.Reused, SnapshotStatus: { } status } && status != SourceAnalysisStatus.Ready)
             notes.Add(status == SourceAnalysisStatus.Failed
-                ? "The source snapshot was created, but Source Analysis found no production project it supports (see Technology Coverage)."
-                : "The source snapshot is partial: Source Analysis could not analyze everything in the archive (see Technology Coverage).");
+                ? "Kildeanalysen ble laget, men Source Analysis fant ikke noe produksjonsprosjekt den støtter (se Technology Coverage)."
+                : "Kildeanalysen er delvis: Source Analysis kunne ikke analysere alt i arkivet (se Technology Coverage).");
         if (preview.Source.UnsupportedSourceFiles > 0)
-            notes.Add($"{Count(preview.Source.UnsupportedSourceFiles, "source file")} in a language Source Analysis does not analyze.");
+            notes.Add($"{Count(preview.Source.UnsupportedSourceFiles, "kildefil", "kildefiler")} i et språk Source Analysis ikke analyserer.");
         return notes;
     }
 
@@ -97,18 +97,18 @@ public static class ProjectImportPresentation
         var moduleCount = discovery.ArtifactDocuments.Select(d => ArtifactModules.ModuleOf(d.RelativePath, roots)).Distinct(StringComparer.Ordinal).Count();
         return discovery.Roles.Select(role =>
         {
-            var label = ArtifactExplorerRoles.Label(role.Role);
+            var label = ImportProjectOverview.Title(role.Role);
             if (role.State == SampleRoleState.NotFound)
-                return new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Neutral, "Not detected", "Optional");
+                return new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Neutral, "Ikke funnet", "Valgfri");
             var byModule = role.Documents.GroupBy(d => ArtifactModules.ModuleOf(d.RelativePath, roots), StringComparer.Ordinal).ToList();
             if (moduleCount > 1)
             {
                 var ambiguous = byModule.Count(g => ArtifactPacks.AmbiguousWithinPack(g.Select(d => d.RelativePath), roots, role.Role));
                 var detail = ambiguous == 0
-                    ? $"One per module — selected automatically for each of {byModule.Count} module{(byModule.Count == 1 ? "" : "s")}"
-                    : $"{byModule.Count - ambiguous} module{(byModule.Count - ambiguous == 1 ? "" : "s")} selected automatically · {ambiguous} need{(ambiguous == 1 ? "s" : "")} selection";
+                    ? $"Én per modul — valgt automatisk for hver av {byModule.Count} modul{(byModule.Count == 1 ? "" : "er")}"
+                    : $"{byModule.Count - ambiguous} modul{(byModule.Count - ambiguous == 1 ? "" : "er")} valgt automatisk · {ambiguous} må velges";
                 return new ProjectImportRoleRow(role.Role, label, ambiguous == 0 ? ProjectImportTone.Available : ProjectImportTone.Partial,
-                    $"{Count(role.Documents.Count, "candidate")} in {byModule.Count} module{(byModule.Count == 1 ? "" : "s")}", detail);
+                    $"{Count(role.Documents.Count, "kandidat", "kandidater")} i {byModule.Count} modul{(byModule.Count == 1 ? "" : "er")}", detail);
             }
             if (role.State == SampleRoleState.Multiple && role.Documents.Select(d => ArtifactModules.FeatureOf(d.RelativePath)).Distinct().Count() > 1)
             {
@@ -116,13 +116,13 @@ public static class ProjectImportPresentation
                 var packs = role.Documents.Select(d => ArtifactModules.FeatureOf(d.RelativePath)).OfType<string>().Distinct(StringComparer.Ordinal).Count();
                 var samePack = ArtifactPacks.AmbiguousWithinPack(role.Documents.Select(d => d.RelativePath), roots, role.Role);
                 return new ProjectImportRoleRow(role.Role, label, samePack ? ProjectImportTone.Partial : ProjectImportTone.Available,
-                    $"{Count(role.Documents.Count, "artifact")} across {Count(packs, "pack")}",
-                    samePack ? "A pack has more than one — needs selection in that pack" : "One per artifact pack");
+                    $"{Count(role.Documents.Count, "dokument", "dokumenter")} i {Count(packs, "pakke", "pakker")}",
+                    samePack ? "En pakke har mer enn ett — må velges i den pakken" : "Ett per dokumentpakke");
             }
             return role.State == SampleRoleState.Detected
-                ? new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Available, "Detected", role.Documents[0].RelativePath)
-                : new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Partial, $"{role.Documents.Count} candidates",
-                    "Imported without a selection — needs selection after import");
+                ? new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Available, "Funnet", role.Documents[0].RelativePath)
+                : new ProjectImportRoleRow(role.Role, label, ProjectImportTone.Partial, $"{role.Documents.Count} kandidater",
+                    "Importeres uten valg — må velges etter importen");
         }).ToList();
     }
 
@@ -130,23 +130,23 @@ public static class ProjectImportPresentation
     public static ProjectImportSourceRow SourcePreview(ProjectImportSourceDetection source, bool sourceAnalysisAvailable = true)
     {
         if (!source.Detected)
-            return new(ProjectImportTone.Neutral, "No source detected", "This archive contains no source files that Source Analysis reads. Project documents can still be imported.");
+            return new(ProjectImportTone.Neutral, "Ingen kildekode funnet", "Arkivet har ingen kildefiler som Source Analysis leser. Prosjektdokumenter kan fortsatt importeres.");
         if (!sourceAnalysisAvailable)
-            return new(ProjectImportTone.Partial, "Source detected", "Source Analysis is turned off, so no source snapshot will be created.");
-        return new(ProjectImportTone.Available, "Source detected", $"{Count(source.SourceFiles, "source file")} — a new Source Analysis snapshot will be created.");
+            return new(ProjectImportTone.Partial, "Kildekode funnet", "Source Analysis er slått av, så det lages ingen kildeanalyse.");
+        return new(ProjectImportTone.Available, "Kildekode funnet", $"{Count(source.SourceFiles, "kildefil", "kildefiler")} — en ny kildeanalyse lages.");
     }
 
     /// <summary>The source part after the import ran.</summary>
     public static ProjectImportSourceRow SourceResult(ProjectImportSourceResult source) => source.State switch
     {
-        ProjectImportSourceState.NotDetected => new(ProjectImportTone.Neutral, "No source detected", "No source snapshot was created for this import. That is expected for a documents-only project."),
+        ProjectImportSourceState.NotDetected => new(ProjectImportTone.Neutral, "Ingen kildekode funnet", "Ingen kildeanalyse ble laget for denne importen. Det er forventet for et prosjekt med bare dokumenter."),
         ProjectImportSourceState.Created => new(source.SnapshotStatus == SourceAnalysisStatus.Ready ? ProjectImportTone.Available : ProjectImportTone.Partial,
-            source.SnapshotStatus == SourceAnalysisStatus.Ready ? "Snapshot created" : "Snapshot created — partial coverage",
-            "A new immutable Source Analysis snapshot was created from this archive. Created is not reviewed: run the source-based reviews next."),
+            source.SnapshotStatus == SourceAnalysisStatus.Ready ? "Kildeanalyse laget" : "Kildeanalyse laget — delvis dekning",
+            "En ny, uforanderlig kildeanalyse ble laget fra dette arkivet. Laget betyr ikke gjennomgått: kjør de kildebaserte gjennomgangene etterpå."),
         ProjectImportSourceState.Reused => new(source.SnapshotStatus == SourceAnalysisStatus.Ready ? ProjectImportTone.Available : ProjectImportTone.Partial,
-            "Current snapshot reused", "The same archive is already the current Source Analysis snapshot, so it was not analyzed again."),
-        ProjectImportSourceState.NotCreated => new(ProjectImportTone.Partial, "Snapshot not created", source.Message ?? "Source was detected, but no snapshot was created."),
-        _ => new(ProjectImportTone.Partial, "Snapshot not created — retry available", source.Message ?? "Source analysis did not complete. No snapshot was created."),
+            "Gjeldende kildeanalyse gjenbrukt", "Det samme arkivet er allerede den gjeldende kildeanalysen, så det ble ikke analysert på nytt."),
+        ProjectImportSourceState.NotCreated => new(ProjectImportTone.Partial, "Kildeanalyse ikke laget", source.Message ?? "Kildekode ble funnet, men ingen kildeanalyse ble laget."),
+        _ => new(ProjectImportTone.Partial, "Kildeanalyse ikke laget — kan prøves igjen", source.Message ?? "Kildeanalysen ble ikke fullført. Ingen kildeanalyse ble laget."),
     };
 
     /// <summary>
@@ -154,9 +154,30 @@ public static class ProjectImportPresentation
     /// archive, Source Analysis turned off, and a failed snapshot (retryable only while the archive is still staged). An unknown or empty
     /// stored state never claims a snapshot.
     /// </summary>
-    public static ProjectImportCurrentSource CurrentSource(SddProjectImportRecord record, DateTimeOffset now)
+    /// <param name="norwegian">2026-12-09: Prosjektkilder is Norwegian; Source Analysis (English) keeps the default.</param>
+    public static ProjectImportCurrentSource CurrentSource(SddProjectImportRecord record, DateTimeOffset now, bool norwegian = false)
     {
         var state = Enum.TryParse<ProjectImportSourceState>(record.SourceState, out var parsed) ? parsed : (ProjectImportSourceState?)null;
+        if (norwegian)
+        {
+            if (record.SourceSnapshotId is { } snap && state is ProjectImportSourceState.Created or ProjectImportSourceState.Reused or null)
+                return new(ProjectImportTone.Available, $"Kildeanalyse {snap.ToString()[..8]}", state == ProjectImportSourceState.Reused
+                    ? "Den gjeldende kildeanalysen av dette arkivet ble gjenbrukt." : "Kildeanalyse laget fra dette arkivet.", snap, false, true);
+            var retry = record.SourceStagingId is not null && record.SourceStagedUntil is { } kept && kept > now;
+            return state switch
+            {
+                ProjectImportSourceState.NotDetected => new(ProjectImportTone.Neutral, "Ingen kildekode i dette arkivet",
+                    "Arkivet har ingen kildefiler som Source Analysis leser, så det finnes ingen kildeanalyse for dette prosjektet.", null, false, false),
+                ProjectImportSourceState.NotCreated => new(ProjectImportTone.Partial, "Kildekode funnet — ingen kildeanalyse",
+                    record.SourceMessage ?? "Source Analysis er slått av, så ingen kildeanalyse ble laget.", null, false, true),
+                ProjectImportSourceState.Failed => new(ProjectImportTone.Partial, "Kildekode funnet — kildeanalysen ble ikke laget",
+                    (record.SourceMessage ?? "Kildeanalysen ble ikke fullført, så det finnes ingen kildeanalyse.") + (retry
+                        ? ""
+                        : " Det opplastede arkivet er ikke lenger tatt vare på; velg den samme ZIP-en igjen for å lage kildeanalysen."), null, retry, true),
+                _ => new(ProjectImportTone.Partial, "Ukjent kildestatus",
+                    "Denne importen har ikke noe registrert resultat for kildekoden. Velg arkivet igjen for å lage kildeanalysen.", null, false, false),
+            };
+        }
         if (record.SourceSnapshotId is { } snapshot && state is ProjectImportSourceState.Created or ProjectImportSourceState.Reused or null)
             return new(ProjectImportTone.Available, $"Snapshot {snapshot.ToString()[..8]}", state == ProjectImportSourceState.Reused
                 ? "The current Source Analysis snapshot of this archive was reused." : "Source Analysis snapshot created from this archive.", snapshot, false, true);
@@ -201,16 +222,16 @@ public static class ProjectImportPresentation
     {
         if (!selected)
             return unavailable
-                ? new(ProjectImportTone.Partial, "Unavailable", "An active Target Environment is set but could not be loaded. Open Target Environments to select or repair it.")
-                : new(ProjectImportTone.Neutral, "Not selected", "Required only for runtime reviews (Frontend, API and Integration Quality Review). Add one later without importing again.");
-        var status = name is { Length: > 0 } ? $"Selected: {name}" : "Selected";
+                ? new(ProjectImportTone.Partial, "Ikke tilgjengelig", "Et aktivt testmiljø er valgt, men kunne ikke lastes. Åpne Target Environments for å velge eller reparere det.")
+                : new(ProjectImportTone.Neutral, "Ikke valgt", "Trengs bare for kjøringer (Frontend, API og Integration Quality Review). Legg til et senere uten å importere på nytt.");
+        var status = name is { Length: > 0 } ? $"Valgt: {name}" : "Valgt";
         var binding = project switch
         {
             null => "",
-            { IsConfigured: true } => $" Project: {project.ProjectName}.",
-            _ => " No Project is bound to it yet (Target Environment → Project).",
+            { IsConfigured: true } => $" Prosjekt: {project.ProjectName}.",
+            _ => " Ingen prosjekt er koblet til det ennå (Target Environment → Project).",
         };
-        return new(ProjectImportTone.Neutral, status, "Runtime reviews use it. It does not own or change the source snapshot." + binding);
+        return new(ProjectImportTone.Neutral, status, "Kjøringer bruker det. Det eier eller endrer ikke kildeanalysen." + binding);
     }
 
     /// <summary>Research artifacts are kept and counted, but no explorer opens them.</summary>
@@ -224,11 +245,11 @@ public static class ProjectImportPresentation
         _ => "neutral",
     };
 
-    public static string NameBasis(ProjectNameBasis basis) => basis == ProjectNameBasis.ArchiveRoot ? "from the archive's root folder" : "from the archive file name";
+    public static string NameBasis(ProjectNameBasis basis) => basis == ProjectNameBasis.ArchiveRoot ? "fra rotmappen i arkivet" : "fra filnavnet til arkivet";
 
     public static string ShortFingerprint(string sha256) => sha256.Length > 12 ? sha256[..12] : sha256;
 
     public static string Size(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024d * 1024):0.0} MB" : $"{Math.Max(1, bytes / 1024d):0} KB";
 
-    private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+    private static string Count(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
 }

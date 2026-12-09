@@ -436,7 +436,7 @@
                 {
                     @* A successful import can leave the fixture incomplete: the reason stays visible here until the draft is created (Retry needs no reimport). *@
                     <div class="td-auto-draft" role="status" data-testid="td-auto-draft">
-                        <p><strong>After the last import in Project Sources, no XML fixture draft was created.</strong></p>
+                        <p><strong>After the last import in Prosjektkilder, no XML fixture draft was created.</strong></p>
                         <ul>@foreach (var o in incomplete) { <li data-testid="td-auto-draft-reason" data-kind="@o.Kind"><strong>@XmlFixtureAutoDraftOutcome.Label(o.Kind)</strong> · @o.Context: @o.Message</li> }</ul>
                         @if (incomplete.Any(o => o.Retryable) && import.AutoDraftSnapshot is { } snapshot)
                         {

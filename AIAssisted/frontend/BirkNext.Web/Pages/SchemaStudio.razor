@@ -156,7 +156,7 @@
                             <div><dt>Source</dt><dd>Source Analysis snapshot (immutable)@(provenance.SourceProjectName is { } project ? $" · {project}" : "")</dd></div>
                             <div><dt>Archive</dt><dd>@provenance.SourceArchiveName</dd></div>
                             <div><dt>Snapshot ID</dt><dd><code data-testid="ss-provenance-snapshot">@provenance.SourceSnapshotId</code></dd></div>
-                            @if (!string.IsNullOrWhiteSpace(provenance.ProjectImportId)) { <div><dt>Project Sources import</dt><dd>@provenance.ProjectImportId</dd></div> }
+                            @if (!string.IsNullOrWhiteSpace(provenance.ProjectImportId)) { <div><dt>Prosjektkilder import</dt><dd>@provenance.ProjectImportId</dd></div> }
                             <div><dt>Contract file</dt><dd>@SchemaText.Breakable(provenance.SelectedContractPath ?? "—")</dd></div>
                             <div><dt>Contract fingerprint</dt><dd><code>@provenance.ContractFingerprint</code></dd></div>
                         }
@@ -1352,7 +1352,7 @@
                         var isCurrent = snapshot.Id == current;
                         <tr data-testid="ss-snapshot-row" data-current="@(isCurrent ? "true" : "false")" class="@(isCurrent ? "is-current" : "")">
                             <td>@(snapshot.ArchiveName ?? "Source snapshot")@if (isCurrent) { <span class="ss-chip ss-chip-imported" data-testid="ss-snapshot-current">Current</span> }@if (!snapshot.IsComplete) { <span class="ss-chip ss-chip-muted">Partial capture</span> }</td>
-                            <td>@(string.IsNullOrWhiteSpace(snapshot.ProjectImportId) ? "Source Analysis upload" : "Project Sources")</td>
+                            <td>@(string.IsNullOrWhiteSpace(snapshot.ProjectImportId) ? "Source Analysis upload" : "Prosjektkilder")</td>
                             <td>@snapshot.AnalyzedAt.ToLocalTime().ToString("g")</td>
                             <td><code title="@snapshot.Id">@snapshot.Id.ToString("N")[..8]</code></td>
                             <td>@if (string.IsNullOrWhiteSpace(snapshot.Fingerprint)) { <span class="ss-muted">—</span> } else { <code title="@snapshot.Fingerprint">@snapshot.Fingerprint[..Math.Min(12, snapshot.Fingerprint.Length)]</code> }</td>
@@ -1617,7 +1617,7 @@
     {
         var name = string.IsNullOrWhiteSpace(snapshot.ArchiveName) ? $"Source snapshot {snapshot.Id.ToString("N")[..8]}" : snapshot.ArchiveName;
         var fingerprint = string.IsNullOrWhiteSpace(snapshot.Fingerprint) ? "fingerprint unavailable" : snapshot.Fingerprint[..Math.Min(12, snapshot.Fingerprint.Length)];
-        var import = string.IsNullOrWhiteSpace(snapshot.ProjectImportId) ? "Source Analysis upload" : $"Project Sources import {snapshot.ProjectImportId}";
+        var import = string.IsNullOrWhiteSpace(snapshot.ProjectImportId) ? "Source Analysis upload" : $"Prosjektkilder import {snapshot.ProjectImportId}";
         return $"{name} · {import} · {snapshot.AnalyzedAt.ToLocalTime():g} · {fingerprint} · {(snapshot.HasSchemaArtifact ? "XSD available" : "XSD not retained")}";
     }
 

@@ -126,10 +126,10 @@ public sealed class ModuleScopedConsumersTests : BunitContext
         var rows = ProjectImportPresentation.Roles(ProjectImportArtifactDiscovery.From(preview));
 
         var spec = rows.Single(r => r.Role == WorkspaceArtifactType.Specification);
-        spec.Status.Should().Be("3 candidates in 2 modules");
-        spec.Detail.Should().Be("One per module — selected automatically for each of 2 modules", "one per artifact pack is not ambiguity");
-        rows.Single(r => r.Role == WorkspaceArtifactType.Plan).Detail.Should().Be("One per module — selected automatically for each of 1 module");
-        rows.Single(r => r.Role == WorkspaceArtifactType.DataModel).Status.Should().Be("Not detected");
+        spec.Status.Should().Be("3 kandidater i 2 moduler");
+        spec.Detail.Should().Be("Én per modul — valgt automatisk for hver av 2 moduler", "one per artifact pack is not ambiguity");
+        rows.Single(r => r.Role == WorkspaceArtifactType.Plan).Detail.Should().Be("Én per modul — valgt automatisk for hver av 1 modul");
+        rows.Single(r => r.Role == WorkspaceArtifactType.DataModel).Status.Should().Be("Ikke funnet");
     }
 
     [Fact]
@@ -147,8 +147,8 @@ public sealed class ModuleScopedConsumersTests : BunitContext
         {
             cut.Find("[data-testid=pac]").GetAttribute("data-has-modules").Should().Be("true");
             var spec = cut.Find("[data-testid=pac-role][data-role=Specification]");
-            spec.QuerySelector("[data-testid=pac-role-count]")!.TextContent.Should().Be("3 specifications found across 2 modules");
-            spec.QuerySelector("[data-testid=pac-role-state]")!.TextContent.Should().Be("No choice needed");
+            spec.QuerySelector("[data-testid=pac-role-count]")!.TextContent.Should().Be("3 spesifikasjoner funnet i 2 moduler");
+            spec.QuerySelector("[data-testid=pac-role-state]")!.TextContent.Should().Be("Ingen valg trengs");
             cut.FindAll("[data-testid=pac-candidate]").Should().NotContain(c => c.TextContent.Contains("template"));
         });
 
@@ -156,9 +156,9 @@ public sealed class ModuleScopedConsumersTests : BunitContext
             .Single(c => c.TextContent.Contains("002-refund"));
         // Two packs, one specification each: each is its pack's artifact; nothing to choose, nothing stored as a selection.
         billingRefund.QuerySelector("[data-testid=pac-use]").Should().BeNull();
-        billingRefund.QuerySelector("[data-testid=pac-selected]")!.TextContent.Should().Be("This feature's document");
-        billingRefund.TextContent.Should().Contain("pack 002-refund");
-        cut.Find("[data-testid=pac-module][data-module=billing] .pac-module-name").TextContent.Should().Contain("2 found across 2 feature packs · one per feature");
+        billingRefund.QuerySelector("[data-testid=pac-selected]")!.TextContent.Should().Be("Dokumentet til denne funksjonen");
+        billingRefund.TextContent.Should().Contain("funksjonspakke 002-refund");
+        cut.Find("[data-testid=pac-module][data-module=billing] .pac-module-name").TextContent.Should().Contain("2 funnet i 2 funksjonspakker · én per funksjon");
         _repository.SddLifecycle.ExplorerSelections.Should().BeEmpty();
     }
 
@@ -171,16 +171,16 @@ public sealed class ModuleScopedConsumersTests : BunitContext
         autoSave.Setup(a => a.SaveNowAsync()).ReturnsAsync(true);
         Services.AddSingleton(autoSave.Object);
         var cut = Render<ProjectArtifactCandidateReview>();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pac-scope]").TextContent.Should().Contain("Showing all modules"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pac-scope]").TextContent.Should().Contain("Viser alle moduler"));
 
         await cut.InvokeAsync(() => cut.Find("[data-testid=pac-focus]").Change("billing"));
 
         cut.WaitForAssertion(() =>
         {
-            cut.Find("[data-testid=pac-scope]").TextContent.Should().Contain("Showing billing only");
+            cut.Find("[data-testid=pac-scope]").TextContent.Should().Contain("Viser bare billing");
             var spec = cut.Find("[data-testid=pac-role][data-role=Specification]");
-            spec.QuerySelector("[data-testid=pac-role-count]")!.TextContent.Should().Be("2 specifications for billing");
-            spec.QuerySelector("[data-testid=pac-role-review]")!.TextContent.Should().Be("Review specifications for billing");
+            spec.QuerySelector("[data-testid=pac-role-count]")!.TextContent.Should().Be("2 spesifikasjoner for billing");
+            spec.QuerySelector("[data-testid=pac-role-review]")!.TextContent.Should().Be("Gå gjennom spesifikasjoner for billing");
             // billing has no constitution, plan or tasks of its own and no project-wide one applies: those rows belong to cart only.
             cut.FindAll("[data-testid=pac-role]").Select(r => r.GetAttribute("data-role")).Should().Equal("Specification");
             cut.FindAll("[data-testid=pac-module]").Select(m => m.GetAttribute("data-module")).Should().OnlyContain(m => m == "billing");
@@ -195,12 +195,12 @@ public sealed class ModuleScopedConsumersTests : BunitContext
         WorkspaceArtifactType[] detected = [WorkspaceArtifactType.Constitution, WorkspaceArtifactType.Specification, WorkspaceArtifactType.Plan];
 
         ImportProjectOverview.ReviewNext(detected, await _explorers.GetModuleOverviewAsync())!.Value.Label
-            .Should().Be("Review documents in Constitution Explorer", "no module is chosen yet");
+            .Should().Be("Gå gjennom dokumentene i Constitution Explorer", "no module is chosen yet");
         await _explorers.SelectModuleAsync("billing");
         ImportProjectOverview.ReviewNext(detected, await _explorers.GetModuleOverviewAsync())
-            .Should().Be(("specification-explorer", "Review billing in Specification Explorer"), "billing has specifications but no constitution of its own");
+            .Should().Be(("specification-explorer", "Gå gjennom billing i Specification Explorer"), "billing has specifications but no constitution of its own");
         await _explorers.SelectModuleAsync("cart");
-        ImportProjectOverview.ReviewNext(detected, await _explorers.GetModuleOverviewAsync())!.Value.Label.Should().Be("Review cart in Constitution Explorer");
+        ImportProjectOverview.ReviewNext(detected, await _explorers.GetModuleOverviewAsync())!.Value.Label.Should().Be("Gå gjennom cart i Constitution Explorer");
     }
 
     [Fact]

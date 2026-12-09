@@ -74,7 +74,7 @@ public static class ProjectImportHistory
         {
             var snapshot = group.OrderByDescending(s => s.AnalyzedAt).ThenBy(s => s.SnapshotId).First();
             rows.Add(new PreviousImportRow($"snapshot:{snapshot.SnapshotId:D}", PreviousImportOrigin.SourceAnalysis, snapshot.ImportId, snapshot.Repository ?? StripZip(snapshot.ArchiveFileName),
-                snapshot.ArchiveFileName, snapshot.Fingerprint, snapshot.AnalyzedAt, snapshot.SnapshotId, snapshot.Status, "No project documents imported", true,
+                snapshot.ArchiveFileName, snapshot.Fingerprint, snapshot.AnalyzedAt, snapshot.SnapshotId, snapshot.Status, "Ingen prosjektdokumenter importert", true,
                 LogicalSources(setup, snapshot.SnapshotId), snapshot.BoundIntegrations, snapshot.InfrastructureFormats)
             { ConfigurationEnvironments = snapshot.ConfigurationEnvironments, Snapshot = snapshot });
         }
@@ -112,27 +112,29 @@ public static class ProjectImportHistory
 
     /// <summary>"Used by 1 IQR integration" — or why bindings are not shown.</summary>
     public static string BindingsText(IReadOnlyList<string> bound, bool bindingsRead) =>
-        !bindingsRead ? "Select a target environment to see IQR bindings"
-        : bound.Count == 0 ? "Not bound in IQR"
-        : $"Used by {bound.Count} IQR integration{(bound.Count == 1 ? "" : "s")}: {string.Join(", ", bound)}";
+        !bindingsRead ? "Velg et testmiljø for å se IQR-koblingene"
+        : bound.Count == 0 ? "Ikke koblet i IQR"
+        : $"Brukt av {bound.Count} IQR-integrasjon{(bound.Count == 1 ? "" : "er")}: {string.Join(", ", bound)}";
 
     public static string DocumentsText(SddProjectImportRecord record) =>
-        record.ArtifactDocumentCount == 0 ? "No project documents"
-        : $"{record.ArtifactDocumentCount} document{(record.ArtifactDocumentCount == 1 ? "" : "s")}" + (record.AmbiguousRoles.Count > 0 ? $" · {record.AmbiguousRoles.Count} role(s) to choose" : "");
+        record.ArtifactDocumentCount == 0 ? "Ingen prosjektdokumenter"
+        : $"{record.ArtifactDocumentCount} dokument{(record.ArtifactDocumentCount == 1 ? "" : "er")}" + (record.AmbiguousRoles.Count > 0 ? $" · {record.AmbiguousRoles.Count} rolle(r) å velge" : "");
 
     public static string ShortId(Guid id) => id.ToString("N")[..8];
 
     private static string SourceStateText(SddProjectImportRecord record) => record.SourceState switch
     {
-        "NotDetected" or "" => "No source",
-        "NotCreated" or "Failed" => "No snapshot",
-        _ => "Snapshot not found",
+        "NotDetected" or "" => "Ingen kildekode",
+        "NotCreated" or "Failed" => "Ingen kildeanalyse",
+        _ => "Fant ikke kildeanalysen",
     };
 
     private static string StripZip(string fileName) => fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? fileName[..^4] : fileName;
 }
 
-/// <summary>Plain-language wording for a pack's logical sources on Project Sources. Names no pack, product or file.</summary>
+/// <summary>Plain-language wording for a pack's logical sources on Project Sources. Names no pack, product or file. 2026-12-09: the card wording
+/// (CardState, Primary, Secondary, Sentence, BindingLine, SourceName, ProviderLabel, RequirementText, Progress) is shown only on Prosjektkilder and
+/// is Norwegian; StateLabel, Action, RequirementLabel and PackagesText are the shared English vocabulary of IQR, Add integration and test pack pages.</summary>
 public static class SourceSetupPresentation
 {
     public static string RequirementLabel(TestPackSourceRequirement requirement) => requirement switch
@@ -145,11 +147,11 @@ public static class SourceSetupPresentation
     /// <summary>The requirement with its scope or condition: "Required for …", "Optional — …", "Conditional — needed only when …".</summary>
     public static string RequirementText(TestPackSourceRole role) => (role.Requirement, role.RequirementCondition) switch
     {
-        (TestPackSourceRequirement.Conditional, { Length: > 0 } condition) => $"Conditional — needed only when {condition.TrimEnd('.')}.",
+        (TestPackSourceRequirement.Conditional, { Length: > 0 } condition) => $"Betinget — trengs bare når: {condition.TrimEnd('.')}.",
         (_, { Length: > 0 } condition) => condition,
-        (TestPackSourceRequirement.Optional, _) => "Optional — adds evidence, never blocks.",
-        (TestPackSourceRequirement.Conditional, _) => "Conditional.",
-        _ => "Required by the pack's journeys.",
+        (TestPackSourceRequirement.Optional, _) => "Valgfri — gir mer grunnlag, blokkerer aldri.",
+        (TestPackSourceRequirement.Conditional, _) => "Betinget.",
+        _ => "Kreves av testpakkens brukerreiser.",
     };
 
     /// <summary>The wording of an available source that is not yet the canonical evidence where it is needed (one phrase on every page).</summary>
@@ -232,7 +234,12 @@ public static class SourceSetupPresentation
     public static bool IsReference(TestPackSourceStatus status) => status.Role.Provider == TestPackSourceProvider.TestPackReference;
 
     /// <summary>The card's first badge: who provides the source, or how much the pack needs it.</summary>
-    public static string ProviderLabel(TestPackSourceStatus status) => IsReference(status) ? "Test Pack reference" : RequirementLabel(status.Role.Requirement);
+    public static string ProviderLabel(TestPackSourceStatus status) => IsReference(status) ? "Test Pack-referanse" : status.Role.Requirement switch
+    {
+        TestPackSourceRequirement.Optional => "Valgfri",
+        TestPackSourceRequirement.Conditional => "Betinget",
+        _ => "Påkrevd",
+    };
 
     /// <summary>Card order: required imported sources, then Test Pack references, then optional/conditional sources.</summary>
     public static int Order(TestPackSourceStatus status) => IsReference(status) ? 1 : status.Role.Requirement == TestPackSourceRequirement.Required ? 0 : 2;
@@ -245,14 +252,14 @@ public static class SourceSetupPresentation
     /// <summary>The card's main status: Available is availability only (binding is shown separately), never "Ready".</summary>
     public static string CardState(TestPackSourceStatus status) => status.State switch
     {
-        TestPackSourceState.Bound => "Bound",
-        TestPackSourceState.AvailableNotBound or TestPackSourceState.Available => "Available",
-        TestPackSourceState.ReviewRequired when IsAmbiguous(status) => "Ambiguous",
-        TestPackSourceState.ReviewRequired => "Review binding",
-        TestPackSourceState.NotProvided => "Not provided",
-        TestPackSourceState.ReferenceAvailable => "Available",
-        TestPackSourceState.ReferenceUnavailable => "Unavailable",
-        _ => "Missing",
+        TestPackSourceState.Bound => "Koblet",
+        TestPackSourceState.AvailableNotBound or TestPackSourceState.Available => "Tilgjengelig",
+        TestPackSourceState.ReviewRequired when IsAmbiguous(status) => "Flertydig",
+        TestPackSourceState.ReviewRequired => "Sjekk koblingen",
+        TestPackSourceState.NotProvided => "Ikke lagt til",
+        TestPackSourceState.ReferenceAvailable => "Tilgjengelig",
+        TestPackSourceState.ReferenceUnavailable => "Ikke tilgjengelig",
+        _ => "Mangler",
     };
 
     public static string CardTone(TestPackSourceStatus status) => status.State switch
@@ -269,37 +276,37 @@ public static class SourceSetupPresentation
     /// <summary>The matching source's archive name (provenance), or how many match; null when nothing matches.</summary>
     public static string? SourceName(TestPackSourceStatus status)
     {
-        if (IsReference(status)) return status.State == TestPackSourceState.ReferenceAvailable ? $"Built-in {status.Reference?.Kind ?? "reference"} reference" : null;
+        if (IsReference(status)) return status.State == TestPackSourceState.ReferenceAvailable ? $"Innebygd referanse ({status.Reference?.Kind ?? "referanse"})" : null;
         if (status.Candidates.Count == 0) return null;
-        if (IsAmbiguous(status)) return $"{status.Candidates.Select(c => c.Fingerprint).Distinct().Count()} matching imported sources";
+        if (IsAmbiguous(status)) return $"{status.Candidates.Select(c => c.Fingerprint).Distinct().Count()} importerte kilder som passer";
         var main = status.Candidates.FirstOrDefault(c => c.Bound) ?? status.Candidates[0];
         var others = status.Candidates.Select(c => c.ArchiveFileName).Distinct().Count() - 1;
-        return main.ArchiveFileName + (others > 0 ? $" · +{others} more" : "");
+        return main.ArchiveFileName + (others > 0 ? $" · +{others} til" : "");
     }
 
     /// <summary>The binding line, only where binding matters: "Binding not configured", "Bound to …", or why it cannot be shown.</summary>
     public static string? BindingLine(TestPackSourceStatus status, bool bindingsRead, IReadOnlyList<string> boundTo) => status.State switch
     {
-        TestPackSourceState.Bound => boundTo.Count > 0 ? $"Bound to {string.Join(", ", boundTo)}" : "Bound in Integration Quality Review",
-        TestPackSourceState.AvailableNotBound => bindingsRead ? "Binding not configured" : "Binding: select a target environment",
-        TestPackSourceState.ReviewRequired when !IsAmbiguous(status) => "The bound snapshot is not this source",
+        TestPackSourceState.Bound => boundTo.Count > 0 ? $"Koblet til {string.Join(", ", boundTo)}" : "Koblet i Integration Quality Review",
+        TestPackSourceState.AvailableNotBound => bindingsRead ? "Koblingen er ikke satt opp" : "Kobling: velg et testmiljø",
+        TestPackSourceState.ReviewRequired when !IsAmbiguous(status) => "Kildeanalysen som er koblet til, er ikke denne kilden",
         _ => null,
     };
 
     /// <summary>One short sentence; the technical explanation stays in Details.</summary>
     public static string Sentence(TestPackSourceStatus status) => status.State switch
     {
-        TestPackSourceState.ReferenceAvailable => "Provides the metadata the Test Pack uses. No separate import required.",
-        TestPackSourceState.ReferenceUnavailable => "Reference could not be loaded.",
-        TestPackSourceState.Bound => "Canonical source evidence is bound.",
-        TestPackSourceState.AvailableNotBound or TestPackSourceState.Available => "Matching imported source found.",
-        TestPackSourceState.ReviewRequired when IsAmbiguous(status) => "Multiple matching sources found. Choose one.",
-        TestPackSourceState.ReviewRequired => "The bound source does not match this requirement.",
+        TestPackSourceState.ReferenceAvailable => "Gir metadataene testpakken bruker. Ingen egen import trengs.",
+        TestPackSourceState.ReferenceUnavailable => "Referansen kunne ikke lastes.",
+        TestPackSourceState.Bound => "Kilden er koblet til som gjeldende grunnlag.",
+        TestPackSourceState.AvailableNotBound or TestPackSourceState.Available => "Fant en importert kilde som passer.",
+        TestPackSourceState.ReviewRequired when IsAmbiguous(status) => "Fant flere kilder som passer. Velg én.",
+        TestPackSourceState.ReviewRequired => "Kilden som er koblet til, passer ikke til dette kravet.",
         TestPackSourceState.NotProvided => status.Role.Requirement == TestPackSourceRequirement.Conditional
-            ? "Not provided. Needed only under a condition." : "Optional, not provided. It never blocks the pack.",
+            ? "Ikke lagt til. Trengs bare under en bestemt betingelse." : "Valgfri og ikke lagt til. Den blokkerer aldri testpakken.",
         _ => status.NearMisses.Count > 0
-            ? $"No matching imported source found. {status.NearMisses[0].ArchiveFileName} was checked but does not match."
-            : "No matching imported source found.",
+            ? $"Fant ingen importert kilde som passer. {status.NearMisses[0].ArchiveFileName} ble sjekket, men passer ikke."
+            : "Fant ingen importert kilde som passer.",
     };
 
     /// <summary>A card action: short visible text, a specific accessible name, the target.</summary>
@@ -313,12 +320,12 @@ public static class SourceSetupPresentation
         var open = status.Candidates.FirstOrDefault(c => c.Bound) ?? status.Candidates.FirstOrDefault();
         return status.State switch
         {
-            TestPackSourceState.Missing => new("Import source", $"Import {label} source", importAnchor),
-            TestPackSourceState.NotProvided => new("Import optional source", $"Import optional {label} source", importAnchor),
-            TestPackSourceState.ReviewRequired when IsAmbiguous(status) => new("Choose source", $"Choose the {label} source in IQR Evidence", Href("iqr-evidence")!),
-            TestPackSourceState.ReviewRequired => new("Review binding", $"Review the {label} binding in IQR Evidence", Href("iqr-evidence")!),
-            _ when open is not null => new("Open source", $"Open {label} source in Source Analysis", ProjectImportPresentation.SourceAnalysisHref(open.SnapshotId)),
-            _ => new("Import source", $"Import {label} source", importAnchor),
+            TestPackSourceState.Missing => new("Importer kilde", $"Importer kilden {label}", importAnchor),
+            TestPackSourceState.NotProvided => new("Importer valgfri kilde", $"Importer den valgfrie kilden {label}", importAnchor),
+            TestPackSourceState.ReviewRequired when IsAmbiguous(status) => new("Velg kilde", $"Velg kilden {label} i IQR Evidence", Href("iqr-evidence")!),
+            TestPackSourceState.ReviewRequired => new("Sjekk koblingen", $"Sjekk koblingen for {label} i IQR Evidence", Href("iqr-evidence")!),
+            _ when open is not null => new("Åpne kilden", $"Åpne kilden {label} i Source Analysis", ProjectImportPresentation.SourceAnalysisHref(open.SnapshotId)),
+            _ => new("Importer kilde", $"Importer kilden {label}", importAnchor),
         };
     }
 
@@ -329,10 +336,10 @@ public static class SourceSetupPresentation
         var label = status.Role.Label;
         return (status.State, status.NextActionTarget) switch
         {
-            (TestPackSourceState.Bound, _) => new("View binding", $"View the {label} binding in IQR Evidence", Href("iqr-evidence")!),
-            (TestPackSourceState.AvailableNotBound, "target-environment") => new("Select target environment", $"Select a target environment to bind {label}", Href("target-environment")!),
-            (TestPackSourceState.AvailableNotBound, "target-environment-integrations") => new("Configure integration", $"Configure the integration that uses {label}", Href("target-environment-integrations")!),
-            (TestPackSourceState.AvailableNotBound, _) => new("Bind evidence", $"Bind {label} evidence in IQR Evidence", Href("iqr-evidence")!),
+            (TestPackSourceState.Bound, _) => new("Se koblingen", $"Se koblingen for {label} i IQR Evidence", Href("iqr-evidence")!),
+            (TestPackSourceState.AvailableNotBound, "target-environment") => new("Velg testmiljø", $"Velg et testmiljø for å koble til {label}", Href("target-environment")!),
+            (TestPackSourceState.AvailableNotBound, "target-environment-integrations") => new("Sett opp integrasjonen", $"Sett opp integrasjonen som bruker {label}", Href("target-environment-integrations")!),
+            (TestPackSourceState.AvailableNotBound, _) => new("Koble til kilden", $"Koble til {label} i IQR Evidence", Href("iqr-evidence")!),
             _ => null,
         };
     }
@@ -346,20 +353,20 @@ public static class SourceSetupPresentation
         var available = required.Count(s => s.State is TestPackSourceState.Bound or TestPackSourceState.AvailableNotBound or TestPackSourceState.Available);
         var missing = required.Count(s => s.State == TestPackSourceState.Missing);
         if (required.Count > 0)
-            parts.Add(missing == required.Count ? $"{missing} required source{(missing == 1 ? "" : "s")} missing" : $"{available} of {required.Count} required sources available");
+            parts.Add(missing == required.Count ? $"{missing} påkrevd{(missing == 1 ? "" : "e")} kilde{(missing == 1 ? "" : "r")} mangler" : $"{available} av {required.Count} påkrevde kilder tilgjengelig");
         var unbound = required.Count(s => s.State == TestPackSourceState.AvailableNotBound);
-        if (unbound > 0) parts.Add($"{unbound} need{(unbound == 1 ? "s" : "")} binding");
+        if (unbound > 0) parts.Add($"{unbound} må kobles til");
         var ambiguous = required.Count(IsAmbiguous);
-        if (ambiguous > 0) parts.Add($"{ambiguous} ambiguous");
+        if (ambiguous > 0) parts.Add($"{ambiguous} flertydig{(ambiguous == 1 ? "" : "e")}");
         var review = required.Count(s => s.State == TestPackSourceState.ReviewRequired && !IsAmbiguous(s));
-        if (review > 0) parts.Add($"{review} binding to review");
-        if (missing > 0 && missing < required.Count) parts.Add($"{missing} missing");
+        if (review > 0) parts.Add($"{review} kobling{(review == 1 ? "" : "er")} å sjekke");
+        if (missing > 0 && missing < required.Count) parts.Add($"{missing} mangler");
         var references = pack.Sources.Where(IsReference).ToList();
         var referencesAvailable = references.Count(s => s.State == TestPackSourceState.ReferenceAvailable);
-        if (referencesAvailable > 0) parts.Add($"{referencesAvailable} Test Pack reference{(referencesAvailable == 1 ? "" : "s")} available");
-        if (references.Count - referencesAvailable is var unavailable and > 0) parts.Add($"{unavailable} Test Pack reference{(unavailable == 1 ? "" : "s")} unavailable");
+        if (referencesAvailable > 0) parts.Add($"{referencesAvailable} Test Pack-referanse{(referencesAvailable == 1 ? "" : "r")} tilgjengelig");
+        if (references.Count - referencesAvailable is var unavailable and > 0) parts.Add($"{unavailable} Test Pack-referanse{(unavailable == 1 ? "" : "r")} ikke tilgjengelig");
         foreach (var optional in pack.Sources.Where(s => !IsReference(s) && s.Role.Requirement != TestPackSourceRequirement.Required))
-            parts.Add($"optional {optional.Role.Label} {(optional.State == TestPackSourceState.NotProvided ? "not provided" : "available")}");
+            parts.Add($"valgfri {optional.Role.Label} {(optional.State == TestPackSourceState.NotProvided ? "ikke lagt til" : "tilgjengelig")}");
         return string.Join(" · ", parts);
     }
 }

@@ -73,8 +73,8 @@ public sealed class ProjectImportCurrentSourceTests
     public void Preview_NeverPromisesASnapshotWhenSourceAnalysisIsOff_AndNoSourceCopyIsAWholeSentence()
     {
         var detected = new ProjectImportSourceDetection { Detected = true, SourceFiles = 3 };
-        ProjectImportPresentation.SourcePreview(detected, sourceAnalysisAvailable: false).Detail.Should().Contain("no source snapshot will be created");
+        ProjectImportPresentation.SourcePreview(detected, sourceAnalysisAvailable: false).Detail.Should().Contain("det lages ingen kildeanalyse");
         ProjectImportPresentation.SourcePreview(new ProjectImportSourceDetection()).Detail
-            .Should().Be("This archive contains no source files that Source Analysis reads. Project documents can still be imported.");
+            .Should().Be("Arkivet har ingen kildefiler som Source Analysis leser. Prosjektdokumenter kan fortsatt importeres.");
     }
 }

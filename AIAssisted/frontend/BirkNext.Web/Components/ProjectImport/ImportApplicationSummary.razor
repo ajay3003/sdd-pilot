@@ -3,18 +3,18 @@
 @using BirkNext.Web.Services
 @* After the import (2026-11-23): which application identity the source got, and — on request, because it runs discovery — what changed in the
    application's scenarios compared with its previous version and which plans need review. Only computed counts are shown.
-   2026-12-08 (real-data check): English like the rest of Project Sources; «compare» only for a new version — a new component has no previous one. *@
+   2026-12-08 (real-data check), Norwegian since 2026-12-09 like the rest of Prosjektkilder; «compare» only for a new version — a new component has no previous one. *@
 <div class="pi-app-summary" data-testid="pi-app-summary">
     <dl class="pi-facts">
-        <div><dt>Component</dt><dd data-testid="pi-app-result">@Outcome.ApplicationName@(Outcome.Mode == ProjectImportApplicationMode.NewVersion ? " (new version)" : " (new component)")</dd></div>
-        @if (Outcome.ArchiveKey != Outcome.ApplicationKey) { <div><dt>Archive name</dt><dd data-testid="pi-app-archive">@Outcome.ArchiveName</dd></div> }
-        @if (Outcome.BaselineSelected) { <div><dt>Source basis</dt><dd data-testid="pi-app-baseline">This version is now the current one for the component</dd></div> }
+        <div><dt>Komponent</dt><dd data-testid="pi-app-result">@Outcome.ApplicationName@(Outcome.Mode == ProjectImportApplicationMode.NewVersion ? " (ny versjon)" : " (ny komponent)")</dd></div>
+        @if (Outcome.ArchiveKey != Outcome.ApplicationKey) { <div><dt>Arkivnavn</dt><dd data-testid="pi-app-archive">@Outcome.ArchiveName</dd></div> }
+        @if (Outcome.BaselineSelected) { <div><dt>Kildegrunnlag</dt><dd data-testid="pi-app-baseline">Denne versjonen er nå den gjeldende for komponenten</dd></div> }
     </dl>
     @if (Planning is not null && Outcome.Mode == ProjectImportApplicationMode.NewVersion)
     {
         @if (_changes is null)
         {
-            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="CompareAsync" data-testid="pi-app-compare">@(_busy ? "Comparing scenarios …" : "Compare scenarios with the previous version")</Button>
+            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="CompareAsync" data-testid="pi-app-compare">@(_busy ? "Sammenligner scenarioer …" : "Sammenlign scenarioer med forrige versjon")</Button>
             @if (_error is { } error) { <p class="pi-warning" role="alert" data-testid="pi-app-compare-error">@error</p> }
         }
         else
@@ -22,23 +22,23 @@
             <div data-testid="pi-app-changes">
                 @if (!_changes.Compared)
                 {
-                    <p>@_changes.Reason <span class="pi-muted">@_changes.New scenario@(_changes.New == 1 ? "" : "s") found.</span></p>
+                    <p>@_changes.Reason <span class="pi-muted">@_changes.New scenario@(_changes.New == 1 ? "" : "er") funnet.</span></p>
                 }
                 else
                 {
-                    <p class="pi-muted">Compared with @(_changes.PreviousArchives.Count > 0 ? string.Join(", ", _changes.PreviousArchives) : "the previous discovery").</p>
+                    <p class="pi-muted">Sammenlignet med @(_changes.PreviousArchives.Count > 0 ? string.Join(", ", _changes.PreviousArchives) : "forrige gjennomgang av kildene").</p>
                     <dl class="pi-facts pi-changes">
-                        <div><dt>New</dt><dd data-testid="pi-changes-new">@_changes.New</dd></div>
-                        <div><dt>Changed</dt><dd data-testid="pi-changes-changed">@_changes.Changed</dd></div>
-                        <div><dt>Removed</dt><dd data-testid="pi-changes-removed">@_changes.Removed</dd></div>
-                        <div><dt>Unchanged</dt><dd data-testid="pi-changes-unchanged">@_changes.Unchanged</dd></div>
-                        @if (_changes.Moved > 0) { <div><dt>Moved (same text)</dt><dd data-testid="pi-changes-moved">@_changes.Moved</dd></div> }
-                        @if (_changes.NotCompared > 0) { <div><dt>Not compared</dt><dd data-testid="pi-changes-not-compared">@_changes.NotCompared</dd></div> }
-                        <div><dt>Source conflicts</dt><dd data-testid="pi-changes-conflicts">@_changes.Conflicts</dd></div>
-                        @if (_plansToReview is { } review) { <div><dt>Testplans to review</dt><dd data-testid="pi-changes-plans">@review</dd></div> }
+                        <div><dt>Nye</dt><dd data-testid="pi-changes-new">@_changes.New</dd></div>
+                        <div><dt>Endret</dt><dd data-testid="pi-changes-changed">@_changes.Changed</dd></div>
+                        <div><dt>Fjernet</dt><dd data-testid="pi-changes-removed">@_changes.Removed</dd></div>
+                        <div><dt>Uendret</dt><dd data-testid="pi-changes-unchanged">@_changes.Unchanged</dd></div>
+                        @if (_changes.Moved > 0) { <div><dt>Flyttet (samme tekst)</dt><dd data-testid="pi-changes-moved">@_changes.Moved</dd></div> }
+                        @if (_changes.NotCompared > 0) { <div><dt>Ikke sammenlignet</dt><dd data-testid="pi-changes-not-compared">@_changes.NotCompared</dd></div> }
+                        <div><dt>Kildekonflikter</dt><dd data-testid="pi-changes-conflicts">@_changes.Conflicts</dd></div>
+                        @if (_plansToReview is { } review) { <div><dt>Testplaner som må gjennomgås</dt><dd data-testid="pi-changes-plans">@review</dd></div> }
                     </dl>
                 }
-                <Button Size="UiSize.Sm" Href="@ManualTestingPresentation.HomeRoute" data-testid="pi-app-open-manual">Open Manual Testing</Button>
+                <Button Size="UiSize.Sm" Href="@ManualTestingPresentation.HomeRoute" data-testid="pi-app-open-manual">Åpne manuell testing</Button>
             </div>
         }
     }
@@ -65,7 +65,7 @@
             // The import's own project key ("import:<id>"): the same project the import's guide generation and discovery use.
             var project = $"import:{ImportId}";
             var (changes, error) = await Planning.ChangesAsync(new ScenarioDiscoveryRequest { ProjectKey = project, ProjectName = ProjectName, SnapshotId = SnapshotId, MemberSnapshotIds = [SnapshotId] });
-            if (changes is null) { _error = error ?? "The scenarios could not be compared."; return; }
+            if (changes is null) { _error = error ?? "Scenarioene kunne ikke sammenlignes."; return; }
             _changes = changes;
             // Plans of the application (they follow it across imports) whose source status needs a person after this version.
             var (workspace, _) = await Planning.ProjectAsync(project, null);

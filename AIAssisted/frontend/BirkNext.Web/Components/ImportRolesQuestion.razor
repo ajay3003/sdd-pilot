@@ -5,15 +5,15 @@
    once the ZIP is known (step 3, with suggestions) and the import waits for it (ImportRoleChoice.Answered). Bound to the import session, so the
    ticked roles are saved after either import the same way. *@
 <fieldset class="pi-intent pi-roles" id="@Id" tabindex="-1" data-testid="@TestId" disabled="@Disabled">
-    <legend>@Legend <span class="pi-muted">Tick one or more</span>@if (Info is { Length: > 0 } info) { <text> </text><span class="pi-info" tabindex="0" role="img" aria-label="About these roles" title="@info" data-testid="pi-roles-where">ⓘ</span> }</legend>
+    <legend>@Legend <span class="pi-muted">Kryss av én eller flere</span>@if (Info is { Length: > 0 } info) { <text> </text><span class="pi-info" tabindex="0" role="img" aria-label="Om disse rollene" title="@info" data-testid="pi-roles-where">ⓘ</span> }</legend>
     <div class="pi-role-grid">
         @foreach (var role in ImportRoleChoice.Choices)
         {
             <label class="pi-role-option"><input type="checkbox" checked="@Session.ChosenRoles.Contains(role)" data-testid="@RoleTestId" data-role="@role"
-                   @onchange="e => ToggleAsync(role, e.Value is true)" /> @ApplicationContexts.RoleLabel(role)</label>
+                   @onchange="e => ToggleAsync(role, e.Value is true)" /> @ApplicationContexts.RoleLabelNorwegian(role)</label>
         }
         <label class="pi-role-option pi-role-detect"><input type="checkbox" checked="@Session.DetectRoles" data-testid="@DetectTestId"
-               @onchange="e => DetectAsync(e.Value is true)" /> Not sure — let BirkNext detect it</label>
+               @onchange="e => DetectAsync(e.Value is true)" /> Usikker — la BirkNext finne det ut</label>
     </div>
     @ChildContent
 </fieldset>

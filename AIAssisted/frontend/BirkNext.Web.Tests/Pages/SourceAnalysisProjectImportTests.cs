@@ -50,7 +50,7 @@ public sealed class SourceAnalysisProjectImportTests : BunitContext
         var cut = Render<SourceAnalysis>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sa-current]"));
-        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Project Sources");
+        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Prosjektkilder");
         var link = cut.Find("[data-testid=sa-import-provenance]");
         link.GetAttribute("data-import").Should().Be(provenance.ImportId);
         link.QuerySelector("a")!.GetAttribute("href").Should().Be("project-import");

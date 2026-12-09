@@ -59,7 +59,7 @@
                 <p class="tc-empty-title">No project imported yet</p>
                 <p class="sd-muted">Coverage is worked out from a project's documents and source. Import the project (documents and source in one ZIP, or from Git) to see which reviews apply and how much BirkNext can analyze.</p>
                 <div class="tc-empty-actions">
-                    <a href="project-import" class="btn-primary" data-testid="tc-import-project">Open Project Sources</a>
+                    <a href="project-import" class="btn-primary" data-testid="tc-import-project">Open Prosjektkilder</a>
                     <a href="demo-projects" class="btn-secondary" data-testid="tc-demo-projects">Open Demo Projects</a>
                 </div>
             </section>
@@ -245,7 +245,7 @@
                 <h3 id="tc-detected-h">Detected technologies</h3>
                 @if (source is null || source.Technologies.Count == 0)
                 {
-                    <p class="sd-empty" data-testid="tc-no-technologies">@if (_noProject) { <text>No project imported yet. <a href="project-import">Open Project Sources</a> to see its technologies.</text> } else { @(source is null ? "Analyze the project's source in Source Analysis to see its technologies." : "No technology BirkNext recognises was found in the analyzed archive.") }</p>
+                    <p class="sd-empty" data-testid="tc-no-technologies">@if (_noProject) { <text>No project imported yet. <a href="project-import">Open Prosjektkilder</a> to see its technologies.</text> } else { @(source is null ? "Analyze the project's source in Source Analysis to see its technologies." : "No technology BirkNext recognises was found in the analyzed archive.") }</p>
                 }
                 else
                 {

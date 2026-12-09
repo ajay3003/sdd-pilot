@@ -154,21 +154,21 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
 
         cut.Find("[data-testid=pi-current-name]").TextContent.Should().Be("platform");
         cut.Find("[data-testid=pi-current-logical]").TextContent.Should().Be("Platform");
-        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().Contain("22222222").And.Contain("Partial");
-        cut.Find("[data-testid=pi-current-bindings]").TextContent.Should().Be("Not bound in IQR");
+        cut.Find("[data-testid=pi-current-snapshot]").TextContent.Should().Contain("22222222").And.Contain("Delvis");
+        cut.Find("[data-testid=pi-current-bindings]").TextContent.Should().Be("Ikke koblet i IQR");
         var rows = cut.FindAll("[data-testid=pi-previous-row]");
         rows.Select(r => r.QuerySelector("[data-testid=pi-previous-archive]")!.TextContent).Should().Equal("docs-only.zip", "Tiltak 2 - hub (1).zip");
         rows.Should().NotContain(r => r.TextContent.Contains("platform.zip"), "the current project is shown once, above");
 
         var hub = rows.Single(r => r.TextContent.Contains("Tiltak 2"));
         hub.QuerySelector("[data-testid=pi-previous-logical]")!.TextContent.Should().Be("Message hub");
-        hub.QuerySelector("[data-testid=pi-previous-documents]")!.TextContent.Should().Be("No project documents", "a source-only import is history too");
-        hub.QuerySelector("[data-testid=pi-previous-bindings]")!.TextContent.Should().Be("Used by 1 IQR integration: Demo – report intake");
+        hub.QuerySelector("[data-testid=pi-previous-documents]")!.TextContent.Should().Be("Ingen prosjektdokumenter", "a source-only import is history too");
+        hub.QuerySelector("[data-testid=pi-previous-bindings]")!.TextContent.Should().Be("Brukt av 1 IQR-integrasjon: Demo – report intake");
         hub.QuerySelector("[data-testid=pi-previous-open-source]")!.GetAttribute("href").Should().Be($"source-analysis?snapshot={MuSnapshot:D}");
-        hub.QuerySelector("[data-testid=pi-previous-open-source]")!.TextContent.Should().Be("Open Source Analysis");
-        hub.QuerySelector("[data-testid=pi-previous-open-source]")!.GetAttribute("aria-label").Should().Be("Open Tiltak 2 - hub (1) in Source Analysis");
-        hub.QuerySelector("[data-testid=pi-previous-use]")!.TextContent.Should().Be("Show this package");
-        hub.QuerySelector("[data-testid=pi-previous-use]")!.GetAttribute("aria-label").Should().Be("Show Tiltak 2 - hub (1)'s documents");
+        hub.QuerySelector("[data-testid=pi-previous-open-source]")!.TextContent.Should().Be("Åpne Source Analysis");
+        hub.QuerySelector("[data-testid=pi-previous-open-source]")!.GetAttribute("aria-label").Should().Be("Åpne Tiltak 2 - hub (1) i Source Analysis");
+        hub.QuerySelector("[data-testid=pi-previous-use]")!.TextContent.Should().Be("Vis denne pakken");
+        hub.QuerySelector("[data-testid=pi-previous-use]")!.GetAttribute("aria-label").Should().Be("Vis dokumentene i Tiltak 2 - hub (1)");
         // Compact by default: role, analysis, binding count and date; provenance (archive, fingerprint, snapshot, origin) only behind Details.
         hub.QuerySelector("[data-testid=pi-previous-role]")!.TextContent.Should().Be("Message hub");
         hub.QuerySelector("[data-testid=pi-previous-analysis]").Should().NotBeNull();
@@ -177,12 +177,12 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         details.HasAttribute("open").Should().BeFalse();
         details.QuerySelector("[data-testid=pi-previous-archive]").Should().NotBeNull("the archive name is provenance");
         details.QuerySelector("code").Should().NotBeNull("the fingerprint is behind Details");
-        details.QuerySelector("[data-testid=pi-previous-source]")!.TextContent.Should().StartWith("Snapshot ");
-        cut.Find("#pi-previous-heading").TextContent.Should().Be("Previously imported packages and sources");
+        details.QuerySelector("[data-testid=pi-previous-source]")!.TextContent.Should().StartWith("Øyeblikksbilde ");
+        cut.Find("#pi-previous-heading").TextContent.Should().Be("Tidligere importerte pakker og kilder");
 
         var docs = rows.Single(r => r.TextContent.Contains("docs-only.zip"));
-        docs.QuerySelector("[data-testid=pi-previous-logical]")!.TextContent.Should().Be("None", "a document-only import never satisfies a source requirement");
-        docs.QuerySelector("[data-testid=pi-previous-source]")!.TextContent.Should().Be("No source");
+        docs.QuerySelector("[data-testid=pi-previous-logical]")!.TextContent.Should().Be("Ingen", "a document-only import never satisfies a source requirement");
+        docs.QuerySelector("[data-testid=pi-previous-source]")!.TextContent.Should().Be("Ingen kildekode");
         docs.QuerySelectorAll("[data-testid=pi-previous-open-source]").Should().BeEmpty();
     }
 
@@ -218,7 +218,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         cut.FindAll("[data-testid=pi-previous-row]").Single(r => r.TextContent.Contains("Tiltak 2")).QuerySelector("[data-testid=pi-previous-use]")!.Click();
 
         cut.Find("[data-testid=pi-current-archive]").TextContent.Should().Be("Tiltak 2 - hub (1).zip", "the package is still shown in this tab");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pi-use-message]").TextContent.Should().Contain("could not be saved yet"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pi-use-message]").TextContent.Should().Contain("kunne ikke lagres ennå"));
     }
 
     [Fact]
@@ -246,8 +246,8 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         ImportFormSteps.Upload(cut).UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3], "hub-renamed.zip"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-duplicate]"));
 
-        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Already imported").And.Contain("Tiltak 2 - hub (1).zip");
-        cut.Find("[data-testid=pi-duplicate-again-help]").TextContent.Should().Contain("source analysis is reused").And.Contain("Nothing is deleted or rewritten");
+        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Allerede importert").And.Contain("Tiltak 2 - hub (1).zip");
+        cut.Find("[data-testid=pi-duplicate-again-help]").TextContent.Should().Contain("kildeanalysen brukes om igjen").And.Contain("Ingenting slettes eller skrives om");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate is never imported or reused silently");
         cut.Find("[data-testid=pi-duplicate-import-again]").Click();
         cut.FindAll("[data-testid=pi-duplicate]").Should().BeEmpty();
@@ -276,36 +276,36 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         ImportHistory();
         var cut = RenderPage();
         var setup = cut.Find("[data-testid=pi-source-setup]");
-        setup.QuerySelector("h2")!.TextContent.Should().Be("Demo Testing source setup");
+        setup.QuerySelector("h2")!.TextContent.Should().Be("Kildeoppsett for Demo Testing");
         AngleSharp.Dom.IElement Row(string key) => cut.FindAll("[data-testid=pi-setup-source]").Single(r => r.GetAttribute("data-role") == key);
 
-        Row("hub").QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Required");
-        Row("hub").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Bound");
-        Row("hub").QuerySelector("[data-testid=pi-setup-binding]")!.TextContent.Should().Be("Bound to Demo – report intake");
+        Row("hub").QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Påkrevd");
+        Row("hub").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Koblet");
+        Row("hub").QuerySelector("[data-testid=pi-setup-binding]")!.TextContent.Should().Be("Koblet til Demo – report intake");
         Row("hub").QuerySelector("[data-testid=pi-setup-packages]")!.TextContent.Should().Be("Tiltak 2 - hub (1).zip", "the archive name is shown compactly, as provenance");
         Row("hub").QuerySelector("[data-testid=pi-setup-journeys]")!.TextContent.Should().Be("Report intake");
-        Row("hub").QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Open source");
-        Row("hub").QuerySelector("[data-testid=pi-setup-action]")!.GetAttribute("aria-label").Should().Be("Open Message hub source in Source Analysis");
-        Row("hub").QuerySelector("[data-testid=pi-setup-secondary]")!.TextContent.Should().Be("View binding");
+        Row("hub").QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Åpne kilden");
+        Row("hub").QuerySelector("[data-testid=pi-setup-action]")!.GetAttribute("aria-label").Should().Be("Åpne kilden Message hub i Source Analysis");
+        Row("hub").QuerySelector("[data-testid=pi-setup-secondary]")!.TextContent.Should().Be("Se koblingen");
 
-        Row("platform").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Available", "available is not bound; the binding is its own line");
-        Row("platform").QuerySelector("[data-testid=pi-setup-binding]")!.TextContent.Should().Be("Binding not configured");
+        Row("platform").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Tilgjengelig", "available is not bound; the binding is its own line");
+        Row("platform").QuerySelector("[data-testid=pi-setup-binding]")!.TextContent.Should().Be("Koblingen er ikke satt opp");
         Row("platform").QuerySelector("[data-testid=pi-setup-packages]")!.TextContent.Should().Be("platform.zip");
-        Row("platform").QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Matching imported source found.");
-        Row("platform").QuerySelector("[data-testid=pi-setup-secondary]")!.TextContent.Should().Be("Bind evidence");
+        Row("platform").QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Fant en importert kilde som passer.");
+        Row("platform").QuerySelector("[data-testid=pi-setup-secondary]")!.TextContent.Should().Be("Koble til kilden");
         Row("platform").QuerySelector("[data-testid=pi-setup-secondary]")!.GetAttribute("href").Should().Be("/integration-quality-review?view=setup-evidence");
-        Row("platform").QuerySelector("[data-testid=pi-setup-secondary]")!.GetAttribute("aria-label").Should().Be("Bind Platform evidence in IQR Evidence");
+        Row("platform").QuerySelector("[data-testid=pi-setup-secondary]")!.GetAttribute("aria-label").Should().Be("Koble til Platform i IQR Evidence");
 
-        Row("app").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Missing");
-        Row("app").QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("No matching imported source found.");
+        Row("app").QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Mangler");
+        Row("app").QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Fant ingen importert kilde som passer.");
         Row("app").QuerySelector("[data-testid=pi-setup-requirement-text]")!.TextContent.Should().Be("Required for application metadata.");
-        Row("app").QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Import source");
+        Row("app").QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Importer kilde");
         Row("app").QuerySelector("[data-testid=pi-setup-action]")!.GetAttribute("href").Should().Be("project-import?import=source");
 
         var infra = Row("infra");
         infra.GetAttribute("data-requirement").Should().Be("Optional");
-        infra.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Not provided");
-        infra.TextContent.Should().NotContain("Missing").And.NotContain("Required");
+        infra.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Ikke lagt til");
+        infra.TextContent.Should().NotContain("Mangler").And.NotContain("Påkrevd");
     }
 
     [Fact]
@@ -321,9 +321,9 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         ]);
         var cut = RenderPage();
         var row = cut.Find("[data-testid=pi-setup-source]");
-        row.QuerySelector("[data-testid=pi-setup-packages]")!.TextContent.Should().Be("platform (2).zip · +1 more", "the bound package leads; the others are counted");
+        row.QuerySelector("[data-testid=pi-setup-packages]")!.TextContent.Should().Be("platform (2).zip · +1 til", "the bound package leads; the others are counted");
         var candidates = row.QuerySelector("[data-testid=pi-setup-candidates]")!.TextContent;
-        candidates.Should().Contain("platform (2).zip").And.Contain("Bound (canonical)").And.Contain("platform.zip").And.Contain("Not bound");
+        candidates.Should().Contain("platform (2).zip").And.Contain("Koblet (gjeldende)").And.Contain("platform.zip").And.Contain("Ikke koblet");
     }
 
     [Fact]
@@ -338,9 +338,9 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
             },
         ]);
         var cut = RenderPage();
-        cut.Find("[data-testid=pi-setup-state]").TextContent.Should().Be("Ambiguous", "several matching snapshots and none bound: the tester chooses, never the newest");
-        cut.Find("[data-testid=pi-setup-packages]").TextContent.Should().Be("2 matching imported sources");
-        cut.Find("[data-testid=pi-setup-action]").TextContent.Should().Be("Choose source");
+        cut.Find("[data-testid=pi-setup-state]").TextContent.Should().Be("Flertydig", "several matching snapshots and none bound: the tester chooses, never the newest");
+        cut.Find("[data-testid=pi-setup-packages]").TextContent.Should().Be("2 importerte kilder som passer");
+        cut.Find("[data-testid=pi-setup-action]").TextContent.Should().Be("Velg kilde");
         cut.Find("[data-testid=pi-setup-action]").GetAttribute("href").Should().Be("/integration-quality-review?view=setup-evidence");
     }
 
@@ -354,7 +354,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         _journeys.Verify(j => j.SourceSetupAsync(null, It.IsAny<CancellationToken>()), Times.AtLeastOnce());
         cut.FindAll("[data-testid=pi-current-bindings], [data-testid=pi-previous-bindings], [data-testid=pi-previous-binding-count]")
             .Should().BeEmpty("bindings belong to a target environment; without one they are neither unbound nor repeated per source");
-        cut.Markup.Should().NotContain("Select a target environment to see IQR bindings");
+        cut.Markup.Should().NotContain("Velg et testmiljø for å se IQR-koblingene");
         cut.FindAll("[data-testid=pi-attention-item][data-key=test-environment]").Should().ContainSingle("the environment is said once, under Needs attention");
     }
 
@@ -365,7 +365,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         var cut = RenderPage();
         var row = cut.Find("[data-testid=pi-previous-row]");
         row.GetAttribute("data-origin").Should().Be("SourceAnalysis");
-        row.TextContent.Should().Contain("Source Analysis upload").And.Contain("Terraform");
+        row.TextContent.Should().Contain("Opplasting i Source Analysis").And.Contain("Terraform");
         row.QuerySelectorAll("[data-testid=pi-previous-use]").Should().BeEmpty("only a recorded Project Import has documents to make current");
     }
 
@@ -401,7 +401,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         ImportHistory();
         var cut = RenderPage();
         cut.Find("[data-testid=pi-setup-progress]").TextContent.Should()
-            .Be("2 of 3 required sources available · 1 needs binding · 1 missing · optional Infrastructure as Code not provided");
+            .Be("2 av 3 påkrevde kilder tilgjengelig · 1 må kobles til · 1 mangler · valgfri Infrastructure as Code ikke lagt til");
 
         _setup = Setup(true, [new(Role("app", "Demo application"), TestPackSourceState.Missing), new(Role("hub", "Message hub"), TestPackSourceState.Missing)]);
         // 2026-12-09: a pack nothing imported relates to (every source missing) is not listed — it is not this project's testing setup.
@@ -417,10 +417,10 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
 
         var details = platform.QuerySelector("[data-testid=pi-setup-details]")!;
         details.HasAttribute("open").Should().BeFalse();
-        details.QuerySelector("summary .visually-hidden")!.TextContent.Should().Be("View Platform source details");
+        details.QuerySelector("summary .visually-hidden")!.TextContent.Should().Be("Vis detaljer om kilden Platform");
         details.TextContent.Should().Contain("Platform source archive").And.Contain("Platform capability", "expected source and Used for live in Details");
         var primary = platform.TextContent.Replace(details.TextContent, "");
-        primary.Should().NotContain("Platform source archive").And.NotContain("Expected").And.NotContain(M2lbSha[..8], "the default card shows no expected text or fingerprint");
+        primary.Should().NotContain("Platform source archive").And.NotContain("Forventet").And.NotContain(M2lbSha[..8], "the default card shows no expected text or fingerprint");
         cut.FindAll("[data-testid=pi-setup-details] summary .visually-hidden").Select(e => e.TextContent).Should().OnlyHaveUniqueItems("each Details control is named after its source");
     }
 
@@ -432,7 +432,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
 
         infra.ClassList.Should().Contain("is-optional");
         infra.QuerySelector("[data-testid=pi-setup-state]")!.ClassList.Should().Contain("pi-state-optional");
-        infra.QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Import optional source");
+        infra.QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Importer valgfri kilde");
         infra.QuerySelector("[data-testid=pi-setup-action]")!.ClassList.Should().Contain("ui-btn-secondary");
     }
 
@@ -448,10 +448,10 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
             },
         ]);
         var card = RenderPage().Find("[data-testid=pi-setup-source]");
-        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Available");
+        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Tilgjengelig");
         card.QuerySelector("[data-testid=pi-setup-packages]")!.TextContent.Should().Be("terraform.zip");
         card.QuerySelectorAll("[data-testid=pi-setup-binding]").Should().BeEmpty("no binding is needed for it");
-        card.QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Open source");
+        card.QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Åpne kilden");
         card.QuerySelector("[data-testid=pi-setup-matched]")!.TextContent.Should().Contain("Infrastructure as Code: Terraform");
     }
 
@@ -467,8 +467,8 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
             },
         ]);
         var card = RenderPage().Find("[data-testid=pi-setup-source]");
-        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Missing");
-        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("No matching imported source found. platform.zip was checked but does not match.");
+        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Mangler");
+        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Fant ingen importert kilde som passer. platform.zip ble sjekket, men passer ikke.");
         card.QuerySelector("[data-testid=pi-setup-nearmisses]")!.TextContent.Should().Contain("none of the expected components").And.Contain("Ledger");
         card.QuerySelectorAll("[data-testid=pi-setup-packages]").Should().BeEmpty("a non-matching package is never shown as the source");
     }
@@ -480,7 +480,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         var cut = RenderPage();
 
         var artifacts = cut.Find("[data-testid=pi-current] [data-testid=pi-current-candidates]");
-        artifacts.QuerySelector("h2")!.TextContent.Should().Be("Project contents");
+        artifacts.QuerySelector("h2")!.TextContent.Should().Be("Innhold i prosjektet");
         artifacts.GetAttribute("data-import").Should().Be(cut.Find("[data-testid=pi-current-candidates]").GetAttribute("data-import"));
         cut.Find("[data-testid=pi-current-archive]").TextContent.Should().Be("platform.zip", "the contents belong to the current project's archive");
         artifacts.GetAttribute("data-import").Should().Be(_activation.Current!.ImportId);
@@ -489,7 +489,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         cut.FindAll("[data-testid=pi-previous-row]").Single(r => r.TextContent.Contains("Tiltak 2")).QuerySelector("[data-testid=pi-previous-use]")!.Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-current-name]").TextContent.Should().Be("Tiltak 2 - hub (1)"));
         cut.Find("[data-testid=pi-current-archive]").TextContent.Should().Be("Tiltak 2 - hub (1).zip");
-        cut.Find("[data-testid=pi-current-no-artifacts]").TextContent.Should().StartWith("No supported project documents were found.", "the hub import has no documents; platform's documents do not leak");
+        cut.Find("[data-testid=pi-current-no-artifacts]").TextContent.Should().StartWith("Ingen støttede prosjektdokumenter ble funnet.", "the hub import has no documents; platform's documents do not leak");
         _journeys.Verify(j => j.SourceSetupAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.AtLeast(2), "source setup refreshes when the current project changes");
     }
 
@@ -515,21 +515,21 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         var cut = RenderPage();
         var card = cut.Find("[data-testid=pi-current-card]");
 
-        card.QuerySelector("[data-testid=pi-current-success]")!.TextContent.Should().Contain("imported successfully", "a failed code analysis is never a failed import");
-        card.QuerySelector("[data-testid=pi-current-source-status]")!.TextContent.Should().Be("Partial · no application code");
-        card.QuerySelector("[data-testid=pi-current-source-areas]")!.TextContent.Should().Contain("Infrastructure as Code, Configuration complete").And.Contain("no supported application code");
+        card.QuerySelector("[data-testid=pi-current-success]")!.TextContent.Should().Contain("er importert", "a failed code analysis is never a failed import");
+        card.QuerySelector("[data-testid=pi-current-source-status]")!.TextContent.Should().Be("Delvis · ingen applikasjonskode");
+        card.QuerySelector("[data-testid=pi-current-source-areas]")!.TextContent.Should().Contain("Infrastructure as Code, Configuration fullført").And.Contain("ingen støttet applikasjonskode");
         card.QuerySelector("[data-testid=pi-current-analysis-details]")!.GetAttribute("href").Should().Be($"source-analysis?snapshot={MuSnapshot:D}", "details reuse Source Analysis");
         card.QuerySelector("[data-testid=pi-current-role]")!.GetAttribute("data-identified").Should().Be("true");
         card.QuerySelector("[data-testid=pi-current-role-status]")!.TextContent.Should().Be("Infrastructure as Code");
-        card.QuerySelector("[data-testid=pi-current-environment]")!.TextContent.Should().Contain("Not selected");
+        card.QuerySelector("[data-testid=pi-current-environment]")!.TextContent.Should().Contain("Ikke valgt");
         card.TextContent.Should().NotContain(MuSnapshot.ToString()[..8], "no snapshot id or fingerprint in the summary").And.NotContain(MuSha[..12]);
-        cut.Find("[data-testid=pi-contents-infrastructure]").TextContent.Should().Be("Terraform detected");
-        cut.Find("[data-testid=pi-contents-contracts]").TextContent.Should().Be("Detected · partially analyzed");
+        cut.Find("[data-testid=pi-contents-infrastructure]").TextContent.Should().Be("Terraform funnet");
+        cut.Find("[data-testid=pi-contents-contracts]").TextContent.Should().Be("Funnet · delvis analysert");
 
         var groups = cut.FindAll("[data-testid=pi-attention-group]");
         groups.Select(g => g.GetAttribute("data-group")).Should().Equal("TestingSetup", "Environment");
-        groups[0].TextContent.Should().Contain("Demo application source missing").And.Contain("Terraform-iac-meldingsutveksler.zip was checked but does not match");
-        cut.Find("[data-testid=pi-attention-count]").TextContent.Should().Be("· 1 thing needs attention", "the environment is a note, not a problem");
+        groups[0].TextContent.Should().Contain("Kilden Demo application mangler").And.Contain("Terraform-iac-meldingsutveksler.zip ble sjekket, men passer ikke");
+        cut.Find("[data-testid=pi-attention-count]").TextContent.Should().Be("· 1 ting må følges opp", "the environment is a note, not a problem");
         cut.FindAll("[data-testid=pi-current-open-integrations]").Should().ContainSingle("a testing setup exists");
     }
 
@@ -546,9 +546,9 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         var cut = RenderPage();
 
         cut.Find("[data-testid=pi-current-role]").GetAttribute("data-identified").Should().Be("false");
-        cut.Find("[data-testid=pi-current-role-status]").TextContent.Should().Be("Not identified");
-        cut.Find("[data-testid=pi-current-role-detail]").TextContent.Should().Contain("Checked as Platform application: It contains none of the expected components");
-        cut.Find("[data-testid=pi-attention-item][data-key='setup-demo.pack-platform']").TextContent.Should().Contain("Platform application source missing");
+        cut.Find("[data-testid=pi-current-role-status]").TextContent.Should().Be("Ikke identifisert");
+        cut.Find("[data-testid=pi-current-role-detail]").TextContent.Should().Contain("Sjekket som Platform application: It contains none of the expected components");
+        cut.Find("[data-testid=pi-attention-item][data-key='setup-demo.pack-platform']").TextContent.Should().Contain("Kilden Platform application mangler");
 
         _setup = new SourceSetupView { Snapshots = _setup.Snapshots };
         var plain = RenderPage();
@@ -568,7 +568,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         cut.Find("[data-testid=pi-current-technical] [data-testid=pi-current-logical]").TextContent.Should().Be("Platform");
         current.QuerySelector("[data-testid=pi-current-fingerprint]").Should().BeNull("the summary never leads with a fingerprint");
         current.QuerySelector("[data-testid=pi-current-summary]")!.TextContent.Should().NotContainAny("Snapshot", "snapshot", "fingerprint", ".zip");
-        cut.FindAll("[data-testid=pi-previous-match]").Select(b => b.TextContent).Should().Contain("Matches the Message hub source requirement");
+        cut.FindAll("[data-testid=pi-previous-match]").Select(b => b.TextContent).Should().Contain("Passer med kildekravet Message hub");
     }
 
     // ── Test Pack references: provided by the pack, never an imported source ────────────────────────────────────────────────────────
@@ -610,18 +610,18 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         var cut = RenderPage();
         var card = Card(cut, "app");
         card.GetAttribute("data-provider").Should().Be("TestPackReference");
-        card.QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Test Pack reference");
-        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Available");
+        card.QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Test Pack-referanse");
+        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Tilgjengelig");
         card.QuerySelector("[data-testid=pi-setup-state]")!.ClassList.Should().Contain("pi-state-reference").And.NotContain("pi-state-bound", "a reference is never shown as verified");
         card.QuerySelector("[data-testid=pi-setup-journeys]")!.TextContent.Should().Be("Report intake");
-        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Provides the metadata the Test Pack uses. No separate import required.");
+        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Gir metadataene testpakken bruker. Ingen egen import trengs.");
         card.QuerySelectorAll("[data-testid=pi-setup-action], [data-testid=pi-setup-secondary], [data-testid=pi-setup-details]").Should().BeEmpty("nothing to import, bind or match");
-        card.TextContent.Should().NotContain("Import").And.NotContain("Missing").And.NotContain("Required");
+        card.TextContent.Should().NotContain("Importer").And.NotContain("Mangler").And.NotContain("Påkrevd");
 
         var details = card.QuerySelector("[data-testid=pi-setup-reference]")!;
         details.HasAttribute("open").Should().BeFalse("the card stays compact");
-        details.QuerySelector("summary")!.TextContent.Should().Contain("View reference details");
-        details.QuerySelector("summary .visually-hidden")!.TextContent.Should().Be("View Demo application/API reference details");
+        details.QuerySelector("summary")!.TextContent.Should().Contain("Vis detaljer om referansen");
+        details.QuerySelector("summary .visually-hidden")!.TextContent.Should().Be("Vis detaljer om referansen Demo application/API");
         details.QuerySelector("[data-testid=pi-reference-kind]")!.TextContent.Should().Be("OpenAPI");
         details.QuerySelectorAll("[data-testid=pi-reference-fact]").Select(f => f.TextContent).Should().Equal("App identifierdemo/app", "Form data typedemo_form_data_type_with_a_very_long_identifier_v2_0_0");
         details.QuerySelector("[data-testid=pi-reference-limitation]")!.TextContent.Should().Contain("not canonical source evidence");
@@ -635,9 +635,9 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         _setup = Setup(true, WithReference(available: true));
         var cut = RenderPage();
         cut.Find("[data-testid=pi-setup-progress]").TextContent.Should()
-            .Be("0 of 2 required sources available · 1 ambiguous · 1 missing · 1 Test Pack reference available · optional Infrastructure as Code available");
-        cut.Find("[data-testid=pi-setup-note]").TextContent.Should().Contain("imported source evidence and Test Pack reference metadata")
-            .And.Contain("matched by their content").And.Contain("built into BirkNext and do not need to be uploaded");
+            .Be("0 av 2 påkrevde kilder tilgjengelig · 1 flertydig · 1 mangler · 1 Test Pack-referanse tilgjengelig · valgfri Infrastructure as Code tilgjengelig");
+        cut.Find("[data-testid=pi-setup-note]").TextContent.Should().Contain("importerte kilder og metadata fra Test Pack-referanser")
+            .And.Contain("kjennes igjen på innholdet").And.Contain("innebygd i BirkNext og trenger ikke lastes opp");
         cut.FindAll("[data-testid=pi-setup-source]").Select(c => c.GetAttribute("data-role")).Should().Equal(["hub", "platform", "app", "infra"],
             "required imported sources first, then references, then optional sources");
     }
@@ -648,13 +648,13 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         _setup = Setup(true, WithReference(available: false));
         var cut = RenderPage();
         var card = Card(cut, "app");
-        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Unavailable");
-        card.QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Test Pack reference");
-        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Reference could not be loaded.");
-        card.QuerySelector("[data-testid=pi-setup-reference] summary")!.TextContent.Should().Contain("View diagnostics");
+        card.QuerySelector("[data-testid=pi-setup-state]")!.TextContent.Should().Be("Ikke tilgjengelig");
+        card.QuerySelector("[data-testid=pi-setup-requirement]")!.TextContent.Should().Be("Test Pack-referanse");
+        card.QuerySelector("[data-testid=pi-setup-detail]")!.TextContent.Should().Be("Referansen kunne ikke lastes.");
+        card.QuerySelector("[data-testid=pi-setup-reference] summary")!.TextContent.Should().Contain("Vis feilsøking");
         card.QuerySelector("[data-testid=pi-reference-diagnostics]")!.TextContent.Should().Contain("could not be loaded");
         card.QuerySelectorAll("[data-testid=pi-setup-action]").Should().BeEmpty("importing is not the recovery for a built-in reference");
-        card.TextContent.Should().NotContain("Missing").And.NotContain("Import source");
-        cut.Find("[data-testid=pi-setup-progress]").TextContent.Should().Contain("1 Test Pack reference unavailable");
+        card.TextContent.Should().NotContain("Mangler").And.NotContain("Importer kilde");
+        cut.Find("[data-testid=pi-setup-progress]").TextContent.Should().Contain("1 Test Pack-referanse ikke tilgjengelig");
     }
 }

@@ -219,7 +219,7 @@ public static class SyntheticProjects
         await page.GotoAsync($"{frontend}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
         // A package imported as another application becomes its current import at once (so it is not in "previously imported"); a package
         // added to the current application is shown from history. Either way the project must end up current and survive a reload.
-        var use = page.Locator($"[data-testid=pi-previous-use][aria-label=\"Show {name}'s documents\"]");
+        var use = page.Locator($"[data-testid=pi-previous-use][aria-label=\"Vis dokumentene i {name}\"]");
         var current = page.Locator("[data-testid=pi-current-name]", new() { HasTextString = name });
         await use.Or(current).First.WaitForAsync(new() { Timeout = 120000 });
         if (await current.CountAsync() == 0) await use.ClickAsync();

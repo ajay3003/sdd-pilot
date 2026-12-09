@@ -90,7 +90,7 @@ public sealed class ProjectImportApiService(HttpClient http) : IProjectImportApi
         using var response = await http.PostAsync("api/project-import/preview", body, ct);
         if (!response.IsSuccessStatusCode) return (null, await IntegrationCatalogApiService.ReadSourceUploadFailure(response, ct));
         var preview = await response.Content.ReadFromJsonAsync<ProjectImportPreview>(Json, ct);
-        return preview is null ? (null, new("IMPORT_RESPONSE_INVALID", "upload", "The archive was uploaded, but no import preview was returned.")) : (preview, null);
+        return preview is null ? (null, new("IMPORT_RESPONSE_INVALID", "upload", "Arkivet ble lastet opp, men BirkNext sendte ingen forhåndsvisning av importen.")) : (preview, null);
     }
 
     public Task<(ProjectImportCommitResult? Result, SourceUploadFailure? Error)> CommitAsync(Guid stagingId, CancellationToken ct = default) =>
@@ -108,7 +108,7 @@ public sealed class ProjectImportApiService(HttpClient http) : IProjectImportApi
         {
             // Compatibility with an older backend that returns the original single JSON result.
             var legacy = await response.Content.ReadFromJsonAsync<ProjectImportCommitResult>(Json, ct);
-            return legacy is null ? (null, new("IMPORT_RESPONSE_INVALID", "commit", "The import ended without a result. Retry the import.")) : (legacy, null);
+            return legacy is null ? (null, new("IMPORT_RESPONSE_INVALID", "commit", "Importen ble avsluttet uten resultat. Prøv importen på nytt.")) : (legacy, null);
         }
 
         using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -124,11 +124,11 @@ public sealed class ProjectImportApiService(HttpClient http) : IProjectImportApi
             if (update.Kind == ProjectImportCommitEventKind.Completed) result = update.Result;
             if (update.Kind == ProjectImportCommitEventKind.Failed)
                 failure = new(update.ErrorCode ?? "PROJECT_IMPORT_FAILED", update.ErrorStage ?? "commit",
-                    update.ErrorMessage ?? "The import could not be completed. Retry the import.", CorrelationId: update.CorrelationId);
+                    update.ErrorMessage ?? "Importen kunne ikke fullføres. Prøv importen på nytt.", CorrelationId: update.CorrelationId);
         }
         if (failure is not null) return (null, failure);
         return result is null
-            ? (null, new("IMPORT_PROGRESS_INTERRUPTED", "commit", "The import connection ended before the backend returned a result. Retry the import; a completed snapshot will be reused."))
+            ? (null, new("IMPORT_PROGRESS_INTERRUPTED", "commit", "Forbindelsen ble brutt før BirkNext sendte et resultat. Prøv importen på nytt; en ferdig kildeanalyse brukes om igjen."))
             : (result, null);
     }
 

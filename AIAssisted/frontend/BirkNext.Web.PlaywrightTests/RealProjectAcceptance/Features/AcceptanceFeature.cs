@@ -89,7 +89,7 @@ public abstract class AcceptanceFeature : IRealProjectAcceptanceFeature
     /// <summary>True when the import found at least one document (or candidate set) for the role.</summary>
     protected static bool RoleImported(RealProjectAcceptanceContext context, string role) =>
         context.Shared.TryGetValue(ImportRolesKey, out var raw) && raw is IReadOnlyDictionary<string, string> roles
-        && roles.TryGetValue(role, out var state) && !System.Text.RegularExpressions.Regex.IsMatch(state, "not|missing|absent|none", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        && roles.TryGetValue(role, out var state) && !System.Text.RegularExpressions.Regex.IsMatch(state, "not|missing|absent|none|ikke|mangler|ingen", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>An export behind an export menu (toggle, then the HTML option), as ExportMenu renders it.</summary>
     protected static async Task ExportMenuAsync(PlaywrightAcceptanceSession session, FeatureResultBuilder result, string testId, RealProjectAcceptanceContext context, bool expectIdentity = true)

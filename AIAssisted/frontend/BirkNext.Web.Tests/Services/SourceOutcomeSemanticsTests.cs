@@ -56,7 +56,7 @@ public sealed class SourceOutcomeSemanticsTests
 
         var analysis = ImportProjectOverview.SourceAnalysis(true, snapshot.SnapshotId, snapshot);
 
-        analysis.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Partial && a.Status == "Partial");
+        analysis.Should().Match<ImportSourceAnalysis>(a => a.State == ImportAnalysisState.Partial && a.Status == "Delvis");
         SourceSetupOutcome.Overall(snapshot.Areas).Should().Be(SnapshotProcessingStatus.Partial, "the registry's outcome for the same snapshot");
     }
 
@@ -66,13 +66,13 @@ public sealed class SourceOutcomeSemanticsTests
         var iacComplete = Areas(("Application code", "NotDetected"), ("Infrastructure as Code", "Complete"), ("Configuration", "Complete"));
         SourceSetupOutcome.Overall(iacComplete).Should().Be(SnapshotProcessingStatus.Completed);
         ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), new(Guid.NewGuid(), "tf.zip", "f", DateTimeOffset.UnixEpoch, "Failed") { Areas = iacComplete })
-            .Status.Should().Be("Available · no application code");
+            .Status.Should().Be("Tilgjengelig · ingen applikasjonskode");
 
         // Terraform-BasicOpsInfra_Meldingsutveksler's shape: IaC and configuration complete, CI/CD partial, no application code.
         var basicOps = Areas(("Application code", "NotDetected"), ("Architecture", "Unsupported"), ("Infrastructure as Code", "Complete"), ("Configuration", "Complete"), ("CI/CD", "Partial"));
         SourceSetupOutcome.Overall(basicOps).Should().Be(SnapshotProcessingStatus.Partial);
         ImportProjectOverview.SourceAnalysis(true, Guid.NewGuid(), new(Guid.NewGuid(), "tf.zip", "f", DateTimeOffset.UnixEpoch, "Failed") { Areas = basicOps })
-            .Status.Should().Be("Partial · no application code");
+            .Status.Should().Be("Delvis · ingen applikasjonskode");
     }
 
     [Fact]

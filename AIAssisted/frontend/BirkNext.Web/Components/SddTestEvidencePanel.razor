@@ -20,7 +20,7 @@
         <p class="sd-muted">Source Analysis discovers the tests in an uploaded source archive. Record a snapshot's test definitions so results can be matched to exact source tests
             and their explicit requirement references. @SourceTestsSummary</p>
         <div class="te-form">
-            <label for="te-source-env">Source Analysis environment ID (optional — blank lists the project's snapshots, e.g. from Project Sources)<input id="te-source-env" @bind="_sourceEnvironment" maxlength="200" data-testid="te-source-env" /></label>
+            <label for="te-source-env">Source Analysis environment ID (optional — blank lists the project's snapshots, e.g. from Prosjektkilder)<input id="te-source-env" @bind="_sourceEnvironment" maxlength="200" data-testid="te-source-env" /></label>
             @if (_sourceSnapshots.Count > 0)
             {
                 <label for="te-source-pick">Snapshot

@@ -2,14 +2,14 @@
 @* The document part of a Project Import: one row per supported role. Not found is neutral (every role is optional); several candidates is
    partial (the user chooses in the explorer). Status is text first; colour only reinforces it. *@
 <section class="pi-card pi-section" aria-labelledby="pi-artifacts-heading" data-testid="pi-artifacts" data-has-artifacts="@(Discovery.HasArtifacts ? "true" : "false")">
-    <h2 id="pi-artifacts-heading">Project documents</h2>
+    <h2 id="pi-artifacts-heading">Prosjektdokumenter</h2>
     @if (!Discovery.HasArtifacts)
     {
-        <p class="pi-state pi-tone-neutral" data-testid="pi-artifacts-none"><Tag Color="UiColor.Neutral">None</Tag> No supported project artifacts detected.@(Imported ? " Source can still be reviewed." : "")</p>
+        <p class="pi-state pi-tone-neutral" data-testid="pi-artifacts-none"><Tag Color="UiColor.Neutral">Ingen</Tag> Fant ingen støttede prosjektdokumenter.@(Imported ? " Kildekoden kan fortsatt gjennomgås." : "")</p>
     }
     else
     {
-        <p class="pi-muted">@(Imported ? "Imported into the artifact repository as this project's documents." : "Will be added to the artifact repository as this project's documents.")</p>
+        <p class="pi-muted">@(Imported ? "Importert til dokumentlageret som dokumentene til dette prosjektet." : "Legges til i dokumentlageret som dokumentene til dette prosjektet.")</p>
     }
     <ul class="pi-roles" data-testid="pi-roles">
         @foreach (var row in ProjectImportPresentation.Roles(Discovery))
