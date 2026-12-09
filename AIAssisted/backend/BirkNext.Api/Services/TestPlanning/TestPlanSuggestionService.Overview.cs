@@ -199,7 +199,7 @@ public sealed partial class TestPlanSuggestionService
                 var systemModule = ModuleStructure.MatchModule(system, knownModules);
                 cases.Add(new OverviewCase
                 {
-                    PlanId = plan.Id, PlanName = plan.PlanName, CaseId = c.Source.ScenarioId, Title = c.EffectiveTitle,
+                    PlanId = plan.Id, PlanName = plan.PlanName, CaseId = c.Source.ScenarioId, StableId = StableId(c), Title = c.EffectiveTitle,
                     SpecificationPath = path ?? linkedPath, Module = caseModule, ModuleSource = moduleSource,
                     UnmatchedSystem = !string.IsNullOrWhiteSpace(system) && systemModule is null ? system.Trim() : null,
                     SystemOtherModule = moduleSource == CaseModuleSource.Specification && systemModule is not null && systemModule != caseModule ? systemModule : null,

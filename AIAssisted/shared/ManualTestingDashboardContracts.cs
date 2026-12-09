@@ -288,6 +288,9 @@ public sealed record OverviewCase
     public Guid PlanId { get; init; }
     public string PlanName { get; init; } = "";
     public string CaseId { get; init; } = "";
+    /// <summary>2026-12-09: a seeded case's stable id from its definition («REN-01»), else null. <see cref="CaseId"/> is the plan's own case id
+    /// («manual-…»); what a definition's id is matched against (Dependency Review's rule check) uses this.</summary>
+    public string? StableId { get; init; }
     public string Title { get; init; } = "";
     public string? SpecificationPath { get; init; }
     public string Module { get; init; } = "";

@@ -2006,8 +2006,8 @@
                     <ul class="rc-case-list">
                         @foreach (var c in rc.Cases)
                         {
-                            <li class="rc-case is-@RcTone(c.Tone)" data-testid="rc-case" data-case="@c.CaseId">
-                                <a href="@c.Href" data-testid="rc-case-open"><strong>@c.CaseId</strong> @c.Title</a>
+                            <li class="rc-case is-@RcTone(c.Tone)" data-testid="rc-case" data-case="@c.Key">
+                                <a href="@c.Href" data-testid="rc-case-open"><strong>@c.Key</strong> @c.TitleRest</a>
                                 <p class="rc-case-answer">@c.Answer</p>
                                 <p class="dr-muted rc-case-run">@(c.Execution is { } ex && ex != BirkNext.TestPlanning.ScenarioExecutionStatus.NotRun ? $"Last result: {ex}{(c.ExecutedAt is { } at ? $" · {at.ToLocalTime():yyyy-MM-dd}" : "")}" : "Not run yet")</p>
                                 <div class="rc-evidence">
@@ -2085,8 +2085,8 @@
                     <ul class="rc-case-list">
                         @foreach (var o in rc.NotCheckable)
                         {
-                            <li class="rc-case" data-testid="dr-automation-open-case" data-case="@o.CaseId">
-                                <a href="@o.Href"><strong>@o.CaseId</strong> @o.Title</a>
+                            <li class="rc-case" data-testid="dr-automation-open-case" data-case="@o.Key">
+                                <a href="@o.Href"><strong>@o.Key</strong> @o.TitleRest</a>
                                 <span class="dr-muted rc-small"> · @o.PlanName · @(o.Execution is { } ex && ex != BirkNext.TestPlanning.ScenarioExecutionStatus.NotRun ? $"Last result: {ex}" : "Not run yet")</span>
                             </li>
                         }

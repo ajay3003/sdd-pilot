@@ -19,6 +19,10 @@ public sealed record RuleCheckCase(Guid PlanId, string PlanName, string CaseId, 
     ScenarioExecutionStatus? Execution, DateTimeOffset? ExecutedAt)
 {
     public string Href => $"manual-testing/plan?draft={PlanId}&case={Uri.EscapeDataString(CaseId)}";
+    /// <summary>2026-12-09: the seeded case's stable id («REN-01»), shown instead of the plan's own case id; null for other cases.</summary>
+    public string? StableId { get; init; }
+    public string Key => StableId ?? CaseId;
+    public string TitleRest => Title.StartsWith(Key + " ", StringComparison.Ordinal) ? Title[(Key.Length + 1)..] : Title;
     /// <summary>2026-12-08 (#5 attach as evidence): when the latest rule-check answer was attached to the case (not withdrawn); null = never.</summary>
     public DateTimeOffset? EvidenceAt { get; init; }
     /// <summary>False when the attached answer was made from other rules (another configuration hash): «rules changed since».</summary>
@@ -31,6 +35,9 @@ public sealed record RuleCheckCase(Guid PlanId, string PlanName, string CaseId, 
 public sealed record RuleCheckOpenCase(Guid PlanId, string PlanName, string CaseId, string Title, ScenarioExecutionStatus? Execution)
 {
     public string Href => $"manual-testing/plan?draft={PlanId}&case={Uri.EscapeDataString(CaseId)}";
+    public string? StableId { get; init; }
+    public string Key => StableId ?? CaseId;
+    public string TitleRest => Title.StartsWith(Key + " ", StringComparison.Ordinal) ? Title[(Key.Length + 1)..] : Title;
 }
 
 public sealed record RuleCheckAttachRequest(string Repository, Guid PlanId, string CaseId, string? ProjectKey);
@@ -326,11 +333,14 @@ public static class RenovateRuleCheck
             foreach (var c in overview.Cases)
             {
                 if (!plans.TryGetValue(c.PlanId, out var plan)) continue;
-                foreach (var (_, _, topic) in CaseTopics.Where(t => t.Definition == plan.DefinitionKey && t.CaseId.Equals(c.CaseId, StringComparison.OrdinalIgnoreCase)))
+                // 2026-12-09 (AutomatedTestplanToolWorkflowTests): a seeded plan's case has its own id («manual-…»); the definition's id («REN-01»)
+                // is its stable id. Matching on CaseId alone answered no case of a real seeded plan.
+                var definitionId = c.StableId ?? c.CaseId;
+                foreach (var (_, _, topic) in CaseTopics.Where(t => t.Definition == plan.DefinitionKey && t.CaseId.Equals(definitionId, StringComparison.OrdinalIgnoreCase)))
                     if (findings.FirstOrDefault(f => f.Topic == topic) is { } f)
-                        cases.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, topic, f.Answer, f.Tone, c.Execution, c.ExecutedAt));
+                        cases.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, topic, f.Answer, f.Tone, c.Execution, c.ExecutedAt) { StableId = c.StableId });
                 if (CaseTopics.Any(t => t.Definition == plan.DefinitionKey) && !cases.Any(x => x.PlanId == c.PlanId && x.CaseId == c.CaseId))
-                    open.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, c.Execution));
+                    open.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, c.Execution) { StableId = c.StableId });
             }
         }
 

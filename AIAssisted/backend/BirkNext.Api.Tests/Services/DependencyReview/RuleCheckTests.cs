@@ -141,6 +141,31 @@ public sealed class RuleCheckTests
         report.NotCheckable.Should().ContainSingle().Which.CaseId.Should().Be("REN-03");
     }
 
+    /// <summary>2026-12-09 (AutomatedTestplanToolWorkflowTests): in a real seeded plan a case has the plan's own id («manual-…») and the definition's id
+    /// as its stable id; before, no case of a real seeded plan was answered (every one was «Not answered by the files»).</summary>
+    [Fact]
+    public void ASeededPlansCasesAreMatchedByTheirStableId_AndShownByIt()
+    {
+        var plan = Guid.NewGuid();
+        var overview = new ManualTestingOverview
+        {
+            Plans = [new OverviewPlan(plan, "M2LB.Common Renovate", 2, 0, 0, 0, [], DateTimeOffset.UtcNow) { DefinitionKey = "m2lb-common-renovate" }],
+            Cases =
+            [
+                new OverviewCase { PlanId = plan, PlanName = "M2LB.Common Renovate", CaseId = "manual-c6728bfb3a9a", StableId = "REN-01", Title = "REN-01 Renovate kjører ukentlig" },
+                new OverviewCase { PlanId = plan, PlanName = "M2LB.Common Renovate", CaseId = "manual-36c96369f567", StableId = "REN-03", Title = "REN-03 Work item" },
+            ],
+        };
+
+        var report = RenovateRuleCheck.Build(Review(Renovate, Csproj), overview);
+
+        var answered = report.Cases.Should().ContainSingle().Subject;
+        answered.Key.Should().Be("REN-01");
+        answered.TitleRest.Should().Be("Renovate kjører ukentlig", "the id is shown once");
+        answered.Href.Should().Be($"manual-testing/plan?draft={plan}&case=manual-c6728bfb3a9a", "the link opens the plan's own case");
+        report.NotCheckable.Should().ContainSingle().Which.Key.Should().Be("REN-03");
+    }
+
     [Fact]
     public void HelmAndGitHubActionsAreNamedAsNotRead_TerraformComesFromSourceAnalysis()
     {

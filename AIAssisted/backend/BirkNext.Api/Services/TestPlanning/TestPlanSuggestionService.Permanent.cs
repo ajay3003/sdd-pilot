@@ -412,7 +412,7 @@ public sealed partial class TestPlanSuggestionService
     }
 
     /// <summary>A case's stable definition id («MT-01»), from its template values or (a case added but not yet filled) its hand-written title.</summary>
-    private static string? StableId(TestCaseDraft c) =>
+    internal static string? StableId(TestCaseDraft c) =>
         c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey)
         ?? (c.Source.Kind == ScenarioSourceKind.Manual && System.Text.RegularExpressions.Regex.Match(c.Generated.Title ?? "", @"^([A-ZÆØÅ]+-\d+) ") is { Success: true } m ? m.Groups[1].Value : null);
 
