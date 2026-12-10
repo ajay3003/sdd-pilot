@@ -231,6 +231,71 @@ public static class BrowserAuthenticationText
         _ => outcome.ToString(),
     };
 
+    /// <summary>2026-12-10 (user: «I want that human readable message should be shown when Validate unattended login is pressed»): a validation
+    /// result in plain words — what happened, why, and what can be done — plus Entra's error code in words when the screen showed one. The
+    /// technical message stays available separately.</summary>
+    public sealed record PlainExplanation(string Headline, string What, string? Code, string? Next);
+
+    public static PlainExplanation Explain(UnattendedLoginOutcome outcome, string? message)
+    {
+        var code = EntraCode(message);
+        return outcome switch
+        {
+            UnattendedLoginOutcome.Succeeded => new("Unattended login works", "BirkNext signed in with the test account by itself, without a person.", null, null),
+            UnattendedLoginOutcome.ConditionalAccessChallenge => new("Microsoft Entra ID does not let this account sign in from an automated browser",
+                "The username and password were accepted. Then a security rule in Microsoft Entra ID (conditional access) stopped the sign-in. " +
+                "Such a rule usually only lets people sign in from company-managed PCs, and the browser BirkNext uses for unattended login is not one. " +
+                "This cannot be fixed in BirkNext.", code,
+                // 2026-12-10 (user: «Maybe add one more line. Try in bufdir intern zone»): a location rule is met from Bufdir's internal network;
+                // a device rule (53000–53002) is not, so the line is left out then.
+                (DeviceRule(message) ? "" : "Try again from Bufdir's internal network (intern sone): if the rule is about where you sign in from, it may pass there. ") +
+                "Otherwise run your testplans attended for now (sign in yourself in the dedicated browser). For unattended runs, the test account has to be exempted " +
+                "from that rule by the people who manage Microsoft Entra ID."),
+            UnattendedLoginOutcome.InteractiveChallengeDetected => new("Microsoft Entra ID asks for MFA",
+                "The username and password were accepted, but Microsoft Entra ID then asked for a second step (an authenticator app, a code or similar) " +
+                "that a person has to answer.", code,
+                "Run attended for now. For unattended runs, the test account must not require MFA for this application."),
+            UnattendedLoginOutcome.UnsupportedAuthenticationFlow => new("Microsoft Entra ID asks for a sign-in BirkNext cannot do",
+                "The sign-in went to a step that needs a passkey, a certificate or another provider, not a username and password.", code,
+                "Run attended, or have password sign-in allowed for the test account."),
+            UnattendedLoginOutcome.AuthenticationRejected => new("The password was not accepted",
+                "Microsoft Entra ID or the login page said the username or password is wrong. BirkNext tried once only, so the account is not locked.", code,
+                "Check the test account and its password (Edit), then validate again."),
+            UnattendedLoginOutcome.Timeout => new("The sign-in took too long", "The login page did not finish within the time limit.", code, "Try again; if it repeats, check that the application is up."),
+            UnattendedLoginOutcome.TargetUnavailable => new("The application could not be reached", "BirkNext could not open the application's address.", code, "Check the address and your network or VPN, then validate again."),
+            UnattendedLoginOutcome.BrowserUnavailable => new("The automation browser could not start", "BirkNext's built-in browser did not start on this PC.", code, "Restart BirkNext and try again."),
+            _ => new(Outcome(outcome), message ?? Outcome(outcome), code, Recommendation(outcome)),
+        };
+    }
+
+    /// <summary>Entra said the device is the problem (not managed, not domain-joined, app not approved for it): another network does not help.</summary>
+    public static bool DeviceRule(string? message) =>
+        message is { Length: > 0 } && System.Text.RegularExpressions.Regex.IsMatch(message, @"(?:Error Code\s*:\s*|AADSTS)5300[012]\b");
+
+    /// <summary>Entra's AADSTS / error code from a validation message, with its meaning when it is a well-known one.</summary>
+    public static string? EntraCode(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(message, @"(?:Error Code\s*:\s*|AADSTS)(\d{5,6})");
+        if (!m.Success) return null;
+        var meaning = m.Groups[1].Value switch
+        {
+            "53000" => "the device is not managed or compliant",
+            "53001" => "the device is not joined to the company domain",
+            "53002" => "the application is not approved for this device",
+            "53003" => "access is blocked by a conditional access rule",
+            "53004" => "the account must register for MFA first",
+            "50076" or "50079" => "MFA is required",
+            "50158" => "an extra security check is required",
+            "530032" => "blocked by a security policy",
+            "50126" => "wrong username or password",
+            "50053" => "the account is locked",
+            "50057" => "the account is disabled",
+            _ => null,
+        };
+        return $"Entra error {m.Groups[1].Value}{(meaning is null ? "" : $": {meaning}")}";
+    }
+
     /// <summary>What to do next. MFA and conditional access recommend attended login; nothing ever switches mode automatically.</summary>
     public static string? Recommendation(UnattendedLoginOutcome outcome) => outcome switch
     {

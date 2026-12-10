@@ -163,7 +163,7 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
 
         page.Find("[data-testid=ba-validate]").Click();
 
-        page.WaitForAssertion(() => page.Find("[data-testid=ba-result-box]").TextContent.Should().Contain("Requires interaction").And.Contain("MFA or interactive challenge detected").And.Contain("Use attended login"));
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-result-box]").TextContent.Should().Contain("Microsoft Entra ID asks for MFA").And.Contain("a person has to answer").And.Contain("Run attended"));
         page.Find("[data-testid=ba-unattended-status]").TextContent.Should().Be("Validation failed");
     }
 
@@ -275,18 +275,22 @@ public sealed class BrowserAuthenticationEmbeddedTests : BunitContext
         card.FindAll("[data-testid=ba-requirements-details]").Should().BeEmpty("only «validated» is unmet, and the validation steps say it");
         told.Should().BeSameAs(view, "the tab's workflow follows the card");
 
-        // 2026-12-10 (user: «what is blocking it … so that i can send to IT»): plain words and a text to copy, with Entra's identifiers.
-        card.Find("[data-testid=ba-for-it]").TextContent.Should().Contain("conditional access policy").And.Contain("exempt the test account");
-        var forIt = card.Find("[data-testid=ba-for-it-text]").TextContent;
-        forIt.Should().Contain("testbruker01@bufdir.no").And.Contain("https://m2lbqa.bufetat.no").And.Contain("Entra screen: «You can't get there from here»")
-            .And.Contain("Error Code: 53000; Request Id: 1b2c-0001").And.Contain("Please exclude this account");
-        card.Find("[data-testid=ba-for-it-copy]");
+        // 2026-12-10 (user: «I dont want IT message … human readable message»): the last failed validation in plain words, no IT text.
+        card.FindAll("[data-testid=ba-for-it]").Should().BeEmpty();
+        var box = card.Find("[data-testid=ba-result-box]").TextContent;
+        box.Should().Contain("does not let this account sign in from an automated browser").And.Contain("conditional access")
+            .And.Contain("Entra error 53000: the device is not managed or compliant").And.Contain("What you can do");
+        card.Find("[data-testid=ba-validation]").TextContent.Should().Contain("does not let this account sign in");
+        box.Should().NotContain("intern sone", "53000 is a device rule: another network does not help");
+        BrowserAuthenticationText.Explain(UnattendedLoginOutcome.ConditionalAccessChallenge, "Details from Entra: Error Code: 53003.").Next
+            .Should().Contain("Bufdir's internal network (intern sone)", "a location rule may pass from the internal network (user, 2026-12-10)");
+        BrowserAuthenticationText.Explain(UnattendedLoginOutcome.ConditionalAccessChallenge, "blocked").Next.Should().Contain("intern sone", "no code: it may be a location rule");
 
         var status = BirkNext.Web.Components.FrontendAnalysisSettings.UnattendedStatus(view)!;
         status.Configured.Should().BeTrue();
         status.IdentityType.Should().Be("testbruker01@bufdir.no");
         status.LastVerificationPassed.Should().BeFalse();
-        status.LastVerification.Should().Contain("conditional access");
+        status.LastVerification.Should().Contain("does not let this account sign in from an automated browser (Entra error 53000: the device is not managed or compliant)");
     }
 
     [Fact]

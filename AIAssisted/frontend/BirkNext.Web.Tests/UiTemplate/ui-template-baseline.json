@@ -39,7 +39,6 @@
     "Components/Admin/TranslationSettingsCard.razor": 1,
     "Components/AltinnEnvironmentPane.razor": 2,
     "Components/AnalysisReadinessPanel.razor": 8,
-    "Components/ApiTestPlansPanel.razor": 2,
     "Components/ArchitectureView.razor": 27,
     "Components/AuthenticationWorkflowPanel.razor": 1,
     "Components/BlobStoragePanel.razor": 1,

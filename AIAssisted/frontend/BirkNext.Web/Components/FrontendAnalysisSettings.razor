@@ -3108,8 +3108,15 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     internal static UnattendedIdentityStatus? UnattendedStatus(BirkNext.BrowserAuthentication.UnattendedLoginView? view) => view is null ? null
         : new UnattendedIdentityStatus(view.Configured && view.CredentialConfigured, view.TestIdentity ?? view.IdentityAlias ?? "Test identity",
             view.CredentialConfigured ? "password stored securely" : null,
-            view.LastValidation is { } last ? $"{last.Message} ({last.ValidatedAt.ToLocalTime():dd.MM HH:mm})" : null,
+            view.LastValidation is { } last ? $"{PlainVerification(last)} ({last.ValidatedAt.ToLocalTime():dd.MM HH:mm})" : null,
             view.LastValidation is { Current: true } current ? current.Outcome == BirkNext.BrowserAuthentication.UnattendedLoginOutcome.Succeeded : null);
+
+    /// <summary>2026-12-10 (user: «human readable message»): the step's line in plain words, with Entra's code in words when there is one.</summary>
+    private static string PlainVerification(BirkNext.BrowserAuthentication.UnattendedLoginValidation last)
+    {
+        var plain = BirkNext.BrowserAuthentication.BrowserAuthenticationText.Explain(last.Outcome, last.Message);
+        return plain.Code is { } code ? $"{plain.Headline} ({code})" : plain.Headline;
+    }
 
     // ── Sign-in per API (2026-12-10) ─────────────────────────────────────────
     /// <summary>Every API of the environment with the dedicated browser's sign-in for it; null = no proxy session (the step is not shown).</summary>

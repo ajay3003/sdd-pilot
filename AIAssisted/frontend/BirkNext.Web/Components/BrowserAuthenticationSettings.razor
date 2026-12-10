@@ -89,29 +89,26 @@
                     <div role="status" aria-live="polite" data-testid="ba-result">
                         @* 2026-12-10 (user: «spinner like in Testoversikt»): the shared InlineLoading spinner while the isolated browser signs in. *@
                         @if (_busy && _validating) { <InlineLoading Text="Validating with an isolated automation browser … this can take up to a minute." TestId="ba-validating" /> }
+                        @* 2026-12-10 (user: «I want that human readable message should be shown when Validate unattended login is pressed»):
+                           what happened, why and what can be done, in plain words; Entra's code in words; the technical text behind «Technical details». *@
                         @if (_result is { } result)
                         {
+                            var plain = BrowserAuthenticationText.Explain(result.Outcome, result.Message);
                             <Alert Severity="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? AlertSeverity.Success : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? AlertSeverity.Warning : AlertSeverity.Danger)"
-                                   Live="false" Title="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "Unattended login validated" : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? "Requires interaction" : "Validation failed")"
-                                   Class="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ba-result ok" : "ba-result fail")" data-testid="ba-result-box">
-                                <p>@BrowserAuthenticationText.Outcome(result.Outcome). @result.Message</p>
-                                @if (result.Recommendation is { } recommendation) { <p class="ba-muted">@recommendation</p> }
+                                   Live="false" Title="@plain.Headline" Class="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ba-result ok" : "ba-result fail")" data-testid="ba-result-box">
+                                @PlainBody(plain, result.Message)
+                            </Alert>
+                        }
+                        else if (view.LastValidation is { Current: true, Outcome: not UnattendedLoginOutcome.Succeeded } previous && !_busy)
+                        {
+                            var plain = BrowserAuthenticationText.Explain(previous.Outcome, previous.Message);
+                            <Alert Severity="@(BrowserAuthenticationText.RequiresInteraction(previous.Outcome) ? AlertSeverity.Warning : AlertSeverity.Danger)"
+                                   Live="false" Title="@plain.Headline" Class="ba-result fail" data-testid="ba-result-box">
+                                @PlainBody(plain, previous.Message)
                             </Alert>
                         }
                     </div>
                     @if (_actionError is not null) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ba-action-error">@_actionError</Alert> }
-                    @* 2026-12-10 (user: «what is blocking it … easy to understand .. so that i can send to IT»): a blocked sign-in in plain words,
-                       with the identifiers Entra showed, ready to copy into a request to IT. No password, token or IP address. *@
-                    @if (ItMessage(view) is { } forIt)
-                    {
-                        <Alert Severity="AlertSeverity.Warning" Title="Blocked by Microsoft Entra ID — IT must allow the test account" data-testid="ba-for-it">
-                            <p>@BlockedInPlainWords(view)</p>
-                            <Details Summary="What to send to IT" Open="true">
-                                <pre class="ba-for-it-text" data-testid="ba-for-it-text">@forIt</pre>
-                                <Button Size="UiSize.Sm" Icon="IconName.Clipboard" OnClick="() => CopyForItAsync(forIt)" data-testid="ba-for-it-copy">@(_copiedForIt ? "Copied" : "Copy text for IT")</Button>
-                            </Details>
-                        </Alert>
-                    }
                     @if ((_result?.Steps is { Count: > 0 } ? _result.Steps : view.LastValidation is { Current: true, Steps.Count: > 0 } last ? last.Steps : null) is { } steps)
                     {
                         <Details Summary="@StepsSummary(steps)" Open="@steps.Any(s => s.Status is UnattendedLoginStepStatus.Failed or UnattendedLoginStepStatus.RequiresInteraction)" data-testid="ba-steps-details">
@@ -283,57 +280,13 @@
     /// Authentication under «Unattended authentication», without the page header.</summary>
     [Parameter] public bool Embedded { get; set; }
 
-    private bool _copiedForIt;
-
-    private async Task CopyForItAsync(string text)
+    private static RenderFragment PlainBody(BrowserAuthenticationText.PlainExplanation plain, string technical) => __builder =>
     {
-        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copiedForIt = true; }
-        catch (Exception) { _copiedForIt = false; }
-    }
-
-    /// <summary>Outcomes only IT can resolve (a policy or a verification the test account must be exempted from).</summary>
-    private static bool BlockedByEntra(UnattendedLoginOutcome outcome) =>
-        outcome is UnattendedLoginOutcome.ConditionalAccessChallenge or UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.UnsupportedAuthenticationFlow;
-
-    internal static string BlockedInPlainWords(UnattendedLoginView view) => view.LastValidation?.Outcome switch
-    {
-        UnattendedLoginOutcome.ConditionalAccessChallenge =>
-            "The password was accepted, but a conditional access policy in Microsoft Entra ID stops the sign-in (typically: only managed/compliant devices, " +
-            "or a location rule). BirkNext signs in from a fresh automated browser, which is not a managed device, so the policy blocks it. " +
-            "Nothing is wrong with the password or BirkNext — IT has to exempt the test account from that policy (or allow it for this application).",
-        UnattendedLoginOutcome.InteractiveChallengeDetected =>
-            "The password was accepted, but Microsoft Entra ID then asks for MFA or another verification a person must answer. " +
-            "An automated test account must be excluded from MFA for this application — IT has to change that.",
-        _ => "Microsoft Entra ID showed a sign-in step BirkNext cannot automate (for example a passkey or certificate). IT has to allow password sign-in for the test account.",
+        <p data-testid="ba-plain-what">@plain.What</p>
+        @if (plain.Code is { } entraCode) { <p class="ba-muted" data-testid="ba-plain-code">@entraCode</p> }
+        @if (plain.Next is { } next) { <p data-testid="ba-plain-next"><strong>What you can do:</strong> @next</p> }
+        <Details Summary="Technical details" data-testid="ba-technical"><p class="ba-muted ba-technical">@technical</p></Details>
     };
-
-    /// <summary>The request to IT: account, application, what Entra showed and its identifiers (from the validation), and what to change.</summary>
-    internal static string? ItMessage(UnattendedLoginView view)
-    {
-        if (view.LastValidation is not { } last || !BlockedByEntra(last.Outcome)) return null;
-        var details = last.Message.IndexOf("Details from Entra: ", StringComparison.Ordinal) is var i and >= 0 ? last.Message[(i + 20)..].TrimEnd('.') : null;
-        var screen = last.Message.IndexOf("The screen said: «", StringComparison.Ordinal) is var j and >= 0 && last.Message.IndexOf('»', j) is var k and > 0
-            ? last.Message[(j + 18)..k] : null;
-        var account = view.TestIdentity ?? view.IdentityAlias ?? "(the test account)";
-        var lines = new List<string>
-        {
-            $"Subject: Allow automated sign-in for test account {account}",
-            "",
-            $"The automation test account {account} cannot sign in to {view.LoginUrl ?? "the test application"} without a person.",
-            last.Outcome == UnattendedLoginOutcome.ConditionalAccessChallenge
-                ? "Microsoft Entra ID accepts the password and then blocks the sign-in with a conditional access policy."
-                : last.Outcome == UnattendedLoginOutcome.InteractiveChallengeDetected
-                    ? "Microsoft Entra ID accepts the password and then requires MFA / an interactive verification."
-                    : "Microsoft Entra ID asks for a sign-in method that cannot be automated.",
-        };
-        if (screen is not null) lines.Add($"Entra screen: «{screen}»");
-        if (details is not null) lines.Add($"Entra details: {details.Replace(" · ", "; ")}");
-        lines.Add($"Time of attempt: {last.ValidatedAt.ToLocalTime():yyyy-MM-dd HH:mm} (local time)");
-        lines.Add("");
-        lines.Add("Please exclude this account from the policy that blocks it (or allow it for this application), so automated tests can sign in " +
-                  "with username and password only. The account is used only by the BirkNext test automation against the test environment.");
-        return string.Join("\n", lines);
-    }
 
     private async Task ReloadAfterSeedAsync()
     {
@@ -413,7 +366,7 @@
         null => "Not verified",
         { Current: false } => "Not verified (configuration changed since the last validation)",
         { Outcome: UnattendedLoginOutcome.Succeeded } v => $"Ready · validated {When(v.ValidatedAt)}",
-        var v => $"Failed · {BrowserAuthenticationText.Outcome(v.Outcome)} · {When(v.ValidatedAt)}",
+        var v => $"Failed · {BrowserAuthenticationText.Explain(v.Outcome, v.Message).Headline} · {When(v.ValidatedAt)}",
     };
 
     /// <summary>The active Target Environment's URL when the configured application is another host; else null.</summary>

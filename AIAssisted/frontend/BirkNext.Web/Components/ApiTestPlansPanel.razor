@@ -150,140 +150,162 @@
         <summary class="atp-cases-summary" data-testid="atp-cases-summary">@(withCall > 0
             ? $"{caseCount} {(caseCount == 1 ? "case" : "cases")} · {withCall} can run"
             : $"Show the {caseCount} {(caseCount == 1 ? "case" : "cases")} — none can run yet (no case carries its own request, and no real call is captured)")</summary>
-        @* 2026-12-10 (user: «Looks messy -- long list--side buttons»; «Use Birknext.ui»): Run all at the top; one kit Card per call with one compact
-           line per case (result tag, title, plan, Run); a case's details open by themselves only when it did not pass. Cases that name no call are
-           one closed group at the end. *@
-        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
-        {
-            <div class="atp-runbar">
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
-                @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress next to the button. *@
-                @if (_runAllTotal > 0)
-                {
-                    <InlineLoading Text="@RunAllProgress" TestId="atp-run-all-progress" />
-                }
-                else if (_runAllSummary is { } done)
-                {
-                    <span class="atp-runbar-done" role="status" data-testid="atp-run-all-done"><Icon Name="IconName.Checkmark" /> Done: @done</span>
-                }
-            </div>
+        @* 2026-12-10 (user: «Need UI overhaul. Where are requests and responses ???? See endpoint discovery»): one list like Endpoint Discovery's
+           calls — a compact row per case (result, REST/GraphQL, the call, HTTP status and time, Run), filter and search above it. A row opens to the
+           request and response in the same call inspector as Endpoint Discovery; before a run it shows what will be sent. *@
+        @{
+            var readable = allGroups.SelectMany(g => g.Rows).Where(r => r.Case.Readable).ToList();
+            var shownRows = readable.Where(r => CaseVisible(r)).ToList();
         }
-        @foreach (var group in allGroups.Select(g => g with { Rows = [.. g.Rows.Where(r => r.Case.Readable)] }).Where(g => g.Rows.Count > 0))
+        <div class="atp-toolbar">
+            @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
+            {
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
+            }
+            <ToggleGroup Label="Show" Value="@_caseFilter" ValueChanged="v => _caseFilter = v" data-testid="atp-case-filter" Items="@CaseFilterItems(readable)" />
+            <input type="search" class="ui-input atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" value="@_caseSearch"
+                   @oninput="e => _caseSearch = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-search" />
+        </div>
+        @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress under the button. *@
+        @if (_runAllTotal > 0)
         {
-            <Card Compact="true" HeadingLevel="3" Class="atp-group" data-testid="atp-group" data-key="@group.Key">
-                <Header><span class="atp-group-title"><Tag Color="UiColor.Neutral" Variant="TagVariant.Outline">@(group.Kind == ApiCallKind.Rest ? "REST" : group.Kind == ApiCallKind.GraphQl ? "GraphQL" : "—")</Tag> <code>@group.Title</code></span></Header>
-                <ChildContent>
-                <ul class="atp-cases">
-                    @foreach (var row in group.Rows)
-                    {
-                        var why = P.CannotRun(row, _sessionActive, EnvironmentKnown);
-                        var fromCase = P.FromCase(row, EnvironmentKnown);
-                        var last = _runs.FirstOrDefault(r => r.CaseId == row.Case.CaseId && r.PlanId == row.PlanId.ToString());
-                        <li class="atp-case" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")" data-from-case="@(fromCase ? "true" : "false")">
-                            <div class="atp-case-head">
-                                @if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
-                                <span class="atp-case-title"><strong>@row.Case.Title</strong> <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span></span>
-                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
+            <div class="atp-runbar"><InlineLoading Text="@RunAllProgress" TestId="atp-run-all-progress" /></div>
+        }
+        else if (_runAllSummary is { } done)
+        {
+            <div class="atp-runbar"><span class="atp-runbar-done" role="status" data-testid="atp-run-all-done"><Icon Name="IconName.Checkmark" /> Done: @done</span></div>
+        }
+        @if (shownRows.Count == 0 && readable.Count > 0)
+        {
+            <p class="atp-muted" data-testid="atp-case-filter-empty">No case matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearCaseFilter">Show all cases</Button></p>
+        }
+        <ul class="atp-cases">
+            @foreach (var row in shownRows)
+            {
+                var why = P.CannotRun(row, _sessionActive, EnvironmentKnown);
+                var fromCase = P.FromCase(row, EnvironmentKnown);
+                var last = LastRun(row);
+                var key = RowKey(row);
+                var open = _open.Contains(key);
+                var running = _running.Contains(row.Case.CaseId);
+                <li class="atp-case @(open ? "is-open" : "") @(last is null ? "" : $"is-{last.Outcome.ToString().ToLowerInvariant()}")" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")" data-from-case="@(fromCase ? "true" : "false")">
+                    <div class="atp-case-head">
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="atp-case-toggle" aria-expanded="@(open ? "true" : "false")" data-testid="atp-case-open" OnClick="() => ToggleCaseAsync(row)">
+                            <span class="atp-case-outcome">
+                                @if (running) { <Spinner Size="UiSize.Sm" Label="Running" ShowLabel="false" /> }
+                                else if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" Size="UiSize.Sm" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
+                                else { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm">Not run</Tag> }
+                            </span>
+                            <span class="atp-kind atp-kind-@(row.Case.Kind == ApiCallKind.GraphQl ? "gql" : "rest")">@(row.Case.Kind == ApiCallKind.GraphQl ? "GraphQL" : "REST")</span>
+                            <span class="atp-case-name">
+                                <strong class="atp-case-title">@row.Case.Title</strong>
+                                <small class="atp-case-call"><code>@CallLabel(row)</code> · @string.Join(" · ", row.PlanNames)</small>
+                            </span>
+                            <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="HTTP status of the last run">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted"> @ms.ToString("0") ms</small> }</span>
+                            <span class="atp-case-chevron"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
+                        </Button>
+                        <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Play" data-testid="atp-run" Disabled="@(why is not null || running)" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunOneAsync(row)">@(running ? "Running …" : "Run")</Button>
+                    </div>
+                    @if (last is not null && last.Outcome != ApiCaseOutcome.Passed && !open) { <p class="atp-case-short" data-testid="atp-case-short">@last.Message</p> }
+                    <div class="atp-case-body" hidden="@(!open)">
+                        @if (last is not null)
+                        {
+                            <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
+                                <p class="atp-result-line"><Tag Color="@OutcomeColor(last.Outcome)" Class="atp-badge">@P.OutcomeLabel(last.Outcome)</Tag> @last.Message</p>
+                                @if (last.Checks.Count > 0)
+                                {
+                                    <ul class="atp-checks">
+                                        @foreach (var check in last.Checks)
+                                        {
+                                            <li class="@(check.Passed is null ? "is-unknown" : check.Passed.Value ? "is-pass" : "is-fail")" data-testid="atp-check" data-passed="@(check.Passed is null ? "unknown" : check.Passed.Value ? "true" : "false")"><span class="atp-check-mark">@if (check.Passed is { } ok) { <Icon Name="@(ok ? IconName.Checkmark : IconName.XMark)" /> }</span> <strong>@check.Label</strong> <span class="atp-muted">@check.Detail</span></li>
+                                        }
+                                    </ul>
+                                }
+                                <p class="atp-result-meta atp-muted">Run @last.At.ToLocalTime().ToString("dd.MM HH:mm:ss")@if (last.SignIn is { } signIn) { <span data-testid="atp-case-signin"> · signed in with: @signIn</span> }
+                                    @if (!last.FromCase && last.ResentCallId is { } seen) { <text> · </text><a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(seen)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a> }</p>
                             </div>
-                            @if (last is not null && last.Outcome != ApiCaseOutcome.Passed) { <p class="atp-case-short" data-testid="atp-case-short">@last.Message</p> }
-                            <Details Summary="Details" Open="@(last is not null && last.Outcome != ApiCaseOutcome.Passed)" Class="atp-case-details">
-                            <div class="atp-case-main">
-                                @* 2026-12-09 (user: «we should be able to manipulate calls»): the case's changes, editable for this run only (the testplan keeps its own). *@
-                                @{ var changesId = $"atp-changes-{row.PlanId:N}-{row.Case.CaseId}"; }
-                                <Field For="@changesId" Label="Changes" Class="atp-changes">
-                                    <input id="@changesId" type="text" class="ui-input" value="@ChangesFor(row)" placeholder="name = value; …"
-                                           @onchange="e => _changes[RowKey(row)] = e.Value?.ToString() ?? string.Empty" aria-label="@($"Changes for {row.Case.Title}")" data-testid="atp-case-changes" />
-                                    @if (_changes.ContainsKey(RowKey(row)) && _changes[RowKey(row)] != (row.Case.Changes ?? ""))
-                                    {
-                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _changes.Remove(RowKey(row))" data-testid="atp-case-changes-reset">Use the testplan's changes</Button>
-                                    }
-                                </Field>
-                                @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
+                        }
+                        <section class="atp-exchange-wrap" data-testid="atp-case-exchange">
+                            <h4 class="atp-section-title">Request &amp; response</h4>
+                            @if (last?.ResentCallId is { } resent && open)
+                            {
+                                @if (!_exchange.TryGetValue(resent, out var ex)) { <Spinner Label="Reading the request and response …" Size="UiSize.Sm" /> }
+                                else if (ex is null)
+                                {
+                                    <p class="atp-muted" data-testid="atp-exchange-gone">@(last.FromCase ? "The request and response are kept only until BirkNext restarts. Run the case again to see them." : "The call is no longer in this proxy session (sessions keep calls only while they run). Run the case again to see it.")</p>
+                                    @PlannedRequest(row, fromCase)
+                                }
+                                else
+                                {
+                                    <div data-testid="atp-exchange"><CallInspector Call="ex" ValuesOn="@(last.FromCase || _showValues)" /></div>
+                                }
+                            }
+                            else
+                            {
+                                <p class="atp-muted" data-testid="atp-exchange-not-sent">@(last is null ? "Not run yet. This is what Run sends; the response is shown here after the run." : "Nothing was sent in the last run. This is what Run sends.")</p>
+                                @PlannedRequest(row, fromCase)
+                            }
+                        </section>
+                        <section class="atp-setup">
+                            <h4 class="atp-section-title">Case</h4>
+                            <dl class="atp-dl">
+                                @if (row.Case.Expect is { Length: > 0 } expect) { <div><dt>Expected</dt><dd data-testid="atp-case-expect">@expect</dd></div> }
+                                <div>
+                                    @* 2026-12-09 (user: «we should be able to manipulate calls»): the case's changes, editable for this run only (the testplan keeps its own). *@
+                                    @{ var changesId = $"atp-changes-{row.PlanId:N}-{row.Case.CaseId}"; }
+                                    <dt><label for="@changesId">Changes for this run</label></dt>
+                                    <dd class="atp-changes">
+                                        <input id="@changesId" type="text" class="ui-input" value="@ChangesFor(row)" placeholder="name = value; …"
+                                               @onchange="e => _changes[RowKey(row)] = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-changes" />
+                                        @if (_changes.ContainsKey(RowKey(row)) && _changes[RowKey(row)] != (row.Case.Changes ?? ""))
+                                        {
+                                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _changes.Remove(RowKey(row))" data-testid="atp-case-changes-reset">Use the testplan's changes</Button>
+                                        }
+                                    </dd>
+                                </div>
                                 @* 2026-12-10: the Test Data values the case reads, with their value now, so a tester sees which child it is (and what to fill in). *@
                                 @if (_testData is not null && P.TestDataUses(ChangesFor(row), row.Case.Expect, row.Case.GraphQlVariables, a => _testData.GetValueOrDefault(a)) is { Count: > 0 } uses)
                                 {
-                                    <span class="atp-line atp-testdata" data-testid="atp-case-testdata">
-                                        <span class="atp-muted">Test Data:</span>
-                                        @foreach (var use in uses)
-                                        {
-                                            @if (use.Problem is null)
+                                    <div>
+                                        <dt>Test Data</dt>
+                                        <dd class="atp-testdata" data-testid="atp-case-testdata">
+                                            @foreach (var use in uses)
                                             {
-                                                <span class="atp-td" data-testid="atp-td-value"><span class="atp-muted">@use.Reference</span> = <code>@use.Value</code></span>
-                                            }
-                                            else
-                                            {
-                                                <span class="atp-td atp-td-missing" data-testid="atp-td-missing" title="@use.Problem"><Icon Name="IconName.ExclamationmarkTriangle" /> @use.Reference: not filled in — <a href="/test-data">Open Test Data</a></span>
-                                            }
-                                        }
-                                    </span>
-                                }
-                                @if (fromCase)
-                                {
-                                    <span class="atp-line atp-muted" data-testid="atp-case-own-request">Sent from the case to @(Profile?.Name ?? "the Target Environment") — no captured call needed.</span>
-                                }
-                                else if (row.Call is { } call)
-                                {
-                                    <span class="atp-line atp-muted" data-testid="atp-case-call">Real call: HTTP @call.StatusCode · @call.ObservedAt.ToLocalTime().ToString("HH:mm:ss")@if (call.SignedInAs is { } who) { <text> · signed in as @who</text> }</span>
-                                }
-                                @* Without the proxy every row had the same reason; it is said once above (atp-no-session) and stays on the button's tooltip. *@
-                                @if (why is not null && _sessionActive) { <span class="atp-line atp-muted" data-testid="atp-case-why">@why</span> }
-                                @if (last is not null)
-                                {
-                                    <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
-                                        <Tag Color="@OutcomeColor(last.Outcome)" Class="atp-badge">@P.OutcomeLabel(last.Outcome)</Tag> @last.Message
-                                        @if (last.Checks.Count > 0)
-                                        {
-                                            <ul class="atp-checks">
-                                                @foreach (var check in last.Checks)
+                                                @if (use.Problem is null)
                                                 {
-                                                    <li data-testid="atp-check" data-passed="@(check.Passed is null ? "unknown" : check.Passed.Value ? "true" : "false")">@(check.Passed is null ? "•" : check.Passed.Value ? "✓" : "✗") @check.Label — @check.Detail</li>
+                                                    <span class="atp-td" data-testid="atp-td-value"><span class="atp-muted">@use.Reference</span> = <code>@use.Value</code></span>
                                                 }
-                                            </ul>
-                                        }
-                                        @if (last.SignIn is { } signIn) { <span class="atp-line atp-muted" data-testid="atp-case-signin">Signed in with: @signIn</span> }
-                                        @if (last.ResentCallId is { } resent)
-                                        {
-                                            @* 2026-12-09 (user: «see requests and response with real data»): the resent call from this session's capture; never stored with the run.
-                                               2026-12-10 (user: «… as we did in endpoint discovery»): the same call inspector as Endpoint Discovery. *@
-                                            <Details Summary="Request & response" Icon="IconName.Code" data-testid="atp-case-exchange" OpenChanged="open => open ? LoadExchangeAsync(last) : Task.CompletedTask">
-                                                @if (_exchange.TryGetValue(resent, out var ex))
+                                                else
                                                 {
-                                                    @if (ex is null)
-                                                    {
-                                                        <p class="atp-muted" data-testid="atp-exchange-gone">@(last.FromCase ? "The request and response are kept only until BirkNext restarts. Run the case again to see them." : "The call is no longer in this proxy session (sessions keep calls only while they run).")</p>
-                                                    }
-                                                    else if (last.FromCase)
-                                                    {
-                                                        <div data-testid="atp-exchange"><CallInspector Call="ex" ValuesOn="true" /></div>
-                                                    }
-                                                    else
-                                                    {
-                                                        <div class="atp-exchange" data-testid="atp-exchange">
-                                                            <h4>Request</h4>
-                                                            <p class="atp-line"><code>@ex.Method @ex.Url</code></p>
-                                                            @if (ex.GraphQlVariables?.Text is { Length: > 0 } vars) { <p class="atp-muted">GraphQL variables</p><pre data-testid="atp-exchange-variables">@vars</pre> }
-                                                            else if (ex.RequestBody?.Text is { Length: > 0 } req) { <pre data-testid="atp-exchange-request">@req</pre> }
-                                                            <h4>Response · HTTP @ex.StatusCode</h4>
-                                                            @if (ex.ResponseBody?.Text is { Length: > 0 } res) { <pre data-testid="atp-exchange-response">@res</pre> }
-                                                            else { <p class="atp-muted">No body.</p> }
-                                                            @if (!ex.ValuesShown) { <p class="atp-muted" data-testid="atp-exchange-values-off">Real values are off: only the structure is shown. Turn on «Show real values» in Endpoint Discovery.</p> }
-                                                        </div>
-                                                    }
+                                                    <span class="atp-td atp-td-missing" data-testid="atp-td-missing" title="@use.Problem"><Icon Name="IconName.ExclamationmarkTriangle" /> @use.Reference: not filled in — <a href="/test-data">Open Test Data</a></span>
                                                 }
-                                                else { <Spinner Label="Reading the call …" Size="UiSize.Sm" /> }
-                                                @if (!last.FromCase) { <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a> }
-                                            </Details>
-                                        }
+                                            }
+                                        </dd>
                                     </div>
                                 }
-                            </div>
-                            </Details>
-                        </li>
-                    }
-                </ul>
-                </ChildContent>
-            </Card>
-        }
+                                <div>
+                                    <dt>Sent how</dt>
+                                    @if (fromCase)
+                                    {
+                                        <dd data-testid="atp-case-own-request">From the case to @(Profile?.Name ?? "the Target Environment") — no captured call needed.</dd>
+                                    }
+                                    else if (row.Call is { } call)
+                                    {
+                                        <dd data-testid="atp-case-call">The real call captured at @call.ObservedAt.ToLocalTime().ToString("HH:mm:ss") (HTTP @call.StatusCode@if (call.SignedInAs is { } who) { <text>, signed in as @who</text> }), sent again with the changes.</dd>
+                                    }
+                                    else
+                                    {
+                                        <dd>The real call the application makes, captured by the Local HTTPS proxy.</dd>
+                                    }
+                                </div>
+                            </dl>
+                            @* Without the proxy every row had the same reason; it is said once above (atp-no-session) and stays on the button's tooltip. *@
+                            @if (why is not null && _sessionActive) { <p class="atp-muted" data-testid="atp-case-why">@why</p> }
+                        </section>
+                    </div>
+                </li>
+            }
+        </ul>
         @if (allGroups.SelectMany(g => g.Rows).Where(r => !r.Case.Readable).ToList() is { Count: > 0 } unreadable)
         {
             <Details Summary="@UnreadableSummary(unreadable.Count)" Class="atp-unreadable" data-testid="atp-unreadable">
@@ -354,6 +376,89 @@
     };
 
     private static string UnreadableSummary(int n) => $"{n} {(n == 1 ? "case names" : "cases name")} no API call";
+
+    // 2026-12-10 (user: «Need UI overhaul … See endpoint discovery»): one list of cases with filter and search; a row opens to its request & response.
+    private string _caseFilter = "all", _caseSearch = "";
+    private readonly HashSet<string> _open = [];
+
+    private ApiCaseRunResult? LastRun(P.CaseRow row) => _runs.FirstOrDefault(r => r.CaseId == row.Case.CaseId && r.PlanId == row.PlanId.ToString());
+
+    private static string Bucket(ApiCaseRunResult? last) => last?.Outcome switch
+    {
+        null => "not-run",
+        ApiCaseOutcome.Passed => "passed",
+        ApiCaseOutcome.Failed => "failed",
+        _ => "not-assessed",
+    };
+
+    private IReadOnlyList<ToggleGroup.ToggleItem> CaseFilterItems(IReadOnlyList<P.CaseRow> rows)
+    {
+        var buckets = rows.Select(r => Bucket(LastRun(r))).ToList();
+        int Count(string b) => buckets.Count(x => x == b);
+        return [new("all", $"All ({rows.Count})"), new("failed", $"Failed ({Count("failed")})"), new("not-assessed", $"Not assessed ({Count("not-assessed")})"),
+            new("passed", $"Passed ({Count("passed")})"), new("not-run", $"Not run ({Count("not-run")})")];
+    }
+
+    private bool CaseVisible(P.CaseRow row)
+    {
+        if (_caseFilter != "all" && Bucket(LastRun(row)) != _caseFilter) return false;
+        if (_caseSearch.Trim() is not { Length: > 0 } q) return true;
+        return new[] { row.Case.Title, row.Case.StableId, CallLabel(row), row.Case.Operation, string.Join(" ", row.PlanNames) }
+            .Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    private void ClearCaseFilter() { _caseFilter = "all"; _caseSearch = ""; }
+
+    /// <summary>The call a case makes, as one short line: «GET /api/skole/…» or «GraphQL getBarn».</summary>
+    private static string CallLabel(P.CaseRow row) => row.Case.Kind == ApiCallKind.GraphQl
+        ? $"{row.Case.OperationName ?? row.Case.Display ?? "GraphQL"}"
+        : row.Case.Method is { Length: > 0 } m && row.Case.Path is { Length: > 0 } path ? $"{m} {path}" : row.Case.Display ?? row.Case.Operation ?? "";
+
+    private async Task ToggleCaseAsync(P.CaseRow row)
+    {
+        var key = RowKey(row);
+        if (!_open.Remove(key))
+        {
+            _open.Add(key);
+            if (LastRun(row) is { } last) await LoadExchangeAsync(last);
+        }
+    }
+
+    /// <summary>One case from its row: the row opens, so the request and response are seen right after the run.</summary>
+    private async Task RunOneAsync(P.CaseRow row)
+    {
+        _open.Add(RowKey(row));
+        await RunAsync(row);
+        if (LastRun(row) is { } last) await LoadExchangeAsync(last);
+    }
+
+    /// <summary>What Run sends for a case, before it has run (or when the last run sent nothing).</summary>
+    private RenderFragment PlannedRequest(P.CaseRow row, bool fromCase) => __builder =>
+    {
+        var changes = ChangesFor(row);
+        <div class="atp-planned" data-testid="atp-planned-request">
+            @if (row.Case.Kind == ApiCallKind.GraphQl)
+            {
+                <p class="atp-planned-line"><span class="atp-kind atp-kind-gql">POST</span> <code>@(Profile?.GraphQlEndpoint is { Length: > 0 } gql ? gql : row.Case.Path ?? "the GraphQL endpoint")</code> <span class="atp-muted">· operation</span> <strong>@(row.Case.OperationName ?? "unnamed")</strong></p>
+                @if (row.Case.GraphQlQuery is { Length: > 0 } query)
+                {
+                    <div class="atp-planned-cols">
+                        <div><h5>Query</h5><pre class="atp-code">@CallInspection.PrettyGraphQl(query)</pre></div>
+                        <div><h5>Variables</h5><pre class="atp-code">@(row.Case.GraphQlVariables is { Length: > 0 } v ? v : "{}")</pre></div>
+                    </div>
+                }
+                else if (!fromCase)
+                {
+                    <p class="atp-muted">The query and variables come from the real call the application made (captured by the Local HTTPS proxy).</p>
+                }
+            }
+            else
+            {
+                <p class="atp-planned-line"><span class="atp-kind atp-kind-rest">@(row.Case.Method ?? "GET")</span> <code>@(Profile?.RestBaseUrl is { Length: > 0 } baseUrl ? baseUrl.TrimEnd('/') : "")@(row.Case.Path ?? row.Case.Display)</code></p>
+            }
+            @if (changes.Length > 0) { <p class="atp-planned-line"><span class="atp-muted">With the changes:</span> <code>@changes</code></p> }
+        </div>
+    };
 
     private static string RowKey(P.CaseRow row) => $"{row.PlanId}|{row.Case.CaseId}";
     private string ChangesFor(P.CaseRow row) => _changes.TryGetValue(RowKey(row), out var c) ? c : row.Case.Changes ?? "";

@@ -144,7 +144,7 @@ public sealed class BrowserAuthenticationEntraTests : BunitContext
         page.Find("[data-testid=ba-validate]").Click();
 
         page.WaitForAssertion(() => page.Find("[data-testid=ba-unattended-status]").TextContent.Should().Be("Requires interaction"));
-        page.Find("[data-testid=ba-result-box]").TextContent.Should().Contain("Requires interaction").And.Contain("Use attended login");
+        page.Find("[data-testid=ba-result-box]").TextContent.Should().Contain("Microsoft Entra ID asks for MFA").And.Contain("Run attended");
         page.Find("[data-testid=ba-step][data-step=authentication]").GetAttribute("data-status").Should().Be("RequiresInteraction");
         page.Find("[data-testid=ba-step][data-step=identity]").TextContent.Should().Contain("Not reached");
     }
