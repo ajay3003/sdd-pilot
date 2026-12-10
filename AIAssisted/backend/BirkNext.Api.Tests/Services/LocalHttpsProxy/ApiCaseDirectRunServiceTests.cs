@@ -187,12 +187,12 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
             observedPath: "/api/autorisasjon/graphql");
         var sent = 0;
         _handler.Respond = _ => { sent++; return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("") }; };
-        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended);
+        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new ExecutionCredentialResolver(attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended);
 
         var first = await service.RunAsync(Request("POST /api/skole/graphql reportMonth"), default);
         var second = await service.RunAsync(Request("POST /api/skole/graphql reportMonth") with { CaseId = "US51990-02" }, default);
 
-        first.Outcome.Should().Be(ApiCaseOutcome.NotAssessed);
+        first.Outcome.Should().Be(ApiCaseOutcome.NotAssessed, first.Message);
         first.Message.Should().Contain("/api/skole").And.Contain("tab you signed in with");
         second.Outcome.Should().Be(ApiCaseOutcome.NotAssessed);
         second.Message.Should().StartWith("Not sent: waiting for sign-in to /api/skole/graphql").And.Contain("refused (HTTP 401)").And.Contain("Skole");
