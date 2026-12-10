@@ -1,0 +1,53 @@
+@using BirkNext.BrowserAuthentication
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+@implements IDisposable
+
+@* 2026-12-10 (user: «status light Attended - Unattended and Not connected on top banner on right hand side»): which sign-in automated runs use.
+   System Settings decides (the unattended login switch); this only shows it. *@
+@if (_state is { } s)
+{
+    <a class="sil sil-@s.Tone" href="@s.Href" title="@s.Tooltip" aria-label="@($"Sign-in: {s.Label}. {s.Tooltip}")" data-testid="sign-in-status" data-state="@s.Key">
+        <span class="sil-dot" aria-hidden="true"></span>
+        <span class="sil-label">@s.Label</span>
+    </a>
+}
+
+@code {
+    public sealed record LightState(string Key, string Label, string Tone, string Tooltip, string Href);
+
+    private const string Settings = "/admin/system-settings";
+    private LightState? _state;
+    private Timer? _timer;
+
+    /// <summary>The light for the unattended login and the proxy session. Unattended wins when its switch is on, as in every automated run.</summary>
+    public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy)
+    {
+        if (unattended is { Enabled: true, Configured: true } u)
+            return u.State == UnattendedLoginState.Ready
+                ? new("unattended", "Unattended", "ok", $"Automated runs sign in as {u.TestIdentity ?? u.IdentityAlias ?? "the automation identity"} (System Settings).", Settings)
+                : new("unattended-not-ready", "Unattended · not ready", "warn", $"Unattended login is on but {BrowserAuthenticationText.State(u.State).ToLowerInvariant()}: validate it in System Settings. Automated runs that need a sign-in stop until then.", Settings);
+        if (proxy is { AuthenticatedCredentialAvailable: true, CredentialExpired: false } p)
+            return new("attended", "Attended", "ok", $"Automated runs use your sign-in from the Local HTTPS proxy ({p.CredentialObservedHost}).", Settings);
+        return new("none", "Not connected", "off", "No sign-in: turn on unattended login in System Settings, or start the Local HTTPS proxy in Endpoint Discovery and sign in.", Settings);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _timer = new Timer(_ => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    private async Task RefreshAsync()
+    {
+        var unattended = await UnattendedLoginStateCache.GetAsync(Services);
+        LocalHttpsProxyStatus? proxy = null;
+        if (Services.GetService(typeof(ILocalHttpsProxyApiService)) is ILocalHttpsProxyApiService api)
+            try { proxy = await api.GetRuntimeAsync(); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException) { }
+        _state = Decide(unattended, proxy);
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

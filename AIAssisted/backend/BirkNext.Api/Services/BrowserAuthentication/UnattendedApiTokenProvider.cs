@@ -25,7 +25,7 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>The identity shown on a result («unattended login (testbruker01@bufdir.no)»), never a token.</summary>
-    public sealed record Applicability(bool Applies, string Reason, string? Identity);
+    public sealed record Applicability(bool Applies, string Reason, string? Identity, bool SwitchedOn = false);
 
     /// <summary>Whether the unattended login can sign in to <paramref name="targetUrl"/> now (configured, enabled, validated, same application).</summary>
     public Applicability For(string targetUrl)
@@ -33,9 +33,10 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
         using var scope = scopes.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<UnattendedLoginService>();
         var view = service.View();
-        if (view.State != UnattendedLoginState.Ready) return new(false, $"Unattended login is not ready ({view.StateLabel}).", null);
-        if (service.NotApplicableReason(targetUrl) is { } reason) return new(false, reason, null);
-        return new(true, "Unattended login is ready.", view.TestIdentity ?? view.IdentityAlias);
+        var on = view is { Enabled: true, Configured: true };
+        if (view.State != UnattendedLoginState.Ready) return new(false, $"Unattended login is not ready ({view.StateLabel}).", null, on);
+        if (service.NotApplicableReason(targetUrl) is { } reason) return new(false, reason, null, on);
+        return new(true, "Unattended login is ready.", view.TestIdentity ?? view.IdentityAlias, on);
     }
 
     /// <summary>

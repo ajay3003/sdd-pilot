@@ -14,7 +14,7 @@ namespace BirkNext.Api.Tests.Services.LocalHttpsProxy;
 /// 2026-12-10, from a real run in the tester's M2LB QA session: the proxy kept one bearer per environment (the newest, from /api/autorisasjon),
 /// and /api/person refused it («The audience '(null)' is invalid»). The store now also keeps the newest bearer per API area and applies the one
 /// the application used for that API. Also: a refused request never passes «no GraphQL error», an empty answer fails a field check, and the
-/// sign-in of an API case can be chosen (attended / unattended), saying why when it is not available.
+/// sign-in follows System Settings, saying why when it is not available.
 /// </summary>
 public sealed class SignInPerApiTests
 {
@@ -67,28 +67,20 @@ public sealed class SignInPerApiTests
     }
 
     [Fact]
-    public async Task A_chosen_sign_in_that_is_not_available_is_refused_and_says_why()
+    public void System_Settings_decide_the_sign_in_and_an_unattended_login_that_is_on_but_not_ready_never_falls_back_to_the_tester()
     {
-        var execution = new Mock<IAuthenticatedApiExecutionService>(MockBehavior.Strict);
-        var dir = Path.Combine(Path.GetTempPath(), "birknext-signin-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var service = new ApiCaseDirectRunService(execution.Object, new ApiCaseRunStore(dir), new ApiCaseExchangeStore(), attended: new TransientAuthenticatedApiContextStore());
-            ApiCaseDirectRunRequest Request(string signIn) => new()
-            {
-                ProfileId = "qa", ContextFingerprint = Fp, EnvironmentType = "QA", TargetUrl = "https://m2lbqa.example.no/", ApprovedHosts = ["m2lbqa.example.no"],
-                PlanId = "p", PlanName = "P", CaseId = "c", CaseTitle = "C", Operation = "GET /api/skole/v1/utdanning/code-lists", Expect = "status: 200", SignIn = signIn,
-            };
+        var ready = new UnattendedApiTokenProvider.Applicability(true, "Unattended login is ready.", "testbruker01@example.no", SwitchedOn: true);
+        var notReady = new UnattendedApiTokenProvider.Applicability(false, "Unattended login is not ready (Not verified).", null, SwitchedOn: true);
+        var off = new UnattendedApiTokenProvider.Applicability(false, "Unattended login is not ready (Disabled).", null, SwitchedOn: false);
 
-            var attended = await service.RunAsync(Request(ApiCaseSignIn.Attended), default);
-            attended.Outcome.Should().Be(ApiCaseOutcome.Refused);
-            attended.Message.Should().Contain("No attended session");
-            var unattended = await service.RunAsync(Request(ApiCaseSignIn.Unattended), default);
-            unattended.Outcome.Should().Be(ApiCaseOutcome.Refused);
-            unattended.Message.Should().Contain("Unattended login is not available");
-            execution.VerifyNoOtherCalls();
-        }
-        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        ApiCaseDirectRunService.ChooseSignIn(ExecutionAuthenticationKind.ClientCredentials, ready, true).Kind.Should().Be(ExecutionAuthenticationKind.ClientCredentials);
+        ApiCaseDirectRunService.ChooseSignIn(null, ready, true).Should().Be((ExecutionAuthenticationKind.UnattendedLogin, "unattended login (testbruker01@example.no)", (string?)null));
+        var stopped = ApiCaseDirectRunService.ChooseSignIn(null, notReady, attendedActive: true);
+        stopped.Kind.Should().Be(ExecutionAuthenticationKind.UnattendedLogin);
+        stopped.NotPossible.Should().Contain("Not verified").And.Contain("System Settings");
+        ApiCaseDirectRunService.ChooseSignIn(null, off, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
+        ApiCaseDirectRunService.ChooseSignIn(null, off, false).Kind.Should().Be(ExecutionAuthenticationKind.None);
+        ApiCaseDirectRunService.ChooseSignIn(null, null, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
     }
 
     [Fact]

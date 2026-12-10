@@ -44,4 +44,4 @@ main {
     }
 }
 /* Activity Center row: sticky at the top of the content, right-aligned, never covering navigation. */
-.activity-row { position: sticky; top: 0; z-index: 900; display: flex; justify-content: flex-end; padding: .35rem 1rem; background: var(--clr-page-bg, var(--clr-surface)); }
+.activity-row { position: sticky; top: 0; z-index: 900; display: flex; justify-content: flex-end; align-items: center; padding: .35rem 1rem; background: var(--clr-page-bg, var(--clr-surface)); }

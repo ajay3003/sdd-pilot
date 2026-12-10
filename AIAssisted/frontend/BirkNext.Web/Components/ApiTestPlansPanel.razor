@@ -49,16 +49,7 @@
             }
         </fieldset>
 
-        @* 2026-12-10 (user: «We should support both Attended and Unattended»): how cases sent from the case sign in. Remembered in this browser. *@
-        <label class="atp-line atp-signin" data-testid="atp-signin">
-            <span class="atp-muted">Sign in with</span>
-            <select class="form-select form-select-sm" value="@_signIn" @onchange="e => SetSignInAsync(e.Value?.ToString())" aria-label="Sign in with" data-testid="atp-signin-select">
-                <option value="@ApiCaseSignIn.Auto">Auto — API credential, else unattended login, else your proxy session</option>
-                <option value="@ApiCaseSignIn.Unattended">Unattended login (automation identity)</option>
-                <option value="@ApiCaseSignIn.Attended">Your proxy session (attended)</option>
-                <option value="@ApiCaseSignIn.None">No sign-in</option>
-            </select>
-        </label>
+        @* 2026-12-10: the sign-in follows System Settings (unattended login switch); the light in the top banner shows which one is in effect. *@
 
         @if (_autoRunAsked && !_autoRan)
         {
@@ -261,8 +252,6 @@
             catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }
             var linked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var plan) ? plan.ToString() : null;
             _selected = [.. P.InitialSelection(_plans, linked, saved)];
-            try { if (await JS.InvokeAsync<string?>("localStorage.getItem", SignInKey) is { Length: > 0 } signIn) _signIn = signIn; }
-            catch (Exception e) when (e is JSException or InvalidOperationException) { }
             await LoadCallsAsync();
             _autoRunAsked = !_autoRan && P.AutoRunRequested(Navigation.Uri);
         }
@@ -359,7 +348,7 @@
                 ApprovedHosts = [.. scope.ApprovedHosts], RestBaseUrl = profile.RestBaseUrl, GraphQlEndpoint = profile.GraphQlEndpoint,
                 PlanId = row.PlanId.ToString(), PlanName = row.PlanName, CaseId = row.Case.CaseId, CaseTitle = row.Case.Title,
                 Operation = row.Case.Operation ?? "", Changes = ChangesFor(row) is { Length: > 0 } c ? c : null, Expect = row.Case.Expect,
-                GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables, SignIn = _signIn,
+                GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables,
             });
             if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
         }
@@ -369,16 +358,6 @@
                 "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow) { FromCase = true }, .. _runs];
         }
         finally { _running.Remove(row.Case.CaseId); }
-    }
-
-    private const string SignInKey = "birknext.aqr.sign-in";
-    private string _signIn = ApiCaseSignIn.Auto;
-
-    private async Task SetSignInAsync(string? value)
-    {
-        _signIn = value is ApiCaseSignIn.Unattended or ApiCaseSignIn.Attended or ApiCaseSignIn.None ? value : ApiCaseSignIn.Auto;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", SignInKey, _signIn); }
-        catch (Exception e) when (e is JSException or InvalidOperationException) { }
     }
 
     private async Task RunAllAsync()

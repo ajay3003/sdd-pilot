@@ -25,9 +25,15 @@
                 "required": true
               },
               {
+                "name": "birkId",
+                "type": "String",
+                "value": "B022-0542",
+                "required": false
+              },
+              {
                 "name": "barnRegistreringId",
                 "type": "String",
-                "value": "",
+                "value": "a1a1a1a1-5199-4001-8001-b999a1a90001",
                 "required": false
               },
               {
@@ -58,6 +64,12 @@
                 "type": "String",
                 "value": "Barn fire Anand",
                 "required": true
+              },
+              {
+                "name": "birkId",
+                "type": "String",
+                "value": "B022-0543",
+                "required": false
               },
               {
                 "name": "barnRegistreringId",

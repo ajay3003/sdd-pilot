@@ -1,0 +1,5 @@
+.sil { display: inline-flex; align-items: center; gap: .4rem; margin-right: .75rem; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; text-decoration: none; border: 1px solid var(--clr-border, #ccc); color: var(--clr-text, #222); background: var(--clr-surface, #fff); white-space: nowrap; }
+.sil:hover, .sil:focus-visible { text-decoration: none; border-color: currentColor; }
+.sil-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #8a8f98; }
+.sil-ok .sil-dot { background: #1f8a4c; }
+.sil-warn .sil-dot { background: #c27c0e; }

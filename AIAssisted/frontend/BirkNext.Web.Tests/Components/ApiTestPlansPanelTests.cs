@@ -272,16 +272,4 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         Session(showValues: true, GraphQl("call-7", "getBarn", T0));
         Open().FindAll("[data-testid=atp-values-off]").Should().BeEmpty();
     }
-
-    [Fact]
-    public void The_sign_in_for_cases_sent_from_the_case_can_be_chosen_and_is_remembered()
-    {
-        _planList = [_kode67];
-        NoSession();
-        JSInterop.Setup<string?>("localStorage.getItem", "birknext.aqr.sign-in").SetResult(ApiCaseSignIn.Unattended);
-        var cut = Open();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-signin-select]").GetAttribute("value").Should().Be(ApiCaseSignIn.Unattended));
-        cut.Find("[data-testid=atp-signin-select]").Change(ApiCaseSignIn.Attended);
-        JSInterop.VerifyInvoke("localStorage.setItem").Arguments.Should().Equal("birknext.aqr.sign-in", ApiCaseSignIn.Attended);
-    }
 }

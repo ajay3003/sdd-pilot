@@ -122,27 +122,26 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     /// after a failure. Auto: the environment's API credential, else the validated unattended login (for its own application), else the tester's
     /// proxy session, else none. «unattended» / «attended» use only that one, and say why when it is not available.
     /// </summary>
-    private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request)
+    private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request) =>
+        ChooseSignIn(serviceCredentials?.Get(request.ProfileId)?.Kind, unattendedTokens?.For(request.TargetUrl),
+            attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null);
+
+    /// <summary>
+    /// 2026-12-10 (user: «We have unattended and attended switch in system settings. why we need this in AQR??»): System Settings decides, no
+    /// choice per run. The environment's API credential first (set per environment); then, with the unattended login switched on, only the
+    /// unattended login (a run stops with the reason while it is not ready, never falls back to the tester's session); with it off, the proxy
+    /// session; otherwise no sign-in.
+    /// </summary>
+    internal static (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) ChooseSignIn(ExecutionAuthenticationKind? credential,
+        BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.Applicability? unattended, bool attendedActive)
     {
-        const string UnattendedLabel = "unattended login";
-        const string AttendedLabel = "your signed-in proxy session";
-        var attendedActive = attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null;
-        var unattended = unattendedTokens?.For(request.TargetUrl);
-        switch ((request.SignIn ?? ApiCaseSignIn.Auto).Trim().ToLowerInvariant())
-        {
-            case ApiCaseSignIn.Unattended:
-                return unattended is { Applies: true } u ? (ExecutionAuthenticationKind.UnattendedLogin, $"{UnattendedLabel} ({u.Identity})", null)
-                    : (ExecutionAuthenticationKind.UnattendedLogin, UnattendedLabel, unattended?.Reason ?? "Unattended login is not available in this BirkNext instance.");
-            case ApiCaseSignIn.Attended:
-                return attendedActive ? (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, null)
-                    : (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, "No attended session: start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.");
-            case ApiCaseSignIn.None:
-                return (ExecutionAuthenticationKind.None, "no sign-in", null);
-        }
-        if (serviceCredentials?.Get(request.ProfileId) is { } configured)
-            return (configured.Kind, configured.Kind == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)", null);
-        if (unattended is { Applies: true } ready) return (ExecutionAuthenticationKind.UnattendedLogin, $"{UnattendedLabel} ({ready.Identity})", null);
-        if (attendedActive) return (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, null);
+        if (credential is { } configured && configured != ExecutionAuthenticationKind.None)
+            return (configured, configured == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)", null);
+        if (unattended is { SwitchedOn: true } u)
+            return u.Applies ? (ExecutionAuthenticationKind.UnattendedLogin, $"unattended login ({u.Identity})", null)
+                : (ExecutionAuthenticationKind.UnattendedLogin, "unattended login",
+                    $"{u.Reason} Unattended login is switched on in System Settings: validate it there, or switch it off to use your proxy session.");
+        if (attendedActive) return (ExecutionAuthenticationKind.AttendedSession, "your signed-in proxy session", null);
         return (ExecutionAuthenticationKind.None, "no sign-in", null);
     }
 

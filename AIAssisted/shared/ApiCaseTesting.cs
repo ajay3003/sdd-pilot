@@ -548,18 +548,6 @@ public sealed record ApiCaseDirectRunRequest
     public string? Expect { get; init; }
     public string? GraphQlQuery { get; init; }
     public string? GraphQlVariables { get; init; }
-    /// <summary>The sign-in: <see cref="ApiCaseSignIn.Auto"/> (default), attended, unattended or none.</summary>
-    public string? SignIn { get; init; }
-}
-
-/// <summary>2026-12-10 (user: «We should support both Attended and Unattended»): how an API case sent from the case signs in.</summary>
-public static class ApiCaseSignIn
-{
-    /// <summary>The environment's API credential, else the unattended login, else your proxy session, else none.</summary>
-    public const string Auto = "auto";
-    public const string Attended = "attended";
-    public const string Unattended = "unattended";
-    public const string None = "none";
 }
 
 /// <summary>2026-12-10: which in-memory request/response of an API case sent from the case to show.</summary>

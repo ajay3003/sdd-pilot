@@ -29,7 +29,7 @@ else
         <main aria-busy="@(_navigationBusy ? "true" : null)">
             <LocalSessionGate />
             @* Activity Center: always available, on every page; observes long-running work, never owns it. *@
-            <div class="activity-row"><ActivityCenter /></div>
+            <div class="activity-row"><SignInStatusLight /><ActivityCenter /></div>
             <WorkspaceSaveIndicator />
             <article class="content px-4">
                 @* Route-change feedback (progress bar, delayed "Opening page…") inside the content area; failures stay in the content (RouteErrorBoundary). *@
