@@ -66,6 +66,8 @@ public sealed class TestDataResourceService(AuthoredTestDataStore store, TestDat
         if (store.Find(alias) is not { } existing) return new(false, null, new([]), "Not found.");
         if (existing.Versions.FirstOrDefault(v => v.Version == version) is not { } old) return new(false, View(existing), new([]), $"{alias} has no version {version}.");
         if (version == existing.Current.Version) return new(false, View(existing), new([]), $"Version {version} is already the current version.");
+        if (expectedVersion != existing.Current.Version)
+            return new(false, View(existing), new([]), $"{alias} was changed elsewhere (now version {existing.Current.Version}). Reload it and choose the version again.", Conflict: true);
         var result = await UpdateAsync(alias, new TestDataResourceDraft
         {
             Alias = alias, Label = old.Label, Description = old.Description, EnvironmentId = old.EnvironmentId, AppliesTo = old.AppliesTo, Content = old.Content,
