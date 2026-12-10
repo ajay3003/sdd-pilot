@@ -130,4 +130,326 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-differs]"));
         cut.Find("[data-testid=rcw-compare]").TextContent.Should().Contain("Status").And.Contain("200").And.Contain("401");
     }
+
+    // ── more journeys ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void NoProxy() => _proxy.Setup(p => p.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus());
+    private void Full(ObservedCall call) => _proxy.Setup(p => p.ObservedCallsAsync(It.Is<ObservedCallQuery>(q => q.Path == call.Path))).ReturnsAsync([call]);
+    private static SavedCall Saved(string id, string name, ObservedCall call, params string[] tags) => new() { Id = id, ProfileId = Profile, Name = name, Call = call, Tags = [.. tags] };
+    private IRenderedComponent<RealCallsWorkspace> OpenSaved(int count)
+    {
+        var cut = Open();
+        cut.Find("[data-testid=rcw-view] [data-key=saved]").Click();
+        cut.FindAll("[data-testid=rcw-saved-call]").Should().HaveCount(count);
+        return cut;
+    }
+
+    [Fact]
+    public void Without_the_proxy_it_says_how_to_start_it_and_opens_the_saved_calls()
+    {
+        NoProxy();
+        _saved = [Saved("a", "barn", Rest("r2", "/api/x", 200))];
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-saved-call]").Should().ContainSingle("with saved calls and no proxy, Saved calls opens"));
+        cut.Find("[data-testid=rcw-run]").HasAttribute("disabled").Should().BeTrue("Run again needs the proxy and a sign-in");
+        cut.Find("[data-testid=rcw-run]").GetAttribute("title").Should().Contain("Local HTTPS proxy");
+        cut.Find("[data-testid=rcw-view] [data-key=captured]").Click();
+        cut.Find("[data-testid=rcw-no-session]").TextContent.Should().Contain("Endpoint Discovery");
+    }
+
+    [Fact]
+    public void Without_the_proxy_or_saved_calls_both_views_say_what_to_do()
+    {
+        NoProxy();
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-no-session]"));
+        cut.Find("[data-testid=rcw-view] [data-key=saved]").Click();
+        cut.Find("[data-testid=rcw-saved-empty]").TextContent.Should().Contain("Save selected");
+    }
+
+    [Fact]
+    public void A_read_failure_says_so_in_plain_words()
+    {
+        _proxy.Setup(p => p.SavedCallsAsync(Profile)).ThrowsAsync(new HttpRequestException("down"));
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("could not be read"));
+    }
+
+    [Fact]
+    public void An_empty_capture_and_a_filter_without_matches_say_so()
+    {
+        var cut = Open();
+        cut.Find("[data-testid=rcw-search]").Input("nothing-like-this");
+        cut.Find("[data-testid=rcw-captured-empty]").TextContent.Should().Contain("No captured call matches");
+    }
+
+    [Fact]
+    public void Read_calls_only_hides_write_calls_and_resent_calls_are_hidden_until_asked_for()
+    {
+        _proxy.Setup(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>())).ReturnsAsync(new ObservedCallsSnapshot
+        {
+            SessionActive = true,
+            Calls = [Rest("r1", "/api/a", 200), Rest("w1", "/api/a", 201) with { Method = "POST" }, Rest("x1", "/api/a", 200) with { Resent = true }],
+        });
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1", "w1"));
+        cut.Find("[data-testid=rcw-read-only]").Change(true);
+        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1");
+        cut.Find("[data-testid=rcw-read-only]").Change(false);
+        cut.Find("[data-testid=rcw-with-resent]").Change(true);
+        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1", "w1", "x1");
+    }
+
+    [Fact]
+    public void Select_all_shown_selects_only_the_filtered_calls()
+    {
+        var cut = Open();
+        cut.Find("[data-testid=rcw-kind] [data-key=rest]").Click();
+        cut.Find("[data-testid=rcw-pick-all]").Change(true);
+        cut.Find("[data-testid=rcw-save-picked]").TextContent.Should().Contain("(2)");
+        cut.Find("[data-testid=rcw-pick-all]").Change(false);
+        cut.Find("[data-testid=rcw-save-picked]").HasAttribute("disabled").Should().BeTrue("nothing is selected");
+    }
+
+    [Fact]
+    public void Opening_a_call_shows_its_request_and_response_and_save_this_call_saves_it()
+    {
+        var full = Rest("r2", "/api/autorisasjon/v1/users/1/barn", 200) with
+        { ValuesShown = true, ResponseBody = new ObservedBody { Kind = ObservedBodyKind.Json, Text = "{\"barn\":[]}", ValuesShown = true } };
+        Full(full);
+        _proxy.Setup(p => p.SaveCallsAsync(It.IsAny<SaveCallsRequest>())).ReturnsAsync(new SaveCallsResult(1, "Saved 1 call.", []));
+        var cut = Open();
+        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("/api/autorisasjon/v1/users/1/barn"));
+        cut.Find("[data-testid=rcw-save-one]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("Saved 1 call"));
+        _proxy.Verify(p => p.SaveCallsAsync(It.Is<SaveCallsRequest>(r => r.CallIds.SequenceEqual(new[] { "r2" }))));
+        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.FindAll("[data-testid=rcw-call-detail]").Should().BeEmpty("a second click closes the call");
+    }
+
+    [Fact]
+    public void A_call_gone_from_the_proxy_says_so()
+    {
+        _proxy.Setup(p => p.ObservedCallsAsync(It.IsAny<ObservedCallQuery>())).ReturnsAsync([]);
+        var cut = Open();
+        cut.FindAll("[data-testid=rcw-open]")[1].Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("no longer in the proxy session"));
+    }
+
+    [Fact]
+    public void A_write_call_can_be_saved_but_never_edited_and_resent()
+    {
+        var post = Rest("w1", "/api/skole/v1/report", 201) with { Method = "POST" };
+        _proxy.Setup(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>())).ReturnsAsync(new ObservedCallsSnapshot { SessionActive = true, Calls = [post] });
+        Full(post);
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-open]"));
+        cut.Find("[data-testid=rcw-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-save-one]"));
+        cut.FindAll("[data-testid=rcw-edit]").Should().BeEmpty();
+        cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("never sends it again");
+    }
+
+    [Fact]
+    public void A_structure_only_call_says_how_to_keep_real_values()
+    {
+        Full(Rest("r1", "/api/skole/v1/utdanning/code-lists", 404));
+        var cut = Open();
+        cut.FindAll("[data-testid=rcw-open]")[1].Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("Show real values"));
+    }
+
+    [Fact]
+    public void Edit_and_resend_a_GraphQL_query_compares_with_the_original_and_saves_the_changed_call()
+    {
+        var original = Gql("g1", "searchBarn") with { ValuesShown = true, GraphQlVariables = new ObservedBody { Kind = ObservedBodyKind.Json, Text = "{\"q\":\"5-\"}", ValuesShown = true } };
+        Full(original);
+        ObservedCallResendRequest? sent = null;
+        _proxy.Setup(p => p.ResendObservedCallAsync(It.IsAny<ObservedCallResendRequest>())).Callback<ObservedCallResendRequest>(r => sent = r)
+            .ReturnsAsync(new ObservedCallResendResult(true, "Sent read-only.", original with { Id = "resent-1", Resent = true, StatusCode = 403 }));
+        _proxy.Setup(p => p.SaveCallsAsync(It.IsAny<SaveCallsRequest>())).ReturnsAsync(new SaveCallsResult(1, "Saved 1 call.", []));
+        var cut = Open();
+        cut.FindAll("[data-testid=rcw-open]")[0].Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit]"));
+        cut.Find("[data-testid=rcw-edit]").Click();
+        cut.Find("[data-testid=rcw-edit-query]").TextContent.Should().Contain("query searchBarn");
+        cut.Find("[data-testid=rcw-edit-variables]").Change("{\"q\":\"6-\"}");
+        cut.Find("[data-testid=rcw-edit-send]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit-message]").TextContent.Should().Be("Sent read-only."));
+        sent!.Method.Should().Be("POST");
+        sent.GraphQlVariablesJson.Should().Be("{\"q\":\"6-\"}");
+        sent.GraphQlQuery.Should().Contain("searchBarn");
+        cut.Find("[data-testid=rcw-compare]").TextContent.Should().Contain("200").And.Contain("403");
+        cut.Find("[data-testid=rcw-edit-save]").Click();
+        cut.WaitForAssertion(() => _proxy.Verify(p => p.SaveCallsAsync(It.Is<SaveCallsRequest>(r => r.CallIds.SequenceEqual(new[] { "resent-1" })))));
+    }
+
+    [Fact]
+    public void Edit_and_resend_a_REST_call_sends_the_changed_URL()
+    {
+        Full(Rest("r2", "/api/autorisasjon/v1/users/1/barn", 200));
+        ObservedCallResendRequest? sent = null;
+        _proxy.Setup(p => p.ResendObservedCallAsync(It.IsAny<ObservedCallResendRequest>())).Callback<ObservedCallResendRequest>(r => sent = r)
+            .ReturnsAsync(new ObservedCallResendResult(false, "Only approved hosts.", null));
+        var cut = Open();
+        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit]"));
+        cut.Find("[data-testid=rcw-edit]").Click();
+        cut.FindAll("[data-testid=rcw-edit-query]").Should().BeEmpty("a REST call has no query");
+        cut.Find("[data-testid=rcw-edit-url]").Change("https://m2lbqa.bufetat.no/api/autorisasjon/v1/users/2/barn");
+        cut.Find("[data-testid=rcw-edit-send]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit-message]").TextContent.Should().Be("Only approved hosts."));
+        sent!.Method.Should().Be("GET");
+        sent.Url.Should().EndWith("/users/2/barn");
+        cut.FindAll("[data-testid=rcw-edit-save]").Should().BeEmpty("nothing was sent, so there is nothing to save");
+    }
+
+    [Fact]
+    public void Saved_calls_are_searched_and_filtered_by_last_run()
+    {
+        var call = Rest("r2", "/api/a", 200);
+        _saved = [Saved("same", "same one", call), Saved("diff", "differing one", call, "k67") with { LastRun = call with { StatusCode = 500 } },
+                  Saved("never", "never run", call) with { Note = "check monthly" }];
+        _saved[0] = _saved[0] with { LastRun = call };
+        var cut = OpenSaved(3);
+        cut.Find("[data-testid=rcw-saved-search]").Input("monthly");
+        cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("never");
+        cut.Find("[data-testid=rcw-saved-search]").Input("");
+        cut.Find("[data-testid=rcw-run-filter] [data-key=differs]").Click();
+        cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("diff");
+        cut.Find("[data-testid=rcw-run-filter] [data-key=same]").Click();
+        cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("same");
+        cut.Find("[data-testid=rcw-same]");
+        cut.Find("[data-testid=rcw-run-filter] [data-key=never]").Click();
+        cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("never");
+    }
+
+    [Fact]
+    public void Rename_tag_and_note_are_saved()
+    {
+        _saved = [Saved("a", "GET /api/a", Rest("r2", "/api/a", 200))];
+        SavedCallUpdate? update = null;
+        _proxy.Setup(p => p.UpdateSavedCallAsync(Profile, "a", It.IsAny<SavedCallUpdate>())).Callback<string, string, SavedCallUpdate>((_, _, u) => update = u)
+            .ReturnsAsync(() => { _saved = [_saved[0] with { Name = update!.Name, Tags = update.Tags, Note = update.Note }]; return _saved[0]; });
+        var cut = OpenSaved(1);
+        cut.Find("[data-testid=rcw-saved-open]").Click();
+        cut.Find("[data-testid=rcw-rename-open]").Click();
+        cut.Find("[data-testid=rcw-rename-name]").Change("Barn for handler A");
+        cut.Find("[data-testid=rcw-rename-tags]").Change("k67, regression , ");
+        cut.Find("[data-testid=rcw-rename-note]").Change("expect 3 children");
+        cut.Find("[data-testid=rcw-rename-save]").Click();
+
+        cut.WaitForAssertion(() => update.Should().NotBeNull());
+        update!.Name.Should().Be("Barn for handler A");
+        update.Tags.Should().Equal("k67", "regression");
+        update.Note.Should().Be("expect 3 children");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-saved-call]").TextContent.Should().Contain("Barn for handler A").And.Contain("k67, regression"));
+    }
+
+    [Fact]
+    public void Delete_one_call_deletes_it_at_once()
+    {
+        _saved = [Saved("a", "one", Rest("r2", "/api/a", 200)), Saved("b", "two", Rest("r2", "/api/b", 200))];
+        _proxy.Setup(p => p.DeleteSavedCallAsync(Profile, "a")).Callback(() => _saved = [_saved[1]]).Returns(Task.CompletedTask);
+        var cut = OpenSaved(2);
+        cut.FindAll("[data-testid=rcw-delete]")[0].Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("b"));
+        cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("Deleted «one»");
+    }
+
+    [Fact]
+    public void Delete_selected_asks_first_cancel_keeps_them_and_confirm_deletes_only_those()
+    {
+        _saved = [Saved("a", "one", Rest("r2", "/api/a", 200)), Saved("b", "two", Rest("r2", "/api/b", 200)), Saved("c", "three", Rest("r2", "/api/c", 200))];
+        var deleted = new List<string>();
+        _proxy.Setup(p => p.DeleteSavedCallAsync(Profile, It.IsAny<string>())).Callback<string, string>((_, id) => { deleted.Add(id); _saved = [.. _saved.Where(s => s.Id != id)]; }).Returns(Task.CompletedTask);
+        var cut = OpenSaved(3);
+        cut.Find("[data-testid=rcw-delete-picked]").HasAttribute("disabled").Should().BeTrue();
+        cut.FindAll("[data-testid=rcw-saved-pick]")[0].Change(true);
+        cut.FindAll("[data-testid=rcw-saved-pick]")[2].Change(true);
+        cut.Find("[data-testid=rcw-delete-picked]").Click();
+        cut.Find("[data-testid=rcw-confirm]").TextContent.Should().Contain("Delete 2 saved calls?");
+        cut.Find("[data-testid=rcw-confirm-cancel]").Click();
+        cut.FindAll("[data-testid=rcw-confirm]").Should().BeEmpty();
+        deleted.Should().BeEmpty("Cancel deletes nothing");
+
+        cut.Find("[data-testid=rcw-delete-picked]").Click();
+        cut.Find("[data-testid=rcw-confirm-delete]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-saved-call]").Select(r => r.GetAttribute("data-id")).Should().Equal("b"));
+        deleted.Should().BeEquivalentTo(["a", "c"]);
+    }
+
+    [Fact]
+    public void Delete_all_can_be_cancelled()
+    {
+        _saved = [Saved("a", "one", Rest("r2", "/api/a", 200))];
+        var cut = OpenSaved(1);
+        cut.Find("[data-testid=rcw-delete-all]").Click();
+        cut.Find("[data-testid=rcw-confirm]").TextContent.Should().Contain("Other environments keep theirs");
+        cut.Find("[data-testid=rcw-confirm-cancel]").Click();
+        _proxy.Verify(p => p.DeleteAllSavedCallsAsync(It.IsAny<string>()), Times.Never);
+        cut.FindAll("[data-testid=rcw-saved-call]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_saved_write_call_cannot_be_run_again()
+    {
+        _saved = [Saved("w", "report", Rest("w1", "/api/skole/report", 201) with { Method = "POST" })];
+        var cut = OpenSaved(1);
+        cut.Find("[data-testid=rcw-run]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=rcw-run]").GetAttribute("title").Should().Contain("Only read calls");
+    }
+
+    [Fact]
+    public void Run_selected_again_runs_the_read_calls_and_says_how_many_differ()
+    {
+        var a = Rest("r2", "/api/a", 200);
+        _saved = [Saved("a", "one", a), Saved("b", "two", a with { Path = "/api/b" })];
+        _proxy.Setup(p => p.RunSavedCallAsync(It.IsAny<string>(), It.IsAny<SavedCallRunRequest>())).ReturnsAsync((string id, SavedCallRunRequest _) =>
+        {
+            var i = _saved.FindIndex(s => s.Id == id);
+            var run = _saved[i].Call with { Id = "run-" + id, StatusCode = id == "b" ? 500 : 200 };
+            _saved[i] = _saved[i] with { LastRun = run };
+            _saved = [.. _saved];
+            return new ObservedCallResendResult(true, "Sent.", run);
+        });
+        var cut = OpenSaved(2);
+        cut.Find("[data-testid=rcw-saved-pick-all]").Change(true);
+        cut.Find("[data-testid=rcw-run-picked]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("Ran 2 calls again: 1 differ"));
+        cut.FindAll("[data-testid=rcw-same]").Should().ContainSingle();
+        cut.FindAll("[data-testid=rcw-differs]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_refused_run_again_says_why()
+    {
+        _saved = [Saved("a", "barn", Rest("r2", "/api/a", 200))];
+        _proxy.Setup(p => p.RunSavedCallAsync("a", It.IsAny<SavedCallRunRequest>())).ReturnsAsync(new ObservedCallResendResult(false, "Sign in to M2LB in the dedicated browser first.", null));
+        var cut = OpenSaved(1);
+        cut.Find("[data-testid=rcw-run]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("barn: Sign in to M2LB"));
+    }
+
+    [Fact]
+    public void A_saved_call_switches_between_the_saved_answer_and_the_last_run()
+    {
+        var call = Rest("r2", "/api/a", 200) with { Url = "https://m2lbqa.bufetat.no/api/saved-url" };
+        _saved = [Saved("a", "barn", call) with { LastRun = call with { Id = "run", Url = "https://m2lbqa.bufetat.no/api/last-url", StatusCode = 404 } }];
+        var cut = OpenSaved(1);
+        cut.Find("[data-testid=rcw-saved-open]").Click();
+        cut.Find("[data-testid=rcw-saved-detail]").TextContent.Should().Contain("answered 404", "an opened call with a last run shows the last run");
+        cut.Find("[data-testid=rcw-saved-side] [data-key=saved]").Click();
+        cut.Find("[data-testid=rcw-saved-detail]").TextContent.Should().Contain("answered 200");
+    }
+
+    [Fact]
+    public void Controls_have_tooltips()
+    {
+        var cut = Open();
+        foreach (var id in new[] { "rcw-refresh", "rcw-save-picked", "rcw-search" })
+            cut.Find($"[data-testid={id}]").GetAttribute("title").Should().NotBeNullOrWhiteSpace($"{id} explains itself");
+    }
 }

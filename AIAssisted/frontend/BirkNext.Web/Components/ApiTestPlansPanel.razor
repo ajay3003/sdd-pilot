@@ -160,10 +160,10 @@
         <div class="atp-toolbar">
             @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
             {
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" Title="Run every listed case that can run, one after the other; a case waiting for a sign-in is not sent" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
             }
-            <ToggleGroup Label="Show" Value="@_caseFilter" ValueChanged="v => _caseFilter = v" data-testid="atp-case-filter" Items="@CaseFilterItems(readable)" />
-            <input type="search" class="ui-input atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" value="@_caseSearch"
+            <ToggleGroup Label="Show" title="Filter by the result of each case's last run" Value="@_caseFilter" ValueChanged="v => _caseFilter = v" data-testid="atp-case-filter" Items="@CaseFilterItems(readable)" />
+            <input type="search" class="ui-input atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" title="Searches the case title, its id, the route or GraphQL operation and the testplan name" value="@_caseSearch"
                    @oninput="e => _caseSearch = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-search" />
         </div>
         @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress under the button. *@
@@ -193,15 +193,15 @@
                         <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="atp-case-toggle" aria-expanded="@(open ? "true" : "false")" data-testid="atp-case-open" OnClick="() => ToggleCaseAsync(row)">
                             <span class="atp-case-outcome">
                                 @if (running) { <Spinner Size="UiSize.Sm" Label="Running" ShowLabel="false" /> }
-                                else if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" Size="UiSize.Sm" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
-                                else { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm">Not run</Tag> }
+                                else if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" Size="UiSize.Sm" Title="@OutcomeHelp(last.Outcome)" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
+                                else { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm" Title="This case has not been run for this Target Environment yet">Not run</Tag> }
                             </span>
-                            <span class="atp-kind atp-kind-@(row.Case.Kind == ApiCallKind.GraphQl ? "gql" : "rest")">@(row.Case.Kind == ApiCallKind.GraphQl ? "GraphQL" : "REST")</span>
+                            <span class="atp-kind atp-kind-@(row.Case.Kind == ApiCallKind.GraphQl ? "gql" : "rest")" title="@(row.Case.Kind == ApiCallKind.GraphQl ? "A GraphQL query or mutation" : "A REST call")">@(row.Case.Kind == ApiCallKind.GraphQl ? "GraphQL" : "REST")</span>
                             <span class="atp-case-name">
                                 <strong class="atp-case-title">@row.Case.Title</strong>
                                 <small class="atp-case-call"><code>@CallLabel(row)</code> · @string.Join(" · ", row.PlanNames)</small>
                             </span>
-                            <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="HTTP status of the last run">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted"> @ms.ToString("0") ms</small> }</span>
+                            <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="HTTP status of the last run">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted" title="Response time of the last run"> @ms.ToString("0") ms</small> }</span>
                             <span class="atp-case-chevron"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                         </Button>
                         <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Play" data-testid="atp-run" Disabled="@(why is not null || running)" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunOneAsync(row)">@(running ? "Running …" : "Run")</Button>
@@ -234,7 +234,7 @@
                                 {
                                     <div class="atp-gone" data-testid="atp-exchange-gone">
                                         <span class="atp-muted">This run is older than the saved requests and responses (they are kept from 10.12.2026 on). Run the case again to see them.</span>
-                                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(why is not null || running)" OnClick="() => RunOneAsync(row)" data-testid="atp-exchange-rerun">Run again</Button>
+                                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(why is not null || running)" Title="Run the case again; its request and response are then kept on this PC" OnClick="() => RunOneAsync(row)" data-testid="atp-exchange-rerun">Run again</Button>
                                     </div>
                                     @PlannedRequest(row, fromCase)
                                 }
@@ -258,7 +258,7 @@
                                     @{ var changesId = $"atp-changes-{row.PlanId:N}-{row.Case.CaseId}"; }
                                     <dt><label for="@changesId">Changes for this run</label></dt>
                                     <dd class="atp-changes">
-                                        <input id="@changesId" type="text" class="ui-input" value="@ChangesFor(row)" placeholder="name = value; …"
+                                        <input id="@changesId" type="text" class="ui-input" value="@ChangesFor(row)" placeholder="name = value; …" title="For this run only (the testplan keeps its own): {id} = value replaces a path segment, other names set a query parameter or a GraphQL variable, separated by «;»"
                                                @onchange="e => _changes[RowKey(row)] = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-changes" />
                                         @if (_changes.ContainsKey(RowKey(row)) && _changes[RowKey(row)] != (row.Case.Changes ?? ""))
                                         {
@@ -376,6 +376,14 @@
         ApiCaseOutcome.Passed => UiColor.Success,
         ApiCaseOutcome.Failed => UiColor.Danger,
         _ => UiColor.Warning,
+    };
+
+    private static string OutcomeHelp(ApiCaseOutcome outcome) => outcome switch
+    {
+        ApiCaseOutcome.Passed => "Every check held",
+        ApiCaseOutcome.Failed => "At least one check did not hold: open the case to see which",
+        ApiCaseOutcome.Refused => "Not run: open the case to see why",
+        _ => "Not judged: the answer says nothing about the case (for example a refused sign-in), or a check could not be assessed",
     };
 
     private static string UnreadableSummary(int n) => $"{n} {(n == 1 ? "case names" : "cases name")} no API call";

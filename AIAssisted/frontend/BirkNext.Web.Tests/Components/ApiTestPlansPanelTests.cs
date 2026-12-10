@@ -275,4 +275,92 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         Session(showValues: true, GraphQl("call-7", "getBarn", T0));
         Open().FindAll("[data-testid=atp-values-off]").Should().BeEmpty();
     }
+
+    // ── 2026-12-10 journeys: list, filter, search, open, request & response (kept on this PC), run again ─────────────────────────────
+
+    private ApiCaseRunResult Stored(string caseId, ApiCaseOutcome outcome, string? callId, ApiTestPlanView plan) =>
+        new(Guid.NewGuid(), plan.PlanId.ToString(), plan.PlanName, caseId, $"Case {caseId}", Profile, outcome, outcome.ToString(), 200, [], callId, null, T0);
+
+    [Fact]
+    public void Journey_filter_by_outcome_and_clear_the_filter()
+    {
+        _planList = [_kode67, _skole];
+        Session(showValues: true, GraphQl("g", "getBarn", T0), Rest("r", "GET", "/api/skole/12", T0));
+        _proxy.Setup(p => p.ApiCaseRunsAsync(Profile, It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync([Stored("k1", ApiCaseOutcome.Failed, null, _kode67)]);
+        var cut = Open();
+
+        cut.Find("[data-testid=atp-case-filter] [data-key=failed]").Click();
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("k1");
+        cut.Find("[data-testid=atp-case-filter] [data-key=not-run]").Click();
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("s1");
+        cut.Find("[data-testid=atp-case-filter] [data-key=passed]").Click();
+        cut.Find("[data-testid=atp-case-filter-empty]").QuerySelector("button")!.Click();
+        cut.FindAll("[data-testid=atp-case]").Should().HaveCount(2, "«Show all cases» clears the filter and the search");
+    }
+
+    [Fact]
+    public void Journey_search_finds_a_case_by_route_and_hides_the_rest()
+    {
+        _planList = [_kode67, _skole];
+        Session(showValues: true);
+        var cut = Open();
+        cut.Find("[data-testid=atp-case-search]").Input("/api/skole");
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("s1");
+        cut.Find("[data-testid=atp-case-search]").Input("nothing-matches-this");
+        cut.Find("[data-testid=atp-case-filter-empty]");
+    }
+
+    [Fact]
+    public void Journey_a_case_not_run_shows_what_Run_will_send()
+    {
+        _planList = [_skole];
+        Session(showValues: true);
+        var cut = Open();
+        cut.Find("[data-testid=atp-case-open]").Click();
+        cut.Find("[data-testid=atp-exchange-not-sent]").TextContent.Should().Contain("Not run yet");
+        cut.Find("[data-testid=atp-planned-request]").TextContent.Should().Contain("/api/skole/{id}");
+    }
+
+    [Fact]
+    public void Journey_opening_a_stored_run_shows_its_kept_request_and_response()
+    {
+        _planList = [_skole];
+        Session(showValues: true);
+        _proxy.Setup(p => p.ApiCaseRunsAsync(Profile, It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync([Stored("s1", ApiCaseOutcome.Passed, "kept-1", _skole)]);
+        _proxy.Setup(p => p.ApiCaseExchangeAsync(Profile, "kept-1")).ReturnsAsync(Rest("kept-1", "GET", "/api/skole/12", T0) with { Url = "https://m2lbqa.bufetat.no/api/skole/12" });
+        var cut = Open();
+        cut.Find("[data-testid=atp-case-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-exchange]"));
+        cut.Find("[data-testid=atp-exchange]").TextContent.Should().Contain("/api/skole/12");
+        _proxy.Verify(p => p.ApiCaseExchangeAsync(Profile, "kept-1"), Times.Once, "the kept exchange is read, so it survives a restart");
+    }
+
+    [Fact]
+    public void Journey_an_old_run_without_a_kept_exchange_offers_Run_again()
+    {
+        _planList = [_skole];
+        Session(showValues: true, Rest("r", "GET", "/api/skole/12", T0));
+        _proxy.Setup(p => p.ApiCaseRunsAsync(Profile, It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync([Stored("s1", ApiCaseOutcome.Passed, "gone-1", _skole)]);
+        var sent = 0;
+        _proxy.Setup(p => p.RunApiCaseAsync(It.IsAny<ApiCaseRunRequest>())).Callback(() => sent++).ReturnsAsync((ApiCaseRunResult?)null);
+        var cut = Open();
+        cut.Find("[data-testid=atp-case-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-exchange-gone]"));
+        cut.Find("[data-testid=atp-exchange-rerun]").Click();
+        cut.WaitForAssertion(() => sent.Should().Be(1));
+    }
+
+    [Fact]
+    public void Journey_Run_on_a_row_opens_it_and_shows_the_answer()
+    {
+        _planList = [_skole];
+        Session(showValues: true, Rest("r", "GET", "/api/skole/12", T0));
+        _proxy.Setup(p => p.RunApiCaseAsync(It.IsAny<ApiCaseRunRequest>())).ReturnsAsync(Stored("s1", ApiCaseOutcome.Passed, "new-1", _skole));
+        _proxy.Setup(p => p.ApiCaseExchangeAsync(Profile, "new-1")).ReturnsAsync(Rest("new-1", "GET", "/api/skole/12", T0) with { Url = "https://x/api/skole/12" });
+        var cut = Open();
+        cut.Find("[data-testid=atp-run]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-case]").ClassList.Should().Contain("is-open"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-exchange]"));
+        cut.Find("[data-testid=atp-case-badge]").GetAttribute("title").Should().Be("Every check held", "the outcome has a tooltip");
+    }
 }

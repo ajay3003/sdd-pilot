@@ -311,7 +311,7 @@ public sealed class UserGuidePageTests : BunitContext
         var trust = Normalize(cut.Find("#local-tester-trust").TextContent);
         trust.Should().Contain("Never Production or RC").And.Contain("TargetEnvironments:Trusted").And.Contain("trust never blocks it");
         var aqr = Normalize(cut.Find("#aqr-testplans").TextContent);
-        aqr.Should().ContainAll("«Verktøy»", "«GraphQL searchBarn»", "«GET /api/path/{id}»", "?plan=", "REST GET and HEAD", "«Show real values»", "never with a request or response body", "«Hent på nytt fra BirkNext»");
+        aqr.Should().ContainAll("«Verktøy»", "«GraphQL searchBarn»", "«GET /api/path/{id}»", "?plan=", "REST GET and HEAD", "«Show real values»", "the request and response of a run are kept separately", "«Hent på nytt fra BirkNext»");
         Normalize(cut.Find("#skolenaervaer").TextContent).Should().ContainAll("«Kjør alle tester»", "«Rydd opp etter kjøring»", "«Lås testperiode lokalt»", "Nothing is sent");
 
         UserGuideContent.TopicFor("skolenaervaer-one-click")!.Id.Should().Be("skolenaervaer");
@@ -320,6 +320,18 @@ public sealed class UserGuidePageTests : BunitContext
         UserGuideContent.Search("verktøy").Select(t => t.Id).Should().Contain("aqr-testplans");
         UserGuideContent.Search("local tester trust").First().Id.Should().Be("local-tester-trust");
         Regex.IsMatch(Source, "«[Pp]lan»").Should().BeFalse("Norwegian text never says a bare «plan»");
+    }
+
+    [Fact] // 2026-12-10: API Quality Review → Review real calls (captured + saved calls) and Automated testplans; Validate in plain words
+    public void Guide_content_2026_12_10_review_real_calls_saved_calls_and_plain_validation()
+    {
+        var cut = Render<UserGuide>();
+        cut.Find("section#aqr-real-calls [data-testid=guide-aqr-real-calls]").QuerySelectorAll("li").Should().HaveCountGreaterThanOrEqualTo(6);
+        Normalize(cut.Find("#aqr-real-calls").TextContent).Should().ContainAll("Review real calls", "Automated testplans", "Save selected", "Edit and resend",
+            "Run again", "Delete all", "saved-calls.json", "never saved", "Optional active checks");
+        Normalize(cut.Find("#aqr-testplans").TextContent).Should().ContainAll("Automated testplans", "Changes for this run", "the newest 200");
+        Normalize(cut.Find("[data-testid=guide-unattended-plain]").TextContent).Should().ContainAll("plain words", "Entra error 53000", "intern sone", "Technical details");
+        UserGuideContent.Search("saved calls").First().Id.Should().Be("aqr-real-calls");
     }
 
     [Fact] // Content task 2026-11-13: product-origin credit, tester start-up guidance, MT-7 and Relationship Review are in the existing guide
