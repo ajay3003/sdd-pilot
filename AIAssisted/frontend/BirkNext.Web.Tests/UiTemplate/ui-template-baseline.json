@@ -129,8 +129,7 @@
     "Pages/IntegrationSuitesPage.razor": 1,
     "Pages/SystemUnderstanding.razor": 1,
     "Pages/TestPlanSuggestions.razor": 1,
-    "Pages/WorkspaceTransfer.razor": 1,
-    "Shared/Components/Results/ShowMore.razor": 1
+    "Pages/WorkspaceTransfer.razor": 1
   },
   "local-pill": {
     "Components/ActiveEventTestingPanel.razor": 5,

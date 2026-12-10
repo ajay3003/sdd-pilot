@@ -478,9 +478,10 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         var form = new PlanPreparePresentation.CaseForm { CaseId = "c1", TestKind = ScenarioTestKind.Technical };
         var cut = Render<TechnicalCaseDetails>(p => p.Add(x => x.Form, form).Add(x => x.Suggested, TestWorkCategory.TechnicalGraphQl));
-        // 2026-12-06: the GraphQL template also shows the API case fields and «Verktøy» (11 fields); every other field stays under advanced details.
+        // 2026-12-06: the GraphQL template also shows the API case fields and «Verktøy»; 2026-12-10 (0760f21f): and the case's own query and variables,
+        // so API Quality Review can send it without a captured call (13 fields). Every other field stays under advanced details.
         var shown = TechnicalCaseTemplates.For(TestWorkCategory.TechnicalGraphQl).Select(f => f.Key).ToList();
-        shown.Should().Equal("objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools");
+        shown.Should().Equal("objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools");
         cut.FindAll("[data-testid=tcd-field]").Take(shown.Count).Select(f => f.GetAttribute("data-key")).Should().Equal(shown);
         cut.Find("[data-testid=tcd-advanced]").QuerySelectorAll("[data-testid=tcd-field]").Should().HaveCount(TechnicalCaseTemplates.Fields.Count - shown.Count);
         cut.Find("textarea[data-key=objective]").Input("Barnet hentes");

@@ -392,9 +392,9 @@
             case TestDataPrimitive.BarnRegistreringId:
                 @* 2026-12-10: calculated from the BirkId in the same record, as M2LB's PersonAdapter does; recalculated when the BirkId changes. *@
                 <span class="tdx-inline"><input class="form-control tdx-mono" data-testid="@testId" aria-label="@label" placeholder="@TestDataResourceRules.Format(r.Type)" @bind="r.Value" @bind:event="oninput" />
-                    <button type="button" class="btn-secondary" data-testid="@($"{testId}-calculate")" disabled="@(EntryBirkId() is null)"
-                            title="@(EntryBirkId() is null ? "Add a field of type M2LB BirkId first." : "The id M2LB gives the child with this BirkId.")"
-                            @onclick="() => r.Value = M2lbChildIds.BarnRegistreringId(EntryBirkId()) ?? r.Value">Calculate from BirkId</button></span>
+                    <Button Size="UiSize.Sm" data-testid="@($"{testId}-calculate")" Disabled="@(EntryBirkId() is null)"
+                            Title="@(EntryBirkId() is null ? "Add a field of type M2LB BirkId first." : "The id M2LB gives the child with this BirkId.")"
+                            OnClick="() => r.Value = M2lbChildIds.BarnRegistreringId(EntryBirkId()) ?? r.Value">Calculate from BirkId</Button></span>
                 break;
             case TestDataPrimitive.BirkId:
                 <input class="form-control tdx-mono" data-testid="@testId" aria-label="@label" placeholder="@TestDataResourceRules.Format(r.Type)" value="@r.Value"
@@ -622,9 +622,9 @@
                                 </select>
                                 @if (col.Type == TestDataPrimitive.BarnRegistreringId)
                                 {
-                                    <button type="button" class="btn-secondary" data-testid="tdx-col-calculate" disabled="@(BirkIdColumn() < 0)"
-                                            title="@(BirkIdColumn() < 0 ? "Add a column of type M2LB BirkId first." : "Fill every row from its BirkId, as M2LB does.")"
-                                            @onclick="() => CalculateColumn(ci)">Calculate from BirkId</button>
+                                    <Button Size="UiSize.Sm" data-testid="tdx-col-calculate" Disabled="@(BirkIdColumn() < 0)"
+                                            Title="@(BirkIdColumn() < 0 ? "Add a column of type M2LB BirkId first." : "Fill every row from its BirkId, as M2LB does.")"
+                                            OnClick="() => CalculateColumn(ci)">Calculate from BirkId</Button>
                                 }
                                 <button type="button" class="btn-secondary" aria-label="@($"Delete column {ci + 1}")" @onclick="() => RemoveColumn(ci)">✕</button>
                             </th>
