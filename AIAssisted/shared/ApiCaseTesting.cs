@@ -349,6 +349,8 @@ public static class ApiCaseRunner
                 {
                     var name = Label(e);
                     if (!bodyHasValues || body is null) { checks.Add(new(name, null, "Not assessed: the answer's values are not available. Turn on «Show real values» in Endpoint Discovery.")); break; }
+                    // 2026-12-10 (real run: HTTP 401 with no body read as «Turn on Show real values»): an empty answer fails and says the status.
+                    if (body.Trim().Length == 0) { checks.Add(new(name, false, $"The answer has no body (HTTP {status}).")); break; }
                     if (!ReadJson()) { checks.Add(new(name, false, "The answer is not JSON, so the field cannot be read.")); break; }
                     var (present, node) = Field(json, e.Path!);
                     checks.Add(e.Kind switch
@@ -400,7 +402,10 @@ public static class ApiCaseRunner
                     checks.Add(new($"GraphQL error «{e.Value}»", match, graphQlErrors.Count == 0 ? "The answer has no GraphQL error." : "Errors in the answer: " + string.Join(" | ", graphQlErrors)));
                     break;
                 case ApiExpectationKind.NoGraphQlError:
-                    checks.Add(new("No GraphQL error", graphQlErrors.Count == 0, graphQlErrors.Count == 0 ? "No errors." : "Errors in the answer: " + string.Join(" | ", graphQlErrors)));
+                    // 2026-12-10: a refused request (HTTP 4xx/5xx) never ran the query, so «no error» does not hold.
+                    checks.Add(status >= 400 && graphQlErrors.Count == 0
+                        ? new("No GraphQL error", false, $"HTTP {status}: the request was refused before GraphQL ran.")
+                        : new("No GraphQL error", graphQlErrors.Count == 0, graphQlErrors.Count == 0 ? "No errors." : "Errors in the answer: " + string.Join(" | ", graphQlErrors)));
                     break;
             }
         }
@@ -543,6 +548,18 @@ public sealed record ApiCaseDirectRunRequest
     public string? Expect { get; init; }
     public string? GraphQlQuery { get; init; }
     public string? GraphQlVariables { get; init; }
+    /// <summary>The sign-in: <see cref="ApiCaseSignIn.Auto"/> (default), attended, unattended or none.</summary>
+    public string? SignIn { get; init; }
+}
+
+/// <summary>2026-12-10 (user: «We should support both Attended and Unattended»): how an API case sent from the case signs in.</summary>
+public static class ApiCaseSignIn
+{
+    /// <summary>The environment's API credential, else the unattended login, else your proxy session, else none.</summary>
+    public const string Auto = "auto";
+    public const string Attended = "attended";
+    public const string Unattended = "unattended";
+    public const string None = "none";
 }
 
 /// <summary>2026-12-10: which in-memory request/response of an API case sent from the case to show.</summary>

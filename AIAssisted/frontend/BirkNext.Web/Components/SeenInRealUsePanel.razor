@@ -20,6 +20,7 @@
             @if (_report is { Findings.Count: > 0 }) { <Button Icon="IconName.Download" Class="siru-btn" data-testid="siru-download" OnClick="DownloadAsync">Download report</Button> }
         </div>
     </header>
+    <AttendedOnlyNote What="Seen in real use" Observes="the calls your Edge made through the Local HTTPS proxy" Empty="@(_report is null || !_report.SessionActive)" />
 
     @if (_report is null)
     {

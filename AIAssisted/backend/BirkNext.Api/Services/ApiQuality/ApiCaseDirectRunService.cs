@@ -2,11 +2,13 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BirkNext.Api.Services.ExecutionEvidence;
+using BirkNext.Api.Services.LocalHttpsProxy;
 using BirkNext.ExecutionEvidence;
 using BirkNext.LocalHttpsProxy;
 using BirkNext.TestPlanning;
 
-namespace BirkNext.Api.Services.LocalHttpsProxy;
+/// <remarks>2026-12-10: lives outside Services/LocalHttpsProxy (attended only) because it chooses between the proxy session and the unattended login.</remarks>
+namespace BirkNext.Api.Services.ApiQuality;
 
 /// <summary>
 /// 2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»; «In some cases we dont have frontend»): «Kjør» on
@@ -17,7 +19,8 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 /// </summary>
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
-    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null)
+    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
+    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -65,38 +68,46 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object."); }
         catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case."); }
 
-        var (kind, label) = SignInFor(request);
+        var (kind, label, notPossible) = SignInFor(request);
+        if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label));
         var run = new ExecutionRunRequest
         {
             EnvironmentId = request.ProfileId, Authentication = kind, ProfileId = request.ProfileId, ContextFingerprint = request.ContextFingerprint,
             EnvironmentType = request.EnvironmentType, TargetUrl = request.TargetUrl,
         };
-        string? signInProblem = null;
+        string? signInProblem = null, signedInAs = null;
         async Task<IReadOnlyCollection<string>> SignIn(HttpRequestMessage message, CancellationToken token)
         {
             if (kind == ExecutionAuthenticationKind.None || credentials is null) return [];
             var applied = await credentials.ApplyAsync(run, message, token);
             if (applied.Problem is { } problem) { signInProblem = problem; throw new InvalidOperationException(problem); }
+            signedInAs = applied.Identity;
             return applied.Headers;
         }
 
         try
         {
             var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);
+            // A refused unattended sign-in is not reused: the next run signs in again.
+            if (sent.StatusCode == 401 && kind == ExecutionAuthenticationKind.UnattendedLogin) unattendedTokens?.Forget();
             var id = Guid.NewGuid().ToString("N");
             var call = ObservedCallBuilder.FromInspection(sent, showValues: true, bearerSent: kind != ExecutionAuthenticationKind.None, _clock.GetUtcNow(), id)
-                with { Resent = true, SignedInAs = kind == ExecutionAuthenticationKind.AttendedSession && request.ContextFingerprint is { } fp ? attended?.Describe(request.ProfileId, fp)?.Identity : null };
+                with { Resent = true, SignedInAs = signedInAs ?? (kind == ExecutionAuthenticationKind.AttendedSession && request.ContextFingerprint is { } fp ? attended?.Describe(request.ProfileId, fp)?.Identity : null) };
             exchanges.Add(request.ProfileId, call);
-            var checks = ApiCaseRunner.Evaluate(spec.Expectations, sent.StatusCode, call.ResponseBody?.Text, call.ResponseBody?.Text is not null,
+            // Values are always shown for a run from the case; an answer without a body is an empty body, not hidden values.
+            var checks = ApiCaseRunner.Evaluate(spec.Expectations, sent.StatusCode, call.ResponseBody?.Text ?? "", true,
                 call.GraphQl?.ErrorMessages ?? [], sent.TotalMs, sent.ResponseHeaders);
             var outcome = ApiCaseRunner.Outcome(checks);
-            var message = outcome switch
+            var signInHint = sent.StatusCode is 401 or 403
+                ? $" The API refused the sign-in ({label}). {(kind == ExecutionAuthenticationKind.None ? "Set up and validate unattended login, configure an API credential for the environment, or start the Local HTTPS proxy and sign in." : "Check that this identity has access in the environment.")}"
+                : "";
+            var message = (outcome switch
             {
                 ApiCaseOutcome.Passed => $"Passed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, every check held.",
                 ApiCaseOutcome.Failed => $"Failed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, {checks.Count(c => c.Passed == false)} of {checks.Count} checks did not hold.",
                 _ => checks.Count == 0 ? $"Sent: HTTP {sent.StatusCode}. The case states no expected answer, so nothing was judged."
                     : $"Sent: HTTP {sent.StatusCode}. Some checks could not be assessed.",
-            };
+            }) + signInHint;
             return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs));
         }
         catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label)); }
@@ -106,13 +117,33 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     }
 
     /// <summary>The environment's unattended API credential when one is configured; else the tester's proxy session when it is signed in; else none.</summary>
-    private (ExecutionAuthenticationKind Kind, string Label) SignInFor(ApiCaseDirectRunRequest request)
+    /// <summary>
+    /// 2026-12-10 (user: «We should support both Attended and Unattended»): the run's sign-in, chosen before anything is sent and never switched
+    /// after a failure. Auto: the environment's API credential, else the validated unattended login (for its own application), else the tester's
+    /// proxy session, else none. «unattended» / «attended» use only that one, and say why when it is not available.
+    /// </summary>
+    private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request)
     {
+        const string UnattendedLabel = "unattended login";
+        const string AttendedLabel = "your signed-in proxy session";
+        var attendedActive = attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null;
+        var unattended = unattendedTokens?.For(request.TargetUrl);
+        switch ((request.SignIn ?? ApiCaseSignIn.Auto).Trim().ToLowerInvariant())
+        {
+            case ApiCaseSignIn.Unattended:
+                return unattended is { Applies: true } u ? (ExecutionAuthenticationKind.UnattendedLogin, $"{UnattendedLabel} ({u.Identity})", null)
+                    : (ExecutionAuthenticationKind.UnattendedLogin, UnattendedLabel, unattended?.Reason ?? "Unattended login is not available in this BirkNext instance.");
+            case ApiCaseSignIn.Attended:
+                return attendedActive ? (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, null)
+                    : (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, "No attended session: start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.");
+            case ApiCaseSignIn.None:
+                return (ExecutionAuthenticationKind.None, "no sign-in", null);
+        }
         if (serviceCredentials?.Get(request.ProfileId) is { } configured)
-            return (configured.Kind, configured.Kind == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)");
-        if (attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null)
-            return (ExecutionAuthenticationKind.AttendedSession, "your signed-in proxy session");
-        return (ExecutionAuthenticationKind.None, "no sign-in");
+            return (configured.Kind, configured.Kind == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)", null);
+        if (unattended is { Applies: true } ready) return (ExecutionAuthenticationKind.UnattendedLogin, $"{UnattendedLabel} ({ready.Identity})", null);
+        if (attendedActive) return (ExecutionAuthenticationKind.AttendedSession, AttendedLabel, null);
+        return (ExecutionAuthenticationKind.None, "no sign-in", null);
     }
 
     private static string Resolve(string baseUrl, string pathOrUrl) =>

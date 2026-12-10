@@ -31,7 +31,11 @@ public interface ITransientAuthenticatedApiContextStore
 /// <summary>Write/apply surface. Only the proxy session (store) and the execution service (apply) use it.</summary>
 internal interface ITransientCredentialSink
 {
-    void Store(string profileId, string contextFingerprint, string observedHost, ApprovedHostSet scope, string bearerToken, DateTimeOffset expiresAt, string format, string? identity = null);
+    /// <param name="observedPath">2026-12-10: the path of the request the bearer was observed on. The bearer is also kept for that API area (host +
+    /// first two path segments, «/api/person»), because an application may use one token per API (a real M2LB run: a token for
+    /// /api/autorisasjon was refused by /api/person, «The audience '(null)' is invalid»).</param>
+    void Store(string profileId, string contextFingerprint, string observedHost, ApprovedHostSet scope, string bearerToken, DateTimeOffset expiresAt, string format, string? identity = null,
+        string? observedPath = null);
     /// <summary>Applies the credential to an HTTPS request for an approved authority of the same environment. False when unavailable or out of scope.</summary>
     bool TryApply(string profileId, string contextFingerprint, HttpRequestMessage request);
     /// <summary>As <see cref="TryApply(string, string, HttpRequestMessage)"/>, and says which credential generation was applied.</summary>
@@ -56,13 +60,29 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.UtcNow);
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _generations = new(StringComparer.Ordinal);
+    /// <summary>The newest bearer per API area («profile|host/api/person»), next to the newest bearer of the environment (the fallback).</summary>
+    private readonly ConcurrentDictionary<string, Entry> _areas = new(StringComparer.Ordinal);
+
+    /// <summary>The API area of a request: host and the first two path segments («m2lbqa.example.no/api/person»); null without a path.</summary>
+    internal static string? Area(string host, string? path)
+    {
+        var segments = (path ?? "").Split('?')[0].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length == 0 ? null : $"{host.ToLowerInvariant()}/{string.Join('/', segments.Take(2)).ToLowerInvariant()}";
+    }
+
+    private static string AreaKey(string profileId, string area) => $"{profileId}|{area}";
 
     public bool IsAuthenticatedApiContextAvailable(string profileId, string contextFingerprint) => Current(profileId, contextFingerprint) is not null;
 
     public AuthenticatedApiContextDescriptor? Describe(string profileId, string contextFingerprint) =>
         Current(profileId, contextFingerprint) is { } entry ? new(entry.ObservedHost, entry.ObservedAt, entry.ExpiresAt, entry.Format, entry.Scope.Authorities, entry.Generation, entry.Identity) : null;
 
-    public void Invalidate(string profileId) { if (_entries.TryRemove(profileId, out var entry)) entry.Wipe(); }
+    public void Invalidate(string profileId)
+    {
+        if (_entries.TryRemove(profileId, out var entry)) entry.Wipe();
+        foreach (var key in _areas.Keys.Where(k => k.StartsWith(profileId + "|", StringComparison.Ordinal)).ToArray())
+            if (_areas.TryRemove(key, out var area)) area.Wipe();
+    }
 
     public void InvalidateAll() { foreach (var key in _entries.Keys.ToArray()) Invalidate(key); }
 
@@ -72,10 +92,13 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         var purged = 0;
         foreach (var pair in _entries)
             if (pair.Value.ExpiresAt <= now && _entries.TryRemove(pair.Key, out var entry)) { entry.Wipe(); purged++; }
+        foreach (var pair in _areas)
+            if (pair.Value.ExpiresAt <= now && _areas.TryRemove(pair.Key, out var area)) area.Wipe();
         return purged;
     }
 
-    void ITransientCredentialSink.Store(string profileId, string contextFingerprint, string observedHost, ApprovedHostSet scope, string bearerToken, DateTimeOffset expiresAt, string format, string? identity)
+    void ITransientCredentialSink.Store(string profileId, string contextFingerprint, string observedHost, ApprovedHostSet scope, string bearerToken, DateTimeOffset expiresAt, string format, string? identity,
+        string? observedPath)
     {
         if (string.IsNullOrWhiteSpace(profileId) || string.IsNullOrWhiteSpace(contextFingerprint) || !BearerTokenInspector.LooksLikeBearerToken(bearerToken))
             throw new ArgumentException("A profile, context fingerprint and well-formed bearer credential are required.");
@@ -86,6 +109,21 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         var generation = same ? previous!.Generation : _generations.AddOrUpdate(profileId, 1, (_, g) => g + 1);
         var entry = new Entry(contextFingerprint, observedHost, scope, bytes, _clock(), expiresAt, format, hash, generation, identity);
         _entries.AddOrUpdate(profileId, entry, (_, old) => { old.Wipe(); return entry; });
+        if (Area(observedHost, observedPath) is { } area)
+        {
+            // Its own copy of the secret: wiping one entry never empties the other.
+            var areaEntry = new Entry(contextFingerprint, observedHost, scope, (byte[])bytes.Clone(), _clock(), expiresAt, format, hash, generation, identity);
+            _areas.AddOrUpdate(AreaKey(profileId, area), areaEntry, (_, old) => { old.Wipe(); return areaEntry; });
+        }
+    }
+
+    /// <summary>The bearer the application used for the request's API area, else the environment's newest bearer.</summary>
+    private Entry? For(string profileId, string contextFingerprint, Uri uri)
+    {
+        if (Area(uri.IdnHost, uri.AbsolutePath) is { } area && _areas.TryGetValue(AreaKey(profileId, area), out var own)
+            && own.ExpiresAt > _clock() && string.Equals(own.ContextFingerprint, contextFingerprint, StringComparison.Ordinal))
+            return own;
+        return Current(profileId, contextFingerprint);
     }
 
     bool ITransientCredentialSink.TryApply(string profileId, string contextFingerprint, HttpRequestMessage request) =>
@@ -94,8 +132,9 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     bool ITransientCredentialSink.TryApply(string profileId, string contextFingerprint, HttpRequestMessage request, out AttendedSessionStamp? stamp)
     {
         stamp = null;
-        var entry = Current(profileId, contextFingerprint);
-        if (entry is null || request.RequestUri is not { IsAbsoluteUri: true } uri || !entry.Scope.ContainsUri(uri)) return false;
+        if (request.RequestUri is not { IsAbsoluteUri: true } uri) return false;
+        var entry = For(profileId, contextFingerprint, uri);
+        if (entry is null || !entry.Scope.ContainsUri(uri)) return false;
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", entry.Reveal());
         stamp = new(entry.Generation, entry.Identity, entry.ExpiresAt);
         return true;
@@ -106,8 +145,9 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     bool ITransientCredentialSink.TryLease(string profileId, string contextFingerprint, Uri target, out string bearerToken, out DateTimeOffset expiresAt)
     {
         (bearerToken, expiresAt) = ("", default);
-        var entry = Current(profileId, contextFingerprint);
-        if (entry is null || !target.IsAbsoluteUri || !entry.Scope.ContainsUri(target)) return false;
+        if (!target.IsAbsoluteUri) return false;
+        var entry = For(profileId, contextFingerprint, target);
+        if (entry is null || !entry.Scope.ContainsUri(target)) return false;
         (bearerToken, expiresAt) = (entry.Reveal(), entry.ExpiresAt);
         return true;
     }

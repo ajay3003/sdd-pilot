@@ -138,7 +138,7 @@ public sealed partial class ApiServiceCredentialStore
 /// run records only the configuration reference.
 /// </summary>
 public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContextStore? attended, ApiServiceCredentialStore? service, IHttpClientFactory http,
-    TimeProvider? clock = null, ILogger<ExecutionCredentialResolver>? logger = null)
+    TimeProvider? clock = null, ILogger<ExecutionCredentialResolver>? logger = null, BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null)
 {
     public const string TokenClientName = "api-service-token";
     public const int MaxTokenResponseBytes = 64 * 1024;
@@ -162,6 +162,7 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
         ExecutionAuthenticationKind.AttendedSession => "Attended: the tester's own session (Local HTTPS proxy)",
         ExecutionAuthenticationKind.ClientCredentials => "Unattended: OAuth2 client credentials",
         ExecutionAuthenticationKind.ApiKey => "Unattended: API key",
+        ExecutionAuthenticationKind.UnattendedLogin => "Unattended: the automation identity's login (unattended login)",
         _ => "None",
     };
 
@@ -175,6 +176,14 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
         switch (kind)
         {
             case ExecutionAuthenticationKind.None: return new("None", "none", null);
+            case ExecutionAuthenticationKind.UnattendedLogin:
+            {
+                var reference = $"unattended-login:{r.EnvironmentId}";
+                if (unattendedTokens is null) return new(Label(kind), reference, "Unattended login is not available in this BirkNext instance.");
+                if (origin.Scheme != Uri.UriSchemeHttps) return new(Label(kind), reference, "The unattended login's sign-in is sent only over HTTPS.");
+                var applies = unattendedTokens.For(r.TargetUrl ?? "");
+                return new(Label(kind), applies.Identity is { } who ? $"{reference}:{who}" : reference, applies.Applies ? null : applies.Reason);
+            }
             case ExecutionAuthenticationKind.AttendedSession:
             {
                 var reference = $"attended-session:{r.EnvironmentId}";
@@ -217,6 +226,14 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
                 return ((ITransientCredentialSink)attended!).TryApply(r.ProfileId!, r.ContextFingerprint!, message, out var stamp) && stamp is not null
                     ? new(["Authorization"], null, $"attended-session:{r.EnvironmentId}#g{stamp.Generation}", stamp.Identity)
                     : new([], "The attended session expired or no longer covers this host.", SessionUnavailable: true);
+            case ExecutionAuthenticationKind.UnattendedLogin:
+            {
+                // The bearer the application sends to this very API after the unattended sign-in (memory only, renewed before it expires).
+                var (token, tokenProblem) = await unattendedTokens!.GetAsync(r.TargetUrl!, message.RequestUri!, ct);
+                if (token is null) return new([], tokenProblem ?? "The unattended login gave no sign-in for this API.");
+                message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                return new(["Authorization"], null, $"unattended-login:{r.EnvironmentId}", unattendedTokens.For(r.TargetUrl!).Identity);
+            }
             case ExecutionAuthenticationKind.ApiKey:
             {
                 var view = service!.Get(r.EnvironmentId)!;

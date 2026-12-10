@@ -1,0 +1,2 @@
+.aon { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; margin: .25rem 0 .75rem; font-size: .875rem; color: var(--bn-text-muted, #555); }
+.aon ::deep .aon-tag { flex: none; }

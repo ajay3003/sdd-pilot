@@ -126,6 +126,11 @@ public sealed class ContractBulkBindingService(AppDbContext db, ContractRegistry
                     return "missing";
                 }
                 return $"{view.Reference} (v{view.Version}{(view.Scope is { Length: > 0 } scope ? $", scope {scope}" : "")})";
+            case ExecutionAuthenticationKind.UnattendedLogin:
+                if (credentials?.Prepare(new ExecutionRunRequest { EnvironmentId = r.Environment.EnvironmentId, EnvironmentType = r.Environment.EnvironmentType,
+                        TargetUrl = r.Environment.TargetUrl, Authentication = r.Authentication }, new Uri("https://unattended.invalid")) is { Problem: { } unattendedProblem })
+                { reasons.Add($"Unattended login: {unattendedProblem} Tests stay not ready until it is validated; the binding can still be saved."); return "unattended login (not ready now)"; }
+                return "unattended login";
             default: // attended session: the tester's own sign-in through the Local HTTPS proxy, checked when tests are listed and run
                 if (credentials is not null && Uri.TryCreate(r.Environment.TargetUrl, UriKind.Absolute, out var target))
                 {

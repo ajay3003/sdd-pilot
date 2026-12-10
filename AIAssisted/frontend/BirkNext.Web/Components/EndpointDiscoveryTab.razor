@@ -46,6 +46,7 @@
     </details>
 
     <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.EndpointDiscovery" Profile="Profile" />
+    <AttendedOnlyNote What="Endpoint Discovery" Observes="the calls your Edge makes through the Local HTTPS proxy" Empty="@(!Live.ObservationActive && AllEndpoints.Count == 0)" />
     <h4>Live discovery</h4>
     <div class="ed-overview" data-testid="discovery-overview">
         <div class="ed-ov-item" title="@ObservationHelp"><span class="ed-ov-label">Observation</span><span class="ed-ov-value" data-testid="discovery-active">@(Live.ObservationActive ? "Active" : "Inactive")</span></div>

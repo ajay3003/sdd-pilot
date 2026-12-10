@@ -400,6 +400,8 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.BrowserAuthenticat
     sp.GetRequiredService<ILogger<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginRunner>>(),
     entraHosts: BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.DevelopmentHosts(builder.Environment, builder.Configuration)));
 builder.Services.AddScoped<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>();
+// 2026-12-10: the API sign-in the application sends after the unattended login (AQR cases, Contract Testing); memory only.
+builder.Services.AddSingleton<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>();
 builder.Services.AddScoped<BirkNext.Api.Services.RuntimeAuthentication.RuntimeAuthenticationResolver>();
 
 // Interactive authenticated review is local-workstation-only and disabled by default.
@@ -469,8 +471,8 @@ builder.Services.AddSingleton<IAuthenticatedApiExecutionService, AuthenticatedAp
 builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunStore>();
 builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunService>();
 // 2026-12-10: API cases sent from the case itself (no captured call); their request/response kept in memory only.
-builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseExchangeStore>();
-builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseDirectRunService>();
+builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.ApiCaseExchangeStore>();
+builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.ApiCaseDirectRunService>();
 builder.Services.AddSingleton<IAuthenticatedReviewGateway, AuthenticatedReviewGateway>();
 builder.Services.AddSingleton<BirkNext.Api.Services.FrontendQualityEngines.IFrontendAuthenticatedApiSurfaceService, BirkNext.Api.Services.FrontendQualityEngines.FrontendAuthenticatedApiSurfaceService>();
 builder.Services.AddSingleton(TimeProvider.System);

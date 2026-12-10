@@ -335,6 +335,7 @@
         _busy = true;
         try
         {
+            UnattendedLoginStateCache.Forget();
             var (view, error) = await Api.SaveAsync(new SaveUnattendedLoginRequest
             {
                 IdentityAlias = _provider == UnattendedLoginProvider.MicrosoftEntraId ? null : _identity, LoginName = _loginName, Password = _password, LoginUrl = _loginUrl,
@@ -378,6 +379,7 @@
         _busy = true;
         try
         {
+            UnattendedLoginStateCache.Forget();
             var (view, error) = await Api.SetEnabledAsync(!_view.Enabled);
             if (view is not null) _view = view;
             _actionError = error;

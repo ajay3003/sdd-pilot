@@ -25,6 +25,7 @@
     else
     {
     <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.BrowserDiscovery" Profile="Profile" />
+    <AttendedOnlyNote What="Browser Discovery" Observes="the pages the Browser Companion sees in your Edge" Empty="@(EvidencedCount == 0)" />
 
     @* One notice for the companion situation, or none. A connected companion with no page open is not a warning. *@
     @if (BrowserCompanionSituations.Alert(Situation, EvidencedCount, Status.OriginPermissionRequired ? Status.ApprovedOrigins : null) is { } alert)

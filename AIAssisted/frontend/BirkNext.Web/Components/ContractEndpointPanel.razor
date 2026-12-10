@@ -38,6 +38,7 @@
                     <option value="@ExecutionAuthenticationKind.AttendedSession">Attended — my session through the Local HTTPS proxy</option>
                     <option value="@ExecutionAuthenticationKind.ClientCredentials">Unattended — OAuth2 client credentials</option>
                     <option value="@ExecutionAuthenticationKind.ApiKey">Unattended — API key</option>
+                    <option value="@ExecutionAuthenticationKind.UnattendedLogin">Unattended — the unattended login (automation identity)</option>
                 </select>
             </label>
         </div>
@@ -103,7 +104,7 @@
     }
 
     private string Summary() => _binding is null ? "· not set (anonymous, no base path)"
-        : $"· {(_binding.Authentication switch { ExecutionAuthenticationKind.AttendedSession => "attended session", ExecutionAuthenticationKind.ClientCredentials => "client credentials", ExecutionAuthenticationKind.ApiKey => "API key", _ => "anonymous" })}"
+        : $"· {(_binding.Authentication switch { ExecutionAuthenticationKind.AttendedSession => "attended session", ExecutionAuthenticationKind.ClientCredentials => "client credentials", ExecutionAuthenticationKind.ApiKey => "API key", ExecutionAuthenticationKind.UnattendedLogin => "unattended login", _ => "anonymous" })}"
           + (Protocol == ApiContractProtocol.GraphQl ? $" · {_binding.GraphQlPath ?? "/graphql"}" : $" · {(string.IsNullOrEmpty(_binding.BasePath) ? "no base path" : _binding.BasePath)}");
 
     private async Task SaveBindingAsync()

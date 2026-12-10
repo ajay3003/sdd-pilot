@@ -463,7 +463,7 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
             return $"The operation requires {string.Join(", ", op!.Security)}. Choose its authentication for this contract in this environment; it is never sent anonymously instead.";
         if (schemes.All(s => s == "basic")) return "The operation requires HTTP Basic authentication, which contract test runs do not support.";
         var bearer = schemes.Any(s => s is "bearer" or "oauth2" or "openidconnect" or "jwt");
-        var fits = kind is ExecutionAuthenticationKind.AttendedSession or ExecutionAuthenticationKind.ClientCredentials ? bearer : schemes.Contains("apikey");
+        var fits = kind is ExecutionAuthenticationKind.AttendedSession or ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.UnattendedLogin ? bearer : schemes.Contains("apikey");
         return fits ? null : $"The operation requires {string.Join(", ", op!.Security)}; {ExecutionCredentialResolver.Label(kind)} does not provide that.";
     }
 

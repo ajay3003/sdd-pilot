@@ -1,0 +1,34 @@
+@using BirkNext.BrowserAuthentication
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@*
+    2026-12-10 (user: «Maybe disable Endpoint Discovery and Browser Discovery and More panes which are irrelevant when unattended is ON? Need
+    audit» → audit → «yes build 1 and 2»): the attended-only panes stay usable (your own browsing is still captured while unattended login is
+    on), but say so. Nothing is shown while unattended login is off, so attended-only testers see no extra text. With unattended login on: an
+    «Attended» tag and what the pane observes; when the pane is empty, also where unattended runs show up instead.
+*@
+@if (_view is { Enabled: true, Configured: true })
+{
+    <p class="aon" role="note" data-testid="attended-only-note" data-empty="@(Empty ? "true" : "false")">
+        <Tag Color="UiColor.Neutral" Class="aon-tag">Attended</Tag>
+        <span>@What observes your own browsing@(Observes is { Length: > 0 } o ? $" ({o})" : "").</span>
+        @if (Empty)
+        {
+            <span data-testid="attended-only-note-unattended"> Unattended login is on, and its runs never appear here: they show in Frontend Quality Review (runtime and accessibility), API Quality Review → Testplans with real calls (sign-in: unattended login) and Contract Testing.</span>
+        }
+    </p>
+}
+
+@code {
+    /// <summary>The pane, as the tester knows it («Endpoint Discovery»).</summary>
+    [Parameter, EditorRequired] public string What { get; set; } = "";
+    /// <summary>How it observes («through the Local HTTPS proxy in your Edge»).</summary>
+    [Parameter] public string? Observes { get; set; }
+    /// <summary>Nothing captured: also say where unattended runs show up.</summary>
+    [Parameter] public bool Empty { get; set; }
+
+    private UnattendedLoginView? _view;
+
+    protected override async Task OnInitializedAsync() => _view = await UnattendedLoginStateCache.GetAsync(Services);
+}

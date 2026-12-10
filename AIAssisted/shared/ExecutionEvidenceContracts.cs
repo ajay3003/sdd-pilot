@@ -68,7 +68,9 @@ public sealed record CapturedHeader(string Name, string Value, bool Redacted = f
 /// (encrypted at rest, applied in the backend only). Attended and unattended are never substituted for each other.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ExecutionAuthenticationKind { None, AttendedSession, ClientCredentials, ApiKey }
+/// <remarks>2026-12-10 <c>UnattendedLogin</c>: the bearer the application sends after the validated unattended (browser) login of the automation
+/// identity — for the application that login is configured for only. Appended, so stored values keep their numbers.</remarks>
+public enum ExecutionAuthenticationKind { None, AttendedSession, ClientCredentials, ApiKey, UnattendedLogin }
 
 /// <summary>
 /// What authentication did for one logical call. NotApplicable: the run is anonymous. Authenticated: the run's credential was applied and the
