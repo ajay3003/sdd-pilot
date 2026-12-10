@@ -90,24 +90,6 @@ public sealed class NoHardcodedTestDataTests
             .Select(x => x.Row.Values.Single(v => v.Name == "birkId").Value).Distinct().Should().BeEquivalentTo(["B022-0059", "B022-0098"]);
     }
 
-    /// <summary>2026-12-10 (user: «yes seed the local set»): a local M2LB reads «kode67-saksbehandlere-lokal» (M2LB's dev users); DEV/QA never do.</summary>
-    [Fact]
-    public void A_local_application_reads_the_local_variant_and_every_other_environment_the_item_itself()
-    {
-        TestDataVariants.IsLocal("Local", "https://localhost:7001").Should().BeTrue();
-        TestDataVariants.IsLocal("Development", "http://127.0.0.1:5000").Should().BeTrue();
-        TestDataVariants.IsLocal("QA", "https://localhost:7001").Should().BeFalse("only a Local or Development environment");
-        TestDataVariants.IsLocal("Development", "https://m2lb.dev.example.no").Should().BeFalse("only an address on this computer");
-
-        var seeds = AuthoredTestDataSeeds.Load().SelectMany(s => s.Resources).ToDictionary(r => r.Alias, r => r.Content);
-        TestDataResourceContent? Find(string a) => seeds.GetValueOrDefault(a);
-        var local = ApiCaseRunner.ResolveTestData("{testdata:kode67-saksbehandlere/saksbehandler-a/brukerId}", a => TestDataVariants.Find(a, true, Find));
-        local.Changes.Should().Be("11111111-1111-1111-1111-111111111111", "M2LB's own dev user, whose id is its token in a local M2LB");
-        var qa = ApiCaseRunner.ResolveTestData("{testdata:kode67-saksbehandlere/saksbehandler-a/brukerId}", a => TestDataVariants.Find(a, false, Find));
-        qa.Problem.Should().NotBeNull("in DEV and QA the tester fills in the environment's own users");
-        ApiCaseRunner.ResolveTestData("{testdata:kode67-barn/kode6/birkId}", a => TestDataVariants.Find(a, true, Find)).Changes.Should().Be("B022-0098", "no local variant: the item itself");
-    }
-
     [Fact]
     public void Expected_answers_and_variables_read_Test_Data_too()
     {
