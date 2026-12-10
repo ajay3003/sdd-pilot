@@ -88,7 +88,7 @@ public sealed class BrowserAuthenticationEntraTests : BunitContext
         page.Find("[data-testid=ba-configure]").Click();
 
         page.Find("[data-testid=ba-form-provider]").GetAttribute("value").Should().Be(nameof(UnattendedLoginProvider.MicrosoftEntraId));
-        page.Find("[data-testid=ba-form-url]").GetAttribute("value").Should().Be("https://m2lbdev.bufetat.no");
+        page.Find("[data-testid=ba-form-url]").GetAttribute("value").Should().Be("https://m2lbqa.bufetat.no", "testers use QA");
         var login = page.Find("[data-testid=ba-form-login]");
         login.GetAttribute("role").Should().Be("combobox");
         login.GetAttribute("value").Should().Be(TestUser);
