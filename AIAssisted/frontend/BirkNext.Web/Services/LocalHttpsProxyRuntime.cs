@@ -46,6 +46,14 @@ public interface ILocalHttpsProxyApiService
     Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseDirectAsync(BirkNext.TestPlanning.ApiCaseDirectRunRequest request) => Task.FromResult<BirkNext.TestPlanning.ApiCaseRunResult?>(null);
     /// <summary>2026-12-10: the request and response of such a run (memory only in the backend), or null.</summary>
     Task<ObservedCall?> ApiCaseExchangeAsync(string profileId, string callId) => Task.FromResult<ObservedCall?>(null);
+    // 2026-12-10 (user: «use review real calls to manipulate the calls and save … delete and delete all»): saved real calls (this PC only).
+    Task<IReadOnlyList<SavedCall>> SavedCallsAsync(string profileId) => Task.FromResult<IReadOnlyList<SavedCall>>([]);
+    Task<SaveCallsResult> SaveCallsAsync(SaveCallsRequest request) => Task.FromResult(new SaveCallsResult(0, "Saving calls is not available in this host.", []));
+    Task<SavedCall?> UpdateSavedCallAsync(string profileId, string id, SavedCallUpdate update) => Task.FromResult<SavedCall?>(null);
+    Task DeleteSavedCallAsync(string profileId, string id) => Task.CompletedTask;
+    Task<int> DeleteAllSavedCallsAsync(string profileId) => Task.FromResult(0);
+    Task<ObservedCallResendResult> RunSavedCallAsync(string id, SavedCallRunRequest request) =>
+        Task.FromResult(new ObservedCallResendResult(false, "Run again is not available in this host."));
 }
 
 public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProxyApiService
@@ -93,6 +101,29 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
         using var response = await http.PostAsJsonAsync("api/local-https-proxy/observed-calls/case-exchange", new BirkNext.TestPlanning.ApiCaseExchangeQuery(profileId, callId));
         return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ObservedCall>();
     }
+
+    private static string Q(string v) => Uri.EscapeDataString(v);
+    public async Task<IReadOnlyList<SavedCall>> SavedCallsAsync(string profileId) =>
+        await http.GetFromJsonAsync<List<SavedCall>>($"api/local-https-proxy/saved-calls?profileId={Q(profileId)}") ?? [];
+    public Task<SaveCallsResult> SaveCallsAsync(SaveCallsRequest request) => PostAsync<SaveCallsResult>("api/local-https-proxy/saved-calls", request);
+    public async Task<SavedCall?> UpdateSavedCallAsync(string profileId, string id, SavedCallUpdate update)
+    {
+        using var response = await http.PutAsJsonAsync($"api/local-https-proxy/saved-calls/{Q(id)}?profileId={Q(profileId)}", update);
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<SavedCall>();
+    }
+    public async Task DeleteSavedCallAsync(string profileId, string id)
+    {
+        using var response = await http.DeleteAsync($"api/local-https-proxy/saved-calls/{Q(id)}?profileId={Q(profileId)}");
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound) response.EnsureSuccessStatusCode();
+    }
+    public async Task<int> DeleteAllSavedCallsAsync(string profileId)
+    {
+        using var response = await http.DeleteAsync($"api/local-https-proxy/saved-calls?profileId={Q(profileId)}");
+        var body = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        return body.TryGetProperty("deleted", out var n) ? n.GetInt32() : 0;
+    }
+    public Task<ObservedCallResendResult> RunSavedCallAsync(string id, SavedCallRunRequest request) =>
+        PostAsync<ObservedCallResendResult>($"api/local-https-proxy/saved-calls/{Q(id)}/run", request);
 }
 
 /// <summary>

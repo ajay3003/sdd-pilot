@@ -968,3 +968,35 @@ public static class ApiSignInActions
 
 /// <summary>One operation of an API as the dedicated browser's session saw it (<see cref="Calls"/> = 0: known only from Endpoint Discovery).</summary>
 public sealed record ApiSignInOperation(string Name, string? Page, int Calls);
+
+/// <summary>
+/// 2026-12-10 (user: «use review real calls to manipulate the calls and save … select which calls to save … search and filters»; «Request +
+/// response»; «We also need to delete and delete all»): a real call kept on this PC (App_Data, never pushed), with its request and response,
+/// so it can be run again and compared. The sign-in is never kept: a saved call is always sent with the current sign-in.
+/// </summary>
+public sealed record SavedCall
+{
+    public string Id { get; init; } = "";
+    public string ProfileId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public List<string> Tags { get; init; } = [];
+    public string? Note { get; init; }
+    public DateTimeOffset SavedAt { get; init; }
+    /// <summary>Saved from «Edit and resend» (a changed copy), not as the application sent it.</summary>
+    public bool Edited { get; init; }
+    /// <summary>The call as captured: request and response (values as they were shown when it was saved).</summary>
+    public ObservedCall Call { get; init; } = new();
+    /// <summary>The newest «Run again», kept so the comparison survives a reload; null = never run again.</summary>
+    public ObservedCall? LastRun { get; init; }
+}
+
+/// <summary>Save the chosen captured calls of the running proxy session (by call id; resent calls included).</summary>
+public sealed record SaveCallsRequest(string SessionId, string ProfileId, string ContextFingerprint, List<string> CallIds, List<string>? Tags = null);
+
+public sealed record SaveCallsResult(int Saved, string Message, List<SavedCall> Calls);
+
+/// <summary>Rename, tag or annotate a saved call.</summary>
+public sealed record SavedCallUpdate(string Name, List<string> Tags, string? Note);
+
+/// <summary>«Run again» on saved calls: sent read-only with the current sign-in of the running proxy session.</summary>
+public sealed record SavedCallRunRequest(string SessionId, string ProfileId, string ContextFingerprint);

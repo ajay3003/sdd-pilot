@@ -469,6 +469,7 @@ builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<LocalH
 builder.Services.AddSingleton<IAuthenticatedApiExecutionService, AuthenticatedApiExecutionService>();
 // 2026-12-06: API cases from testplans, run from API Quality Review on captured real calls (read-only resend through the backend).
 builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunStore>();
+builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>();
 builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunService>();
 // 2026-12-10: API cases sent from the case itself (no captured call); their request/response kept in memory only.
 builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.ApiCaseExchangeStore>();

@@ -46,6 +46,11 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     public async Task<IActionResult> ResendObservedCall(ObservedCallResendRequest request, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
+        return Ok(await ResendAsync(request, ct));
+    }
+
+    private async Task<ObservedCallResendResult> ResendAsync(ObservedCallResendRequest request, CancellationToken ct)
+    {
         var session = new LocalHttpsProxySessionRequest(request.SessionId, request.ProfileId, request.ContextFingerprint);
         try
         {
@@ -56,21 +61,75 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
                 if (!string.IsNullOrWhiteSpace(request.GraphQlVariablesJson))
                 {
                     try { variables = System.Text.Json.Nodes.JsonNode.Parse(request.GraphQlVariablesJson); }
-                    catch (System.Text.Json.JsonException) { return Ok(new ObservedCallResendResult(false, "The variables are not valid JSON. Check quotes, commas and brackets.")); }
-                    if (variables is not System.Text.Json.Nodes.JsonObject) return Ok(new ObservedCallResendResult(false, "The variables must be a JSON object, like { \"search\": \"25-\" }."));
+                    catch (System.Text.Json.JsonException) { return (new ObservedCallResendResult(false, "The variables are not valid JSON. Check quotes, commas and brackets.")); }
+                    if (variables is not System.Text.Json.Nodes.JsonObject) return (new ObservedCallResendResult(false, "The variables must be a JSON object, like { \"search\": \"25-\" }."));
                 }
                 body = System.Text.Json.JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables, operationName = request.GraphQlOperationName });
             }
             var sent = await execution.SendForInspectionAsync(session, request.Method, request.Url, body, ct);
             var call = await proxy.RecordResentCallAsync(session, sent);
-            return Ok(new ObservedCallResendResult(true, $"Sent. The server answered HTTP {call.StatusCode}.", call));
+            return (new ObservedCallResendResult(true, $"Sent. The server answered HTTP {call.StatusCode}.", call));
         }
-        catch (ArgumentException ex) { return Ok(new ObservedCallResendResult(false, ex.Message.StartsWith("Only", StringComparison.Ordinal) || ex.Message.StartsWith("The", StringComparison.Ordinal) ? ex.Message : "The URL must be an HTTPS address on one of this environment's approved hosts.")); }
-        catch (System.Collections.Generic.KeyNotFoundException) { return Ok(new ObservedCallResendResult(false, "The proxy session has ended. Start the proxy again and repeat the action in the app.")); }
+        catch (ArgumentException ex) { return (new ObservedCallResendResult(false, ex.Message.StartsWith("Only", StringComparison.Ordinal) || ex.Message.StartsWith("The", StringComparison.Ordinal) ? ex.Message : "The URL must be an HTTPS address on one of this environment's approved hosts.")); }
+        catch (System.Collections.Generic.KeyNotFoundException) { return (new ObservedCallResendResult(false, "The proxy session has ended. Start the proxy again and repeat the action in the app.")); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("context", StringComparison.OrdinalIgnoreCase))
-        { return Ok(new ObservedCallResendResult(false, "Your signed-in session is not available yet (or expired). Use the app in the proxy browser once, then resend.")); }
-        catch (HttpRequestException) { return Ok(new ObservedCallResendResult(false, "The server could not be reached.")); }
-        catch (TaskCanceledException) { return Ok(new ObservedCallResendResult(false, "The server did not answer within 15 seconds.")); }
+        { return (new ObservedCallResendResult(false, "Your signed-in session is not available yet (or expired). Use the app in the proxy browser once, then resend.")); }
+        catch (HttpRequestException) { return (new ObservedCallResendResult(false, "The server could not be reached.")); }
+        catch (TaskCanceledException) { return (new ObservedCallResendResult(false, "The server did not answer within 15 seconds.")); }
+    }
+
+    // ── Saved calls (2026-12-10, user: «use review real calls to manipulate the calls and save … delete and delete all») ─────────────
+
+    /// <summary>The environment's saved calls, newest first (request and response; never a sign-in).</summary>
+    [HttpGet("saved-calls")]
+    public IActionResult SavedCalls([FromServices] SavedCallStore saved, [FromQuery] string profileId)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Ok(saved.For(profileId));
+    }
+
+    /// <summary>Saves the chosen calls of the running proxy session, with their request and response as captured.</summary>
+    [HttpPost("saved-calls")]
+    public Task<IActionResult> SaveCalls([FromServices] SavedCallStore saved, SaveCallsRequest request) => Run(async () =>
+    {
+        var session = new LocalHttpsProxySessionRequest(request.SessionId, request.ProfileId, request.ContextFingerprint);
+        var calls = new List<ObservedCall>();
+        foreach (var id in request.CallIds.Distinct(StringComparer.Ordinal))
+            if (await proxy.ObservedCallAsync(session, id) is { } call) calls.Add(call);
+        var added = saved.Add(request.ProfileId, calls, request.Tags);
+        var skipped = request.CallIds.Count - added.Count;
+        return Ok(new SaveCallsResult(added.Count, added.Count == 0
+            ? "Nothing new was saved: the calls are already saved, or no longer in the proxy session."
+            : $"Saved {added.Count} {(added.Count == 1 ? "call" : "calls")}{(skipped > 0 ? $" ({skipped} already saved or gone)" : "")}.", [.. added]));
+    });
+
+    [HttpPut("saved-calls/{id}")]
+    public IActionResult UpdateSavedCall([FromServices] SavedCallStore saved, string id, [FromQuery] string profileId, SavedCallUpdate update) =>
+        saved.Update(profileId, id, update) is { } call ? Ok(call) : NotFound(new { message = "The saved call is gone." });
+
+    [HttpDelete("saved-calls/{id}")]
+    public IActionResult DeleteSavedCall([FromServices] SavedCallStore saved, string id, [FromQuery] string profileId) =>
+        saved.Delete(profileId, id) ? NoContent() : NotFound(new { message = "The saved call is gone." });
+
+    /// <summary>«Delete all»: every saved call of this environment.</summary>
+    [HttpDelete("saved-calls")]
+    public IActionResult DeleteAllSavedCalls([FromServices] SavedCallStore saved, [FromQuery] string profileId) => Ok(new { deleted = saved.DeleteAll(profileId) });
+
+    /// <summary>«Run again»: the saved request, sent read-only with the current sign-in of the running proxy session; the answer is kept as the
+    /// call's last run so it can be compared with the saved response.</summary>
+    [HttpPost("saved-calls/{id}/run")]
+    public async Task<IActionResult> RunSavedCall([FromServices] SavedCallStore saved, string id, SavedCallRunRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (saved.Find(request.ProfileId, id) is not { } item) return NotFound(new { message = "The saved call is gone." });
+        var c = item.Call;
+        var graphQl = c.GraphQlOperationType == GraphQlOperationType.Query && c.GraphQlQuery is { Length: > 0 };
+        if (!graphQl && c.Method is not ("GET" or "HEAD"))
+            return Ok(new ObservedCallResendResult(false, "Only read calls are run again (REST GET/HEAD or a GraphQL query). BirkNext never sends changes."));
+        var result = await ResendAsync(new ObservedCallResendRequest(request.SessionId, request.ProfileId, request.ContextFingerprint,
+            graphQl ? "POST" : c.Method, c.Url, graphQl ? c.GraphQlQuery : null, graphQl ? c.GraphQlVariables?.Text : null, c.GraphQlOperationName), ct);
+        if (result.Call is { } run) saved.SetLastRun(request.ProfileId, id, run);
+        return Ok(result);
     }
 
     /// <summary>2026-12-06: «Kjør» on a testplan's API case in API Quality Review — the case's changes applied to a captured read call, sent through

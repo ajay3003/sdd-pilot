@@ -1,0 +1,487 @@
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.ApiTestPlansPresentation
+@inject IServiceProvider Services
+
+@*
+    2026-12-10 (user: «Cant we use review real calls to manipulate the calls and save. It should also save real calls from endpoint by selecting which
+    calls to save.. have search and filters + it should do other things also as now»; «Request + response. We also need to delete and delete all»):
+    API Quality Review → Review real calls. «Captured calls» lists what the Local HTTPS proxy captured (the same calls as Endpoint Discovery), with
+    search and filters; any call opens to its request and response, a read call can be edited and resent, and chosen calls are saved. «Saved calls»
+    keeps them on this PC with request and response: run again (read calls, current sign-in) and compare with the saved answer, rename and tag,
+    delete or delete all. The verdicts («Seen in real use») and the review below are unchanged.
+*@
+<section class="rcw" data-testid="rcw" aria-labelledby="rcw-heading">
+    <header class="rcw-head">
+        <div>
+            <h2 id="rcw-heading">Real calls</h2>
+            <p class="rcw-muted">The calls the application made while you used it through the Local HTTPS proxy. Open one to see its request and response,
+                change and resend a read call, and save the calls you want to keep. Saved calls stay on this PC, with request and response; the sign-in is never saved.</p>
+        </div>
+        <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" data-testid="rcw-refresh">@(_loading ? "Reading …" : "Refresh")</Button>
+    </header>
+
+    <ToggleGroup Label="Real calls view" Value="@_view" ValueChanged="v => _view = v" data-testid="rcw-view"
+                 Items="@([new("captured", $"Captured calls ({_captured.Count(c => !c.Resent)})"), new("saved", $"Saved calls ({_saved.Count})")])" />
+
+    @if (_message is { } message) { <Alert Severity="@(_messageOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="rcw-message">@message</Alert> }
+
+    @if (_view == "captured")
+    {
+        @if (!_sessionActive)
+        {
+            <p class="rcw-note" data-testid="rcw-no-session">The Local HTTPS proxy is not running for this environment, so there are no captured calls.
+                <a href="/admin/system-settings?section=target-environments&tab=endpoint">Start it in Endpoint Discovery</a>, use the application, then press Refresh.
+                Your saved calls are under «Saved calls».</p>
+        }
+        else
+        {
+            var shown = _captured.Where(CapturedVisible).ToList();
+            <div class="rcw-toolbar">
+                <input type="search" class="ui-input rcw-search" placeholder="Search route, operation, page, status …" aria-label="Search the captured calls"
+                       value="@_q" @oninput="e => _q = e.Value?.ToString() ?? string.Empty" data-testid="rcw-search" />
+                <ToggleGroup Label="Kind" Value="@_kind" ValueChanged="v => _kind = v" data-testid="rcw-kind"
+                             Items="@([new("all", "All"), new("rest", "REST"), new("gql", "GraphQL")])" />
+                <ToggleGroup Label="Status" Value="@_status" ValueChanged="v => _status = v" data-testid="rcw-status"
+                             Items="@([new("all", "Any status"), new("2", "2xx"), new("4", "4xx"), new("5", "5xx")])" />
+                <select class="ui-input rcw-select" aria-label="API" value="@_api" @onchange="e => _api = e.Value?.ToString() ?? string.Empty" data-testid="rcw-api">
+                    <option value="">All APIs</option>
+                    @foreach (var api in _captured.Select(c => P.ApiArea(c.Path)).OfType<string>().Distinct().Order()) { <option value="@api">@P.ApiName(api)</option> }
+                </select>
+                <label class="rcw-check"><input type="checkbox" checked="@_readOnly" @onchange="e => _readOnly = e.Value is true" data-testid="rcw-read-only" /> Read calls only</label>
+                <label class="rcw-check"><input type="checkbox" checked="@_withResent" @onchange="e => _withResent = e.Value is true" data-testid="rcw-with-resent" /> Show my resent calls</label>
+            </div>
+            <div class="rcw-selectbar">
+                <label class="rcw-check"><input type="checkbox" checked="@(shown.Count > 0 && shown.All(c => _picked.Contains(c.Id)))" @onchange="e => PickAll(shown, e.Value is true)" aria-label="Select all shown calls" data-testid="rcw-pick-all" /> Select all shown (@shown.Count)</label>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@(_picked.Count == 0 || _busy)" Busy="@_saving" OnClick="SavePickedAsync" data-testid="rcw-save-picked">Save selected (@_picked.Count)</Button>
+            </div>
+            @if (shown.Count == 0)
+            {
+                <p class="rcw-muted" data-testid="rcw-captured-empty">@(_captured.Count == 0 ? "No calls captured yet. Use the application in the dedicated browser, then press Refresh." : "No captured call matches the search and filters.")</p>
+            }
+            <ul class="rcw-list" data-testid="rcw-captured">
+                @foreach (var c in shown)
+                {
+                    var open = _open == c.Id;
+                    <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-call" data-call="@c.Id">
+                        <div class="rcw-row-head">
+                            <input type="checkbox" checked="@_picked.Contains(c.Id)" @onchange="e => Pick(c.Id, e.Value is true)" aria-label="@($"Select {Label(c)}")" data-testid="rcw-pick" />
+                            <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenCapturedAsync(c)" data-testid="rcw-open">
+                                @Status(c.StatusCode)
+                                <span class="rcw-kind rcw-kind-@(IsGraphQl(c) ? "gql" : "rest")">@(IsGraphQl(c) ? "GraphQL" : c.Method)</span>
+                                <span class="rcw-name"><strong>@Label(c)</strong><small>@P.ApiName(P.ApiArea(c.Path) ?? c.Path)@(c.PagePath is { } page ? $" · from {page}" : "")@(c.Resent ? " · resent by you" : "")</small></span>
+                                <small class="rcw-muted">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss") · @c.Timing.TotalMs.ToString("0") ms</small>
+                                <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                            </Button>
+                        </div>
+                        @if (open)
+                        {
+                            <div class="rcw-body" data-testid="rcw-call-detail">
+                                @if (!_full.TryGetValue(c.Id, out var full)) { <Spinner Size="UiSize.Sm" Label="Reading the request and response …" /> }
+                                else if (full is null) { <p class="rcw-muted">The call is no longer in the proxy session (it keeps the newest calls only).</p> }
+                                else
+                                {
+                                    <div class="rcw-actions">
+                                        <Button Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@_busy" OnClick="() => SaveAsync([full.Id])" data-testid="rcw-save-one">Save this call</Button>
+                                        @if (IsRead(full)) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" OnClick="() => StartEdit(full)" data-testid="rcw-edit">Edit and resend</Button> }
+                                        else { <span class="rcw-muted">A write call: it can be saved, but BirkNext never sends it again.</span> }
+                                        @if (!full.ValuesShown) { <span class="rcw-muted">Structure only: turn on «Show real values» in Endpoint Discovery to keep the real values.</span> }
+                                    </div>
+                                    @if (_edit is { } d && d.CallId == full.Id) { @EditForm(full, d) }
+                                    <CallInspector Call="full" ValuesOn="@_showValues" />
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+    else
+    {
+        var shownSaved = _saved.Where(SavedVisible).ToList();
+        <div class="rcw-toolbar">
+            <input type="search" class="ui-input rcw-search" placeholder="Search name, route, operation, tag, note …" aria-label="Search the saved calls"
+                   value="@_sq" @oninput="e => _sq = e.Value?.ToString() ?? string.Empty" data-testid="rcw-saved-search" />
+            <select class="ui-input rcw-select" aria-label="Tag" value="@_tag" @onchange="e => _tag = e.Value?.ToString() ?? string.Empty" data-testid="rcw-tag">
+                <option value="">All tags</option>
+                @foreach (var t in _saved.SelectMany(s => s.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order()) { <option value="@t">@t</option> }
+            </select>
+            <ToggleGroup Label="Last run" Value="@_runFilter" ValueChanged="v => _runFilter = v" data-testid="rcw-run-filter"
+                         Items="@([new("all", "All"), new("differs", "Differs from saved"), new("same", "Same as saved"), new("never", "Not run again")])" />
+        </div>
+        <div class="rcw-selectbar">
+            <label class="rcw-check"><input type="checkbox" checked="@(shownSaved.Count > 0 && shownSaved.All(s => _savedPicked.Contains(s.Id)))" @onchange="e => PickAllSaved(shownSaved, e.Value is true)" aria-label="Select all shown saved calls" data-testid="rcw-saved-pick-all" /> Select all shown (@shownSaved.Count)</label>
+            <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_savedPicked.Count == 0 || _busy || !_sessionActive)" Busy="@_running" Title="@(_sessionActive ? null : "Run again needs the Local HTTPS proxy and your sign-in")" OnClick="RunPickedAsync" data-testid="rcw-run-picked">Run selected again (@_savedPicked.Count)</Button>
+            <Button Size="UiSize.Sm" Color="UiColor.Danger" Icon="IconName.Trash" Disabled="@(_savedPicked.Count == 0 || _busy)" OnClick="() => _confirm = Confirm.Selected" data-testid="rcw-delete-picked">Delete selected (@_savedPicked.Count)</Button>
+            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Disabled="@(_saved.Count == 0 || _busy)" OnClick="() => _confirm = Confirm.All" data-testid="rcw-delete-all">Delete all</Button>
+        </div>
+        @if (_saved.Count == 0)
+        {
+            <p class="rcw-muted" data-testid="rcw-saved-empty">No saved calls yet. Under «Captured calls», select the calls you want and press «Save selected».</p>
+        }
+        else if (shownSaved.Count == 0)
+        {
+            <p class="rcw-muted">No saved call matches the search and filters.</p>
+        }
+        <ul class="rcw-list" data-testid="rcw-saved">
+            @foreach (var s in shownSaved)
+            {
+                var open = _open == s.Id;
+                var diff = Differences(s);
+                <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-saved-call" data-id="@s.Id">
+                    <div class="rcw-row-head">
+                        <input type="checkbox" checked="@_savedPicked.Contains(s.Id)" @onchange="e => PickSaved(s.Id, e.Value is true)" aria-label="@($"Select {s.Name}")" data-testid="rcw-saved-pick" />
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenSaved(s)" data-testid="rcw-saved-open">
+                            @Status(s.Call.StatusCode)
+                            <span class="rcw-kind rcw-kind-@(IsGraphQl(s.Call) ? "gql" : "rest")">@(IsGraphQl(s.Call) ? "GraphQL" : s.Call.Method)</span>
+                            <span class="rcw-name"><strong>@s.Name</strong><small>@Label(s.Call) · saved @s.SavedAt.ToLocalTime().ToString("dd.MM HH:mm")@(s.Edited ? " · edited copy" : "")@(s.Tags.Count > 0 ? " · " + string.Join(", ", s.Tags) : "")</small></span>
+                            @if (diff is null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm">Not run again</Tag> }
+                            else if (diff == 0) { <Tag Color="UiColor.Success" Size="UiSize.Sm" data-testid="rcw-same">Same as saved</Tag> }
+                            else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="rcw-differs">@diff @(diff == 1 ? "difference" : "differences")</Tag> }
+                            <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                        </Button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_busy || !_sessionActive || !IsRead(s.Call))" Title="@RunTitle(s)" OnClick="() => RunSavedAsync(s)" data-testid="rcw-run">Run again</Button>
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" AriaLabel="@($"Delete {s.Name}")" Disabled="@_busy" OnClick="() => DeleteAsync(s)" data-testid="rcw-delete" />
+                    </div>
+                    @if (open)
+                    {
+                        <div class="rcw-body" data-testid="rcw-saved-detail">
+                            @if (_rename is { } r && r.Id == s.Id)
+                            {
+                                <div class="rcw-rename" data-testid="rcw-rename">
+                                    <label>Name <input class="ui-input" value="@r.Name" @onchange="e => r.Name = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-name" /></label>
+                                    <label>Tags (comma between) <input class="ui-input" value="@r.Tags" @onchange="e => r.Tags = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-tags" /></label>
+                                    <label>Note <input class="ui-input" value="@r.Note" @onchange="e => r.Note = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-note" /></label>
+                                    <div class="rcw-actions">
+                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => SaveRenameAsync(s)" data-testid="rcw-rename-save">Save</Button>
+                                        <Button Size="UiSize.Sm" OnClick="() => _rename = null">Cancel</Button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="rcw-actions">
+                                    <Button Size="UiSize.Sm" Icon="IconName.Pencil" OnClick="() => _rename = new RenameDraft(s)" data-testid="rcw-rename-open">Rename, tag or note</Button>
+                                    @if (s.Note is { } note) { <span class="rcw-muted">Note: @note</span> }
+                                </div>
+                            }
+                            @if (s.LastRun is { } last)
+                            {
+                                @Comparison(s.Call, last, $"Saved {s.SavedAt.ToLocalTime():dd.MM HH:mm}", $"Run again {last.ObservedAt.ToLocalTime():dd.MM HH:mm}")
+                                <ToggleGroup Label="Show" Value="@_savedSide" ValueChanged="v => _savedSide = v" data-testid="rcw-saved-side"
+                                             Items="@([new("saved", "Saved request & response"), new("last", "Last run")])" />
+                            }
+                            <CallInspector Call="@(s.LastRun is { } lr && _savedSide == "last" ? lr : s.Call)" ValuesOn="true" />
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (_confirm is { } confirm)
+    {
+        <Dialog Title="@(confirm == Confirm.All ? $"Delete all {_saved.Count} saved calls?" : $"Delete {_savedPicked.Count} saved {(_savedPicked.Count == 1 ? "call" : "calls")}?")" Alert="true" Size="UiSize.Sm"
+                Description="@(confirm == Confirm.All ? "Every saved call of this environment is deleted from this PC, with its request, response and last run. Other environments keep theirs." : "The selected calls are deleted from this PC, with their request, response and last run.")"
+                OnClose="() => _confirm = null" data-testid="rcw-confirm">
+            <Footer>
+                <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" OnClick="ConfirmDeleteAsync" data-testid="rcw-confirm-delete">Delete</Button>
+                <Button OnClick="() => _confirm = null" data-testid="rcw-confirm-cancel">Cancel</Button>
+            </Footer>
+        </Dialog>
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProfileId { get; set; }
+
+    private enum Confirm { Selected, All }
+    private sealed class EditDraft
+    {
+        public string CallId { get; init; } = "";
+        public string Url { get; set; } = "";
+        public bool GraphQl { get; init; }
+        public string Query { get; set; } = "";
+        public string Variables { get; set; } = "";
+        public string? OperationName { get; init; }
+        public string Method { get; init; } = "GET";
+        public ObservedCall? Result { get; set; }
+        public string? Message { get; set; }
+    }
+    private sealed class RenameDraft(SavedCall s)
+    {
+        public string Id { get; } = s.Id;
+        public string Name { get; set; } = s.Name;
+        public string Tags { get; set; } = string.Join(", ", s.Tags);
+        public string Note { get; set; } = s.Note ?? "";
+    }
+
+    private ILocalHttpsProxyApiService? Api => Services.GetService<ILocalHttpsProxyApiService>();
+    private string _view = "captured", _q = "", _kind = "all", _status = "all", _api = "", _sq = "", _tag = "", _runFilter = "all", _savedSide = "saved";
+    private bool _readOnly, _withResent, _loading, _sessionActive, _showValues, _saving, _running, _messageOk;
+    private bool _busy => _saving || _running;
+    private string? _session, _fingerprint, _open, _message, _loadedFor;
+    private IReadOnlyList<ObservedCall> _captured = [];
+    private IReadOnlyList<SavedCall> _saved = [];
+    private readonly HashSet<string> _picked = [], _savedPicked = [];
+    private readonly Dictionary<string, ObservedCall?> _full = [];
+    private EditDraft? _edit;
+    private RenameDraft? _rename;
+    private Confirm? _confirm;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProfileId == _loadedFor) return;
+        _loadedFor = ProfileId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Api is not { } api || ProfileId is not { Length: > 0 } profile) return;
+        _loading = true;
+        try
+        {
+            _saved = await api.SavedCallsAsync(profile) ?? [];
+            var runtime = await api.GetRuntimeAsync();
+            _sessionActive = false; _captured = [];
+            if (runtime?.SessionId is { Length: > 0 } session && runtime.ProfileId == profile && runtime.ContextFingerprint is { Length: > 0 } fp)
+            {
+                _session = session; _fingerprint = fp;
+                var snapshot = await api.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(session, profile, fp));
+                _sessionActive = snapshot?.SessionActive == true; _showValues = snapshot?.ShowValues == true;
+                _captured = snapshot?.Calls ?? [];
+                _picked.IntersectWith(_captured.Select(c => c.Id));
+            }
+            _savedPicked.IntersectWith(_saved.Select(s => s.Id));
+            if (!_sessionActive && _captured.Count == 0 && _saved.Count > 0 && _view == "captured" && _message is null) _view = "saved";
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException)
+        {
+            Say("The calls could not be read. Check that BirkNext is running and press Refresh.", false);
+        }
+        finally { _loading = false; }
+    }
+
+    private void Say(string message, bool ok) { _message = message; _messageOk = ok; }
+
+    // ── captured ──────────────────────────────────────────────────────────────────────────────────────────────
+    private static bool IsGraphQl(ObservedCall c) => c.GraphQlOperationType != GraphQlOperationType.None;
+    private static bool IsRead(ObservedCall c) => c.GraphQlOperationType == GraphQlOperationType.Query && c.GraphQlQuery is { Length: > 0 }
+        || c.GraphQlOperationType == GraphQlOperationType.None && c.Method is "GET" or "HEAD";
+    private static string Label(ObservedCall c) => c.GraphQlOperationName is { Length: > 0 } op ? op : $"{c.Method} {c.Path}";
+
+    internal bool CapturedVisible(ObservedCall c)
+    {
+        if (c.Resent && !_withResent) return false;
+        if (_kind == "rest" && IsGraphQl(c) || _kind == "gql" && !IsGraphQl(c)) return false;
+        if (_status != "all" && (c.StatusCode / 100).ToString() != _status) return false;
+        if (_api.Length > 0 && P.ApiArea(c.Path) != _api) return false;
+        if (_readOnly && !IsRead(c)) return false;
+        if (_q.Trim() is not { Length: > 0 } q) return true;
+        return new[] { c.Path, c.Url, c.GraphQlOperationName, c.PagePath, c.StatusCode.ToString(), c.Method }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    private void Pick(string id, bool on) { if (on) _picked.Add(id); else _picked.Remove(id); }
+    private void PickAll(IEnumerable<ObservedCall> calls, bool on) { foreach (var c in calls) Pick(c.Id, on); }
+
+    private async Task OpenCapturedAsync(ObservedCall c)
+    {
+        if (_open == c.Id) { _open = null; return; }
+        _open = c.Id; _edit = null;
+        if (_full.ContainsKey(c.Id) || Api is not { } api || _session is null || _fingerprint is null || ProfileId is null) return;
+        try
+        {
+            var calls = await api.ObservedCallsAsync(new ObservedCallQuery(_session, ProfileId, _fingerprint, c.Host, c.Port, c.Method, c.Path, IsGraphQl(c) ? c.GraphQlOperationName : null));
+            _full[c.Id] = calls.FirstOrDefault(x => x.Id == c.Id);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { _full[c.Id] = null; }
+    }
+
+    private Task SavePickedAsync() => SaveAsync([.. _picked]);
+
+    private async Task SaveAsync(List<string> ids)
+    {
+        if (Api is not { } api || _session is null || _fingerprint is null || ProfileId is null || ids.Count == 0) return;
+        _saving = true;
+        try
+        {
+            var result = await api.SaveCallsAsync(new SaveCallsRequest(_session, ProfileId, _fingerprint, ids));
+            Say(result.Message + (result.Saved > 0 ? " They are under «Saved calls»." : ""), result.Saved > 0);
+            if (result.Saved > 0) { _picked.ExceptWith(ids); _saved = await api.SavedCallsAsync(ProfileId) ?? []; }
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            Say("The calls could not be saved: the proxy session may have ended. Press Refresh.", false);
+        }
+        finally { _saving = false; }
+    }
+
+    // ── edit and resend ──────────────────────────────────────────────────────────────────────────────────────
+    private void StartEdit(ObservedCall c) => _edit = new EditDraft
+    {
+        CallId = c.Id, Url = c.Url, GraphQl = c.GraphQlOperationType == GraphQlOperationType.Query, Query = c.GraphQlQuery ?? "",
+        Variables = c.GraphQlVariables?.Text ?? "", OperationName = c.GraphQlOperationName, Method = c.GraphQlOperationType == GraphQlOperationType.Query ? "POST" : c.Method,
+    };
+
+    private async Task SendEditAsync(EditDraft d)
+    {
+        if (Api is not { } api || _session is null || _fingerprint is null || ProfileId is null) return;
+        _running = true;
+        try
+        {
+            var result = await api.ResendObservedCallAsync(new ObservedCallResendRequest(_session, ProfileId, _fingerprint, d.Method, d.Url,
+                d.GraphQl ? d.Query : null, d.GraphQl && !string.IsNullOrWhiteSpace(d.Variables) ? d.Variables : null, d.OperationName));
+            d.Message = result.Message; d.Result = result.Call;
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            d.Message = "BirkNext could not send the call. Check that the proxy is still running.";
+        }
+        finally { _running = false; }
+    }
+
+    private RenderFragment EditForm(ObservedCall original, EditDraft d) => __builder =>
+    {
+        <div class="rcw-edit" data-testid="rcw-edit-form">
+            <h4>Edit and resend</h4>
+            <p class="rcw-muted">Sent read-only with your sign-in in the dedicated browser. Nothing is changed on the server.</p>
+            <label>URL <input class="ui-input rcw-mono" value="@d.Url" @onchange="e => d.Url = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-url" /></label>
+            @if (d.GraphQl)
+            {
+                <label>GraphQL query <textarea class="ui-input rcw-mono" rows="7" @onchange="e => d.Query = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-query">@d.Query</textarea></label>
+                <label>Variables (JSON) <textarea class="ui-input rcw-mono" rows="4" @onchange="e => d.Variables = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-variables">@d.Variables</textarea></label>
+            }
+            <div class="rcw-actions">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Busy="@_running" OnClick="() => SendEditAsync(d)" data-testid="rcw-edit-send">Send</Button>
+                <Button Size="UiSize.Sm" OnClick="() => _edit = null">Close</Button>
+                @if (d.Result is { } sent) { <Button Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@_busy" OnClick="() => SaveAsync([sent.Id])" data-testid="rcw-edit-save">Save the changed call</Button> }
+            </div>
+            @if (d.Message is { } m) { <p class="rcw-muted" role="status" data-testid="rcw-edit-message">@m</p> }
+            @if (d.Result is { } result)
+            {
+                @Comparison(original, result, "Original", "Changed")
+                <CallInspector Call="result" ValuesOn="true" />
+            }
+        </div>
+    };
+
+    // ── saved ───────────────────────────────────────────────────────────────────────────────────────────────
+    private static int? Differences(SavedCall s)
+    {
+        if (s.LastRun is not { } last) return null;
+        var cmp = CallInspection.Compare(s.Call, last);
+        return cmp.Facts.Count(f => f.Label is not ("URL" or "Signed in as")) + cmp.Fields.Count;
+    }
+
+    internal bool SavedVisible(SavedCall s)
+    {
+        if (_tag.Length > 0 && !s.Tags.Contains(_tag, StringComparer.OrdinalIgnoreCase)) return false;
+        var diff = Differences(s);
+        if (_runFilter == "differs" && diff is not > 0 || _runFilter == "same" && diff != 0 || _runFilter == "never" && diff is not null) return false;
+        if (_sq.Trim() is not { Length: > 0 } q) return true;
+        return new[] { s.Name, s.Note, s.Call.Path, s.Call.Url, s.Call.GraphQlOperationName, string.Join(" ", s.Tags) }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    private void PickSaved(string id, bool on) { if (on) _savedPicked.Add(id); else _savedPicked.Remove(id); }
+    private void PickAllSaved(IEnumerable<SavedCall> calls, bool on) { foreach (var s in calls) PickSaved(s.Id, on); }
+    private void OpenSaved(SavedCall s) { _open = _open == s.Id ? null : s.Id; _rename = null; _savedSide = s.LastRun is null ? "saved" : "last"; }
+
+    private string? RunTitle(SavedCall s) => !IsRead(s.Call) ? "Only read calls are run again (REST GET/HEAD or a GraphQL query)"
+        : !_sessionActive ? "Run again needs the Local HTTPS proxy and your sign-in in the dedicated browser" : "Send the saved request again with your current sign-in and compare";
+
+    private async Task RunSavedAsync(SavedCall s)
+    {
+        if (Api is not { } api || _session is null || _fingerprint is null || ProfileId is null) return;
+        _running = true;
+        try
+        {
+            var result = await api.RunSavedCallAsync(s.Id, new SavedCallRunRequest(_session, ProfileId, _fingerprint));
+            if (!result.Sent) Say($"{s.Name}: {result.Message}", false);
+            _saved = await api.SavedCallsAsync(ProfileId) ?? [];
+            _open = s.Id; _savedSide = "last";
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            Say("The call could not be sent again. Check that the proxy is still running.", false);
+        }
+        finally { _running = false; }
+    }
+
+    private async Task RunPickedAsync()
+    {
+        var picked = _saved.Where(s => _savedPicked.Contains(s.Id) && IsRead(s.Call)).ToList();
+        foreach (var s in picked) await RunSavedAsync(s);
+        var differing = _saved.Count(s => _savedPicked.Contains(s.Id) && Differences(s) > 0);
+        Say($"Ran {picked.Count} {(picked.Count == 1 ? "call" : "calls")} again: {differing} differ from what was saved.", differing == 0);
+        _open = null;
+    }
+
+    private async Task SaveRenameAsync(SavedCall s)
+    {
+        if (Api is not { } api || ProfileId is null || _rename is not { } r) return;
+        await api.UpdateSavedCallAsync(ProfileId, s.Id, new SavedCallUpdate(r.Name, [.. r.Tags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)], r.Note));
+        _rename = null;
+        _saved = await api.SavedCallsAsync(ProfileId) ?? [];
+    }
+
+    private async Task DeleteAsync(SavedCall s)
+    {
+        if (Api is not { } api || ProfileId is null) return;
+        await api.DeleteSavedCallAsync(ProfileId, s.Id);
+        _savedPicked.Remove(s.Id);
+        _saved = await api.SavedCallsAsync(ProfileId) ?? [];
+        Say($"Deleted «{s.Name}».", true);
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (Api is not { } api || ProfileId is null || _confirm is not { } confirm) return;
+        _confirm = null;
+        if (confirm == Confirm.All)
+        {
+            var n = await api.DeleteAllSavedCallsAsync(ProfileId);
+            Say($"Deleted all {n} saved {(n == 1 ? "call" : "calls")}.", true);
+        }
+        else
+        {
+            var ids = _savedPicked.ToList();
+            foreach (var id in ids) await api.DeleteSavedCallAsync(ProfileId, id);
+            Say($"Deleted {ids.Count} saved {(ids.Count == 1 ? "call" : "calls")}.", true);
+        }
+        _savedPicked.Clear();
+        _saved = await api.SavedCallsAsync(ProfileId) ?? [];
+    }
+
+    // ── building blocks ─────────────────────────────────────────────────────────────────────────────────────
+    private static RenderFragment Status(int status) => __builder =>
+    {
+        <span class="rcw-status rcw-status-@(status / 100)">@(status > 0 ? status.ToString() : "—")</span>
+    };
+
+    /// <summary>What differs between two answers to the same request: the facts, then the fields.</summary>
+    private static RenderFragment Comparison(ObservedCall a, ObservedCall b, string aLabel, string bLabel) => __builder =>
+    {
+        var cmp = CallInspection.Compare(a, b);
+        var facts = cmp.Facts.Where(f => f.Label != "URL" || aLabel == "Original").ToList();
+        <div class="rcw-compare" data-testid="rcw-compare">
+            @if (facts.Count == 0 && cmp.Fields.Count == 0)
+            {
+                <p><Tag Color="UiColor.Success" Size="UiSize.Sm">Same answer</Tag> <span class="rcw-muted">@bLabel gave the same status and the same @(cmp.SameFields) fields as @aLabel.ToLowerInvariant().</span></p>
+            }
+            else
+            {
+                <table class="rcw-table">
+                    <thead><tr><th>What differs</th><th>@aLabel</th><th>@bLabel</th></tr></thead>
+                    <tbody>
+                        @foreach (var (label, va, vb) in facts) { <tr><th scope="row">@label</th><td>@va</td><td>@vb</td></tr> }
+                        @foreach (var d in cmp.Fields.Take(30)) { <tr><td class="rcw-mono">@d.Path</td><td class="rcw-mono">@(d.A ?? "—")</td><td class="rcw-mono">@(d.B ?? "—")</td></tr> }
+                    </tbody>
+                </table>
+                @if (cmp.Fields.Count > 30) { <p class="rcw-muted">@(cmp.Fields.Count - 30) more fields differ.</p> }
+                @if (cmp.Note is { } note) { <p class="rcw-muted">@note</p> }
+            }
+        </div>
+    };
+}

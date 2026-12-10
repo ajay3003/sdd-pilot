@@ -77,6 +77,8 @@
     <div class="aqr-review-view" data-testid="aqr-review-view">
     @if (_context?.ActiveProfileOrNull is { } seenProfile)
     {
+        @* 2026-12-10 (user: «use review real calls to manipulate the calls and save … search and filters»): captured and saved calls first. *@
+        <BirkNext.Web.Components.RealCallsWorkspace ProfileId="@seenProfile.Id" />
         @* Verdicts on calls the app really made (facts are in Endpoint Discovery's call inspector). Independent of a review run. *@
         <BirkNext.Web.Components.SeenInRealUsePanel ProfileId="@seenProfile.Id" ProjectName="@Workspace.ProjectName"
             SingleRequestThresholdMs="@seenProfile.Performance.MaxSingleRequestLatencyMs" AverageThresholdMs="@seenProfile.Performance.MaxAverageApiLatencyMs"
