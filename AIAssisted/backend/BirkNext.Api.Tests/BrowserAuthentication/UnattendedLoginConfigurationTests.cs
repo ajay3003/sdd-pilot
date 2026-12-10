@@ -167,6 +167,26 @@ public sealed class UnattendedLoginConfigurationTests : IDisposable
         (await _service.ValidateAsync(default)).Outcome.Should().Be(UnattendedLoginOutcome.CredentialMissing);
     }
 
+    /// <summary>2026-12-10 (user screenshot: «Validation failed — Browser engine unavailable»): the launcher's reason was discarded; it is now
+    /// shown with the outcome and logged, so the tester can act on it.</summary>
+    [Fact]
+    public async Task A_browser_that_cannot_start_says_why_and_the_reason_is_logged()
+    {
+        _service.Save(Request());
+        var log = new ListLogger<UnattendedLoginRunner>();
+        var service = new UnattendedLoginService(_store, new UnattendedLoginRunner(new UnusableLauncher(), log), TimeProvider.System, _log);
+
+        var validation = await service.ValidateAsync(default);
+
+        validation.Outcome.Should().Be(UnattendedLoginOutcome.BrowserUnavailable);
+        validation.Message.Should().Contain("could not start").And.Contain("No browser in configuration tests.");
+        log.Messages.Should().ContainSingle(m => m.Contains("No browser in configuration tests."));
+    }
+
+    [Fact]
+    public void Unattended_login_falls_back_from_bundled_Chromium_to_the_installed_Edge_then_Chrome() =>
+        PlaywrightUnattendedLoginBrowserLauncher.Engines.Select(e => e.Channel).Should().Equal([null, "msedge", "chrome"]);
+
     [Fact]
     public void Save_Validation_RequiresIdentityTargetSuccessDetectionAndBothCredentialParts()
     {

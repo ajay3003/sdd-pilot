@@ -20,21 +20,41 @@ public interface IUnattendedLoginBrowserLauncher
     Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(CancellationToken ct);
 }
 
-public sealed class PlaywrightUnattendedLoginBrowserLauncher : IUnattendedLoginBrowserLauncher
+/// <summary>
+/// 2026-12-10 (user screenshot: «Validation failed — Browser engine unavailable» on the tester's machine, while the same build started
+/// Chromium elsewhere): Playwright's bundled Chromium first, then the installed Microsoft Edge, then the installed Chrome — the other BirkNext
+/// browser features already use the installed Edge. Each is headless with a fresh temporary profile; the runner opens a new, empty context.
+/// When none starts, the exception names every engine tried and why, so the reason is shown and logged instead of discarded.
+/// </summary>
+public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightUnattendedLoginBrowserLauncher>? logger = null) : IUnattendedLoginBrowserLauncher
 {
+    internal static readonly (string? Channel, string Name)[] Engines = [(null, "bundled Chromium"), ("msedge", "Microsoft Edge"), ("chrome", "Google Chrome")];
+
     public async Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(CancellationToken ct)
     {
-        var playwright = await Playwright.CreateAsync();
-        try
+        IPlaywright playwright;
+        try { playwright = await Playwright.CreateAsync(); }
+        catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
-            var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
-            return (playwright, browser);
+            throw new InvalidOperationException($"The Playwright driver could not start: {UnattendedLoginRunner.FirstLine(ex.Message)}", ex);
         }
-        catch
+        var problems = new List<string>();
+        foreach (var (channel, name) in Engines)
         {
-            playwright.Dispose();
-            throw;
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = true, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
+                if (problems.Count > 0) logger?.LogWarning("Unattended login browser: {Engine} started after {Failures}", name, string.Join(" | ", problems));
+                return (playwright, browser);
+            }
+            catch (Exception ex) when (ex is PlaywrightException or System.ComponentModel.Win32Exception or IOException)
+            {
+                problems.Add($"{name}: {UnattendedLoginRunner.FirstLine(ex.Message)}");
+            }
         }
+        playwright.Dispose();
+        throw new InvalidOperationException(string.Join(" | ", problems));
     }
 }
 
@@ -76,9 +96,12 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         try
         {
             try { (playwright, browser) = await launcher.LaunchAsync(ct); }
-            catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
             {
-                return (Done(UnattendedLoginOutcome.BrowserUnavailable, "The automation browser could not start.", clock, origin), default);
+                // 2026-12-10: the reason was discarded, so «Browser engine unavailable» could not be acted on. It is logged and shown (no secret is
+                // involved yet: nothing has been typed or sent).
+                logger.LogWarning("Unattended login: the automation browser could not start for {Origin}: {Reason}", origin, ex.Message);
+                return (Done(UnattendedLoginOutcome.BrowserUnavailable, $"The automation browser could not start. {Shorten(FirstLine(ex.Message))}", clock, origin), default);
             }
             // A new context is empty: nothing from an attended session, profile or earlier run is visible to it.
             context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = false, AcceptDownloads = false });
@@ -247,6 +270,12 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         }
         catch (Exception ex) when (ex is PlaywrightException or TimeoutException) { }
     }
+
+    /// <summary>The first line of a Playwright message (they continue with long call logs and install banners).</summary>
+    internal static string FirstLine(string message) =>
+        (message ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(l => !l.StartsWith('╔') && !l.StartsWith('║')) ?? "";
+
+    private static string Shorten(string text) => text.Length > 400 ? text[..397] + "…" : text;
 
     private UnattendedLoginAttempt Done(UnattendedLoginOutcome outcome, string message, Stopwatch clock, string origin)
     {
