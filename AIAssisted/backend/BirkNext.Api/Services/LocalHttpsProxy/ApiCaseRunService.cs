@@ -67,11 +67,12 @@ public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthentica
             var resent = await proxy.RecordResentCallAsync(session, sent);
             var checks = ApiCaseRunner.Evaluate(spec.Expectations, resent.StatusCode, resent.ResponseBody?.Text, resent.ResponseBody?.ValuesShown == true,
                 resent.GraphQl?.ErrorMessages ?? []);
-            var outcome = ApiCaseRunner.Outcome(checks);
+            var outcome = ApiCaseRunner.Outcome(checks, resent.StatusCode, spec.Expectations);
             var message = outcome switch
             {
                 ApiCaseOutcome.Passed => $"Passed: HTTP {resent.StatusCode}, every check held.",
                 ApiCaseOutcome.Failed => $"Failed: HTTP {resent.StatusCode}, {checks.Count(c => c.Passed == false)} of {checks.Count} checks did not hold.",
+                _ when ApiCaseRunner.SignInRefused(resent.StatusCode, spec.Expectations) => $"Not judged: HTTP 401, the API refused the sign-in, so the answer says nothing about the case.",
                 _ => checks.Count == 0 ? $"Sent: HTTP {resent.StatusCode}. The case states no expected answer, so nothing was judged."
                     : $"Sent: HTTP {resent.StatusCode}. Some checks could not be assessed.",
             };

@@ -516,6 +516,16 @@ public static class ApiCaseRunner
             ? (null, "A Test Data reference is not written as {testdata:alias/row/field}.") : (problem is null ? resolved : null, problem);
     }
 
+    /// <summary>
+    /// 2026-12-10 (real QA run: «inneholder ikke: …» passed on HTTP 401): an answer the API gave because it refused the sign-in says nothing
+    /// about the case, so a 401 is never a pass or a fail — unless the case expects exactly that status.
+    /// </summary>
+    public static ApiCaseOutcome Outcome(IReadOnlyList<ApiCaseCheck> checks, int status, IReadOnlyList<ApiCaseExpectation> expectations) =>
+        SignInRefused(status, expectations) ? ApiCaseOutcome.NotAssessed : Outcome(checks);
+
+    public static bool SignInRefused(int status, IReadOnlyList<ApiCaseExpectation> expectations) =>
+        status == 401 && !expectations.Any(e => e.Kind == ApiExpectationKind.Status && e.Value.Trim() == "401");
+
     public static ApiCaseOutcome Outcome(IReadOnlyList<ApiCaseCheck> checks) =>
         checks.Count == 0 ? ApiCaseOutcome.NotAssessed
         : checks.Any(c => c.Passed == false) ? ApiCaseOutcome.Failed

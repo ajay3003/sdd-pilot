@@ -90,6 +90,19 @@ public sealed class NoHardcodedTestDataTests
             .Select(x => x.Row.Values.Single(v => v.Name == "birkId").Value).Distinct().Should().BeEquivalentTo(["B022-0059", "B022-0098"]);
     }
 
+    /// <summary>2026-12-10 (real QA run): «inneholder ikke: …» held on an HTTP 401 answer and the case was marked Passed.</summary>
+    [Fact]
+    public void A_refused_sign_in_is_never_a_pass()
+    {
+        var spec = ApiCaseSpec.Parse("GraphQL getBarn", null, "inneholder ikke: B022-0098")!;
+        var checks = ApiCaseRunner.Evaluate(spec.Expectations, 401, "", true, [], 20, null);
+        ApiCaseRunner.Outcome(checks).Should().Be(ApiCaseOutcome.Passed, "the check alone holds on an empty answer");
+        ApiCaseRunner.Outcome(checks, 401, spec.Expectations).Should().Be(ApiCaseOutcome.NotAssessed);
+        ApiCaseRunner.Outcome(checks, 403, spec.Expectations).Should().Be(ApiCaseOutcome.Passed, "a 403 is the API's answer for this identity");
+        var expects401 = ApiCaseSpec.Parse("GET /api/x", null, "status: 401")!;
+        ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(expects401.Expectations, 401, "", true, [], 20, null), 401, expects401.Expectations).Should().Be(ApiCaseOutcome.Passed);
+    }
+
     [Fact]
     public void Expected_answers_and_variables_read_Test_Data_too()
     {

@@ -102,7 +102,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             // Values are always shown for a run from the case; an answer without a body is an empty body, not hidden values.
             var checks = ApiCaseRunner.Evaluate(spec.Expectations, sent.StatusCode, call.ResponseBody?.Text ?? "", true,
                 call.GraphQl?.ErrorMessages ?? [], sent.TotalMs, sent.ResponseHeaders);
-            var outcome = ApiCaseRunner.Outcome(checks);
+            var outcome = ApiCaseRunner.Outcome(checks, sent.StatusCode, spec.Expectations);
             var signInHint = sent.StatusCode is 401 or 403
                 ? $" The API refused the sign-in ({label}). {(kind == ExecutionAuthenticationKind.None ? "Set up and validate unattended login, configure an API credential for the environment, or start the Local HTTPS proxy and sign in." : "Check that this identity has access in the environment.")}"
                 : "";
@@ -110,6 +110,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             {
                 ApiCaseOutcome.Passed => $"Passed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, every check held.",
                 ApiCaseOutcome.Failed => $"Failed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, {checks.Count(c => c.Passed == false)} of {checks.Count} checks did not hold.",
+                _ when ApiCaseRunner.SignInRefused(sent.StatusCode, spec.Expectations) => $"Not judged: HTTP 401, the API refused the sign-in, so the answer says nothing about the case.",
                 _ => checks.Count == 0 ? $"Sent: HTTP {sent.StatusCode}. The case states no expected answer, so nothing was judged."
                     : $"Sent: HTTP {sent.StatusCode}. Some checks could not be assessed.",
             }) + signInHint;
