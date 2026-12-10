@@ -93,6 +93,22 @@ public sealed class TesterLauncher(LauncherOptions options, IConsoleUi ui, Shutd
         _log = log;
         log.Info($"Start-BirkNext {options.Command}: profile {profile} ({source}), package {package.BuildVersion()}, data {data.Root}");
         ui.Title($"BirkNext {package.BuildVersion()} — {RuntimeProfiles.DisplayName(profile)}");
+        if (options.Command == "start" && options.PackageRoot is null && options.DataDirectory is null
+            && InstalledHandover(InstallationsRoot, package.Root, package.BuildVersion(), StateFile.Read<LastRunRecord>(data.LastRunFile)?.Build) is { } installed)
+        {
+            log.Info($"Handing over to the installed BirkNext {installed.Build} ({installed.Exe}): it last used this data; this package is {package.BuildVersion()}.");
+            ui.Line($"This is an older copy of BirkNext ({package.BuildVersion().Split('+')[0]}). Starting the installed BirkNext {installed.Build.Split('+')[0]} instead,");
+            ui.Line("the one Update-BirkNext installed. Next time use the Start menu shortcut «BirkNext».");
+            try
+            {
+                var info = new ProcessStartInfo(installed.Exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installed.Exe)! };
+                foreach (var a in Environment.GetCommandLineArgs().Skip(1)) info.ArgumentList.Add(a);
+                using var child = Process.Start(info)!;
+                await child.WaitForExitAsync(CancellationToken.None);
+                return child.ExitCode;
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { log.Warn($"Handover failed, starting this package: {e.Message}"); }
+        }
         try { return await DispatchAsync(package, data, log, stop); }
         catch (LauncherException e)
         {
@@ -146,6 +162,7 @@ public sealed class TesterLauncher(LauncherOptions options, IConsoleUi ui, Shutd
                 var runningCode = ConnectionCode(data, TimeSpan.Zero);
                 ui.Ready(session.FrontendUrl, runningCode, log.FilePath);
                 ui.Line("  (BirkNext was already running; this window only opened the browser. Use the first BirkNext window to stop it.)");
+                if (OtherBuildRunning(package.BuildVersion(), session.Build) is { } other) { log.Warn(other); ui.Line("  " + other); }
                 if (!options.NoBrowser)
                     Browser.Open(running is null ? session.FrontendUrl : await LocalAccess.ConnectedUrlAsync(session.FrontendUrl, running.Backend, runningCode, log), log);
                 return 0;
@@ -449,6 +466,49 @@ public sealed class TesterLauncher(LauncherOptions options, IConsoleUi ui, Shutd
         var until = DateTime.UtcNow + wait;
         while (!File.Exists(file) && DateTime.UtcNow < until) Thread.Sleep(250);
         try { return File.Exists(file) ? File.ReadAllText(file).Trim() : null; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// 2026-12-10 (blocker: «run Start-BirkNext.exe, browser opens, close it all, run it again → The database requires a newer BirkNext»):
+    /// the first start only opened the browser to a newer BirkNext that was already running; the second one really started this older
+    /// package on the data the newer one had updated. Said at the first start, when the running BirkNext is another build.
+    /// </summary>
+    internal static string? OtherBuildRunning(string package, string? running)
+    {
+        static string Short(string v) => v.Split('+')[0];
+        return running is { Length: > 0 } r && Short(r) != Short(package)
+            ? $"Note: the BirkNext that is running is {Short(r)}, not this package ({Short(package)}). You are using {Short(r)} now. "
+              + $"Next time, start {Short(r)} (or a newer one) again: this package cannot open data that a newer BirkNext has updated."
+            : null;
+    }
+
+    /// <summary>Where Update-BirkNext installs versions (BirkNext.Updater InstallationStore.DefaultRoot).</summary>
+    internal static string InstallationsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BirkNext", "Installations");
+
+    private sealed record InstalledRef(string Folder, string BuildVersion);
+    private sealed record InstallationsFile(InstalledRef? Current);
+
+    /// <summary>
+    /// 2026-12-10 (blocker: a tester updated with Update-BirkNext.exe, it worked, and after a PC restart she ran Start-BirkNext.exe from the
+    /// extracted 3 Dec folder → «The database requires a newer BirkNext»): the updater installs into its own version folder and only moves the
+    /// Start menu shortcut. An older copy started by hand hands over to the installed version — only when that version is the one that last
+    /// used the data (so a deliberately newer package is never redirected) and it is not this package itself.
+    /// </summary>
+    internal static (string Exe, string Build)? InstalledHandover(string installationsRoot, string packageRoot, string packageBuild, string? lastRunBuild)
+    {
+        try
+        {
+            var path = Path.Combine(installationsRoot, "installations.json");
+            if (!File.Exists(path)) return null;
+            var current = JsonSerializer.Deserialize<InstallationsFile>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Current;
+            if (current is not { Folder.Length: > 0, BuildVersion.Length: > 0 } || lastRunBuild is null) return null;
+            if (!string.Equals(current.BuildVersion, lastRunBuild, StringComparison.Ordinal) || string.Equals(current.BuildVersion, packageBuild, StringComparison.Ordinal)) return null;
+            var folder = Path.GetFullPath(Path.Combine(installationsRoot, current.Folder));
+            if (string.Equals(folder.TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(packageRoot).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return null;
+            var exe = Path.Combine(folder, "Start-BirkNext.exe");
+            return File.Exists(exe) ? (exe, current.BuildVersion) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { return null; }
     }
 
     public sealed record SessionRecord(string FrontendUrl, int LauncherProcessId, DateTimeOffset StartedAt, string Build);

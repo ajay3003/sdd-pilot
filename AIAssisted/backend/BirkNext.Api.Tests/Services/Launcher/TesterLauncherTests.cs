@@ -574,6 +574,38 @@ public sealed class TesterLauncherTests
     }
 
     /// <summary>2026-12-07 (blocker): an older package on data a newer build used names both builds and says the data is unchanged.</summary>
+    /// <summary>2026-12-10 blocker: updated with Update-BirkNext, then after a restart started the old extracted folder.</summary>
+    [Fact]
+    public void An_older_copy_hands_over_to_the_installed_version_that_last_used_the_data()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bn-handover-" + Guid.NewGuid().ToString("N"));
+        var installed = Path.Combine(root, "1.0.0-ci.423010");
+        Directory.CreateDirectory(installed);
+        File.WriteAllText(Path.Combine(installed, "Start-BirkNext.exe"), "");
+        File.WriteAllText(Path.Combine(root, "installations.json"), """{ "current": { "folder": "1.0.0-ci.423010", "buildVersion": "1.0.0-ci.423010+ecdeffc9" } }""");
+        try
+        {
+            var old = Path.Combine(root, "extracted-3-dec");
+            TesterLauncher.InstalledHandover(root, old, "1.0.0-ci.422198+4c60c162", "1.0.0-ci.423010+ecdeffc9")!.Value.Exe
+                .Should().Be(Path.Combine(installed, "Start-BirkNext.exe"));
+            TesterLauncher.InstalledHandover(root, installed, "1.0.0-ci.423010+ecdeffc9", "1.0.0-ci.423010+ecdeffc9").Should().BeNull("the installed version itself");
+            TesterLauncher.InstalledHandover(root, old, "1.0.0-ci.430000+aaaa", "1.0.0-ci.429000+bbbb").Should().BeNull("the data was last used by another version: never redirected");
+            TesterLauncher.InstalledHandover(root, old, "1.0.0-ci.422198+4c60c162", null).Should().BeNull("first run");
+            TesterLauncher.InstalledHandover(Path.Combine(root, "none"), old, "1.0.0-ci.422198+4c60c162", "1.0.0-ci.423010+ecdeffc9").Should().BeNull("nothing installed");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>2026-12-10 blocker: the first start only opened the browser to a newer running BirkNext; now it says so.</summary>
+    [Fact]
+    public void Starting_an_older_package_while_a_newer_BirkNext_runs_says_which_one_is_used()
+    {
+        TesterLauncher.OtherBuildRunning("1.0.0-ci.422198+4c60c162", "1.0.0-ci.423010+ecdeffc9").Should()
+            .Contain("1.0.0-ci.423010").And.Contain("1.0.0-ci.422198").And.Contain("cannot open data that a newer BirkNext has updated");
+        TesterLauncher.OtherBuildRunning("1.0.0-ci.422198+4c60c162", "1.0.0-ci.422198+4c60c162").Should().BeNull();
+        TesterLauncher.OtherBuildRunning("1.0.0-ci.422198+4c60c162", null).Should().BeNull();
+    }
+
     [Fact]
     public void An_older_package_on_newer_data_names_both_builds()
     {
