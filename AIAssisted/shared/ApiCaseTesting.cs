@@ -582,7 +582,15 @@ public sealed record ApiCaseRunResult(Guid Id, string PlanId, string PlanName, s
     /// <summary>How the call was signed in («API credential (client credentials)», «Your proxy session», «None»).</summary>
     public string? SignIn { get; init; }
     public double? ElapsedMs { get; init; }
+    /// <summary>2026-12-10 (user: «a grouped why summary at the top of a plan run»): why the case did not pass, as one of a few causes, so a run can
+    /// be summed up per cause and API («Skole: 16 cases waiting for sign-in»). None when it passed, failed on its checks, or the cause is not known.</summary>
+    public ApiCaseCause Cause { get; init; }
+    /// <summary>The API the case called, as host-less area («/api/skole»); null when no address was built.</summary>
+    public string? Api { get; init; }
 }
+
+/// <summary>Why a case run did not give a judgement (or failed for a reason outside the case's checks).</summary>
+public enum ApiCaseCause { None, WaitingForSignIn, SignInRefused, NotPermitted, SignInNotAvailable, Unreachable, CaseIncomplete }
 
 /// <summary>One API case of a testplan, as API Quality Review lists it (the case's own fields; <see cref="Readable"/> = the call can be read).</summary>
 public sealed record ApiTestCaseView(string CaseId, string StableId, string Title, IReadOnlyList<string> Tools, string? Operation, string? Changes, string? Expect,

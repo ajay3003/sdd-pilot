@@ -40,12 +40,12 @@
             @foreach (var plan in _plans)
             {
                 var on = _selected.Contains(plan.PlanId);
-                <label class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
-                    <input type="checkbox" checked="@on" @onchange="e => ToggleAsync(plan.PlanId, e.Value is true)" data-testid="atp-plan-toggle" />
-                    <span class="atp-plan-name">@plan.PlanName</span>
+                var planId = plan.PlanId;
+                <div class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
+                    <Switch Checked="on" CheckedChanged="v => ToggleAsync(planId, v)" Label="@plan.PlanName" data-testid="atp-plan-toggle" />
                     @if (plan.Kind is { } kind) { <Tag Color="UiColor.Neutral" Class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</Tag> }
                     <span class="atp-muted" data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
-                </label>
+                </div>
             }
         </fieldset>
 
@@ -83,14 +83,96 @@
         var allGroups = P.Groups(_plans, _selected, _calls);
         var caseCount = allGroups.Sum(g => g.Rows.Count);
         var withCall = allGroups.Sum(g => g.Rows.Count(r => r.Call is not null || P.FromCase(r, EnvironmentKnown)));
+        @* 2026-12-10 (user: «planned list of APIs before a run»): the APIs the selected testplans call, with the dedicated browser's sign-in for each,
+           so a missing sign-in or role is seen before anything is sent. *@
+        var planned = P.PlannedApis(allGroups, Profile?.GraphQlEndpoint, _signIns);
+        @if (planned.Count > 0)
+        {
+            <Details Open="@(_runs.Count == 0)" Class="atp-apis" data-testid="atp-apis">
+                <SummaryContent>
+                    <strong>This run calls @planned.Count @(planned.Count == 1 ? "API" : "APIs")</strong>
+                    @if (_signIns is not null && planned.Count(a => a.SignIn is { State: ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded }) is var ok)
+                    {
+                        <span class="atp-muted" data-testid="atp-apis-ready"> · @ok of @planned.Count signed in</span>
+                    }
+                </SummaryContent>
+                <ChildContent>
+                    <ul class="atp-api-list">
+                        @foreach (var api in planned)
+                        {
+                            <li class="atp-api" data-testid="atp-api" data-api="@api.Api">
+                                <span><strong>@api.Name</strong> <code>@api.Api</code></span>
+                                <span class="atp-muted">@api.Cases @(api.Cases == 1 ? "case" : "cases") · @string.Join(", ", api.Operations.Take(4))@(api.Operations.Count > 4 ? $" +{api.Operations.Count - 4}" : "")</span>
+                                @if (api.SignIn is { } si)
+                                {
+                                    <Tag Color="@SignInColor(si.State)" Size="UiSize.Sm" data-testid="atp-api-signin">@SignInText(si.State)</Tag>
+                                    @if (si.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn) { <span class="atp-api-advice" data-testid="atp-api-advice">@si.Advice</span> }
+                                }
+                                else if (_signIns is not null)
+                                {
+                                    <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="atp-api-signin">Not seen</Tag>
+                                    <span class="atp-api-advice" data-testid="atp-api-advice">The dedicated browser has not called this API. Use the part of the application that calls it once, in the tab you signed in with — Target Environments → Authentication → Sign-in per API.</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (_signIns is null)
+                    {
+                        <p class="atp-muted" data-testid="atp-apis-no-session">Sign-in per API is shown while the dedicated browser's session runs (attended). With unattended login, BirkNext gets each API's sign-in itself.</p>
+                    }
+                </ChildContent>
+            </Details>
+        }
+        @* 2026-12-10 (user: «a grouped why summary at the top of a plan run»): the newest run of each listed case, summed up per cause and API. *@
+        var latest = P.Latest(_runs, allGroups.SelectMany(g => g.Rows).Select(r => $"{r.PlanId}|{r.Case.CaseId}").ToHashSet());
+        var whyLines = P.Why(latest);
+        @if (latest.Count > 0)
+        {
+            <div class="atp-why" role="status" data-testid="atp-why">
+                <p class="atp-why-tally"><strong>Last run:</strong> <span data-testid="atp-why-tally">@P.Tally(latest)</span></p>
+                @if (whyLines.Count > 0)
+                {
+                    <ul class="atp-why-list">
+                        @foreach (var line in whyLines)
+                        {
+                            <li data-testid="atp-why-line" data-cause="@line.Cause" data-api="@line.Api">
+                                <Alert Severity="@line.Severity" Compact="true">
+                                    <strong>@line.Text</strong>
+                                    <Details Summary="Why, and what to do"><p class="atp-why-advice" data-testid="atp-why-advice">@line.Advice</p></Details>
+                                </Alert>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
         <details class="atp-cases-wrap" open="@(withCall > 0 || _runs.Count > 0)" data-testid="atp-cases-wrap" data-with-call="@withCall">
         <summary class="atp-cases-summary" data-testid="atp-cases-summary">@(withCall > 0
             ? $"{caseCount} {(caseCount == 1 ? "case" : "cases")} · {withCall} can run"
             : $"Show the {caseCount} {(caseCount == 1 ? "case" : "cases")} — none can run yet (no case carries its own request, and no real call is captured)")</summary>
-        @foreach (var group in allGroups)
+        @* 2026-12-10 (user: «Looks messy -- long list--side buttons»; «Use Birknext.ui»): Run all at the top; one kit Card per call with one compact
+           line per case (result tag, title, plan, Run); a case's details open by themselves only when it did not pass. Cases that name no call are
+           one closed group at the end. *@
+        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
         {
-            <div class="atp-group" data-testid="atp-group" data-key="@group.Key">
-                <h3><span class="atp-kind">@(group.Kind == ApiCallKind.Rest ? "REST" : group.Kind == ApiCallKind.GraphQl ? "GraphQL" : "—")</span> @group.Title</h3>
+            <div class="atp-runbar">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
+                @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress next to the button. *@
+                @if (_runAllTotal > 0)
+                {
+                    <InlineLoading Text="@RunAllProgress" TestId="atp-run-all-progress" />
+                }
+                else if (_runAllSummary is { } done)
+                {
+                    <span class="atp-runbar-done" role="status" data-testid="atp-run-all-done"><Icon Name="IconName.Checkmark" /> Done: @done</span>
+                }
+            </div>
+        }
+        @foreach (var group in allGroups.Select(g => g with { Rows = [.. g.Rows.Where(r => r.Case.Readable)] }).Where(g => g.Rows.Count > 0))
+        {
+            <Card Compact="true" HeadingLevel="3" Class="atp-group" data-testid="atp-group" data-key="@group.Key">
+                <Header><span class="atp-group-title"><Tag Color="UiColor.Neutral" Variant="TagVariant.Outline">@(group.Kind == ApiCallKind.Rest ? "REST" : group.Kind == ApiCallKind.GraphQl ? "GraphQL" : "—")</Tag> <code>@group.Title</code></span></Header>
+                <ChildContent>
                 <ul class="atp-cases">
                     @foreach (var row in group.Rows)
                     {
@@ -98,19 +180,24 @@
                         var fromCase = P.FromCase(row, EnvironmentKnown);
                         var last = _runs.FirstOrDefault(r => r.CaseId == row.Case.CaseId && r.PlanId == row.PlanId.ToString());
                         <li class="atp-case" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")" data-from-case="@(fromCase ? "true" : "false")">
+                            <div class="atp-case-head">
+                                @if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
+                                <span class="atp-case-title"><strong>@row.Case.Title</strong> <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span></span>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
+                            </div>
+                            @if (last is not null && last.Outcome != ApiCaseOutcome.Passed) { <p class="atp-case-short" data-testid="atp-case-short">@last.Message</p> }
+                            <Details Summary="Details" Open="@(last is not null && last.Outcome != ApiCaseOutcome.Passed)" Class="atp-case-details">
                             <div class="atp-case-main">
-                                <strong>@row.Case.Title</strong>
-                                <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span>
                                 @* 2026-12-09 (user: «we should be able to manipulate calls»): the case's changes, editable for this run only (the testplan keeps its own). *@
-                                <label class="atp-line atp-changes">
-                                    <span class="atp-muted">Changes</span>
-                                    <input type="text" class="form-control form-control-sm" value="@ChangesFor(row)" placeholder="name = value; …"
+                                @{ var changesId = $"atp-changes-{row.PlanId:N}-{row.Case.CaseId}"; }
+                                <Field For="@changesId" Label="Changes" Class="atp-changes">
+                                    <input id="@changesId" type="text" class="ui-input" value="@ChangesFor(row)" placeholder="name = value; …"
                                            @onchange="e => _changes[RowKey(row)] = e.Value?.ToString() ?? string.Empty" aria-label="@($"Changes for {row.Case.Title}")" data-testid="atp-case-changes" />
                                     @if (_changes.ContainsKey(RowKey(row)) && _changes[RowKey(row)] != (row.Case.Changes ?? ""))
                                     {
                                         <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _changes.Remove(RowKey(row))" data-testid="atp-case-changes-reset">Use the testplan's changes</Button>
                                     }
-                                </label>
+                                </Field>
                                 @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
                                 @* 2026-12-10: the Test Data values the case reads, with their value now, so a tester sees which child it is (and what to fill in). *@
                                 @if (_testData is not null && P.TestDataUses(ChangesFor(row), row.Case.Expect, row.Case.GraphQlVariables, a => _testData.GetValueOrDefault(a)) is { Count: > 0 } uses)
@@ -143,7 +230,7 @@
                                 @if (last is not null)
                                 {
                                     <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
-                                        <span class="atp-badge atp-@P.OutcomeTone(last.Outcome)">@P.OutcomeLabel(last.Outcome)</span> @last.Message
+                                        <Tag Color="@OutcomeColor(last.Outcome)" Class="atp-badge">@P.OutcomeLabel(last.Outcome)</Tag> @last.Message
                                         @if (last.Checks.Count > 0)
                                         {
                                             <ul class="atp-checks">
@@ -190,17 +277,28 @@
                                     </div>
                                 }
                             </div>
-                            <Button Variant="ButtonVariant.Primary" Class="atp-btn atp-run" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
+                            </Details>
                         </li>
                     }
                 </ul>
-            </div>
+                </ChildContent>
+            </Card>
+        }
+        @if (allGroups.SelectMany(g => g.Rows).Where(r => !r.Case.Readable).ToList() is { Count: > 0 } unreadable)
+        {
+            <Details Summary="@UnreadableSummary(unreadable.Count)" Class="atp-unreadable" data-testid="atp-unreadable">
+                <p class="atp-muted">They are judged in Seen in real use only. Set «REST-rute eller GraphQL-operasjon» on the case in the testplan to run it here.</p>
+                <ul class="atp-cases">
+                    @foreach (var row in unreadable)
+                    {
+                        <li class="atp-case atp-case-quiet" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="false">
+                            <span class="atp-case-title"><strong>@row.Case.Title</strong> <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span></span>
+                        </li>
+                    }
+                </ul>
+            </Details>
         }
         </details>
-        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
-        {
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="atp-btn atp-primary" data-testid="atp-run-all" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">Run all cases that can run</Button>
-        }
     }
 </section>
 
@@ -219,9 +317,43 @@
     private IReadOnlyList<ApiCaseRunResult> _runs = [];
     private readonly HashSet<string> _running = [];
     private bool _loading, _loaded, _sessionActive, _showValues, _autoRunAsked, _autoRan;
+    /// <summary>2026-12-10: the dedicated browser's sign-in per API (null = no session for this environment).</summary>
+    private IReadOnlyList<ApiSignInArea>? _signIns;
+
+    private static UiColor SignInColor(ApiSignInState state) => state switch
+    {
+        ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded => UiColor.Success,
+        ApiSignInState.Refused => UiColor.Danger,
+        _ => UiColor.Warning,
+    };
+
+    private static string SignInText(ApiSignInState state) => state switch
+    {
+        ApiSignInState.SignedIn => "Signed in",
+        ApiSignInState.NoSignInNeeded => "No sign-in needed",
+        ApiSignInState.Refused => "Refused (401)",
+        ApiSignInState.Expired => "Expired",
+        _ => "Not signed in",
+    };
+
+    private async Task LoadSignInsAsync(ILocalHttpsProxyApiService proxy)
+    {
+        if (_session is null || _fingerprint is null || ProfileId is null) { _signIns = null; return; }
+        try { _signIns = await proxy.SignInAreasAsync(new LocalHttpsProxySessionRequest(_session, ProfileId, _fingerprint)); }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { _signIns = null; }
+    }
     private string? _autoRunSummary;
     private readonly Dictionary<string, string> _changes = [];
     private readonly Dictionary<string, ObservedCall?> _exchange = [];
+
+    private static UiColor OutcomeColor(ApiCaseOutcome outcome) => outcome switch
+    {
+        ApiCaseOutcome.Passed => UiColor.Success,
+        ApiCaseOutcome.Failed => UiColor.Danger,
+        _ => UiColor.Warning,
+    };
+
+    private static string UnreadableSummary(int n) => $"{n} {(n == 1 ? "case names" : "cases name")} no API call";
 
     private static string RowKey(P.CaseRow row) => $"{row.PlanId}|{row.Case.CaseId}";
     private string ChangesFor(P.CaseRow row) => _changes.TryGetValue(RowKey(row), out var c) ? c : row.Case.Changes ?? "";
@@ -321,7 +453,7 @@
 
     private async Task LoadCallsAsync()
     {
-        _calls = []; _sessionActive = false; _runs = [];
+        _calls = []; _sessionActive = false; _runs = []; _signIns = null;
         if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy || ProfileId is not { Length: > 0 } profile) return;
         try
         {
@@ -333,6 +465,7 @@
                 _sessionActive = snapshot.SessionActive;
                 _showValues = snapshot.ShowValues;
                 _calls = snapshot.Calls;
+                if (_sessionActive) await LoadSignInsAsync(proxy);
             }
             _runs = await proxy.ApiCaseRunsAsync(profile, [.. _plans.Select(p => p.PlanId.ToString())]);
         }
@@ -393,12 +526,34 @@
         finally { _running.Remove(row.Case.CaseId); }
     }
 
+    private int _runAllTotal, _runAllDone;
+    private string? _runAllCurrent, _runAllSummary;
+    private string RunAllProgress => $"Running {Math.Min(_runAllDone + 1, _runAllTotal)} of {_runAllTotal} — {_runAllCurrent}";
+
     private async Task RunAllAsync()
     {
-        foreach (var row in Runnable())
+        var rows = Runnable();
+        _runAllTotal = rows.Count;
+        _runAllDone = 0;
+        _runAllSummary = null;
+        try
         {
-            await RunAsync(row);
+            foreach (var row in rows)
+            {
+                _runAllCurrent = row.Case.Title;
+                StateHasChanged();
+                await RunAsync(row);
+                _runAllDone++;
+            }
+        }
+        finally
+        {
+            var keys = rows.Select(r => $"{r.PlanId}|{r.Case.CaseId}").ToHashSet();
+            _runAllSummary = $"{rows.Count} {(rows.Count == 1 ? "case" : "cases")} run · {P.Tally(P.Latest(_runs, keys))}";
+            _runAllTotal = 0;
             StateHasChanged();
         }
+        // The summary's sign-in states follow the run (a refused API is now listed as refused).
+        if (_sessionActive && Services.GetService<ILocalHttpsProxyApiService>() is { } proxy) await LoadSignInsAsync(proxy);
     }
 }

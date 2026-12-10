@@ -248,6 +248,47 @@ public sealed class BrowserAuthenticationEmbeddedTests : BunitContext
         api.Verify(a => a.ValidateAsync(It.IsAny<CancellationToken>()), Times.Never, "reading the state never starts a login");
     }
 
+    /// <summary>2026-12-10 (user: «looks messy - 2 times enable + more mess»): embedded, the tab's mode choice is the switch; the card has no
+    /// switch of its own, no «Automated browser execution» card and no requirements the validation steps already cover; the workflow names the
+    /// configured identity and the failed validation instead of «Not configured».</summary>
+    [Fact]
+    public void Embedded_has_one_switch_and_no_repeated_status()
+    {
+        var view = new UnattendedLoginView
+        {
+            Configured = true, Enabled = true, CredentialConfigured = true, TestIdentity = "testbruker01@bufdir.no", StateLabel = "Validation failed",
+            LastValidation = new UnattendedLoginValidation(UnattendedLoginOutcome.ConditionalAccessChallenge, "Unattended login blocked: conditional access challenge detected. The screen said: «You can't get there from here». Details from Entra: Error Code: 53000 · Request Id: 1b2c-0001.", DateTimeOffset.UtcNow, true, 900), LoginUrl = "https://m2lbqa.bufetat.no",
+            Requirements = [new("enabled", "Unattended login enabled", true, "Enabled"), new("validated", "Validated with the current configuration", false, "Challenge")],
+        };
+        var api = new Mock<IBrowserAuthenticationApiService>();
+        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync((view, (string?)null));
+        api.Setup(a => a.AutomatedExecutionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AutomatedBrowserExecutionReadiness(false, "Unavailable", "Unattended browser login validation failed", UnattendedLoginState.ValidationFailed, []));
+        Services.AddSingleton(api.Object);
+        Services.AddSingleton(new Mock<IFrontendAnalysisSettingsService>().Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        UnattendedLoginView? told = null;
+
+        var card = Render<BrowserAuthenticationSettings>(p => p.Add(c => c.Embedded, true).Add(c => c.OnViewChanged, v => told = v));
+
+        card.FindAll("[data-testid=ba-toggle]").Should().BeEmpty("the tab's «Unattended authentication» choice is the switch");
+        card.FindAll("[data-testid=ba-automated]").Should().BeEmpty("the last validation already gives the reason");
+        card.FindAll("[data-testid=ba-requirements-details]").Should().BeEmpty("only «validated» is unmet, and the validation steps say it");
+        told.Should().BeSameAs(view, "the tab's workflow follows the card");
+
+        // 2026-12-10 (user: «what is blocking it … so that i can send to IT»): plain words and a text to copy, with Entra's identifiers.
+        card.Find("[data-testid=ba-for-it]").TextContent.Should().Contain("conditional access policy").And.Contain("exempt the test account");
+        var forIt = card.Find("[data-testid=ba-for-it-text]").TextContent;
+        forIt.Should().Contain("testbruker01@bufdir.no").And.Contain("https://m2lbqa.bufetat.no").And.Contain("Entra screen: «You can't get there from here»")
+            .And.Contain("Error Code: 53000; Request Id: 1b2c-0001").And.Contain("Please exclude this account");
+        card.Find("[data-testid=ba-for-it-copy]");
+
+        var status = BirkNext.Web.Components.FrontendAnalysisSettings.UnattendedStatus(view)!;
+        status.Configured.Should().BeTrue();
+        status.IdentityType.Should().Be("testbruker01@bufdir.no");
+        status.LastVerificationPassed.Should().BeFalse();
+        status.LastVerification.Should().Contain("conditional access");
+    }
+
     [Fact]
     public void The_old_System_Settings_address_is_gone_and_redirects()
     {

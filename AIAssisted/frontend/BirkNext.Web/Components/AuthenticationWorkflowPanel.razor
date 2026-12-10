@@ -94,7 +94,7 @@
                                         <ChildContent>
                                             <div class="awf-api-body">
                                                 <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
-                                                @if (item.Page is { } pageUrl)
+                                                @if (item.Page is { } pageUrl && item.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded))
                                                 {
                                                     <p class="awf-api-page">Page: <code data-testid="awf-api-page">@pageUrl</code>
                                                         <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(pageUrl)" data-testid="awf-api-copy">@CopyLabel(pageUrl)</Button>
@@ -130,6 +130,9 @@
     </ol>
 
     @* Detected configuration: a summary by default; the values in Configuration details; only genuine conflicts ask for a decision. *@
+    @* 2026-12-10 (user: «more mess»): unattended, the «Configuration» step already says the configuration is validated. *@
+    @if (State.Mode == AuthenticationMode.Attended)
+    {
     <section class="awf-card" data-testid="awf-config" aria-labelledby="awf-config-title">
         <h3 id="awf-config-title" class="awf-h3">@(Detected ? "Authentication configuration detected" : "Authentication configuration")</h3>
         <dl class="awf-summary" data-testid="awf-config-summary">
@@ -197,6 +200,7 @@
             <p class="awf-muted awf-small">@(LastDetected is { } when ? $"Last detected {when.ToLocalTime():yyyy-MM-dd HH:mm} from the target's public sign-in flow." : "Not detected yet.") Scopes, client secrets and certificates are never discovered or stored.</p>
         </details>
     </section>
+    }
 </section>
 
 @code {

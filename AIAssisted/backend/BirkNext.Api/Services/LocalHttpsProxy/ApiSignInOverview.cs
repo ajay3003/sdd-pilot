@@ -62,17 +62,7 @@ public static class ApiSignInOverview
     /// What the tester does so the application calls the API, from the most used operation and its page: «On /person: search (searchBarn)».
     /// The verb is read from the operation name (search…, get…/hent…, list…/all…); otherwise «use it». Null when nothing was seen.
     /// </summary>
-    internal static string? ActionText(IReadOnlyList<ApiSignInOperation> ops, string? page)
-    {
-        if (ops.FirstOrDefault() is not { } op) return null;
-        var on = (op.Page ?? page) is { } p && Uri.TryCreate(p, UriKind.Absolute, out var u) ? $"On {u.AbsolutePath}: " : "";
-        var lower = op.Name.ToLowerInvariant();
-        var verb = lower.StartsWith("search") || lower.StartsWith("sok") || lower.StartsWith("søk") ? "search"
-            : lower.StartsWith("list") || lower.StartsWith("all") || lower.Contains("list") ? "open the list"
-            : lower.StartsWith("get") || lower.StartsWith("hent") || lower.StartsWith("get ") ? "open it"
-            : "use it";
-        return $"{on}{verb} ({op.Name})";
-    }
+    internal static string? ActionText(IReadOnlyList<ApiSignInOperation> ops, string? page) => ApiSignInActions.Text(ops, page);
 
     /// <summary>«host/api/person» for an API call; null for pages, files and the application's own settings.</summary>
     internal static string? ApiArea(string host, string path)

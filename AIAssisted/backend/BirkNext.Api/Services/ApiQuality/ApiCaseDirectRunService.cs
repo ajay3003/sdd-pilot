@@ -68,6 +68,10 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             " This is the user's role, not the sign-in — signing in again does not help. If the case expects access, run it with an identity whose role has it (the case handler from Test Data).";
     }
 
+    /// <summary>«/api/skole» for «https://host/api/skole/graphql/» (host-less API area); the path when it has no area.</summary>
+    internal static string? ApiOf(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) ? (TransientAuthenticatedApiContextStore.Area(u.IdnHost, u.AbsolutePath) is { } a ? a[u.IdnHost.Length..] : u.AbsolutePath) : null;
+
     public async Task<ApiCaseRunResult> RunAsync(ApiCaseDirectRunRequest request, CancellationToken ct)
     {
         ApiCaseRunResult Result(ApiCaseOutcome outcome, string message, int? status = null, IReadOnlyList<ApiCaseCheck>? checks = null, ObservedCall? call = null,
@@ -81,14 +85,14 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, Find);
         var (expect, expectProblem) = ApiCaseRunner.ResolveTestData(request.Expect, Find);
         var (graphQlVariables, variablesProblem) = ApiCaseRunner.ResolveTestData(request.GraphQlVariables, Find);
-        if ((testDataProblem ?? expectProblem ?? variablesProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem);
+        if ((testDataProblem ?? expectProblem ?? variablesProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem) with { Cause = ApiCaseCause.CaseIncomplete };
         var spec = ApiCaseSpec.Parse(request.Operation, changes, expect);
-        if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».");
+        if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».") with { Cause = ApiCaseCause.CaseIncomplete };
         if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext sends read calls only (REST GET/HEAD or a GraphQL query). The {spec.Method} step is done in the application."));
 
         ApprovedHostSet scope;
         try { scope = ApprovedHostSet.Create(request.TargetUrl, request.ApprovedHosts); }
-        catch (ArgumentException e) { return Result(ApiCaseOutcome.Refused, $"The Target Environment's address cannot be used: {e.Message}"); }
+        catch (ArgumentException e) { return Result(ApiCaseOutcome.Refused, $"The Target Environment's address cannot be used: {e.Message}") with { Cause = ApiCaseCause.CaseIncomplete }; }
 
         string url, method = spec.Method ?? "GET";
         string? body = null;
@@ -97,13 +101,13 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             if (spec.Kind == ApiCallKind.GraphQl)
             {
                 if (string.IsNullOrWhiteSpace(request.GraphQlQuery))
-                    return Result(ApiCaseOutcome.Refused, "The test case has no GraphQL query. Fill in «GraphQL-spørring» in the case (Planlegg og klargjør), or use the application once through the proxy.");
+                    return Result(ApiCaseOutcome.Refused, "The test case has no GraphQL query. Fill in «GraphQL-spørring» in the case (Planlegg og klargjør), or use the application once through the proxy.") with { Cause = ApiCaseCause.CaseIncomplete };
                 // M2LB has one GraphQL endpoint per service (/api/person/graphql/, /api/skole/graphql/), so a case names its path; the host is the
                 // environment's (GraphQL endpoint, else REST base, else target). The application sends the path with a trailing slash.
                 var endpoint = spec.Path is { Length: > 0 } path ? Resolve(request.GraphQlEndpoint ?? request.RestBaseUrl ?? request.TargetUrl, path.EndsWith('/') ? path : path + "/")
                     : request.GraphQlEndpoint is { Length: > 0 } configured ? Resolve(request.TargetUrl, configured)
                     : null;
-                if (endpoint is null) return Result(ApiCaseOutcome.Refused, "No GraphQL address: write it in the case («POST /api/skole/graphql reportMonth») or set the GraphQL endpoint on the Target Environment.");
+                if (endpoint is null) return Result(ApiCaseOutcome.Refused, "No GraphQL address: write it in the case («POST /api/skole/graphql reportMonth») or set the GraphQL endpoint on the Target Environment.") with { Cause = ApiCaseCause.CaseIncomplete };
                 var variables = ApiCaseRunner.ApplyVariables(graphQlVariables, spec.Changes);
                 body = JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables = JsonNode.Parse(variables), operationName = OperationName(request.GraphQlQuery) });
                 (url, method) = (endpoint, "POST");
@@ -114,11 +118,11 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 url = ApiCaseRunner.ApplyRest(template, spec.Path ?? "/", spec.Changes);
             }
         }
-        catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object."); }
-        catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case."); }
+        catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object.") with { Cause = ApiCaseCause.CaseIncomplete }; }
+        catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case.") with { Cause = ApiCaseCause.CaseIncomplete }; }
 
         var (kind, label, notPossible) = SignInFor(request);
-        if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label));
+        if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
         var run = new ExecutionRunRequest
         {
             EnvironmentId = request.ProfileId, Authentication = kind, ProfileId = request.ProfileId, ContextFingerprint = request.ContextFingerprint,
@@ -142,7 +146,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             && attended.Refusals(request.ProfileId).Where(x => string.Equals(x.Area, heldArea, StringComparison.OrdinalIgnoreCase)).Select(x => (DateTimeOffset?)x.At).FirstOrDefault() is { } refusedAt)
             return store.Add(Result(ApiCaseOutcome.NotAssessed,
                 $"Not sent: waiting for sign-in to {heldApi.AbsolutePath}. A run on this API was refused (HTTP 401) at {refusedAt.ToLocalTime():HH:mm} and the dedicated browser has not signed in to it since, so this case would only be refused too.{areaNote}",
-                signIn: label));
+                signIn: label) with { Cause = ApiCaseCause.WaitingForSignIn, Api = ApiOf(url) });
         try
         {
             var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);
@@ -171,12 +175,14 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             }) + (PermissionNote(sent.StatusCode, call.GraphQl?.ErrorMessages ?? [], call.SignedInAs) is { } permission
                 ? permission // a refused operation is a role question: the sign-in hints would send the tester the wrong way
                 : signInHint + (sent.StatusCode is 401 ? areaNote ?? "" : ""));
-            return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs));
+            var cause = PermissionNote(sent.StatusCode, call.GraphQl?.ErrorMessages ?? [], null) is not null ? ApiCaseCause.NotPermitted
+                : sent.StatusCode == 401 ? ApiCaseCause.SignInRefused : ApiCaseCause.None;
+            return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs) with { Cause = cause, Api = ApiOf(url) });
         }
-        catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label)); }
+        catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) }); }
         catch (ArgumentException e) { return store.Add(Result(ApiCaseOutcome.Refused, e.Message.StartsWith("Only", StringComparison.Ordinal) ? e.Message : "The address must be an HTTPS address on one of this environment's approved hosts.", signIn: label)); }
-        catch (HttpRequestException) { return store.Add(Result(ApiCaseOutcome.Refused, "The server could not be reached.", signIn: label)); }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return store.Add(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label)); }
+        catch (HttpRequestException) { return store.Add(Result(ApiCaseOutcome.Refused, "The server could not be reached.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return store.Add(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
     }
 
     /// <summary>The environment's unattended API credential when one is configured; else the tester's proxy session when it is signed in; else none.</summary>

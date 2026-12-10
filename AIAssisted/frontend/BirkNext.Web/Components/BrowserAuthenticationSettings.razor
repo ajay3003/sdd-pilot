@@ -2,6 +2,7 @@
 @using BirkNext.Web.Services
 @inject IBrowserAuthenticationApiService Api
 @inject IFrontendAnalysisSettingsService TargetEnvironments
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 @* Target Environments → Authentication → Unattended authentication (2026-12-10; was System Settings → Authentication Type). Two browser authentication modes side by side — attended (a person signs in) and unattended (a
    test identity signs in). The attended card is informational (its configuration stays in Target Environments → Authentication); the
@@ -43,11 +44,16 @@
                 }
                 else if (_view is { } view)
                 {
+                    @* 2026-12-10 (user: «looks messy - 2 times enable»): embedded, the tab's «Attended login / Unattended authentication» choice is the
+                       switch; the card has none of its own. *@
+                    @if (!Embedded)
+                    {
                     <div class="ba-switch-row @(view.Enabled ? "is-on" : null)">
                         <Switch Checked="view.Enabled" CheckedChanged="_ => ToggleEnabled()" Disabled="_busy" Label="Use unattended login"
                                 Description="@(view.Enabled ? "On: test runs sign in with the test identity below, never with your own session." : "Off: test runs use your own signed-in session (attended).")"
                                 aria-label="Unattended login enabled" data-testid="ba-toggle" />
                     </div>
+                    }
                     @* 2026-12-10 (user: «Cant it detect Active QA target»): the configured application is not the active Target Environment. *@
                     @if (OtherThanActive(view.LoginUrl) is { } activeUrl)
                     {
@@ -94,6 +100,18 @@
                         }
                     </div>
                     @if (_actionError is not null) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ba-action-error">@_actionError</Alert> }
+                    @* 2026-12-10 (user: «what is blocking it … easy to understand .. so that i can send to IT»): a blocked sign-in in plain words,
+                       with the identifiers Entra showed, ready to copy into a request to IT. No password, token or IP address. *@
+                    @if (ItMessage(view) is { } forIt)
+                    {
+                        <Alert Severity="AlertSeverity.Warning" Title="Blocked by Microsoft Entra ID — IT must allow the test account" data-testid="ba-for-it">
+                            <p>@BlockedInPlainWords(view)</p>
+                            <Details Summary="What to send to IT" Open="true">
+                                <pre class="ba-for-it-text" data-testid="ba-for-it-text">@forIt</pre>
+                                <Button Size="UiSize.Sm" Icon="IconName.Clipboard" OnClick="() => CopyForItAsync(forIt)" data-testid="ba-for-it-copy">@(_copiedForIt ? "Copied" : "Copy text for IT")</Button>
+                            </Details>
+                        </Alert>
+                    }
                     @if ((_result?.Steps is { Count: > 0 } ? _result.Steps : view.LastValidation is { Current: true, Steps.Count: > 0 } last ? last.Steps : null) is { } steps)
                     {
                         <Details Summary="@StepsSummary(steps)" Open="@steps.Any(s => s.Status is UnattendedLoginStepStatus.Failed or UnattendedLoginStepStatus.RequiresInteraction)" data-testid="ba-steps-details">
@@ -109,9 +127,13 @@
                             </ol>
                         </Details>
                     }
+                    @* Embedded: the validation steps and the facts above already say it; only a requirement they do not cover is listed. *@
+                    var requirementsShown = Embedded ? view.Requirements.Where(r => !r.Met && !r.Key.Contains("valid", StringComparison.OrdinalIgnoreCase)).ToList() : view.Requirements;
+                    @if (requirementsShown.Count > 0)
+                    {
                     <Details Summary="@($"Requirements ({view.Requirements.Count(r => r.Met)} of {view.Requirements.Count} met)")" Open="@view.Requirements.Any(r => !r.Met)" data-testid="ba-requirements-details">
                         <ul class="ba-requirements" aria-label="Unattended login requirements">
-                            @foreach (var r in view.Requirements)
+                            @foreach (var r in requirementsShown)
                             {
                                 <li data-testid="ba-requirement" class="@(r.Met ? "met" : "unmet")">
                                     <Tag Color="@(r.Met ? UiColor.Success : UiColor.Warning)">@(r.Met ? "Met" : "Not met")</Tag>
@@ -120,6 +142,7 @@
                             }
                         </ul>
                     </Details>
+                    }
                 }
                 @if (_loaded && _loadError is null)
                 {
@@ -130,7 +153,8 @@
         </Card>
     </div>
 
-    @if (_automated is { } automated)
+    @* Embedded, the last validation and the workflow's «Verify access» step already give this reason. *@
+    @if (!Embedded && _automated is { } automated)
     {
         <Card Title="Automated browser execution" HeadingLevel="3" Compact="true" data-testid="ba-automated">
             <Actions><Tag Color="@(automated.Available ? UiColor.Success : UiColor.Warning)" data-testid="ba-automated-status">@(automated.Available ? "Available" : "Unavailable")</Tag></Actions>
@@ -259,6 +283,58 @@
     /// Authentication under «Unattended authentication», without the page header.</summary>
     [Parameter] public bool Embedded { get; set; }
 
+    private bool _copiedForIt;
+
+    private async Task CopyForItAsync(string text)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copiedForIt = true; }
+        catch (Exception) { _copiedForIt = false; }
+    }
+
+    /// <summary>Outcomes only IT can resolve (a policy or a verification the test account must be exempted from).</summary>
+    private static bool BlockedByEntra(UnattendedLoginOutcome outcome) =>
+        outcome is UnattendedLoginOutcome.ConditionalAccessChallenge or UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.UnsupportedAuthenticationFlow;
+
+    internal static string BlockedInPlainWords(UnattendedLoginView view) => view.LastValidation?.Outcome switch
+    {
+        UnattendedLoginOutcome.ConditionalAccessChallenge =>
+            "The password was accepted, but a conditional access policy in Microsoft Entra ID stops the sign-in (typically: only managed/compliant devices, " +
+            "or a location rule). BirkNext signs in from a fresh automated browser, which is not a managed device, so the policy blocks it. " +
+            "Nothing is wrong with the password or BirkNext — IT has to exempt the test account from that policy (or allow it for this application).",
+        UnattendedLoginOutcome.InteractiveChallengeDetected =>
+            "The password was accepted, but Microsoft Entra ID then asks for MFA or another verification a person must answer. " +
+            "An automated test account must be excluded from MFA for this application — IT has to change that.",
+        _ => "Microsoft Entra ID showed a sign-in step BirkNext cannot automate (for example a passkey or certificate). IT has to allow password sign-in for the test account.",
+    };
+
+    /// <summary>The request to IT: account, application, what Entra showed and its identifiers (from the validation), and what to change.</summary>
+    internal static string? ItMessage(UnattendedLoginView view)
+    {
+        if (view.LastValidation is not { } last || !BlockedByEntra(last.Outcome)) return null;
+        var details = last.Message.IndexOf("Details from Entra: ", StringComparison.Ordinal) is var i and >= 0 ? last.Message[(i + 20)..].TrimEnd('.') : null;
+        var screen = last.Message.IndexOf("The screen said: «", StringComparison.Ordinal) is var j and >= 0 && last.Message.IndexOf('»', j) is var k and > 0
+            ? last.Message[(j + 18)..k] : null;
+        var account = view.TestIdentity ?? view.IdentityAlias ?? "(the test account)";
+        var lines = new List<string>
+        {
+            $"Subject: Allow automated sign-in for test account {account}",
+            "",
+            $"The automation test account {account} cannot sign in to {view.LoginUrl ?? "the test application"} without a person.",
+            last.Outcome == UnattendedLoginOutcome.ConditionalAccessChallenge
+                ? "Microsoft Entra ID accepts the password and then blocks the sign-in with a conditional access policy."
+                : last.Outcome == UnattendedLoginOutcome.InteractiveChallengeDetected
+                    ? "Microsoft Entra ID accepts the password and then requires MFA / an interactive verification."
+                    : "Microsoft Entra ID asks for a sign-in method that cannot be automated.",
+        };
+        if (screen is not null) lines.Add($"Entra screen: «{screen}»");
+        if (details is not null) lines.Add($"Entra details: {details.Replace(" · ", "; ")}");
+        lines.Add($"Time of attempt: {last.ValidatedAt.ToLocalTime():yyyy-MM-dd HH:mm} (local time)");
+        lines.Add("");
+        lines.Add("Please exclude this account from the policy that blocks it (or allow it for this application), so automated tests can sign in " +
+                  "with username and password only. The account is used only by the BirkNext test automation against the test environment.");
+        return string.Join("\n", lines);
+    }
+
     private async Task ReloadAfterSeedAsync()
     {
         _result = null;
@@ -291,8 +367,13 @@
         _loaded = true;
     }
 
+    /// <summary>2026-12-10: the embedding tab follows the card (its workflow steps show the identity and the last validation).</summary>
+    [Parameter] public EventCallback<UnattendedLoginView> OnViewChanged { get; set; }
+    private UnattendedLoginView? _notified;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_view is { } current && !ReferenceEquals(current, _notified)) { _notified = current; await OnViewChanged.InvokeAsync(current); }
         // The kit Dialog moves focus into itself; only the error summary is focused here.
         if (_focusErrors) { _focusErrors = false; await _errorSummary.FocusAsync(); }
     }

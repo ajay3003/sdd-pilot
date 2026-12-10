@@ -162,7 +162,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     ? "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed."
                     : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.")
                     + (screen is null ? "" : $" The screen said: «{screen}».")
-                    + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».");
+                    + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».")
+                    + (EntraDetails(await FullTextAsync(login)) is { Length: > 0 } details ? $" Details from Entra: {details}." : "");
                 steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", message);
                 return new(challenge, message);
             }
@@ -416,6 +417,38 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
 
     /// <summary>Any element of a selector list visible (a locator's First is the first in document order, which may be a hidden one).</summary>
     /// <summary>The visible heading of the current screen, for the failure message: at most 120 characters, e-mail addresses masked. Never a field value.</summary>
+    /// <summary>The page's whole text, hidden parts included (Entra keeps «More details» collapsed); never the input fields' values.</summary>
+    private static async Task<string> FullTextAsync(IPage page)
+    {
+        try { return await page.EvaluateAsync<string>(@"() => (document.body?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 20000)") ?? ""; }
+        catch (PlaywrightException) { return ""; }
+    }
+
+    private static readonly string[] DetailLabels = ["Error Code", "Request Id", "Correlation Id", "Timestamp", "App name", "App id", "Device platform", "Device state"];
+
+    /// <summary>
+    /// 2026-12-10 (user: «what is blocking it … easy to understand .. so that i can send to IT»): the identifiers Entra shows under «More details»
+    /// on a blocked sign-in — what an Entra administrator looks up in the sign-in logs. The IP address and device identifier are left out.
+    /// «Error Code: 53003 · Request Id: … · Correlation Id: … · Timestamp: …»; empty when the screen has none.
+    /// </summary>
+    internal static string EntraDetails(string text)
+    {
+        var parts = new List<string>();
+        var labels = string.Join("|", DetailLabels.Select(System.Text.RegularExpressions.Regex.Escape));
+        var stop = "IP address|Device identifier|Device platform|Device state|Error Code|Request Id|Correlation Id|Timestamp|App name|App id|Sign out|Flag sign-in errors|Copy|Troubleshooting details|Advanced diagnostics|$";
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, $@"\b({labels})\s*:\s*(.+?)\s*(?=(?:{stop}))",
+                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            var value = m.Groups[2].Value.Trim();
+            if (value.Length is 0 or > 120 || parts.Any(p => p.StartsWith(m.Groups[1].Value + ":", StringComparison.OrdinalIgnoreCase))) continue;
+            parts.Add($"{m.Groups[1].Value}: {value}");
+        }
+        if (!parts.Any(p => p.StartsWith("Error Code", StringComparison.OrdinalIgnoreCase))
+            && System.Text.RegularExpressions.Regex.Match(text, @"\bAADSTS(\d{5,6})\b") is { Success: true } code)
+            parts.Insert(0, $"Error Code: {code.Groups[1].Value}");
+        return string.Join(" · ", parts);
+    }
+
     private static async Task<string?> ScreenNameAsync(IPage page)
     {
         try

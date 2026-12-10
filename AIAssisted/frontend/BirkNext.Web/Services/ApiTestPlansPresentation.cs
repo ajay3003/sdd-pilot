@@ -1,5 +1,6 @@
 using BirkNext.LocalHttpsProxy;
 using BirkNext.TestPlanning;
+using BirkNext.Ui;
 
 namespace BirkNext.Web.Services;
 
@@ -126,4 +127,92 @@ public static class ApiTestPlansPresentation
                 var (value, problem) = ApiCaseRunner.ResolveTestData(reference, find);
                 return new TestDataUse(reference[10..^1].Replace("/", " / "), problem is null ? value : null, problem);
             })];
+
+    // ── 2026-12-10 (user: «planned list of APIs before a run» + «grouped why summary at the top of a plan run») ──────────────────────────────
+
+    /// <summary>One API the selected testplans' cases call: how many cases, which operations, and the dedicated browser's sign-in for it (null = not known).</summary>
+    public sealed record PlannedApi(string Api, string Name, int Cases, IReadOnlyList<string> Operations, ApiSignInArea? SignIn);
+
+    /// <summary>«/api/skole» for «/api/skole/graphql/» or a full address; «/x» for a path outside /api; null for nothing.</summary>
+    public static string? ApiArea(string? pathOrUrl)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrUrl)) return null;
+        var path = Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.AbsolutePath : pathOrUrl.Split('?')[0];
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0) return null;
+        return segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)
+            ? $"/api/{segments[1].ToLowerInvariant()}" : $"/{segments[0].ToLowerInvariant()}";
+    }
+
+    /// <summary>«Skole» for «/api/skole».</summary>
+    public static string ApiName(string api)
+    {
+        var last = api.TrimEnd('/').Split('/').LastOrDefault() ?? api;
+        return last.Length == 0 ? api : char.ToUpperInvariant(last[0]) + last[1..];
+    }
+
+    /// <summary>
+    /// The APIs the cases of <paramref name="groups"/> call, most cases first: the case's own path, else the environment's GraphQL endpoint for a
+    /// GraphQL case, else the captured call's path. Each carries the dedicated browser's sign-in for it when <paramref name="signIns"/> is known.
+    /// </summary>
+    public static IReadOnlyList<PlannedApi> PlannedApis(IReadOnlyList<Group> groups, string? graphQlEndpoint, IReadOnlyList<ApiSignInArea>? signIns) =>
+        [.. groups.SelectMany(g => g.Rows)
+            .Select(r => (Row: r, Api: ApiArea(r.Case.Path) ?? (r.Case.Kind == ApiCallKind.GraphQl ? ApiArea(graphQlEndpoint) : null) ?? ApiArea(r.Call?.Path)))
+            .Where(x => x.Api is not null)
+            .GroupBy(x => x.Api!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new PlannedApi(g.Key, ApiName(g.Key), g.Select(x => (x.Row.PlanId, x.Row.Case.CaseId)).Distinct().Count(),
+                [.. g.Select(x => x.Row.Case.OperationName ?? (x.Row.Case.Method is { } m && x.Row.Case.Path is { } p ? $"{m} {p}" : x.Row.Case.Display)).OfType<string>().Distinct(StringComparer.Ordinal)],
+                signIns?.FirstOrDefault(a => string.Equals(a.Path, g.Key, StringComparison.OrdinalIgnoreCase))))
+            .OrderByDescending(a => a.Cases).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>One line of the run's «why»: the cases that share a cause (and API), with the first case's full explanation as advice.</summary>
+    public sealed record WhyLine(ApiCaseCause Cause, string? Api, int Cases, string Text, string Advice, AlertSeverity Severity);
+
+    /// <summary>The newest run of each case in <paramref name="caseKeys"/> («planId|caseId»; null = every case).</summary>
+    public static IReadOnlyList<ApiCaseRunResult> Latest(IReadOnlyList<ApiCaseRunResult> runs, IReadOnlySet<string>? caseKeys) =>
+        [.. runs.Where(r => caseKeys is null || caseKeys.Contains($"{r.PlanId}|{r.CaseId}"))
+            .GroupBy(r => (r.PlanId, r.CaseId)).Select(g => g.OrderByDescending(r => r.At).First())];
+
+    /// <summary>«9 passed · 5 failed · 16 not judged» for the newest run of each case.</summary>
+    public static string Tally(IReadOnlyList<ApiCaseRunResult> latest)
+    {
+        var parts = new List<string>();
+        void Add(int n, string label) { if (n > 0) parts.Add($"{n} {label}"); }
+        Add(latest.Count(r => r.Outcome == ApiCaseOutcome.Passed), "passed");
+        Add(latest.Count(r => r.Outcome == ApiCaseOutcome.Failed), "failed");
+        Add(latest.Count(r => r.Outcome == ApiCaseOutcome.NotAssessed), "not judged");
+        Add(latest.Count(r => r.Outcome == ApiCaseOutcome.Refused), "not run");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// Why the newest runs did not pass, one line per cause and API, most cases first: «Skole (/api/skole): 16 cases waiting for sign-in».
+    /// Failed checks are one line of their own; a passed case is not listed.
+    /// </summary>
+    public static IReadOnlyList<WhyLine> Why(IReadOnlyList<ApiCaseRunResult> latest)
+    {
+        var lines = latest.Where(r => r.Cause != ApiCaseCause.None)
+            .GroupBy(r => (r.Cause, Api: r.Cause is ApiCaseCause.CaseIncomplete ? null : r.Api))
+            .Select(g =>
+            {
+                var n = g.Count();
+                var cases = n == 1 ? "1 case" : $"{n} cases";
+                var api = g.Key.Api is { } a ? $"{ApiName(a)} ({a}): " : "";
+                var (text, severity) = g.Key.Cause switch
+                {
+                    ApiCaseCause.WaitingForSignIn => ($"{api}{cases} waiting for sign-in — not sent", AlertSeverity.Warning),
+                    ApiCaseCause.SignInRefused => ($"{api}{cases} refused the sign-in (HTTP 401)", AlertSeverity.Warning),
+                    ApiCaseCause.NotPermitted => ($"{api}{cases} — the signed-in user lacks the permission (a role question, not the sign-in)", AlertSeverity.Danger),
+                    ApiCaseCause.SignInNotAvailable => ($"{api}{cases} — no sign-in available", AlertSeverity.Warning),
+                    ApiCaseCause.Unreachable => ($"{api}{cases} — the server could not be reached", AlertSeverity.Danger),
+                    _ => ($"{cases} incomplete — the case lacks what it needs to run", AlertSeverity.Info),
+                };
+                return new WhyLine(g.Key.Cause, g.Key.Api, n, text, g.OrderByDescending(r => r.At).First().Message, severity);
+            }).ToList();
+        var failed = latest.Count(r => r.Outcome == ApiCaseOutcome.Failed && r.Cause == ApiCaseCause.None);
+        if (failed > 0)
+            lines.Add(new WhyLine(ApiCaseCause.None, null, failed, $"{(failed == 1 ? "1 case failed its checks" : $"{failed} cases failed their checks")} — see each case below",
+                "The API answered; one or more of the case's expected values did not hold.", AlertSeverity.Danger));
+        return [.. lines.OrderByDescending(l => l.Cases)];
+    }
 }

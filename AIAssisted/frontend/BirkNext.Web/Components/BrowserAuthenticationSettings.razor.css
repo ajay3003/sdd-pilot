@@ -37,3 +37,4 @@
 .ba-page.is-embedded .ba-cards-single { grid-template-columns: minmax(0, 1fr); }
 .ba-switch-row { transition: background-color .15s ease, border-color .15s ease; }
 .ba-switch-row.is-on { background: var(--clr-primary-subtle, #eef4ff); border-color: var(--clr-primary-ring, #bcd3ff); }
+.ba-for-it-text { white-space: pre-wrap; font-size: .85rem; background: var(--clr-surface, #f7f8fa); border: 1px solid var(--clr-border, #e3e6ea); border-radius: 8px; padding: .6rem .75rem; margin: .4rem 0; }

@@ -52,7 +52,8 @@ public sealed class ApiSignInStepTests : BunitContext
         all.Single(a => a.Name == "Person").Operations.Select(o => (o.Name, o.Calls)).Should().Equal(("searchBarn", 2), ("getBarn", 0));
         var skole = all.Single(a => a.Name == "Skole");
         skole.State.Should().Be(ApiSignInState.NotSignedIn);
-        skole.Action.Should().Contain("getSkolerapporter");
+        skole.Action.Should().Be("On /skole: open one item — the application then calls getSkolerapporter");
+        skole.Advice.Should().StartWith("Not signed in yet.").And.Contain("Check sign-ins").And.NotContain("do what calls");
         skole.Advice.Should().Contain("dedicated browser").And.Contain("tab you signed in with");
     }
 

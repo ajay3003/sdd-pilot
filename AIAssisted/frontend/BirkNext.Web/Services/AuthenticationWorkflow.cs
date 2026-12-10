@@ -230,10 +230,10 @@ public static class AuthenticationWorkflow
             var name = char.ToUpperInvariant(segments[1][0]) + segments[1][1..];
             var page = $"{t!.Scheme}://{t.Authority}/{segments[1]}";
             var ops = knownOps.Select(n => new ApiSignInOperation(n, null, 0)).ToList();
-            var action = ops.FirstOrDefault() is { } first ? $"open {page} (likely) and do what calls {first.Name}" : null;
+            var action = ApiSignInActions.Text(ops, page);
             all.Add((target.AuthRequired || target.Source != BirkNext.ApiReview.ApiReviewTargetSource.DiscoveredTraffic
                 ? new ApiSignInArea(name, path, ApiSignInState.NotSignedIn, null, null, page,
-                    $"Known from Endpoint Discovery; the dedicated browser has not called it yet. In the dedicated browser, in the tab you signed in with: {action ?? $"open {page} (likely) and use it once"}.")
+                    $"Not signed in yet. In the dedicated browser, in the tab you signed in with: {action ?? $"open {page} and use the page once"}. Then press Check sign-ins.")
                 : new ApiSignInArea(name, path, ApiSignInState.NoSignInNeeded, null, null, page, "Known from Endpoint Discovery; no sign-in required.")) with { Operations = ops, Action = action });
         }
         return [.. all.OrderBy(a => a.State switch { ApiSignInState.Refused => 0, ApiSignInState.Expired => 1, ApiSignInState.NotSignedIn => 2, ApiSignInState.SignedIn => 3, _ => 4 }).ThenBy(a => a.Name)];

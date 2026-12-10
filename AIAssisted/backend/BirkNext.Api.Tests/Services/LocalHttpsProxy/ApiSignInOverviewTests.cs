@@ -39,9 +39,14 @@ public sealed class ApiSignInOverviewTests
         list.Select(a => (a.Name, a.State)).Should().Equal(
             ("Skole", ApiSignInState.Refused), ("Person", ApiSignInState.NotSignedIn), ("Autorisasjon", ApiSignInState.SignedIn), ("Kodeverk", ApiSignInState.NoSignInNeeded));
         var person = list.Single(a => a.Name == "Person");
-        person.Action.Should().Be("On /person: search (searchBarn)", "the action comes from the most used operation and its page");
+        person.Action.Should().Be("On /person: search — the application then calls searchBarn", "a plain action, the operation only as a note");
         person.Operations.Select(o => (o.Name, o.Calls)).Should().Equal(("searchBarn", 2), ("getBarn", 1));
-        person.Advice.Should().Contain("dedicated browser").And.Contain("tab you signed in with").And.Contain("search (searchBarn)");
+        person.Advice.Should().Contain("dedicated browser").And.Contain("tab you signed in with").And.Contain("On /person: search");
+        ApiSignInActions.Text([new ApiSignInOperation("GetBarn", $"https://{Host}/person", 5), new ApiSignInOperation("SearchBarn", null, 1)], null)
+            .Should().Be("On /person: search — the application then calls SearchBarn", "a search is the action a tester does; opening one child needs a search first");
+        ApiSignInActions.Verb("GET /api/autorisasjon/v1/users/x/accesses").Should().Be("use the page");
+        ApiSignInActions.Verb("getSkolerapporter").Should().Be("open one item");
+        ApiSignInActions.Verb("followUpList").Should().Be("open a list");
         list.Single(a => a.Name == "Skole").Advice.Should().Contain("HTTP 401").And.Contain("role does not include this API").And.Contain($"https://{Host}/skole", "a likely page when it was never called");
         list.Should().NotContain(a => a.Path.Contains("framework") || a.Path.Contains("appsettings"), "pages, files and settings are not APIs");
     }

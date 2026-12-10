@@ -147,7 +147,6 @@
     "Components/ApiReviewContractPanel.razor": 1,
     "Components/ApiReviewTargetPicker.razor": 2,
     "Components/ApiSafeFuzzingPanel.razor": 2,
-    "Components/ApiTestPlansPanel.razor": 1,
     "Components/ApplicationMessagingDetail.razor": 1,
     "Components/ApplicationMessagingPanel.razor": 3,
     "Components/ArchitectureView.razor": 13,

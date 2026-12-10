@@ -204,7 +204,7 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         var result = cut.Find("[data-testid=atp-case-result]");
         result.GetAttribute("data-outcome").Should().Be("Failed");
         result.QuerySelector(".atp-badge")!.TextContent.Should().Be("Failed");
-        result.QuerySelector(".atp-bad").Should().NotBeNull();
+        result.QuerySelector(".ui-tag")!.ClassList.Should().Contain(c => c.Contains("danger"), "the kit Tag in the failure colour");
         result.TextContent.Should().Contain("1 of 2 checks failed.");
         cut.FindAll("[data-testid=atp-check]").Select(c => c.GetAttribute("data-passed")).Should().Equal("true", "false");
         cut.Find("[data-testid=atp-case-seen]").GetAttribute("href").Should().Be("/api-quality-review?call=resent-9#seen-in-real-use");

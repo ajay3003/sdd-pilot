@@ -61,3 +61,19 @@ public sealed class UnattendedSilentApiTokenTests
         (await UnattendedApiTokenProvider.AcquireSilentlyAsync(page, "hendelse")).Should().BeNull("no scope names it");
     }
 }
+
+/// <summary>2026-12-10 (user: «what is blocking it … easy to understand .. so that i can send to IT»): the identifiers from Entra's «More details».</summary>
+public sealed class EntraBlockDetailsTests
+{
+    [Fact]
+    public void The_identifiers_an_Entra_admin_looks_up_are_read_and_the_IP_address_is_left_out()
+    {
+        const string page = "You can't get there from here This application contains sensitive information and can only be accessed from devices or client applications that meet your management compliance policy. More details Error Code: 53000 Request Id: 1b2c3d4e-0000-4000-8000-000000000001 Correlation Id: 9f8e7d6c-0000-4000-8000-000000000002 Timestamp: 2026-12-10T15:35:12.000Z App name: M2LB QA App id: 0d1f0000-0000-4000-8000-000000000003 IP address: 10.1.2.3 Device platform: Windows 10 Device state: Unregistered Flag sign-in errors for review: Enable flagging";
+        var details = BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.EntraDetails(page);
+        details.Should().Be("Error Code: 53000 · Request Id: 1b2c3d4e-0000-4000-8000-000000000001 · Correlation Id: 9f8e7d6c-0000-4000-8000-000000000002 · Timestamp: 2026-12-10T15:35:12.000Z · App name: M2LB QA · App id: 0d1f0000-0000-4000-8000-000000000003 · Device platform: Windows 10 · Device state: Unregistered");
+        details.Should().NotContain("10.1.2.3");
+        BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.EntraDetails("Sorry, but we're having trouble signing you in. AADSTS53003: Access has been blocked by Conditional Access policies.")
+            .Should().Be("Error Code: 53003");
+        BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.EntraDetails("Enter password").Should().BeEmpty();
+    }
+}

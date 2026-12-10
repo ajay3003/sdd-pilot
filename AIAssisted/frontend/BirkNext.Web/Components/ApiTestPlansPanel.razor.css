@@ -40,3 +40,30 @@
 .atp-testdata { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
 .atp-td code { font-size: .8rem; }
 .atp-td-missing { color: var(--clr-warning-text, #8a5a00); }
+
+/* 2026-12-10: planned APIs before a run, and the grouped «why» after it. */
+::deep .atp-apis { margin: .5rem 0 .75rem; }
+.atp-api-list { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.atp-api { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; padding: .35rem .6rem; border: 1px solid var(--clr-border, #e3e6ea); border-radius: 8px; }
+.atp-api code { font-size: .8rem; color: var(--clr-text-muted); margin-left: .3rem; }
+.atp-api-advice { flex-basis: 100%; font-size: .85rem; color: var(--clr-text-muted); }
+.atp-why { margin: .5rem 0 .75rem; display: grid; gap: .35rem; }
+.atp-why-tally { margin: 0; }
+.atp-why-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.atp-why-advice { margin: .3rem 0 0; font-size: .85rem; }
+
+/* 2026-12-10 (user: «Looks messy»; «Use Birknext.ui»): kit cards, compact case rows, no stretched buttons. */
+.atp-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .3rem .5rem; border-radius: 8px; }
+::deep .atp-group { margin: .6rem 0; }
+.atp-group-title { display: inline-flex; align-items: center; gap: .5rem; }
+.atp-group-title code { font-size: .9rem; }
+.atp-case { display: grid; gap: .25rem; padding: .45rem .6rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 8px; }
+.atp-case-head { display: flex; align-items: center; gap: .6rem; }
+.atp-case-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.atp-case-title .atp-muted { margin-left: .4rem; font-size: .85rem; }
+.atp-case-short { margin: 0; font-size: .9rem; color: var(--clr-text-muted); overflow-wrap: anywhere; }
+.atp-case-quiet { padding: .3rem .6rem; }
+.atp-runbar { display: flex; gap: .75rem; align-items: center; margin: .5rem 0 .75rem; }
+::deep .atp-unreadable { margin-top: .75rem; }
+::deep .atp-changes { max-width: 48rem; }
+.atp-runbar-done { display: inline-flex; gap: .35rem; align-items: center; color: var(--clr-success-text, #166534); }

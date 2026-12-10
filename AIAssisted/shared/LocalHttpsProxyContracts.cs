@@ -935,5 +935,36 @@ public sealed record ApiSignInArea(string Name, string Path, ApiSignInState Stat
     public string? Action { get; init; }
 }
 
+/// <summary>
+/// 2026-12-10 (user: «confusing -- it didnt say search»): what the tester does in the application so it calls an API, in plain words —
+/// «On /person: search» — read from the operation names (search…/søk… → search, list…/all… → open a list, get…/hent… → open one item).
+/// The operation that a plain action calls is preferred (SearchBarn before GetBarn); its name is given as a note, not as the instruction.
+/// </summary>
+public static class ApiSignInActions
+{
+    public static string Verb(string operation)
+    {
+        var name = operation.Contains(' ') ? operation[(operation.LastIndexOf('/') + 1)..] : operation; // «GET /api/x/v1/list» → «list»
+        var lower = name.ToLowerInvariant();
+        return lower.StartsWith("search") || lower.StartsWith("sok") || lower.StartsWith("søk") || lower.StartsWith("find") ? "search"
+            : lower.StartsWith("list") || lower.StartsWith("all") || lower.Contains("list") ? "open a list"
+            : lower.StartsWith("get") || lower.StartsWith("hent") || lower.StartsWith("read") ? "open one item"
+            : "use the page";
+    }
+
+    /// <summary>The operation to act on: a search first, then a list, then one item, then the most used.</summary>
+    public static ApiSignInOperation? Pick(IReadOnlyList<ApiSignInOperation> ops) =>
+        ops.Select((o, i) => (o, i)).OrderBy(x => Verb(x.o.Name) switch { "search" => 0, "open a list" => 1, "open one item" => 2, _ => 3 }).ThenBy(x => x.i)
+            .Select(x => x.o).FirstOrDefault();
+
+    /// <summary>«On /person: search — the application then calls SearchBarn»; null without operations.</summary>
+    public static string? Text(IReadOnlyList<ApiSignInOperation> ops, string? page)
+    {
+        if (Pick(ops) is not { } op) return null;
+        var on = (op.Page ?? ops.Select(o => o.Page).FirstOrDefault(p => p is not null) ?? page) is { } p && Uri.TryCreate(p, UriKind.Absolute, out var u) ? $"On {u.AbsolutePath}: " : "";
+        return $"{on}{Verb(op.Name)} — the application then calls {op.Name}";
+    }
+}
+
 /// <summary>One operation of an API as the dedicated browser's session saw it (<see cref="Calls"/> = 0: known only from Endpoint Discovery).</summary>
 public sealed record ApiSignInOperation(string Name, string? Page, int Calls);

@@ -548,7 +548,7 @@
                        under «Unattended authentication» — no separate System Settings page. *@
                     @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
                     {
-                        <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended"><BrowserAuthenticationSettings Embedded="true" /></section>
+                        <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended">@if (_unattendedModeError is { } modeError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="fa-unattended-mode-error">Unattended login could not be switched: @modeError</Alert> }<BrowserAuthenticationSettings @key="_unattendedKey" Embedded="true" OnViewChanged="OnUnattendedViewChanged" /></section>
                     }
                 }
                 <details class="fa-auth-advanced" data-testid="auth-advanced-diagnostics" open="@(_authAdvancedOpen || OpenHeadlessAuthDiagnostic)">
@@ -2101,7 +2101,11 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         // 2026-12-10: with unattended login switched on, the tab opens on «Unattended authentication», where it is set up.
         if (ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is IBrowserAuthenticationApiService unattendedApi)
         {
-            try { if ((await unattendedApi.GetAsync()).Item1 is { Enabled: true }) _authMode = AuthenticationMode.Unattended; }
+            try
+            {
+                _unattendedView = (await unattendedApi.GetAsync()).Item1;
+                if (_unattendedView is { Enabled: true }) _authMode = AuthenticationMode.Unattended;
+            }
             catch (Exception) { /* the attended default stays */ }
         }
         try { await InitializeAsync(); }
@@ -3090,7 +3094,22 @@ else if (FaSettings.Settings.Profiles.Count == 0)
 
     private AuthenticationWorkflowState AuthWorkflowState => AuthenticationWorkflow.Derive(_authMode, AuthPane, AdoptionItems, SelectedTestingMethod,
         _proxyRuntime is null ? null : ProxyStatus, BrowserWasRoutedThroughProxy, AuthenticatedRestObserved || AuthenticatedGraphQlObserved, _detectionResult is not null,
-        apiSignIns: _apiSignIns);
+        unattended: UnattendedStatus(_unattendedView), apiSignIns: _apiSignIns);
+
+    // ── Unattended login in the workflow (2026-12-10, user: «looks messy - 2 times enable + more mess») ─────────────────────────────────
+    private BirkNext.BrowserAuthentication.UnattendedLoginView? _unattendedView;
+    private int _unattendedKey;
+    private string? _unattendedModeError;
+
+    private void OnUnattendedViewChanged(BirkNext.BrowserAuthentication.UnattendedLoginView view) { _unattendedView = view; StateHasChanged(); }
+
+    /// <summary>The workflow's view of the unattended login: configured = identity and password set; verified = the last validation of the
+    /// current configuration succeeded; failed = it did not (its message is the reason).</summary>
+    internal static UnattendedIdentityStatus? UnattendedStatus(BirkNext.BrowserAuthentication.UnattendedLoginView? view) => view is null ? null
+        : new UnattendedIdentityStatus(view.Configured && view.CredentialConfigured, view.TestIdentity ?? view.IdentityAlias ?? "Test identity",
+            view.CredentialConfigured ? "password stored securely" : null,
+            view.LastValidation is { } last ? $"{last.Message} ({last.ValidatedAt.ToLocalTime():dd.MM HH:mm})" : null,
+            view.LastValidation is { Current: true } current ? current.Outcome == BirkNext.BrowserAuthentication.UnattendedLoginOutcome.Succeeded : null);
 
     // ── Sign-in per API (2026-12-10) ─────────────────────────────────────────
     /// <summary>Every API of the environment with the dedicated browser's sign-in for it; null = no proxy session (the step is not shown).</summary>
@@ -3137,7 +3156,19 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         }
     }
 
-    private void SetAuthMode(AuthenticationMode mode) { _authMode = mode; _authWorkflowError = null; }
+    /// <summary>
+    /// 2026-12-10 (user: «2 times enable»): the mode choice IS the unattended switch — «Unattended authentication» switches a configured
+    /// unattended login on, «Attended login» switches it off. Not configured: the choice only shows the setup.
+    /// </summary>
+    private async Task SetAuthMode(AuthenticationMode mode)
+    {
+        _authMode = mode; _authWorkflowError = null; _unattendedModeError = null;
+        if (_unattendedView is not { Configured: true } view || view.Enabled == (mode == AuthenticationMode.Unattended)) return;
+        if (ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not IBrowserAuthenticationApiService api) return;
+        var (updated, error) = await api.SetEnabledAsync(mode == AuthenticationMode.Unattended);
+        if (updated is not null) { _unattendedView = updated; _unattendedKey++; }
+        _unattendedModeError = error;
+    }
 
     private async Task RunAuthWorkflowActionAsync(string actionId)
     {
