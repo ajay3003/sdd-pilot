@@ -97,7 +97,7 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         }
         page.Find("[data-testid=ba-form-url]").Change("https://login.example.test/");
         page.Find("[data-testid=ba-form-success-url]").Change("/app");
-        page.Find("[data-testid=ba-editor]").Submit();
+        page.Find("[data-testid=ba-editor-form]").Submit();
         return page;
     }
 
@@ -106,11 +106,11 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
     {
         var page = Render<BrowserAuthenticationSettings>();
 
-        page.Find(".ba-title").TextContent.Should().Be("Authentication");
-        page.Find("[data-testid=ba-attended]").TextContent.Should().Contain("Attended login").And.Contain("Used when a person must complete login or MFA.").And.Contain("Supported");
-        page.Find("[data-testid=ba-attended-status]").TextContent.Should().Be("Available");
+        page.Find(".ba-title").TextContent.Should().Be("Authentication Type");
+        // 2026-12-10 (user: «Do we really need Attended login in this page??»): one line pointing to Target Environments, no card.
+        page.Find("[data-testid=ba-attended]").TextContent.Should().Contain("Attended sign-in").And.Contain("Target Environments → Authentication");
         page.Find("[data-testid=ba-attended-view]").GetAttribute("href").Should().Be("admin/system-settings?section=target-environments&tab=auth");
-        page.Find("[data-testid=ba-attended]").QuerySelectorAll("button, input, select").Should().BeEmpty("the attended card cannot change attended settings");
+        page.Find("[data-testid=ba-attended]").QuerySelectorAll("button, input, select").Should().BeEmpty("attended settings are not changed here");
         page.Find("[data-testid=ba-unattended-status]").TextContent.Should().Be("Not configured");
         page.Find("[data-testid=ba-unattended-empty]").TextContent.Should().Contain("dedicated automation test identity");
         page.FindAll("select").Should().BeEmpty("modes are not a mutually exclusive choice");
@@ -221,7 +221,7 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         page.Find("[data-testid=ba-form-use-target]").Click();
         page.Find("[data-testid=ba-form-url]").GetAttribute("value").Should().Be("https://app.example.test/");
 
-        dialog.Submit();
+        page.Find("[data-testid=ba-editor-form]").Submit();
         page.Find("[data-testid=ba-form-errors]").GetAttribute("role").Should().Be("alert");
     }
 }

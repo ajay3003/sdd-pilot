@@ -77,7 +77,7 @@ public sealed class BrowserAuthenticationEntraTests : BunitContext
         var page = Render<BrowserAuthenticationSettings>();
         page.Find("[data-testid=ba-configure]").Click();
         page.Find("[data-testid=ba-form-password]").Change(Password);
-        page.Find("[data-testid=ba-editor]").Submit();
+        page.Find("[data-testid=ba-editor-form]").Submit();
         return page;
     }
 
@@ -113,14 +113,14 @@ public sealed class BrowserAuthenticationEntraTests : BunitContext
         page.Find("[data-testid=ba-form-password-state]").TextContent.Should().Be("Securely configured");
         page.FindAll("[data-testid=ba-form-password]").Should().BeEmpty("the stored password is never put in the form");
         page.Find("[data-testid=ba-form-protected]").Change("/admin");
-        page.Find("[data-testid=ba-editor]").Submit();
+        page.Find("[data-testid=ba-editor-form]").Submit();
         _api.Saved[^1].Password.Should().BeNull("an unrelated change keeps the stored password");
         _api.Saved[^1].LoginName.Should().Be(TestUser);
 
         page.Find("[data-testid=ba-edit]").Click();
         page.Find("[data-testid=ba-form-replace-password]").Click();
         page.Find("[data-testid=ba-form-password]").Change("replaced-fake-pw");
-        page.Find("[data-testid=ba-editor]").Submit();
+        page.Find("[data-testid=ba-editor-form]").Submit();
         _api.Saved[^1].Password.Should().Be("replaced-fake-pw");
         page.Markup.Should().NotContain("replaced-fake-pw");
     }

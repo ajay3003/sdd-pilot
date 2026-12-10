@@ -20,44 +20,22 @@ namespace BirkNext.Api.Services.ApiQuality;
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
-    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null,
-    ILocalHttpsProxyPageOpener? pageOpener = null, BirkNext.Api.Services.CriticalE2E.Automation.ObservedJourneyRecorder? journeys = null)
+    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    /// <summary>When the area page was last opened in the dedicated Edge: once a minute per area, however many cases need it.</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _opened = new(StringComparer.Ordinal);
-    internal static TimeSpan AreaTokenWait = TimeSpan.FromSeconds(25);
-
     /// <summary>
     /// 2026-12-10 (real QA run: 28 of 30 cases HTTP 401): M2LB gives one token per API, and the proxy has only the tokens of the APIs the
-    /// tester's Edge has called. Before an attended run to an API area without a token, the application's page for it (/api/person → /person)
-    /// is opened in the dedicated Edge, and the run waits until the application has sent that API's token. Returns a note for the message.
+    /// tester's Edge has called. A run to an API area without a token says which page of the application to open first. BirkNext does not open
+    /// it: M2LB keeps its sign-in per tab (MSAL session storage), so a tab opened from outside is not signed in (tried and removed the same day).
     /// </summary>
-    private async Task<string?> EnsureAttendedAreaTokenAsync(ApiCaseDirectRunRequest request, string url, CancellationToken ct)
+    private string? AttendedAreaNote(ApiCaseDirectRunRequest request, string url)
     {
         if (attended is null || request.ContextFingerprint is not { Length: > 0 } fp || !Uri.TryCreate(url, UriKind.Absolute, out var api)) return null;
         if (attended.HasAreaSignIn(request.ProfileId, fp, api)) return null;
         var page = BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.AreaPage(request.TargetUrl, api);
-        // Never while the tester records a journey: the opened page would become a step of their recording.
-        if (journeys?.IsRecording(request.ProfileId) == true)
-            return $" No sign-in for {api.AbsolutePath} was seen. BirkNext does not open pages in your Edge while you record a journey: open the page that uses it yourself, or stop the recording.";
-        if (page is null || pageOpener is null)
-            return $" Your Edge has not called {api.AbsolutePath} yet, so no sign-in for that API was seen: open the page in the application that uses it once, then run again.";
-        var key = $"{request.ProfileId}|{page}";
-        var now = _clock.GetUtcNow();
-        if (!_opened.TryGetValue(key, out var last) || now - last > TimeSpan.FromMinutes(1))
-        {
-            _opened[key] = now;
-            var (opened, reason) = await pageOpener.OpenInDedicatedEdgeAsync(request.ProfileId, fp, page, ct);
-            if (!opened) return $" No sign-in for {api.AbsolutePath} was seen, and BirkNext could not open {new Uri(page).AbsolutePath} in your Edge: {reason}";
-        }
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (waited.Elapsed < AreaTokenWait)
-        {
-            if (attended.HasAreaSignIn(request.ProfileId, fp, api)) return null;
-            await Task.Delay(500, ct);
-        }
-        return $" BirkNext opened {new Uri(page).AbsolutePath} in your Edge, but the application did not call {api.AbsolutePath} within {AreaTokenWait.TotalSeconds:0} seconds. Check that the page loaded signed in, then run again.";
+        return page is null
+            ? $" Your Edge has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: use the part of the application that calls it once, in the tab you signed in with, then run again."
+            : $" Your Edge has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: open {page} in the tab you signed in with (M2LB keeps its sign-in per tab), then run again.";
     }
 
     public async Task<ApiCaseRunResult> RunAsync(ApiCaseDirectRunRequest request, CancellationToken ct)
@@ -126,7 +104,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             return applied.Headers;
         }
 
-        var areaNote = kind == ExecutionAuthenticationKind.AttendedSession ? await EnsureAttendedAreaTokenAsync(request, url, ct) : null;
+        var areaNote = kind == ExecutionAuthenticationKind.AttendedSession ? AttendedAreaNote(request, url) : null;
         try
         {
             var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);

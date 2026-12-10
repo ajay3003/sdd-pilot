@@ -37,6 +37,12 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     private const string PrimaryButton = "#idSIButton9, input[type='submit'][data-report-event='Signin_Submit']";
     private const string KmsiScreen = "#KmsiCheckboxField, #idDiv_KMSI_Title, [data-viewid='4']";
     private const string KmsiNo = "#idBtn_Back";
+    /// <summary>2026-12-10 (real M2LB sign-in stopped after the password on «a screen BirkNext does not recognise»): Microsoft's newer sign-in
+    /// pages have no idDiv_KMSI_Title / idBtn_Back. «Stay signed in?» is recognised by its heading text and answered with its secondary button.</summary>
+    private const string KmsiNoNew = "#declineButton, button[data-testid='secondaryButton'], input[type='button'][value='No'], input[type='button'][value='Nei']";
+    private static readonly System.Text.RegularExpressions.Regex KmsiText = new(@"Stay signed in\?|Vil du forbli pålogget\?|Forbli pålogget\?",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private const string Heading = "#loginHeader, [role='heading'], h1, h2, .title, [id^='idDiv_'][id$='_Title']";
     private const string AccountTiles = "#tilesHolder, .table[role='button'][data-test-id], div[data-test-id]";
     private const string OtherAccountTile = "#otherTile, #otherTileText";
     private const string ErrorElements = "#usernameError:not(:empty), #passwordError:not(:empty), #idTD_Error:not(:empty), #errorText:not(:empty)";
@@ -204,6 +210,12 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 await Task.Delay(300, ct);
                 continue;
             }
+            if (await AnyVisibleAsync(login, KmsiNoNew) && KmsiText.IsMatch(await UnattendedLoginRunner.BodyTextAsync(login)))
+            {
+                await login.Locator(KmsiNoNew).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
+                await Task.Delay(300, ct);
+                continue;
+            }
             if (await AnyVisibleAsync(login, KmsiScreen) && await UnattendedLoginRunner.VisibleAsync(login, KmsiNo))
             {
                 // "Stay signed in?" → No: nothing persists beyond this isolated context anyway.
@@ -222,9 +234,11 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             }
             if (screenDeadline.ElapsedMilliseconds > timeouts.FieldWaitMs * 2L)
             {
-                var message = submitted
+                var screen = await ScreenNameAsync(login);
+                var message = (submitted
                     ? "After the password, Microsoft Entra ID showed a screen BirkNext does not recognise and did not return to the application."
-                    : "No Microsoft Entra ID username, account or password screen was recognised.";
+                    : "No Microsoft Entra ID username, account or password screen was recognised.")
+                    + (screen is null ? "" : $" The screen said: «{screen}».");
                 steps.Fail(submitted ? "authentication" : "login-form", message);
                 return new(submitted ? UnattendedLoginOutcome.UnsupportedAuthenticationFlow : UnattendedLoginOutcome.LoginPageNotRecognized, message);
             }
@@ -393,6 +407,28 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     }
 
     /// <summary>Any element of a selector list visible (a locator's First is the first in document order, which may be a hidden one).</summary>
+    /// <summary>The visible heading of the current screen, for the failure message: at most 120 characters, e-mail addresses masked. Never a field value.</summary>
+    private static async Task<string?> ScreenNameAsync(IPage page)
+    {
+        try
+        {
+            var all = page.Locator(Heading);
+            var count = Math.Min(await all.CountAsync(), 10);
+            for (var i = 0; i < count; i++)
+            {
+                var item = all.Nth(i);
+                if (!await item.IsVisibleAsync()) continue;
+                var text = (await item.InnerTextAsync(new LocatorInnerTextOptions { Timeout = 1_000 })).Trim();
+                if (text.Length == 0) continue;
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"[^\s@]+@[^\s@]+", "…@…");
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+                return text.Length > 120 ? text[..120] + "…" : text;
+            }
+        }
+        catch (Exception e) when (e is PlaywrightException or TimeoutException) { }
+        return null;
+    }
+
     private static async Task<bool> AnyVisibleAsync(IPage page, string selector)
     {
         try

@@ -55,7 +55,7 @@ public sealed class SystemSettingsQualityGuardTests
         if (hasDestructiveAction)
         {
             text.Should().MatchRegex("class=\"btn-danger|Color=\"UiColor.Danger\"", $"{card} confirms with a danger button");
-            text.Should().MatchRegex("role=\"alert(dialog)?\"[^>]*data-testid=\"[a-z-]*(confirm|dialog)\"", $"{card} asks first");
+            text.Should().MatchRegex("role=\"alert(dialog)?\"[^>]*data-testid=\"[a-z-]*(confirm|dialog)\"|<Dialog[^>]*Alert=\"true\"[^>]*data-testid=\"[a-z-]*(confirm|dialog)\"", $"{card} asks first (a raw alertdialog or the UI kit's Dialog with Alert)");
         }
     }
 

@@ -465,7 +465,6 @@ builder.Services.AddSingleton<IOwnedEdgeProcessInspector, WindowsOwnedEdgeProces
 builder.Services.AddSingleton<ILocalHttpsProxyService>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<ILocalHttpsProxySessionAccess>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<ILocalHttpsProxyStatusQuery>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
-builder.Services.AddSingleton<ILocalHttpsProxyPageOpener>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<IAuthenticatedApiExecutionService, AuthenticatedApiExecutionService>();
 // 2026-12-06: API cases from testplans, run from API Quality Review on captured real calls (read-only resend through the backend).

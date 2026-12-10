@@ -178,6 +178,25 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         _passwordPosts.Should().ContainSingle();
     }
 
+    /// <summary>2026-12-10: Microsoft's newer «Stay signed in?» page (no idDiv_KMSI_Title / idBtn_Back) is answered «No».</summary>
+    [Fact]
+    public async Task NewStaySignedInScreen_IsAnsweredNo()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var result = await Service("newkmsi").ValidateAsync(default);
+        result.Outcome.Should().Be(UnattendedLoginOutcome.Succeeded, string.Join("; ", result.Steps.Select(s => $"{s.Key}={s.Status}:{s.Detail}")));
+    }
+
+    /// <summary>2026-12-10: an unknown screen after the password is named in the message (heading only, e-mail masked).</summary>
+    [Fact]
+    public async Task UnknownScreenAfterThePassword_IsNamed_WithoutTheIdentity()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var result = await Service("unknownscreen", fieldWaitMs: 1_500).ValidateAsync(default);
+        result.Outcome.Should().Be(UnattendedLoginOutcome.UnsupportedAuthenticationFlow);
+        result.Message.Should().Contain("Review your session").And.NotContain(TestUser);
+    }
+
     [Fact]
     public async Task ApplicationWithoutEntraRedirect_IsNeverConnected()
     {
@@ -329,6 +348,9 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                 {
                     case "mfa": await Html(c, "<html><body><div id=\"idDiv_SAOTCAS_Title\">Godkjenn påloggingsforespørsel</div><p>Åpne Authenticator-appen.</p></body></html>"); return;
                     case "proofup": await Html(c, "<html><body><div>Mer informasjon kreves</div><p>Organisasjonen trenger mer informasjon for å holde kontoen sikker.</p></body></html>"); return;
+                    case "newkmsi":
+                        await Html(c, $"""<html><body><div role="heading">Stay signed in?</div><p>Do this to reduce the number of times you are asked to sign in.</p><button id="acceptButton" data-testid="primaryButton">Yes</button><button id="declineButton" data-testid="secondaryButton" onclick="location.href='{Entra($"kmsi?s={s}")}'">No</button></body></html>"""); return;
+                    case "unknownscreen": await Html(c, $"<html><body><div role=\"heading\">Review your session, {TestUser}</div><p>Next</p></body></html>"); return;
                     case "ca": await Html(c, "<html><body><h1>You can't get there from here</h1><p>This application contains sensitive information and can only be accessed from managed devices.</p></body></html>"); return;
                 }
                 await Html(c, $"""

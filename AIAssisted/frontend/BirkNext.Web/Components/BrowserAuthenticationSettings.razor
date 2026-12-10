@@ -3,126 +3,134 @@
 @inject IBrowserAuthenticationApiService Api
 @inject IFrontendAnalysisSettingsService TargetEnvironments
 
-@* System Settings → Authentication. Two browser authentication modes side by side — never one "authentication type" choice. The attended
-   card is informational (its configuration and readiness stay in Target Environment → Authentication and are not changed here); the
-   unattended card configures the automation identity. Opening this page never starts a browser or a login: validation is explicit. *@
+@* System Settings → Authentication Type. Two browser authentication modes side by side — attended (a person signs in) and unattended (a
+   test identity signs in). The attended card is informational (its configuration stays in Target Environments → Authentication); the
+   unattended card configures the automation identity. Opening this page never starts a browser or a login: validation is explicit.
+   2026-12-10 (user: «enable switch should be on top … overhaul UI, use BirkNext.Ui shared components»): kit Card, Switch, Tag, Button,
+   Alert, Details and Dialog; the on/off switch is the first thing in the unattended card. *@
 
 <div class="ba-page" data-testid="ba-page">
     <header class="ba-header">
-        <h2 class="ba-title">Authentication</h2>
-        <p class="ba-lead">Configure browser authentication used for interactive and automated test execution.</p>
+        <h2 class="ba-title">Authentication Type</h2>
+        <p class="ba-lead">How test runs sign in to the application under test. With unattended login off they use your own signed-in session (attended); switched on, they sign in with a test identity.</p>
+        @* 2026-12-10 (user: «Do we really need Attended login in this page??»): the attended card only described; the switch decides. *@
+        <p class="ba-muted" data-testid="ba-attended">Attended sign-in (you sign in, MFA allowed) is set per environment:
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@AttendedHref" data-testid="ba-attended-view">Target Environments → Authentication</Button></p>
     </header>
 
-    <section aria-labelledby="ba-browser-title" class="ba-section">
-        <h3 id="ba-browser-title" class="ba-h3">Browser authentication</h3>
-        <div class="ba-cards">
-            <article class="ba-card" data-testid="ba-attended" aria-labelledby="ba-attended-title">
-                <div class="ba-card-head">
-                    <h4 id="ba-attended-title" class="ba-card-title">@BrowserAuthenticationText.AttendedTitle</h4>
-                    <span class="ba-badge ba-tone-good" data-testid="ba-attended-status">Available</span>
-                </div>
-                <p>@BrowserAuthenticationText.AttendedPurpose</p>
-                <dl class="ba-facts">
-                    <div><dt>Execution</dt><dd>Dedicated Edge / existing attended browser flow (Managed Edge, local HTTPS proxy)</dd></div>
-                    <div><dt>MFA</dt><dd>Supported — a person completes it</dd></div>
-                    <div><dt>Configuration</dt><dd>Existing attended configuration, per Target Environment</dd></div>
-                    <div><dt>Readiness</dt><dd>Shown for each environment in Target Environment → Authentication</dd></div>
-                </dl>
-                <a class="btn-secondary ba-link-button" href="@AttendedHref" data-testid="ba-attended-view">View existing configuration</a>
-            </article>
-
-            <article class="ba-card" data-testid="ba-unattended" aria-labelledby="ba-unattended-title" aria-busy="@(_loaded ? "false" : "true")">
-                <div class="ba-card-head">
-                    <h4 id="ba-unattended-title" class="ba-card-title">@BrowserAuthenticationText.UnattendedTitle</h4>
-                    @if (_view is { } v) { <span class="ba-badge @(v.Configured && v.ConnectionStatusLabel.Length > 0 ? Tone(v) : Tone(v.State))" data-testid="ba-unattended-status">@(v.Configured && v.ConnectionStatusLabel.Length > 0 ? v.ConnectionStatusLabel : v.StateLabel)</span> }
-                </div>
-                <p>@BrowserAuthenticationText.UnattendedPurpose</p>
+    <div class="ba-cards ba-cards-single">
+        <Card Element="article" Title="@BrowserAuthenticationText.UnattendedTitle" HeadingLevel="3" Description="@BrowserAuthenticationText.UnattendedPurpose" data-testid="ba-unattended" aria-busy="@(_loaded ? "false" : "true")">
+            <Actions>
+                @if (_view is { } v) { <Tag Color="@StatusColor(v)" data-testid="ba-unattended-status">@(v.Configured && v.ConnectionStatusLabel.Length > 0 ? v.ConnectionStatusLabel : v.StateLabel)</Tag> }
+            </Actions>
+            <ChildContent>
                 @if (!_loaded) { <InlineLoading Text="Loading…" /> }
                 else if (_loadError is not null)
                 {
-                    <p class="ba-error" role="alert" data-testid="ba-load-error">The unattended login settings could not be read. (@_loadError)
-                        <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ba-retry">Retry</button></p>
+                    <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ba-load-error">
+                        The unattended login settings could not be read. (@_loadError)
+                        <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="ba-retry">Retry</Button>
+                    </Alert>
                 }
                 else if (_view is { Configured: false })
                 {
                     <p class="ba-muted" data-testid="ba-unattended-empty">Use a dedicated automation test identity for browser tests that can run without human interaction.</p>
-                    <button type="button" class="btn-primary" data-testid="ba-configure" @onclick="OpenEditor">Configure unattended login</button>
+                    <Button Variant="ButtonVariant.Primary" OnClick="OpenEditor" data-testid="ba-configure">Configure unattended login</Button>
                 }
                 else if (_view is { } view)
                 {
-                    @if (view.Provider == UnattendedLoginProvider.MicrosoftEntraId)
+                    <div class="ba-switch-row">
+                        <Switch Checked="view.Enabled" CheckedChanged="_ => ToggleEnabled()" Disabled="_busy" Label="Use unattended login"
+                                Description="@(view.Enabled ? "On: test runs sign in with the test identity below, never with your own session." : "Off: test runs use your own signed-in session (attended).")"
+                                aria-label="Unattended login enabled" data-testid="ba-toggle" />
+                    </div>
+                    @* 2026-12-10 (user: «Cant it detect Active QA target»): the configured application is not the active Target Environment. *@
+                    @if (OtherThanActive(view.LoginUrl) is { } activeUrl)
                     {
-                        <dl class="ba-facts">
+                        <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" Title="Another application than the active Target Environment" data-testid="ba-other-target">
+                            <p>Unattended login is set up for @view.LoginUrl, but the active Target Environment is @activeUrl, so runs there do not use it. The test identity must exist there too; the login is validated again.</p>
+                            <Button Size="UiSize.Sm" OnClick="() => UseActive(activeUrl)" data-testid="ba-use-active">Use @activeUrl</Button>
+                        </Alert>
+                    }
+                    <dl class="ba-facts">
+                        @if (view.Provider == UnattendedLoginProvider.MicrosoftEntraId)
+                        {
                             <div><dt>Application URL</dt><dd data-testid="ba-app-url">@(view.LoginUrl ?? "Not configured")</dd></div>
-                            <div><dt>Authentication provider</dt><dd data-testid="ba-provider">@BrowserAuthenticationText.Provider(view.Provider)</dd></div>
+                            <div><dt>Sign-in</dt><dd data-testid="ba-provider">@BrowserAuthenticationText.Provider(view.Provider)</dd></div>
                             <div><dt>Test identity</dt><dd data-testid="ba-identity">@(view.TestIdentity ?? view.IdentityAlias)</dd></div>
                             <div><dt>Password</dt><dd data-testid="ba-credential">@(view.CredentialConfigured ? "Securely configured" : "Missing")</dd></div>
-                            <div><dt>Success verification</dt><dd>Authenticated application session@(view.ProtectedResourceUrl is { } r ? $" · protected resource {r}" : "")@(view.SuccessSelector is { } m ? $" · marker {m}" : "")</dd></div>
-                            <div><dt>Login validation</dt><dd data-testid="ba-validation">@ValidationText(view)</dd></div>
-                        </dl>
-                    }
-                    else
-                    {
-                        <dl class="ba-facts">
+                            <div><dt>Success check</dt><dd>Signed-in application session@(view.ProtectedResourceUrl is { } r ? $" · protected resource {r}" : "")@(view.SuccessSelector is { } m ? $" · marker {m}" : "")</dd></div>
+                        }
+                        else
+                        {
                             <div><dt>Automation identity</dt><dd data-testid="ba-identity">@view.IdentityAlias</dd></div>
                             <div><dt>Credentials</dt><dd data-testid="ba-credential">@(view.CredentialConfigured ? $"Configured securely{(view.LoginNameHint is { } hint ? $" ({hint})" : "")}" : "Missing")</dd></div>
                             <div><dt>Login target</dt><dd>@(view.LoginUrl ?? "Not configured")</dd></div>
                             <div><dt>Success detection</dt><dd>@SuccessText(view)</dd></div>
-                            <div><dt>Login validation</dt><dd data-testid="ba-validation">@ValidationText(view)</dd></div>
-                        </dl>
-                    }
+                        }
+                        <div><dt>Last validation</dt><dd data-testid="ba-validation">@ValidationText(view)</dd></div>
+                    </dl>
+                    <div class="ba-actions">
+                        <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || !view.Enabled)" Busy="_validating" OnClick="Validate" data-testid="ba-validate">Validate unattended login</Button>
+                        <Button Disabled="_busy" OnClick="OpenEditor" Icon="IconName.Pencil" data-testid="ba-edit">Edit</Button>
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Disabled="_busy" OnClick="AskRemove" data-testid="ba-remove">Remove configuration</Button>
+                    </div>
+                    @if (!view.Enabled) { <p class="ba-muted">Switch unattended login on to validate it.</p> }
+                    <div role="status" aria-live="polite" data-testid="ba-result">
+                        @* 2026-12-10 (user: «spinner like in Testoversikt»): the shared InlineLoading spinner while the isolated browser signs in. *@
+                        @if (_busy && _validating) { <InlineLoading Text="Validating with an isolated automation browser … this can take up to a minute." TestId="ba-validating" /> }
+                        @if (_result is { } result)
+                        {
+                            <Alert Severity="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? AlertSeverity.Success : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? AlertSeverity.Warning : AlertSeverity.Danger)"
+                                   Live="false" Title="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "Unattended login validated" : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? "Requires interaction" : "Validation failed")"
+                                   Class="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ba-result ok" : "ba-result fail")" data-testid="ba-result-box">
+                                <p>@BrowserAuthenticationText.Outcome(result.Outcome). @result.Message</p>
+                                @if (result.Recommendation is { } recommendation) { <p class="ba-muted">@recommendation</p> }
+                            </Alert>
+                        }
+                    </div>
+                    @if (_actionError is not null) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ba-action-error">@_actionError</Alert> }
                     @if ((_result?.Steps is { Count: > 0 } ? _result.Steps : view.LastValidation is { Current: true, Steps.Count: > 0 } last ? last.Steps : null) is { } steps)
                     {
-                        <ol class="ba-steps" aria-label="Validation steps" data-testid="ba-steps">
-                            @foreach (var s in steps)
+                        <Details Summary="@StepsSummary(steps)" Open="@steps.Any(s => s.Status is UnattendedLoginStepStatus.Failed or UnattendedLoginStepStatus.RequiresInteraction)" data-testid="ba-steps-details">
+                            <ol class="ba-steps" aria-label="Validation steps" data-testid="ba-steps">
+                                @foreach (var s in steps)
+                                {
+                                    <li data-testid="ba-step" data-step="@s.Key" data-status="@s.Status" class="ba-step-@s.Status.ToString().ToLowerInvariant()">
+                                        <Tag Color="@StepColor(s.Status)">@BrowserAuthenticationText.Step(s.Status)</Tag>
+                                        <span class="ba-step-label">@s.Label</span>
+                                        @if (s.Status is not (UnattendedLoginStepStatus.NotReached or UnattendedLoginStepStatus.NotApplicable)) { <span class="ba-muted">@s.Detail</span> }
+                                    </li>
+                                }
+                            </ol>
+                        </Details>
+                    }
+                    <Details Summary="@($"Requirements ({view.Requirements.Count(r => r.Met)} of {view.Requirements.Count} met)")" Open="@view.Requirements.Any(r => !r.Met)" data-testid="ba-requirements-details">
+                        <ul class="ba-requirements" aria-label="Unattended login requirements">
+                            @foreach (var r in view.Requirements)
                             {
-                                <li data-testid="ba-step" data-step="@s.Key" data-status="@s.Status" class="ba-step-@s.Status.ToString().ToLowerInvariant()">
-                                    <span class="ba-step-label">@s.Label</span> <span class="ba-step-status">@BrowserAuthenticationText.Step(s.Status)</span>
-                                    @if (s.Status is not (UnattendedLoginStepStatus.NotReached or UnattendedLoginStepStatus.NotApplicable)) { <span class="ba-muted">— @s.Detail</span> }
+                                <li data-testid="ba-requirement" class="@(r.Met ? "met" : "unmet")">
+                                    <Tag Color="@(r.Met ? UiColor.Success : UiColor.Warning)">@(r.Met ? "Met" : "Not met")</Tag>
+                                    <span>@r.Label</span> <span class="ba-muted">@r.Detail</span>
                                 </li>
                             }
-                        </ol>
-                    }
-                    <ul class="ba-requirements" aria-label="Unattended login requirements">
-                        @foreach (var r in view.Requirements)
-                        {
-                            <li data-testid="ba-requirement" class="@(r.Met ? "met" : "unmet")"><span class="ba-req-mark">@(r.Met ? "Met" : "Not met")</span> @r.Label <span class="ba-muted">— @r.Detail</span></li>
-                        }
-                    </ul>
-                    <div class="ba-actions">
-                        <button type="button" class="btn-primary" data-testid="ba-validate" disabled="@(_busy || !view.Enabled)" @onclick="Validate">Validate unattended login</button>
-                        <button type="button" class="btn-secondary" data-testid="ba-edit" disabled="@_busy" @onclick="OpenEditor">Edit</button>
-                        <label class="ba-switch"><input type="checkbox" role="switch" checked="@view.Enabled" disabled="@_busy" @onchange="ToggleEnabled" aria-label="Unattended login enabled" data-testid="ba-toggle" />
-                            <span class="ba-track" aria-hidden="true"></span><span>@(view.Enabled ? "Enabled" : "Disabled")</span></label>
-                        <button type="button" class="btn-link ba-danger" data-testid="ba-remove" disabled="@_busy" @onclick="AskRemove">Remove configuration</button>
-                    </div>
+                        </ul>
+                    </Details>
                 }
-                <div role="status" aria-live="polite" data-testid="ba-result">
-                    @if (_busy && _validating) { <p>Validating with an isolated automation browser…</p> }
-                    @if (_result is { } result)
-                    {
-                        <div class="ba-result @(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ok" : "fail")" data-testid="ba-result-box">
-                            <strong>@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "Unattended login validated" : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? "Requires interaction" : "Validation failed")</strong> — @BrowserAuthenticationText.Outcome(result.Outcome).
-                            <span>@result.Message</span>
-                            @if (result.Recommendation is { } recommendation) { <p class="ba-muted">@recommendation</p> }
-                        </div>
-                    }
-                </div>
-                @if (_actionError is not null) { <p class="ba-error" role="alert" data-testid="ba-action-error">@_actionError</p> }
-            </article>
-        </div>
-    </section>
+            </ChildContent>
+        </Card>
+    </div>
 
     @if (_automated is { } automated)
     {
-        <section class="ba-section ba-automated" aria-labelledby="ba-automated-title" data-testid="ba-automated">
-            <h3 id="ba-automated-title" class="ba-h3">Automated browser execution</h3>
-            <p><span class="ba-badge @(automated.Available ? "ba-tone-good" : "ba-tone-warn")" data-testid="ba-automated-status">@(automated.Available ? "Available" : "Unavailable")</span>
-                @(automated.Available ? "" : "Automated browser execution unavailable.")</p>
-            <p><strong>Reason:</strong> <span data-testid="ba-automated-reason">@automated.Reason</span></p>
-            <p class="ba-muted">Automated and scheduled browser runs use unattended login only and never fall back to attended login. Browser login does not cover Altinn → MU, Altinn API credentials or service-to-service authentication; each consumer checks those, TLS trust and environment safety separately.</p>
-            @if (!automated.Available && _view is { Configured: false }) { <button type="button" class="btn-secondary" @onclick="OpenEditor">Configure unattended login</button> }
-        </section>
+        <Card Title="Automated browser execution" HeadingLevel="3" Compact="true" data-testid="ba-automated">
+            <Actions><Tag Color="@(automated.Available ? UiColor.Success : UiColor.Warning)" data-testid="ba-automated-status">@(automated.Available ? "Available" : "Unavailable")</Tag></Actions>
+            <ChildContent>
+                <p><strong>@(automated.Available ? "Ready." : "Reason:")</strong> <span data-testid="ba-automated-reason">@automated.Reason</span></p>
+                <p class="ba-muted">Automated and scheduled browser runs use unattended login only and never fall back to attended login. Browser login does not cover Altinn → MU, Altinn API credentials or service-to-service authentication; each consumer checks those, TLS trust and environment safety separately.</p>
+                @if (!automated.Available && _view is { Configured: false }) { <Button OnClick="OpenEditor">Configure unattended login</Button> }
+            </ChildContent>
+        </Card>
     }
 
     @if (_editing) { @Editor() }
@@ -132,10 +140,9 @@
 @code {
     private RenderFragment Editor() => __builder =>
     {
-        <div class="ba-backdrop">
-            <form class="ba-dialog" role="dialog" aria-modal="true" aria-labelledby="ba-editor-title" data-testid="ba-editor" @onsubmit="Save" @onsubmit:preventDefault @onkeydown="OnDialogKey">
-                <h3 id="ba-editor-title" class="ba-h3" tabindex="-1" @ref="_editorTitle">@(_view is { Configured: true } ? "Edit unattended login" : "Configure unattended login")</h3>
-                <p class="ba-muted">Use a dedicated automation test identity that does not require MFA. Unattended login never answers an MFA or interactive challenge; it stops instead.</p>
+        <Dialog Title="@(_view is { Configured: true } ? "Edit unattended login" : "Configure unattended login")" OnClose="CloseEditor" Size="UiSize.Lg" data-testid="ba-editor"
+                Description="Use a dedicated automation test identity that does not require MFA. Unattended login never answers an MFA or interactive challenge; it stops instead.">
+            <form class="ba-form" data-testid="ba-editor-form" @onsubmit="Save" @onsubmit:preventDefault>
                 <label class="ba-field"><span>Authentication provider</span>
                     <select data-testid="ba-form-provider" value="@_provider" @onchange="e => _provider = Enum.TryParse<UnattendedLoginProvider>(e.Value?.ToString(), out var p) ? p : UnattendedLoginProvider.MicrosoftEntraId">
                         <option value="@UnattendedLoginProvider.MicrosoftEntraId">@BrowserAuthenticationText.Provider(UnattendedLoginProvider.MicrosoftEntraId)</option>
@@ -165,7 +172,7 @@
                 </label>
                 @if (TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } activeUrl)
                 {
-                    <button type="button" class="btn-link" data-testid="ba-form-use-target" @onclick="() => _loginUrl = activeUrl">Use the active Target Environment URL (@activeUrl)</button>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _loginUrl = activeUrl" data-testid="ba-form-use-target">Use the active Target Environment URL (@activeUrl)</Button>
                 }
                 <fieldset class="ba-fieldset">
                     <legend>Success detection</legend>
@@ -173,21 +180,20 @@
                     <label class="ba-field"><span>URL after login contains</span><input data-testid="ba-form-success-url" @bind="_successUrl" placeholder="e.g. /dashboard" /></label>
                     <label class="ba-field"><span>Authenticated page marker (CSS selector)</span><input data-testid="ba-form-success-marker" @bind="_successSelector" placeholder="e.g. #user-menu" /></label>
                 </fieldset>
-                <details class="ba-advanced">
-                    <summary>Advanced: login page fields</summary>
+                <Details Summary="Advanced: login page fields">
                     <p class="ba-muted">Only needed when the login page is not recognised automatically.</p>
                     <label class="ba-field"><span>Login name field selector</span><input data-testid="ba-form-user-selector" @bind="_usernameSelector" /></label>
                     <label class="ba-field"><span>Password field selector</span><input data-testid="ba-form-password-selector" @bind="_passwordSelector" /></label>
                     <label class="ba-field"><span>Submit button selector</span><input data-testid="ba-form-submit-selector" @bind="_submitSelector" /></label>
-                </details>
+                </Details>
                 }
-                <label class="ba-check"><input type="checkbox" role="switch" data-testid="ba-form-enabled" @bind="_enabled" /> Enabled — automated browser execution may use it</label>
+                <Switch @bind-Checked="_enabled" Label="Use unattended login" Description="Test runs may sign in with this test identity." data-testid="ba-form-enabled" />
                 <div class="ba-actions">
-                    <button type="submit" class="btn-primary" data-testid="ba-form-save" disabled="@_busy">Save</button>
-                    <button type="button" class="btn-secondary" data-testid="ba-form-cancel" @onclick="CloseEditor">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Type="submit" Disabled="_busy" Busy="_busy" data-testid="ba-form-save">Save</Button>
+                    <Button OnClick="CloseEditor" data-testid="ba-form-cancel">Cancel</Button>
                 </div>
             </form>
-        </div>
+        </Dialog>
     };
 
     /// <summary>Microsoft Entra ID: application URL, test identity (combo box), password (write-only; "Securely configured" / Replace password).</summary>
@@ -195,8 +201,12 @@
     {
         <label class="ba-field"><span>Application URL</span>
             <input type="url" data-testid="ba-form-url" @bind="_loginUrl" maxlength="2000" placeholder="@BrowserAuthenticationText.EntraDefaultApplicationUrl" aria-describedby="ba-app-help" />
-            <small id="ba-app-help" class="ba-muted">Opened in a fresh browser; it must redirect to Microsoft Entra ID sign-in (login.microsoftonline.com).</small>
+            <small id="ba-app-help" class="ba-muted">Opened in a fresh browser; it must send the browser to Microsoft Entra ID sign-in (redirect or sign-in window).</small>
         </label>
+        @if (TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } activeEntraUrl && !SameHost(activeEntraUrl, _loginUrl))
+        {
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _loginUrl = activeEntraUrl" data-testid="ba-form-use-target">Use the active Target Environment (@activeEntraUrl)</Button>
+        }
         <label class="ba-field"><span>Test identity</span>
             <input type="email" role="combobox" list="ba-test-identities" data-testid="ba-form-login" @bind="_loginName" autocomplete="off" spellcheck="false" aria-describedby="ba-test-identity-help" />
             <datalist id="ba-test-identities">@foreach (var identity in BrowserAuthenticationText.EntraTestIdentities) { <option value="@identity"></option> }</datalist>
@@ -207,7 +217,7 @@
             @if (_view?.CredentialConfigured == true && _view.Provider == UnattendedLoginProvider.MicrosoftEntraId && !_replacePassword)
             {
                 <span class="ba-inline"><span data-testid="ba-form-password-state">Securely configured</span>
-                    <button type="button" class="btn-link" data-testid="ba-form-replace-password" @onclick="() => _replacePassword = true">Replace password</button></span>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _replacePassword = true" data-testid="ba-form-replace-password">Replace password</Button></span>
             }
             else
             {
@@ -225,16 +235,13 @@
 
     private RenderFragment RemoveDialog() => __builder =>
     {
-        <div class="ba-backdrop">
-            <div class="ba-dialog ba-dialog-small" role="alertdialog" aria-modal="true" aria-labelledby="ba-remove-title" aria-describedby="ba-remove-text" data-testid="ba-remove-dialog" @onkeydown="OnDialogKey">
-                <h3 id="ba-remove-title" class="ba-h3">Remove unattended login?</h3>
-                <p id="ba-remove-text">The automation identity, its stored credential and validation are removed. Attended login and its configuration are not affected.</p>
-                <div class="ba-actions">
-                    <button type="button" class="btn-danger" data-testid="ba-remove-confirm" @ref="_removeButton" @onclick="Remove">Remove configuration</button>
-                    <button type="button" class="btn-secondary" data-testid="ba-remove-cancel" @onclick="() => _confirmRemove = false">Cancel</button>
-                </div>
-            </div>
-        </div>
+        <Dialog Title="Remove unattended login?" Alert="true" data-testid="ba-remove-dialog" Size="UiSize.Sm" OnClose="() => _confirmRemove = false"
+                Description="The automation identity, its stored credential and validation are removed. Attended login and its configuration are not affected.">
+            <Footer>
+                <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" OnClick="Remove" data-testid="ba-remove-confirm">Remove configuration</Button>
+                <Button OnClick="() => _confirmRemove = false" data-testid="ba-remove-cancel">Cancel</Button>
+            </Footer>
+        </Dialog>
     };
 }
 
@@ -250,7 +257,7 @@
     private string? _identity, _loginName, _password, _loginUrl, _successUrl, _successSelector, _usernameSelector, _passwordSelector, _submitSelector, _protectedResource;
     private bool _enabled = true, _replacePassword;
     private UnattendedLoginProvider _provider = UnattendedLoginProvider.MicrosoftEntraId;
-    private ElementReference _editorTitle, _errorSummary, _removeButton;
+    private ElementReference _errorSummary;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -267,26 +274,36 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // The kit Dialog moves focus into itself; only the error summary is focused here.
         if (_focusErrors) { _focusErrors = false; await _errorSummary.FocusAsync(); }
-        else if (_focusEditor) { _focusEditor = false; await _editorTitle.FocusAsync(); }
-        if (_focusRemove) { _focusRemove = false; await _removeButton.FocusAsync(); }
     }
 
-    private static string Tone(UnattendedLoginView view) => view.ConnectionStatus switch
+    private static UiColor StatusColor(UnattendedLoginView view) => view.Configured && view.ConnectionStatusLabel.Length > 0
+        ? view.ConnectionStatus switch
+        {
+            UnattendedConnectionStatus.Connected => UiColor.Success,
+            UnattendedConnectionStatus.Failed => UiColor.Danger,
+            UnattendedConnectionStatus.RequiresInteraction or UnattendedConnectionStatus.Configured => UiColor.Warning,
+            _ => UiColor.Neutral,
+        }
+        : view.State switch
+        {
+            UnattendedLoginState.Ready => UiColor.Success,
+            UnattendedLoginState.ValidationFailed => UiColor.Danger,
+            UnattendedLoginState.NotVerified => UiColor.Warning,
+            _ => UiColor.Neutral,
+        };
+
+    private static UiColor StepColor(UnattendedLoginStepStatus status) => status switch
     {
-        UnattendedConnectionStatus.Connected => "ba-tone-good",
-        UnattendedConnectionStatus.Failed => "ba-tone-bad",
-        UnattendedConnectionStatus.RequiresInteraction or UnattendedConnectionStatus.Configured => "ba-tone-warn",
-        _ => "ba-tone-neutral",
+        UnattendedLoginStepStatus.Passed => UiColor.Success,
+        UnattendedLoginStepStatus.Failed => UiColor.Danger,
+        UnattendedLoginStepStatus.RequiresInteraction => UiColor.Warning,
+        _ => UiColor.Neutral,
     };
 
-    private static string Tone(UnattendedLoginState state) => state switch
-    {
-        UnattendedLoginState.Ready => "ba-tone-good",
-        UnattendedLoginState.ValidationFailed => "ba-tone-bad",
-        UnattendedLoginState.NotVerified => "ba-tone-warn",
-        _ => "ba-tone-neutral",
-    };
+    private static string StepsSummary(IReadOnlyList<UnattendedLoginStep> steps) =>
+        $"Validation steps ({steps.Count(s => s.Status == UnattendedLoginStepStatus.Passed)} of {steps.Count} passed)";
 
     private static string SuccessText(UnattendedLoginView view) =>
         string.Join(" · ", new[] { view.SuccessUrlContains is { } u ? $"URL contains “{u}”" : null, view.SuccessSelector is { } s ? $"marker {s}" : null }.Where(x => x is not null)) is { Length: > 0 } text ? text : "Not configured";
@@ -298,6 +315,20 @@
         { Outcome: UnattendedLoginOutcome.Succeeded } v => $"Ready · validated {When(v.ValidatedAt)}",
         var v => $"Failed · {BrowserAuthenticationText.Outcome(v.Outcome)} · {When(v.ValidatedAt)}",
     };
+
+    /// <summary>The active Target Environment's URL when the configured application is another host; else null.</summary>
+    private string? OtherThanActive(string? configured) =>
+        TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } active && configured is { Length: > 0 } && !SameHost(active, configured) ? active : null;
+
+    private static bool SameHost(string? a, string? b) =>
+        Uri.TryCreate(a, UriKind.Absolute, out var x) && Uri.TryCreate(b, UriKind.Absolute, out var y) && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Opens the editor with the active Target Environment as the application; the password stays, the login is validated again after saving.</summary>
+    private void UseActive(string activeUrl)
+    {
+        OpenEditor();
+        _loginUrl = activeUrl;
+    }
 
     private static string When(DateTimeOffset value) => value.ToLocalTime().ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -317,7 +348,7 @@
         _replacePassword = false;
         // Entra ID: Edit keeps the selected test identity; a new configuration starts with the known test identity and application URL.
         _loginName = _provider == UnattendedLoginProvider.MicrosoftEntraId ? _view?.TestIdentity ?? BrowserAuthenticationText.EntraTestIdentities[0] : null;
-        if (_provider == UnattendedLoginProvider.MicrosoftEntraId && _view is not { Configured: true }) _loginUrl ??= BrowserAuthenticationText.EntraDefaultApplicationUrl;
+        if (_provider == UnattendedLoginProvider.MicrosoftEntraId && _view is not { Configured: true }) _loginUrl ??= TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } active ? active : BrowserAuthenticationText.EntraDefaultApplicationUrl;
         _formErrors = [];
         _editing = true;
         _focusEditor = true;

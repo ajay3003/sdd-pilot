@@ -57,17 +57,6 @@ public interface ILocalHttpsProxyStatusQuery
 }
 
 /// <summary>
-/// 2026-12-10 (real QA run: 28 of 30 API cases HTTP 401 — M2LB has one token per API and the tester's Edge had only called /api/autorisasjon):
-/// opens a page of the approved application in the dedicated Edge BirkNext launched for the proxy, as a new tab of the same profile, so the
-/// application itself fetches and sends that API's token. A page load only: nothing is clicked or typed.
-/// </summary>
-public interface ILocalHttpsProxyPageOpener
-{
-    /// <summary>False (with the reason) when there is no running dedicated Edge for this profile or the page is outside the approved hosts.</summary>
-    Task<(bool Opened, string? Reason)> OpenInDedicatedEdgeAsync(string profileId, string contextFingerprint, string url, CancellationToken ct);
-}
-
-/// <summary>
 /// Owns the single loopback proxy session. Enforces the DEV/non-production gate, the LocalWorkstation deployment gate, loopback-only
 /// binding and the approved-host allowlist; promotes an observed Bearer credential to the memory-only authenticated API context only
 /// when it was sent over HTTPS to an approved host on a successful request, is not expired and matches the expected tenant (when
@@ -76,7 +65,7 @@ public interface ILocalHttpsProxyPageOpener
 public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> options, IOptions<AuthenticatedReviewOptions> runtime, IProxyCertificateAuthority authority,
     TransientAuthenticatedApiContextStore store, IUpstreamConnector upstream, IEdgeInstallationLocator edgeLocator, IProxyEdgeLauncher edgeLauncher,
     ILogger<LocalHttpsProxyService>? logger = null, Func<DateTimeOffset>? clock = null, IOwnedEdgeProcessInspector? edgeInspector = null,
-    DedicatedCompanionProvisioner? companion = null, IEndpointObservationRecorder? recorder = null) : BackgroundService, ILocalHttpsProxyService, ILocalHttpsProxySessionAccess, ILocalHttpsProxyStatusQuery, ILocalHttpsProxyPageOpener
+    DedicatedCompanionProvisioner? companion = null, IEndpointObservationRecorder? recorder = null) : BackgroundService, ILocalHttpsProxyService, ILocalHttpsProxySessionAccess, ILocalHttpsProxyStatusQuery
 {
     public const string PortsOccupiedReason = "The configured loopback proxy ports are all occupied. BirkNext never stops the occupying process; free a port or configure LocalHttpsProxy:Port.";
     public const string EdgeMissingReason = "Microsoft Edge was not found in the standard installation locations. Install Edge to open the dedicated proxy browser.";
@@ -505,32 +494,6 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
     }
 
     ApprovedHostSet ILocalHttpsProxySessionAccess.GetScope(LocalHttpsProxySessionRequest session) => Get(session).Hosts;
-
-    async Task<(bool Opened, string? Reason)> ILocalHttpsProxyPageOpener.OpenInDedicatedEdgeAsync(string profileId, string contextFingerprint, string url, CancellationToken ct)
-    {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            var session = _session;
-            if (session is null || !string.Equals(session.Scope.ProfileId, profileId, StringComparison.Ordinal)
-                || !string.Equals(session.Scope.ContextFingerprint, contextFingerprint, StringComparison.Ordinal))
-                return (false, "The Local HTTPS proxy is not running for this Target Environment.");
-            if (session.Edge is not { Running: true } || session.EdgeProfileDirectory is not { } profileDirectory)
-                return (false, "The Edge window BirkNext opened for the proxy is not running. Open it from the proxy panel and sign in.");
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var page) || !session.Hosts.ContainsUri(page))
-                return (false, "The page is not on an approved host of the Target Environment.");
-            EdgeInstallation? edge;
-            try { edge = edgeLocator.Locate(); } catch (Exception) { edge = null; }
-            if (edge is null) return (false, EdgeMissingReason);
-            // The same profile directory and proxy: Edge hands the address to the running window as a new tab; this second process exits.
-            var arguments = BuildEdgeArguments(session.Port, profileDirectory, page.AbsoluteUri);
-            try { edgeLauncher.Launch(edge.ExecutablePath, arguments)?.Dispose(); }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return (false, "Microsoft Edge did not open the page."); }
-            logger?.LogInformation("ProxyEdgePageOpened {RuntimeId} {ProfileId} {Path}", session.Id, profileId, page.AbsolutePath);
-            return (true, null);
-        }
-        finally { _gate.Release(); }
-    }
 
     LocalHttpsProxyStatus? ILocalHttpsProxyStatusQuery.StatusForProfile(string profileId, string contextFingerprint)
     {
