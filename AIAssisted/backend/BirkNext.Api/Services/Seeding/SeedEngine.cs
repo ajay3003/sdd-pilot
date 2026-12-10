@@ -324,3 +324,102 @@ public sealed class SystemGuideSeedSource(BirkNext.Api.Services.SystemUnderstand
         catch (BirkNext.Api.Services.SystemUnderstanding.SystemGuideException e) { return new(Id, key, action, 0, e.Message); }
     }
 }
+
+/// <summary>
+/// 2026-12-10 (user: «Is it possible to seed Unattended login setup?»; «We have shared seeding logic»): System Settings → Authentication Type.
+/// BirkNext seeds the non-secret part of unattended login — Microsoft Entra ID, the M2LB QA application and the shared test identity — once, off,
+/// without a password (a secret is never seeded). Removing the configuration stays removed until «Restore missing»; «Reset to default» puts
+/// BirkNext's values back and keeps a password a person entered (with the identity it belongs to).
+/// </summary>
+public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginStore store, TimeProvider? clock = null) : ISeedSource
+{
+    public string Id => SeedSources.UnattendedLogin;
+    public const string Key = "m2lb-qa-test-identity";
+    public const string ApplicationUrl = "https://m2lbqa.bufetat.no";
+    public static string TestIdentity => BirkNext.BrowserAuthentication.BrowserAuthenticationText.EntraTestIdentities[0];
+
+    private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
+
+    public static BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginSettings Seed(DateTimeOffset now) => new()
+    {
+        Enabled = false,
+        Provider = BirkNext.BrowserAuthentication.UnattendedLoginProvider.MicrosoftEntraId,
+        LoginUrl = ApplicationUrl,
+        TestIdentity = TestIdentity,
+        IdentityAlias = TestIdentity,
+        CreatedAt = now,
+        UpdatedAt = now,
+        SeededAt = now,
+        Audit = [new(now, "Seeded by BirkNext (no password)")],
+    };
+
+    /// <summary>Whether a seeded configuration differs from BirkNext's values (the password is never compared).</summary>
+    public static bool Edited(BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginSettings s) =>
+        s.Provider != BirkNext.BrowserAuthentication.UnattendedLoginProvider.MicrosoftEntraId
+        || !string.Equals(s.LoginUrl?.TrimEnd('/'), ApplicationUrl, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(s.TestIdentity, TestIdentity, StringComparison.OrdinalIgnoreCase)
+        || s.ProtectedResourceUrl is not null || s.SuccessSelector is not null || s.SuccessUrlContains is not null;
+
+    /// <summary>Applies the seed once: only when it was never applied and nothing is configured. Returns the items added.</summary>
+    public int Ensure()
+    {
+        if (store.SeedApplied()) return 0;
+        var now = Now;
+        var add = store.Load() is null && !store.HasCredential();
+        if (add) store.Save(Seed(now));
+        store.MarkSeedApplied(now);
+        return add ? 1 : 0;
+    }
+
+    public Task<int> EnsureAsync(SeedScope scope, CancellationToken ct) => Task.FromResult(Ensure());
+
+    public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        Ensure();
+        var settings = store.Load();
+        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Unattended login: M2LB QA test identity", "System Settings", "Seeded when BirkNext starts",
+            SeedScopeKind.Global, "/admin/system-settings?section=authentication", "A password you entered is kept, with the test identity it belongs to.")
+        {
+            Items = 1,
+            Missing = settings is null ? 1 : 0,
+            Edited = settings is { SeededAt: not null } && Edited(settings) ? 1 : 0,
+            Note = settings is { SeededAt: null } ? "Set up by a person; Reset to default puts BirkNext's values in and keeps the password." : null,
+        }]);
+    }
+
+    public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (key != Key) return Task.FromResult<SeedActionResult?>(null);
+        var now = Now;
+        var existing = store.Load();
+        if (action == SeedAction.RestoreMissing)
+        {
+            if (existing is not null) return Task.FromResult<SeedActionResult?>(new(Id, key, action, 0, "Nothing was missing."));
+            store.Save(Seed(now));
+            store.MarkSeedApplied(now);
+            return Task.FromResult<SeedActionResult?>(new(Id, key, action, 1, $"Added back: {TestIdentity} on {ApplicationUrl}, switched off. Enter its password to use it."));
+        }
+        var keepPassword = store.HasCredential() && existing?.TestIdentity is not null;
+        var seed = Seed(now);
+        var reset = (existing ?? seed) with
+        {
+            Provider = seed.Provider,
+            LoginUrl = seed.LoginUrl,
+            ProtectedResourceUrl = null,
+            SuccessSelector = null,
+            SuccessUrlContains = null,
+            UsernameSelector = null,
+            PasswordSelector = null,
+            SubmitSelector = null,
+            TestIdentity = keepPassword ? existing!.TestIdentity : seed.TestIdentity,
+            IdentityAlias = keepPassword ? existing!.IdentityAlias : seed.IdentityAlias,
+            SeededAt = existing?.SeededAt ?? now,
+            UpdatedAt = now,
+        };
+        store.Save(reset with { Audit = [.. existing?.Audit ?? [], new(now, "Reset to BirkNext's default")] });
+        store.MarkSeedApplied(now);
+        return Task.FromResult<SeedActionResult?>(new(Id, key, action, 1, keepPassword
+            ? $"Application and sign-in have BirkNext's values again ({ApplicationUrl}); your test identity and its password were kept."
+            : $"BirkNext's values again: {TestIdentity} on {ApplicationUrl}. Enter its password to use it."));
+    }
+}

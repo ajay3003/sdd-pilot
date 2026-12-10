@@ -857,6 +857,7 @@ builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.A
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.SkoleNaervaerSetupSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.TestplanTemplateSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.SystemGuideSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.UnattendedLoginSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.SeedEngine>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(

@@ -50,7 +50,9 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
             PasswordSelector = settings.PasswordSelector,
             SubmitSelector = settings.SubmitSelector,
             Provider = settings.Provider,
-            TestIdentity = settings.Provider == UnattendedLoginProvider.MicrosoftEntraId && hasCredential ? settings.TestIdentity : null,
+            // A seeded test identity (no password yet) is shown too: it is an account name, not a secret.
+            TestIdentity = settings.Provider == UnattendedLoginProvider.MicrosoftEntraId && (hasCredential || settings.SeededAt is not null) ? settings.TestIdentity : null,
+            SeededAt = settings.SeededAt,
             ProtectedResourceUrl = settings.ProtectedResourceUrl,
             ConnectionStatus = Connection(state, settings),
             ConnectionStatusLabel = BrowserAuthenticationText.Connection(Connection(state, settings)),

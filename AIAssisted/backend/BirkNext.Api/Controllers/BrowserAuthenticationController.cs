@@ -13,10 +13,15 @@ namespace BirkNext.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/browser-authentication")]
-public sealed class BrowserAuthenticationController(UnattendedLoginService unattended) : ControllerBase
+public sealed class BrowserAuthenticationController(UnattendedLoginService unattended, IEnumerable<BirkNext.Api.Services.Seeding.ISeedSource> seeds) : ControllerBase
 {
     [HttpGet("unattended")]
-    public ActionResult<UnattendedLoginView> Get() => unattended.View();
+    public ActionResult<UnattendedLoginView> Get()
+    {
+        // 2026-12-10 (shared seeding rule): the seed applies on first read too, so the page shows it the first time it opens.
+        seeds.OfType<BirkNext.Api.Services.Seeding.UnattendedLoginSeedSource>().FirstOrDefault()?.Ensure();
+        return unattended.View();
+    }
 
     [HttpGet("automated-execution")]
     public ActionResult<AutomatedBrowserExecutionReadiness> AutomatedExecution() => unattended.AutomatedReadiness();

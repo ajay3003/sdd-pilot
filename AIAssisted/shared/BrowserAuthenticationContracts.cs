@@ -110,6 +110,8 @@ public sealed record UnattendedLoginView
     /// <summary>Microsoft Entra ID only: the application resource that must be accessible after sign-in (defaults to the application URL).</summary>
     public string? ProtectedResourceUrl { get; init; }
     public UnattendedConnectionStatus ConnectionStatus { get; init; }
+    /// <summary>2026-12-10: when BirkNext seeded this configuration (the shared seed engine, «unattended-login»); null = set up by a person.</summary>
+    public DateTimeOffset? SeededAt { get; init; }
     public string ConnectionStatusLabel { get; init; } = "";
     public UnattendedLoginValidation? LastValidation { get; init; }
     public List<UnattendedLoginRequirement> Requirements { get; init; } = [];
@@ -161,7 +163,7 @@ public static class BrowserAuthenticationText
 
     /// <summary>The known Microsoft Entra ID test identities offered in the username combo box (a test account, not a secret).</summary>
     public static readonly IReadOnlyList<string> EntraTestIdentities = ["testbruker01@bufdir.no"];
-    public const string EntraDefaultApplicationUrl = "https://m2lbdev.bufetat.no";
+    public const string EntraDefaultApplicationUrl = "https://m2lbqa.bufetat.no";
 
     public static string Provider(UnattendedLoginProvider provider) => provider switch
     {

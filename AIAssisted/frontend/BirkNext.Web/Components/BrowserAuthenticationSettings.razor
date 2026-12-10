@@ -21,6 +21,7 @@
     <div class="ba-cards ba-cards-single">
         <Card Element="article" Title="@BrowserAuthenticationText.UnattendedTitle" HeadingLevel="3" Description="@BrowserAuthenticationText.UnattendedPurpose" data-testid="ba-unattended" aria-busy="@(_loaded ? "false" : "true")">
             <Actions>
+                @if (_view is { SeededAt: { } seededAt }) { <SeedTag Title="@($"Seeded by BirkNext {seededAt.ToLocalTime():d MMM yyyy HH:mm}: the M2LB QA application and test identity, without a password. Every value can be changed; a removed configuration stays removed until Restore missing.")" data-testid="ba-seeded" /> }
                 @if (_view is { } v) { <Tag Color="@StatusColor(v)" data-testid="ba-unattended-status">@(v.Configured && v.ConnectionStatusLabel.Length > 0 ? v.ConnectionStatusLabel : v.StateLabel)</Tag> }
             </Actions>
             <ChildContent>
@@ -116,6 +117,11 @@
                             }
                         </ul>
                     </Details>
+                }
+                @if (_loaded && _loadError is null)
+                {
+                    @* 2026-12-10 (user: «seed Unattended login setup … use shared components»): the shared seed panel, as in the other panes. *@
+                    <BirkNext.Web.Components.Seeding.SeedActions @key="_view" Source="@BirkNext.Seeding.SeedSources.UnattendedLogin" ShowName="false" TestId="ba-seed" OnChanged="_ => ReloadAfterSeedAsync()" />
                 }
             </ChildContent>
         </Card>
@@ -246,6 +252,12 @@
 }
 
 @code {
+    private async Task ReloadAfterSeedAsync()
+    {
+        _result = null;
+        await LoadAsync();
+    }
+
     public const string AttendedHref = "admin/system-settings?section=target-environments&tab=auth";
 
     private bool _loaded, _busy, _validating, _editing, _confirmRemove, _focusEditor, _focusErrors, _focusRemove;

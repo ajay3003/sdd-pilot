@@ -23,6 +23,8 @@ public sealed record UnattendedLoginSettings
     /// the login name only inside the encrypted credential.</summary>
     public string? TestIdentity { get; init; }
     public string? ProtectedResourceUrl { get; init; }
+    /// <summary>2026-12-10: set when BirkNext seeded this configuration (shared seed engine). Never a password.</summary>
+    public DateTimeOffset? SeededAt { get; init; }
     /// <summary>Increases whenever the login name or password changes, so a previous validation no longer counts.</summary>
     public int CredentialVersion { get; init; }
     public DateTimeOffset? CredentialUpdatedAt { get; init; }
@@ -67,6 +69,7 @@ public sealed class UnattendedLoginStore
 
     private readonly string _settingsPath;
     private readonly string _credentialPath;
+    private readonly string _seedPath;
     private readonly IDataProtector _protector;
     private readonly object _gate = new();
 
@@ -75,6 +78,7 @@ public sealed class UnattendedLoginStore
         Directory.CreateDirectory(directory);
         _settingsPath = Path.Combine(directory, "unattended-login.json");
         _credentialPath = Path.Combine(directory, "unattended-login.credential");
+        _seedPath = Path.Combine(directory, "unattended-login.seed");
         var keys = new DirectoryInfo(Path.Combine(directory, "keys"));
         var provider = DataProtectionProvider.Create(keys, builder =>
         {
@@ -131,6 +135,11 @@ public sealed class UnattendedLoginStore
     }
 
     /// <summary>Removes the unattended configuration and credential. Attended settings live elsewhere and are not touched.</summary>
+    /// <summary>2026-12-10 (seeding rule: a delete stays deleted): when the seed was applied. <see cref="Clear"/> keeps this marker.</summary>
+    public bool SeedApplied() { lock (_gate) return File.Exists(_seedPath); }
+
+    public void MarkSeedApplied(DateTimeOffset at) { lock (_gate) File.WriteAllText(_seedPath, at.ToString("O")); }
+
     public void Clear()
     {
         lock (_gate)
