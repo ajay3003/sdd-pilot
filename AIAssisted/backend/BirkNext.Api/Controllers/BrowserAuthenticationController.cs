@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BirkNext.Api.Controllers;
 
 /// <summary>
-/// Unattended browser login settings (System Settings → Authentication). Reads return metadata only — never the password, the raw login
+/// Unattended browser login settings (Target Environments → Authentication → Unattended authentication). Reads return metadata only — never the password, the raw login
 /// name, cookies or tokens. Every mutation, credential write and validation uses the integration-configuration write policy, the same
 /// protection as other credential-like settings (Altinn session secret). Attended browser login has no endpoint here and is unchanged.
 /// </summary>

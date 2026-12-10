@@ -108,6 +108,16 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         return Ok(store.For(query.ProfileId, query.PlanIds));
     }
 
+    /// <summary>2026-12-10: Target Environments → Authentication → Sign-in per API: which APIs the dedicated browser has signed in to. Never a token.</summary>
+    [HttpPost("sign-in-areas")]
+    public IActionResult SignInAreas(LocalHttpsProxySessionRequest request, [FromServices] TransientAuthenticatedApiContextStore attended)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint)) return BadRequest(new { message = "The environment and its context are required." });
+        var calls = proxy.ObservedCallsForProfile(request.ProfileId, request.ContextFingerprint).Calls;
+        return Ok(ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, request.ContextFingerprint), attended.Refusals(request.ProfileId), DateTimeOffset.UtcNow));
+    }
+
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     [HttpPost("observed-calls/all")]
     public IActionResult AllObservedCalls(LocalHttpsProxySessionRequest request)

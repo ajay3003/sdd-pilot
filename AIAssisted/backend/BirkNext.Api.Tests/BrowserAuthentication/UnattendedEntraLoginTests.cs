@@ -155,6 +155,7 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         Step(result, "authentication").Should().Be(UnattendedLoginStepStatus.RequiresInteraction);
         result.Recommendation.Should().Contain("attended login");
         _passwordPosts.Should().ContainSingle();
+        if (scenario == "ca") result.Message.Should().Contain("The screen said: «You can't get there from here»", "the tester sees which policy screen stopped it");
     }
 
     [Fact]

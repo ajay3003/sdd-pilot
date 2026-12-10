@@ -593,13 +593,6 @@ else if (_settings is not null)
             }
 
             @* ══ AI ═══════════════════════════════════════════════════════════════════ *@
-            @if (_activeSection == "authentication")
-            {
-                <div class="settings-card settings-card-full-width" role="region" aria-label="Authentication Type">
-                    <BrowserAuthenticationSettings />
-                </div>
-            }
-
             @if (_activeSection == "git-sources")
             {
                 <GitSourcesSettingsCard />
@@ -1134,6 +1127,8 @@ else if (_settings is not null)
     // ── Section navigation ────────────────────────────────────────────────────
 
     private string _activeSection = "general";
+    /// <summary>2026-12-10: «Authentication Type» moved into Target Environments → Authentication; the old address redirects there.</summary>
+    private const string RetiredAuthenticationSection = "authentication";
 
     /// <summary>System Settings → Test Planning's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
     public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
@@ -1714,6 +1709,12 @@ else if (_settings is not null)
                         var value = part.Substring("section=".Length);
                         if (!string.IsNullOrWhiteSpace(value))
                             _activeSection = Uri.UnescapeDataString(value);
+                        // 2026-12-10: «Authentication Type» merged into Target Environments → Authentication; old links and bookmarks open it there.
+                        if (_activeSection == RetiredAuthenticationSection)
+                        {
+                            Navigation.NavigateTo("admin/system-settings?section=target-environments&tab=auth", replace: true);
+                            return;
+                        }
                         // An unknown section opened an empty page with no menu item active: it opens General.
                         if (_activeSection != LegacyGeneratedDocumentationHealthSection && DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).All(i => i.Id != _activeSection))
                             _activeSection = "general";

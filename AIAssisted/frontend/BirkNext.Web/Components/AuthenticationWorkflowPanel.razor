@@ -1,4 +1,5 @@
 @using BirkNext.Web.Models
+@using BirkNext.LocalHttpsProxy
 @using BirkNext.Web.Services
 @using W = BirkNext.Web.Services.AuthenticationWorkflow
 @using A = BirkNext.Web.Services.AuthenticationAdoption
@@ -54,6 +55,70 @@
                     <p class="awf-step-title"><strong>@step.Title</strong> <SemanticStatusBadge Status="@W.StepStatus(step.State)" QualifiedLabel="@step.StatusLabel" TestId="awf-step-status" /></p>
                     <p class="awf-muted">@step.Explanation</p>
                     @if (step.DisabledReason is { } why) { <p class="awf-muted awf-small" data-testid="awf-step-disabled">@why</p> }
+                    @if (step.Id == "api-sign-ins")
+                    {
+                        @* 2026-12-10 (user: «create a spinner and a button check»): reads the dedicated browser's sign-ins again; never opens a tab. *@
+                        <div class="awf-api-check">
+                            <Button Size="UiSize.Sm" Busy="ApiSignInsBusy" Disabled="ApiSignInsBusy" OnClick="OnCheckApiSignIns" data-testid="awf-api-check">Check sign-ins</Button>
+                            @if (ApiSignInsBusy) { <InlineLoading Text="Checking the dedicated browser's sign-ins…" TestId="awf-api-checking" /> }
+                        </div>
+                    }
+                    @if (step.Id == "api-sign-ins" && ApiSignIns is { Count: > 0 } apis)
+                    {
+                        @* 2026-12-10 (user: «This flow should be interactive.. each api name.. search»): search and filter the APIs; each opens to
+                           the action that calls it in the application and the operations seen. Nothing here opens a tab. *@
+                        var missing = apis.Count(a => a.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn);
+                        var signedIn = apis.Count(a => a.State == ApiSignInState.SignedIn);
+                        <div class="awf-api-tools">
+                            <input type="search" class="awf-api-search" placeholder="Search APIs or operations…" aria-label="Search APIs" value="@_apiSearch"
+                                   @oninput="OnApiSearch" data-testid="awf-api-search" />
+                            <ToggleGroup Label="Show" Value="@_apiFilter" ValueChanged="v => _apiFilter = v" data-testid="awf-api-filter"
+                                         Items="@ApiFilterItems(apis.Count, missing, signedIn)" />
+                        </div>
+                        var shown = apis.Where(ApiVisible).ToList();
+                        @if (shown.Count == 0) { <p class="awf-muted" data-testid="awf-api-none">No API matches.</p> }
+                        <ul class="awf-apis" aria-label="Sign-in per API" data-testid="awf-apis">
+                            @foreach (var api in shown)
+                            {
+                                var item = api;
+                                <li class="awf-api awf-api-@item.State.ToString().ToLowerInvariant()" data-testid="awf-api" data-api="@item.Path" data-state="@item.State">
+                                    <Details Open="@(item.State == ApiSignInState.Refused)">
+                                        <SummaryContent>
+                                            <span class="awf-api-name"><strong>@item.Name</strong> <code>@item.Path</code></span>
+                                            <Tag Color="@ApiColor(item.State)" Size="UiSize.Sm">@ApiLabel(item)</Tag>
+                                            @if (item.Action is { } act && item.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded))
+                                            {
+                                                <span class="awf-api-action" data-testid="awf-api-action">@act</span>
+                                            }
+                                        </SummaryContent>
+                                        <ChildContent>
+                                            <div class="awf-api-body">
+                                                <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
+                                                @if (item.Page is { } pageUrl)
+                                                {
+                                                    <p class="awf-api-page">Page: <code data-testid="awf-api-page">@pageUrl</code>
+                                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(pageUrl)" data-testid="awf-api-copy">@CopyLabel(pageUrl)</Button>
+                                                        <span class="awf-muted awf-small">— paste it in the dedicated browser, in the tab you signed in with.</span></p>
+                                                }
+                                                @if (item.Operations.Count > 0)
+                                                {
+                                                    <p class="awf-small awf-muted">Operations</p>
+                                                    <div class="awf-api-ops" data-testid="awf-api-ops">
+                                                        @foreach (var op in item.Operations)
+                                                        {
+                                                            <span title="@OpTitle(op)" data-testid="awf-api-op"><Tag Color="@(op.Calls > 0 ? UiColor.Accent : UiColor.Neutral)" Size="UiSize.Sm">@OpText(op)</Tag></span>
+                                                        }
+                                                    </div>
+                                                }
+                                                @if (item.SeenAt is { } seen) { <p class="awf-small awf-muted">Last signed-in call: @seen.ToLocalTime().ToString("dd.MM HH:mm")</p> }
+                                                @if (item.RefusedAt is { } refusedAt) { <p class="awf-small awf-muted">Last refused run: @refusedAt.ToLocalTime().ToString("dd.MM HH:mm")</p> }
+                                            </div>
+                                        </ChildContent>
+                                    </Details>
+                                </li>
+                            }
+                        </ul>
+                    }
                 </div>
                 @if (step.ActionId is { } action && step != State.Next && step.State is AuthWorkflowStepState.Current or AuthWorkflowStepState.Blocked or AuthWorkflowStepState.Waiting && step.DisabledReason is null
                      && (step.Id == "discovery" ? State.CanContinueToDiscovery || action == W.DiscoveryAction : true))
@@ -137,6 +202,64 @@
 @code {
     [Parameter, EditorRequired] public AuthenticationWorkflowState State { get; set; } = default!;
     [Parameter] public IReadOnlyList<AuthenticationAdoptionItem> Adoption { get; set; } = [];
+    /// <summary>2026-12-10: every API of the environment with the dedicated browser's sign-in for it (the «Sign-in per API» step).</summary>
+    [Parameter] public IReadOnlyList<ApiSignInArea>? ApiSignIns { get; set; }
+    [Parameter] public bool ApiSignInsBusy { get; set; }
+    [Parameter] public EventCallback OnCheckApiSignIns { get; set; }
+    [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
+
+    private string _apiSearch = "";
+    private string _apiFilter = "all";
+    private string? _copied;
+
+    private void OnApiSearch(ChangeEventArgs e) => _apiSearch = e.Value?.ToString() ?? string.Empty;
+
+    private static IReadOnlyList<ToggleGroup.ToggleItem> ApiFilterItems(int all, int missing, int signedIn) =>
+        [new("all", $"All ({all})"), new("missing", $"Needs action ({missing})"), new("signed-in", $"Signed in ({signedIn})")];
+
+    private string CopyLabel(string url) => _copied == url ? "Copied" : "Copy";
+
+    private static string OpText(ApiSignInOperation op) => op.Calls > 0 ? $"{op.Name} ×{op.Calls}" : op.Name;
+
+    private static string OpTitle(ApiSignInOperation op) => op.Calls > 0
+        ? $"Called {op.Calls} time(s) in this session" + (op.Page is { } p ? $" from {p}" : "")
+        : "Known from Endpoint Discovery; not called in this session";
+
+    private bool ApiVisible(ApiSignInArea api)
+    {
+        var state = _apiFilter switch
+        {
+            "missing" => api.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn,
+            "signed-in" => api.State == ApiSignInState.SignedIn,
+            _ => true,
+        };
+        var q = _apiSearch.Trim();
+        return state && (q.Length == 0 || api.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || api.Path.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || api.Operations.Any(o => o.Name.Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copied = text; }
+        catch (Exception) { _copied = null; }
+    }
+
+    private static UiColor ApiColor(ApiSignInState state) => state switch
+    {
+        ApiSignInState.SignedIn => UiColor.Success,
+        ApiSignInState.Refused => UiColor.Danger,
+        ApiSignInState.Expired or ApiSignInState.NotSignedIn => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
+
+    private static string ApiLabel(ApiSignInArea api) => api.State switch
+    {
+        ApiSignInState.SignedIn => api.SeenAt is { } at ? $"Signed in · {at.ToLocalTime():HH:mm}" : "Signed in",
+        ApiSignInState.Refused => "Refused (401)",
+        ApiSignInState.Expired => "Expired",
+        ApiSignInState.NotSignedIn => "Not signed in",
+        _ => "No sign-in needed",
+    };
     [Parameter] public FrontendAuthenticationSettings? Settings { get; set; }
     [Parameter] public AuthenticationAdoptionHistory? History { get; set; }
     [Parameter] public string EnvironmentName { get; set; } = "";

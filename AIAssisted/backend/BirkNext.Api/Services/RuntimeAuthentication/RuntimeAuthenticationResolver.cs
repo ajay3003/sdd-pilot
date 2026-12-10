@@ -64,8 +64,8 @@ public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery pr
     private (RuntimeAuthenticationState, string, string?) Unattended(RuntimeAuthenticationRequest request, UnattendedLoginView view)
     {
         var identity = view.TestIdentity ?? view.IdentityAlias;
-        if (!view.Configured) return (RuntimeAuthenticationState.NotConfigured, "Configure unattended login in System Settings → Authentication.", null);
-        if (!view.Enabled) return (RuntimeAuthenticationState.NotConfigured, "Unattended login is disabled in System Settings → Authentication.", identity);
+        if (!view.Configured) return (RuntimeAuthenticationState.NotConfigured, "Configure unattended login in Target Environments → Authentication (Unattended authentication).", null);
+        if (!view.Enabled) return (RuntimeAuthenticationState.NotConfigured, "Unattended login is disabled in Target Environments → Authentication (Unattended authentication).", identity);
         if (unattended.NotApplicableReason(request.FrontendUrl) is { } notApplicable) return (RuntimeAuthenticationState.NotConfigured, notApplicable, identity);
         return view.State switch
         {
@@ -75,7 +75,7 @@ public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery pr
                 "The identity provider requires interaction (for example MFA or Conditional Access). Unattended login does not bypass it.", identity),
             UnattendedLoginState.ValidationFailed => (RuntimeAuthenticationState.Failed,
                 $"The last validation failed{(view.LastValidation is { } f ? $": {BrowserAuthenticationText.Outcome(f.Outcome)}" : "")}.", identity),
-            _ => (RuntimeAuthenticationState.Configured, "Configured, but not validated with the current configuration. Validate it in System Settings → Authentication before use.", identity),
+            _ => (RuntimeAuthenticationState.Configured, "Configured, but not validated with the current configuration. Validate it in Target Environments → Authentication (Unattended authentication) before use.", identity),
         };
     }
 }

@@ -920,3 +920,20 @@ public sealed record ObservedCall
 /// <summary>Who answered when it was not the API. <paramref name="Kind"/>: Blocked, GatewayError or NotTheApi. <paramref name="References"/>
 /// are tracking ids (x-azure-ref, cf-ray, …) the platform team can look up in the firewall/gateway log.</summary>
 public sealed record ObservedGatewayAnswer(string Kind, string Who, string Summary, List<string> Evidence, List<string> References, string Hint);
+
+/// <summary>2026-12-10 (user: «cant we add these to this flow?»): whether the dedicated browser has signed in to one API of the application.
+/// Applications such as M2LB use one Entra sign-in per API, and the dedicated browser only gets it when the application calls that API.</summary>
+public enum ApiSignInState { SignedIn, Expired, NotSignedIn, Refused, NoSignInNeeded }
+
+/// <summary>One API of the application as the dedicated browser's session sees it. Never a token. <see cref="Page"/> is where the application
+/// was seen calling it (or a likely page), so the tester knows what to open in the signed-in tab.</summary>
+public sealed record ApiSignInArea(string Name, string Path, ApiSignInState State, DateTimeOffset? SeenAt, DateTimeOffset? RefusedAt, string? Page, string Advice)
+{
+    /// <summary>The operations of this API, most used first: GraphQL operation names or «METHOD /path», from the session and Endpoint Discovery.</summary>
+    public List<ApiSignInOperation> Operations { get; init; } = [];
+    /// <summary>What the tester does in the application so it calls this API («On /person: search (searchBarn)»); null when nothing is known.</summary>
+    public string? Action { get; init; }
+}
+
+/// <summary>One operation of an API as the dedicated browser's session saw it (<see cref="Calls"/> = 0: known only from Endpoint Discovery).</summary>
+public sealed record ApiSignInOperation(string Name, string? Page, int Calls);

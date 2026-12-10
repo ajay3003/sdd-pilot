@@ -542,12 +542,17 @@
                                                  EnvironmentName="@SelectedProfile.Name" TargetUrl="@CurrentTargetUrl" MethodLabel="@AuthenticatedTestingMethodLabels.Option(SelectedTestingMethod)"
                                                  LastDetected="@(_detectionRestored ? RestoredSnapshot?.DetectedAt : _detectionCompletedAt)" Adopted="@_authAdopted" Error="@_authWorkflowError"
                                                  Busy="@(_authBusy ?? (_isDetecting ? AuthenticationSettingsChecks.CheckActionId : null))"
-                                                 OnAction="RunAuthWorkflowActionAsync" OnModeChanged="SetAuthMode" OnDecide="DecideAdoptionAsync" />
+                                                 OnAction="RunAuthWorkflowActionAsync" OnModeChanged="SetAuthMode" OnDecide="DecideAdoptionAsync"
+                                                 ApiSignIns="_apiSignIns" ApiSignInsBusy="_apiSignInsBusy" OnCheckApiSignIns="CheckApiSignInsAsync" />
+                    @* 2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): the unattended login setup lives here,
+                       under «Unattended authentication» — no separate System Settings page. *@
+                    @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
+                    {
+                        <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended"><BrowserAuthenticationSettings Embedded="true" /></section>
+                    }
                 }
                 <details class="fa-auth-advanced" data-testid="auth-advanced-diagnostics" open="@(_authAdvancedOpen || OpenHeadlessAuthDiagnostic)">
                 <summary @onclick="() => _authAdvancedOpen = !_authAdvancedOpen" @onclick:preventDefault="true" data-testid="auth-advanced-toggle">Advanced Authentication Diagnostics</summary>
-                @* Where the two browser login modes live: attended here (unchanged), unattended in System Settings → Authentication (read-only link). *@
-                <BrowserLoginModesNote />
                 <div class="fa-auth-layout" data-testid="fa-auth-panel">
 
                 @*
@@ -2040,6 +2045,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             await _securityEditor.FocusAuthorizationAsync();
         }
         await LoadAuthorizationSuggestionsAsync();
+        await LoadApiSignInsOnceAsync();
         if (_edgeRuntime is not null) await _edgeRuntime.SynchronizeAsync(CurrentProfile);
         if (_proxyRuntime is not null) await _proxyRuntime.SynchronizeAsync(CurrentProfile);
         if (_activeTab == "features" && CurrentProfile is { } engineProfile && _passiveSecurityStatusProfileId != engineProfile.Id)
@@ -2092,6 +2098,12 @@ else if (FaSettings.Settings.Profiles.Count == 0)
 
     protected override async Task OnInitializedAsync()
     {
+        // 2026-12-10: with unattended login switched on, the tab opens on «Unattended authentication», where it is set up.
+        if (ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is IBrowserAuthenticationApiService unattendedApi)
+        {
+            try { if ((await unattendedApi.GetAsync()).Item1 is { Enabled: true }) _authMode = AuthenticationMode.Unattended; }
+            catch (Exception) { /* the attended default stays */ }
+        }
         try { await InitializeAsync(); }
         finally { _initializing = false; }
     }
@@ -3077,7 +3089,53 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         ? AuthenticationAdoption.Evaluate(_detectionResult, saved.Authentication, saved.TargetUrl, saved.AuthenticationAdoption) : [];
 
     private AuthenticationWorkflowState AuthWorkflowState => AuthenticationWorkflow.Derive(_authMode, AuthPane, AdoptionItems, SelectedTestingMethod,
-        _proxyRuntime is null ? null : ProxyStatus, BrowserWasRoutedThroughProxy, AuthenticatedRestObserved || AuthenticatedGraphQlObserved, _detectionResult is not null);
+        _proxyRuntime is null ? null : ProxyStatus, BrowserWasRoutedThroughProxy, AuthenticatedRestObserved || AuthenticatedGraphQlObserved, _detectionResult is not null,
+        apiSignIns: _apiSignIns);
+
+    // ── Sign-in per API (2026-12-10) ─────────────────────────────────────────
+    /// <summary>Every API of the environment with the dedicated browser's sign-in for it; null = no proxy session (the step is not shown).</summary>
+    private IReadOnlyList<BirkNext.LocalHttpsProxy.ApiSignInArea>? _apiSignIns;
+    private bool _apiSignInsBusy;
+    private string? _apiSignInsFor;
+
+    private async Task LoadApiSignInsOnceAsync()
+    {
+        var key = $"{CurrentProfile?.Id}|{ProxyStatus.SessionId}";
+        if (_activeTab != "auth" || _apiSignInsBusy || _apiSignInsFor == key) return;
+        _apiSignInsFor = key;
+        await CheckApiSignInsAsync();
+    }
+
+    /// <summary>Reads the dedicated browser's sign-ins (never opens a tab) and adds the APIs Endpoint Discovery knows.</summary>
+    private async Task CheckApiSignInsAsync()
+    {
+        var status = ProxyStatus;
+        if (status.SessionId is not { Length: > 0 } session || status.ProfileId is not { Length: > 0 } profile || status.ContextFingerprint is not { Length: > 0 } fingerprint
+            || CurrentProfile?.Id != profile || ServiceProvider.GetService<ILocalHttpsProxyApiService>() is not { } api)
+        {
+            _apiSignIns = null;
+            return;
+        }
+        _apiSignInsBusy = true;
+        StateHasChanged();
+        try
+        {
+            var seen = await api.SignInAreasAsync(new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(session, profile, fingerprint));
+            IReadOnlyList<BirkNext.ApiReview.ApiReviewTarget> known = [];
+            if (FaSettings.Settings.ActiveProfileId == profile)
+            {
+                try { known = (await new AuthorizationCheckInputsLoader(ServiceProvider).LoadForActiveAsync(JS)).Targets; }
+                catch (Exception) { /* Endpoint Discovery is optional: the seen APIs are still listed */ }
+            }
+            _apiSignIns = AuthenticationWorkflow.AllApis(seen, known, CurrentTargetUrl);
+        }
+        catch (Exception) { _apiSignIns ??= []; }
+        finally
+        {
+            _apiSignInsBusy = false;
+            if (!_disposed) await InvokeAsync(StateHasChanged);
+        }
+    }
 
     private void SetAuthMode(AuthenticationMode mode) { _authMode = mode; _authWorkflowError = null; }
 
@@ -3097,7 +3155,9 @@ else if (FaSettings.Settings.Profiles.Count == 0)
                     try { await JS.InvokeVoidAsync("birknextFocusElement", "awf-review"); } catch (Exception) { /* focus is a convenience */ }
                     break;
                 case AuthenticationWorkflow.UnattendedSettingsAction:
-                    (ServiceProvider.GetService(typeof(NavigationManager)) as NavigationManager)?.NavigateTo("admin/system-settings?section=authentication");
+                    _authMode = AuthenticationMode.Unattended;
+                    StateHasChanged();
+                    try { await JS.InvokeVoidAsync("birknextFocusElement", "ba-unattended-title"); } catch (Exception) { /* focus is a convenience */ }
                     break;
                 default: await RunAuthPrerequisiteActionAsync(actionId); break;
             }

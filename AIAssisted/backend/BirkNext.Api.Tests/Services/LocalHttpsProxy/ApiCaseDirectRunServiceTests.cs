@@ -175,6 +175,40 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
         JsonSerializer.Serialize(call).Should().NotContain("very-secret-key", "the credential is replaced in what is shown");
     }
 
+    /// <summary>2026-12-10 (user: «make automated testplans smart enough … know why skole is not working»): once an API without a sign-in in the
+    /// dedicated browser has refused a run, the plan's other cases on it are not sent; each says why and what to do.</summary>
+    [Fact]
+    public async Task After_a_refused_run_the_other_cases_on_that_API_wait_for_its_sign_in_and_are_not_sent()
+    {
+        var attended = new TransientAuthenticatedApiContextStore();
+        using var execution = new AuthenticatedApiExecutionService(new Mock<ILocalHttpsProxySessionAccess>().Object, attended, Options.Create(new LocalHttpsProxyOptions()), _handler);
+        var token = "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"aud":"api://autorisasjon","exp":4102444800}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
+        ((ITransientCredentialSink)attended).Store("m2lb-qa", "fp-1", Host, ApprovedHostSet.Create($"https://{Host}/", null), token, DateTimeOffset.UtcNow.AddMinutes(30), "JWT",
+            observedPath: "/api/autorisasjon/graphql");
+        var sent = 0;
+        _handler.Respond = _ => { sent++; return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("") }; };
+        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended);
+
+        var first = await service.RunAsync(Request("POST /api/skole/graphql reportMonth"), default);
+        var second = await service.RunAsync(Request("POST /api/skole/graphql reportMonth") with { CaseId = "US51990-02" }, default);
+
+        first.Outcome.Should().Be(ApiCaseOutcome.NotAssessed);
+        first.Message.Should().Contain("/api/skole").And.Contain("tab you signed in with");
+        second.Outcome.Should().Be(ApiCaseOutcome.NotAssessed);
+        second.Message.Should().StartWith("Not sent: waiting for sign-in to /api/skole/graphql").And.Contain("refused (HTTP 401)").And.Contain("Skole");
+        sent.Should().Be(1, "the second case on the same API is held back, not sent for another 401");
+    }
+
+    [Fact]
+    public void A_refused_operation_is_reported_as_the_users_permission_not_as_a_missing_sign_in()
+    {
+        ApiCaseDirectRunService.PermissionNote(200, ["Not authorized to access barn B022-0059"], "tester@example.no")
+            .Should().Contain("accepted the sign-in but refused the operation").And.Contain("tester@example.no").And.Contain("role, not the sign-in");
+        ApiCaseDirectRunService.PermissionNote(403, [], null).Should().Contain("lacks the permission");
+        ApiCaseDirectRunService.PermissionNote(200, ["Field 'x' not found"], null).Should().BeNull();
+        ApiCaseDirectRunService.PermissionNote(401, [], null).Should().BeNull("401 is a missing sign-in, explained by the API's sign-in note");
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);

@@ -389,7 +389,7 @@ builder.Services.AddScoped<BrowserResourceClassifier>();
 builder.Services.AddScoped<BrowserEvidenceSanitizer>();
 builder.Services.AddScoped<BrowserRuntimeFindingClassifier>();
 builder.Services.AddScoped<IFrontendBrowserRuntimeReviewService, FrontendBrowserRuntimeReviewService>();
-// Unattended browser login (System Settings → Authentication): separate from every attended flow; its credential is encrypted in its
+// Unattended browser login (Target Environments → Authentication → Unattended authentication): separate from every attended flow; its credential is encrypted in its
 // own App_Data folder (BrowserAuthentication:StorageDirectory overrides it). Nothing here runs unless a consumer explicitly asks.
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginStore(
     sp.GetRequiredService<IConfiguration>()["BrowserAuthentication:StorageDirectory"] is { Length: > 0 } dir ? dir

@@ -1,0 +1,103 @@
+using BirkNext.LocalHttpsProxy;
+
+namespace BirkNext.Api.Services.LocalHttpsProxy;
+
+/// <summary>
+/// 2026-12-10 (user: «cant we add these to this flow?»; «that is dedicated browser»): Target Environments → Authentication → Sign-in per API.
+/// Applications such as M2LB sign in once per API (one Entra scope each) and the dedicated browser only gets that sign-in when the application
+/// calls the API — a page that is opened is not enough, and a page the tester's role may not use never calls it. This lists every API the
+/// session has seen or a run was refused on, with what the tester can do in the dedicated browser. Nothing here names a project.
+/// </summary>
+public static class ApiSignInOverview
+{
+    public static IReadOnlyList<ApiSignInArea> Build(IReadOnlyList<ObservedCall> calls, IReadOnlyList<(string Area, DateTimeOffset SeenAt, DateTimeOffset ExpiresAt)> signIns,
+        IReadOnlyList<(string Area, DateTimeOffset At)> refusals, DateTimeOffset now)
+    {
+        var areas = new Dictionary<string, (bool Bearer, string? Page)>(StringComparer.OrdinalIgnoreCase);
+        var operations = new Dictionary<string, List<(string Name, string? Page)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var call in calls.Where(c => !c.Resent).OrderBy(c => c.ObservedAt))
+        {
+            if (ApiArea(call.Host, call.Path) is not { } area) continue;
+            var page = PageOf(call);
+            areas[area] = (areas.TryGetValue(area, out var known) && known.Bearer || call.BearerSent, page ?? (known.Page));
+            if (!operations.TryGetValue(area, out var ops)) operations[area] = ops = [];
+            ops.Add((call.GraphQlOperationName is { Length: > 0 } op ? op : $"{call.Method} {call.Path}", page));
+        }
+        foreach (var s in signIns) if (IsApi(s.Area)) areas.TryAdd(s.Area, (true, null));
+        foreach (var r in refusals) if (IsApi(r.Area)) areas.TryAdd(r.Area, (true, null));
+
+        return [.. areas.Select(pair =>
+        {
+            var (area, (bearer, page)) = (pair.Key, pair.Value);
+            var path = "/" + area.Split('/', 2)[1];
+            var name = Name(path);
+            page ??= LikelyPage(area);
+            var signIn = signIns.Where(s => string.Equals(s.Area, area, StringComparison.OrdinalIgnoreCase)).Select(s => ((DateTimeOffset, DateTimeOffset)?)(s.SeenAt, s.ExpiresAt)).FirstOrDefault();
+            var refused = refusals.Where(r => string.Equals(r.Area, area, StringComparison.OrdinalIgnoreCase)).Select(r => (DateTimeOffset?)r.At).FirstOrDefault();
+            var ops = operations.TryGetValue(area, out var seenOps)
+                ? seenOps.GroupBy(o => o.Name, StringComparer.Ordinal).Select(g => new ApiSignInOperation(g.Key, g.Select(o => o.Page).LastOrDefault(p => p is not null), g.Count()))
+                    .OrderByDescending(o => o.Calls).ThenBy(o => o.Name, StringComparer.Ordinal).Take(15).ToList()
+                : [];
+            var action = ActionText(ops, page);
+            // What to do, in the dedicated browser and the tab the tester signed in with: the action that calls the API when it is known.
+            var todo = action is not null ? $"In the dedicated browser, in the tab you signed in with: {action}."
+                : page is not null ? $"In the dedicated browser, in the tab you signed in with: open {page} and use it once (a search or a list, not only the page)."
+                : "In the dedicated browser, in the tab you signed in with: use the part of the application that calls this API once.";
+            ApiSignInArea Make(ApiSignInState state, DateTimeOffset? seen, DateTimeOffset? refusedAt, string advice) =>
+                new ApiSignInArea(name, path, state, seen, refusedAt, page, advice) { Operations = ops, Action = action };
+            if (signIn is { } si && si.Item2 > now && (refused is null || si.Item1 >= refused))
+                return Make(ApiSignInState.SignedIn, si.Item1, null, $"Signed in · seen {si.Item1.ToLocalTime():HH:mm}.");
+            if (signIn is { } old && old.Item2 <= now)
+                return Make(ApiSignInState.Expired, old.Item1, refused, $"The sign-in expired. {todo}");
+            if (refused is { } at)
+                return Make(ApiSignInState.Refused, null, at, $"A run was refused (HTTP 401): the dedicated browser has not called this API. {todo} " +
+                    "If the application says you have no access, your role does not include this API: ask for it, or use another identity.");
+            if (!bearer)
+                return Make(ApiSignInState.NoSignInNeeded, null, null, "The application calls it without a sign-in.");
+            return Make(ApiSignInState.NotSignedIn, null, null, $"Not signed in yet. {todo}");
+        }).OrderBy(a => a.State switch { ApiSignInState.Refused => 0, ApiSignInState.Expired => 1, ApiSignInState.NotSignedIn => 2, ApiSignInState.SignedIn => 3, _ => 4 }).ThenBy(a => a.Name)];
+    }
+
+    /// <summary>
+    /// What the tester does so the application calls the API, from the most used operation and its page: «On /person: search (searchBarn)».
+    /// The verb is read from the operation name (search…, get…/hent…, list…/all…); otherwise «use it». Null when nothing was seen.
+    /// </summary>
+    internal static string? ActionText(IReadOnlyList<ApiSignInOperation> ops, string? page)
+    {
+        if (ops.FirstOrDefault() is not { } op) return null;
+        var on = (op.Page ?? page) is { } p && Uri.TryCreate(p, UriKind.Absolute, out var u) ? $"On {u.AbsolutePath}: " : "";
+        var lower = op.Name.ToLowerInvariant();
+        var verb = lower.StartsWith("search") || lower.StartsWith("sok") || lower.StartsWith("søk") ? "search"
+            : lower.StartsWith("list") || lower.StartsWith("all") || lower.Contains("list") ? "open the list"
+            : lower.StartsWith("get") || lower.StartsWith("hent") || lower.StartsWith("get ") ? "open it"
+            : "use it";
+        return $"{on}{verb} ({op.Name})";
+    }
+
+    /// <summary>«host/api/person» for an API call; null for pages, files and the application's own settings.</summary>
+    internal static string? ApiArea(string host, string path)
+    {
+        var area = TransientAuthenticatedApiContextStore.Area(host, path);
+        return area is not null && IsApi(area) && path.Split('/', StringSplitOptions.RemoveEmptyEntries).Length >= 2 ? area : null;
+    }
+
+    private static bool IsApi(string area) => area.Split('/', 2) is [_, var p] && p.StartsWith("api/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>«/api/person» → «Person».</summary>
+    internal static string Name(string path)
+    {
+        var last = path.TrimEnd('/').Split('/').Last();
+        return last.Length == 0 ? path : char.ToUpperInvariant(last[0]) + last[1..];
+    }
+
+    /// <summary>The page the call came from (its Referer path), as a full address on the application.</summary>
+    private static string? PageOf(ObservedCall call)
+    {
+        var referer = call.RequestHeaders.FirstOrDefault(h => string.Equals(h.Name, "Referer", StringComparison.OrdinalIgnoreCase));
+        if (referer is null || referer.Masked || !Uri.TryCreate(referer.Value, UriKind.Absolute, out var page)) return null;
+        return page.AbsolutePath is "/" or "" ? null : $"{page.Scheme}://{page.Authority}{page.AbsolutePath}";
+    }
+
+    /// <summary>For an API never called: the application's page with the API's name («host/api/person» → https://host/person).</summary>
+    private static string? LikelyPage(string area) => area.Split('/') is [var host, _, var name, ..] && name.Length > 0 ? $"https://{host}/{name}" : null;
+}

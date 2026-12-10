@@ -3,13 +3,15 @@
 @inject IBrowserAuthenticationApiService Api
 @inject IFrontendAnalysisSettingsService TargetEnvironments
 
-@* System Settings → Authentication Type. Two browser authentication modes side by side — attended (a person signs in) and unattended (a
+@* Target Environments → Authentication → Unattended authentication (2026-12-10; was System Settings → Authentication Type). Two browser authentication modes side by side — attended (a person signs in) and unattended (a
    test identity signs in). The attended card is informational (its configuration stays in Target Environments → Authentication); the
    unattended card configures the automation identity. Opening this page never starts a browser or a login: validation is explicit.
    2026-12-10 (user: «enable switch should be on top … overhaul UI, use BirkNext.Ui shared components»): kit Card, Switch, Tag, Button,
    Alert, Details and Dialog; the on/off switch is the first thing in the unattended card. *@
 
-<div class="ba-page" data-testid="ba-page">
+<div class="ba-page @(Embedded ? "is-embedded" : null)" data-testid="ba-page">
+    @if (!Embedded)
+    {
     <header class="ba-header">
         <h2 class="ba-title">Authentication Type</h2>
         <p class="ba-lead">How test runs sign in to the application under test. With unattended login off they use your own signed-in session (attended); switched on, they sign in with a test identity.</p>
@@ -17,9 +19,10 @@
         <p class="ba-muted" data-testid="ba-attended">Attended sign-in (you sign in, MFA allowed) is set per environment:
             <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@AttendedHref" data-testid="ba-attended-view">Target Environments → Authentication</Button></p>
     </header>
+    }
 
     <div class="ba-cards ba-cards-single">
-        <Card Element="article" Title="@BrowserAuthenticationText.UnattendedTitle" HeadingLevel="3" Description="@BrowserAuthenticationText.UnattendedPurpose" data-testid="ba-unattended" aria-busy="@(_loaded ? "false" : "true")">
+        <Card Element="article" Id="ba-unattended" Title="@BrowserAuthenticationText.UnattendedTitle" HeadingLevel="3" Description="@BrowserAuthenticationText.UnattendedPurpose" data-testid="ba-unattended" aria-busy="@(_loaded ? "false" : "true")">
             <Actions>
                 @if (_view is { SeededAt: { } seededAt }) { <SeedTag Title="@($"Seeded by BirkNext {seededAt.ToLocalTime():d MMM yyyy HH:mm}: the M2LB QA application and test identity, without a password. Every value can be changed; a removed configuration stays removed until Restore missing.")" data-testid="ba-seeded" /> }
                 @if (_view is { } v) { <Tag Color="@StatusColor(v)" data-testid="ba-unattended-status">@(v.Configured && v.ConnectionStatusLabel.Length > 0 ? v.ConnectionStatusLabel : v.StateLabel)</Tag> }
@@ -40,7 +43,7 @@
                 }
                 else if (_view is { } view)
                 {
-                    <div class="ba-switch-row">
+                    <div class="ba-switch-row @(view.Enabled ? "is-on" : null)">
                         <Switch Checked="view.Enabled" CheckedChanged="_ => ToggleEnabled()" Disabled="_busy" Label="Use unattended login"
                                 Description="@(view.Enabled ? "On: test runs sign in with the test identity below, never with your own session." : "Off: test runs use your own signed-in session (attended).")"
                                 aria-label="Unattended login enabled" data-testid="ba-toggle" />
@@ -252,6 +255,10 @@
 }
 
 @code {
+    /// <summary>2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): shown inside Target Environments →
+    /// Authentication under «Unattended authentication», without the page header.</summary>
+    [Parameter] public bool Embedded { get; set; }
+
     private async Task ReloadAfterSeedAsync()
     {
         _result = null;

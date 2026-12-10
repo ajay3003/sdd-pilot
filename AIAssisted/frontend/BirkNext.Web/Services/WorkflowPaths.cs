@@ -50,7 +50,7 @@ public static class WorkflowPaths
     public const string ActiveStep = "active";
     public const string UnattendedLoginStep = "unattended-login";
 
-    public const string AuthenticationRoute = "admin/system-settings?section=authentication";
+    public const string AuthenticationRoute = "admin/system-settings?section=target-environments&tab=auth"; // 2026-12-10: unattended login lives under Target Environments → Authentication
     public const string RuntimeUnlocks = "Frontend runtime review, API review, integration review and performance execution. It does not affect document or source reviews.";
 
     /// <summary>Application or service code in the analyzed source (an infrastructure-only package has none of these).</summary>

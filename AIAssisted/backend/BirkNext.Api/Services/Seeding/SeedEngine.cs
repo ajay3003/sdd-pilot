@@ -326,7 +326,7 @@ public sealed class SystemGuideSeedSource(BirkNext.Api.Services.SystemUnderstand
 }
 
 /// <summary>
-/// 2026-12-10 (user: «Is it possible to seed Unattended login setup?»; «We have shared seeding logic»): System Settings → Authentication Type.
+/// 2026-12-10 (user: «Is it possible to seed Unattended login setup?»; «We have shared seeding logic»): Target Environments → Authentication (Unattended authentication).
 /// BirkNext seeds the non-secret part of unattended login — Microsoft Entra ID, the M2LB QA application and the shared test identity — once, off,
 /// without a password (a secret is never seeded). Removing the configuration stays removed until «Restore missing»; «Reset to default» puts
 /// BirkNext's values back and keeps a password a person entered (with the identity it belongs to).
@@ -378,7 +378,7 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
         Ensure();
         var settings = store.Load();
         return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Unattended login: M2LB QA test identity", "System Settings", "Seeded when BirkNext starts",
-            SeedScopeKind.Global, "/admin/system-settings?section=authentication", "A password you entered is kept, with the test identity it belongs to.")
+            SeedScopeKind.Global, "/admin/system-settings?section=target-environments&tab=auth", "A password you entered is kept, with the test identity it belongs to.")
         {
             Items = 1,
             Missing = settings is null ? 1 : 0,

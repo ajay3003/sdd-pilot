@@ -226,22 +226,34 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
     }
 }
 
-/// <summary>Target Environment → Authentication points to the unattended capability without duplicating it (no credential fields there).</summary>
-public sealed class BrowserLoginModesNoteTests : BunitContext
+/// <summary>2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): embedded under Target Environments →
+/// Authentication → Unattended authentication the card has no page header of its own; the old System Settings address opens that tab.</summary>
+public sealed class BrowserAuthenticationEmbeddedTests : BunitContext
 {
     [Fact]
-    public void ShowsBothModes_UnattendedStateFromTheSharedCapability_AndNoCredentialInput()
+    public void Embedded_ShowsOnlyTheUnattendedCard_WithoutThePageHeader()
     {
         var api = new Mock<IBrowserAuthenticationApiService>();
-        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new UnattendedLoginView { Configured = true, State = UnattendedLoginState.Ready, StateLabel = "Ready" }, (string?)null));
+        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new UnattendedLoginView { Configured = false, StateLabel = "Not configured" }, (string?)null));
+        api.Setup(a => a.AutomatedExecutionAsync(It.IsAny<CancellationToken>())).ReturnsAsync((AutomatedBrowserExecutionReadiness?)null);
         Services.AddSingleton(api.Object);
+        Services.AddSingleton(new Mock<IFrontendAnalysisSettingsService>().Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var note = Render<BrowserLoginModesNote>();
+        var card = Render<BrowserAuthenticationSettings>(p => p.Add(c => c.Embedded, true));
 
-        note.Find("[data-testid=blm]").TextContent.Should().Contain("Attended login").And.Contain("Unattended login").And.Contain("No credentials are stored on this tab");
-        note.Find("[data-testid=blm-unattended-state]").TextContent.Should().Be("Ready");
-        note.Find("[data-testid=blm-link]").GetAttribute("href").Should().Be("admin/system-settings?section=authentication");
-        note.FindAll("input, button, select").Should().BeEmpty();
+        card.FindAll(".ba-title").Should().BeEmpty("the tab has its own heading");
+        card.Find("#ba-unattended-title").Should().NotBeNull("the workflow step «Set up unattended login» scrolls to it");
+        card.Find("[data-testid=ba-configure]");
         api.Verify(a => a.ValidateAsync(It.IsAny<CancellationToken>()), Times.Never, "reading the state never starts a login");
+    }
+
+    [Fact]
+    public void The_old_System_Settings_address_is_gone_and_redirects()
+    {
+        BirkNext.Web.Services.DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).Should().NotContain(i => i.Id == "authentication");
+        BirkNext.Web.Services.WorkflowPaths.AuthenticationRoute.Should().Be("admin/system-settings?section=target-environments&tab=auth");
+        var settings = File.ReadAllText(Path.Combine(BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot(), "BirkNext.Web", "Pages", "Admin", "SystemSettings.razor"));
+        settings.Should().Contain("RetiredAuthenticationSection = \"authentication\"").And.Contain("NavigateTo(\"admin/system-settings?section=target-environments&tab=auth\", replace: true)");
     }
 }

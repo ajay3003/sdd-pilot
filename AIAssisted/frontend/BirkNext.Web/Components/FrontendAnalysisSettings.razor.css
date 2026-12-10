@@ -1525,3 +1525,8 @@
 /* Disabled environment types (Local, Production; 2026-11-23): listed, never selectable. */
 .fa-profile-chip-disabled { opacity: .55; cursor: not-allowed; }
 .fa-disabled-badge { font-size: 0.7rem; font-weight: 600; color: var(--clr-text-muted); text-transform: uppercase; }
+
+/* 2026-12-10: the unattended login card under «Unattended authentication» — joined to the mode choice above it. */
+.fa-unattended { margin-top: 1rem; padding-left: 1rem; border-left: 3px solid var(--clr-primary-ring, #bcd3ff); animation: fa-unattended-in .18s ease-out; }
+@keyframes fa-unattended-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fa-unattended { animation: none; } }

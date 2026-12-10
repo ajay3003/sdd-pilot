@@ -37,7 +37,7 @@ public sealed record UnattendedLoginStep(string Key, string Label, UnattendedLog
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum UnattendedConnectionStatus { NotConfigured, Configured, Connected, Failed, RequiresInteraction, Disabled }
 
-/// <summary>State of the unattended browser login capability (System Settings → Authentication card).</summary>
+/// <summary>State of the unattended browser login capability (Target Environments → Authentication → Unattended authentication card).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum UnattendedLoginState { NotConfigured, Disabled, NotVerified, Ready, ValidationFailed }
 

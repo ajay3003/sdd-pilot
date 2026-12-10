@@ -113,12 +113,21 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
             {
                 // 2026-12-10 (M2LB QA): each API has its own token, and the landing page calls only some of them. When the wanted area is not
                 // called within a few seconds, the application's own page for it is opened (/api/person → /person): a page load, no clicks.
+                var first = true;
                 foreach (var url in new[] { targetUrl, AreaPage(targetUrl, api) }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     if (done.Task.IsCompleted) break;
                     try { await page.GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15_000 }); }
                     catch (PlaywrightException) { }
                     await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(6), timeout.Token).ContinueWith(_ => { }, TaskScheduler.Default));
+                    // 2026-12-10 (user: «unattended fix»): an API the landing page does not call (Person is called on search, Skole on its list) is
+                    // asked for directly: the application's own sign-in library acquires the API's token silently in the signed-in page. No clicks.
+                    if (first && !done.Task.IsCompleted && AreaName(api) is { } name && await AcquireSilentlyAsync(page, name) is { } silent)
+                    {
+                        lock (seen) seen[wanted] = silent;
+                        done.TrySetResult();
+                    }
+                    first = false;
                 }
                 await done.Task;
             }
@@ -126,6 +135,73 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
         }
         finally { page.Context.Request -= OnRequest; }
     }
+
+    /// <summary>«person» for «/api/person/graphql»; null when the path has no API area.</summary>
+    internal static string? AreaName(Uri api)
+    {
+        var segments = api.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? segments[1].ToLowerInvariant() : null;
+    }
+
+    /// <summary>
+    /// Asks the signed-in application's own sign-in library for the token of the API named <paramref name="name"/>, silently (no prompt, no
+    /// click). The API's scope is found where the application keeps it — its MSAL cache and the JSON configuration it loaded — as an «api://…»
+    /// or «…/.default» scope whose resource contains the API name. Works for Blazor WebAssembly MSAL (window.AuthenticationService) and for an
+    /// application that exposes its msal-browser instance. The token is accepted only when its audience matches that scope's resource.
+    /// Null when nothing applies; the caller then opens the API's page.
+    /// </summary>
+    internal static async Task<string?> AcquireSilentlyAsync(IPage page, string name)
+    {
+        try
+        {
+            var token = await page.EvaluateAsync<string?>(SilentAcquireScript, name);
+            return token is { Length: > 20 } && token.Count(c => c == '.') == 2 ? token : null;
+        }
+        catch (PlaywrightException) { return null; }
+    }
+
+    /// <summary>Exposed for tests: the scope selection only (no token).</summary>
+    internal static IReadOnlyList<string> ScopesFor(IEnumerable<string> texts, string name)
+    {
+        var all = texts.SelectMany(t => ScopePattern.Matches(t).Select(m => m.Value)).Distinct(StringComparer.Ordinal);
+        return [.. all.Where(sc => Resource(sc).Contains(name, StringComparison.OrdinalIgnoreCase)).OrderBy(sc => sc.EndsWith("/.default", StringComparison.Ordinal) ? 1 : 0)];
+    }
+
+    private static string Resource(string scope) => scope.EndsWith("/.default", StringComparison.Ordinal) ? scope[..^9]
+        : scope.LastIndexOf('/') is var i and > 8 ? scope[..i] : scope;
+
+    private static readonly System.Text.RegularExpressions.Regex ScopePattern = new(@"(?:api://[A-Za-z0-9._~:-]+(?:/[A-Za-z0-9._~-]+)+|https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~-]+)*/\.default)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private const string SilentAcquireScript = """
+        async (name) => {
+          const texts = [];
+          for (const store of [sessionStorage, localStorage]) for (let i = 0; i < store.length; i++) { const v = store.getItem(store.key(i)); if (v && v.length < 200000) texts.push(v); }
+          const own = performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin) && /\.json(\?|$)/i.test(u)).slice(0, 12);
+          for (const u of own) { try { const r = await fetch(u, { cache: 'force-cache' }); if (r.ok) texts.push(await r.text()); } catch (e) { } }
+          const re = /(?:api:\/\/[A-Za-z0-9._~:-]+(?:\/[A-Za-z0-9._~-]+)+|https:\/\/[A-Za-z0-9.-]+(?:\/[A-Za-z0-9._~-]+)*\/\.default)/g;
+          const resource = s => s.endsWith('/.default') ? s.slice(0, -9) : s.slice(0, s.lastIndexOf('/'));
+          const scopes = [...new Set(texts.flatMap(t => t.match(re) || []))].filter(s => resource(s).toLowerCase().includes(name))
+            .sort((a, b) => (a.endsWith('/.default') ? 1 : 0) - (b.endsWith('/.default') ? 1 : 0));
+          const claims = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return {}; } };
+          // v1 tokens name the API in «aud»; v2 tokens carry its client id there, so the granted scope («scp») is checked too.
+          const fits = (t, s, granted) => { const c = claims(t), r = resource(s).toLowerCase(), wanted = s.slice(s.lastIndexOf('/') + 1);
+            const aud = [].concat(c.aud || []).map(a => String(a).toLowerCase());
+            return aud.some(a => a === r || a.includes(name)) || (wanted !== '.default' && (String(c.scp || '').split(' ').includes(wanted) || (granted || []).includes(s))); };
+          for (const scope of scopes) {
+            const svc = window.AuthenticationService;
+            if (svc && svc.getAccessToken) for (const args of [[{ scopes: [scope] }], ['', { scopes: [scope] }]]) {
+              try { const r = await svc.getAccessToken(...args); const t = r && r.token && r.token.value; if (t && fits(t, scope, r.token.grantedScopes)) return t; } catch (e) { }
+            }
+            const msal = window.msalInstance || (window.msal && window.msal.instance);
+            if (msal && msal.acquireTokenSilent && msal.getAllAccounts) {
+              const account = msal.getActiveAccount ? (msal.getActiveAccount() || msal.getAllAccounts()[0]) : msal.getAllAccounts()[0];
+              if (account) { try { const r = await msal.acquireTokenSilent({ scopes: [scope], account }); if (r && r.accessToken && fits(r.accessToken, scope, r.scopes)) return r.accessToken; } catch (e) { } }
+            }
+          }
+          return null;
+        }
+        """;
 
     /// <summary>The application's page for an API area on the application's own host: «https://app/api/person/graphql» → «https://app/person».
     /// Null when the API is on another host or has no area name.</summary>

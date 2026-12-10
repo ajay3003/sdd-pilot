@@ -152,9 +152,17 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
 
             if (await ChallengeAsync(login) is { } challenge)
             {
-                var message = challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
+                // 2026-12-10 (QA validation stopped here): name the screen and the words that decided it, so the tester can tell a device/
+                // conditional access policy from MFA without opening a browser. Identities are masked by ScreenNameAsync.
+                var screen = await ScreenNameAsync(login);
+                var matched = challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
+                    ? UnattendedLoginRunner.ConditionalAccessText.Match(await UnattendedLoginRunner.BodyTextAsync(login)) is { Success: true } m ? m.Value : null
+                    : null;
+                var message = (challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
                     ? "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed."
-                    : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.";
+                    : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.")
+                    + (screen is null ? "" : $" The screen said: «{screen}».")
+                    + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».");
                 steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", message);
                 return new(challenge, message);
             }

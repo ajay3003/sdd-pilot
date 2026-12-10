@@ -4,7 +4,7 @@ using BirkNext.Web.Models;
 namespace BirkNext.Web.Services;
 
 /// <summary>Attended: a real person signs in (MFA possible) in a browser BirkNext can observe. Unattended: a separately authorized,
-/// non-interactive identity configured in System Settings → Authentication. Never interchangeable.</summary>
+/// non-interactive identity configured under Unattended authentication on the same tab. Never interchangeable.</summary>
 public enum AuthenticationMode { Attended, Unattended }
 
 public enum AuthConfigurationDimension { Missing, Detected, Validated, Configured, Conflict }
@@ -42,7 +42,7 @@ public sealed record AuthenticationWorkflowState(
 public static class AuthenticationWorkflow
 {
     public const string VerifyAction = "workflow-verify", DiscoveryAction = "workflow-discovery", ReviewAction = "workflow-review",
-        UnattendedSettingsAction = "workflow-unattended-settings";
+        UnattendedSettingsAction = "workflow-unattended-settings", ApiSignInsAction = "workflow-api-sign-ins";
 
     public static AuthConfigurationDimension ConfigurationOf(AuthenticationPaneState pane, IReadOnlyList<AuthenticationAdoptionItem> adoption)
     {
@@ -76,7 +76,7 @@ public static class AuthenticationWorkflow
 
     public static AuthenticationWorkflowState Derive(AuthenticationMode mode, AuthenticationPaneState pane, IReadOnlyList<AuthenticationAdoptionItem> adoption,
         AuthenticatedTestingMethod method, LocalHttpsProxyStatus? proxy, bool browserRouted, bool authenticatedRequestObserved, bool detectionRun,
-        UnattendedIdentityStatus? unattended = null)
+        UnattendedIdentityStatus? unattended = null, IReadOnlyList<ApiSignInArea>? apiSignIns = null)
     {
         var configuration = ConfigurationOf(pane, adoption);
         var session = SessionOf(pane, proxy, browserRouted, method);
@@ -108,8 +108,8 @@ public static class AuthenticationWorkflow
                 ? new("identity", "Unattended identity", AuthWorkflowStepState.Done, $"{u.IdentityType} configured",
                     $"Credential reference: {u.CredentialReference ?? "configured"} (the secret itself is never shown). Its permissions are granted separately from the browser application.")
                 : new("identity", "Unattended identity", configOk ? AuthWorkflowStepState.Current : AuthWorkflowStepState.Waiting, "Not configured",
-                    "An unattended run needs its own authorized identity (configured in System Settings → Authentication). The browser application's client ID is not a service identity.",
-                    "Open System Settings → Authentication", UnattendedSettingsAction));
+                    "An unattended run needs its own authorized identity: set it up in «Unattended login» below. The browser application's client ID is not a service identity.",
+                    "Set up unattended login", UnattendedSettingsAction));
             steps.Add(u is { LastVerificationPassed: true }
                 ? new("verify", "Verify access", AuthWorkflowStepState.Done, "Verified", u.LastVerification ?? "The target accepted the identity.")
                 : u is { LastVerificationPassed: false }
@@ -174,11 +174,69 @@ public static class AuthenticationWorkflow
             _ => new("verify", "Verify session", AuthWorkflowStepState.Waiting, "Not verified", "Available after sign-in."),
         });
         var canContinue = session == AuthSessionDimension.Authenticated || testing is AuthTestingDimension.Connected or AuthTestingDimension.Verified;
+        if (apiSignIns is not null) steps.Add(ApiSignInsStep(apiSignIns, session));
         steps.Add(new("discovery", "Continue to Endpoint Discovery", canContinue ? (testing == AuthTestingDimension.Verified ? AuthWorkflowStepState.Current : AuthWorkflowStepState.Waiting) : AuthWorkflowStepState.Waiting,
             canContinue ? "Authenticated discovery available" : "Source-only available",
             canContinue ? "Authenticated runtime discovery can use this session." : "Source-derived endpoints never need a sign-in; authenticated discovery waits for a session.",
             "Open Endpoint Discovery", DiscoveryAction));
         return Finish(mode, configuration, session, testing, steps);
+    }
+
+    /// <summary>
+    /// 2026-12-10 (user: «cant we add these to this flow?»): one sign-in per API. The dedicated browser only signs in to an API when the
+    /// application calls it, so a verified session can still be missing the sign-in for the API a testplan needs (HTTP 401 in the run).
+    /// </summary>
+    public static AuthWorkflowStep ApiSignInsStep(IReadOnlyList<ApiSignInArea> areas, AuthSessionDimension session)
+    {
+        const string title = "Sign-in per API";
+        if (session != AuthSessionDimension.Authenticated && areas.All(a => a.State != ApiSignInState.SignedIn))
+            return new("api-sign-ins", title, AuthWorkflowStepState.Waiting, "After sign-in", "Each API the application uses gets its own sign-in when the application calls it.");
+        var needed = areas.Where(a => a.State != ApiSignInState.NoSignInNeeded).ToList();
+        if (needed.Count == 0)
+            return new("api-sign-ins", title, AuthWorkflowStepState.Current, "No API calls seen yet",
+                "Use the application in the dedicated browser; every API it calls is listed here with its sign-in.");
+        var signedIn = needed.Count(a => a.State == ApiSignInState.SignedIn);
+        var label = $"{signedIn} of {needed.Count} API{(needed.Count == 1 ? "" : "s")} signed in";
+        if (signedIn == needed.Count)
+            return new("api-sign-ins", title, AuthWorkflowStepState.Done, label, "Every API the application has called has a sign-in in the dedicated browser.");
+        var refused = needed.Any(a => a.State == ApiSignInState.Refused);
+        return new("api-sign-ins", title, refused ? AuthWorkflowStepState.Blocked : AuthWorkflowStepState.Current, label,
+            "Runs on an API without a sign-in are refused (HTTP 401) and not judged. Do what each line says in the dedicated browser, in the tab you signed in with, then press Check sign-ins.");
+    }
+
+    /// <summary>
+    /// 2026-12-10 (user: «Cant we have list of all apis in Authentication flow pane?»): every API of the environment — the ones the dedicated
+    /// browser's session has seen (with their sign-in) and the ones Endpoint Discovery knows that it has not called yet.
+    /// </summary>
+    public static IReadOnlyList<ApiSignInArea> AllApis(IReadOnlyList<ApiSignInArea> seen, IEnumerable<BirkNext.ApiReview.ApiReviewTarget> known, string? targetUrl)
+    {
+        var all = seen.ToList();
+        var host = Uri.TryCreate(targetUrl, UriKind.Absolute, out var t) ? t.Host : null;
+        foreach (var target in known)
+        {
+            if (host is null || !string.Equals(target.Host, host, StringComparison.OrdinalIgnoreCase)) continue;
+            var segments = target.BasePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length < 2 || !string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)) continue;
+            var path = $"/{segments[0]}/{segments[1]}".ToLowerInvariant();
+            var knownOps = target.Operations.Select(o => o.OperationName is { Length: > 0 } n ? n : $"{o.Method} {o.Path}").Distinct(StringComparer.Ordinal).ToList();
+            var index = all.FindIndex(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+            {
+                // Seen in the session: add the operations Endpoint Discovery knows that the session has not called (Calls = 0).
+                var have = all[index].Operations.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
+                all[index] = all[index] with { Operations = [.. all[index].Operations, .. knownOps.Where(n => !have.Contains(n)).Select(n => new ApiSignInOperation(n, null, 0))] };
+                continue;
+            }
+            var name = char.ToUpperInvariant(segments[1][0]) + segments[1][1..];
+            var page = $"{t!.Scheme}://{t.Authority}/{segments[1]}";
+            var ops = knownOps.Select(n => new ApiSignInOperation(n, null, 0)).ToList();
+            var action = ops.FirstOrDefault() is { } first ? $"open {page} (likely) and do what calls {first.Name}" : null;
+            all.Add((target.AuthRequired || target.Source != BirkNext.ApiReview.ApiReviewTargetSource.DiscoveredTraffic
+                ? new ApiSignInArea(name, path, ApiSignInState.NotSignedIn, null, null, page,
+                    $"Known from Endpoint Discovery; the dedicated browser has not called it yet. In the dedicated browser, in the tab you signed in with: {action ?? $"open {page} (likely) and use it once"}.")
+                : new ApiSignInArea(name, path, ApiSignInState.NoSignInNeeded, null, null, page, "Known from Endpoint Discovery; no sign-in required.")) with { Operations = ops, Action = action });
+        }
+        return [.. all.OrderBy(a => a.State switch { ApiSignInState.Refused => 0, ApiSignInState.Expired => 1, ApiSignInState.NotSignedIn => 2, ApiSignInState.SignedIn => 3, _ => 4 }).ThenBy(a => a.Name)];
     }
 
     private static AuthenticationWorkflowState Finish(AuthenticationMode mode, AuthConfigurationDimension configuration, AuthSessionDimension session, AuthTestingDimension testing,

@@ -20,7 +20,7 @@ namespace BirkNext.Api.Services.ApiQuality;
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
-    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null)
+    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>
@@ -32,10 +32,40 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     {
         if (attended is null || request.ContextFingerprint is not { Length: > 0 } fp || !Uri.TryCreate(url, UriKind.Absolute, out var api)) return null;
         if (attended.HasAreaSignIn(request.ProfileId, fp, api)) return null;
+        // 2026-12-10 (user: «make automated testplans smart enough … so that they know why skole is not working»): what the dedicated
+        // browser's session knows about this API (the action that calls it, a refusal, an expired sign-in) comes first.
+        if (Known(request, fp, api) is { } known)
+            return $" {known.Name} ({known.Path}): {known.Advice} Target Environments → Authentication → Sign-in per API shows every API.";
         var page = BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.AreaPage(request.TargetUrl, api);
         return page is null
-            ? $" Your Edge has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: use the part of the application that calls it once, in the tab you signed in with, then run again."
-            : $" Your Edge has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: open {page} in the tab you signed in with (M2LB keeps its sign-in per tab), then run again.";
+            ? $" The dedicated browser has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: use the part of the application that calls it once, in the tab you signed in with, then run again. Target Environments → Authentication → Sign-in per API shows every API."
+            : $" The dedicated browser has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: open {page} in the dedicated browser, in the tab you signed in with (the sign-in is kept per tab), and use it once; then run again. Target Environments → Authentication → Sign-in per API shows every API.";
+    }
+
+    /// <summary>The Sign-in per API entry of <paramref name="api"/> from the dedicated browser's session; null when the session has not seen it.</summary>
+    private ApiSignInArea? Known(ApiCaseDirectRunRequest request, string fingerprint, Uri api)
+    {
+        if (attended is null || TransientAuthenticatedApiContextStore.Area(api.IdnHost, api.AbsolutePath) is not { } area) return null;
+        var calls = proxy?.ObservedCallsForProfile(request.ProfileId, fingerprint).Calls ?? [];
+        var path = area[api.IdnHost.Length..];
+        return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId), _clock.GetUtcNow())
+            .FirstOrDefault(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// 2026-12-10: a GraphQL error or 403 that says the operation is not allowed is a permission of the signed-in user, not a missing sign-in:
+    /// «not authorized», «forbidden», «access denied», «ikke tilgang».
+    /// </summary>
+    internal static readonly System.Text.RegularExpressions.Regex NotPermitted = new(@"not\s+authori[sz]ed|unauthori[sz]ed|forbidden|access\s+denied|ikke\s+tilgang|mangler\s+tilgang|AUTH_NOT_AUTHORI[SZ]ED",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static string? PermissionNote(int status, IReadOnlyList<string> graphQlErrors, string? identity)
+    {
+        var said = graphQlErrors.FirstOrDefault(e => NotPermitted.IsMatch(e));
+        if (status != 403 && said is null) return null;
+        var who = identity is { Length: > 0 } ? $"the signed-in user ({identity})" : "the signed-in user";
+        return $" The API accepted the sign-in but refused the operation{(said is null ? "" : $" («{(said.Length > 160 ? said[..160] + "…" : said)}»)")}: {who} lacks the permission for it." +
+            " This is the user's role, not the sign-in — signing in again does not help. If the case expects access, run it with an identity whose role has it (the case handler from Test Data).";
     }
 
     public async Task<ApiCaseRunResult> RunAsync(ApiCaseDirectRunRequest request, CancellationToken ct)
@@ -105,11 +135,21 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         }
 
         var areaNote = kind == ExecutionAuthenticationKind.AttendedSession ? AttendedAreaNote(request, url) : null;
+        // 2026-12-10 (user: «smart enough … know why skole is not working»): an API without a sign-in in the dedicated browser that already
+        // refused a run is not called again — every further case would only collect the same 401. The case says why and what to do, once per API.
+        if (areaNote is not null && attended is not null && Uri.TryCreate(url, UriKind.Absolute, out var heldApi)
+            && TransientAuthenticatedApiContextStore.Area(heldApi.IdnHost, heldApi.AbsolutePath) is { } heldArea
+            && attended.Refusals(request.ProfileId).Where(x => string.Equals(x.Area, heldArea, StringComparison.OrdinalIgnoreCase)).Select(x => (DateTimeOffset?)x.At).FirstOrDefault() is { } refusedAt)
+            return store.Add(Result(ApiCaseOutcome.NotAssessed,
+                $"Not sent: waiting for sign-in to {heldApi.AbsolutePath}. A run on this API was refused (HTTP 401) at {refusedAt.ToLocalTime():HH:mm} and the dedicated browser has not signed in to it since, so this case would only be refused too.{areaNote}",
+                signIn: label));
         try
         {
             var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);
             // A refused unattended sign-in is not reused: the next run signs in again.
             if (sent.StatusCode == 401 && kind == ExecutionAuthenticationKind.UnattendedLogin) unattendedTokens?.Forget();
+            // 2026-12-10: Target Environments → Authentication → Sign-in per API lists the API as refused until the dedicated browser signs in to it.
+            if (sent.StatusCode == 401 && areaNote is not null && Uri.TryCreate(url, UriKind.Absolute, out var refusedApi)) attended?.NoteRefused(request.ProfileId, refusedApi);
             var id = Guid.NewGuid().ToString("N");
             var call = ObservedCallBuilder.FromInspection(sent, showValues: true, bearerSent: kind != ExecutionAuthenticationKind.None, _clock.GetUtcNow(), id)
                 with { Resent = true, SignedInAs = signedInAs ?? (kind == ExecutionAuthenticationKind.AttendedSession && request.ContextFingerprint is { } fp ? attended?.Describe(request.ProfileId, fp)?.Identity : null) };
@@ -128,7 +168,9 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 _ when ApiCaseRunner.SignInRefused(sent.StatusCode, spec.Expectations) => $"Not judged: HTTP 401, the API refused the sign-in, so the answer says nothing about the case.",
                 _ => checks.Count == 0 ? $"Sent: HTTP {sent.StatusCode}. The case states no expected answer, so nothing was judged."
                     : $"Sent: HTTP {sent.StatusCode}. Some checks could not be assessed.",
-            }) + signInHint + (sent.StatusCode is 401 or 403 ? areaNote ?? "" : "");
+            }) + (PermissionNote(sent.StatusCode, call.GraphQl?.ErrorMessages ?? [], call.SignedInAs) is { } permission
+                ? permission // a refused operation is a role question: the sign-in hints would send the tester the wrong way
+                : signInHint + (sent.StatusCode is 401 ? areaNote ?? "" : ""));
             return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs));
         }
         catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label)); }

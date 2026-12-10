@@ -98,7 +98,7 @@ public sealed class WorkflowPathsTests
 
         var automated = WorkflowPaths.ForExecution(path, automated: true, notConfigured);
         automated.PrimaryLabel.Should().Be("Configure unattended browser login");
-        automated.PrimaryRoute.Should().Be("admin/system-settings?section=authentication");
+        automated.PrimaryRoute.Should().Be("admin/system-settings?section=target-environments&tab=auth");
         automated.Setup.Last().Detail.Should().Be("Unattended browser authentication not configured");
 
         WorkflowPaths.ForExecution(path, automated: false, notConfigured).Setup.Should().NotContain(s => s.Key == WorkflowPaths.UnattendedLoginStep, "a manual run uses attended login");

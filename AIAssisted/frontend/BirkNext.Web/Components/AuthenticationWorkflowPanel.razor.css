@@ -43,3 +43,22 @@
 .awf-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin-top: .375rem; }
 .awf-table th, .awf-table td { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid var(--clr-border-subtle, #e2e8f0); overflow-wrap: anywhere; vertical-align: top; }
 @media (max-width: 640px) { .awf-step { grid-template-columns: 1.75rem minmax(0, 1fr); } .awf-step > button { grid-column: 2; justify-self: start; } }
+
+/* 2026-12-10: Sign-in per API — one compact row per API, status as a kit Tag, the advice only where something is missing. */
+.awf-apis { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.awf-api { display: grid; grid-template-columns: minmax(10rem, 16rem) auto 1fr; gap: .25rem .75rem; align-items: baseline; padding: .4rem .6rem;
+    border-radius: 8px; background: var(--clr-surface, #f7f8fa); border: 1px solid var(--clr-border, #e3e6ea); }
+.awf-api code { font-size: .8rem; color: var(--clr-text-muted); margin-left: .35rem; }
+.awf-api-advice { font-size: .85rem; color: var(--clr-text-muted); }
+.awf-api-refused { border-color: var(--clr-danger-border, #f1b5b5); }
+@media (max-width: 48rem) { .awf-api { grid-template-columns: 1fr auto; } .awf-api-advice { grid-column: 1 / -1; } }
+.awf-api-check { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; }
+.awf-api-tools { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-top: .6rem; }
+.awf-api-search { flex: 1 1 16rem; max-width: 24rem; padding: .4rem .65rem; border: 1px solid var(--clr-border-input, #cfd5dc); border-radius: 8px; font: inherit; }
+.awf-api-search:focus-visible { outline: 2px solid var(--clr-primary-focus, #2563eb); outline-offset: 1px; }
+.awf-api { display: block; padding: 0; }
+.awf-api ::deep summary { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: baseline; padding: .45rem .6rem; cursor: pointer; }
+.awf-api-action { font-size: .85rem; color: var(--clr-text-heading); }
+.awf-api-body { padding: .1rem .75rem .6rem 1.6rem; display: grid; gap: .35rem; }
+.awf-api-ops { display: flex; flex-wrap: wrap; gap: .35rem; }
+.awf-api-page code { font-size: .85rem; }

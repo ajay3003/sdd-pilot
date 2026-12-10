@@ -31,3 +31,9 @@
 .ba-field select { padding: .35rem .5rem; border: 1px solid var(--clr-border-input); border-radius: 6px; }
 .ba-cards + * { margin-top: .25rem; }
 .ba-cards-single { grid-template-columns: minmax(0, 60rem); }
+
+/* 2026-12-10 (user: «UI should be stylish»): embedded under Target Environments → Authentication the card uses the pane's full width, and
+   the on/off row is tinted with the accent colour while unattended login is on, so the mode in use is visible at a glance. */
+.ba-page.is-embedded .ba-cards-single { grid-template-columns: minmax(0, 1fr); }
+.ba-switch-row { transition: background-color .15s ease, border-color .15s ease; }
+.ba-switch-row.is-on { background: var(--clr-primary-subtle, #eef4ff); border-color: var(--clr-primary-ring, #bcd3ff); }

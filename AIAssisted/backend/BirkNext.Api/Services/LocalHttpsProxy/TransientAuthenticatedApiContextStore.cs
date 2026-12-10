@@ -62,6 +62,8 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     private readonly ConcurrentDictionary<string, int> _generations = new(StringComparer.Ordinal);
     /// <summary>The newest bearer per API area («profile|host/api/person»), next to the newest bearer of the environment (the fallback).</summary>
     private readonly ConcurrentDictionary<string, Entry> _areas = new(StringComparer.Ordinal);
+    /// <summary>2026-12-10: API areas a run was refused on (HTTP 401) while the dedicated browser had no sign-in for them («profile|area» → when).</summary>
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _refused = new(StringComparer.Ordinal);
 
     /// <summary>The API area of a request: host and the first two path segments («m2lbqa.example.no/api/person»); null without a path.</summary>
     internal static string? Area(string host, string? path)
@@ -71,6 +73,20 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     }
 
     private static string AreaKey(string profileId, string area) => $"{profileId}|{area}";
+
+    /// <summary>2026-12-10: the API areas the dedicated browser has signed in to for this environment: area, last seen, expiry. Never a token.</summary>
+    public IReadOnlyList<(string Area, DateTimeOffset SeenAt, DateTimeOffset ExpiresAt)> AreaSignIns(string profileId, string contextFingerprint) =>
+        [.. _areas.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal) && string.Equals(p.Value.ContextFingerprint, contextFingerprint, StringComparison.Ordinal))
+            .Select(p => (p.Key[(profileId.Length + 1)..], p.Value.ObservedAt, p.Value.ExpiresAt))];
+
+    /// <summary>2026-12-10: a run on this API was refused (HTTP 401) without a sign-in of the dedicated browser for it.</summary>
+    public void NoteRefused(string profileId, Uri uri)
+    {
+        if (Area(uri.IdnHost, uri.AbsolutePath) is { } area) _refused[AreaKey(profileId, area)] = _clock();
+    }
+
+    public IReadOnlyList<(string Area, DateTimeOffset At)> Refusals(string profileId) =>
+        [.. _refused.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal)).Select(p => (p.Key[(profileId.Length + 1)..], p.Value))];
 
     public bool IsAuthenticatedApiContextAvailable(string profileId, string contextFingerprint) => Current(profileId, contextFingerprint) is not null;
 
@@ -82,6 +98,7 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         if (_entries.TryRemove(profileId, out var entry)) entry.Wipe();
         foreach (var key in _areas.Keys.Where(k => k.StartsWith(profileId + "|", StringComparison.Ordinal)).ToArray())
             if (_areas.TryRemove(key, out var area)) area.Wipe();
+        foreach (var key in _refused.Keys.Where(k => k.StartsWith(profileId + "|", StringComparison.Ordinal)).ToArray()) _refused.TryRemove(key, out _);
     }
 
     public void InvalidateAll() { foreach (var key in _entries.Keys.ToArray()) Invalidate(key); }
