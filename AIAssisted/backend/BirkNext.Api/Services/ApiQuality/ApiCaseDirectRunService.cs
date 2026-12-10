@@ -33,7 +33,9 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
 
         // 2026-12-10 (user: «I dont want any hardcoded testdata»): Test Data references are resolved in the changes, the expected answer and
         // the GraphQL variables alike.
-        global::BirkNext.TestData.TestDataResourceContent? Find(string alias) => testData?.Find(alias)?.Current.Content;
+        // A local application (Local/Development on this computer) reads «alias-lokal» first (M2LB's own dev users).
+        var local = TestDataVariants.IsLocal(request.EnvironmentType, request.TargetUrl);
+        global::BirkNext.TestData.TestDataResourceContent? Find(string alias) => TestDataVariants.Find(alias, local, a => testData?.Find(a)?.Current.Content);
         var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, Find);
         var (expect, expectProblem) = ApiCaseRunner.ResolveTestData(request.Expect, Find);
         var (graphQlVariables, variablesProblem) = ApiCaseRunner.ResolveTestData(request.GraphQlVariables, Find);

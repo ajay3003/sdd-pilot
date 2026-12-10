@@ -1159,7 +1159,11 @@
             try
             {
                 children = (await testData.ResourceAsync(Kode67QuickRun.ChildrenAlias)).Resource;
-                handlers = (await testData.ResourceAsync(Kode67QuickRun.CaseHandlersAlias)).Resource;
+                // 2026-12-10: against a local M2LB, M2LB's own dev users («kode67-saksbehandlere-lokal») are used when they exist.
+                var endpoint = _profile?.GraphQlEndpoint?.Trim();
+                if (_profile is { } p && Kode67QuickRun.IsLocalDevelopment(p, endpoint))
+                    handlers = (await testData.ResourceAsync(Kode67QuickRun.CaseHandlersAlias + BirkNext.TestPlanning.TestDataVariants.LocalSuffix)).Resource;
+                handlers ??= (await testData.ResourceAsync(Kode67QuickRun.CaseHandlersAlias)).Resource;
             }
             catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { }
         }

@@ -113,7 +113,7 @@
                                 </label>
                                 @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
                                 @* 2026-12-10: the Test Data values the case reads, with their value now, so a tester sees which child it is (and what to fill in). *@
-                                @if (_testData is not null && P.TestDataUses(ChangesFor(row), row.Case.Expect, row.Case.GraphQlVariables, a => _testData.GetValueOrDefault(a)) is { Count: > 0 } uses)
+                                @if (_testData is not null && P.TestDataUses(ChangesFor(row), row.Case.Expect, row.Case.GraphQlVariables, a => TestDataVariants.Find(a, LocalTarget, x => _testData.GetValueOrDefault(x))) is { Count: > 0 } uses)
                                 {
                                     <span class="atp-line atp-testdata" data-testid="atp-case-testdata">
                                         <span class="atp-muted">Test Data:</span>
@@ -208,6 +208,8 @@
     [Parameter] public string? ProfileId { get; set; }
     /// <summary>2026-12-10: the selected Target Environment (it lives in the browser). With it, cases that carry their own request run without the proxy.</summary>
     [Parameter] public BirkNext.Web.Models.FrontendAnalysisProfile? Profile { get; set; }
+    /// <summary>A local application: Test Data «alias-lokal» is shown and used instead of «alias» (as the run does).</summary>
+    private bool LocalTarget => Profile is { } p && TestDataVariants.IsLocal(p.EnvironmentType.ToString(), p.TargetUrl);
     private bool EnvironmentKnown => Profile is { TargetUrl.Length: > 0 } p && p.Id == ProfileId;
     /// <summary>The project whose testplans are listed; null = the selected project (every project when none is selected).</summary>
     [Parameter] public string? ProjectKey { get; set; }

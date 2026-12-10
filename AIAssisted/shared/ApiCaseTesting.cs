@@ -278,6 +278,23 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
 }
 
 /// <summary>Applies an API case's changes to a captured call and judges the answer. Pure: the backend sends, this decides what and how it went.</summary>
+/// <summary>
+/// 2026-12-10 (user: «yes seed the local set»): a Test Data item named «alias-lokal» is used instead of «alias» when the Target Environment is a
+/// local application (Local or Development, address on this computer) — for example M2LB's own dev users, which exist only in a local M2LB. Every
+/// other environment uses «alias». A testplan names only «alias».
+/// </summary>
+public static class TestDataVariants
+{
+    public const string LocalSuffix = "-lokal";
+
+    public static bool IsLocal(string? environmentType, string? url) =>
+        environmentType is "Local" or "Development" && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsLoopback;
+
+    /// <summary>The local variant when <paramref name="local"/> and it exists, else the item itself.</summary>
+    public static TestData.TestDataResourceContent? Find(string alias, bool local, Func<string, TestData.TestDataResourceContent?> find) =>
+        (local && !alias.EndsWith(LocalSuffix, StringComparison.OrdinalIgnoreCase) ? find(alias + LocalSuffix) : null) ?? find(alias);
+}
+
 public static class ApiCaseRunner
 {
     /// <summary>The REST URL with the changes: «{name} = v» replaces the path segment the template names; any other «name = v» sets a query parameter.</summary>
