@@ -98,7 +98,7 @@
                     @if (_editorOpen)
                     {
                         <TestDataResourceEditor @key="@(_editorExisting?.Alias ?? "new")" Existing="_editorExisting" KnownAliases="@(catalog.Assets.Select(a => a.Alias).ToList())"
-                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" />
+                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" OnRestored="VersionRestoredAsync" />
                     }
                 </section>
             }
@@ -110,38 +110,57 @@
                 var shown = Filtered(catalog, usages, workspaceUsages);
                 <section class="td-card" aria-labelledby="td-assets-heading" data-testid="td-assets">
                     <h2 id="td-assets-heading">Test data <span class="td-count" data-testid="td-count">(@shown.Count of @catalog.Assets.Count)</span></h2>
-                    <div class="td-toolbar" data-testid="td-add-bar">
-                        <label class="td-search">Search <input type="search" class="form-control" data-testid="td-search" placeholder="Name, alias, type, field, consumer" @bind="_query" @bind:event="oninput" /></label>
-                        <Button Class="td-filters-toggle" data-testid="td-filters-toggle" aria-expanded="@(_filtersOpen ? "true" : "false")" aria-controls="td-filters" OnClick="() => _filtersOpen = !_filtersOpen">Filters (@SelectFilterCount)</Button>
-                        <Button Variant="ButtonVariant.Primary" data-testid="td-add-data" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" OnClick="OpenAddData">Add data</Button>
-                        @if (FiltersActive) { <Button Class="td-clear" data-testid="td-clear-filters" OnClick="ClearFilters">Clear filters</Button> }
+                    @* 2026-12-10 (user: «Add pagination and filters to testdata page just like testplan»): search, sort, filter chips with counts (options in
+                       one filter widen, filters narrow each other), «More filters», a count line and «Show more» per group — as Testplaner. Remembered in this browser. *@
+                    <div class="mtp-filters td-filterbar" data-testid="td-filterbar">
+                        <div class="mtp-filters-top" data-testid="td-add-bar">
+                            <input type="search" class="form-control form-control-sm mtp-filter-search" data-testid="td-search" placeholder="Search name, alias, type, field, consumer" aria-label="Search test data"
+                                   value="@_query" @oninput="e => SetQuery(e.Value?.ToString() ?? string.Empty)" />
+                            <label class="mtp-filter-sort">Sort
+                                <select class="form-select form-select-sm" value="@_order" @onchange="e => SetOrder(e.Value?.ToString())" data-testid="td-sort">
+                                    <option value="@nameof(ListOrder.Name)">Name</option>
+                                    <option value="@nameof(ListOrder.Status)">Status</option>
+                                    <option value="@nameof(ListOrder.Type)">Data type</option>
+                                </select>
+                            </label>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="td-add-data" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" OnClick="OpenAddData">Add data</Button>
+                            @if (FiltersActive) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="td-clear" data-testid="td-clear-filters" OnClick="ClearFiltersAsync">Clear filters</Button> }
+                        </div>
+                        <div class="mtp-filter" role="group" aria-label="Show" data-testid="td-quick">
+                            <span class="mtp-filter-label">Show</span>
+                            @foreach (var (value, label, count) in QuickFilters(catalog, workspaceUsages))
+                            {
+                                var quick = value;
+                                <Chip Text="@label" Count="count" Selected="@(_quick == quick)" SelectedChanged="_ => SetQuick(quick)" data-testid="@($"td-quick-{quick}")" />
+                            }
+                        </div>
+                        @foreach (var (key, label) in FilterKeys)
+                        {
+                            var options = Options(key, catalog, usages, workspaceUsages);
+                            if (options.Count == 0 || (!MainFilters.Contains(key) && !_filtersOpen && !(_chosen.GetValueOrDefault(key)?.Count > 0))) { continue; }
+                            <div class="mtp-filter" role="group" aria-label="@label" data-testid="td-filter" data-filter="@key">
+                                <span class="mtp-filter-label">@label</span>
+                                @foreach (var o in options)
+                                {
+                                    var (filterKey, optionValue) = (key, o.Value);
+                                    <Chip Text="@o.Label" Count="o.Count" Selected="@IsChosen(filterKey, optionValue)" SelectedChanged="_ => ToggleFilter(filterKey, optionValue)"
+                                          data-testid="@($"td-filter-{key}-option")" data-value="@optionValue" />
+                                }
+                            </div>
+                        }
+                        <div class="mtp-filters-foot">
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="td-filters-toggle" aria-expanded="@(_filtersOpen ? "true" : "false")" OnClick="() => _filtersOpen = !_filtersOpen">@(_filtersOpen ? "Fewer filters" : "More filters")@(SelectFilterCount > 0 ? $" ({SelectFilterCount} chosen)" : "")</Button>
+                            <span class="td-note" role="status" aria-live="polite" data-testid="td-filter-count">Showing @shown.Count of @catalog.Assets.Count items@(FiltersActive ? " (filtered)" : "")</span>
+                        </div>
                     </div>
                     @if (_projectKey is null)
                     {
                         <p class="td-note" data-testid="td-used-by-note">«Used by» counts consumers only: no project is selected, so testplans are not checked.</p>
                     }
-                    <fieldset class="td-quick" data-testid="td-quick">
-                        <legend>Show</legend>
-                        @foreach (var (value, label, count) in QuickFilters(catalog, workspaceUsages))
-                        {
-                            <label class="td-quick-option"><input type="radio" name="td-quick" value="@value" checked="@(_quick == value)" data-testid="@($"td-quick-{value}")" @onchange="() => _quick = value" /> @label@(count is { } n ? $" ({n})" : "")</label>
-                        }
-                    </fieldset>
-                    <div id="td-filters" class="td-filters" role="group" aria-label="More filters" data-testid="td-filters" hidden="@(!_filtersOpen)">
-                        @Filter("Data type", "td-filter-type", _type, v => _type = v, catalog.Assets.Select(P.DataType).Distinct().Order().Select(t => (t.ToString(), TestDataDataTypes.Label(t))))
-                        @Filter("Status", "td-filter-status", _status, v => _status = v, catalog.Assets.Select(P.Status).Distinct().Order().Select(s => (s.ToString(), TestDataCatalogRules.Label(s))))
-                        @Filter("Role", "td-filter-role", _role, v => _role = v, catalog.Assets.Select(a => a.SemanticRole ?? "").Distinct().Order().Select(r => (r.Length == 0 ? NoRole : r, TestDataSemanticRoles.Label(r))))
-                        @Filter("Applies to", "td-filter-applies", _applies, v => _applies = v, catalog.Assets.SelectMany(a => a.AppliesTo ?? []).Distinct().Order().Select(c => (c, TestDataContexts.Label(c))))
-                        @Filter("Scope", "td-filter-scope", _scope, v => _scope = v, catalog.Assets.Select(P.Scope).Distinct().Order().Select(s => (s, s)))
-                        @Filter("Source", "td-filter-source", _source, v => _source = v, catalog.Assets.Select(a => a.Source).Distinct().Order().Select(s => (s, s)))
-                        @Filter("Contract", "td-filter-contract", _contract, v => _contract = v, catalog.Assets.Select(P.ContractLabel).Distinct().Order().Select(c => (c, c)))
-                        @Filter("Usage", "td-filter-usage", _usage, v => _usage = v, [("used", "Used by a consumer"), ("unused", "Not used")])
-                        @Filter("Consumer", "td-filter-consumer", _consumer, v => _consumer = v, usages.Select(u => P.Consumer(u.Consumer)).Distinct().Order().Select(c => (c, c)))
-                    </div>
                     @if (_editorOpen)
                     {
                         <TestDataResourceEditor @key="@(_editorExisting?.Alias ?? "new")" Existing="_editorExisting" KnownAliases="@(catalog.Assets.Select(a => a.Alias).ToList())"
-                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" />
+                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" OnRestored="VersionRestoredAsync" />
                     }
                     @if (_dialogFor is { } dialogAsset)
                     {
@@ -151,7 +170,7 @@
                     }
                     @if (shown.Count == 0)
                     {
-                        <p class="td-inline-empty" data-testid="td-no-match">No test data matches the selected filters. <Button Variant="ButtonVariant.Link" OnClick="ClearFilters">Clear filters</Button></p>
+                        <p class="td-inline-empty" data-testid="td-no-match">No test data matches the selected filters. <Button Variant="ButtonVariant.Link" OnClick="ClearFiltersAsync" data-testid="td-no-match-clear">Clear filters</Button></p>
                     }
                     @foreach (var group in Groups(shown))
                     {
@@ -188,7 +207,7 @@
                                         <caption class="visually-hidden">@group.Label: name, type, status, usage and actions</caption>
                                         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Used by</th><th scope="col">Actions</th></tr></thead>
                                         <tbody>
-                                            @foreach (var asset in group.Assets)
+                                            @foreach (var asset in Visible(group))
                                             {
                                                 var open = _openId == asset.Id;
                                                 var detailId = $"td-detail-{Slug(asset.Id)}";
@@ -392,6 +411,8 @@
                                             }
                                         </tbody>
                                     </table>
+                                    <ShowMore Shown="@Math.Min(Limit(group.Key), group.Assets.Count)" Total="@group.Assets.Count" Step="PageStep" Noun="items" Norwegian="false"
+                                              OnMore="() => _limits[group.Key] = Limit(group.Key) + PageStep" TestId="td-group-more" />
                                 }
                             </div>
                         </section>
@@ -692,8 +713,9 @@
     </div>
 </div>
 
+
 @code {
-    /// <summary>One labelled filter; options are only the values that occur, so no filter can select nothing by construction.</summary>
+    /// <summary>One labelled select filter (requested Test Data); options are only the values that occur.</summary>
     private RenderFragment Filter(string label, string testId, string value, Action<string> set, IEnumerable<(string Value, string Label)> options) => __builder =>
     {
         <label>@label

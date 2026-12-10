@@ -112,6 +112,24 @@
                                     }
                                 </label>
                                 @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
+                                @* 2026-12-10: the Test Data values the case reads, with their value now, so a tester sees which child it is (and what to fill in). *@
+                                @if (_testData is not null && P.TestDataUses(ChangesFor(row), row.Case.Expect, row.Case.GraphQlVariables, a => _testData.GetValueOrDefault(a)) is { Count: > 0 } uses)
+                                {
+                                    <span class="atp-line atp-testdata" data-testid="atp-case-testdata">
+                                        <span class="atp-muted">Test Data:</span>
+                                        @foreach (var use in uses)
+                                        {
+                                            @if (use.Problem is null)
+                                            {
+                                                <span class="atp-td" data-testid="atp-td-value"><span class="atp-muted">@use.Reference</span> = <code>@use.Value</code></span>
+                                            }
+                                            else
+                                            {
+                                                <span class="atp-td atp-td-missing" data-testid="atp-td-missing" title="@use.Problem">⚠ @use.Reference: not filled in — <a href="/test-data">Open Test Data</a></span>
+                                            }
+                                        }
+                                    </span>
+                                }
                                 @if (fromCase)
                                 {
                                     <span class="atp-line atp-muted" data-testid="atp-case-own-request">Sent from the case to @(Profile?.Name ?? "the Target Environment") — no captured call needed.</span>
@@ -237,6 +255,20 @@
         await LoadAsync();
     }
 
+    /// <summary>The Test Data resources by alias, for the values a case reads (null when Test Data is not available).</summary>
+    private Dictionary<string, BirkNext.TestData.TestDataResourceContent>? _testData;
+
+    private async Task LoadTestDataAsync()
+    {
+        if (Services.GetService<ITestDataApiService>() is not { } api) return;
+        try
+        {
+            var (resources, _) = await api.ResourcesAsync();
+            if (resources is not null) _testData = resources.GroupBy(r => r.Alias, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Content, StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or InvalidOperationException) { }
+    }
+
     private async Task LoadAsync()
     {
         _loading = true; _error = null;
@@ -247,6 +279,7 @@
             var (list, error) = await plans.ApiTestPlansAsync(_project);
             if (list is null) { _error = error ?? "The testplans could not be read."; return; }
             _plans = list;
+            await LoadTestDataAsync();
             string[]? saved = null;
             try { if (await JS.InvokeAsync<string?>("localStorage.getItem", P.StorageKey(_project)) is { Length: > 0 } json) saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(json); }
             catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }

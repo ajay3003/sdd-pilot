@@ -20,7 +20,7 @@
     "Testdataene er seedet i BirkNext Test Data (kode67-barn, kode67-saksbehandlere og GraphQL-variabler) og kan endres der. Tilfellene K67-API-01 til -05 kjøres automatisk med «Kjør alle tester» på Kode 6/7-siden.",
     "Ekte kall som i Iterasjon 14: logg inn i M2LB gjennom proxyen, finn kallene i Endpoint Discovery → «API calls», sammenlign A og B eller send et lesekall på nytt med endringer, og få vurderingen i API Quality Review → «Seen in real use».",
     "Overlapp: M2LB – Iterasjon 14 (I14-06, I14-08, I14-09) og M2LB – Sikkerhetstest (SI-06, SI-08, SI-10, SI-12, SI-16) tester deler av det samme fra UI og sikkerhetssiden; denne testplanen dekker API-kjeden.",
-    "Før du starter: Testbarna må finnes i Person-registeret i målmiljøet med de seedede id-ene, og saksbehandler A, B og C må ha tilgangene som står i «kode67-saksbehandlere»."
+    "Før du starter: Testbarna i Test Data «kode67-barn» må finnes i målmiljøet med det sikkerhetsnivået raden sier (barnRegistreringId regnes ut fra BirkId), og saksbehandler A, B og C må ha tilgangene og brukerId-en som står i «kode67-saksbehandlere»."
   ],
   "groups": [
     {
@@ -80,7 +80,7 @@
       ],
       "steps": [
         {
-          "action": "Send POST /api/person/graphql searchBarn med variablene «kode67-sok-testbarn» (criteria.birkId = «B999-96») som saksbehandler A.",
+          "action": "Send POST /api/person/graphql searchBarn med variablene «kode67-sok-testbarn» (criteria.birkId = testbarnas felles BirkId-start («kode67-sok»)) som saksbehandler A.",
           "expected": "Svaret har results med alle fire barnRegistreringId-ene og totalCount 4."
         },
         {
@@ -96,7 +96,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A – gradert tilgang.",
       "testKind": "Technical",
@@ -117,8 +117,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql searchBarn",
-        "api-changes": "criteria.birkId = B999-96",
-        "api-expect": "ingen feil; inneholder: B999-9606; inneholder: B999-9607",
+        "api-changes": "criteria.birkId = {testdata:kode67-sok/testbarn/birkIdPrefiks}",
+        "api-expect": "ingen feil; inneholder: {testdata:kode67-barn/kode6/birkId}; inneholder: {testdata:kode67-barn/kode7/birkId}",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -155,7 +155,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler B – uten gradert tilgang.",
       "testKind": "Technical",
@@ -181,8 +181,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql searchBarn",
-        "api-changes": "criteria.birkId = B999-96",
-        "api-expect": "ingen feil; inneholder ikke: B999-9606; inneholder ikke: B999-9607",
+        "api-changes": "criteria.birkId = {testdata:kode67-sok/testbarn/birkIdPrefiks}",
+        "api-expect": "ingen feil; inneholder ikke: {testdata:kode67-barn/kode6/birkId}; inneholder ikke: {testdata:kode67-barn/kode7/birkId}",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -207,7 +207,7 @@
           "expected": "Profilen returneres med sikkerhetsnivaaCode 2."
         },
         {
-          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I A sitt getBarn-kall: bytt barnRegistreringId til Kode 7-barnet (c7c7c7c7-0b67-4c07-8a07-b999c7c79607) og trykk «Send».",
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I A sitt getBarn-kall: bytt barnRegistreringId til Kode 7-barnet (barnRegistreringId fra Test Data «kode67-barn», rad kode7) og trykk «Send».",
           "expected": "Det nye kallet er merket «Resent by you», og profilen til Kode 7-barnet returneres."
         },
         {
@@ -215,7 +215,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A.",
       "testKind": "Technical",
@@ -237,8 +237,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql getBarn",
-        "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
-        "api-expect": "ingen feil; inneholder: B999-9607",
+        "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode7/barnRegistreringId}",
+        "api-expect": "ingen feil; inneholder: {testdata:kode67-barn/kode7/birkId}",
         "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
@@ -267,7 +267,7 @@
           "expected": "Samme svar som for et barn som ikke finnes."
         },
         {
-          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getBarn-kall: bytt barnRegistreringId til Kode 6-barnet (c6c6c6c6-0b67-4c06-8a06-b999c6c69606) og trykk «Send».",
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getBarn-kall: bytt barnRegistreringId til Kode 6-barnet (barnRegistreringId fra Test Data «kode67-barn», rad kode6) og trykk «Send».",
           "expected": "Svaret er det samme som for et barn som ikke finnes – ingenting viser at barnet finnes."
         },
         {
@@ -275,7 +275,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler B.",
       "testKind": "Technical",
@@ -297,8 +297,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql getBarn",
-        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606",
+        "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
+        "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
         "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
@@ -323,7 +323,7 @@
           "expected": "Ingen data – samme svar som for et barn som ikke finnes."
         },
         {
-          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getAuditLog-kall: bytt barnRegistreringId til Kode 6-barnet (c6c6c6c6-0b67-4c06-8a06-b999c6c69606) og trykk «Send».",
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getAuditLog-kall: bytt barnRegistreringId til Kode 6-barnet (barnRegistreringId fra Test Data «kode67-barn», rad kode6) og trykk «Send».",
           "expected": "B får ingen revisjonslogg for det graderte barnet."
         },
         {
@@ -331,7 +331,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og B.",
       "testKind": "Technical",
@@ -352,8 +352,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql getAuditLog",
-        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606",
+        "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
+        "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
         "graphql-query": "query GetAuditLog($barnRegistreringId: UUID!) {\n  getAuditLog(barnRegistreringId: $barnRegistreringId) {\n    results {\n      auditEntryId\n      timestamp\n      performedBy\n      action\n      entityId\n      source\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -374,7 +374,7 @@
           "expected": "Listen har saksbehandler A med validFrom og assignedBy/assignedByName."
         },
         {
-          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I getGradertBarntilgang-kallet: bytt barnRegistreringId til Kode 7-barnet (c7c7c7c7-0b67-4c07-8a07-b999c7c79607) og trykk «Send».",
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I getGradertBarntilgang-kallet: bytt barnRegistreringId til Kode 7-barnet (barnRegistreringId fra Test Data «kode67-barn», rad kode7) og trykk «Send».",
           "expected": "Saksbehandler A står i listen; B gjør det ikke (før K67-API-07)."
         },
         {
@@ -382,7 +382,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Tilgangsforvalter C.",
       "testKind": "Technical",
@@ -399,8 +399,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql getGradertBarntilgang",
-        "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
-        "api-expect": "ingen feil; inneholder: aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a",
+        "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode7/barnRegistreringId}",
+        "api-expect": "ingen feil; inneholder: {testdata:kode67-saksbehandlere/saksbehandler-a/brukerId}",
         "graphql-query": "query GetGradertBarntilgang($barnRegistreringId: UUID!) {\n  getGradertBarntilgang(barnRegistreringId: $barnRegistreringId) {\n    userId\n    userName\n    validFrom\n    validTo\n    assignedBy\n    assignedByName\n    assignedAt\n  }\n}"
       }
     },
@@ -441,7 +441,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre. validTo settes ved kjøringen.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre. validTo settes ved kjøringen.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Tilgangsforvalter C og saksbehandler B.",
       "testKind": "Technical",
@@ -496,7 +496,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og tilgangsforvalter C.",
       "testKind": "Technical",
@@ -549,7 +549,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og B.",
       "testKind": "Technical",
@@ -565,8 +565,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "GET /api/autorisasjon/v1/users/{id}/barn",
-        "api-changes": "{id} = bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b",
-        "api-expect": "status: 200; inneholder ikke: c6c6c6c6-0b67-4c06-8a06-b999c6c69606"
+        "api-changes": "{id} = {testdata:kode67-saksbehandlere/saksbehandler-b/brukerId}",
+        "api-expect": "status: 200; inneholder ikke: {testdata:kode67-barn/kode6/barnRegistreringId}"
       }
     },
     {
@@ -603,7 +603,7 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler med og uten gradert tilgang.",
       "testKind": "Technical",
@@ -624,8 +624,8 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/skole/graphql reportMonth",
-        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606",
+        "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
+        "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
         "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}",
         "graphql-variables": "{\"period\": \"2026-12\"}"
       }

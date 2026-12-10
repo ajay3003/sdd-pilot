@@ -133,22 +133,137 @@ public partial class TestDataPage
     private IReadOnlyList<(string Id, string Label)> _scopes = [];
     private string? _error, _reloadError, _detailError, _openId, _matchesFor, _confirmed, _actionStatus, _requestStatus;
     private bool _loading = true, _busy, _filtersOpen;
-    private string _query = "", _type = "", _status = "", _scope = "", _source = "", _contract = "", _usage = "", _consumer = "", _reqStatus = "", _reqConsumer = "", _role = "", _applies = "";
+    private string _query = "", _reqStatus = "", _reqConsumer = "";
     private string _quick = "all";
     private const string NoRole = "(none)";
+
+    // ── 2026-12-10 (user: «Add pagination and filters to testdata page just like testplan»): chip filters, sort, «Show more» per group. ──
+    public enum ListOrder { Name, Status, Type }
+    private ListOrder _order = ListOrder.Name;
+    /// <summary>Chosen options per filter: options in one filter widen (OR), filters narrow each other (AND).</summary>
+    private Dictionary<string, HashSet<string>> _chosen = [];
+    private readonly Dictionary<string, int> _limits = [];
+    private const int PageStep = 10;
+    private const string FilterStorageKey = "birknext.test-data.filters";
+
+    private static readonly IReadOnlyList<(string Key, string Label)> FilterKeys =
+    [
+        ("status", "Status"), ("type", "Data type"), ("role", "Role"), ("applies", "Applies to"), ("scope", "Scope"), ("source", "Source"),
+        ("contract", "Contract"), ("usage", "Usage"), ("consumer", "Consumer"),
+    ];
+    /// <summary>Always shown; the rest sit under «More filters» unless one of their options is chosen.</summary>
+    private static readonly HashSet<string> MainFilters = ["status", "type"];
+
+    private int Limit(string group) => _limits.GetValueOrDefault(group, PageStep);
+    /// <summary>The group's first page(s), and the item just saved even when it is further down.</summary>
+    private IEnumerable<TestDataAssetSummary> Visible(AssetGroup group) => group.Assets.Where((a, i) => i < Limit(group.Key) || a.Alias == _highlight);
+    private bool IsChosen(string key, string value) => _chosen.GetValueOrDefault(key)?.Contains(value) == true;
+
+    private Task ToggleFilter(string key, string value)
+    {
+        var set = _chosen.GetValueOrDefault(key) ?? [];
+        if (!set.Remove(value)) set.Add(value);
+        if (set.Count == 0) _chosen.Remove(key); else _chosen[key] = set;
+        return FiltersChangedAsync();
+    }
+
+    private Task SetQuick(string value) { _quick = value; return FiltersChangedAsync(); }
+    private Task SetQuery(string value) { _query = value; return FiltersChangedAsync(); }
+    private Task SetOrder(string? value) { _order = Enum.TryParse<ListOrder>(value, out var o) ? o : ListOrder.Name; return FiltersChangedAsync(); }
+
+    private async Task ClearFiltersAsync() { ClearFilters(); await FiltersChangedAsync(); }
+
+    private sealed record StoredFilters(string? Quick, Dictionary<string, List<string>>? Chosen, string? Order, string? Search);
+
+    /// <summary>A filter change shows the first page of every group again, and is remembered in this browser.</summary>
+    private async Task FiltersChangedAsync()
+    {
+        _limits.Clear();
+        try
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new StoredFilters(_quick, _chosen.ToDictionary(c => c.Key, c => c.Value.ToList()), _order.ToString(), _query));
+            await JS.InvokeVoidAsync("localStorage.setItem", FilterStorageKey, json);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { }   // not remembered; the filter still applies
+    }
+
+    private async Task LoadFiltersAsync()
+    {
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", FilterStorageKey) is not { Length: > 0 } json) return;
+            var stored = System.Text.Json.JsonSerializer.Deserialize<StoredFilters>(json);
+            if (stored is null) return;
+            _quick = stored.Quick is "all" or "approval" or "approved" or "unused" ? stored.Quick : "all";
+            _chosen = (stored.Chosen ?? []).Where(c => FilterKeys.Any(k => k.Key == c.Key) && c.Value.Count > 0).ToDictionary(c => c.Key, c => c.Value.ToHashSet(StringComparer.Ordinal));
+            _order = Enum.TryParse<ListOrder>(stored.Order, out var o) ? o : ListOrder.Name;
+            _query = stored.Search ?? "";
+            if (_chosen.Keys.Any(k => !MainFilters.Contains(k))) _filtersOpen = true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { }   // nothing remembered (or unreadable): the defaults apply
+    }
+
+    /// <summary>The values an asset has for one filter (several for «Applies to» and «Consumer»).</summary>
+    private IEnumerable<string> ValuesOf(string key, TestDataAssetSummary asset, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages) => key switch
+    {
+        "status" => [P.Status(asset).ToString()],
+        "type" => [P.DataType(asset).ToString()],
+        "role" => [asset.SemanticRole is { Length: > 0 } role ? role : NoRole],
+        "applies" => asset.AppliesTo ?? [],
+        "scope" => [P.Scope(asset)],
+        "source" => [asset.Source],
+        "contract" => [P.ContractLabel(asset)],
+        "usage" => [UsedTotal(asset, workspaceUsages) > 0 ? "used" : "unused"],
+        "consumer" => usages.Where(u => u.AssetId == asset.Id).Select(u => P.Consumer(u.Consumer)).Distinct(),
+        _ => [],
+    };
+
+    private string OptionLabel(string key, string value) => key switch
+    {
+        "status" => Enum.TryParse<TestDataAssetStatus>(value, out var s) ? TestDataCatalogRules.Label(s) : value,
+        "type" => Enum.TryParse<TestDataDataType>(value, out var t) ? TestDataDataTypes.Label(t) : value,
+        "role" => TestDataSemanticRoles.Label(value == NoRole ? "" : value),
+        "applies" => TestDataContexts.Label(value),
+        "usage" => value == "used" ? "Used" : "Not used",
+        _ => value,
+    };
+
+    /// <summary>The options that occur, each with how many items it would show given the other filters (a chosen option stays, also at 0).</summary>
+    private List<(string Value, string Label, int Count)> Options(string key, TestDataCatalogView catalog, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages)
+    {
+        var others = Matching(catalog, usages, workspaceUsages, except: key).ToList();
+        return [.. catalog.Assets.SelectMany(a => ValuesOf(key, a, usages, workspaceUsages)).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal)
+            .Select(v => (Value: v, Label: OptionLabel(key, v), Count: others.Count(a => ValuesOf(key, a, usages, workspaceUsages).Contains(v))))
+            .Where(o => o.Count > 0 || IsChosen(key, o.Value))
+            .OrderBy(o => o.Label, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>Search, «Show» and every chosen filter except <paramref name="except"/>.</summary>
+    private IEnumerable<TestDataAssetSummary> Matching(TestDataCatalogView catalog, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages, string? except = null) =>
+        catalog.Assets
+            .Where(asset => P.Matches(asset, _query, usages))
+            .Where(asset => _quick switch
+            {
+                "approval" => NeedsApproval(asset),
+                "approved" => P.Status(asset) == TestDataAssetStatus.Approved,
+                "unused" => UsedTotal(asset, workspaceUsages) == 0,
+                _ => true,
+            })
+            .Where(asset => _chosen.Where(c => c.Key != except).All(c => ValuesOf(c.Key, asset, usages, workspaceUsages).Any(c.Value.Contains)));
     private (string Alias, string Text)? _rowStatus;
     private readonly HashSet<string> _collapsed = ["deprecated"];
 
-    private int SelectFilterCount => new[] { _type, _status, _scope, _source, _contract, _usage, _consumer, _role, _applies }.Count(v => v.Length > 0);
+    private int SelectFilterCount => _chosen.Values.Sum(v => v.Count);
     private bool FiltersActive => _query.Length > 0 || _quick != "all" || SelectFilterCount > 0;
-    private void ClearFilters() { _query = _type = _status = _scope = _source = _contract = _usage = _consumer = _role = _applies = ""; _quick = "all"; }
+    private void ClearFilters() { _query = ""; _chosen = []; _quick = "all"; _limits.Clear(); }
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             _api = TestDataApiService.Resolve(Services);
-            if (FocusAsset is { Length: > 0 and <= 64 } focus) _query = focus;
+            await LoadFiltersAsync();
+            if (FocusAsset is { Length: > 0 and <= 64 } focus) { ClearFilters(); _query = focus; }
             await ReloadAsync(null);
             if (FocusSet is { Length: > 0 } set) { _collapsed.Remove($"set-{set}"); _focusAfterRender = $"td-group-set-{set}-toggle"; }
             if (Services.GetService(typeof(IFrontendAnalysisContextFactory)) is IFrontendAnalysisContextFactory contexts
@@ -337,25 +452,16 @@ public partial class TestDataPage
         _ => "",
     };
 
-    private List<TestDataAssetSummary> Filtered(TestDataCatalogView catalog, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages) => catalog.Assets
-        .Where(asset => P.Matches(asset, _query, usages))
-        .Where(asset => _quick switch
+    private List<TestDataAssetSummary> Filtered(TestDataCatalogView catalog, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages)
+    {
+        var matching = Matching(catalog, usages, workspaceUsages);
+        return [.. _order switch
         {
-            "approval" => NeedsApproval(asset),
-            "approved" => P.Status(asset) == TestDataAssetStatus.Approved,
-            "unused" => UsedTotal(asset, workspaceUsages) == 0,
-            _ => true,
-        })
-        .Where(asset => _type.Length == 0 || P.DataType(asset).ToString() == _type)
-        .Where(asset => _status.Length == 0 || P.Status(asset).ToString() == _status)
-        .Where(asset => _role.Length == 0 || (asset.SemanticRole ?? NoRole) == _role)
-        .Where(asset => _applies.Length == 0 || asset.AppliesTo?.Contains(_applies) == true)
-        .Where(asset => _scope.Length == 0 || P.Scope(asset) == _scope)
-        .Where(asset => _source.Length == 0 || asset.Source == _source)
-        .Where(asset => _contract.Length == 0 || P.ContractLabel(asset) == _contract)
-        .Where(asset => _usage.Length == 0 || (_usage == "used") == (UsedTotal(asset, workspaceUsages) > 0))
-        .Where(asset => _consumer.Length == 0 || usages.Any(u => u.AssetId == asset.Id && P.Consumer(u.Consumer) == _consumer))
-        .OrderBy(asset => asset.Alias, StringComparer.Ordinal).ToList();
+            ListOrder.Status => matching.OrderBy(a => TestDataCatalogRules.Label(P.Status(a)), StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.Alias, StringComparer.Ordinal),
+            ListOrder.Type => matching.OrderBy(a => TestDataDataTypes.Label(P.DataType(a)), StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.Alias, StringComparer.Ordinal),
+            _ => matching.OrderBy(a => a.Alias, StringComparer.Ordinal),
+        }];
+    }
 
     // ── Row and detail actions ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -378,7 +484,7 @@ public partial class TestDataPage
             var error = await _api.ApproveAsync(asset.Id);
             if (error is not null) { _actionStatus = error; return; }
             var text = $"{asset.Alias} approved (this version, scope {P.Scope(asset)}).";
-            if (_quick != "all" || _status.Length > 0) { _actionStatus = text; _rowStatus = null; }
+            if (_quick != "all" || _chosen.ContainsKey("status")) { _actionStatus = text; _rowStatus = null; }
             else { _rowStatus = (asset.Alias, text); _actionStatus = null; }
             await ReloadAsync(null);
         }
@@ -550,6 +656,15 @@ public partial class TestDataPage
         if (alias is null) return;
         _highlight = alias; ClearFilters();
         _actionStatus = edited ? $"{alias}: new version saved as draft. The approved version (if any) stays in use until you approve this one." : $"{alias} saved as draft. Approve it before a consumer uses it.";
+        await ReloadAsync(null);
+    }
+
+    /// <summary>History → Restore this version: the editor closes and the list shows the restored item with the message.</summary>
+    private async Task VersionRestoredAsync((string Alias, string Message) restored)
+    {
+        _editorOpen = false; _editorExisting = null;
+        _highlight = restored.Alias; ClearFilters();
+        _actionStatus = $"{restored.Alias}: {restored.Message}";
         await ReloadAsync(null);
     }
 

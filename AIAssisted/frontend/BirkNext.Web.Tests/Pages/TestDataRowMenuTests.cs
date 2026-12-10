@@ -219,7 +219,7 @@ public sealed class TestDataRowMenuTests : BunitContext
         _api.Projects.Should().ContainSingle("one read per page load").Which.Should().Be("m2lb");
         page.Find($"{Row("kode67-barn")} [data-testid=td-used-count]").TextContent.Should().Be("2 testplan cases", "consumers and testplan cases are counted, and the text says which");
         page.Find($"{Row("kode67-saksbehandlere")} [data-testid=td-used-count]").TextContent.Should().Be("Unused");
-        page.Find("[data-testid=td-quick-unused]").ParentElement!.TextContent.Should().Contain("Not used (2)", "a testplan case is a use");
+        page.Find("[data-testid=td-quick-unused]").GetAttribute("aria-label").Should().Be("Not used (2)", "a testplan case is a use");
         page.FindAll("[data-testid=td-used-by-note]").Should().BeEmpty();
 
         page.Find($"{Row("kode67-barn")} [data-testid=td-toggle]").Click();

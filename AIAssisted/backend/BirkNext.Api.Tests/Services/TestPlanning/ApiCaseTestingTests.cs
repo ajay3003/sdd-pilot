@@ -509,8 +509,9 @@ public sealed class ApiCaseTestingTests
         (spec.Kind, spec.Method, spec.Path, spec.ReadOnly).Should().Be((ApiCallKind.Rest, "GET", "/api/autorisasjon/v1/users/{id}/barn", true)); // the address the application calls (seen 2026-12-07)
         spec.Changes.Should().ContainSingle().Which.Target.Should().Be("{id}");
         spec.Expectations.Should().Contain(new ApiCaseExpectation(ApiExpectationKind.Status, "200"));
-        var url = ApiCaseRunner.ApplyRest("https://m2lb.dev.example.no/api/autorisasjon/v1/users/aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a/barn", spec.Path!, spec.Changes);
-        url.Should().Be("https://m2lb.dev.example.no/api/autorisasjon/v1/users/" + spec.Changes[0].Value + "/barn");
+        spec.Changes[0].Value.Should().Be("{testdata:kode67-saksbehandlere/saksbehandler-b/brukerId}", "no hardcoded user id: the tester fills it in Test Data");
+        var url = ApiCaseRunner.ApplyRest("https://m2lb.dev.example.no/api/autorisasjon/v1/users/user-a/barn", spec.Path!, [spec.Changes[0] with { Value = "user-b" }]);
+        url.Should().Be("https://m2lb.dev.example.no/api/autorisasjon/v1/users/user-b/barn");
     }
 
     [Fact]

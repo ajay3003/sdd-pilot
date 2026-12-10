@@ -31,9 +31,14 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             new(Guid.NewGuid(), request.PlanId, request.PlanName, request.CaseId, request.CaseTitle, request.ProfileId, outcome, message, status, checks ?? [],
                 call?.Id, call?.SignedInAs, _clock.GetUtcNow()) { FromCase = true, SignIn = signIn, ElapsedMs = elapsed };
 
-        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, alias => testData?.Find(alias)?.Current.Content);
-        if (testDataProblem is not null) return Result(ApiCaseOutcome.Refused, testDataProblem);
-        var spec = ApiCaseSpec.Parse(request.Operation, changes, request.Expect);
+        // 2026-12-10 (user: «I dont want any hardcoded testdata»): Test Data references are resolved in the changes, the expected answer and
+        // the GraphQL variables alike.
+        global::BirkNext.TestData.TestDataResourceContent? Find(string alias) => testData?.Find(alias)?.Current.Content;
+        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, Find);
+        var (expect, expectProblem) = ApiCaseRunner.ResolveTestData(request.Expect, Find);
+        var (graphQlVariables, variablesProblem) = ApiCaseRunner.ResolveTestData(request.GraphQlVariables, Find);
+        if ((testDataProblem ?? expectProblem ?? variablesProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem);
+        var spec = ApiCaseSpec.Parse(request.Operation, changes, expect);
         if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».");
         if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext sends read calls only (REST GET/HEAD or a GraphQL query). The {spec.Method} step is done in the application."));
 
@@ -55,7 +60,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                     : request.GraphQlEndpoint is { Length: > 0 } configured ? Resolve(request.TargetUrl, configured)
                     : null;
                 if (endpoint is null) return Result(ApiCaseOutcome.Refused, "No GraphQL address: write it in the case («POST /api/skole/graphql reportMonth») or set the GraphQL endpoint on the Target Environment.");
-                var variables = ApiCaseRunner.ApplyVariables(request.GraphQlVariables, spec.Changes);
+                var variables = ApiCaseRunner.ApplyVariables(graphQlVariables, spec.Changes);
                 body = JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables = JsonNode.Parse(variables), operationName = OperationName(request.GraphQlQuery) });
                 (url, method) = (endpoint, "POST");
             }

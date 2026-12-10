@@ -70,7 +70,7 @@ public static class UserGuideContent
             "attended-login", "default-sign-in", "unattended-login"),
         new("integrations", "Integration Catalog and IQR", TestSetup, "integration catalog iqr integration quality review proposal technical relationship consumer mapping contract"),
         new("test-data", "Test Data", TestSetup, "asset reporter child identity xml fixture payload scalar alias mapping fodselsnummer provenance built-in restore approve kode67",
-            "test-data-page", "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance", "test-data-built-in"),
+            "test-data-page", "test-data-history", "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance", "test-data-built-in"),
         new("schema-studio", "Schema Studio", TestSetup, "xsd schema validation contract generate xml snapshot"),
         new("setup-library", "Setup Library", TestSetup, "setup package export import preflight portable sanitized version"),
 

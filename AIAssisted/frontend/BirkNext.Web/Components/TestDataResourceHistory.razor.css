@@ -1,0 +1,10 @@
+.tdh-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.tdh-version { border: 1px solid var(--msb-border, #d8dde3); border-radius: 6px; padding: .45rem .6rem; }
+.tdh-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+.tdh-actions { margin-left: auto; display: inline-flex; gap: .4rem; align-items: center; }
+.tdh-muted { color: var(--clr-text-muted, #5f6368); font-size: .85rem; }
+.tdh-values { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+.tdh-values li.is-changed { background: var(--clr-warning-surface, #fff4d6); border-radius: 3px; }
+.tdh-values code { white-space: pre-wrap; word-break: break-word; }
+.tdh-confirm-actions { display: inline-flex; gap: .4rem; margin-left: .5rem; }
+.tdh-error { color: var(--clr-danger-text, #a4262c); font-size: .85rem; }

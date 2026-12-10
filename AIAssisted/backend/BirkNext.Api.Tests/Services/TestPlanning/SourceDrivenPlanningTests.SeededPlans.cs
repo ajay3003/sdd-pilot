@@ -146,7 +146,7 @@ public sealed partial class SourceDrivenPlanningTests
             foreach (var ac in Enumerable.Range(1, count)) covered.Should().Contain($"{spec}|{story}|{ac}");
         // The test users are named per case, and the M2LB steps come before the one evidence step in BirkNext.
         d.Cases.Should().OnlyContain(c => c.Roles != null && c.Roles.Length > 0);
-        string.Join(" ", d.Description).Should().Contain("Bruker A").And.Contain("ViewGradertBarn").And.Contain("B025-0123");
+        string.Join(" ", d.Description).Should().Contain("Bruker A").And.Contain("ViewGradertBarn").And.Contain("Test Data «i14-barn»");
         foreach (var c in d.Cases.Where(c => c.Steps.Any(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal))))
             c.Steps.FindIndex(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal)).Should().BeGreaterThan(0, c.Id);
         d.Cases.Count(c => c.Steps.Any(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal))).Should().BeGreaterThanOrEqualTo(15);

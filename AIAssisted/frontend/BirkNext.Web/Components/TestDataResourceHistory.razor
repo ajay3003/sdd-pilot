@@ -1,0 +1,103 @@
+@using BirkNext.TestData
+@using H = BirkNext.Web.Services.TestDataHistoryPresentation
+@inject IServiceProvider Services
+
+@* 2026-12-10 (user: «yes add history with restore»): every saved version of added data, newest first. «Show values» shows what a version held
+   (lines that differ from the current version are marked); «Restore this version» saves those values as a NEW version — nothing is deleted. *@
+<Details Summary="@($"History ({Resource.Versions.Count} {(Resource.Versions.Count == 1 ? "version" : "versions")})")" Open="Open" Class="tdh" data-testid="tdh">
+    <ol class="tdh-list" reversed>
+        @foreach (var v in Resource.Versions.OrderByDescending(x => x.Version))
+        {
+            var version = v.Version;
+            var current = version == Resource.Version;
+            <li class="tdh-version" data-testid="tdh-version" data-version="@version">
+                <div class="tdh-head">
+                    <strong>Version @version</strong>
+                    @if (current) { <Tag Text="Current" Color="UiColor.Success" data-testid="tdh-current" /> }
+                    <span class="tdh-muted">@v.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @H.Note(v)</span>
+                    <span class="tdh-actions">
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => ToggleAsync(version)" aria-expanded="@(_shown == version ? "true" : "false")"
+                                data-testid="tdh-show">@(_shown == version ? "Hide values" : "Show values")</Button>
+                        @if (!current)
+                        {
+                            <Button Size="UiSize.Sm" Disabled="_busy" OnClick="() => { _confirm = version; _message = null; }" data-testid="tdh-restore">Restore this version</Button>
+                        }
+                    </span>
+                </div>
+                @if (_confirm == version)
+                {
+                    <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" data-testid="tdh-confirm">
+                        Restore version @version? Its values are saved as a new version @(Resource.Version + 1); every version stays in the history.
+                        <span class="tdh-confirm-actions">
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="_busy" OnClick="() => RestoreAsync(version)" data-testid="tdh-restore-confirm">Restore version @version</Button>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _confirm = null" data-testid="tdh-restore-cancel">Cancel</Button>
+                        </span>
+                    </Alert>
+                }
+                @if (_shown == version)
+                {
+                    @if (_values.TryGetValue(version, out var lines))
+                    {
+                        <ul class="tdh-values" data-testid="tdh-values">
+                            @foreach (var line in lines)
+                            {
+                                <li class="@(line.Changed && !current ? "is-changed" : null)" data-changed="@(line.Changed && !current ? "true" : null)">
+                                    @if (line.Changed && !current) { <span class="visually-hidden">Differs from the current version: </span> }
+                                    <code>@line.Text</code>
+                                </li>
+                            }
+                        </ul>
+                        @if (!current) { <p class="tdh-muted">Marked lines differ from the current version.</p> }
+                    }
+                    else if (_loadError is { } loadError) { <p class="tdh-error" role="alert" data-testid="tdh-load-error">@loadError</p> }
+                }
+            </li>
+        }
+    </ol>
+    @if (_message is { } message) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="tdh-message">@message</Alert> }
+</Details>
+
+@code {
+    /// <summary>The resource as Edit data read it (its versions and the current content).</summary>
+    [Parameter, EditorRequired] public TestDataResourceView Resource { get; set; } = new();
+    /// <summary>A version was restored: the message to show, and the alias (the editor closes and the list shows the new version).</summary>
+    [Parameter] public EventCallback<(string Alias, string Message)> OnRestored { get; set; }
+    [Parameter] public bool Open { get; set; }
+
+    private int? _shown, _confirm;
+    private bool _busy;
+    private string? _message, _loadError;
+    private readonly Dictionary<int, IReadOnlyList<H.Line>> _values = [];
+
+    private ITestDataApiService? Api()
+    {
+        try { return TestDataApiService.Resolve(Services); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NullReferenceException) { return null; }
+    }
+
+    private async Task ToggleAsync(int version)
+    {
+        if (_shown == version) { _shown = null; return; }
+        _shown = version; _loadError = null;
+        if (_values.ContainsKey(version)) return;
+        if (version == Resource.Version) { _values[version] = H.Compared(Resource.Content, Resource.Content); return; }
+        if (Api() is not { } api) { _loadError = "The history is not available in this host."; return; }
+        var (view, error) = await api.ResourceVersionAsync(Resource.Alias, version);
+        if (view is null) { _loadError = error ?? $"Version {version} could not be read."; return; }
+        _values[version] = H.Compared(view.Content, Resource.Content);
+    }
+
+    private async Task RestoreAsync(int version)
+    {
+        if (Api() is not { } api) { _message = "Restore is not available in this host."; return; }
+        _busy = true; _message = null;
+        try
+        {
+            var (result, error) = await api.RestoreResourceVersionAsync(Resource.Alias, version, Resource.Version);
+            if (result is { Saved: true } saved) { _confirm = null; await OnRestored.InvokeAsync((Resource.Alias, saved.Message ?? $"Version {version} restored.")); return; }
+            _message = result?.Message ?? error ?? $"Version {version} could not be restored.";
+            _confirm = null;
+        }
+        finally { _busy = false; }
+    }
+}

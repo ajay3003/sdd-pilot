@@ -37,3 +37,6 @@
 .atp-exchange h4 { font-size: .85rem; margin: .5rem 0 .25rem; }
 .atp-exchange pre { max-height: 18rem; overflow: auto; background: var(--bs-light, #f6f7f9); border: 1px solid var(--bs-border-color, #dee2e6);
     border-radius: 4px; padding: .5rem; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }
+.atp-testdata { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
+.atp-td code { font-size: .8rem; }
+.atp-td-missing { color: var(--clr-warning-text, #8a5a00); }

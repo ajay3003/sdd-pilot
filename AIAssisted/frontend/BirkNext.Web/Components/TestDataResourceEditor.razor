@@ -18,6 +18,11 @@
         </ol>
     </header>
 
+    @if (Existing is { Versions.Count: > 0 } existingResource)
+    {
+        <TestDataResourceHistory Resource="existingResource" OnRestored="OnRestored" />
+    }
+
     @if (_step == 1)
     {
         <fieldset class="tdx-kinds" data-testid="tdx-kinds">
@@ -99,6 +104,8 @@
     [Parameter] public IReadOnlyList<string> Environments { get; set; } = [];
     [Parameter] public EventCallback<string?> OnClose { get; set; }
     [Parameter] public EventCallback OnXmlRequested { get; set; }
+    /// <summary>2026-12-10: an earlier version was restored from the history (alias, message); the page closes the editor and shows it.</summary>
+    [Parameter] public EventCallback<(string Alias, string Message)> OnRestored { get; set; }
 
     private static readonly (TestDataResourceKind Kind, string Help)[] Kinds =
     [

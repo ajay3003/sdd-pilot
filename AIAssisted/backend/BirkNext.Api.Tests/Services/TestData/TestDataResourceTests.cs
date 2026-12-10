@@ -259,6 +259,28 @@ public sealed class TestDataResourceTests : IDisposable
         (await service.UpdateAsync("child-age", otherKind, default)).Message.Should().Contain("use Duplicate", "the kind of a resource never changes under its alias");
     }
 
+    /// <summary>2026-12-10 (user: «yes add history with restore»): an earlier version comes back as a NEW version; every version stays.</summary>
+    [Fact]
+    public async Task Restoring_an_earlier_version_appends_it_and_keeps_the_history()
+    {
+        var (store, _, _, service) = Stack();
+        await service.CreateAsync(Single("child-age", TestDataPrimitive.Int32, "7"), default);
+        await service.UpdateAsync("child-age", Single("child-age", TestDataPrimitive.Int32, "9") with { ExpectedVersion = 1 }, default);
+
+        service.GetVersion("child-age", 1)!.Content.Value!.Value.Should().Be("7");
+        service.GetVersion("child-age", 9).Should().BeNull();
+
+        var restored = await service.RestoreVersionAsync("child-age", 1, expectedVersion: 2, default);
+        restored.Saved.Should().BeTrue();
+        restored.Message.Should().Be("Version 1 restored as version 3. Earlier versions are kept in the history.");
+        store.Find("child-age")!.Versions.Select(v => (v.Version, v.Content.Value!.Value, v.ChangeNote)).Should().Equal(
+            [(1, "7", null), (2, "9", null), (3, "7", "Restored version 1")]);
+
+        (await service.RestoreVersionAsync("child-age", 1, expectedVersion: 2, default)).Conflict.Should().BeTrue("the tester saw version 2, but 3 is current now");
+        (await service.RestoreVersionAsync("child-age", 3, expectedVersion: 3, default)).Message.Should().Be("Version 3 is already the current version.");
+        (await service.RestoreVersionAsync("child-age", 1, expectedVersion: 3, default)).Message.Should().Contain("same values as the current version");
+    }
+
     [Fact]
     public async Task An_approved_version_stays_current_while_a_new_version_is_a_draft_and_duplicates_start_unapproved()
     {

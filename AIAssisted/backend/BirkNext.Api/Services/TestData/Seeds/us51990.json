@@ -6,7 +6,7 @@
     {
       "alias": "us51990-barn",
       "label": "US 51990 – syntetiske testbarn i M2LB QA",
-      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». barnRegistreringId er avledet av birkId slik M2LB PersonAdapter gjør det (SHA-256 av BirkId, de første 16 bytene som Guid), så den er lik i alle miljøer; bytter dere birkId, må barnRegistreringId avledes på nytt; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
+      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». BirkNext regner ut barnRegistreringId fra birkId, slik M2LB gjør, så den er lik i alle miljøer; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
       "appliesTo": [
         "m2lb",
         "skolenaervaer",

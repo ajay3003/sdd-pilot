@@ -27,10 +27,10 @@
     "• Admin – en bruker med admin-rollen.",
     "",
     "Før du starter – testdata (sjekk med M2LB-teamet at databasen i QA eller dev er nullstilt etter siste deploy, slik at disse barna finnes):",
-    "• B025-0123, B025-0001, B025-0002 og B026-0001 (testdataene til US 52582). Finnes de ikke: bruk seed-barna B999-9001 … B999-9007 og tilsvarende søketekster («99-», «-900», «b999-9001»).",
+    "• Barna fra US 52582 i Test Data «i14-barn» (radene us52582-a … us52582-d), med søketekstene sine. Finnes de ikke i miljøet: bytt dem der.",
     "• T1 – et vanlig testbarn som bruker A har ViewBarnProfile for og bruker B ikke har.",
     "• K1 og K2 – to barn med Kode 6 eller Kode 7 (noter BirkId og navn).",
-    "• B014-0053 «Test 2 BIRK testesen Kværne» (bug 52361 og 52363).",
+    "• Barnet fra bug 52361 og 52363: Test Data «i14-barn», rad bug-52361.",
     "BirkNext lager ikke testdata eller brukere i M2LB.",
     "",
     "Slik brukes BirkNext i testene: Start «Local HTTPS proxy» for M2LB-miljøet under System Settings → Target Environment, og bruk M2LB i proxy-nettleseren. Under «Endpoint Discovery» åpner du fanen «API calls» (den åpnes først; stegene øverst viser hvor du er) og åpner et kall: hva som ble sendt og hva som kom tilbake står side om side under «Request & response», og fanene viser detaljene: tid og størrelse, personopplysninger og hvem som var innlogget (Signed in as og roller). Barnesøket er GraphQL-operasjonen SearchBarn (feltet searchBarn) mot PersonService. Slå på «Show real values» når du skal se søketekst og hvilke barn som ble returnert. Passord, tokener og informasjonskapsler vises aldri.",
@@ -61,19 +61,19 @@
       "title": "BirkId finnes med del av nummeret, uansett store eller små bokstaver",
       "priority": "P1",
       "estimateMinutes": 15,
-      "purpose": "Verifisere brukerhistorie 1, akseptansekriterium 1–3 i US 52582: B025-0123 finnes ved søk på «25-», «-012» og «b025-0123».",
+      "purpose": "Verifisere brukerhistorie 1, akseptansekriterium 1–3 i US 52582: barnet i «i14-barn», rad us52582-a, finnes ved søk på søketekstene sok1, sok2 og sok3 i samme rad.",
       "preconditions": [
         "Local HTTPS proxy kjører for M2LB-miljøet, og «Show real values» er slått på i Endpoint Discovery.",
         "Du er logget inn i proxy-nettleseren som bruker A.",
-        "Barnet B025-0123 finnes (ellers B999-9001 med «99-», «-900» og «b999-9001»)."
+        "Barnet i «i14-barn», rad us52582-a, finnes i målmiljøet."
       ],
       "steps": [
-        { "action": "Skriv «25-» i barnesøket i M2LB og søk.", "expected": "B025-0123 vises i trefflisten." },
-        { "action": "Skriv «-012» og søk.", "expected": "B025-0123 vises i trefflisten." },
-        { "action": "Skriv «b025-0123» (små bokstaver) og søk.", "expected": "B025-0123 vises i trefflisten. Store og små bokstaver spiller ingen rolle." },
-        { "action": "Bevis i BirkNext: Endpoint Discovery → «API calls» → åpne SearchBarn og velg de tre nyeste kallene. Last ned ett av dem som .har.", "expected": "Til venstre i «Request & response» står variabelen criteria.birkId med «25-», «-012» og «b025-0123» (bindestreken er med, ingen prefiks lagt til). Til høyre i «Request & response» inneholder results et barn med birkId «B025-0123» i alle tre." }
+        { "action": "Skriv søketeksten sok1 fra Test Data «i14-barn», rad us52582-a, i barnesøket i M2LB og søk.", "expected": "Barnet (rad us52582-a) vises i trefflisten." },
+        { "action": "Skriv søketeksten sok2 (samme rad) og søk.", "expected": "Barnet (rad us52582-a) vises i trefflisten." },
+        { "action": "Skriv søketeksten sok3 (samme rad, små bokstaver) og søk.", "expected": "Barnet (rad us52582-a) vises i trefflisten. Store og små bokstaver spiller ingen rolle." },
+        { "action": "Bevis i BirkNext: Endpoint Discovery → «API calls» → åpne SearchBarn og velg de tre nyeste kallene. Last ned ett av dem som .har.", "expected": "Til venstre i «Request & response» står variabelen criteria.birkId med søketeksten akkurat slik du skrev den (bindestreken er med, ingen prefiks lagt til). Til høyre i «Request & response» inneholder results barnet fra rad us52582-a i alle tre." }
       ],
-      "testData": "B025-0123 (eller B999-9001). Søketekster: «25-», «-012», «b025-0123».",
+      "testData": "Test Data «i14-barn», rad us52582-a: BirkId og søketekstene sok1, sok2 og sok3.",
       "roles": "Bruker A.",
       "evidence": "Skjermbilde av trefflisten og .har av ett søkekall.",
       "dependencies": "PersonService (søk), M2LB-frontend.",
@@ -97,17 +97,17 @@
       "title": "Søk på «-0001» gir bare BirkId-er som inneholder -0001",
       "priority": "P1",
       "estimateMinutes": 10,
-      "purpose": "Verifisere brukerhistorie 1, akseptansekriterium 4 i US 52582: med B025-0001, B025-0002 og B026-0001 finner «-0001» B025-0001 og B026-0001, men ikke B025-0002.",
+      "purpose": "Verifisere brukerhistorie 1, akseptansekriterium 4 i US 52582: søketeksten i rad us52582-b finner barna i rad us52582-b og us52582-d, men ikke barnet i rad us52582-c.",
       "preconditions": [
         "Som I14-01.",
-        "Barna B025-0001, B025-0002 og B026-0001 finnes."
+        "Barna i «i14-barn», rad us52582-b, us52582-c og us52582-d, finnes i målmiljøet."
       ],
       "steps": [
-        { "action": "Skriv «-0001» i barnesøket og søk.", "expected": "Trefflisten viser B025-0001 og B026-0001. B025-0002 vises ikke." },
-        { "action": "Skriv «-0002» og søk.", "expected": "Trefflisten viser B025-0002, og ikke B025-0001 eller B026-0001." },
+        { "action": "Skriv «-0001» i barnesøket og søk.", "expected": "Trefflisten viser barna i rad us52582-b og us52582-d. Barnet i rad us52582-c vises ikke." },
+        { "action": "Skriv «-0002» og søk.", "expected": "Trefflisten viser barnet i rad us52582-c, og ikke barna i rad us52582-b eller us52582-d." },
         { "action": "Bevis i BirkNext: «API calls» → SearchBarn: se på det nyeste kallet i «Request & response», og i fanen «Response details» → «Declared totals». Last ned som .har.", "expected": "results har nøyaktig disse to barna, og totalCount er 2 (merket «matches»)." }
       ],
-      "testData": "B025-0001, B025-0002, B026-0001. Søketekster «-0001» og «-0002».",
+      "testData": "Test Data «i14-barn», rad us52582-b, us52582-c og us52582-d, med søketekstene i rad us52582-b og us52582-c.",
       "roles": "Bruker A.",
       "evidence": "Skjermbilde av trefflisten og .har av søkekallet.",
       "dependencies": "PersonService (søk).",
@@ -129,14 +129,14 @@
       "purpose": "Verifisere brukerhistorie 2 i US 52582: BirkId-format, tekst med siffer, UUID og tekst som starter med BIRK gir BirkId-søk; annen tekst gir navnesøk (en bindestrek alene gjør ikke teksten til en BirkId).",
       "preconditions": ["Som I14-01.", "Du har kopiert en barne-id (UUID) fra adressen til et barn du har åpnet."],
       "steps": [
-        { "action": "Søk etter tur på «25-», «-012», «B025», «0123» og «B025-01234».", "expected": "Hvert søk gir treff på BirkId-er som inneholder teksten (eller «Ingen treff for …» for «B025-01234»). Ingen feilmelding." },
-        { "action": "Søk etter tur på «Anne-Marie», «Kari Nordmann» og «Bjørn».", "expected": "Trefflisten viser barn med navn som inneholder teksten, eller «Ingen treff for «…»»." },
-        { "action": "Søk på UUID-en du kopierte, og deretter på «BIRK-12345».", "expected": "UUID-en finner barnet du kopierte den fra. «BIRK-12345» gir treff eller «Ingen treff», ingen feilmelding." },
-        { "action": "Bevis i BirkNext: åpne SearchBarn under «API calls» i Endpoint Discovery. Velg kallet for «B025» og kallet for «Anne-Marie» og trykk «Compare calls». Last ned begge som .har.", "expected": "Kallene for «25-», «-012», «B025», «0123», «B025-01234», UUID-en og «BIRK-12345» har criteria.birkId satt. Kallene for «Anne-Marie», «Kari Nordmann» og «Bjørn» har criteria.name satt. Sammenligningen viser «request $.criteria.birkId» under «Only in A» og «request $.criteria.name» under «Only in B»." }
+        { "action": "Søk etter tur på hver tekst i birkIdSok (Test Data «i14-barn», rad sok-tolking).", "expected": "Hvert søk gir treff på BirkId-er som inneholder teksten (eller «Ingen treff for …» for teksten i birkIdSokUtenTreff). Ingen feilmelding." },
+        { "action": "Søk etter tur på hver tekst i navneSok (samme rad).", "expected": "Trefflisten viser barn med navn som inneholder teksten, eller «Ingen treff for «…»»." },
+        { "action": "Søk på UUID-en du kopierte, og deretter på teksten i birkPrefiksSok.", "expected": "UUID-en finner barnet du kopierte den fra. Teksten i birkPrefiksSok gir treff eller «Ingen treff», ingen feilmelding." },
+        { "action": "Bevis i BirkNext: åpne SearchBarn under «API calls» i Endpoint Discovery. Velg ett kall fra birkIdSok og ett fra navneSok og trykk «Compare calls». Last ned begge som .har.", "expected": "Kallene for tekstene i birkIdSok, UUID-en og teksten i birkPrefiksSok har criteria.birkId satt. Kallene for tekstene i navneSok har criteria.name satt. Sammenligningen viser «request $.criteria.birkId» under «Only in A» og «request $.criteria.name» under «Only in B»." }
       ],
-      "testData": "«25-», «-012», «B025», «0123», «B025-01234», «Anne-Marie», «Kari Nordmann», «Bjørn», en UUID, «BIRK-12345».",
+      "testData": "Test Data «i14-barn», rad sok-tolking (birkIdSok, birkIdSokUtenTreff, navneSok og birkPrefiksSok), og en UUID du kopierer selv.",
       "roles": "Bruker A.",
-      "evidence": ".har av BirkId-søket «B025» og navnesøket «Anne-Marie», og skjermbilde av sammenligningen.",
+      "evidence": ".har av ett BirkId-søk og ett navnesøk, og skjermbilde av sammenligningen.",
       "dependencies": "M2LB-frontend (tolking av søketekst).",
       "sourceNote": "US 52582, brukerhistorie 2, akseptansekriterium 1–3.",
       "sources": [
@@ -389,22 +389,22 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql searchBarn",
-        "api-changes": "criteria.birkId = B014-0053",
+        "api-changes": "criteria.birkId = {testdata:i14-barn/bug-52361/birkId}",
         "api-expect": "ingen feil",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       },
       "title": "Søk på hel Birk-ID finner barnet",
       "priority": "P1",
       "estimateMinutes": 15,
-      "purpose": "Verifisere at bug 52361 er rettet: søk på «B014-0053» finner barnet som har denne Birk-ID-en (før: ingen treff, mens navnesøk fant barnet).",
-      "preconditions": ["Proxyen kjører, «Show real values» er på.", "Barnet «Test 2 BIRK testesen Kværne» med BirkId B014-0053 finnes (eller et annet barn med kjent BirkId)."],
+      "purpose": "Verifisere at bug 52361 er rettet: søk på hel BirkId finner barnet (Test Data «i14-barn», rad bug-52361; før: ingen treff, mens navnesøk fant barnet).",
+      "preconditions": ["Proxyen kjører, «Show real values» er på.", "Barnet i «i14-barn», rad bug-52361, finnes i målmiljøet (bytt det der med et annet barn med kjent BirkId om nødvendig)."],
       "steps": [
-        { "action": "Logg inn som bruker A og søk på «B014-0053».", "expected": "«Test 2 BIRK testesen Kværne» vises i trefflisten." },
-        { "action": "Søk på navnet «Test 2 BIRK testesen Kværne».", "expected": "Samme barn vises, med BirkId B014-0053." },
-        { "action": "Bevis i BirkNext: åpne de to søkekallene og last dem ned som .har.", "expected": "BirkId-søket har criteria.birkId «B014-0053» uendret (ikke f.eks. «BIRKB014-0053»), og results inneholder barnet. Navnesøket har criteria.name og samme barn med birkId «B014-0053»." },
-        { "action": "Bare hvis BirkId-søket ikke ga treff: velg «Resend with changes» på BirkId-kallet med criteria.birkId «B014-0053» og trykk «Send».", "expected": "Kommer barnet nå: feilen er i frontend (prefiks eller tolking). Kommer det ikke: feilen er i API-et eller dataene. Skriv hvilket i feilrapporten." }
+        { "action": "Logg inn som bruker A og søk på BirkId-en i rad bug-52361.", "expected": "Barnet i rad bug-52361 vises i trefflisten." },
+        { "action": "Søk på navnet i rad bug-52361.", "expected": "Samme barn vises, med samme BirkId." },
+        { "action": "Bevis i BirkNext: åpne de to søkekallene og last dem ned som .har.", "expected": "BirkId-søket har criteria.birkId uendret, akkurat som du skrev den (ingen prefiks som «BIRK» foran), og results inneholder barnet. Navnesøket har criteria.name og samme barn med samme birkId." },
+        { "action": "Bare hvis BirkId-søket ikke ga treff: velg «Resend with changes» på BirkId-kallet med criteria.birkId fra rad bug-52361 og trykk «Send».", "expected": "Kommer barnet nå: feilen er i frontend (prefiks eller tolking). Kommer det ikke: feilen er i API-et eller dataene. Skriv hvilket i feilrapporten." }
       ],
-      "testData": "BirkId B014-0053, navnet «Test 2 BIRK testesen Kværne».",
+      "testData": "Test Data «i14-barn», rad bug-52361 (BirkId og navn).",
       "roles": "Bruker A.",
       "evidence": ".har av BirkId-søket og navnesøket.",
       "dependencies": "PersonService, M2LB-frontend.",

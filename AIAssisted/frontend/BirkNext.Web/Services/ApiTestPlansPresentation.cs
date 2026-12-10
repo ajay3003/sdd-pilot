@@ -109,4 +109,21 @@ public static class ApiTestPlansPresentation
         ApiCaseOutcome.Failed => "bad",
         _ => "warn",
     };
+
+    /// <summary>One Test Data value a case uses: «kode67-barn / kode6 / birkId» and its value now, or why it is missing.</summary>
+    public sealed record TestDataUse(string Reference, string? Value, string? Problem);
+
+    /// <summary>
+    /// 2026-12-10 (user: «I dont want any hardcoded testdata»; «Check AQR UI»): the Test Data values a case reads in its changes, expected answer
+    /// and GraphQL variables, resolved as the run resolves them (an empty M2LB barnRegistreringId is calculated from the row's BirkId).
+    /// </summary>
+    public static IReadOnlyList<TestDataUse> TestDataUses(string? changes, string? expect, string? variables, Func<string, BirkNext.TestData.TestDataResourceContent?> find) =>
+        [.. new[] { changes, expect, variables }
+            .SelectMany(t => System.Text.RegularExpressions.Regex.Matches(t ?? "", @"\{testdata:[^{}]+\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Select(m => m.Value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(reference =>
+            {
+                var (value, problem) = ApiCaseRunner.ResolveTestData(reference, find);
+                return new TestDataUse(reference[10..^1].Replace("/", " / "), problem is null ? value : null, problem);
+            })];
 }

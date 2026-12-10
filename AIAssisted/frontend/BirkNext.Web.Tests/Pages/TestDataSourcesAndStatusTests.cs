@@ -186,26 +186,61 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
 
     // ── Filters ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    private static void Chip(IRenderedComponent<TestDataPage> page, string filter, string value) =>
+        page.Find($"[data-testid=td-filter-{filter}-option][data-value='{value}']").Click();
+
+    [Fact]
+    public void A_long_group_shows_ten_items_and_Show_more_adds_the_next_ten()
+    {
+        var many = Enumerable.Range(1, 23).Select(i => Xml($"report-{i:00}", TestDataApproval.Approved, TestDataSchemaStatus.Validated)).ToList();
+        var page = Page(new TestDataCatalogView(many, [], [Studio with { AssetCount = 23, Status = TestDataSourceStatus.Available }]));
+        Rows(page).Should().HaveCount(10);
+        page.Find("[data-testid=td-group-more-count]").TextContent.Should().Be("Showing 10 of 23 items");
+        page.Find("[data-testid=td-group-more]").TextContent.Should().Be("Show 10 more");
+        page.Find("[data-testid=td-group-more]").Click();
+        Rows(page).Should().HaveCount(20);
+        page.Find("[data-testid=td-group-more]").Click();
+        Rows(page).Should().HaveCount(23);
+        page.FindAll("[data-testid=td-group-more]").Should().BeEmpty();
+        page.Find("[data-testid=td-search]").Input("report-2");
+        Rows(page).Keys.Should().BeEquivalentTo(["report-20", "report-21", "report-22", "report-23"]);
+        page.Find("[data-testid=td-search]").Input("report");
+        Rows(page).Should().HaveCount(10, "a filter change starts on the first page again");
+    }
+
+    [Fact]
+    public void Options_in_one_filter_widen_and_filters_narrow_each_other()
+    {
+        var page = Page(Populated());
+        Chip(page, "status", nameof(TestDataAssetStatus.Draft));
+        var drafts = Rows(page).Count;
+        page.FindAll("[data-testid=td-filter-status-option]").Where(o => o.GetAttribute("data-value") != nameof(TestDataAssetStatus.Draft)).First().Click();
+        Rows(page).Count.Should().BeGreaterThan(drafts, "a second status widens");
+        page.Find("[data-testid=td-filter-count]").TextContent.Should().StartWith($"Showing {Rows(page).Count} of 5 items");
+    }
+
     [Fact]
     public void Filters_ByStatusScopeSourceTypeAndSearch_WithClearAndAnEmptyResult()
     {
         var page = Page(Populated());
         page.Find("[data-testid=td-count]").TextContent.Should().Be("(5 of 5)");
-        page.Find("[data-testid=td-filter-status]").Change(nameof(TestDataAssetStatus.Draft));
+        Chip(page, "status", nameof(TestDataAssetStatus.Draft));
         Rows(page).Keys.Should().Equal("draft-report");
         page.Find("[data-testid=td-count]").TextContent.Should().Be("(1 of 5)");
         page.Find("[data-testid=td-clear-filters]").Click();
         page.Find("[data-testid=td-search]").Input("orphan");
         Rows(page).Keys.Should().Equal("orphan-report");
         page.Find("[data-testid=td-clear-filters]").Click();
-        page.Find("[data-testid=td-filter-scope]").Change("QA");
+        page.Find("[data-testid=td-filters-toggle]").Click();
+        Chip(page, "scope", "QA");
         Rows(page).Keys.Should().Equal("no-record");
-        page.Find("[data-testid=td-filter-source]").Change("Schema Studio");
+        page.FindAll("[data-testid=td-filter-source-option][data-value='Schema Studio']").Should().BeEmpty("an option that would show nothing is not offered");
+        page.Find("[data-testid=td-search]").Input("nothing-is-called-this");
         page.Find("[data-testid=td-no-match]").TextContent.Should().Contain("No test data matches the selected filters");
         page.Find("[data-testid=td-clear-filters]").Click();
-        page.Find("[data-testid=td-filter-source]").Change("Schema Studio");
+        Chip(page, "source", "Schema Studio");
         Rows(page).Should().HaveCount(3);
-        page.Find("[data-testid=td-filter-type]").Change(nameof(TestDataDataType.XmlPayload));
+        Chip(page, "type", nameof(TestDataDataType.XmlPayload));
         Rows(page).Should().HaveCount(3);
     }
 

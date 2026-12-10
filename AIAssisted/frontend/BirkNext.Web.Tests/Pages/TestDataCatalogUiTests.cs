@@ -88,7 +88,8 @@ public sealed class TestDataCatalogUiTests : BunitContext
         var page = Page("assets");
 
         // The old Overview counts are the quick filters' counts now.
-        page.Find("[data-testid=td-quick]").TextContent.Should().Contain("Needs approval (1)").And.Contain("Approved (1)");
+        page.Find("[data-testid=td-quick-approval]").GetAttribute("aria-label").Should().Be("Needs approval (1)");
+        page.Find("[data-testid=td-quick-approved]").GetAttribute("aria-label").Should().Be("Approved (1)");
         var row = page.FindAll("[data-testid=td-asset]").Single(r => r.GetAttribute("data-alias") == "person-id");
         row.QuerySelector("[data-testid=td-status]")!.TextContent.Should().Be("Approved");
         row.NextElementSibling!.QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("Shared");

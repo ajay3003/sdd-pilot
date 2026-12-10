@@ -284,23 +284,26 @@ public sealed class TestDataRedesignTests : BunitContext
     }
 
     [Fact]
-    public void Quick_filters_have_counts_and_the_other_filters_sit_behind_Filters()
+    public void Quick_filters_have_counts_and_the_other_filters_sit_behind_More_filters()
     {
+        // 2026-12-10 (user: «Add pagination and filters to testdata page just like testplan»): chips with counts, as Testplaner.
         var page = Page();
-        page.Find("[data-testid=td-quick]").TextContent.Should().Contain("Needs approval (2)").And.Contain("Approved (1)");
+        page.Find("[data-testid=td-quick-approval]").GetAttribute("aria-label").Should().Be("Needs approval (2)");
+        page.Find("[data-testid=td-quick-approved]").GetAttribute("aria-label").Should().Be("Approved (1)");
         var toggle = page.Find("[data-testid=td-filters-toggle]");
-        toggle.TextContent.Should().Be("Filters (0)");
+        toggle.TextContent.Should().Be("More filters");
         toggle.GetAttribute("aria-expanded").Should().Be("false");
-        page.Find("#td-filters").HasAttribute("hidden").Should().BeTrue("nine selects are not shown before the data");
+        page.FindAll("[data-testid=td-filter]").Select(f => f.GetAttribute("data-filter")).Should().BeSubsetOf(["status", "type"], "the rest sit under More filters");
 
-        page.Find("[data-testid=td-quick-approval]").Change(true);
+        page.Find("[data-testid=td-quick-approval]").Click();
         page.FindAll("[data-testid=td-asset]").Select(r => r.GetAttribute("data-alias")).Should().BeEquivalentTo(["kode67-barn", "my-order"]);
+        page.Find("[data-testid=td-filter-count]").TextContent.Should().Contain("(filtered)");
         page.Find("[data-testid=td-clear-filters]").Click();
 
         page.Find("[data-testid=td-filters-toggle]").Click();
-        page.Find("#td-filters").HasAttribute("hidden").Should().BeFalse();
-        page.Find("[data-testid=td-filter-status]").Change(nameof(TestDataAssetStatus.Approved));
-        page.Find("[data-testid=td-filters-toggle]").TextContent.Should().Be("Filters (1)");
+        page.FindAll("[data-testid=td-filter]").Select(f => f.GetAttribute("data-filter")).Should().Contain("usage");
+        page.Find($"[data-testid=td-filter-status-option][data-value={nameof(TestDataAssetStatus.Approved)}]").Click();
+        page.Find("[data-testid=td-filters-toggle]").TextContent.Should().Be("Fewer filters (1 chosen)");
         page.FindAll("[data-testid=td-asset]").Select(r => r.GetAttribute("data-alias")).Should().Equal("kode67-saksbehandlere");
     }
 

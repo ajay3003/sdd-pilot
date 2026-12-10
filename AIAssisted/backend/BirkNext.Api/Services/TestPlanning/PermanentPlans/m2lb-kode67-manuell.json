@@ -65,15 +65,15 @@
       ],
       "steps": [
         {
-          "action": "Logg inn som saksbehandler A og søk på «B999-96».",
+          "action": "Logg inn som saksbehandler A og søk på testbarnas felles BirkId-start («kode67-sok»).",
           "expected": "Alle fire testbarna vises."
         },
         {
-          "action": "Logg inn som saksbehandler B og søk på «B999-96».",
+          "action": "Logg inn som saksbehandler B og søk på testbarnas felles BirkId-start («kode67-sok»).",
           "expected": "Bare barnet med skjult adresse og det ugraderte barnet vises; antallet treff er 2."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Saksbehandler A og B.",
       "testKind": "Manual",
@@ -115,7 +115,7 @@
           "expected": "Fødselsnummer vises."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Saksbehandler B og en bruker med full identitet.",
       "testKind": "Manual",
@@ -144,7 +144,7 @@
       ],
       "steps": [
         {
-          "action": "Som saksbehandler B: søk på «B999-9601».",
+          "action": "Som saksbehandler B: søk på BirkId-en til barnet med skjult adresse.",
           "expected": "Treffet er markert som grunndata."
         },
         {
@@ -152,7 +152,7 @@
           "expected": "Profilen viser ingen adresse, og åpning avvises eller viser bare grunndata slik løsningen gjør i dag."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Saksbehandler B.",
       "testKind": "Manual",
@@ -195,7 +195,7 @@
           "expected": "Tilgangen lagres og vises med sluttdato."
         },
         {
-          "action": "Logg inn som B og søk på «B999-9607».",
+          "action": "Logg inn som B og søk på Kode 7-barnets BirkId.",
           "expected": "Kode 7-barnet vises nå."
         },
         {
@@ -203,7 +203,7 @@
           "expected": "Kode 7-barnet vises ikke lenger."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Tilgangsforvalter C og saksbehandler B.",
       "testKind": "Manual",
@@ -246,7 +246,7 @@
           "expected": "Oppslaget står i loggen med din bruker og tidspunkt."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Saksbehandler A.",
       "testKind": "Manual",
@@ -289,7 +289,7 @@
           "expected": "Rapporten for Kode 6-barnet vises."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Bruker med og uten gradert tilgang.",
       "testKind": "Manual",
@@ -327,7 +327,7 @@
           "expected": "Ingen rad gjelder Kode 6- eller Kode 7-barnet."
         }
       ],
-      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
       "evidence": "Skjermbilder lagret som vedlegg på testtilfellet.",
       "roles": "Testleder.",
       "testKind": "Manual",

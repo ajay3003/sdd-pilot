@@ -5,8 +5,8 @@
   "resources": [
     {
       "alias": "kode67-barn",
-      "label": "Kode 6/7 – syntetiske barn",
-      "description": "Fire syntetiske barn i serien B999-96xx: Kode 6, Kode 7, skjult adresse og ugradert. Uten fødselsnummer (søk og oppslag bruker BirkId og barnRegistreringId). Forventet synlighet per saksbehandler (A har gradert tilgang til begge de graderte barna, B til ingen) følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Barna må finnes med samme id-er i målmiljøet (Person-registeret) før testene gir mening.",
+      "label": "Kode 6/7 – testbarn",
+      "description": "Fire testbarn, ett per sikkerhetsnivå: Kode 6, Kode 7, skjult adresse og ugradert. Bruk barn som finnes i målmiljøet med nettopp det sikkerhetsnivået; barnRegistreringId regnes ut fra BirkId, slik M2LB gjør. Uten fødselsnummer. Forventet synlighet per saksbehandler (A har gradert tilgang til begge de graderte barna, B til ingen) følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Er barnet på en rad ikke på det sikkerhetsnivået raden sier, feiler eller bekrefter testene ingenting om gradert tilgang.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -20,20 +20,20 @@
             "values": [
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B999-9606",
+                "type": "BirkId",
+                "value": "B022-0098",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Testbarn Kode 6",
+                "value": "Barn fire Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
-                "type": "Uuid",
-                "value": "c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
+                "type": "BarnRegistreringId",
+                "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
                 "required": true
               },
               {
@@ -83,20 +83,20 @@
             "values": [
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B999-9607",
+                "type": "BirkId",
+                "value": "B022-0059",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Testbarn Kode 7",
+                "value": "Ajay Barn Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
-                "type": "Uuid",
-                "value": "c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
+                "type": "BarnRegistreringId",
+                "value": "04cc7cef-923b-39a9-c5cc-e9b681bef83a",
                 "required": true
               },
               {
@@ -146,20 +146,20 @@
             "values": [
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B999-9601",
+                "type": "BirkId",
+                "value": "B022-0098",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Testbarn skjult adresse",
+                "value": "Barn fire Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
-                "type": "Uuid",
-                "value": "c1c1c1c1-0b67-4c01-8a01-b999c1c19601",
+                "type": "BarnRegistreringId",
+                "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
                 "required": true
               },
               {
@@ -209,20 +209,20 @@
             "values": [
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B999-9600",
+                "type": "BirkId",
+                "value": "B022-0059",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Testbarn ugradert",
+                "value": "Ajay Barn Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
-                "type": "Uuid",
-                "value": "c0c0c0c0-0b67-4c00-8a00-b999c0c09600",
+                "type": "BarnRegistreringId",
+                "value": "04cc7cef-923b-39a9-c5cc-e9b681bef83a",
                 "required": true
               },
               {
@@ -271,9 +271,35 @@
       }
     },
     {
+      "alias": "kode67-sok",
+      "label": "Kode 6/7 – søk på testbarna",
+      "description": "Felles start på testbarnas BirkId, brukt i searchBarn (delsøk) så ett søk treffer alle testbarna i «kode67-barn». Endre den når du bytter testbarn.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "testbarn",
+            "values": [
+              {
+                "name": "birkIdPrefiks",
+                "type": "String",
+                "value": "B022-00",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "alias": "kode67-saksbehandlere",
       "label": "Kode 6/7 – saksbehandlere",
-      "description": "Tre testbrukere (Entra object id-er for lokalt M2LB-miljø, der Bearer-token er brukerens id). A har «Se gradert barn» for Kode 6- og Kode 7-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tidsbegrenset tilgang i testplanen. Bytt id-ene til miljøets egne testbrukere ved behov.",
+      "description": "Tre testbrukere. A har «Se gradert barn» for Kode 6- og Kode 7-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tidsbegrenset tilgang i testplanen. Fyll inn brukerId (Entra object id) for miljøets egne testbrukere; tilfellene som trenger den, kjøres ikke før den er fylt inn.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -289,12 +315,6 @@
                 "name": "navn",
                 "type": "String",
                 "value": "Saksbehandler A – gradert tilgang",
-                "required": true
-              },
-              {
-                "name": "brukerId",
-                "type": "Uuid",
-                "value": "aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a",
                 "required": true
               },
               {
@@ -315,12 +335,6 @@
                 "required": true
               },
               {
-                "name": "brukerId",
-                "type": "Uuid",
-                "value": "bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b",
-                "required": true
-              },
-              {
                 "name": "operasjoner",
                 "type": "String",
                 "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile",
@@ -338,12 +352,6 @@
                 "required": true
               },
               {
-                "name": "brukerId",
-                "type": "Uuid",
-                "value": "cccc9600-0b67-4c0c-8c0c-5c5c5c5c960c",
-                "required": true
-              },
-              {
                 "name": "operasjoner",
                 "type": "String",
                 "value": "PersonService:SearchBarn, PersonService:ManageGradertBarntilgang",
@@ -356,8 +364,8 @@
     },
     {
       "alias": "kode67-sok-testbarn",
-      "label": "Kode 6/7 – searchBarn på B999-96",
-      "description": "Variabler til searchBarn: delsøk på BirkId som treffer alle fire testbarna. A skal se alle fire; B skal se skjult adresse (grunndata) og ugradert, men verken Kode 6 eller Kode 7, og totalCount skal ikke telle dem.",
+      "label": "Kode 6/7 – searchBarn på testbarna",
+      "description": "Variabler til searchBarn: delsøk på BirkId som treffer testbarna (samme verdi som «kode67-sok»). A skal se alle fire; B skal se skjult adresse (grunndata) og ugradert, men verken Kode 6 eller Kode 7, og totalCount skal ikke telle dem.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -365,7 +373,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"criteria\": {\"birkId\": \"B999-96\"}, \"page\": 1, \"pageSize\": 20}"
+        "json": "{\"criteria\": {\"birkId\": \"B022-00\"}, \"page\": 1, \"pageSize\": 20}"
       }
     },
     {
@@ -379,7 +387,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"c6c6c6c6-0b67-4c06-8a06-b999c6c69606\"}"
+        "json": "{\"barnRegistreringId\": \"2efb4448-d4d3-a56b-ad13-3770b2a9f2f5\"}"
       }
     },
     {
@@ -393,7 +401,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\"}"
+        "json": "{\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\"}"
       }
     },
     {
@@ -407,13 +415,13 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\"}"
+        "json": "{\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\"}"
       }
     },
     {
       "alias": "kode67-tildel-tilgang-kode7",
       "label": "Kode 6/7 – assignGradertBarntilgang (tidsbegrenset)",
-      "description": "Variabler til assignGradertBarntilgang: C gir B tilgang til Kode 7-barnet. validTo settes av kjøringen til 15 minutter fram i tid, så tilgangen utløper av seg selv (opprydding uten egen tilbaketrekking). Verdien her er bare en plassholder.",
+      "description": "Variabler til assignGradertBarntilgang: C gir B tilgang til Kode 7-barnet. validTo settes av kjøringen til 15 minutter fram i tid, så tilgangen utløper av seg selv (opprydding uten egen tilbaketrekking). validTo her er bare en plassholder. Fyll inn targetUserId (saksbehandler B sin brukerId).",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -421,7 +429,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"input\": {\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\", \"targetUserId\": \"bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b\", \"validTo\": \"2026-01-01T00:15:00Z\", \"reason\": \"BirkNext testkj\\u00f8ring (tidsbegrenset)\"}}"
+        "json": "{\"input\": {\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\", \"targetUserId\": \"\", \"validTo\": \"2026-01-01T00:15:00Z\", \"reason\": \"BirkNext testkjøring (tidsbegrenset)\"}}"
       }
     },
     {
@@ -435,7 +443,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"c6c6c6c6-0b67-4c06-8a06-b999c6c69606\", \"page\": 1, \"pageSize\": 20}"
+        "json": "{\"barnRegistreringId\": \"2efb4448-d4d3-a56b-ad13-3770b2a9f2f5\", \"page\": 1, \"pageSize\": 20}"
       }
     }
   ]

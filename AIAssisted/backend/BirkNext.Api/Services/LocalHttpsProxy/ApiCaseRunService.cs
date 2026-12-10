@@ -24,9 +24,12 @@ public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthentica
                 resent?.Id, resent?.SignedInAs, DateTimeOffset.UtcNow);
 
         // 2026-12-09 (US 52881): «{testdata:alias/row/field}» in the changes is the Test Data value of this workstation; nothing is sent without it.
-        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, alias => testData?.Find(alias)?.Current.Content);
-        if (testDataProblem is not null) return Result(ApiCaseOutcome.Refused, testDataProblem);
-        var spec = ApiCaseSpec.Parse(request.Operation, changes, request.Expect);
+        // 2026-12-10: and in the expected answer («inneholder ikke: {testdata:kode67-barn/kode6/birkId}»).
+        global::BirkNext.TestData.TestDataResourceContent? Find(string alias) => testData?.Find(alias)?.Current.Content;
+        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, Find);
+        var (expect, expectProblem) = ApiCaseRunner.ResolveTestData(request.Expect, Find);
+        if ((testDataProblem ?? expectProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem);
+        var spec = ApiCaseSpec.Parse(request.Operation, changes, expect);
         if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL getBarn» or «GET /api/path/{id}».");
         if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext resends read calls only (REST GET/HEAD or a GraphQL query). Do the {spec.Method} step in the application; its call is still judged in Seen in real use."));
         ObservedCall? call;

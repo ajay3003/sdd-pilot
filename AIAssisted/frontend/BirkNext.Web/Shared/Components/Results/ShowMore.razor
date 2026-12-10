@@ -6,19 +6,19 @@
    Not shown when everything is visible. *@
 @if (Total is { } total && Shown >= total && Error is null)
 {
-    @if (ShowAllShown && total > Step) { <p class="sm-count mt-muted msb-small" data-testid="@($"{TestId}-all")">Alle @total vises</p> }
+    @if (ShowAllShown && total > Step) { <p class="sm-count mt-muted msb-small" data-testid="@($"{TestId}-all")">@(Norwegian ? $"Alle {total} vises" : $"All {total} shown")</p> }
 }
 else
 {
     <div class="sm-more" data-testid="@($"{TestId}-row")">
         <span class="sm-count mt-muted msb-small" data-testid="@($"{TestId}-count")">@CountText</span>
         <Button Size="UiSize.Sm" Class="sm-button" Disabled="@_busy" aria-busy="@(_busy ? "true" : "false")" OnClick="MoreAsync" data-testid="@TestId">
-            @if (_busy) { <span class="loading-spinner" aria-hidden="true"></span><span>Laster flere …</span> }
+            @if (_busy) { <span class="loading-spinner" aria-hidden="true"></span><span>@(Norwegian ? "Laster flere …" : "Loading more …")</span> }
             else { <span>@ButtonText</span> }
         </Button>
         @if (Error is { } error)
         {
-            <span class="sm-error" role="alert" data-testid="@($"{TestId}-error")">@error <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="MoreAsync" data-testid="@($"{TestId}-retry")">Prøv igjen</Button></span>
+            <span class="sm-error" role="alert" data-testid="@($"{TestId}-error")">@error <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="MoreAsync" data-testid="@($"{TestId}-retry")">@(Norwegian ? "Prøv igjen" : "Try again")</Button></span>
         }
         <span class="visually-hidden" role="status" aria-live="polite" data-testid="@($"{TestId}-announce")">@_announce</span>
     </div>
@@ -40,14 +40,16 @@ else
     [Parameter] public string TestId { get; set; } = "show-more";
     /// <summary>Say «Alle N vises» once every row is shown.</summary>
     [Parameter] public bool ShowAllShown { get; set; }
+    /// <summary>2026-12-10: the shared components take a language; false for English pages (System Settings, Test Data).</summary>
+    [Parameter] public bool Norwegian { get; set; } = true;
 
     private bool _busy;
     private string _announce = "";
 
     private int Remaining => Total is { } t ? Math.Max(0, t - Shown) : Step;
     private int Next => Math.Min(Step, Remaining);
-    private string ButtonText => Total is null ? "Vis flere" : $"Vis {Next} flere";
-    private string CountText => Total is { } t ? $"Viser {Math.Min(Shown, t)} av {t}{(Noun.Length > 0 ? " " + Noun : "")}" : $"Viser {Shown}{(Noun.Length > 0 ? " " + Noun : "")}";
+    private string ButtonText => Norwegian ? (Total is null ? "Vis flere" : $"Vis {Next} flere") : (Total is null ? "Show more" : $"Show {Next} more");
+    private string CountText => (Norwegian ? "Viser " : "Showing ") + (Total is { } t ? $"{Math.Min(Shown, t)} {(Norwegian ? "av" : "of")} {t}" : $"{Shown}") + (Noun.Length > 0 ? " " + Noun : "");
 
     private async Task MoreAsync()
     {
@@ -62,6 +64,6 @@ else
             finally { _busy = false; }
         }
         else await task;
-        _announce = Error is null ? $"{Math.Max(0, Shown - before)} flere vises." : "";
+        _announce = Error is null ? (Norwegian ? $"{Math.Max(0, Shown - before)} flere vises." : $"{Math.Max(0, Shown - before)} more shown.") : "";
     }
 }

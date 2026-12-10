@@ -1,0 +1,207 @@
+{
+  "key": "i14",
+  "label": "M2LB – Iterasjon 14",
+  "applicationKey": "m2lb",
+  "resources": [
+    {
+      "alias": "i14-barn",
+      "label": "Iterasjon 14 – testbarn og søketekster",
+      "description": "Testbarna testplanen «M2LB – Iterasjon 14» bruker: barna fra US 52582 (delsøk på BirkId) og barnet fra bug 52361 og 52363. Barna må finnes i målmiljøet (sjekk med M2LB-teamet at databasen er nullstilt etter siste deploy). Finnes de ikke, bytter du BirkId her; barnRegistreringId regnes ut fra BirkId, slik M2LB gjør. Søketekstene hører til barnet på samme rad: bytter du barn, bytter du søketekstene også.",
+      "appliesTo": [
+        "m2lb",
+        "iterasjon-14"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "us52582-a",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0123",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "f7eb4877-b489-baef-af74-f3a5a92d071c",
+                "required": false
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Delsøk: finnes med del av nummeret, uansett store eller små bokstaver (I14-01)",
+                "required": true
+              },
+              {
+                "name": "sok1",
+                "type": "String",
+                "value": "25-",
+                "required": true
+              },
+              {
+                "name": "sok2",
+                "type": "String",
+                "value": "-012",
+                "required": true
+              },
+              {
+                "name": "sok3",
+                "type": "String",
+                "value": "b025-0123",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "us52582-b",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0001",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "85c55510-9358-fefa-b4ba-e0460c30bee2",
+                "required": false
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Treffes av «-0001» (I14-02)",
+                "required": true
+              },
+              {
+                "name": "sok",
+                "type": "String",
+                "value": "-0001",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "us52582-c",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0002",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "6286c02b-c0bb-1444-6cee-c4da011611ad",
+                "required": false
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Treffes av «-0002», ikke av «-0001» (I14-02)",
+                "required": true
+              },
+              {
+                "name": "sok",
+                "type": "String",
+                "value": "-0002",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "us52582-d",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B026-0001",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "6a456b62-e01b-d7c4-4873-b7b490119592",
+                "required": false
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Treffes av «-0001» sammen med us52582-b (I14-02)",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "bug-52361",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B014-0053",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "e4ca62eb-cb9f-8b83-79ba-5fe80ed792a3",
+                "required": false
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Test 2 BIRK testesen Kværne",
+                "required": true
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Søk på hel BirkId finner barnet (I14-10)",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "sok-tolking",
+            "values": [
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Søketekster som skal tolkes som BirkId-søk eller navnesøk (I14-03), skilt med «;»",
+                "required": true
+              },
+              {
+                "name": "birkIdSok",
+                "type": "String",
+                "value": "25-; -012; B025; 0123; B025-01234",
+                "required": true
+              },
+              {
+                "name": "birkIdSokUtenTreff",
+                "type": "String",
+                "value": "B025-01234",
+                "required": true
+              },
+              {
+                "name": "navneSok",
+                "type": "String",
+                "value": "Anne-Marie; Kari Nordmann; Bjørn",
+                "required": true
+              },
+              {
+                "name": "birkPrefiksSok",
+                "type": "String",
+                "value": "BIRK-12345",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

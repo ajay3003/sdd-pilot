@@ -87,6 +87,10 @@ public interface ITestDataApiService
     /// <summary>Creates (<paramref name="alias"/> null) or saves a new version (PUT, with the version the editor started from).</summary>
     Task<(TestDataResourceSaveResult? Result, string? Error)> SaveResourceAsync(string? alias, TestDataResourceDraft draft, CancellationToken ct = default) =>
         Task.FromResult<(TestDataResourceSaveResult?, string?)>((null, Unavailable));
+    Task<(TestDataResourceView? Resource, string? Error)> ResourceVersionAsync(string alias, int version, CancellationToken ct = default) =>
+        Task.FromResult<(TestDataResourceView?, string?)>((null, Unavailable));
+    Task<(TestDataResourceSaveResult? Result, string? Error)> RestoreResourceVersionAsync(string alias, int version, int expectedVersion, CancellationToken ct = default) =>
+        Task.FromResult<(TestDataResourceSaveResult?, string?)>((null, Unavailable));
     Task<(TestDataResourceSaveResult? Result, string? Error)> DuplicateResourceAsync(string alias, string newAlias, CancellationToken ct = default) =>
         Task.FromResult<(TestDataResourceSaveResult?, string?)>((null, Unavailable));
     Task<(IReadOnlyList<TestDataOperationOption>? Operations, string? Error)> ResourceOperationsAsync(string kind, CancellationToken ct = default) =>
@@ -287,6 +291,12 @@ public sealed class TestDataApiService(HttpClient http) : ITestDataApiService
     public Task<(TestDataResourceSaveResult? Result, string? Error)> SaveResourceAsync(string? alias, TestDataResourceDraft draft, CancellationToken ct = default) =>
         alias is null ? SendAsync<TestDataResourceSaveResult>(HttpMethod.Post, "api/test-data/resources", draft, ct)
             : SendAsync<TestDataResourceSaveResult>(HttpMethod.Put, $"api/test-data/resources/{Uri.EscapeDataString(alias)}", draft, ct);
+
+    public Task<(TestDataResourceView? Resource, string? Error)> ResourceVersionAsync(string alias, int version, CancellationToken ct = default) =>
+        SendAsync<TestDataResourceView>(HttpMethod.Get, $"api/test-data/resources/{Uri.EscapeDataString(alias)}/versions/{version}", null, ct);
+
+    public Task<(TestDataResourceSaveResult? Result, string? Error)> RestoreResourceVersionAsync(string alias, int version, int expectedVersion, CancellationToken ct = default) =>
+        SendAsync<TestDataResourceSaveResult>(HttpMethod.Post, $"api/test-data/resources/{Uri.EscapeDataString(alias)}/versions/{version}/restore", new { expectedVersion }, ct);
 
     public Task<(TestDataResourceSaveResult? Result, string? Error)> DuplicateResourceAsync(string alias, string newAlias, CancellationToken ct = default) =>
         SendAsync<TestDataResourceSaveResult>(HttpMethod.Post, $"api/test-data/resources/{Uri.EscapeDataString(alias)}/duplicate", new { alias = newAlias }, ct);

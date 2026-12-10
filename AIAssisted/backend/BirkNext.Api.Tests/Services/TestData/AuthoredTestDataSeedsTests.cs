@@ -94,7 +94,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
         kode67.Aliases.Should().Contain(["kode67-barn", "kode67-saksbehandlere", "kode67-sok-testbarn"]);
         (kode67.Present, kode67.Missing).Should().Be((kode67.Items.Count, 0));
         kode67.Items.Should().OnlyContain(i => i.Present && !i.Edited, "nothing was changed after seeding");
-        kode67.Items.Single(i => i.Alias == "kode67-barn").Label.Should().Be("Kode 6/7 – syntetiske barn");
+        kode67.Items.Single(i => i.Alias == "kode67-barn").Label.Should().Be("Kode 6/7 – testbarn");
 
         var current = store.Find("kode67-saksbehandlere")!;
         store.AddVersion("kode67-saksbehandlere", new TestDataResourceDraft { Alias = "kode67-saksbehandlere", Label = "Mine saksbehandlere", Content = current.Current.Content, ExpectedVersion = current.Current.Version });
@@ -102,7 +102,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
 
         kode67 = seeds.Sets()[0];
         (kode67.Present, kode67.Missing).Should().Be((kode67.Items.Count - 1, 1));
-        kode67.Items.Single(i => i.Alias == "kode67-sok-testbarn").Should().Be(new TestDataBuiltInItem("kode67-sok-testbarn", "Kode 6/7 – searchBarn på B999-96", false, false));
+        kode67.Items.Single(i => i.Alias == "kode67-sok-testbarn").Should().Be(new TestDataBuiltInItem("kode67-sok-testbarn", "Kode 6/7 – searchBarn på testbarna", false, false));
         kode67.Items.Single(i => i.Alias == "kode67-saksbehandlere").Should().Be(new TestDataBuiltInItem("kode67-saksbehandlere", "Mine saksbehandlere", true, true));
         seeds.Sets()[1].Missing.Should().Be(0, "the other set is unaffected");
     }

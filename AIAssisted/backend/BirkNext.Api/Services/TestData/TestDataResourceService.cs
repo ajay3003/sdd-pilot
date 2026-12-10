@@ -50,6 +50,31 @@ public sealed class TestDataResourceService(AuthoredTestDataStore store, TestDat
         };
     }
 
+    /// <summary>One earlier version as it was saved (its values, label and description), for the history in Edit data.</summary>
+    public TestDataResourceView? GetVersion(string alias, int version)
+    {
+        if (store.Find(alias) is not { } r || r.Versions.FirstOrDefault(v => v.Version == version) is not { } v) return null;
+        return View(r) with { Label = v.Label, Description = v.Description, EnvironmentId = v.EnvironmentId, AppliesTo = v.AppliesTo, Content = v.Content, Version = v.Version, UpdatedAt = v.CreatedAt };
+    }
+
+    /// <summary>
+    /// 2026-12-10 (user: «add history with restore»): an earlier version's values come back as a NEW version (history is append-only, nothing
+    /// is deleted), validated like any save. <paramref name="expectedVersion"/> is the version the tester saw as current (409 on a mismatch).
+    /// </summary>
+    public async Task<TestDataResourceSaveResult> RestoreVersionAsync(string alias, int version, int expectedVersion, CancellationToken ct)
+    {
+        if (store.Find(alias) is not { } existing) return new(false, null, new([]), "Not found.");
+        if (existing.Versions.FirstOrDefault(v => v.Version == version) is not { } old) return new(false, View(existing), new([]), $"{alias} has no version {version}.");
+        if (version == existing.Current.Version) return new(false, View(existing), new([]), $"Version {version} is already the current version.");
+        var result = await UpdateAsync(alias, new TestDataResourceDraft
+        {
+            Alias = alias, Label = old.Label, Description = old.Description, EnvironmentId = old.EnvironmentId, AppliesTo = old.AppliesTo, Content = old.Content,
+            ExpectedVersion = expectedVersion, ChangeNote = $"Restored version {version}",
+        }, ct);
+        return result.Message == "Nothing changed." ? result with { Message = $"Version {version} has the same values as the current version; nothing was saved." }
+            : result.Saved ? result with { Message = $"Version {version} restored as version {result.Resource!.Version}. Earlier versions are kept in the history." } : result;
+    }
+
     /// <summary>Copies the current content as a new resource (version 1, Draft). Approval and bindings are never copied.</summary>
     public async Task<TestDataResourceSaveResult> DuplicateAsync(string alias, string newAlias, CancellationToken ct)
     {

@@ -264,6 +264,23 @@ public sealed class TestDataController(TestDataSchemaValidationService catalog, 
         return result.Saved || result.Message == "Nothing changed." ? Ok(result) : result.Conflict ? Conflict(result) : result.Resource is null && result.Message == "Not found." ? NotFound(result) : UnprocessableEntity(result);
     }
 
+    /// <summary>One earlier version of added data (its values as saved).</summary>
+    [HttpGet("resources/{alias}/versions/{version:int}")]
+    public ActionResult<TestDataResourceView> ResourceVersion([FromServices] TestDataResourceService resources, string alias, int version) =>
+        resources.GetVersion(alias, version) is { } view ? Ok(view) : NotFound();
+
+    public sealed record RestoreVersionRequest(int ExpectedVersion);
+
+    /// <summary>Restores an earlier version as a new version; the history keeps every version.</summary>
+    [HttpPost("resources/{alias}/versions/{version:int}/restore")]
+    public async Task<ActionResult<TestDataResourceSaveResult>> RestoreResourceVersion([FromServices] TestDataResourceService resources, string alias, int version,
+        [FromBody] RestoreVersionRequest request, CancellationToken ct)
+    {
+        var result = await resources.RestoreVersionAsync(alias, version, request.ExpectedVersion, ct);
+        return result.Saved || result.Message?.Contains("nothing was saved") == true ? Ok(result) : result.Conflict ? Conflict(result)
+            : result.Message == "Not found." ? NotFound(result) : UnprocessableEntity(result);
+    }
+
     public sealed record DuplicateResourceRequest(string Alias);
 
     [HttpPost("resources/{alias}/duplicate")]

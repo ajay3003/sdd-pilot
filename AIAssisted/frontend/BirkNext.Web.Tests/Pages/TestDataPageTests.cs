@@ -99,7 +99,7 @@ public sealed class TestDataPageTests : BunitContext
     {
         Show("assets");
         var page = Render<TestDataPage>();
-        page.Find("[data-testid=td-filter-type]").Change(nameof(TestDataDataType.ExpectedResult));
+        page.Find($"[data-testid=td-filter-type-option][data-value={nameof(TestDataDataType.ExpectedResult)}]").Click();
         page.FindAll("[data-testid=td-asset]").Select(row => row.GetAttribute("data-alias")).Should().Equal("expected-record");
     }
 
