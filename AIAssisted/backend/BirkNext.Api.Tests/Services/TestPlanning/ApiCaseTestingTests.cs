@@ -601,6 +601,12 @@ public sealed class ApiCaseTestingTests
         var data = BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Load().Single(s => s.Key == "us51990").Resources.Single(r => r.Alias == "us51990-barn");
         BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Problems(data).Should().BeEmpty("the seed must be accepted by Add data");
         data.Content.Rows.Select(r => r.Values.Single(v => v.Name == "alias").Value).Should().Equal("Ajay Barn Anand", "Barn fire Anand");
+        foreach (var row in data.Content.Rows)
+        {
+            var birkId = row.Values.Single(v => v.Name == "birkId").Value;
+            var expected = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(birkId))[..16]);
+            row.Values.Single(v => v.Name == "barnRegistreringId").Value.Should().Be(expected.ToString(), $"derived from {birkId} as M2LB PersonAdapter does");
+        }
         plan.Cases.Select(c => c.Id).Should().Equal("US51990-01", "US51990-02", "US51990-03", "US51990-04");
         foreach (var c in plan.Cases)
         {
@@ -613,7 +619,10 @@ public sealed class ApiCaseTestingTests
             SelfContained(c.Id, edits, spec);
             var raw = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.ChangesKey);
             raw.Should().Contain("{testdata:us51990-barn/");
-            ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().Contain("Fill in", "the ids are the tester's to fill in");
+            // 2026-12-10: the ids are derived from the BirkId as M2LB's PersonAdapter does (SHA-256, first 16 bytes), so they resolve everywhere.
+            var resolved = ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null);
+            resolved.Problem.Should().BeNull();
+            resolved.Changes.Should().ContainAny("c07c482e-3a31-2740-e6fd-1e48000e5ec1", "b4e6969b-6fc6-15a8-0641-5820f713bbcb");
         }
 
         var monthHasReport = "{\n  \"data\": {\n    \"reportMonth\": {\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": true,\n      \"reports\": [\n        { \"receivedAt\": \"2026-11-05T10:00:00Z\" }\n      ]\n    }\n  }\n}";
