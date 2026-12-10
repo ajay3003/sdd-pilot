@@ -62,9 +62,16 @@ public enum ApiCallKind { Rest, GraphQl }
 /// <summary>One change to a captured call: a GraphQL variable path (<c>criteria.birkId</c>), a REST path parameter (<c>{id}</c>) or a REST query parameter.</summary>
 public sealed record ApiCaseChange(string Target, string Value);
 
-public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError }
+/// <summary>2026-12-10 (user: «How are assertions handled» → «yes» to exact checks): besides text checks, a field by path (= / !=), empty, present
+/// or missing, a count, the response time and a response header.</summary>
+public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError, FieldEquals, FieldNotEquals, FieldEmpty, FieldExists, FieldMissing, Count, Time, Header }
 
-public sealed record ApiCaseExpectation(ApiExpectationKind Kind, string Value);
+/// <summary>One check. <see cref="Path"/>: a JSON path («data.reportMonth.reports[0].period») or a header name; <see cref="Op"/>: =, !=, &lt;, &lt;=, &gt;, &gt;= or «inneholder».</summary>
+public sealed record ApiCaseExpectation(ApiExpectationKind Kind, string Value)
+{
+    public string? Path { get; init; }
+    public string? Op { get; init; }
+}
 
 /// <summary>An API case: which call (REST method + path template, or GraphQL operation), what to change, and what the answer must be.</summary>
 public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path, string? Operation, IReadOnlyList<ApiCaseChange> Changes, IReadOnlyList<ApiCaseExpectation> Expectations)
@@ -72,6 +79,10 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
     public const string OperationKey = "operation";
     public const string ChangesKey = "api-changes";
     public const string ExpectKey = "api-expect";
+    /// <summary>2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»): the GraphQL document and its
+    /// variables (JSON) the case sends itself, so no captured call is needed. A REST case needs only its path.</summary>
+    public const string QueryKey = "graphql-query";
+    public const string VariablesKey = "graphql-variables";
     private static readonly string[] Methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
     /// <summary>The call as the tester reads it: «GraphQL getBarn» or «GET /api/autorisasjon/users/{id}/barn».</summary>
@@ -87,6 +98,8 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
     /// Reads the three fields. Operation: «GraphQL getBarn», «query getBarn», «getBarn», «POST /api/person/graphql getBarn» (GraphQL) or
     /// «GET /api/x/{id}» (REST). Changes: «name = value» separated by «;» or new lines. Expectations: «status: 200», «inneholder: X»,
     /// «inneholder ikke: X», «feil: tekst», «ingen feil» (English: contains, not contains, error, no error); a bare text means «inneholder».
+    /// 2026-12-10 exact checks: «data.x.y = true», «data.x != null», «data.x.items er tom», «data.x finnes» / «finnes ikke», «antall data.x.items &gt;= 1»,
+    /// «tid &lt; 2000 ms», «header Cache-Control inneholder no-store».
     /// Null when the operation is missing or unreadable.
     /// </summary>
     public static ApiCaseSpec? Parse(string? operation, string? changes, string? expect)
@@ -137,6 +150,7 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
         {
             var lower = raw.ToLowerInvariant();
             if (lower is "ingen feil" or "no error" or "no errors") { list.Add(new(ApiExpectationKind.NoGraphQlError, "")); continue; }
+            if (Exact(raw) is { } exact) { list.Add(exact); continue; }
             var colon = raw.IndexOf(':');
             var key = colon > 0 ? raw[..colon].Trim().ToLowerInvariant() : "";
             var value = (colon > 0 ? raw[(colon + 1)..] : raw).Trim().Trim('«', '»', '"').Trim();
@@ -153,6 +167,41 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
             if (value.Length > 0) list.Add(new(kind.Value, value));
         }
         return list;
+    }
+
+    private const string JsonPath = @"[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])*(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])*)*";
+    private static readonly System.Text.RegularExpressions.Regex CountPattern = new(@"^(?:antall|count)\s+(?<path>" + JsonPath + @")\s*(?<op>>=|<=|!=|=|<|>)\s*(?<n>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex TimePattern = new(@"^(?:tid|time|svartid)\s*(?<op><=|<)\s*(?<n>\d+)\s*ms$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex HeaderPattern = new(@"^header\s+(?<name>[A-Za-z0-9-]+)\s*(?:(?<op>inneholder|contains|=)\s*(?<value>.+)|(?<exists>finnes|exists))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    // A field check names a path with a dot or an index («data.x», «items[0]»), so prose with «=» stays a text check.
+    private static readonly System.Text.RegularExpressions.Regex FieldPattern = new(@"^(?<path>" + JsonPath + @")\s*(?:(?<op>!=|=)\s*(?<value>.+)|(?<word>er tom|is empty|finnes ikke|missing|does not exist|finnes|exists))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The exact checks (2026-12-10): «antall data.x.items = 0», «tid &lt; 2000 ms», «header Cache-Control inneholder no-store»,
+    /// «data.reportMonth.expectedToReport = true», «data.x != null», «data.x.reports er tom», «data.x finnes» / «finnes ikke».</summary>
+    private static ApiCaseExpectation? Exact(string raw)
+    {
+        var text = raw.Trim();
+        if (CountPattern.Match(text) is { Success: true } c)
+            return new(ApiExpectationKind.Count, c.Groups["n"].Value) { Path = c.Groups["path"].Value, Op = c.Groups["op"].Value };
+        if (TimePattern.Match(text) is { Success: true } t)
+            return new(ApiExpectationKind.Time, t.Groups["n"].Value) { Op = t.Groups["op"].Value };
+        if (HeaderPattern.Match(text) is { Success: true } h)
+            return h.Groups["exists"].Success
+                ? new(ApiExpectationKind.Header, "") { Path = h.Groups["name"].Value, Op = "finnes" }
+                : new(ApiExpectationKind.Header, h.Groups["value"].Value.Trim().Trim('«', '»')) { Path = h.Groups["name"].Value, Op = h.Groups["op"].Value.ToLowerInvariant() == "=" ? "=" : "inneholder" };
+        if (FieldPattern.Match(text) is { Success: true } f && (f.Groups["path"].Value.Contains('.') || f.Groups["path"].Value.Contains('[')))
+        {
+            var path = f.Groups["path"].Value;
+            if (f.Groups["op"].Success)
+                return new(f.Groups["op"].Value == "=" ? ApiExpectationKind.FieldEquals : ApiExpectationKind.FieldNotEquals, f.Groups["value"].Value.Trim()) { Path = path, Op = f.Groups["op"].Value };
+            return f.Groups["word"].Value.ToLowerInvariant() switch
+            {
+                "er tom" or "is empty" => new(ApiExpectationKind.FieldEmpty, "") { Path = path },
+                "finnes" or "exists" => new(ApiExpectationKind.FieldExists, "") { Path = path },
+                _ => new(ApiExpectationKind.FieldMissing, "") { Path = path },
+            };
+        }
+        return null;
     }
 
     /// <summary>
@@ -281,13 +330,60 @@ public static class ApiCaseRunner
 
     /// <summary>Judges the answer. A text check needs the response body (values on); without it the check is Not assessed, never passed.</summary>
     public static IReadOnlyList<ApiCaseCheck> Evaluate(IReadOnlyList<ApiCaseExpectation> expectations, int status, string? body, bool bodyHasValues,
-        IReadOnlyList<string> graphQlErrors)
+        IReadOnlyList<string> graphQlErrors, double? elapsedMs = null, IReadOnlyList<KeyValuePair<string, string>>? headers = null)
     {
         var checks = new List<ApiCaseCheck>();
+        JsonNode? json = null;
+        var jsonRead = false;
+        bool ReadJson()
+        {
+            if (!jsonRead) { jsonRead = true; try { json = body is null ? null : JsonNode.Parse(body); } catch (JsonException) { json = null; } }
+            return json is not null;
+        }
         foreach (var e in expectations)
         {
             switch (e.Kind)
             {
+                case ApiExpectationKind.FieldEquals or ApiExpectationKind.FieldNotEquals or ApiExpectationKind.FieldEmpty or ApiExpectationKind.FieldExists
+                    or ApiExpectationKind.FieldMissing or ApiExpectationKind.Count:
+                {
+                    var name = Label(e);
+                    if (!bodyHasValues || body is null) { checks.Add(new(name, null, "Not assessed: the answer's values are not available. Turn on «Show real values» in Endpoint Discovery.")); break; }
+                    if (!ReadJson()) { checks.Add(new(name, false, "The answer is not JSON, so the field cannot be read.")); break; }
+                    var (present, node) = Field(json, e.Path!);
+                    checks.Add(e.Kind switch
+                    {
+                        ApiExpectationKind.FieldExists => new(name, present, present ? $"The field is there: {Show(node)}." : "The field is not in the answer."),
+                        ApiExpectationKind.FieldMissing => new(name, !present, present ? $"The field is there: {Show(node)}." : "The field is not in the answer."),
+                        ApiExpectationKind.FieldEmpty => new(name, present && Empty(node), !present ? "The field is not in the answer." : $"The value is {Show(node)}."),
+                        ApiExpectationKind.Count => CountCheck(name, e, present, node),
+                        _ => FieldCheck(name, e, present, node),
+                    });
+                    break;
+                }
+                case ApiExpectationKind.Time:
+                {
+                    var name = Label(e);
+                    if (elapsedMs is not { } ms) { checks.Add(new(name, null, "Not assessed: the response time was not measured.")); break; }
+                    var limit = double.Parse(e.Value, System.Globalization.CultureInfo.InvariantCulture);
+                    checks.Add(new(name, e.Op == "<=" ? ms <= limit : ms < limit, $"The answer took {ms:0} ms."));
+                    break;
+                }
+                case ApiExpectationKind.Header:
+                {
+                    var name = Label(e);
+                    if (headers is null) { checks.Add(new(name, null, "Not assessed: the response headers are not available.")); break; }
+                    var values = headers.Where(h => string.Equals(h.Key, e.Path, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value).ToList();
+                    var shown = values.Count == 0 ? "The header is not in the answer." : $"{e.Path}: {string.Join(", ", values)}";
+                    var held = e.Op switch
+                    {
+                        "finnes" => values.Count > 0,
+                        "=" => values.Any(v => string.Equals(v.Trim(), e.Value, StringComparison.OrdinalIgnoreCase)),
+                        _ => values.Any(v => v.Contains(e.Value, StringComparison.OrdinalIgnoreCase)),
+                    };
+                    checks.Add(new(name, held, shown));
+                    break;
+                }
                 case ApiExpectationKind.Status:
                     var ok = int.TryParse(e.Value, out var wanted) ? wanted == status : e.Value.Length == 3 && e.Value.EndsWith("xx", StringComparison.OrdinalIgnoreCase) && e.Value[0] == (char)('0' + status / 100);
                     checks.Add(new($"Status {e.Value}", ok, $"The answer was HTTP {status}."));
@@ -309,6 +405,74 @@ public static class ApiCaseRunner
             }
         }
         return checks;
+    }
+
+    /// <summary>How a check reads on the result, in the tester's own words.</summary>
+    public static string Label(ApiCaseExpectation e) => e.Kind switch
+    {
+        ApiExpectationKind.FieldEquals => $"{e.Path} = {e.Value}",
+        ApiExpectationKind.FieldNotEquals => $"{e.Path} != {e.Value}",
+        ApiExpectationKind.FieldEmpty => $"{e.Path} er tom",
+        ApiExpectationKind.FieldExists => $"{e.Path} finnes",
+        ApiExpectationKind.FieldMissing => $"{e.Path} finnes ikke",
+        ApiExpectationKind.Count => $"Antall {e.Path} {e.Op} {e.Value}",
+        ApiExpectationKind.Time => $"Svartid {e.Op} {e.Value} ms",
+        ApiExpectationKind.Header => e.Op == "finnes" ? $"Header {e.Path} finnes" : $"Header {e.Path} {(e.Op == "=" ? "=" : "inneholder")} {e.Value}",
+        _ => e.Value,
+    };
+
+    /// <summary>The value at a path («data.reportMonth.reports[0].period»): whether it is there (a JSON null counts as there), and the value.</summary>
+    public static (bool Present, JsonNode? Node) Field(JsonNode? root, string path)
+    {
+        var node = root;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(path, @"([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]"))
+        {
+            if (m.Groups[1].Success)
+            {
+                if (node is not JsonObject obj || !obj.TryGetPropertyValue(m.Groups[1].Value, out var child)) return (false, null);
+                node = child;
+            }
+            else
+            {
+                var index = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (node is not JsonArray array || index >= array.Count) return (false, null);
+                node = array[index];
+            }
+        }
+        return (true, node);
+    }
+
+    private static bool Empty(JsonNode? node) => node switch
+    {
+        null => true,
+        JsonArray a => a.Count == 0,
+        JsonObject o => o.Count == 0,
+        JsonValue v when v.TryGetValue<string>(out var s) => s.Length == 0,
+        _ => false,
+    };
+
+    private static string Show(JsonNode? node)
+    {
+        var text = node is null ? "null" : node.ToJsonString();
+        return text.Length > 120 ? text[..117] + "…" : text;
+    }
+
+    private static ApiCaseCheck FieldCheck(string label, ApiCaseExpectation e, bool present, JsonNode? node)
+    {
+        if (!present) return new(label, e.Kind == ApiExpectationKind.FieldNotEquals, "The field is not in the answer.");
+        var expected = Literal(e.Value);
+        // A JSON value compares as JSON (true, 3, "x", null); unquoted text compares with the field's text, case and spacing as written.
+        var equal = JsonNode.DeepEquals(node, expected) || (node is JsonValue v && v.TryGetValue<string>(out var s) && string.Equals(s, e.Value.Trim().Trim('"'), StringComparison.Ordinal));
+        return new(label, e.Kind == ApiExpectationKind.FieldEquals ? equal : !equal, $"The value is {Show(node)}.");
+    }
+
+    private static ApiCaseCheck CountCheck(string label, ApiCaseExpectation e, bool present, JsonNode? node)
+    {
+        int? count = node switch { JsonArray a => a.Count, JsonObject o => o.Count, null when present => 0, _ => null };
+        if (count is not { } n) return new(label, false, present ? $"The field is not a list: {Show(node)}." : "The field is not in the answer.");
+        var wanted = int.Parse(e.Value, System.Globalization.CultureInfo.InvariantCulture);
+        var ok = e.Op switch { ">=" => n >= wanted, "<=" => n <= wanted, ">" => n > wanted, "<" => n < wanted, "!=" => n != wanted, _ => n == wanted };
+        return new(label, ok, $"The answer has {n}.");
     }
 
     private static string Squash(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"""\s*:\s*", "\":");
@@ -353,13 +517,58 @@ public sealed record ApiCaseCheck(string Label, bool? Passed, string Detail);
 public sealed record ApiCaseRunRequest(string SessionId, string ProfileId, string ContextFingerprint, string PlanId, string PlanName, string CaseId,
     string CaseTitle, string CallId, string Operation, string? Changes, string? Expect);
 
+/// <summary>
+/// 2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»; «In some cases we dont have frontend»): «Kjør»
+/// on an API case built from the case itself — its REST path, or its GraphQL document and variables — sent to the selected Target Environment.
+/// The environment lives in the browser, so its addresses come with the request; the backend re-checks every one (HTTPS, approved hosts,
+/// read-only) and signs in itself: the environment's unattended API credential, else the tester's proxy session, else none.
+/// </summary>
+public sealed record ApiCaseDirectRunRequest
+{
+    public string ProfileId { get; init; } = "";
+    public string? ContextFingerprint { get; init; }
+    public string EnvironmentType { get; init; } = "";
+    public string TargetUrl { get; init; } = "";
+    public List<string> ApprovedHosts { get; init; } = [];
+    /// <summary>Where a REST path is resolved (the environment's REST base, else its target URL).</summary>
+    public string? RestBaseUrl { get; init; }
+    /// <summary>Where a GraphQL case is sent when the case names no path (the environment's GraphQL endpoint).</summary>
+    public string? GraphQlEndpoint { get; init; }
+    public string PlanId { get; init; } = "";
+    public string PlanName { get; init; } = "";
+    public string CaseId { get; init; } = "";
+    public string CaseTitle { get; init; } = "";
+    public string Operation { get; init; } = "";
+    public string? Changes { get; init; }
+    public string? Expect { get; init; }
+    public string? GraphQlQuery { get; init; }
+    public string? GraphQlVariables { get; init; }
+}
+
+/// <summary>2026-12-10: which in-memory request/response of an API case sent from the case to show.</summary>
+public sealed record ApiCaseExchangeQuery(string ProfileId, string CallId);
+
 /// <summary>A stored API case run: the outcome and checks only — never a request or response body (M2LB data is personal).</summary>
 public sealed record ApiCaseRunResult(Guid Id, string PlanId, string PlanName, string CaseId, string CaseTitle, string ProfileId, ApiCaseOutcome Outcome,
-    string Message, int? Status, IReadOnlyList<ApiCaseCheck> Checks, string? ResentCallId, string? SignedInAs, DateTimeOffset At);
+    string Message, int? Status, IReadOnlyList<ApiCaseCheck> Checks, string? ResentCallId, string? SignedInAs, DateTimeOffset At)
+{
+    /// <summary>2026-12-10: sent from the case itself (no captured call). Its request and response are kept in memory only, until BirkNext restarts.</summary>
+    public bool FromCase { get; init; }
+    /// <summary>How the call was signed in («API credential (client credentials)», «Your proxy session», «None»).</summary>
+    public string? SignIn { get; init; }
+    public double? ElapsedMs { get; init; }
+}
 
 /// <summary>One API case of a testplan, as API Quality Review lists it (the case's own fields; <see cref="Readable"/> = the call can be read).</summary>
 public sealed record ApiTestCaseView(string CaseId, string StableId, string Title, IReadOnlyList<string> Tools, string? Operation, string? Changes, string? Expect,
-    bool Readable, string? Display, bool ReadOnly, ApiCallKind? Kind, string? Method, string? Path, string? OperationName);
+    bool Readable, string? Display, bool ReadOnly, ApiCallKind? Kind, string? Method, string? Path, string? OperationName)
+{
+    /// <summary>2026-12-10: the GraphQL document and variables the case sends itself (null = only a captured call can give them).</summary>
+    public string? GraphQlQuery { get; init; }
+    public string? GraphQlVariables { get; init; }
+    /// <summary>The case carries its whole request: a REST path, or a GraphQL document. Then no captured call is needed.</summary>
+    public bool SelfContained => Readable && ReadOnly && (Kind == ApiCallKind.Rest ? !string.IsNullOrWhiteSpace(Path) : !string.IsNullOrWhiteSpace(GraphQlQuery));
+}
 
 /// <summary>A testplan with at least one case whose Verktøy is API Quality Review (written, or implied by the case's content).</summary>
 public sealed record ApiTestPlanView(Guid PlanId, string PlanName, string? Kind, string? SeedKey, int CaseCount, IReadOnlyList<ApiTestCaseView> Cases);
@@ -375,7 +584,11 @@ public static class ApiTestPlans
             return new ApiTestCaseView(c.Source.ScenarioId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle,
                 CaseTools.Effective(c.Edits, c.EffectiveSteps), TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.OperationKey),
                 TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.ChangesKey), TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.ExpectKey),
-                spec is not null, spec?.Display, spec?.ReadOnly ?? false, spec?.Kind, spec?.Method, spec?.Path, spec?.Operation);
+                spec is not null, spec?.Display, spec?.ReadOnly ?? false, spec?.Kind, spec?.Method, spec?.Path, spec?.Operation)
+            {
+                GraphQlQuery = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.QueryKey),
+                GraphQlVariables = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.VariablesKey),
+            };
         }).ToList();
         return cases.Count == 0 ? null : new(plan.Id, plan.PlanName, plan.Kind?.ToString(), plan.SeedKey, plan.Cases.Count, cases);
     }

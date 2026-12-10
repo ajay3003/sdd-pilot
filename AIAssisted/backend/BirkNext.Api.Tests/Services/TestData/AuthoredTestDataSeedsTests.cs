@@ -196,7 +196,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
 
         new AuthoredTestDataEditor(store, seeds).ClearLocal().Should().BeGreaterThan(0);
         seeds.Missing().Should().BeEmpty("a reset is not «missing built-in data»");
-        seeds.EnsureFor("m2lb", [], []).Should().Contain(["kode67-barn", "us52881-barn"]);
+        seeds.EnsureFor("m2lb", [], []).Should().Contain(["kode67-barn", "us52881-barn", "us51990-barn"]);
     }
 
     [Fact]

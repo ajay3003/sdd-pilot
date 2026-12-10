@@ -262,6 +262,10 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
     public async Task MaterializeAsync(IJSRuntime js, string environmentId)
     {
         if (IsMaterialized || _seedJson is null || !_seedProfileIds.Contains(environmentId)) return;
+        // 2026-12-09: never write the examples over environments saved meanwhile (another tab): adopt those instead — before, they were lost.
+        string? stored = null;
+        try { stored = await js.InvokeAsync<string?>("birkNextStorage.getItem", StorageKey); } catch (JSException) { }
+        if (!string.IsNullOrWhiteSpace(stored) && stored != _seedJson) { await ReloadAsync(js); return; }
         await js.InvokeVoidAsync("birkNextStorage.setItem", StorageKey, _seedJson);
         _baseJson = _seedJson;
         _ownContent.Add(_seedJson);

@@ -50,6 +50,11 @@ public interface IAuthenticatedApiExecutionService
     /// </summary>
     Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Resending calls is not supported in this host.");
+
+    /// <summary>2026-12-10: the same read-only request with a caller-given host scope and sign-in (API cases sent from the case itself).</summary>
+    Task<InspectionExchange> SendReadOnlyAsync(ApprovedHostSet scope, string method, string url, string? graphQlBody,
+        Func<HttpRequestMessage, CancellationToken, Task<IReadOnlyCollection<string>>> signIn, string credentialLabel, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Sending calls is not supported in this host.");
 }
 
 /// <summary>One request/response exchange made for the call inspector, as raw parts (credential already replaced). Memory only.</summary>
@@ -369,9 +374,20 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         };
     }
 
-    public async Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default)
+    public Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default) =>
+        SendReadOnlyAsync(_sessions.GetScope(session), method, url, graphQlBody,
+            (message, _) => { Apply(session, message); return Task.FromResult<IReadOnlyCollection<string>>(["Authorization"]); },
+            "Bearer (your signed-in session, applied by BirkNext)", cancellationToken);
+
+    /// <summary>
+    /// 2026-12-10: one read-only request for the inspector, shared by «Resend with changes» (the proxy session's credential) and API cases sent
+    /// from the case itself (the environment's unattended credential, or none). REST GET/HEAD, or one GraphQL query; HTTPS on an approved host
+    /// only. <paramref name="signIn"/> puts the
+    /// credential on the request and names the headers it set; their values are replaced by <paramref name="credentialLabel"/> in what is returned.
+    /// </summary>
+    public async Task<InspectionExchange> SendReadOnlyAsync(ApprovedHostSet scope, string method, string url, string? graphQlBody,
+        Func<HttpRequestMessage, CancellationToken, Task<IReadOnlyCollection<string>>> signIn, string credentialLabel, CancellationToken cancellationToken = default)
     {
-        var scope = _sessions.GetScope(session);
         var verb = (method ?? "").Trim().ToUpperInvariant();
         var uri = ApprovedUri(scope, url);
         using var message = new HttpRequestMessage(graphQlBody is null ? new HttpMethod(verb) : HttpMethod.Post, uri);
@@ -401,11 +417,11 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
         }
-        Apply(session, message);
+        var secretHeaders = await signIn(message, cancellationToken);
         // What the inspector shows of the request: every header that was sent, the credential replaced before anything leaves this method.
         var sentHeaders = message.Headers.Concat(message.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .Select(h => new KeyValuePair<string, string>(h.Key, h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
-                ? "Bearer (your signed-in session, applied by BirkNext)" : string.Join(", ", h.Value)))
+                || secretHeaders.Contains(h.Key, StringComparer.OrdinalIgnoreCase) ? credentialLabel : string.Join(", ", h.Value)))
             .Prepend(new KeyValuePair<string, string>("Host", uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}"))
             .ToList();
 

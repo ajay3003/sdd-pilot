@@ -75,7 +75,7 @@ public sealed class ProjectSourcesStore
         {
             if (!Directory.Exists(project.Folder))
                 return new() { Project = project, FolderState = "missing", FolderProblem = $"{project.Folder} was not found. Is the drive connected?" };
-            var files = new DirectoryInfo(project.Folder).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly)
+            var files = ZipFiles(project.Folder)
                 .OrderByDescending(f => f.LastWriteTimeUtc).Take(MaxListedFiles)
                 .Select(f => new ProjectSourceFile(f.Name, f.Length, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero))).ToList();
             return new() { Project = project, Files = files };
@@ -84,6 +84,30 @@ public sealed class ProjectSourcesStore
         {
             return new() { Project = project, FolderState = "missing", FolderProblem = $"{project.Folder} could not be read: {e.Message}" };
         }
+    }
+
+    /// <summary>How deep under the project's folder ZIP files are looked for (the folder itself is level 0).</summary>
+    public const int MaxZipSearchDepth = 3;
+
+    /// <summary>
+    /// 2026-12-10 (user: «even if the path is I:\Direktoratet\LU\M2LB, it should find all ZIP source packages under …\Test-packages»): the
+    /// .zip files in the folder and its subfolders (at most <see cref="MaxZipSearchDepth"/> levels down; hidden, system, linked and unreadable
+    /// folders are skipped), one per file name. When a name is in several folders the one nearest the project's folder wins, then the newest.
+    /// </summary>
+    public static IReadOnlyList<FileInfo> ZipFiles(string folder)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true, MaxRecursionDepth = MaxZipSearchDepth, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+        };
+        return new DirectoryInfo(root).EnumerateFiles("*.zip", options)
+            .Where(f => f.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            .Select(f => (File: f, Depth: Path.GetRelativePath(root, f.FullName).Count(c => c == Path.DirectorySeparatorChar)))
+            .GroupBy(x => x.File.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderBy(x => x.Depth).ThenByDescending(x => x.File.LastWriteTimeUtc).First().File)
+            .ToList();
     }
 
     public const int MaxBrowsedFolders = 500;
@@ -240,14 +264,12 @@ public sealed class ProjectSourcesStore
         if (project.Folder.Length == 0 || ProtectedPlanSharing.ValidateFolder(project.Folder) is not null) return (null, "The project has no usable folder.");
         try
         {
-            var folder = Path.GetFullPath(project.Folder);
-            var path = Path.GetFullPath(Path.Combine(folder, fileName));
-            if (!string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase))
-                return (null, "Give only the file name, not a path.");
-            var file = new FileInfo(path);
-            if (!file.Exists) return (null, $"{fileName} was not found in {project.Folder}.");
+            if (!Directory.Exists(project.Folder)) return (null, $"{fileName} was not found in {project.Folder}.");
+            // The plain name is matched against the folder's ZIP files (subfolders included), so no path from the caller is ever used.
+            var file = ZipFiles(project.Folder).FirstOrDefault(f => string.Equals(f.Name, fileName, StringComparison.OrdinalIgnoreCase));
+            if (file is null) return (null, $"{fileName} was not found in {project.Folder} or its subfolders.");
             if (file.Length > maxBytes) return (null, $"{fileName} is larger than {maxBytes / (1024 * 1024)} MB, the import limit.");
-            return (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan), null);
+            return (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan), null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

@@ -574,16 +574,156 @@ public sealed class ApiCaseTestingTests
             edits.ExecutionMethod.Should().Be(TestExecutionMethod.Automated);
             var spec = ApiCaseSpec.From(edits)!;
             (spec.Kind, spec.Operation, spec.ReadOnly).Should().Be((ApiCallKind.GraphQl, "reportMonth", true));
+            SelfContained(c.Id, edits, spec);
+            spec.Expectations.Should().Contain(e => e.Kind == ApiExpectationKind.FieldEquals && e.Path == "data.reportMonth.expectedToReport", "exact path checks (2026-12-10)");
             var row = c.Id["US52881-".Length..].ToLowerInvariant();
             var expected = data.Content.Rows.Single(r => r.Id == row).Values.Single(v => v.Name == "expectedToReport").Value;
             var answer = $"{{\n  \"data\": {{\n    \"reportMonth\": {{\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": {expected}\n    }}\n  }}\n}}";
-            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, answer, true, [])).Should().Be(ApiCaseOutcome.Passed, c.Id);
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, answer, true, [], elapsedMs: 120)).Should().Be(ApiCaseOutcome.Passed, c.Id);
             var wrong = answer.Replace($"\"expectedToReport\": {expected}", $"\"expectedToReport\": {(expected == "true" ? "false" : "true")}");
-            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, wrong, true, [])).Should().Be(ApiCaseOutcome.Failed, "the other value is a failure");
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, wrong, true, [], elapsedMs: 120)).Should().Be(ApiCaseOutcome.Failed, "the other value is a failure");
             var open = answer.Replace("\"LOCKED\"", "\"OPEN\"").Replace($"\"expectedToReport\": {expected}", "\"expectedToReport\": null");
-            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, open, true, [])).Should().Be(ApiCaseOutcome.Failed, "an open period never passes");
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, open, true, [], elapsedMs: 120)).Should().Be(ApiCaseOutcome.Failed, "an open period never passes");
             var raw = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.ChangesKey);
             ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().Contain("Fill in", "the ids are the tester's to fill in; never a pass without them");
         }
+    }
+
+    /// <summary>
+    /// 2026-12-10 US 51990 (Etablere Skoletjeneste): only calls the M2LB app itself sends (GetReportMonth, GetReportHistory), so API Quality Review
+    /// can resend them; every case names a QA test child (Ajay Barn Anand, Barn fire Anand) from Test Data «us51990-barn» and fails, never passes,
+    /// on an open period or a missing report.
+    /// </summary>
+    [Fact]
+    public void Every_US51990_case_resends_a_read_the_app_sends_for_a_named_QA_child()
+    {
+        var plan = Seeded("m2lb-us51990-skoletjeneste");
+        var data = BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Load().Single(s => s.Key == "us51990").Resources.Single(r => r.Alias == "us51990-barn");
+        BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Problems(data).Should().BeEmpty("the seed must be accepted by Add data");
+        data.Content.Rows.Select(r => r.Values.Single(v => v.Name == "alias").Value).Should().Equal("Ajay Barn Anand", "Barn fire Anand");
+        plan.Cases.Select(c => c.Id).Should().Equal("US51990-01", "US51990-02", "US51990-03", "US51990-04");
+        foreach (var c in plan.Cases)
+        {
+            var edits = c.Edits(null);
+            edits.ExecutionMethod.Should().Be(TestExecutionMethod.Automated);
+            var spec = ApiCaseSpec.From(edits)!;
+            spec.Kind.Should().Be(ApiCallKind.GraphQl, c.Id);
+            spec.Operation.Should().BeOneOf(["reportMonth", "reportHistory"], "the app sends only these, so AQR can capture and resend them");
+            spec.ReadOnly.Should().BeTrue();
+            SelfContained(c.Id, edits, spec);
+            var raw = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.ChangesKey);
+            raw.Should().Contain("{testdata:us51990-barn/");
+            ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().Contain("Fill in", "the ids are the tester's to fill in");
+        }
+
+        var monthHasReport = "{\n  \"data\": {\n    \"reportMonth\": {\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": true,\n      \"reports\": [\n        { \"receivedAt\": \"2026-11-05T10:00:00Z\" }\n      ]\n    }\n  }\n}";
+        var monthMissing = monthHasReport.Replace("[\n        { \"receivedAt\": \"2026-11-05T10:00:00Z\" }\n      ]", "[]");
+        var open = monthHasReport.Replace("\"LOCKED\"", "\"OPEN\"").Replace("\"expectedToReport\": true", "\"expectedToReport\": null");
+        Outcome(plan, "US51990-01", monthHasReport).Should().Be(ApiCaseOutcome.Passed);
+        Outcome(plan, "US51990-01", open).Should().Be(ApiCaseOutcome.Failed, "an open period never passes");
+        Outcome(plan, "US51990-02", monthHasReport).Should().Be(ApiCaseOutcome.Passed);
+        Outcome(plan, "US51990-02", monthMissing).Should().Be(ApiCaseOutcome.Failed, "no report received");
+        Outcome(plan, "US51990-03", monthMissing).Should().Be(ApiCaseOutcome.Passed, "expected to report and nothing received = caught for follow-up");
+        Outcome(plan, "US51990-03", monthHasReport).Should().Be(ApiCaseOutcome.Failed, "a received report is not a missing one");
+        var history = "{\n  \"data\": {\n    \"reportHistory\": {\n      \"readable\": true,\n      \"months\": [\n        { \"period\": \"2026-11\" }\n      ]\n    }\n  }\n}";
+        Outcome(plan, "US51990-04", history).Should().Be(ApiCaseOutcome.Passed);
+        Outcome(plan, "US51990-04", history.Replace("\"readable\": true", "\"readable\": false")).Should().Be(ApiCaseOutcome.Failed);
+
+        static ApiCaseOutcome Outcome(PermanentTestPlanDefinition plan, string id, string answer) =>
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(ApiCaseSpec.From(plan.Cases.Single(c => c.Id == id).Edits(null))!.Expectations, 200, answer, true, [], elapsedMs: 120));
+    }
+
+    /// <summary>2026-12-10: a case AQR runs on its own carries its request — the endpoint path and the GraphQL document — and still matches the call
+    /// the application sends (path with the trailing slash), so a captured call counts as its call too.</summary>
+    private static void SelfContained(string id, TestCaseEdits edits, ApiCaseSpec spec)
+    {
+        var query = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.QueryKey);
+        query.Should().NotBeNullOrWhiteSpace($"{id} sends its own GraphQL query, so no captured call is needed");
+        query!.TrimStart().Should().StartWith("query ", $"{id}: read-only");
+        ApiCaseSpec.RootFields(query).Should().Equal([spec.Operation!], $"{id}: the query selects exactly the case's operation");
+        spec.Path.Should().NotBeNullOrWhiteSpace($"{id} names its GraphQL endpoint path (M2LB has one per service)");
+        spec.Matches("POST", spec.Path + "/", null, query).Should().BeTrue($"{id} still matches the application's own call");
+    }
+
+    // ── 2026-12-10: cases that carry their own request, and the exact checks ────────────────────────────────────────
+
+    [Theory]
+    [InlineData("m2lb-us52881-kodemappinger", 13)]
+    [InlineData("m2lb-us51990-skoletjeneste", 4)]
+    [InlineData("m2lb-kode67-api-ende-til-ende", 8)]
+    [InlineData("m2lb-iterasjon-14", 3)]
+    [InlineData("m2lb-skolenaervaer-api-ende-til-ende", 2)]
+    public void Seeded_API_cases_that_AQR_can_send_on_its_own_carry_their_request(string key, int selfContained)
+    {
+        var plan = Seeded(key);
+        var cases = plan.Cases.Select(c => (c.Id, Edits: c.Edits(null))).Where(c => ApiCaseSpec.From(c.Edits) is not null).ToList();
+        var own = cases.Where(c => ApiCaseSpec.From(c.Edits) is { ReadOnly: true } s
+            && (s.Kind == ApiCallKind.Rest || !string.IsNullOrWhiteSpace(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.QueryKey)))).ToList();
+        own.Should().HaveCount(selfContained, key);
+        foreach (var (id, edits) in own.Where(c => ApiCaseSpec.From(c.Edits)!.Kind == ApiCallKind.GraphQl))
+            SelfContained(id, edits, ApiCaseSpec.From(edits)!);
+        if (plan.Automated)
+            own.Should().HaveCount(cases.Count, "every case of an automated plan runs without a captured call (user 2026-12-10)");
+    }
+
+    [Fact]
+    public void ParseExpectations_reads_the_exact_checks()
+    {
+        var list = ApiCaseSpec.ParseExpectations("""
+            data.reportMonth.expectedToReport = true
+            data.reportMonth.periodState != "OPEN"
+            data.reportMonth.reports er tom
+            data.reportMonth.reports[0].receivedAt finnes
+            data.reportMonth.foedselsnummer finnes ikke
+            antall data.searchBarn.results >= 1
+            tid < 2000 ms
+            header Cache-Control inneholder no-store
+            header Strict-Transport-Security finnes
+            status = 200 er ikke et felt
+            """);
+        list.Select(e => (e.Kind, e.Path, e.Op, e.Value)).Should().Equal(
+            (ApiExpectationKind.FieldEquals, "data.reportMonth.expectedToReport", "=", "true"),
+            (ApiExpectationKind.FieldNotEquals, "data.reportMonth.periodState", "!=", "\"OPEN\""),
+            (ApiExpectationKind.FieldEmpty, "data.reportMonth.reports", null, ""),
+            (ApiExpectationKind.FieldExists, "data.reportMonth.reports[0].receivedAt", null, ""),
+            (ApiExpectationKind.FieldMissing, "data.reportMonth.foedselsnummer", null, ""),
+            (ApiExpectationKind.Count, "data.searchBarn.results", ">=", "1"),
+            (ApiExpectationKind.Time, null, "<", "2000"),
+            (ApiExpectationKind.Header, "Cache-Control", "inneholder", "no-store"),
+            (ApiExpectationKind.Header, "Strict-Transport-Security", "finnes", ""),
+            (ApiExpectationKind.Contains, null, null, "status = 200 er ikke et felt"));
+    }
+
+    [Fact]
+    public void Exact_checks_read_the_answer_by_path_and_say_the_value()
+    {
+        var body = """{"data":{"m":{"flag":true,"state":"LOCKED","count":3,"items":[],"list":[{"at":"x"}],"none":null,"text":"Ajay Barn Anand"}}}""";
+        (string Check, bool? Passed)[] cases =
+        [
+            ("data.m.flag = true", true), ("data.m.flag = false", false), ("data.m.state = \"LOCKED\"", true), ("data.m.state = LOCKED", true),
+            ("data.m.state != OPEN", true), ("data.m.count = 3", true), ("data.m.none = null", true), ("data.m.none != null", false),
+            ("data.m.items er tom", true), ("data.m.list er tom", false), ("data.m.none er tom", true), ("data.m.list[0].at finnes", true),
+            ("data.m.list[1].at finnes", false), ("data.m.secret finnes ikke", true), ("data.m.text finnes ikke", false),
+            ("antall data.m.list = 1", true), ("antall data.m.items >= 1", false), ("antall data.m.missing = 0", false), ("antall data.m.flag = 1", false),
+            ("data.m.missing != x", true), ("data.m.missing = x", false),
+        ];
+        foreach (var (check, passed) in cases)
+            ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations(check), 200, body, true, []).Single().Passed.Should().Be(passed, check);
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("data.m.state = OPEN"), 200, body, true, []).Single().Detail.Should().Contain("\"LOCKED\"");
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("data.m.flag = true"), 200, body, bodyHasValues: false, []).Single().Passed.Should().BeNull("without values a check is Not assessed, never passed");
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("data.m.flag = true"), 200, "<html>", true, []).Single().Passed.Should().BeFalse("an answer that is not JSON fails a field check");
+    }
+
+    [Fact]
+    public void Time_and_header_checks_use_the_measured_time_and_the_response_headers()
+    {
+        var headers = new List<KeyValuePair<string, string>> { new("Cache-Control", "no-store, no-cache"), new("Content-Type", "application/json") };
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("tid < 2000 ms"), 200, null, false, [], elapsedMs: 150).Single().Passed.Should().BeTrue();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("tid < 2000 ms"), 200, null, false, [], elapsedMs: 2400).Single().Should().Match<ApiCaseCheck>(c => c.Passed == false && c.Detail.Contains("2400 ms"));
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("tid < 2000 ms"), 200, null, false, []).Single().Passed.Should().BeNull("not measured = Not assessed");
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header cache-control inneholder NO-STORE"), 200, null, false, [], headers: headers).Single().Passed.Should().BeTrue();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header Content-Type = application/json"), 200, null, false, [], headers: headers).Single().Passed.Should().BeTrue();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header Strict-Transport-Security finnes"), 200, null, false, [], headers: headers).Single().Passed.Should().BeFalse();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header X finnes"), 200, null, false, []).Single().Passed.Should().BeNull("no headers = Not assessed");
     }
 }

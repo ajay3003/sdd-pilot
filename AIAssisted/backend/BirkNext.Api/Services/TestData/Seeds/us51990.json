@@ -1,0 +1,92 @@
+{
+  "key": "us51990",
+  "label": "US 51990 – Etablere Skoletjeneste (QA)",
+  "applicationKey": "m2lb",
+  "resources": [
+    {
+      "alias": "us51990-barn",
+      "label": "US 51990 – syntetiske testbarn i M2LB QA",
+      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». Fyll inn barnRegistreringId for hvert barn; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
+      "appliesTo": [
+        "m2lb",
+        "skolenaervaer",
+        "us51990"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "barn-anand",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "Ajay Barn Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-11",
+                "required": true
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Har utdanningsforhold og har levert rapport for perioden",
+                "required": true
+              },
+              {
+                "name": "forventet",
+                "type": "String",
+                "value": "readable true, periodState LOCKED, expectedToReport true, minst én mottatt rapport",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "barn-fire-anand",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "Barn fire Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-11",
+                "required": true
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Har utdanningsforhold, men ingen rapport for perioden",
+                "required": true
+              },
+              {
+                "name": "forventet",
+                "type": "String",
+                "value": "readable true, periodState LOCKED, expectedToReport true, ingen rapporter",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

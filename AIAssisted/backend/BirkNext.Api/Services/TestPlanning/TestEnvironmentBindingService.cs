@@ -103,6 +103,10 @@ public sealed class TestEnvironmentBindingService(AppDbContext db, SourceBaselin
     public async Task<TestEnvironmentBinding?> EnsureCompatibleAsync(string? environmentId, TestPlanDraft plan, CancellationToken ct, bool holdRow = false)
     {
         if (ImportOf(plan.ProjectKey) is not { } planImport) return null;
+        // 2026-12-09: a documents-only version (no Source Analysis) can never be bound (BindAsync refuses «import-without-source»), so requiring a
+        // binding would block every result for it. There is no deployed application version to check: written without a check, like a plan
+        // without an imported version.
+        if (await SnapshotOfAsync(planImport, ct) is null) return null;
         if (string.IsNullOrWhiteSpace(environmentId))
             throw new TestPlanException(409, "execution-environment-required",
                 "Velg testmiljøet du tester i før du kjører testen eller registrerer et resultat (Systeminnstillinger → Testmiljøer → «Set as Active»). " +

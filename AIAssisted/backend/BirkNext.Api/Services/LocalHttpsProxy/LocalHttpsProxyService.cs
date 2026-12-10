@@ -129,7 +129,8 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             if (!status.CanStart) return status with { State = LocalHttpsProxyState.Failed, FailureReason = status.FailureReason ?? PortsOccupiedReason };
             var hosts = ApprovedHostSet.Create(scope.TargetUrl, scope.ApprovedHosts);
             var session = new Session(scope, hosts, store, options.Value, _clock, logger, _inspector);
-            if (_showValuesByProfile.TryGetValue(scope.ProfileId, out var keepValues) && keepValues) session.ShowValues = true;
+            // 2026-12-10 (user: «Real values should be ON»): on unless the tester turned it off for this environment; AQR automation needs the values.
+            session.ShowValues = !_showValuesByProfile.TryGetValue(scope.ProfileId, out var keepValues) || keepValues;
             _last = status with { RuntimeId = session.Id, ProfileId = scope.ProfileId, ContextFingerprint = scope.ContextFingerprint, RuntimeStatus = LocalHttpsProxyRuntimePhase.Starting, State = LocalHttpsProxyState.Starting, CanStart = false };
             try { authority.EnsureAuthority(); }
             catch (Exception ex) when (ex is CryptographicException or System.Security.SecurityException or PlatformNotSupportedException)
@@ -748,7 +749,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             SignedInAs = identity, SignedInRoles = permissions.Roles, SignedInScopes = permissions.Scopes, SignedInGroupCount = permissions.GroupCount,
         };
 
-        /// <summary>Real values for captured calls. Off is the default; turning it off wipes every values view already kept.</summary>
+        /// <summary>Real values for captured calls. A new session starts with the environment's choice (On unless turned off); turning it off wipes every values view already kept.</summary>
         public bool ShowValues
         {
             get => _showValues;

@@ -56,8 +56,8 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
 
             // 2026-12-06: the three stages are Manual Testing's pages in technical mode, with the per-area views as a panel inside each.
             await page.Locator("[data-testid=twh-stage][data-stage=discover]").ClickAsync();
-            try { await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit }); } // client-side navigation fires no load event
-            catch (TimeoutException)
+            try { await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/technical-testing/discover$"), new() { Timeout = 60000 }); } // polls: the client-side navigation may finish before a wait starts
+            catch (PlaywrightException)
             {
                 output.WriteLine("URL after clicking Finn og forstå: " + page.Url + " · href=" + await page.Locator("[data-testid=twh-stage][data-stage=discover]").GetAttributeAsync("href"));
                 await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), "birknext-shots", "tt-discover-timeout.png"), FullPage = true });
@@ -102,8 +102,12 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
 
             // Teknisk testoversikt: the tools' results per area, folded — «no run» is never a run.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.Locator("[data-testid=tts][data-stage=verify] > summary").ClickAsync(new() { Timeout = 240000 });
             await StageReadyAsync(page, "verify");
+            // Opened once loading is done: a click while the overview is still reading can be undone by its re-render.
+            var verifyPanel = page.Locator("[data-testid=tts][data-stage=verify]");
+            if (!await verifyPanel.EvaluateAsync<bool>("e => e.open")) await verifyPanel.Locator("> summary").ClickAsync();
+            try { await Assertions.Expect(page.GetByTestId("tt-area").First).ToBeAttachedAsync(new() { Timeout = 60000 }); } // the areas render after the panel opens
+            catch (PlaywrightException) { output.WriteLine("Verify panel: " + await page.Locator("[data-testid=tts][data-stage=verify]").InnerTextAsync()); throw; }
             var verifyAreas = await AreasAsync(page);
             verifyAreas.Should().NotBeEmpty();
             await Assertions.Expect(page.GetByTestId("tt-runs-none")).ToHaveCountAsync(verifyAreas.Length);

@@ -31,6 +31,30 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
 
     public async Task DisposeAsync() => await _fixture.DisposeAsync();
 
+    /// <summary>2026-12-09: binds the browser's active Target Environment to the plan's imported source version (the server refuses results
+    /// otherwise: «Det aktive testmiljøet er ikke knyttet til noen kildeversjon»). Nothing to do without an active environment or an import.</summary>
+    private async Task BindActiveEnvironmentAsync(IPage page, string planId)
+    {
+        var settings = await page.EvaluateAsync<string?>("() => localStorage.getItem('birknext:frontend-analysis-settings')");
+        if (settings is null) { output.WriteLine("No saved environments: nothing to bind."); return; }
+        var root = JsonDocument.Parse(settings).RootElement;
+        if (!root.TryGetProperty("activeProfileId", out var active)
+            || active.GetString() is not { Length: > 0 } environmentId) { output.WriteLine("No active environment: nothing to bind."); return; }
+        var name = root.TryGetProperty("profiles", out var profiles)
+            ? profiles.EnumerateArray().Where(p => p.GetProperty("id").GetString() == environmentId).Select(p => p.TryGetProperty("name", out var n) ? n.GetString() : null).FirstOrDefault()
+            : null;
+        var headers = new Dictionary<string, string> { ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" };
+        var draft = await _fixture.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/test-plan-suggestions/drafts/{planId}", new() { Headers = headers });
+        draft.Ok.Should().BeTrue($"the plan is readable ({draft.Status})");
+        var projectKey = JsonDocument.Parse(await draft.TextAsync()).RootElement.GetProperty("projectKey").GetString();
+        if (projectKey is null || !projectKey.StartsWith("import:", StringComparison.Ordinal)) { output.WriteLine($"Plan project {projectKey}: no import to bind."); return; }
+        var bind = await _fixture.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/test-environment-bindings/{environmentId}",
+            new() { Headers = headers, DataObject = new { environmentName = name ?? environmentId, importId = projectKey["import:".Length..] } });
+        var answer = await bind.TextAsync();
+        bind.Ok.Should().BeTrue($"binding {environmentId} answered {bind.Status}: {answer[..Math.Min(answer.Length, 300)]}");
+        output.WriteLine($"Bound {name ?? environmentId} to {projectKey}.");
+    }
+
     [BrowserFact]
     public Task Manual_testing_core_journey_from_import_to_the_report() => JourneyAsync(technical: false);
 
@@ -171,7 +195,9 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             await Assertions.Expect(page.GetByText(ownTitle).First).ToBeVisibleAsync(new() { Timeout = 60000 });
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, $"core-{area}-plan.png"), FullPage = true });
 
-            // 10. Gjennomfør: the approved case passes; the result is stored.
+            // 10. Gjennomfør: the approved case passes; the result is stored. Results are accepted only in an environment bound to the plan's source
+            // version (R9/R10): bind the active one first, as «Knytt testmiljøet til denne versjonen» in System Settings does.
+            await BindActiveEnvironmentAsync(page, planA);
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/{area}/plan-execution?plan={planA}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.GetByTestId("mtx").WaitForAsync(new() { Timeout = 240000 });
             var row = page.Locator("[data-testid=mtx-row]", new() { HasText = "valid attendance report" }).First;
@@ -180,7 +206,13 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             await runCase.Locator("[data-testid=mtx-choice][data-status=Passed]").Locator("xpath=..").ClickAsync(); // the label, as a person clicks it (its icon covers the radio)
             await runCase.GetByTestId("mtx-comment").FillAsync("Kjørt av Playwright");
             await runCase.GetByTestId("mtx-save").ClickAsync();
-            await Assertions.Expect(runCase).ToHaveAttributeAsync("data-status", "Passed", new() { Timeout = 60000 });
+            try { await Assertions.Expect(runCase).ToHaveAttributeAsync("data-status", "Passed", new() { Timeout = 60000 }); }
+            catch (PlaywrightException)
+            {
+                // 2026-12-09: the server answered 409 here; say which refusal (environment required / not bound / stale) the page showed.
+                output.WriteLine("Save refused: " + string.Join(" | ", await page.GetByTestId("mtx-error").AllInnerTextsAsync()));
+                throw;
+            }
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, $"core-{area}-run.png"), FullPage = true });
 
             // 11. Testrapport as JSON: the groups, both cases and the result.

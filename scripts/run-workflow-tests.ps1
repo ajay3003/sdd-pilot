@@ -179,6 +179,9 @@ try {
     # One-time setup (Windows asks to confirm the trust):
     #   $c = New-SelfSignedCertificate -DnsName aqr-standin.birknext.test -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(2)
     #   Export-Certificate -Cert $c -FilePath "$env:TEMP\aqr-standin.cer"; Import-Certificate -FilePath "$env:TEMP\aqr-standin.cer" -CertStoreLocation Cert:\CurrentUser\Root
+    # 2026-12-09: the isolated API's Local HTTPS proxy gets its own free port — never 8888, the developer's own BirkNext proxy port.
+    do { $isolatedProxyPort = Get-FreePort } while ($isolatedProxyPort -in $ApiPort, $WebPort, 8888)
+    $env:LocalHttpsProxy__Port = "$isolatedProxyPort"
     $aqrStandIn = Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
         Where-Object { $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and ($_.DnsNameList.Unicode -contains 'aqr-standin.birknext.test') -and (Test-Path "Cert:\CurrentUser\Root\$($_.Thumbprint)") } |
         Select-Object -First 1
@@ -190,7 +193,7 @@ try {
     else { Write-Host 'AQR stand-in: no trusted certificate for aqr-standin.birknext.test in CurrentUser\My; AqrUs52881RunWorkflowTests will be skipped.' }
     $started += Start-Process dotnet -ArgumentList 'BirkNext.Api.dll' -WorkingDirectory $apiDir -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'api.log') -RedirectStandardError (Join-Path $logs 'api-error.log')
-    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR', 'LocalHttpsProxy__UpstreamProxy') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR', 'LocalHttpsProxy__UpstreamProxy', 'LocalHttpsProxy__Port') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     $started += Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot 'workflow-tests\serve-web.cjs')`"", "`"$(Join-Path $webDir 'wwwroot')`"", $WebPort -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'web.log') -RedirectStandardError (Join-Path $logs 'web-error.log')
     $ready = $false
@@ -211,7 +214,7 @@ try {
     # Own build output (artifacts path), never the working tree's bin/obj: a developer's running BirkNext.Api.exe (5000) locks
     # the API projects bin\Debug folder, and the test project references the API project.
     $testArtifacts = Join-Path $OutDir 'test-build'
-    dotnet build BirkNext.Web.PlaywrightTests --artifacts-path $testArtifacts -v:q -nologo *> (Join-Path $logs 'build-tests.log')
+    dotnet build BirkNext.Web.PlaywrightTests --artifacts-path $testArtifacts -v:q -nologo 2>&1 | Out-File -Encoding utf8 (Join-Path $logs 'build-tests.log') # UTF-8: readable by grep
     if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Test build failed: see $logs\build-tests.log" }
 
     $env:BIRKNEXT_REPOSITORY_ROOT = $repo

@@ -6,7 +6,7 @@ using Xunit;
 namespace BirkNext.Api.Tests.Services.ProjectSources;
 
 /// <summary>
-/// Project Sources (2026-12-09): the M2LB seed (project, components, infrastructure with their ZIP files in I:\Direktoratet\LU\M2LB) is applied
+/// Project Sources (2026-12-09): the M2LB seed (project, components, infrastructure with their ZIP files in I:\Direktoratet\LU\M2LB\Test-packages) is applied
 /// once and only adds what is missing; everything stays editable and a removed source never comes back. The folder is only read: its ZIP files
 /// are listed, and one is opened by its plain file name — never a path, never a file outside the folder or over the limit.
 /// </summary>
@@ -42,7 +42,7 @@ public sealed class ProjectSourcesStoreTests : IDisposable
     {
         var seed = ProjectSourcesStore.EmbeddedSeeds().Should().ContainSingle(s => s.Key == "m2lb").Subject;
         seed.ProjectName.Should().Be("M2LB");
-        seed.Folder.Should().Be(@"I:\Direktoratet\LU\M2LB");
+        seed.Folder.Should().Be(@"I:\Direktoratet\LU\M2LB\Test-packages");
         seed.Sources.Should().ContainSingle(s => s.Kind == ProjectSourceKind.Project).Which.Should().Match<ProjectSourceDefinition>(s =>
             s.ZipFile == "M2LB.zip" && s.SpecFormat == ProjectSourceSpecFormat.SpecKit && s.Roles.Contains("PrimaryApplicationSource"));
         seed.Sources.Where(s => s.Kind == ProjectSourceKind.Component).Select(s => s.ZipFile).Should().BeEquivalentTo("M2LB.Common.zip", "Tiltak 2 - Sikkert digitalt økosystem.zip");
@@ -117,6 +117,25 @@ public sealed class ProjectSourcesStoreTests : IDisposable
         store.Open("m2lb", "Gone.zip", 1024).Problem.Should().Contain("was not found");
         store.Open("m2lb", "M2LB.zip", 2).Problem.Should().Contain("larger than");
         store.Open("unknown", "M2LB.zip", 1024).Problem.Should().Contain("not set up");
+    }
+
+    /// <summary>2026-12-10: the folder I:\Direktoratet\LU\M2LB also finds the packages in I:\Direktoratet\LU\M2LB\Test-packages.</summary>
+    [Fact]
+    public void Zip_files_in_subfolders_are_found_and_opened_and_the_nearest_copy_of_a_name_wins()
+    {
+        var folder = Folder("M2LB.zip");
+        var packages = Path.Combine(folder, "Test-packages");
+        Directory.CreateDirectory(Path.Combine(packages, "old"));
+        File.WriteAllBytes(Path.Combine(packages, "Terraform-iac-m2lb.zip"), [0x50, 0x4b, 5, 6]);
+        File.WriteAllBytes(Path.Combine(packages, "M2LB.zip"), [0x50, 0x4b, 5, 6, 0, 0, 0, 0]);
+        File.WriteAllBytes(Path.Combine(packages, "old", "Tiltak 2.zip"), [0x50, 0x4b, 5, 6]);
+        var store = Store(Seed(folder));
+
+        store.View("m2lb")!.Files.Select(f => f.FileName).Should().BeEquivalentTo(["M2LB.zip", "Terraform-iac-m2lb.zip", "Tiltak 2.zip"]);
+        ProjectSourcesStore.ZipFiles(folder).Single(f => f.Name == "M2LB.zip").DirectoryName.Should().Be(folder, "the copy in the folder itself is nearest");
+        var (stream, problem) = store.Open("m2lb", "Tiltak 2.zip", 1024);
+        problem.Should().BeNull();
+        using (stream) stream!.Name.Should().Be(Path.Combine(packages, "old", "Tiltak 2.zip"));
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
 @using P = BirkNext.Web.Services.PlanPreparePresentation
+@using F = BirkNext.Web.Services.SavedPlanFilters
 @inject IServiceProvider ServiceProvider
 @inject IJSRuntime JS
 @inject NavigationManager Nav
@@ -19,14 +20,71 @@
     </div>
     @if (_message is { } message) { <p class="mtp-notice" role="status" data-testid="mt-plans-message">@message</p> }
     @if (_error is { } error) { <p class="mt-alert" role="alert" data-testid="mt-plans-error">@error</p> }
-    @{ var plans = _archivedView ? Listed(Workspace.ArchivedDrafts) : [.. Listed(Workspace.Drafts).OrderByDescending(d => d.Permanent)]; }
+    @{
+        var allActive = _archivedView ? [] : Listed(Workspace.Drafts);
+        var plans = _archivedView ? Listed(Workspace.ArchivedDrafts) : [.. F.Apply(_filters, allActive, Facet)];
+    }
+    @if (!_archivedView && allActive.Count > 1)
+    {
+        @* 2026-12-10 (user: «Its becoming long … lets add filters»): filters from what each row already shows; nothing is tagged by hand. *@
+        var facets = allActive.Select(Facet).ToList();
+        <div class="mtp-filters" data-testid="mt-plans-filters">
+            <div class="mtp-filters-top">
+                <input type="search" class="form-control form-control-sm mtp-filter-search" placeholder="Søk i testplaner (navn, US-nummer, iterasjon)" aria-label="Søk i testplaner"
+                       value="@_filters.Search" @oninput="e => SetFiltersAsync(_filters with { Search = e.Value?.ToString() ?? string.Empty })" data-testid="mt-plans-search" />
+                @{ var needsAction = F.NeedsActionCount(_filters, allActive, Facet); }
+                @if (needsAction > 0 || _filters.NeedsAction)
+                {
+                    <Chip Text="Trenger handling" Count="needsAction" Selected="_filters.NeedsAction" Color="UiColor.Warning"
+                          Title="Venter på svar, må gjennomgås mot kilden, eller har feilet i kjøring"
+                          SelectedChanged="on => SetFiltersAsync(_filters with { NeedsAction = on })" data-testid="mt-plans-needs-action" />
+                }
+                <label class="mtp-filter-sort">Sorter
+                    <select class="form-select form-select-sm" value="@_filters.Order" @onchange="e => SetFiltersAsync(_filters with { Order = Enum.TryParse<F.Sort>(e.Value?.ToString(), out var o) ? o : F.Sort.Updated })" data-testid="mt-plans-sort">
+                        <option value="@F.Sort.Updated">Sist endret</option>
+                        <option value="@F.Sort.Name">Navn</option>
+                        <option value="@F.Sort.Status">Status</option>
+                    </select>
+                </label>
+                @if (_filters.Any) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => SetFiltersAsync(_filters.Cleared())" data-testid="mt-plans-filters-clear">Nullstill filtre</Button> }
+            </div>
+            @foreach (var (key, label) in F.Filters)
+            {
+                if (key == F.Source && !_moreFilters && !(_filters.Chosen.GetValueOrDefault(key)?.Count > 0)) { continue; }
+                // Verktøy only once Automatisert or Blandet is chosen.
+                if (key == F.Tool && !(_filters.Has(F.Execution, "automated") || _filters.Has(F.Execution, "mixed"))) { continue; }
+                var options = key == F.Tool ? F.ToolsIn(facets).Select(t => (Value: t, Label: t)).ToList() : F.Options[key].Select(o => (o.Value, o.Label)).ToList();
+                var shownOptions = options.Select(o => (o.Value, o.Label, Count: F.Count(_filters, allActive, Facet, key, o.Value)))
+                    .Where(o => o.Count > 0 || _filters.Has(key, o.Value)).ToList();
+                if (shownOptions.Count == 0) { continue; }
+                <div class="mtp-filter" role="group" aria-label="@label" data-testid="mt-plans-filter" data-filter="@key">
+                    <span class="mtp-filter-label">@label</span>
+                    @foreach (var o in shownOptions)
+                    {
+                        var (filterKey, value) = (key, o.Value);
+                        <Chip Text="@o.Label" Count="o.Count" Selected="@_filters.Has(filterKey, value)" SelectedChanged="_ => SetFiltersAsync(_filters.Toggle(filterKey, value))"
+                              data-testid="mt-plans-filter-option" data-value="@value" />
+                    }
+                </div>
+            }
+            <div class="mtp-filters-foot">
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _moreFilters = !_moreFilters" data-testid="mt-plans-more-filters">@(_moreFilters ? "Færre filtre" : "Flere filtre")</Button>
+                <span class="mt-muted msb-small" role="status" aria-live="polite" data-testid="mt-plans-filter-count">Viser @plans.Count av @allActive.Count testplaner@(_filters.Any ? " (filtrert)" : "")</span>
+            </div>
+        </div>
+        @if (plans.Count == 0)
+        {
+            <p class="msb-empty" data-testid="mt-plans-filtered-none">Ingen testplaner passer filtrene.
+                <Button Variant="ButtonVariant.Link" OnClick="() => SetFiltersAsync(_filters.Cleared())" data-testid="mt-plans-filtered-clear">Nullstill filtre</Button></p>
+        }
+    }
     @if (HiddenElsewhere is { Count: > 0 } elsewhere && !_archivedView)
     {
         @* 2026-12-04: plans tagged for the other workspace are listed there; say so, so a tester never thinks a plan is gone. *@
         <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") i @(Technical ? "Manuell testing" : "Teknisk testing") og vises under
             <a href="@(Technical ? M.PlansRoute : BirkNext.Web.Services.TechnicalTestingPresentation.PlansRoute)">@(Technical ? "Manuell testing → Testplaner" : "Teknisk testing → Testplaner")</a>.</p>
     }
-    @if (plans.Count == 0)
+    @if (plans.Count == 0 && (_archivedView || allActive.Count == 0))
     {
         @if (_archivedView)
         {
@@ -522,6 +580,31 @@
         finally { _busy = false; }
     }
     private int _limit = 8;
+
+    // ── 2026-12-10: filters above the list, remembered per workspace in this browser. ──
+    private F.State _filters = new();
+    private bool _moreFilters;
+    private bool _filtersLoaded;
+
+    private F.Facets Facet(TestPlanDraftSummary p) => F.Of(p, _overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution,
+        Workspace.PlanStatus is { } st && st.TryGetValue(p.Id, out var s) ? s.State : null);
+
+    private async Task SetFiltersAsync(F.State state)
+    {
+        _filters = state;
+        _limit = 8;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", F.StorageKey(Technical), F.Serialize(state)); }
+        catch (Exception e) when (e is not OperationCanceledException) { }   // not remembered; the filter still applies
+    }
+
+    private async Task LoadFiltersAsync()
+    {
+        _filtersLoaded = true;
+        try { _filters = F.Deserialize(await JS.InvokeAsync<string?>("localStorage.getItem", F.StorageKey(Technical))); }
+        catch (Exception e) when (e is not OperationCanceledException) { return; }
+        if (_filters.Chosen.GetValueOrDefault(F.Source)?.Count > 0) _moreFilters = true;
+        if (_filters.Any) StateHasChanged();
+    }
     private Guid? _deleting;
     private string _confirmName = string.Empty;
     private string? _message, _error;
@@ -589,6 +672,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_filtersLoaded) await LoadFiltersAsync();
         if (_archivedView && Workspace.ProjectKey is { Length: > 0 } seededProject && _seededFor != seededProject)
             await LoadSeededAsync(seededProject);
         if (Workspace.ProjectKey is not { Length: > 0 } project || _technicalFor == project || Workspace.Drafts.Count == 0) return;

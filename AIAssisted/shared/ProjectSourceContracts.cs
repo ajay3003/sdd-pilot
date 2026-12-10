@@ -4,7 +4,7 @@ namespace BirkNext.ProjectImport;
 
 // ── Project Sources (2026-12-09) ─────────────────────────────────────────────────────────────────────────────────────
 // What a project is made of before anything is imported: the project's own source, its components and its infrastructure, each with the
-// ZIP file that holds it in one folder (seeded for M2LB: I:\Direktoratet\LU\M2LB). System Settings → Target Environments → Project shows and
+// ZIP file that holds it in one folder (seeded for M2LB: I:\Direktoratet\LU\M2LB\Test-packages). System Settings → Target Environments → Project shows and
 // edits it; Project Sources offers the ZIP files in the folder as suggestions and imports the chosen ones in one go, the project first.
 // Seeds are applied once and only add what is missing; everything stays editable.
 

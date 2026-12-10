@@ -2371,3 +2371,14 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 
 /* 2026-12-09: the testplan automation dialog's tool list. */
 .plan-automation-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .25rem .75rem; margin-bottom: .5rem; }
+
+/* 2026-12-10: Testplaner filters (SavedPlans) — search, «Trenger handling», sort, then one row of chips per filter. */
+.mtp-filters { display: grid; gap: 0.45rem; margin: 0.5rem 0 0.75rem; padding: 0.6rem 0.75rem; border: 1px solid var(--msb-border); border-radius: 8px; background: var(--msb-surface, #fafbfc); }
+.mtp-filters-top { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.mtp-filter-search { flex: 1 1 18rem; max-width: 28rem; }
+.mtp-filter-sort { display: inline-flex; gap: 0.35rem; align-items: center; font-size: 0.85rem; margin-left: auto; }
+.mtp-filter-sort select { width: auto; }
+.mtp-filter { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.mtp-filter-label { min-width: 7.5rem; font-size: 0.8rem; font-weight: 600; color: var(--msb-muted, #555); }
+.mtp-filters-foot { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; }
+@media (max-width: 640px) { .mtp-filter-label { min-width: 100%; } .mtp-filter-sort { margin-left: 0; } }

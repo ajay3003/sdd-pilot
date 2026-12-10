@@ -83,7 +83,7 @@ public sealed class IntegrationCatalogSeedWorkflowTests(ITestOutputHelper output
             var platform = page.GetByTestId("ip-platform").First;
             if (await platform.CountAsync() > 0)
             {
-                await platform.GetByTestId("ip-platform-delete").ClickAsync();
+                await platform.GetByTestId("ip-platform-delete").ClickAsync(); await page.GetByTestId("ui-confirm-ok").ClickAsync(); // «Delete platform?» asks first
                 await Assertions.Expect(page.GetByTestId("ip-save-status")).ToContainTextAsync("Not deleted", new() { Timeout = 30000 });
                 output.WriteLine(await page.GetByTestId("ip-save-status").InnerTextAsync());
                 await Assertions.Expect(page.GetByTestId("ip-platform").First).ToBeVisibleAsync();

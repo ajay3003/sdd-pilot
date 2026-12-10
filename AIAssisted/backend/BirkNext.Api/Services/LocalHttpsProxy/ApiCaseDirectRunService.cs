@@ -1,0 +1,146 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BirkNext.Api.Services.ExecutionEvidence;
+using BirkNext.ExecutionEvidence;
+using BirkNext.LocalHttpsProxy;
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Api.Services.LocalHttpsProxy;
+
+/// <summary>
+/// 2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»; «In some cases we dont have frontend»): «Kjør» on
+/// an API case built from the case itself. The REST path or the GraphQL document and variables come from the case, the address from the selected
+/// Target Environment, and the sign-in from the environment's unattended API credential (client credentials or API key), else the tester's proxy
+/// session when there is one, else none. Read-only and approved HTTPS hosts only, like «Resend with changes». The outcome and checks are stored;
+/// the request and response are kept in memory only (<see cref="ApiCaseExchangeStore"/>) and shown in «Request &amp; response».
+/// </summary>
+public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
+    ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
+    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null)
+{
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    public async Task<ApiCaseRunResult> RunAsync(ApiCaseDirectRunRequest request, CancellationToken ct)
+    {
+        ApiCaseRunResult Result(ApiCaseOutcome outcome, string message, int? status = null, IReadOnlyList<ApiCaseCheck>? checks = null, ObservedCall? call = null,
+            string? signIn = null, double? elapsed = null) =>
+            new(Guid.NewGuid(), request.PlanId, request.PlanName, request.CaseId, request.CaseTitle, request.ProfileId, outcome, message, status, checks ?? [],
+                call?.Id, call?.SignedInAs, _clock.GetUtcNow()) { FromCase = true, SignIn = signIn, ElapsedMs = elapsed };
+
+        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, alias => testData?.Find(alias)?.Current.Content);
+        if (testDataProblem is not null) return Result(ApiCaseOutcome.Refused, testDataProblem);
+        var spec = ApiCaseSpec.Parse(request.Operation, changes, request.Expect);
+        if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».");
+        if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext sends read calls only (REST GET/HEAD or a GraphQL query). The {spec.Method} step is done in the application."));
+
+        ApprovedHostSet scope;
+        try { scope = ApprovedHostSet.Create(request.TargetUrl, request.ApprovedHosts); }
+        catch (ArgumentException e) { return Result(ApiCaseOutcome.Refused, $"The Target Environment's address cannot be used: {e.Message}"); }
+
+        string url, method = spec.Method ?? "GET";
+        string? body = null;
+        try
+        {
+            if (spec.Kind == ApiCallKind.GraphQl)
+            {
+                if (string.IsNullOrWhiteSpace(request.GraphQlQuery))
+                    return Result(ApiCaseOutcome.Refused, "The test case has no GraphQL query. Fill in «GraphQL-spørring» in the case (Planlegg og klargjør), or use the application once through the proxy.");
+                // M2LB has one GraphQL endpoint per service (/api/person/graphql/, /api/skole/graphql/), so a case names its path; the host is the
+                // environment's (GraphQL endpoint, else REST base, else target). The application sends the path with a trailing slash.
+                var endpoint = spec.Path is { Length: > 0 } path ? Resolve(request.GraphQlEndpoint ?? request.RestBaseUrl ?? request.TargetUrl, path.EndsWith('/') ? path : path + "/")
+                    : request.GraphQlEndpoint is { Length: > 0 } configured ? Resolve(request.TargetUrl, configured)
+                    : null;
+                if (endpoint is null) return Result(ApiCaseOutcome.Refused, "No GraphQL address: write it in the case («POST /api/skole/graphql reportMonth») or set the GraphQL endpoint on the Target Environment.");
+                var variables = ApiCaseRunner.ApplyVariables(request.GraphQlVariables, spec.Changes);
+                body = JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables = JsonNode.Parse(variables), operationName = OperationName(request.GraphQlQuery) });
+                (url, method) = (endpoint, "POST");
+            }
+            else
+            {
+                var template = Resolve(request.RestBaseUrl ?? request.TargetUrl, spec.Path ?? "/");
+                url = ApiCaseRunner.ApplyRest(template, spec.Path ?? "/", spec.Changes);
+            }
+        }
+        catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object."); }
+        catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case."); }
+
+        var (kind, label) = SignInFor(request);
+        var run = new ExecutionRunRequest
+        {
+            EnvironmentId = request.ProfileId, Authentication = kind, ProfileId = request.ProfileId, ContextFingerprint = request.ContextFingerprint,
+            EnvironmentType = request.EnvironmentType, TargetUrl = request.TargetUrl,
+        };
+        string? signInProblem = null;
+        async Task<IReadOnlyCollection<string>> SignIn(HttpRequestMessage message, CancellationToken token)
+        {
+            if (kind == ExecutionAuthenticationKind.None || credentials is null) return [];
+            var applied = await credentials.ApplyAsync(run, message, token);
+            if (applied.Problem is { } problem) { signInProblem = problem; throw new InvalidOperationException(problem); }
+            return applied.Headers;
+        }
+
+        try
+        {
+            var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);
+            var id = Guid.NewGuid().ToString("N");
+            var call = ObservedCallBuilder.FromInspection(sent, showValues: true, bearerSent: kind != ExecutionAuthenticationKind.None, _clock.GetUtcNow(), id)
+                with { Resent = true, SignedInAs = kind == ExecutionAuthenticationKind.AttendedSession && request.ContextFingerprint is { } fp ? attended?.Describe(request.ProfileId, fp)?.Identity : null };
+            exchanges.Add(request.ProfileId, call);
+            var checks = ApiCaseRunner.Evaluate(spec.Expectations, sent.StatusCode, call.ResponseBody?.Text, call.ResponseBody?.Text is not null,
+                call.GraphQl?.ErrorMessages ?? [], sent.TotalMs, sent.ResponseHeaders);
+            var outcome = ApiCaseRunner.Outcome(checks);
+            var message = outcome switch
+            {
+                ApiCaseOutcome.Passed => $"Passed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, every check held.",
+                ApiCaseOutcome.Failed => $"Failed: HTTP {sent.StatusCode} in {sent.TotalMs:0} ms, {checks.Count(c => c.Passed == false)} of {checks.Count} checks did not hold.",
+                _ => checks.Count == 0 ? $"Sent: HTTP {sent.StatusCode}. The case states no expected answer, so nothing was judged."
+                    : $"Sent: HTTP {sent.StatusCode}. Some checks could not be assessed.",
+            };
+            return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs));
+        }
+        catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label)); }
+        catch (ArgumentException e) { return store.Add(Result(ApiCaseOutcome.Refused, e.Message.StartsWith("Only", StringComparison.Ordinal) ? e.Message : "The address must be an HTTPS address on one of this environment's approved hosts.", signIn: label)); }
+        catch (HttpRequestException) { return store.Add(Result(ApiCaseOutcome.Refused, "The server could not be reached.", signIn: label)); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return store.Add(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label)); }
+    }
+
+    /// <summary>The environment's unattended API credential when one is configured; else the tester's proxy session when it is signed in; else none.</summary>
+    private (ExecutionAuthenticationKind Kind, string Label) SignInFor(ApiCaseDirectRunRequest request)
+    {
+        if (serviceCredentials?.Get(request.ProfileId) is { } configured)
+            return (configured.Kind, configured.Kind == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)");
+        if (attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null)
+            return (ExecutionAuthenticationKind.AttendedSession, "your signed-in proxy session");
+        return (ExecutionAuthenticationKind.None, "no sign-in");
+    }
+
+    private static string Resolve(string baseUrl, string pathOrUrl) =>
+        Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https" ? absolute.ToString()
+            : new Uri(new Uri(baseUrl), pathOrUrl).ToString();
+
+    /// <summary>The first operation's name in the document («query GetReportMonth(…)» → GetReportMonth), or null.</summary>
+    private static string? OperationName(string document) =>
+        System.Text.RegularExpressions.Regex.Match(document, @"^\s*(?:#[^\n]*\n\s*)*query\s+([A-Za-z_][A-Za-z0-9_]*)") is { Success: true } m ? m.Groups[1].Value : null;
+}
+
+/// <summary>
+/// The request and response of API cases sent from the case itself, per environment, in memory only (the newest 200; gone when BirkNext restarts),
+/// so «Request &amp; response» shows them like a captured call. Never written to disk: M2LB data is personal.
+/// </summary>
+public sealed class ApiCaseExchangeStore
+{
+    private const int Keep = 200;
+    private readonly ConcurrentDictionary<string, (string Profile, ObservedCall Call)> _calls = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<string> _order = new();
+
+    public void Add(string profileId, ObservedCall call)
+    {
+        _calls[call.Id] = (profileId, call);
+        _order.Enqueue(call.Id);
+        while (_order.Count > Keep && _order.TryDequeue(out var old)) _calls.TryRemove(old, out _);
+    }
+
+    public ObservedCall? Find(string profileId, string callId) =>
+        _calls.TryGetValue(callId, out var entry) && entry.Profile == profileId ? entry.Call : null;
+}

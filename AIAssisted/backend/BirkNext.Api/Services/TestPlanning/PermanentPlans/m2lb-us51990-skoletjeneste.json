@@ -1,0 +1,218 @@
+{
+ "key": "m2lb-us51990-skoletjeneste",
+ "applicationKey": "m2lb",
+ "applicationName": "M2LB",
+ "protected": false,
+ "kind": "Technical",
+ "automated": true,
+ "tools": [
+  "API Quality Review"
+ ],
+ "sourceMarkers": [
+  "SkoleService",
+  "SkoleAdapter"
+ ],
+ "planName": "US 51990 – Skoletjeneste via API Quality Review",
+ "deliveryLabel": "US 51990 · Etablere Skoletjeneste · SkoleAdapter → SkoleService → lese-API",
+ "description": [
+  "Akseptansetest for US 51990 (Etablere Skoletjeneste): mottaket lagrer det SkoleAdapter og Meldingsutveksler sender, gjør det tilgjengelig for moduler med tilgang, og fanger opp barn uten rapport – bevist med ekte GraphQL-kall (GetReportMonth, GetReportHistory) som M2LB-appen selv sender.",
+  "Kjøres automatisk: «Kjør automatisk i API Quality Review» sender kallene på nytt for testbarna i Test Data «us51990-barn» (Ajay Barn Anand og Barn fire Anand, syntetiske barn i QA) og sjekker svaret. Bare lesekall; ingenting skrives.",
+  "Forventningene er en første antakelse. Den første kjøringen viser hva QA faktisk svarer; deretter endres dataene i QA eller forventningene.",
+  "Ikke automatisert her: followUpMissingReports, followUpMissingUtdanningsforhold og dekningStatistics sendes ikke av M2LB-appen, så API Quality Review kan ikke fange og sende dem på nytt. AK 3 (Bufdata), AK 6 (logging) dekkes av Skolenærvær – API-kall ende til ende (SN-API-08), Personverntest (PV-01, PV-09) og Sikkerhetstest (SI-10, SI-11).",
+  "Ikke bygget i M2LB (står som blokkert, ikke som testtilfeller): AK 4 sletting etter xx måneder (RetentionJob er av og sletter ingenting, OQ-25), AK 5 varsel ved feilet mottak (målinger og varsellogg finnes, men ingen alert rules – bestilt i docs/operations/plattform-bestilling.md), AK 7 dashboard for SkoleService (finnes ikke).",
+  "Ikke overlapp med utviklertestene: mottaksmekanismen (Idempotency-Key, 422-avvisning, pause og nye forsøk, kontraktsbrudd, tilgang per app-rolle) dekkes av UtdanningIngestContractTests, ReportIntake*Tests, ErrorHandlingTests og CreateAndChangeTests."
+ ],
+ "blockedBy": "barnRegistreringId for Ajay Barn Anand og Barn fire Anand må fylles inn i Test Data «us51990-barn», og perioden 2026-11 må være låst i QA. AK 4, AK 5 og AK 7 er ikke bygget i M2LB.",
+ "groups": [
+  {
+   "id": "suite:us51990-g1",
+   "name": "1. Mottak og tilgang",
+   "cases": [
+    "US51990-01",
+    "US51990-02",
+    "US51990-04"
+   ],
+   "testLevel": "Integration",
+   "scenarioType": "Functional"
+  },
+  {
+   "id": "suite:us51990-g2",
+   "name": "2. Oppfølging av manglende rapporter",
+   "cases": [
+    "US51990-03"
+   ],
+   "testLevel": "Integration",
+   "scenarioType": "Functional"
+  }
+ ],
+ "cases": [
+  {
+   "id": "US51990-01",
+   "title": "Utdanningsforholdet er mottatt: Ajay Barn Anand forventes å rapportere for perioden",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at utdanningsdata fra SkoleAdapter er mottatt og lagret i SkoleService, og at en modul med tilgang kan lese dem (AK 1 og 2).",
+   "preconditions": [
+    "Testbarnet Ajay Barn Anand finnes i M2LB QA, og barnRegistreringId er fylt inn i Test Data «us51990-barn», rad barn-anand.",
+    "Perioden 2026-11 er låst i QA (låsen går 11.12.2026 kl. 06:00). Før låsen er periodState OPEN og expectedToReport tom, og kjøringen gir Feilet.",
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
+   ],
+   "steps": [
+    {
+     "action": "Trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-11: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis. Er resultatet Feilet, les svaret og avgjør om dataene i QA eller forventningen skal endres.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us51990-barn», rad barn-anand (Ajay Barn Anand).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleService/specs/001-skoleservice/spec.md",
+     "section": "User Story 7 (utdanning) og FR-041/FR-027"
+    }
+   ],
+   "sourceNote": "US 51990 AK 1 (mottaket lagrer meldingene) og AK 2 (tilgjengelig for moduler med tilgang). Lese-API: SkoleService/src/M2LB.SkoleService.Api/GraphQL/ReportReadQuery.cs; spørringene appen sender: Frontend/src/M2LB.Frontend.Web/GraphQL/Skole/Queries.graphql.",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "POST /api/skole/graphql reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us51990-barn/barn-anand/barnRegistreringId}; period = 2026-11",
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
+   }
+  },
+  {
+   "id": "US51990-02",
+   "title": "Rapporten er mottatt og lagret: Ajay Barn Anand har en mottatt rapport for perioden",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at en mottatt skolenærværsrapport er lagret og kan leses (AK 1 og 2).",
+   "preconditions": [
+    "Testbarnet Ajay Barn Anand finnes i M2LB QA, og barnRegistreringId er fylt inn i Test Data «us51990-barn», rad barn-anand.",
+    "Perioden 2026-11 er låst i QA (låsen går 11.12.2026 kl. 06:00). Før låsen er periodState OPEN og expectedToReport tom, og kjøringen gir Feilet.",
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
+   ],
+   "steps": [
+    {
+     "action": "Trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-11: readable er true, og svaret har minst én rapport med receivedAt."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis. Er resultatet Feilet, les svaret og avgjør om dataene i QA eller forventningen skal endres.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us51990-barn», rad barn-anand (Ajay Barn Anand).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleService/specs/001-skoleservice/spec.md",
+     "section": "User Story 7 (utdanning) og FR-041/FR-027"
+    }
+   ],
+   "sourceNote": "US 51990 AK 1 (mottaket lagrer meldingene) og AK 2. Lese-API: SkoleService/src/M2LB.SkoleService.Api/GraphQL/ReportReadQuery.cs; spørringene appen sender: Frontend/src/M2LB.Frontend.Web/GraphQL/Skole/Queries.graphql.",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "POST /api/skole/graphql reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us51990-barn/barn-anand/barnRegistreringId}; period = 2026-11",
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; antall data.reportMonth.reports >= 1; data.reportMonth.reports[0].receivedAt != null; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
+   }
+  },
+  {
+   "id": "US51990-03",
+   "title": "Manglende rapport fanges opp: Barn fire Anand forventes å rapportere, men har ingen rapport",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at et barn som skulle vært rapportert, men ikke er det, kan fanges opp for oppfølging (AK 8).",
+   "preconditions": [
+    "Testbarnet Barn fire Anand finnes i M2LB QA, og barnRegistreringId er fylt inn i Test Data «us51990-barn», rad barn-fire-anand.",
+    "Perioden 2026-11 er låst i QA (låsen går 11.12.2026 kl. 06:00). Før låsen er periodState OPEN og expectedToReport tom, og kjøringen gir Feilet.",
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
+   ],
+   "steps": [
+    {
+     "action": "Trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-11: readable er true, periodState er LOCKED, expectedToReport er true og reports er tom."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis. Er resultatet Feilet, les svaret og avgjør om dataene i QA eller forventningen skal endres.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us51990-barn», rad barn-fire-anand (Barn fire Anand).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleService/specs/001-skoleservice/spec.md",
+     "section": "User Story 7 (utdanning) og FR-041/FR-027"
+    }
+   ],
+   "sourceNote": "US 51990 AK 8 (fange opp aktører som ikke har rapportert). Lese-API: SkoleService/src/M2LB.SkoleService.Api/GraphQL/ReportReadQuery.cs; spørringene appen sender: Frontend/src/M2LB.Frontend.Web/GraphQL/Skole/Queries.graphql.",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "POST /api/skole/graphql reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us51990-barn/barn-fire-anand/barnRegistreringId}; period = 2026-11",
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; data.reportMonth.reports er tom; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
+   }
+  },
+  {
+   "id": "US51990-04",
+   "title": "Historikken er lagret: Barn fire Anand har måneder i reportHistory for året",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at mottatte data blir liggende og kan leses over tid, måned for måned (AK 1, AK 2 og grunnlaget for AK 4).",
+   "preconditions": [
+    "Testbarnet Barn fire Anand finnes i M2LB QA, og barnRegistreringId er fylt inn i Test Data «us51990-barn», rad barn-fire-anand.",
+    "Perioden 2026-11 er låst i QA (låsen går 11.12.2026 kl. 06:00). Før låsen er periodState OPEN og expectedToReport tom, og kjøringen gir Feilet.",
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
+   ],
+   "steps": [
+    {
+     "action": "Trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportHistory sendes på nytt for barnet og 2026: readable er true, og perioden 2026-11 er med i historikken."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis. Er resultatet Feilet, les svaret og avgjør om dataene i QA eller forventningen skal endres.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us51990-barn», rad barn-fire-anand (Barn fire Anand).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleService/specs/001-skoleservice/spec.md",
+     "section": "User Story 7 (utdanning) og FR-041/FR-027"
+    }
+   ],
+   "sourceNote": "US 51990 AK 1 og AK 2; sletting etter xx måneder (AK 4) er ikke bygget. Lese-API: SkoleService/src/M2LB.SkoleService.Api/GraphQL/ReportReadQuery.cs; spørringene appen sender: Frontend/src/M2LB.Frontend.Web/GraphQL/Skole/Queries.graphql.",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "POST /api/skole/graphql reportHistory",
+    "api-changes": "barnRegistreringId = {testdata:us51990-barn/barn-fire-anand/barnRegistreringId}; year = 2026",
+    "api-expect": "ingen feil; data.reportHistory.readable = true; antall data.reportHistory.months >= 1; inneholder: 2026-11; tid < 5000 ms",
+    "graphql-query": "query GetReportHistory($barnRegistreringId: UUID!, $year: Int!) {\n  reportHistory(barnRegistreringId: $barnRegistreringId, year: $year) {\n    barnRegistreringId\n    readable\n    months {\n      period\n      periodState\n      expectedToReport\n      reports {\n        period\n        fromDate\n        toDate\n        reporterType\n        plannedHours\n        actualNaervaerHours\n        receivedAt\n        provisional\n      }\n    }\n  }\n}"
+   }
+  }
+ ]
+}

@@ -41,14 +41,17 @@ public static partial class TechnicalCaseTemplates
         // 2026-12-06: tools and API case fields (ApiCaseTesting.cs). «Verktøy» on every template; the API fields on API/GraphQL templates.
         new("tools", "Verktøy", "Hvilke verktøy testen bruker, skilt med «;»: Manuell, API Quality Review, Endpoint Discovery, Kode 6/7, Skolenærvær … Tomt = foreslått ut fra innholdet."),
         new("api-changes", "Endringer i kallet", "Hva som endres når kallet sendes på nytt, skilt med «;»: «barnRegistreringId = …», «criteria.birkId = 5-», «{id} = …»."),
-        new("api-expect", "Forventet svar (sjekk)", "Hva svaret skal være, skilt med «;»: «status: 200», «inneholder: B999», «inneholder ikke: B999-9606», «feil: tekst», «ingen feil»."),
+        new("api-expect", "Forventet svar (sjekk)", "Hva svaret skal være, skilt med «;»: «status: 200», «data.reportMonth.expectedToReport = true», «data.x.reports er tom», «antall data.x.reports >= 1», «data.x finnes ikke», «tid < 2000 ms», «header Cache-Control inneholder no-store», «inneholder: B999», «inneholder ikke: B999-9606», «feil: tekst», «ingen feil»."),
+        // 2026-12-10: the request the case sends itself, so API Quality Review runs it without a captured call (REST needs only its route).
+        new("graphql-query", "GraphQL-spørring", "Hele spørringen som sendes, for eksempel «query GetReportMonth($barnRegistreringId: UUID!, $period: String!) { reportMonth(…) { … } }». Bare spørringer (query), aldri mutation."),
+        new("graphql-variables", "GraphQL-variabler (JSON)", "Variablene som sendes, for eksempel {\"period\": \"2026-12\"}. «Endringer i kallet» legges oppå."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
     public static readonly IReadOnlyDictionary<TestWorkCategory, string[]> Templates = new Dictionary<TestWorkCategory, string[]>
     {
         [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
-        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
+        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
         [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],

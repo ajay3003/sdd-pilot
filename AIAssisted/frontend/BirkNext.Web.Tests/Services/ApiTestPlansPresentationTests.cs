@@ -260,6 +260,21 @@ public sealed class ApiTestPlansPresentationTests
             .Should().Contain("Start the Local HTTPS proxy");
     }
 
+    /// <summary>2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»): a case that carries its whole request
+    /// runs from the case — no proxy, no captured call — once the environment is known; a GraphQL case without its query still needs a call.</summary>
+    [Fact]
+    public void A_case_that_carries_its_own_request_runs_without_a_proxy_or_a_captured_call()
+    {
+        var graphQl = Case("1", "POST /api/skole/graphql reportMonth") with { GraphQlQuery = "query GetReportMonth { reportMonth { readable } }" };
+        P.CannotRun(Row(graphQl, null), sessionActive: false, environmentKnown: true).Should().BeNull();
+        P.FromCase(Row(graphQl, null), environmentKnown: true).Should().BeTrue();
+        P.FromCase(Row(graphQl, null), environmentKnown: false).Should().BeFalse("the environment's address comes from the selected Target Environment");
+        var rest = Case("2", "GET /api/skole/v1/utdanning/code-lists");
+        P.CannotRun(Row(rest, null), sessionActive: false, environmentKnown: true).Should().BeNull("a REST case needs only its route");
+        P.CannotRun(Row(Case("3", "GraphQL reportMonth"), null), sessionActive: false, environmentKnown: true).Should().Contain("GraphQL-spørring");
+        P.CannotRun(Row(Case("4", "POST /api/skole/v1/reports"), null), sessionActive: false, environmentKnown: true).Should().Contain("never resent", "a write never runs");
+    }
+
     [Fact]
     public void A_case_whose_call_is_not_captured_yet_cannot_run()
     {

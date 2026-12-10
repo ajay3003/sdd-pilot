@@ -5,7 +5,7 @@
 @inject IServiceProvider ScopedServices
 @* System Settings → Target Environments → Project → Project sources (2026-12-09; English). What the project is made of before anything is
    imported: the project's own source, its components and its infrastructure, each with its ZIP file in the project's folder, its roles and its
-   specification format. Seeded for M2LB (I:\Direktoratet\LU\M2LB); every value is editable and a removed source is not seeded again.
+   specification format. Seeded for M2LB (I:\Direktoratet\LU\M2LB\Test-packages); every value is editable and a removed source is not seeded again.
    Project Sources → Import from folder suggests these files.
    2026-12-09 (user: «too long … Save project sources → Save, on top? … no browse button»): one line per source that opens to edit it, grouped
    by kind; «Save» at the top, active only when something changed; «Browse…» lists the folders the backend on this computer sees. *@
@@ -50,7 +50,7 @@
                 <input id="psrc-project" class="pi-name-input" value="@_draft.ProjectName" maxlength="120" data-testid="psrc-project"
                        @onchange="e => Change(_draft with { ProjectName = e.Value?.ToString() ?? string.Empty })" />
             </Field>
-            <Field For="psrc-folder" Label="Folder with the ZIP files" Description="A full folder path, such as I:\Direktoratet\LU\M2LB. BirkNext only reads it.">
+            <Field For="psrc-folder" Label="Folder with the ZIP files" Description="A full folder path, such as I:\Direktoratet\LU\M2LB\Test-packages. ZIP files in its subfolders are found too. BirkNext only reads it.">
                 <div class="psrc-folder-row">
                     <input id="psrc-folder" class="pi-name-input psrc-folder" value="@_draft.Folder" maxlength="240" data-testid="psrc-folder"
                            @onchange="e => Change(_draft with { Folder = e.Value?.ToString() ?? string.Empty })" />

@@ -351,8 +351,9 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Skolenærvær",
-        "operation": "GraphQL followUpMissingReports",
-        "api-expect": "ingen feil"
+        "operation": "POST /api/skole/graphql followUpMissingReports",
+        "api-expect": "ingen feil; data.followUpMissingReports finnes; data.followUpMissingReports.provisional finnes",
+        "graphql-query": "query FollowUpMissingReports($period: String) {\n  followUpMissingReports(period: $period) {\n    period\n    provisional\n    barn {\n      barnRegistreringId\n      reporterCategory\n    }\n  }\n}"
       }
     },
     {

@@ -28,9 +28,12 @@
     /// <summary>After an action changed something: the page reloads its own content.</summary>
     [Parameter] public EventCallback<SeedActionResult> OnChanged { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>2026-12-09: the host's data revision. A change re-reads the counts (a seeded record deleted on the page shows as missing at once).</summary>
+    [Parameter] public int Revision { get; set; }
 
     private List<SeedSet> _sets = [];
     private SeedScope? _loaded;
+    private int _loadedRevision;
     private bool _busy, _error;
     private string? _message;
 
@@ -38,8 +41,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_loaded == Scope) return;
-        _loaded = Scope;
+        if (_loaded == Scope && _loadedRevision == Revision) return;
+        _loaded = Scope; _loadedRevision = Revision;
         await LoadAsync();
     }
 

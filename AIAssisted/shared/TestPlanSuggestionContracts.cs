@@ -766,6 +766,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public ScenarioTestKind Kind { get; init; } = ScenarioTestKind.Manual;
     /// <summary>2026-12-07: the plan's status derived from its cases (null from an older server).</summary>
     public TestPlanReadiness? Readiness { get; init; }
+    /// <summary>2026-12-10 (Testplaner filter «Gjennomføring»): active cases whose execution method is Automated (null from an older server).</summary>
+    public int? AutomatedCases { get; init; }
 }
 
 /// <summary>

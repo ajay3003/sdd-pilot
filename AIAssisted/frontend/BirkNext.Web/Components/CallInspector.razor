@@ -10,7 +10,12 @@
     The call inspector: what one endpoint's calls actually sent and got back, grouped for a manual tester. Facts only; the verdicts
     (security, performance, personal data, database load) are in API Quality Review → Seen in real use.
 *@
-<section class="ci" data-testid="call-inspector" aria-label="Captured calls for @Endpoint.Method @Endpoint.Path">
+<section class="ci" data-testid="call-inspector" aria-label="@(Call is { } one ? $"Call {one.Method} {one.Path}" : $"Captured calls for {Endpoint.Method} {Endpoint.Path}")">
+    @* 2026-12-10 (user: «After run … will it show all the APIs and graphql queries run with real data.. request details.. response details … as we did in
+       endpoint discovery»): with Call set, one call BirkNext sent itself (an API case in API Quality Review) is shown with the same tabs; no list,
+       no watching, no resend. *@
+    @if (Call is null)
+    {
     <header class="ci-head">
         <div>
             <h5 class="ci-title">Captured calls <span class="ci-count">@(_calls.Count == 0 ? "none yet" : $"newest {_calls.Count} of the last 10")</span></h5>
@@ -47,6 +52,7 @@
             <button type="button" class="ci-btn @(_comparing ? "ci-btn-on" : "")" data-testid="ci-compare" disabled="@(_calls.Count < 2)" @onclick="ToggleCompare">Compare calls</button>
         </div>
     </header>
+    }
 
     @if (_error is not null) { <p class="ci-alert ci-alert-bad" role="alert">@_error</p> }
 
@@ -71,7 +77,8 @@
         </div>
     }
 
-    @if (_calls.Count == 0 && !_loading)
+    @if (Call is not null) { }
+    else if (_calls.Count == 0 && !_loading)
     {
         <p class="ci-empty" data-testid="ci-empty">No call of this endpoint has been captured in this proxy session yet. Use the page in the proxy browser, then select Refresh.</p>
     }
@@ -152,11 +159,12 @@
                         @if (call.GraphQlQuery is { } q) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + ".graphql", q)'>GraphQL query (.graphql)</button> }
                         @if (call.GraphQlVariables?.Text is { } v) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-variables.json", v)'>GraphQL variables (.json)</button> }
                         <button type="button" data-testid="ci-download-har" @onclick='() => DownloadAsync(FileStem(call) + ".har", Har([call]))'>Whole call (.har)</button>
-                        <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-all.har", Har(_calls))'>All @_calls.Count calls (.har)</button>
+                        @if (Call is null) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-all.har", Har(_calls))'>All @_calls.Count calls (.har)</button> }
                         <button type="button" data-testid="ci-copy-curl" @onclick='() => CopyAsync(Curl(call), "cURL copied. Paste your own token in place of •••.")'>Copy as cURL</button>
                     </div>
                 </details>
-                @if (IsResendable(call))
+                @if (Call is not null) { }
+                else if (IsResendable(call))
                 {
                     <button type="button" class="ci-btn" data-testid="ci-resend-open" @onclick="() => OpenResend(call)">Resend with changes</button>
                 }
@@ -192,7 +200,9 @@
 </section>
 
 @code {
-    [Parameter, EditorRequired] public ObservedNetworkEndpoint Endpoint { get; set; } = new();
+    [Parameter] public ObservedNetworkEndpoint Endpoint { get; set; } = new();
+    /// <summary>2026-12-10: show this one call only (an API case BirkNext sent itself); <see cref="Endpoint"/> and the session are not used.</summary>
+    [Parameter] public ObservedCall? Call { get; set; }
     [Parameter] public string? SessionId { get; set; }
     [Parameter] public string? ProfileId { get; set; }
     [Parameter] public string? ContextFingerprint { get; set; }
@@ -239,6 +249,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (Call is { } one)
+        {
+            if (_selectedId != one.Id) { _calls = [one]; _selectedId = one.Id; _error = null; }
+            return;
+        }
         var key = $"{SessionId}|{Endpoint.Host}|{Endpoint.Port}|{Endpoint.Method}|{Endpoint.Path}|{Endpoint.OperationName}|{ValuesOn}";
         if (key == _loadedFor) return;
         _loadedFor = key;

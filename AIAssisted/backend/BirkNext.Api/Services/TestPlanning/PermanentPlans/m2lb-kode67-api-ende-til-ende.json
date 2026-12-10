@@ -116,9 +116,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL searchBarn",
+        "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.birkId = B999-96",
-        "api-expect": "ingen feil; inneholder: B999-9606; inneholder: B999-9607"
+        "api-expect": "ingen feil; inneholder: B999-9606; inneholder: B999-9607",
+        "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
     {
@@ -179,9 +180,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL searchBarn",
+        "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.birkId = B999-96",
-        "api-expect": "ingen feil; inneholder ikke: B999-9606; inneholder ikke: B999-9607"
+        "api-expect": "ingen feil; inneholder ikke: B999-9606; inneholder ikke: B999-9607",
+        "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
     {
@@ -234,9 +236,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL getBarn",
+        "operation": "POST /api/person/graphql getBarn",
         "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
-        "api-expect": "ingen feil; inneholder: B999-9607"
+        "api-expect": "ingen feil; inneholder: B999-9607",
+        "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
     {
@@ -293,9 +296,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL getBarn",
+        "operation": "POST /api/person/graphql getBarn",
         "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606"
+        "api-expect": "inneholder ikke: B999-9606",
+        "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
     {
@@ -347,9 +351,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL getAuditLog",
+        "operation": "POST /api/person/graphql getAuditLog",
         "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606"
+        "api-expect": "inneholder ikke: B999-9606",
+        "graphql-query": "query GetAuditLog($barnRegistreringId: UUID!) {\n  getAuditLog(barnRegistreringId: $barnRegistreringId) {\n    results {\n      auditEntryId\n      timestamp\n      performedBy\n      action\n      entityId\n      source\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
     {
@@ -393,9 +398,10 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL getGradertBarntilgang",
+        "operation": "POST /api/person/graphql getGradertBarntilgang",
         "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
-        "api-expect": "ingen feil; inneholder: aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a"
+        "api-expect": "ingen feil; inneholder: aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a",
+        "graphql-query": "query GetGradertBarntilgang($barnRegistreringId: UUID!) {\n  getGradertBarntilgang(barnRegistreringId: $barnRegistreringId) {\n    userId\n    userName\n    validFrom\n    validTo\n    assignedBy\n    assignedByName\n    assignedAt\n  }\n}"
       }
     },
     {
@@ -617,9 +623,11 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GraphQL reportMonth",
+        "operation": "POST /api/skole/graphql reportMonth",
         "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
-        "api-expect": "inneholder ikke: B999-9606"
+        "api-expect": "inneholder ikke: B999-9606",
+        "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}",
+        "graphql-variables": "{\"period\": \"2026-12\"}"
       }
     }
   ]

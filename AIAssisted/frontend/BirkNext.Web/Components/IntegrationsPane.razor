@@ -584,7 +584,7 @@
         {
             <p class="ip-muted" data-testid="ip-template-applied">Project-specific setup @(_appliedTemplateNames.GetValueOrDefault(appliedTemplate) ?? _catalog.Templates.FirstOrDefault(t => t.Id == appliedTemplate)?.Name ?? $"template {appliedTemplate}") applied. Its records wear the seed mark; you can edit or delete them (a delete stays deleted until Restore missing); values from it are setup values, not discovered evidence, and assumptions stay assumptions.</p>
             <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.IntegrationCatalog" Scope="@SeedsApiService.For(null, Profile)" TestId="ip-seed" ShowName="false"
-                OnChanged="_ => LoadAsync(importLegacy: false)" />
+                Revision="_catalogRevision" OnChanged="_ => LoadAsync(importLegacy: false)" />
         }
 
         <section class="ip-section ip-source-card" aria-labelledby="ip-source-heading" data-testid="ip-source-evidence">
@@ -1361,6 +1361,7 @@
                 if (imported > 0) _notices.Add($"Imported {imported} integration{(imported == 1 ? "" : "s")} previously stored in this browser.");
             }
             _catalog = await Api.GetCatalogAsync(Profile);
+            _catalogRevision++;
             _notices.AddRange(_catalog.Notices.Except(_notices).ToList());
             _contracts = await Api.ContractsAsync(Profile.Id);
             // Discovery depends on the binding and the stored contracts: re-read it for the open detail after every change.
@@ -1463,6 +1464,9 @@
 
     private Task ToggleEnabledAsync(IntegrationDefinition definition) =>
         TrackAsync($"{definition.DisplayName} {(definition.Enabled ? "disabled" : "enabled")}.", () => Api.SetEnabledAsync(Profile.Id, definition.Id, !definition.Enabled));
+
+    /// <summary>2026-12-09: bumped on every catalog read, so the seed-set counts («missing») follow a delete or an edit without a page reload.</summary>
+    private int _catalogRevision;
 
     private async Task DeleteAsync(IntegrationDefinition definition)
     {

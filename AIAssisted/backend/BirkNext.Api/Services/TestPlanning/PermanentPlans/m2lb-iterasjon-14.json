@@ -89,9 +89,10 @@
       "id": "I14-02",
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery",
-        "operation": "GraphQL searchBarn",
+        "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.birkId = -0001",
-        "api-expect": "ingen feil; inneholder: -0001"
+        "api-expect": "ingen feil; inneholder: -0001",
+        "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       },
       "title": "Søk på «-0001» gir bare BirkId-er som inneholder -0001",
       "priority": "P1",
@@ -177,9 +178,10 @@
       "id": "I14-05",
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery",
-        "operation": "GraphQL searchBarn",
+        "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.birkId = 5-",
-        "api-expect": "feil: at least 2 letters or digits"
+        "api-expect": "feil: at least 2 letters or digits",
+        "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       },
       "title": "Person-API-et avviser for kort søketekst med minimum 2",
       "priority": "P1",
@@ -386,9 +388,10 @@
       "id": "I14-10",
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery",
-        "operation": "GraphQL searchBarn",
+        "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.birkId = B014-0053",
-        "api-expect": "ingen feil"
+        "api-expect": "ingen feil",
+        "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       },
       "title": "Søk på hel Birk-ID finner barnet",
       "priority": "P1",

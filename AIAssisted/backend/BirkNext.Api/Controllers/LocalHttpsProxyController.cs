@@ -82,6 +82,23 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         return Ok(await runner.RunAsync(request, ct));
     }
 
+    /// <summary>2026-12-10: «Kjør» on an API case sent from the case itself — no captured call and no proxy needed. Read-only, approved HTTPS hosts only.</summary>
+    [HttpPost("observed-calls/run-case-direct")]
+    public async Task<IActionResult> RunApiCaseDirect([FromServices] ApiCaseDirectRunService runner, BirkNext.TestPlanning.ApiCaseDirectRunRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.TargetUrl)) return BadRequest(new { message = "The environment and its address are required." });
+        return Ok(await runner.RunAsync(request, ct));
+    }
+
+    /// <summary>2026-12-10: the request and response of an API case sent from the case (memory only), or 404 when BirkNext restarted since.</summary>
+    [HttpPost("observed-calls/case-exchange")]
+    public IActionResult ApiCaseExchange([FromServices] ApiCaseExchangeStore exchanges, BirkNext.TestPlanning.ApiCaseExchangeQuery query)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return exchanges.Find(query.ProfileId, query.CallId) is { } call ? Ok(call) : NotFound();
+    }
+
     /// <summary>The stored API case runs of the environment, newest first; optionally only these testplans.</summary>
     [HttpPost("observed-calls/case-runs")]
     public IActionResult ApiCaseRuns([FromServices] ApiCaseRunStore store, ApiCaseRunsQuery query)

@@ -61,7 +61,7 @@
     "Testbarnet QA-UT01 er registrert i BiRK QA med UtdanningTypeFk=1 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut01).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut01.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -92,9 +92,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut01/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -107,7 +108,7 @@
     "Testbarnet QA-UT02 er registrert i BiRK QA med UtdanningTypeFk=2 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut02).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut02.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -138,9 +139,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut02/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -153,7 +155,7 @@
     "Testbarnet QA-UT03 er registrert i BiRK QA med UtdanningTypeFk=3 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut03).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut03.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -184,9 +186,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut03/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -199,7 +202,7 @@
     "Testbarnet QA-UT04 er registrert i BiRK QA med UtdanningTypeFk=4 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut04).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut04.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -230,9 +233,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut04/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -245,7 +249,7 @@
     "Testbarnet QA-UT05 er registrert i BiRK QA med UtdanningTypeFk=5 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut05).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut05.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -276,9 +280,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut05/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -291,7 +296,7 @@
     "Testbarnet QA-UT06 er registrert i BiRK QA med UtdanningTypeFk=6 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut06).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut06.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -322,9 +327,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut06/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -337,7 +343,7 @@
     "Testbarnet QA-UT07 er registrert i BiRK QA med UtdanningTypeFk=7 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut07).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut07.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -368,9 +374,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut07/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -383,7 +390,7 @@
     "Testbarnet QA-UT08 er registrert i BiRK QA med UtdanningTypeFk=8 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut08).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut08.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -414,9 +421,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut08/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -429,7 +437,7 @@
     "Testbarnet QA-UT09 er registrert i BiRK QA med UtdanningTypeFk=9 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut09).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut09.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -460,9 +468,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut09/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -475,7 +484,7 @@
     "Testbarnet QA-FR01 er registrert i BiRK QA med UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden) for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr01).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr01.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -506,9 +515,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr01/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -521,7 +531,7 @@
     "Testbarnet QA-FR02 er registrert i BiRK QA med Samme rad 3 → 7 → 3 før låsing for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr02).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr02.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -552,9 +562,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr02/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -567,7 +578,7 @@
     "Testbarnet QA-FR03 er registrert i BiRK QA med UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr03).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr03.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -598,9 +609,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr03/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = true; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   },
   {
@@ -613,7 +625,7 @@
     "Testbarnet QA-FR04 er registrert i BiRK QA med UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr04).",
     "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr04.",
     "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
-    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+    "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."
    ],
    "steps": [
     {
@@ -644,9 +656,10 @@
    "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
    "technical": {
     "tools": "API Quality Review",
-    "operation": "GraphQL reportMonth",
+    "operation": "POST /api/skole/graphql reportMonth",
     "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr04/barnRegistreringId}; period = 2026-12",
-    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+    "api-expect": "ingen feil; data.reportMonth.readable = true; data.reportMonth.periodState = \"LOCKED\"; data.reportMonth.expectedToReport = false; tid < 5000 ms",
+    "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}"
    }
   }
  ]

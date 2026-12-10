@@ -18,8 +18,9 @@
     <div class="atp-head">
         <div>
             <h2 id="atp-heading">Testplans with real calls</h2>
-            <p class="atp-muted">Cases whose tool is API Quality Review. Use the application through the Local HTTPS proxy; each case then starts from the real
-                call it captured, changes it as the case says and checks the answer. Read calls only (REST GET/HEAD, GraphQL queries); writes are judged in Seen in real use.</p>
+            <p class="atp-muted">Cases whose tool is API Quality Review. A case that carries its own request (a REST route, or a GraphQL query) is sent straight to the
+                selected Target Environment — no proxy and no captured call needed. Other cases start from the real call the application made through the Local HTTPS proxy.
+                Read calls only (REST GET/HEAD, GraphQL queries); writes are judged in Seen in real use.</p>
         </div>
         <Button Class="atp-btn" data-testid="atp-refresh" Disabled="@_loading" OnClick="LoadAsync">@(_loading ? "Refreshing …" : "Refresh")</Button>
     </div>
@@ -50,16 +51,25 @@
 
         @if (_autoRunAsked && !_autoRan)
         {
-            <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="atp-autorun-waiting">«Kjør automatisk» was asked for, but nothing could run yet: @(_sessionActive ? "no case of the selected testplans has a captured real call. Use the application through the proxy (open the page the case's call belongs to), then press Run all captured cases." : "the Local HTTPS proxy is not running for this environment (see below).")</Alert>
+            @* 2026-12-10 (user screenshot: «Automated test problem»): the warning named no call, so a tester who had used other pages could not tell
+               which page to open. It now lists the calls the selected cases still wait for. *@
+            var waitingFor = P.Groups(_plans, _selected, _calls).Where(g => g.Key.Length > 0 && g.Rows.All(r => r.Call is null && !P.FromCase(r, EnvironmentKnown)))
+                .Select(g => $"{g.Title} ({g.Rows.Count} {(g.Rows.Count == 1 ? "case" : "cases")})").ToList();
+            <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="atp-autorun-waiting">«Kjør automatisk» was asked for, but nothing could run yet: @(_sessionActive ? "no case of the selected testplans carries its own request or has a captured real call. Fill in «GraphQL-spørring» in the cases, or use the application through the proxy and open the page that sends the call, then press Run all." : "no case of the selected testplans carries its own request (a REST route or «GraphQL-spørring»), and the Local HTTPS proxy is not running for this environment.")
+                @if (_sessionActive && waitingFor.Count > 0)
+                {
+                    <span data-testid="atp-autorun-waiting-for"> Waiting for: @string.Join("; ", waitingFor).</span>
+                }
+            </Alert>
         }
         else if (_autoRan)
         {
             <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="atp-autorun-done">Automatic run: @_autoRunSummary</Alert>
         }
-        @if (!_sessionActive)
+        @if (!_sessionActive && P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Any(r => !P.FromCase(r, EnvironmentKnown) && r.Case.Readable && r.Case.ReadOnly))
         {
-            <p class="atp-note" role="status" data-testid="atp-no-session">The Local HTTPS proxy is not running for this environment, so no real call is captured.
-                <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="atp-open-discovery">Start it in Endpoint Discovery</a> and use the application through it.</p>
+            <p class="atp-note" role="status" data-testid="atp-no-session">@(EnvironmentKnown && P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Any(r => P.FromCase(r, true)) ? "Cases that carry their own request run without the proxy. The others need" : "The cases need") a real call, and the Local HTTPS proxy is not running for this environment.
+                <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="atp-open-discovery">Start it in Endpoint Discovery</a> and use the application through it — or fill in «GraphQL-spørring» in a GraphQL case so it runs on its own.</p>
         }
         else if (!_showValues)
         {
@@ -70,11 +80,11 @@
            same disabled «Run» and the same «start the proxy» line. The cases are then behind one summary; the list opens by itself once a call is captured. *@
         var allGroups = P.Groups(_plans, _selected, _calls);
         var caseCount = allGroups.Sum(g => g.Rows.Count);
-        var withCall = allGroups.Sum(g => g.Rows.Count(r => r.Call is not null));
+        var withCall = allGroups.Sum(g => g.Rows.Count(r => r.Call is not null || P.FromCase(r, EnvironmentKnown)));
         <details class="atp-cases-wrap" open="@(withCall > 0 || _runs.Count > 0)" data-testid="atp-cases-wrap" data-with-call="@withCall">
         <summary class="atp-cases-summary" data-testid="atp-cases-summary">@(withCall > 0
-            ? $"{caseCount} {(caseCount == 1 ? "case" : "cases")} · {withCall} with a real call"
-            : $"Show the {caseCount} {(caseCount == 1 ? "case" : "cases")} — none can run until the application has been used through the proxy")</summary>
+            ? $"{caseCount} {(caseCount == 1 ? "case" : "cases")} · {withCall} can run"
+            : $"Show the {caseCount} {(caseCount == 1 ? "case" : "cases")} — none can run yet (no case carries its own request, and no real call is captured)")</summary>
         @foreach (var group in allGroups)
         {
             <div class="atp-group" data-testid="atp-group" data-key="@group.Key">
@@ -82,9 +92,10 @@
                 <ul class="atp-cases">
                     @foreach (var row in group.Rows)
                     {
-                        var why = P.CannotRun(row, _sessionActive);
+                        var why = P.CannotRun(row, _sessionActive, EnvironmentKnown);
+                        var fromCase = P.FromCase(row, EnvironmentKnown);
                         var last = _runs.FirstOrDefault(r => r.CaseId == row.Case.CaseId && r.PlanId == row.PlanId.ToString());
-                        <li class="atp-case" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")">
+                        <li class="atp-case" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")" data-from-case="@(fromCase ? "true" : "false")">
                             <div class="atp-case-main">
                                 <strong>@row.Case.Title</strong>
                                 <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span>
@@ -99,7 +110,11 @@
                                     }
                                 </label>
                                 @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
-                                @if (row.Call is { } call)
+                                @if (fromCase)
+                                {
+                                    <span class="atp-line atp-muted" data-testid="atp-case-own-request">Sent from the case to @(Profile?.Name ?? "the Target Environment") — no captured call needed.</span>
+                                }
+                                else if (row.Call is { } call)
                                 {
                                     <span class="atp-line atp-muted" data-testid="atp-case-call">Real call: HTTP @call.StatusCode · @call.ObservedAt.ToLocalTime().ToString("HH:mm:ss")@if (call.SignedInAs is { } who) { <text> · signed in as @who</text> }</span>
                                 }
@@ -118,15 +133,21 @@
                                                 }
                                             </ul>
                                         }
+                                        @if (last.SignIn is { } signIn) { <span class="atp-line atp-muted" data-testid="atp-case-signin">Signed in with: @signIn</span> }
                                         @if (last.ResentCallId is { } resent)
                                         {
-                                            @* 2026-12-09 (user: «see requests and response with real data»): the resent call from this session's capture; never stored with the run. *@
-                                            <Details Summary="Request & response" Icon="IconName.Code" data-testid="atp-case-exchange" OpenChanged="open => open ? LoadExchangeAsync(resent) : Task.CompletedTask">
+                                            @* 2026-12-09 (user: «see requests and response with real data»): the resent call from this session's capture; never stored with the run.
+                                               2026-12-10 (user: «… as we did in endpoint discovery»): the same call inspector as Endpoint Discovery. *@
+                                            <Details Summary="Request & response" Icon="IconName.Code" data-testid="atp-case-exchange" OpenChanged="open => open ? LoadExchangeAsync(last) : Task.CompletedTask">
                                                 @if (_exchange.TryGetValue(resent, out var ex))
                                                 {
                                                     @if (ex is null)
                                                     {
-                                                        <p class="atp-muted" data-testid="atp-exchange-gone">The call is no longer in this proxy session (sessions keep calls only while they run).</p>
+                                                        <p class="atp-muted" data-testid="atp-exchange-gone">@(last.FromCase ? "The request and response are kept only until BirkNext restarts. Run the case again to see them." : "The call is no longer in this proxy session (sessions keep calls only while they run).")</p>
+                                                    }
+                                                    else if (last.FromCase)
+                                                    {
+                                                        <div data-testid="atp-exchange"><CallInspector Call="ex" ValuesOn="true" /></div>
                                                     }
                                                     else
                                                     {
@@ -143,28 +164,31 @@
                                                     }
                                                 }
                                                 else { <Spinner Label="Reading the call …" Size="UiSize.Sm" /> }
-                                                <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a>
+                                                @if (!last.FromCase) { <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a> }
                                             </Details>
                                         }
                                     </div>
                                 }
                             </div>
-                            <Button Variant="ButtonVariant.Primary" Class="atp-btn atp-run" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? "Send the captured call again with the case's changes and check the answer")" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
+                            <Button Variant="ButtonVariant.Primary" Class="atp-btn atp-run" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
                         </li>
                     }
                 </ul>
             </div>
         }
         </details>
-        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive) is null)))
+        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)))
         {
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="atp-btn atp-primary" data-testid="atp-run-all" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">Run all captured cases</Button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="atp-btn atp-primary" data-testid="atp-run-all" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">Run all cases that can run</Button>
         }
     }
 </section>
 
 @code {
     [Parameter] public string? ProfileId { get; set; }
+    /// <summary>2026-12-10: the selected Target Environment (it lives in the browser). With it, cases that carry their own request run without the proxy.</summary>
+    [Parameter] public BirkNext.Web.Models.FrontendAnalysisProfile? Profile { get; set; }
+    private bool EnvironmentKnown => Profile is { TargetUrl.Length: > 0 } p && p.Id == ProfileId;
     /// <summary>The project whose testplans are listed; null = the selected project (every project when none is selected).</summary>
     [Parameter] public string? ProjectKey { get; set; }
     private string? _project;
@@ -182,11 +206,18 @@
     private static string RowKey(P.CaseRow row) => $"{row.PlanId}|{row.Case.CaseId}";
     private string ChangesFor(P.CaseRow row) => _changes.TryGetValue(RowKey(row), out var c) ? c : row.Case.Changes ?? "";
 
-    /// <summary>The resent call as captured in this proxy session (null when the session no longer has it).</summary>
-    private async Task LoadExchangeAsync(string callId)
+    /// <summary>The resent call as captured in this proxy session, or the in-memory exchange of a case sent from the case (null when gone).</summary>
+    private async Task LoadExchangeAsync(ApiCaseRunResult run)
     {
-        if (_exchange.ContainsKey(callId) || _session is null || _fingerprint is null || ProfileId is null) return;
+        if (run.ResentCallId is not { } callId || _exchange.ContainsKey(callId) || ProfileId is null) return;
         if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
+        if (run.FromCase)
+        {
+            try { _exchange[callId] = await proxy.ApiCaseExchangeAsync(ProfileId, callId); }
+            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { _exchange[callId] = null; }
+            return;
+        }
+        if (_session is null || _fingerprint is null) return;
         try
         {
             var snapshot = await proxy.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(_session, ProfileId, _fingerprint));
@@ -228,7 +259,7 @@
         }
         finally { _loading = false; _loaded = true; }
         // 2026-12-09: «Kjør automatisk i API Quality Review» from a testplan — every runnable case of the linked plan, once per visit.
-        if (_autoRunAsked && !_autoRan && _sessionActive)
+        if (_autoRunAsked && !_autoRan)
         {
             var rows = Runnable();
             if (rows.Count > 0)
@@ -237,13 +268,14 @@
                 await RunAllAsync();
                 var mine = _runs.Where(r => rows.Any(x => x.Case.CaseId == r.CaseId && x.PlanId.ToString() == r.PlanId)).GroupBy(r => r.CaseId).Select(g => g.First()).ToList();
                 _autoRunSummary = $"{rows.Count} {(rows.Count == 1 ? "case" : "cases")} sent — {mine.Count(r => r.Outcome == ApiCaseOutcome.Passed)} passed, {mine.Count(r => r.Outcome == ApiCaseOutcome.Failed)} failed, "
-                    + $"{mine.Count(r => r.Outcome is ApiCaseOutcome.NotAssessed or ApiCaseOutcome.Refused)} not assessed or refused. Cases without a captured call were not sent.";
+                    + $"{mine.Count(r => r.Outcome is ApiCaseOutcome.NotAssessed or ApiCaseOutcome.Refused)} not assessed or refused."
+                    + (P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Count() > rows.Count ? " Cases without their own request or a captured call were not sent." : "");
                 StateHasChanged();
             }
         }
     }
 
-    private List<P.CaseRow> Runnable() => [.. P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive) is null)];
+    private List<P.CaseRow> Runnable() => [.. P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null)];
 
     private async Task<string?> CurrentProjectAsync()
     {
@@ -281,6 +313,7 @@
 
     private async Task RunAsync(P.CaseRow row)
     {
+        if (P.FromCase(row, EnvironmentKnown)) { await RunFromCaseAsync(row); return; }
         if (row.Call is null || _session is null || _fingerprint is null || ProfileId is null) return;
         if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
         _running.Add(row.Case.CaseId);
@@ -294,6 +327,33 @@
         {
             _runs = [new ApiCaseRunResult(Guid.NewGuid(), row.PlanId.ToString(), row.PlanName, row.Case.CaseId, row.Case.Title, ProfileId, ApiCaseOutcome.Refused,
                 "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow), .. _runs];
+        }
+        finally { _running.Remove(row.Case.CaseId); }
+    }
+
+    /// <summary>2026-12-10: the case's own request, sent by the backend to the selected Target Environment (no proxy session, no captured call).</summary>
+    private async Task RunFromCaseAsync(P.CaseRow row)
+    {
+        if (Profile is not { } profile || ProfileId is null) return;
+        if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
+        _running.Add(row.Case.CaseId);
+        try
+        {
+            var scope = BirkNext.Web.Models.LocalHttpsProxyScope.Request(profile);
+            var result = await proxy.RunApiCaseDirectAsync(new ApiCaseDirectRunRequest
+            {
+                ProfileId = ProfileId, ContextFingerprint = scope.ContextFingerprint, EnvironmentType = scope.EnvironmentType, TargetUrl = scope.TargetUrl,
+                ApprovedHosts = [.. scope.ApprovedHosts], RestBaseUrl = profile.RestBaseUrl, GraphQlEndpoint = profile.GraphQlEndpoint,
+                PlanId = row.PlanId.ToString(), PlanName = row.PlanName, CaseId = row.Case.CaseId, CaseTitle = row.Case.Title,
+                Operation = row.Case.Operation ?? "", Changes = ChangesFor(row) is { Length: > 0 } c ? c : null, Expect = row.Case.Expect,
+                GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables,
+            });
+            if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            _runs = [new ApiCaseRunResult(Guid.NewGuid(), row.PlanId.ToString(), row.PlanName, row.Case.CaseId, row.Case.Title, ProfileId, ApiCaseOutcome.Refused,
+                "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow) { FromCase = true }, .. _runs];
         }
         finally { _running.Remove(row.Case.CaseId); }
     }

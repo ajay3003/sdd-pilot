@@ -95,6 +95,18 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.Find("[data-case=k1] [data-testid=atp-case-expect]").TextContent.Should().Contain("inneholder ikke: B999-9606");
     }
 
+    /// <summary>2026-12-10 (user screenshot: «Automated test problem»): the warning names the calls the selected cases still wait for.</summary>
+    [Fact]
+    public void Kjor_automatisk_without_the_cases_call_names_the_call_it_waits_for()
+    {
+        _planList = [_kode67, _skole];
+        Session(true);
+        var cut = Open(ApiTestPlansPresentation.RunHref("m2lb-kode67-api-ende-til-ende"));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-autorun-waiting-for]").TextContent.Should().Contain("GraphQL getBarn (1 case)")
+            .And.NotContain("/api/skole", "only the selected plans"));
+    }
+
     [Fact]
     public void A_link_naming_a_seed_key_selects_only_that_plan()
     {

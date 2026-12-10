@@ -555,6 +555,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
     public async Task ACapturedCallShowsItsStructure_MasksTheCredential_AndTheRelayIsUnchanged()
     {
         var port = await StartAsync(Scope());
+        await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, false));   // structure only (On is the default since 2026-12-10)
         var token = BearerTokenInspector.BuildUnsignedJwt(new { exp = _now.AddHours(1).ToUnixTimeSeconds(), iss = "https://login.microsoftonline.com/t/v2.0", sub = "tester-1", roles = new[] { "Saksbehandler" }, scp = "access_as_user", groups = new[] { "g1", "g2" } });
         var response = await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/children?search=25- HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {token}\r\n\r\n");
         Assert.EndsWith("{\"ok\":true}", response);   // the browser got exactly what the server sent
@@ -598,6 +599,19 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
 
     // 2026-12-07 (user: «real values are never shown»): a restarted proxy kept values off until the Endpoint Discovery tab pushed the
     // switch again, so calls made before opening the tab were structure only while the switch read On.
+    // 2026-12-10 (user: «Real values should be ON»): a first session is on; a tester's Off for the environment is kept for its next session.
+    [Fact]
+    public async Task Real_values_are_on_by_default_and_a_testers_off_is_kept_for_the_next_session()
+    {
+        await StartAsync(Scope());
+        Assert.True((await _service.StatusAsync(Session())).ShowValues);
+        await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, false));
+        await _service.StopAsync(Session());
+
+        await StartAsync(Scope());
+        Assert.False((await _service.StatusAsync(Session())).ShowValues);
+    }
+
     [Fact]
     public async Task A_new_proxy_session_starts_with_the_environments_Show_real_values_choice_and_the_status_reports_it()
     {
@@ -631,6 +645,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
     public async Task AGraphQlCallIsInspectedFromTheRelayedBody()
     {
         var port = await StartAsync(Scope());
+        await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, false));   // structure only (On is the default since 2026-12-10)
         var body = "{\"query\":\"query Sok($t: String!) { sok(tekst: $t) { id } }\",\"variables\":{\"t\":\"25-\"},\"operationName\":\"Sok\"}";
         await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"POST /internal/gql HTTP/1.1\r\nHost: {ApiHost}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n{body}");
         await WaitForAsync(() => _service.ObservedCallsAsync(CallQuery("POST", "/internal/gql") with { OperationName = "Sok" }).Result.Count > 0);

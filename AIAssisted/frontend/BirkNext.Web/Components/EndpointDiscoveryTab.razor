@@ -476,7 +476,7 @@
         Snapshot.Pages.SelectMany(p => p.Endpoints).Concat(Snapshot.Shared).ToList();
 
     // ── "Show real values": remembered per environment in this browser, pushed to each new proxy session ─────────
-    private bool _showValues;
+    private bool _showValues = true;
     private bool _valuesBusy;
     private string? _valuesMessage;
     private string? _valuesProfile;
@@ -493,8 +493,9 @@
         {
             _valuesProfile = Profile.Id;
             _valuesPushedTo = null;
-            try { _showValues = await JS.InvokeAsync<string?>("localStorage.getItem", ValuesKey) == "true"; }
-            catch (Exception e) when (e is not OperationCanceledException) { _showValues = false; } // a preference that cannot be read is simply off
+            // 2026-12-10 (user: «Real values should be ON»): on unless the tester turned it off in this browser.
+            try { _showValues = await JS.InvokeAsync<string?>("localStorage.getItem", ValuesKey) != "false"; }
+            catch (Exception e) when (e is not OperationCanceledException) { _showValues = true; }
         }
         // 2026-12-07 (user: «real values are never shown»): push whenever the proxy's own state differs from the switch — not only once per
         // session, so a restarted proxy or a push that failed is put right as soon as the status shows it. The server also remembers it.

@@ -60,10 +60,12 @@
     <Tabs Items="PageViews" Selected="@_pageView" Label="API Quality Review views" Class="aqr-page-views" data-testid="aqr-page-views" />
     @if (_pageView == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId)
     {
-        @if (_context?.ActiveProfileOrNull is { } autoProfile)
+        @* 2026-12-09: the environment comes from the assessment's first stage, so Automation (and «Kjør automatisk» from a testplan) does not wait for
+           — or depend on — the whole Review assessment. *@
+        @if ((_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId) is { Length: > 0 } autoProfileId)
         {
             @* 2026-12-06: testplans with API cases, run on the captured calls (read-only resend through the backend). *@
-            <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@autoProfile.Id" />
+            <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@autoProfileId" Profile="@(_context?.ActiveProfileOrNull ?? _automationProfile)" />
         }
         else
         {
@@ -1132,6 +1134,9 @@
     private bool _evaluated, _assessing;
     private string? _assessmentError;
     private RuntimeEvidence? _runtime;
+    /// <summary>The active environment as soon as the assessment's «target» stage has it (Automation needs nothing else).</summary>
+    private string? _automationEnvironmentId;
+    private BirkNext.Web.Models.FrontendAnalysisProfile? _automationProfile;
 
     private async Task AssessAsync()
     {
@@ -1146,6 +1151,9 @@
             await History.LoadAsync(JS);
             var context = await a.StageAsync("target", _ => ContextFactory.GetActiveContextAsync(), Changed);
             if (!a.IsCurrent(_generation)) return;
+            _automationEnvironmentId = context.ActiveProfileOrNull?.Id;
+            _automationProfile = context.ActiveProfileOrNull;
+            Changed();
             if (context.ActiveTargetError is not null)
             {
                 foreach (var key in AssessmentStages.Skip(1).Select(s => s.Key)) a.Skip(key, "no active target");

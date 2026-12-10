@@ -79,14 +79,21 @@ public static class ApiTestPlansPresentation
     }
 
     /// <summary>Why «Run» is not offered for a row, or null when it is.</summary>
-    public static string? CannotRun(CaseRow row, bool sessionActive)
+    public static string? CannotRun(CaseRow row, bool sessionActive, bool environmentKnown = false)
     {
         if (!row.Case.Readable) return "This case names no REST route or GraphQL operation (set «REST-rute eller GraphQL-operasjon» in the testplan).";
         if (!row.Case.ReadOnly) return $"A {row.Case.Method} call is never resent by BirkNext. Do the step in the application; the call is judged in Seen in real use.";
-        if (!sessionActive) return "Start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.";
-        if (row.Call is null) return "Not captured yet: do the step in the application through the proxy, then refresh.";
+        if (FromCase(row, environmentKnown)) return null;
+        if (!sessionActive) return row.Case.Kind == ApiCallKind.GraphQl
+            ? "Start the Local HTTPS proxy in Endpoint Discovery and use the application through it — or fill in «GraphQL-spørring» in the case so it runs on its own."
+            : "Start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.";
+        if (row.Call is null) return "Not captured yet: do the step in the application through the proxy, then refresh — or fill in «GraphQL-spørring» in the case so it runs on its own.";
         return null;
     }
+
+    /// <summary>2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»): a case that carries its whole
+    /// request is sent from the case itself — no proxy and no captured call — whenever the environment is known.</summary>
+    public static bool FromCase(CaseRow row, bool environmentKnown) => environmentKnown && row.Case.SelfContained;
 
     public static string OutcomeLabel(ApiCaseOutcome outcome) => outcome switch
     {

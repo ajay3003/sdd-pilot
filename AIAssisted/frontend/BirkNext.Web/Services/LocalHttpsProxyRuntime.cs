@@ -40,6 +40,10 @@ public interface ILocalHttpsProxyApiService
     Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) => Task.FromResult<BirkNext.TestPlanning.ApiCaseRunResult?>(null);
     Task<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>> ApiCaseRunsAsync(string profileId, IReadOnlyList<string>? planIds) =>
         Task.FromResult<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>>([]);
+    /// <summary>2026-12-10: «Kjør» on an API case sent from the case itself (no captured call, no proxy).</summary>
+    Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseDirectAsync(BirkNext.TestPlanning.ApiCaseDirectRunRequest request) => Task.FromResult<BirkNext.TestPlanning.ApiCaseRunResult?>(null);
+    /// <summary>2026-12-10: the request and response of such a run (memory only in the backend), or null.</summary>
+    Task<ObservedCall?> ApiCaseExchangeAsync(string profileId, string callId) => Task.FromResult<ObservedCall?>(null);
 }
 
 public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProxyApiService
@@ -78,6 +82,13 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
         await PostAsync<BirkNext.TestPlanning.ApiCaseRunResult>("api/local-https-proxy/observed-calls/run-case", request);
     public async Task<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>> ApiCaseRunsAsync(string profileId, IReadOnlyList<string>? planIds) =>
         await PostAsync<List<BirkNext.TestPlanning.ApiCaseRunResult>>("api/local-https-proxy/observed-calls/case-runs", new { profileId, planIds });
+    public async Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseDirectAsync(BirkNext.TestPlanning.ApiCaseDirectRunRequest request) =>
+        await PostAsync<BirkNext.TestPlanning.ApiCaseRunResult>("api/local-https-proxy/observed-calls/run-case-direct", request);
+    public async Task<ObservedCall?> ApiCaseExchangeAsync(string profileId, string callId)
+    {
+        using var response = await http.PostAsJsonAsync("api/local-https-proxy/observed-calls/case-exchange", new BirkNext.TestPlanning.ApiCaseExchangeQuery(profileId, callId));
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ObservedCall>();
+    }
 }
 
 /// <summary>

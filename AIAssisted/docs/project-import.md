@@ -7,7 +7,7 @@
 >   project, components and infrastructure, the ZIP file name of each, its roles and its specification format, and the folder the ZIPs are in.
 >   Stored by the backend in `App_Data/project-sources.json` (`ProjectSourcesStore`, API `api/project-sources`).
 > - **Seed** `backend/BirkNext.Api/Services/ProjectSources/Seeds/m2lb.json` (embedded): M2LB (project, Spec Kit, primary application source),
->   M2LB.Common and Tiltak 2 (Meldingsutveksler) as components, five Terraform repositories as infrastructure, folder `I:\Direktoratet\LU\M2LB`.
+>   M2LB.Common and Tiltak 2 (Meldingsutveksler) as components, five Terraform repositories as infrastructure, folder `I:\Direktoratet\LU\M2LB\Test-packages`.
 >   A seed is applied once and only adds what is missing; a removed or renamed source is never added back; every value is editable.
 > - **Import from folder** (`ProjectSourcesImportDialog`) is a pop-up with the tabs Project, Components (optional) and Infrastructure (optional).
 >   Each tab suggests the folder's ZIP files (the configured file first, then the other ZIPs); one click chooses one. `ProjectSourcesQueue`

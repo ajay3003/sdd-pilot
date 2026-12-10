@@ -1,0 +1,189 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using BirkNext.Api.Services.ExecutionEvidence;
+using BirkNext.Api.Services.LocalHttpsProxy;
+using BirkNext.ExecutionEvidence;
+using BirkNext.LocalHttpsProxy;
+using BirkNext.TestPlanning;
+using FluentAssertions;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace BirkNext.Api.Tests.Services.LocalHttpsProxy;
+
+/// <summary>
+/// 2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»; «After run is successful, will it show … request
+/// details.. response details … as we did in endpoint discovery»): <see cref="ApiCaseDirectRunService"/> sends an API case from the case itself —
+/// no proxy session, no captured call — through the real read-only sender (a recording HTTP handler stands in for the server). The result carries
+/// the checks; the request and response are kept in memory only, with real values, and never in the stored run.
+/// </summary>
+public sealed class ApiCaseDirectRunServiceTests : IDisposable
+{
+    private const string Host = "m2lb.qa.example.no";
+    private const string PersonalName = "Ajay Barn Anand";
+    private const string Query = "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) { reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) { readable periodState expectedToReport reports { receivedAt } } }";
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "birknext-api-case-direct-" + Guid.NewGuid().ToString("N"));
+    private readonly RecordingHandler _handler = new();
+    private readonly AuthenticatedApiExecutionService _execution;
+    private readonly ApiCaseRunStore _store;
+    private readonly ApiCaseExchangeStore _exchanges = new();
+    private readonly ApiServiceCredentialStore _credentials;
+
+    public ApiCaseDirectRunServiceTests()
+    {
+        _execution = new(new Mock<ILocalHttpsProxySessionAccess>(MockBehavior.Strict).Object, new TransientAuthenticatedApiContextStore(),
+            Options.Create(new LocalHttpsProxyOptions()), _handler);
+        _store = new ApiCaseRunStore(_directory);
+        _credentials = new ApiServiceCredentialStore(Path.Combine(_directory, "credentials"));
+    }
+
+    public void Dispose()
+    {
+        _execution.Dispose();
+        try { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private ApiCaseDirectRunService Service() => new(_execution, _store, _exchanges,
+        new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials);
+
+    private static ApiCaseDirectRunRequest Request(string operation, string? changes = null, string? expect = null, string? query = Query, string? variables = null,
+        string? graphQlEndpoint = null) => new()
+    {
+        ProfileId = "m2lb-qa", ContextFingerprint = "fp-1", EnvironmentType = "QA", TargetUrl = $"https://{Host}/", ApprovedHosts = [Host],
+        GraphQlEndpoint = graphQlEndpoint, PlanId = "plan-51990", PlanName = "US 51990", CaseId = "US51990-01", CaseTitle = "Låst måned",
+        Operation = operation, Changes = changes, Expect = expect, GraphQlQuery = query, GraphQlVariables = variables,
+    };
+
+    private void Answer(string json, HttpStatusCode status = HttpStatusCode.OK) =>
+        _handler.Respond = _ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            Headers = { CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoStore = true } },
+        };
+
+    [Fact]
+    public async Task A_GraphQL_case_sends_its_own_query_to_the_named_path_and_judges_the_answer_by_path()
+    {
+        Answer("""{"data":{"reportMonth":{"readable":true,"periodState":"LOCKED","expectedToReport":true,"reports":[{"receivedAt":"2026-12-02T08:00:00Z","name":"NAME"}]}}}""".Replace("NAME", PersonalName));
+
+        var result = await Service().RunAsync(Request("POST /api/skole/graphql reportMonth", "barnRegistreringId = 6f1c0000-0000-4000-8000-000000000001; period = 2026-11",
+            """ingen feil; data.reportMonth.periodState = "LOCKED"; data.reportMonth.expectedToReport = true; antall data.reportMonth.reports >= 1; tid < 5000 ms; header Cache-Control inneholder no-store"""), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed, string.Join(" | ", result.Checks.Select(c => $"{c.Label}: {c.Detail}")));
+        result.FromCase.Should().BeTrue();
+        result.SignIn.Should().Be("no sign-in");
+        result.Checks.Should().HaveCount(6);
+        _handler.LastRequest!.RequestUri!.ToString().Should().Be($"https://{Host}/api/skole/graphql/", "M2LB sends its GraphQL calls with the trailing slash");
+        _handler.LastRequest.Headers.Authorization.Should().BeNull();
+        var sent = JsonDocument.Parse(_handler.LastBody!).RootElement;
+        sent.GetProperty("query").GetString().Should().Be(Query);
+        sent.GetProperty("operationName").GetString().Should().Be("GetReportMonth");
+        sent.GetProperty("variables").GetProperty("barnRegistreringId").GetString().Should().Be("6f1c0000-0000-4000-8000-000000000001");
+        sent.GetProperty("variables").GetProperty("period").GetString().Should().Be("2026-11");
+
+        // «Request & response» like Endpoint Discovery: the whole exchange with real values, in memory only.
+        var call = _exchanges.Find("m2lb-qa", result.ResentCallId!);
+        call.Should().NotBeNull();
+        call!.ValuesShown.Should().BeTrue();
+        call.GraphQlQuery.Should().Contain("reportMonth");
+        call.GraphQlVariables!.Text.Should().Contain("2026-11");
+        call.ResponseBody!.Text.Should().Contain(PersonalName);
+        call.StatusCode.Should().Be(200);
+        _exchanges.Find("another-environment", result.ResentCallId!).Should().BeNull("an exchange is shown only for its own environment");
+        File.ReadAllText(Directory.GetFiles(_directory, "*.json").Single()).Should().NotContain(PersonalName, "a stored run never holds a body");
+    }
+
+    [Fact]
+    public async Task A_failed_path_check_says_what_the_value_was()
+    {
+        Answer("""{"data":{"reportMonth":{"readable":true,"periodState":"OPEN","expectedToReport":false,"reports":[]}}}""");
+
+        var result = await Service().RunAsync(Request("POST /api/skole/graphql reportMonth", "period = 2026-11", """data.reportMonth.periodState = "LOCKED"; data.reportMonth.reports er tom"""), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Failed);
+        result.Checks.Should().SatisfyRespectively(
+            locked => { locked.Passed.Should().BeFalse(); locked.Detail.Should().Contain("\"OPEN\""); },
+            empty => empty.Passed.Should().BeTrue());
+    }
+
+    [Fact]
+    public async Task A_mutation_in_the_cases_query_is_never_sent()
+    {
+        var result = await Service().RunAsync(Request("POST /api/person/graphql getBarn", query: "mutation X { assignGradertBarntilgang(input: {}) { ok } }"), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Message.Should().Contain("Only GraphQL queries");
+        _handler.LastRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_REST_write_is_never_sent()
+    {
+        var result = await Service().RunAsync(Request("POST /api/skole/v1/reports", query: null), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Message.Should().Contain("read calls only");
+        _handler.LastRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_GraphQL_address_outside_the_approved_hosts_is_refused()
+    {
+        var result = await Service().RunAsync(Request("GraphQL reportMonth", graphQlEndpoint: "https://elsewhere.example.com/graphql"), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Message.Should().Contain("approved hosts");
+        _handler.LastRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_GraphQL_case_without_its_own_query_says_what_to_fill_in()
+    {
+        var result = await Service().RunAsync(Request("POST /api/skole/graphql reportMonth", query: null), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Message.Should().Contain("GraphQL-spørring");
+        _handler.LastRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_missing_Test_Data_value_stops_the_run_before_anything_is_sent()
+    {
+        var result = await Service().RunAsync(Request("POST /api/skole/graphql reportMonth", "barnRegistreringId = {testdata:us51990-barn/barn-anand/barnRegistreringId}"), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Message.Should().Contain("us51990-barn");
+        _handler.LastRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_REST_case_fills_its_path_and_is_signed_in_with_the_environments_API_key_whose_value_never_shows()
+    {
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Api-Key", Secret = "very-secret-key" }, DateTimeOffset.UtcNow)
+            .Error.Should().BeNull();
+        Answer("""{"items":[{"id":"bbbb"}]}""");
+
+        var result = await Service().RunAsync(Request("GET /api/autorisasjon/v1/users/{id}/barn", "{id} = bbbb9600", "status: 200; antall items = 1", query: null), default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed, string.Join(" | ", result.Checks.Select(c => $"{c.Label}: {c.Detail}")));
+        result.SignIn.Should().Be("API credential (API key)");
+        _handler.LastRequest!.RequestUri!.AbsolutePath.Should().Be("/api/autorisasjon/v1/users/bbbb9600/barn");
+        _handler.LastRequest.Headers.GetValues("X-Api-Key").Should().Equal(["very-secret-key"]);
+        var call = _exchanges.Find("m2lb-qa", result.ResentCallId!)!;
+        JsonSerializer.Serialize(call).Should().NotContain("very-secret-key", "the credential is replaced in what is shown");
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);
+        public HttpRequestMessage? LastRequest { get; private set; }
+        public string? LastBody { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return Respond(request);
+        }
+    }
+}

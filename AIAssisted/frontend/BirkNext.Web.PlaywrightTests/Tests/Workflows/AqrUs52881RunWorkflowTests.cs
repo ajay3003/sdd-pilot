@@ -140,6 +140,7 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
             var sessionId = runtime["sessionId"]?.GetValue<string>();
             sessionId.Should().NotBeNullOrEmpty($"the proxy must start for the DEV stand-in ({runtime["failureReason"]})");
             var proxyPort = runtime["port"]!.GetValue<int>();
+            proxyPort.Should().NotBe(8888, "the isolated API never takes the developer's own proxy port (run-workflow-tests.ps1 sets LocalHttpsProxy__Port)");
             var session = new { sessionId, profileId = ProfileId, contextFingerprint = fingerprint };
             await ApiAsync("POST", "/api/local-https-proxy/observed-calls/values", new { sessionId, profileId = ProfileId, contextFingerprint = fingerprint, showValues = true });
 
@@ -170,7 +171,15 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
             await run.ClickAsync();
             await page.WaitForURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
             var done = page.GetByTestId("atp-autorun-done");
-            await Assertions.Expect(done).ToBeVisibleAsync(new() { Timeout = 240000 });
+            try { await Assertions.Expect(done).ToBeVisibleAsync(new() { Timeout = 240000 }); }
+            catch (PlaywrightException)
+            {
+                output.WriteLine("Waiting: " + string.Join(" | ", await page.GetByTestId("atp-autorun-waiting").AllInnerTextsAsync()));
+                output.WriteLine("Stand-in answered: " + standIn.Answered);
+                output.WriteLine("Saved environments: " + await page.EvaluateAsync<string?>("() => (localStorage.getItem('birknext:frontend-analysis-settings') || '').slice(0, 600)"));
+                await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "aqr-us52881-timeout.png"), FullPage = true });
+                throw;
+            }
             output.WriteLine(await done.InnerTextAsync());
             await Assertions.Expect(done).ToContainTextAsync("13 cases sent — 12 passed, 1 failed");
             foreach (var c in await page.GetByTestId("atp-case").AllAsync())

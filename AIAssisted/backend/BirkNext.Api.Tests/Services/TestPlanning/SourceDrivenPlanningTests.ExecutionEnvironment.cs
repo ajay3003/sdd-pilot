@@ -167,6 +167,21 @@ public sealed partial class SourceDrivenPlanningTests
             "existing history is preserved: a run in progress before the change can be finished");
     }
 
+    /// <summary>2026-12-09 (CoreTesterJourney): a documents-only version cannot be bound, so it must not need a binding — results are accepted;
+    /// a version with source code still needs its binding.</summary>
+    [Fact]
+    public async Task A_documents_only_version_needs_no_binding_while_a_version_with_source_still_does()
+    {
+        var (plan, _, _) = await TwoVersionsWithAPlanAsync();
+        await using var db = Context();
+        var x = Services(db);
+        var environments = new TestEnvironmentBindingService(db, x.Baselines);
+        (await environments.EnsureCompatibleAsync("unknown-env", plan with { ProjectKey = "import:documents-only" }, default)).Should().BeNull("nothing to bind to");
+        (await environments.EnsureCompatibleAsync(null, plan with { ProjectKey = "import:documents-only" }, default)).Should().BeNull();
+        var refused = async () => await environments.EnsureCompatibleAsync("unknown-env", plan, default);
+        (await refused.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("execution-environment-not-bound");
+    }
+
     [Fact]
     public async Task V4_R9_recording_a_scenario_result_is_refused_without_a_compatible_environment_and_records_nothing()
     {
