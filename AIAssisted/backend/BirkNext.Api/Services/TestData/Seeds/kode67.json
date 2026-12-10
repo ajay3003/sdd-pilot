@@ -299,7 +299,7 @@
     {
       "alias": "kode67-saksbehandlere",
       "label": "Kode 6/7 – saksbehandlere",
-      "description": "Tre testbrukere. A har «Se gradert barn» for Kode 6- og Kode 7-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tidsbegrenset tilgang i testplanen. Fyll inn brukerId (Entra object id) for miljøets egne testbrukere; tilfellene som trenger den, kjøres ikke før den er fylt inn.",
+      "description": "Tre saksbehandlere. A har «Se gradert barn» for Kode 6- og Kode 7-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tidsbegrenset tilgang i testplanen. brukerId er tilfeldig valgt (2026-12-10) og finnes ikke i QA: bytt den ut med brukerId-en (Entra object id) til en ekte saksbehandler i QA før du stoler på resultatet. Med en bruker som ikke finnes, får et «skal ikke se»-tilfelle riktig svar av feil grunn.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -315,6 +315,12 @@
                 "name": "navn",
                 "type": "String",
                 "value": "Saksbehandler A – gradert tilgang",
+                "required": true
+              },
+              {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "39da1fb0-e5f9-4ef0-ac12-b7517bb63822",
                 "required": true
               },
               {
@@ -335,6 +341,12 @@
                 "required": true
               },
               {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "4c3ff654-dd13-46ab-982e-431860c833ef",
+                "required": true
+              },
+              {
                 "name": "operasjoner",
                 "type": "String",
                 "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile",
@@ -349,6 +361,12 @@
                 "name": "navn",
                 "type": "String",
                 "value": "Tilgangsforvalter C",
+                "required": true
+              },
+              {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "90b76164-a157-42b2-af87-bcd0726b7ea8",
                 "required": true
               },
               {
