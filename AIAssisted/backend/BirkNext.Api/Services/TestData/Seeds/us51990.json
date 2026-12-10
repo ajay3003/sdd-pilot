@@ -6,7 +6,7 @@
     {
       "alias": "us51990-barn",
       "label": "US 51990 – syntetiske testbarn i M2LB QA",
-      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». Fyll inn barnRegistreringId for hvert barn; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
+      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». barnRegistreringId er avledet av birkId slik M2LB PersonAdapter gjør det (SHA-256 av BirkId, de første 16 bytene som Guid), så den er lik i alle miljøer; bytter dere birkId, må barnRegistreringId avledes på nytt; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
       "appliesTo": [
         "m2lb",
         "skolenaervaer",
@@ -33,7 +33,7 @@
               {
                 "name": "barnRegistreringId",
                 "type": "String",
-                "value": "a1a1a1a1-5199-4001-8001-b999a1a90001",
+                "value": "c07c482e-3a31-2740-e6fd-1e48000e5ec1",
                 "required": false
               },
               {
@@ -74,7 +74,7 @@
               {
                 "name": "barnRegistreringId",
                 "type": "String",
-                "value": "",
+                "value": "b4e6969b-6fc6-15a8-0641-5820f713bbcb",
                 "required": false
               },
               {
