@@ -14,7 +14,7 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 /// expectations and stores the outcome. Never a write: a REST call other than GET/HEAD and any GraphQL mutation are refused. Never a body in storage.
 /// </summary>
 public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthenticatedApiExecutionService execution, ApiCaseRunStore store,
-    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null)
+    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, BirkNext.Api.Services.ApiQuality.ApiCaseExchangeStore? exchanges = null)
 {
     public async Task<ApiCaseRunResult> RunAsync(ApiCaseRunRequest request, CancellationToken ct)
     {
@@ -65,6 +65,7 @@ public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthentica
         {
             var sent = await execution.SendForInspectionAsync(session, method, url, body, ct);
             var resent = await proxy.RecordResentCallAsync(session, sent);
+            exchanges?.Add(request.ProfileId, resent);
             var checks = ApiCaseRunner.Evaluate(spec.Expectations, resent.StatusCode, resent.ResponseBody?.Text, resent.ResponseBody?.ValuesShown == true,
                 resent.GraphQl?.ErrorMessages ?? []);
             var outcome = ApiCaseRunner.Outcome(checks, resent.StatusCode, spec.Expectations);

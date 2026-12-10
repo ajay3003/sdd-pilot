@@ -15,7 +15,7 @@ namespace BirkNext.Api.Services.ApiQuality;
 /// an API case built from the case itself. The REST path or the GraphQL document and variables come from the case, the address from the selected
 /// Target Environment, and the sign-in from the environment's unattended API credential (client credentials or API key), else the tester's proxy
 /// session when there is one, else none. Read-only and approved HTTPS hosts only, like «Resend with changes». The outcome and checks are stored;
-/// the request and response are kept in memory only (<see cref="ApiCaseExchangeStore"/>) and shown in «Request &amp; response».
+/// the request and response are kept (<see cref="ApiCaseExchangeStore"/>) and shown in «Request &amp; response».
 /// </summary>
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
@@ -224,22 +224,54 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
 }
 
 /// <summary>
-/// The request and response of API cases sent from the case itself, per environment, in memory only (the newest 200; gone when BirkNext restarts),
-/// so «Request &amp; response» shows them like a captured call. Never written to disk: M2LB data is personal.
+/// The request and response of API case runs, per environment (the newest 200), so «Request &amp; response» shows them like a captured call.
+/// 2026-12-10 (user: «where is request and response in Automated testplans tab» — after a restart they were gone; «Request + response» chosen
+/// for saved calls, QA data): kept in App_Data on this PC as well, so they survive a restart. The sign-in is never kept (masked in the call).
+/// Without a directory (tests) it is memory only.
 /// </summary>
 public sealed class ApiCaseExchangeStore
 {
     private const int Keep = 200;
-    private readonly ConcurrentDictionary<string, (string Profile, ObservedCall Call)> _calls = new(StringComparer.Ordinal);
-    private readonly ConcurrentQueue<string> _order = new();
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+    private readonly object _gate = new();
+    private readonly string? _file;
+    private List<Entry>? _entries;
+
+    private sealed record Entry(string Profile, ObservedCall Call);
+
+    public ApiCaseExchangeStore() { }
+    public ApiCaseExchangeStore(string directory) => _file = System.IO.Path.Combine(directory, "testplan-api-case-exchanges.json");
+    public ApiCaseExchangeStore(IHostEnvironment environment) : this(System.IO.Path.Combine(AppDataLocation.Root(environment), "api-quality")) { }
 
     public void Add(string profileId, ObservedCall call)
     {
-        _calls[call.Id] = (profileId, call);
-        _order.Enqueue(call.Id);
-        while (_order.Count > Keep && _order.TryDequeue(out var old)) _calls.TryRemove(old, out _);
+        lock (_gate)
+        {
+            var all = Load();
+            all.RemoveAll(e => e.Call.Id == call.Id);
+            all.Insert(0, new Entry(profileId, call));
+            if (all.Count > Keep) all.RemoveRange(Keep, all.Count - Keep);
+            Save(all);
+        }
     }
 
-    public ObservedCall? Find(string profileId, string callId) =>
-        _calls.TryGetValue(callId, out var entry) && entry.Profile == profileId ? entry.Call : null;
+    public ObservedCall? Find(string profileId, string callId)
+    {
+        lock (_gate) return Load().FirstOrDefault(e => e.Call.Id == callId && e.Profile == profileId)?.Call;
+    }
+
+    private List<Entry> Load()
+    {
+        if (_entries is not null) return _entries;
+        try { _entries = _file is not null && File.Exists(_file) ? System.Text.Json.JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(_file), Json) ?? [] : []; }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { _entries = []; }
+        return _entries;
+    }
+
+    private void Save(List<Entry> all)
+    {
+        if (_file is null) return;
+        try { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_file)!); File.WriteAllText(_file, System.Text.Json.JsonSerializer.Serialize(all, Json)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 }

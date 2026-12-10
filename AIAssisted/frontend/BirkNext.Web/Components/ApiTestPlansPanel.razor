@@ -232,7 +232,10 @@
                                 @if (!_exchange.TryGetValue(resent, out var ex)) { <Spinner Label="Reading the request and response …" Size="UiSize.Sm" /> }
                                 else if (ex is null)
                                 {
-                                    <p class="atp-muted" data-testid="atp-exchange-gone">@(last.FromCase ? "The request and response are kept only until BirkNext restarts. Run the case again to see them." : "The call is no longer in this proxy session (sessions keep calls only while they run). Run the case again to see it.")</p>
+                                    <div class="atp-gone" data-testid="atp-exchange-gone">
+                                        <span class="atp-muted">This run is older than the saved requests and responses (they are kept from 10.12.2026 on). Run the case again to see them.</span>
+                                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(why is not null || running)" OnClick="() => RunOneAsync(row)" data-testid="atp-exchange-rerun">Run again</Button>
+                                    </div>
                                     @PlannedRequest(row, fromCase)
                                 }
                                 else
@@ -468,13 +471,10 @@
     {
         if (run.ResentCallId is not { } callId || _exchange.ContainsKey(callId) || ProfileId is null) return;
         if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
-        if (run.FromCase)
-        {
-            try { _exchange[callId] = await proxy.ApiCaseExchangeAsync(ProfileId, callId); }
-            catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { _exchange[callId] = null; }
-            return;
-        }
-        if (_session is null || _fingerprint is null) return;
+        // 2026-12-10 (user: «where is request and response»): every run's request and response are kept on this PC (survive a restart).
+        try { if (await proxy.ApiCaseExchangeAsync(ProfileId, callId) is { } kept) { _exchange[callId] = kept; return; } }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { }
+        if (run.FromCase || _session is null || _fingerprint is null) { _exchange[callId] = null; return; }
         try
         {
             var snapshot = await proxy.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(_session, ProfileId, _fingerprint));

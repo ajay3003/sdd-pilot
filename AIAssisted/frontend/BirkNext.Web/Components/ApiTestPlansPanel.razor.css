@@ -121,3 +121,4 @@
     .atp-case-short { padding-left: .75rem; }
     .atp-planned-cols { grid-template-columns: 1fr; }
 }
+.atp-gone { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: 0 0 .5rem; }
