@@ -105,7 +105,7 @@ public sealed class SkolenaervaerChainWorkflowTests : IAsyncLifetime
 
             // 3b. Kode 6/7 questions the specification already answers: proposed with the requirement, decided only by the tester. An open
             //     question named in the specification (OQ-26) stays open and cannot be confirmed as an answer.
-            await page.GetByRole(AriaRole.Tab, new() { Name = "Review", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Review real calls", Exact = true }).ClickAsync();
             var intake = page.Locator("[data-testid=its-review-item][data-key='security:intake-rule']");
             await Assertions.Expect(intake.Locator("[data-testid=its-spec-link][data-answer=Answers]")).ToHaveAttributeAsync("data-requirement", "FR-008", new() { Timeout = 30000 });
             var periodLock = page.Locator("[data-testid=its-review-item][data-key='security:period-lock']");
@@ -115,7 +115,7 @@ public sealed class SkolenaervaerChainWorkflowTests : IAsyncLifetime
             await page.GetByRole(AriaRole.Tab, new() { Name = "Kode 6/7", Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator("[data-testid=its-sec][data-id=K67-01] [data-testid=its-sec-clarified]")).ToHaveAttributeAsync("data-state", "ProposedFromSpecification");
             await Assertions.Expect(page.Locator("[data-testid=its-sec][data-id=K67-09] [data-testid=its-sec-clarified]")).ToHaveAttributeAsync("data-state", "OpenInSpecification");
-            await page.GetByRole(AriaRole.Tab, new() { Name = "Review", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Review real calls", Exact = true }).ClickAsync();
             await intake.GetByTestId("its-spec-confirm").ClickAsync();
             await Assertions.Expect(intake.GetByTestId("its-review-decision")).ToContainTextAsync("Specification FR-008", new() { Timeout = 30000 });
             await page.GetByRole(AriaRole.Tab, new() { Name = "Kode 6/7", Exact = true }).ClickAsync();

@@ -1006,13 +1006,13 @@
     private string? _errorMessage;
     private string _tab = "Overview";
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
-    /// <summary>2026-12-09: the page view — «review» (default) or «testplaner» (Automation).</summary>
+    /// <summary>2026-12-09: the page view — «review» (default, Review real calls) or «testplaner» (Automated testplans).</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     private string _pageView = "review";
     private string? _pageViewFrom;
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
-        [new("review", "Review", IconName.MagnifyingGlass, Href: "/api-quality-review"),
-         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automation", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}")];
+        [new("review", "Review real calls", IconName.MagnifyingGlass, Href: "/api-quality-review"),
+         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}")];
     /// <summary>A captured call opened from Endpoint Discovery ("Check this call in API Quality Review").</summary>
     [SupplyParameterFromQuery(Name = "call")] public string? CallParam { get; set; }
     private string? _seenFocusCall => CallParam;
