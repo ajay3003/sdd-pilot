@@ -206,8 +206,10 @@ public sealed class ApiTestPlansPanelTests : BunitContext
 
         var result = cut.Find("[data-testid=atp-case-result]");
         result.GetAttribute("data-outcome").Should().Be("Failed");
-        result.QuerySelector(".atp-badge")!.TextContent.Should().Be("Failed");
-        result.QuerySelector(".ui-tag")!.ClassList.Should().Contain(c => c.Contains("danger"), "the kit Tag in the failure colour");
+        var badge = cut.Find("[data-testid=atp-case-badge]");
+        badge.TextContent.Should().Be("Failed");
+        badge.ClassList.Should().Contain(c => c.Contains("danger"), "the kit Tag in the failure colour");
+        result.QuerySelectorAll(".ui-tag").Should().BeEmpty("the outcome is shown once, in the row");
         result.TextContent.Should().Contain("1 of 2 checks failed.");
         cut.FindAll("[data-testid=atp-check]").Select(c => c.GetAttribute("data-passed")).Should().Equal("true", "false");
         cut.Find("[data-testid=atp-case-seen]").GetAttribute("href").Should().Be("/api-quality-review?call=resent-9#seen-in-real-use");
@@ -362,5 +364,36 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=atp-case]").ClassList.Should().Contain("is-open"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=atp-exchange]"));
         cut.Find("[data-testid=atp-case-badge]").GetAttribute("title").Should().Be("Every check held", "the outcome has a tooltip");
+    }
+
+    [Fact]
+    public void A_long_testplan_list_has_checkboxes_search_filters_select_all_clear_all_and_pages()
+    {
+        NoSession();
+        _planList = [.. Enumerable.Range(1, 23).Select(i => Plan($"US {50000 + i} – plan {i}", $"seed-{i}", Case($"c{i}", "GET /api/skole/{id}", stableId: $"P-{i}", expect: "status: 200")))];
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=atp-plan]").Should().HaveCount(10, "ten per page"));
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("23 of 23 selected");
+        cut.Find("[data-testid=atp-plan-toggle]").GetAttribute("type").Should().Be("checkbox");
+        cut.Find("[data-testid=atp-plans-page]").TextContent.Should().Be("1–10 of 23 · page 1 of 3");
+
+        cut.Find("[data-testid=atp-plans-none]").Click();
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("0 of 23 selected", "Clear all clears every page");
+        cut.Find("[data-testid=atp-plans-next]").Click();
+        cut.Find("[data-testid=atp-plans-next]").Click();
+        cut.FindAll("[data-testid=atp-plan]").Should().HaveCount(3);
+
+        cut.Find("[data-testid=atp-plan-search]").Input("US 50012");
+        cut.FindAll("[data-testid=atp-plan]").Should().ContainSingle().Which.TextContent.Should().Contain("plan 12");
+        cut.Find("[data-testid=atp-plans-all]").Click();
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("1 of 23 selected", "Select all selects what the list shows");
+
+        cut.Find("[data-testid=atp-plan-search]").Input("");
+        cut.Find("[data-testid=atp-plan-filter] [data-key=selected]").Click();
+        cut.FindAll("[data-testid=atp-plan]").Should().ContainSingle();
+        cut.Find("[data-testid=atp-plan-filter] [data-key=off]").Click();
+        cut.FindAll("[data-testid=atp-plan]").Should().HaveCount(10);
+        cut.Find("[data-testid=atp-plan-search]").Input("no such plan");
+        cut.Find("[data-testid=atp-plans-empty]").TextContent.Should().Contain("No testplan matches");
     }
 }

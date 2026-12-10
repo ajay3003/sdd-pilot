@@ -27,6 +27,8 @@ public static class SeenInRealUse
 
     public sealed record Report(DateTimeOffset GeneratedAt, int CallsCounted, int CallsExcluded, int Endpoints, bool SessionActive, bool ValuesShown, List<Finding> Findings)
     {
+        /// <summary>2026-12-10: of <see cref="CallsExcluded"/>, the app's own files (.wasm, scripts, fonts, appsettings, pages) — not calls you or BirkNext resent.</summary>
+        public int FilesExcluded { get; init; }
         /// <summary>Findings of a severity as the list shows them: one per finding (category, title), however many endpoints it is on (2026-12-07:
         /// the «low» tile said 8 next to two findings — «Security headers missing» on 7 endpoints counted 7 times).</summary>
         public int Count(Severity s) => Findings.Where(f => f.Severity == s).Select(f => (f.Category, f.Title)).Distinct().Count();
@@ -234,7 +236,8 @@ public static class SeenInRealUse
         }
 
         var ordered = findings.OrderBy(f => f.Severity).ThenBy(f => Array.IndexOf(Categories, f.Category)).ThenBy(f => f.Endpoint, StringComparer.Ordinal).ToList();
-        return new Report(DateTimeOffset.UtcNow, calls.Count, all.Count - calls.Count, byEndpoint.Count, snapshot.SessionActive, snapshot.ShowValues, ordered);
+        return new Report(DateTimeOffset.UtcNow, calls.Count, all.Count - calls.Count, byEndpoint.Count, snapshot.SessionActive, snapshot.ShowValues, ordered)
+            { FilesExcluded = all.Count(c => !c.Resent && c.Provenance is not (RequestProvenance.DiscoveryProbe or RequestProvenance.BirkNextDiagnostic) && !IsApiCall(c)) };
     }
 
     private static List<ObservedCall> Bursts(List<ObservedCall> calls, int threshold)

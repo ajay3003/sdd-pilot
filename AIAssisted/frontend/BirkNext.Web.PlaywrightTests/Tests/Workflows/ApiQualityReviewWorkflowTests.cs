@@ -69,6 +69,22 @@ public sealed class ApiQualityReviewWorkflowTests(ITestOutputHelper output) : IA
             await page.GetByTestId("aqr-run").ClickAsync();
             await page.GetByTestId("aqr-results").WaitForAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("aqr-outcome-execution")).ToContainTextAsync("Completed", new() { Timeout = 60000 });
+            // 2026-12-10 (user: «When I click on Overview, REST … the page moves to top»): a result tab keeps the scroll position.
+            await page.GetByTestId("aqr-tab-contracts").ScrollIntoViewIfNeededAsync();
+            await page.EvaluateAsync("() => window.scrollBy(0, 200)");
+            var scrolled = await page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop");
+            scrolled.Should().BeGreaterThan(100, "the tabs are below the fold");
+            foreach (var tab in new[] { "contracts", "security", "performance", "overview" })
+            {
+                await page.GetByTestId($"aqr-tab-{tab}").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("aqr-tabpanel")).ToHaveAttributeAsync("data-tab", new System.Text.RegularExpressions.Regex(tab, System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                await page.WaitForTimeoutAsync(300);
+                page.Url.Should().Contain(tab == "overview" ? "api-quality-review" : $"tab={tab}");
+                // The jump was the page heading taking focus (FocusOnNavigate): the clicked tab keeps focus and the page is not back at the top (a
+                // shorter tab may lower the scroll position a little, because the page itself got shorter).
+                (await page.EvaluateAsync<string?>("() => document.activeElement?.dataset?.testid ?? null")).Should().Be($"aqr-tab-{tab}", "the heading must not take focus");
+                (await page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop")).Should().BeGreaterThan(20, $"clicking {tab} must not jump to the top");
+            }
             var before = await FindingIdsAsync(page);
             output.WriteLine("before: " + string.Join(", ", before));
             before.Should().Contain("rest-5xx", "/health answers 500")

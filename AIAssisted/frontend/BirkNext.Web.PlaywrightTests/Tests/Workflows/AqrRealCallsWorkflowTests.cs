@@ -48,13 +48,28 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
 
     public async Task DisposeAsync() => await _fixture.DisposeAsync();
 
-    private async Task<IPage> OpenAsync(string path = "/api-quality-review")
+    private async Task<IPage> OpenAsync(string path = "/api-quality-review", bool showAll = true)
     {
         var page = await _fixture.Context.NewPageAsync();
         page.PageError += (_, e) => _pageErrors.Add(e);
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}{path}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await page.GetByTestId("rcw").Or(page.GetByTestId("aqr-testplans")).First.WaitForAsync(new() { Timeout = 120000 });
+        if (showAll && path == "/api-quality-review")
+        {
+            await Assertions.Expect(page.GetByTestId("rcw-refresh")).ToBeEnabledAsync(new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("rcw-show-all")).ToBeAttachedAsync(new() { Timeout = 30000 });
+            await page.GetByTestId("rcw-show-all").CheckAsync(new() { Force = true });
+        }
         return page;
+    }
+
+    private static string Shots => Environment.GetEnvironmentVariable("BIRKNEXT_PLAYWRIGHT_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(Path.GetTempPath(), "birknext-shots");
+    private async Task ShotAsync(IPage page, string name)
+    {
+        Directory.CreateDirectory(Shots);
+        var file = Path.Combine(Shots, $"aqr-{name}.png");
+        await page.ScreenshotAsync(new() { Path = file, FullPage = false });
+        output.WriteLine($"screenshot {file}");
     }
 
     private static ILocator Calls(IPage page) => page.GetByTestId("rcw-call");
@@ -66,12 +81,19 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
     public async Task Review_real_calls_has_both_tabs_and_keeps_the_advanced_review()
     {
         _proxy.Session = true;
-        var page = await OpenAsync();
+        var page = await OpenAsync(showAll: false);
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Review real calls", Exact = true })).ToBeVisibleAsync();
+        // Groups start closed: only the REST and GraphQL headers show.
+        await ExpectCount(page.GetByTestId("rcw-group"), 2);
+        await ExpectCount(page.GetByTestId("rcw-subgroup"), 0);
+        await page.Locator("[data-group=REST] [data-testid=rcw-group-toggle]").ClickAsync();
+        await ExpectCount(page.GetByTestId("rcw-subgroup"), 3);
+        await ExpectCount(Calls(page), 0);
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Automated testplans", Exact = true })).ToBeVisibleAsync();
         foreach (var heading in new[] { "Real calls", "Review coverage", "Known limitations", "Optional active checks" })
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Exact = true })).ToBeVisibleAsync(new() { Timeout = 60000 });
         await Assertions.Expect(page.GetByText("Technical setup & diagnostics").First).ToBeAttachedAsync();
+        await ShotAsync(page, "01-review-tab");
         _pageErrors.Should().BeEmpty();
     }
 
@@ -82,6 +104,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         var page = await OpenAsync();
         await ExpectCount(Calls(page), 4);
         (await page.GetByTestId("rcw-search").GetAttributeAsync("title")).Should().NotBeNullOrEmpty("the search explains what it searches");
+        await ShotAsync(page, "02-captured");
 
         await page.GetByTestId("rcw-search").FillAsync("searchBarn");
         await ExpectCount(Calls(page), 1);
@@ -94,6 +117,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await page.GetByTestId("rcw-kind").Locator("[data-key=all]").ClickAsync();
         await page.GetByTestId("rcw-api").SelectOptionAsync("/api/skole");
         (await Ids(Calls(page), "data-call")).Should().BeEquivalentTo(["r404", "w1"]);
+        await page.GetByTestId("rcw-more-filters").ClickAsync();
         await page.GetByTestId("rcw-read-only").CheckAsync();
         (await Ids(Calls(page), "data-call")).Should().Equal("r404");
         await page.GetByTestId("rcw-read-only").UncheckAsync();
@@ -102,11 +126,24 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await ExpectCount(Calls(page), 5);
         await page.GetByTestId("rcw-with-resent").UncheckAsync();
 
+        // Groups: REST first, then GraphQL; sub-groups per API and resource. The app's own files are hidden until asked for.
+        (await Ids(page.GetByTestId("rcw-group"), "data-group")).Should().Equal("REST", "GraphQL");
+        (await Ids(page.Locator("[data-group=REST] [data-testid=rcw-subgroup]"), "data-subgroup")).Should().Equal("Autorisasjon › users", "Skole › report", "Skole › utdanning");
+        await Assertions.Expect(page.GetByTestId("rcw-noise-hidden")).ToContainTextAsync("3 of the app's own files hidden");
+        await page.GetByTestId("rcw-show-noise").CheckAsync();
+        await ExpectCount(Calls(page), 7);
+        await page.GetByTestId("rcw-show-noise").UncheckAsync();
+        await page.Locator("[data-group=REST] [data-testid=rcw-group-toggle]").ClickAsync();
+        await ExpectCount(Calls(page), 1);
+        await page.Locator("[data-group=REST] [data-testid=rcw-group-toggle]").ClickAsync();
+        await ExpectCount(Calls(page), 4);
+
         // Open a call: its request and response.
         await page.Locator("[data-testid=rcw-call][data-call=r200] [data-testid=rcw-open]").ClickAsync();
         var detail = page.GetByTestId("rcw-call-detail");
         await Assertions.Expect(detail).ToContainTextAsync("/api/autorisasjon/v1/users/1/barn", new() { Timeout = 30000 });
         await Assertions.Expect(detail).ToContainTextAsync("Request & response");
+        await ShotAsync(page, "03-captured-open");
         // A write call: saved, never resent.
         await page.Locator("[data-testid=rcw-call][data-call=w1] [data-testid=rcw-open]").ClickAsync();
         await Assertions.Expect(page.GetByTestId("rcw-call-detail")).ToContainTextAsync("never sends it again", new() { Timeout = 30000 });
@@ -120,6 +157,10 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await Assertions.Expect(page.GetByTestId("rcw-message")).ToContainTextAsync("Saved 2 calls", new() { Timeout = 30000 });
         await page.GetByTestId("rcw-view").Locator("[data-key=saved]").ClickAsync();
         await ExpectCount(SavedRows(page), 2);
+        (await Ids(page.GetByTestId("rcw-saved-group"), "data-group")).Should().Equal("REST", "GraphQL");
+        await Assertions.Expect(page.Locator("[data-subgroup='Autorisasjon › users'] [data-testid=rcw-saved-call]")).ToHaveCountAsync(1);
+        _proxy.Saved.Select(x => x.SubGroup).Should().BeEquivalentTo(["Autorisasjon › users", "Person"], "saved with the group structure");
+        await ShotAsync(page, "10-saved-groups");
         _pageErrors.Should().BeEmpty();
     }
 
@@ -138,6 +179,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await Assertions.Expect(page.GetByTestId("rcw-edit-message")).ToContainTextAsync("Sent", new() { Timeout = 30000 });
         _proxy.LastResend!["graphQlVariablesJson"]!.GetValue<string>().Should().Be("{\"q\":\"6-\"}");
         await Assertions.Expect(page.GetByTestId("rcw-compare")).ToContainTextAsync("403");
+        await ShotAsync(page, "04-edit-resend");
 
         await page.GetByTestId("rcw-edit-save").ClickAsync();
         await Assertions.Expect(page.GetByTestId("rcw-message")).ToContainTextAsync("Saved 1 call", new() { Timeout = 30000 });
@@ -170,16 +212,19 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await page.GetByTestId("rcw-rename-name").FillAsync("Code lists (QA)");
         await page.GetByTestId("rcw-rename-tags").FillAsync("skole, regression");
         await page.GetByTestId("rcw-rename-note").FillAsync("404 expected until US 53000");
+        await page.GetByTestId("rcw-rename-group").FillAsync("Kodeverk");
         await page.GetByTestId("rcw-rename-note").BlurAsync();
         await page.GetByTestId("rcw-rename-save").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid=rcw-saved-call][data-id=s-b]")).ToContainTextAsync("Code lists (QA)", new() { Timeout = 30000 });
         await Assertions.Expect(page.Locator("[data-testid=rcw-saved-call][data-id=s-b]")).ToContainTextAsync("skole, regression");
+        await Assertions.Expect(page.Locator("[data-subgroup=Kodeverk] [data-id=s-b]")).ToBeVisibleAsync();
 
         // Run again: one the same, one different; the write call cannot run.
         await Assertions.Expect(page.Locator("[data-testid=rcw-saved-call][data-id=s-w] [data-testid=rcw-run]")).ToBeDisabledAsync();
         await page.Locator("[data-testid=rcw-saved-call][data-id=s-a] [data-testid=rcw-run]").ClickAsync();
         await Assertions.Expect(page.Locator("[data-testid=rcw-saved-call][data-id=s-a] [data-testid=rcw-differs]")).ToBeVisibleAsync(new() { Timeout = 30000 });
         await Assertions.Expect(page.GetByTestId("rcw-compare")).ToContainTextAsync("500");
+        await ShotAsync(page, "05-saved-run-again");
         await page.GetByTestId("rcw-saved-side").Locator("[data-key=saved]").ClickAsync();
         await Assertions.Expect(page.GetByTestId("rcw-saved-detail")).ToContainTextAsync("answered 200");
         await page.Locator("[data-testid=rcw-saved-call][data-id=s-b] [data-testid=rcw-run]").ClickAsync();
@@ -204,6 +249,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await page.Locator("[data-testid=rcw-saved-call][data-id=s-a] [data-testid=rcw-saved-pick]").CheckAsync();
         await page.GetByTestId("rcw-delete-picked").ClickAsync();
         await Assertions.Expect(page.GetByTestId("rcw-confirm")).ToContainTextAsync("Delete 1 saved call?");
+        await ShotAsync(page, "06-delete-confirm");
         await page.GetByTestId("rcw-confirm-cancel").ClickAsync();
         await ExpectCount(SavedRows(page), 2);
         await page.GetByTestId("rcw-delete-picked").ClickAsync();
@@ -230,6 +276,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await Assertions.Expect(page.Locator("[data-testid=rcw-saved-call][data-id=s-a] [data-testid=rcw-run]")).ToBeDisabledAsync();
         await page.GetByTestId("rcw-view").Locator("[data-key=captured]").ClickAsync();
         await Assertions.Expect(page.GetByTestId("rcw-no-session")).ToContainTextAsync("Endpoint Discovery");
+        await ShotAsync(page, "07-no-proxy");
     }
 
     [BrowserFact]
@@ -240,6 +287,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         var cases = page.GetByTestId("atp-case");
         await ExpectCount(cases, 2);
 
+        await ShotAsync(page, "08-testplans");
         await page.GetByTestId("atp-case-search").FillAsync("/api/skole");
         await ExpectCount(cases, 1);
         await page.GetByTestId("atp-case-search").FillAsync("");
@@ -259,6 +307,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await Assertions.Expect(skole.GetByTestId("atp-case-result")).ToHaveAttributeAsync("data-outcome", "Passed", new() { Timeout = 30000 });
         await Assertions.Expect(skole.GetByTestId("atp-exchange")).ToContainTextAsync("/api/skole/12", new() { Timeout = 30000 });
         (await skole.GetByTestId("atp-case-badge").GetAttributeAsync("title")).Should().Be("Every check held");
+        await ShotAsync(page, "09-testplans-run");
         await page.GetByTestId("atp-case-filter").Locator("[data-key=passed]").ClickAsync();
         (await Ids(cases, "data-case")).Should().Equal("s1");
 
@@ -291,6 +340,9 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
             Call("r200", "GET", "/api/autorisasjon/v1/users/1/barn", 200),
             Call("w1", "POST", "/api/skole/v1/report", 201),
             Call("x1", "GET", "/api/autorisasjon/v1/users/1/barn", 200) with { Resent = true },
+            Call("n1", "GET", "/_framework/System.Linq.wasm", 304),
+            Call("n2", "GET", "/_content/Radzen.Blazor/fonts/MaterialSymbolsOutlined.woff2", 304),
+            Call("n3", "GET", "/appsettings.QA.json", 304),
         ];
         private readonly List<ApiCaseRunResult> _runs = [];
         private readonly Dictionary<string, ObservedCall> _exchanges = [];
@@ -358,7 +410,8 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
             foreach (var id in body["callIds"]!.AsArray().Select(n => n!.GetValue<string>()))
                 if (_captured.FirstOrDefault(c => c.Id == id) is { } c && Saved.All(s => s.Call.Id != id))
                 {
-                    var s = new SavedCall { Id = "s-" + id, ProfileId = ProfileId, Name = c.GraphQlOperationName ?? $"{c.Method} {c.Path}", Call = c, Edited = c.Resent, SavedAt = DateTimeOffset.UtcNow };
+                    var (group, sub) = RealCallGrouping.For(c);
+                    var s = new SavedCall { Id = "s-" + id, ProfileId = ProfileId, Name = c.GraphQlOperationName ?? $"{c.Method} {c.Path}", Call = c, Edited = c.Resent, SavedAt = DateTimeOffset.UtcNow, Group = group, SubGroup = sub };
                     Saved.Add(s); added.Add(s);
                 }
             return new SaveCallsResult(added.Count, $"Saved {added.Count} {(added.Count == 1 ? "call" : "calls")}.", added);
@@ -377,7 +430,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
             {
                 Saved[i] = Saved[i] with
                 {
-                    Name = body!["name"]!.GetValue<string>(), Tags = [.. body["tags"]!.AsArray().Select(t => t!.GetValue<string>())], Note = body["note"]?.GetValue<string>(),
+                    Name = body!["name"]!.GetValue<string>(), SubGroup = body["subGroup"]?.GetValue<string>() ?? Saved[i].SubGroup, Tags = [.. body["tags"]!.AsArray().Select(t => t!.GetValue<string>())], Note = body["note"]?.GetValue<string>(),
                 };
                 return Saved[i];
             }

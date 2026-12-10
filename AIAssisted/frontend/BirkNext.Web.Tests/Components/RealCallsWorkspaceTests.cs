@@ -42,9 +42,18 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         Services.AddSingleton(_proxy.Object);
     }
 
-    private IRenderedComponent<RealCallsWorkspace> Open()
+    /// <summary>Renders, waits for the first read and turns on «Show all» (groups start closed).</summary>
+    private IRenderedComponent<RealCallsWorkspace> RenderAll()
     {
         var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-refresh]").HasAttribute("disabled").Should().BeFalse());
+        if (cut.FindAll("[data-testid=rcw-show-all]").Count > 0) cut.Find("[data-testid=rcw-show-all]").Change(true);
+        return cut;
+    }
+
+    private IRenderedComponent<RealCallsWorkspace> Open()
+    {
+        var cut = RenderAll();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Should().HaveCount(3));
         return cut;
     }
@@ -78,8 +87,8 @@ public sealed class RealCallsWorkspaceTests : BunitContext
             return new SaveCallsResult(_saved.Count, $"Saved {_saved.Count} calls.", _saved);
         });
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-pick]")[0].Change(true);
-        cut.FindAll("[data-testid=rcw-pick]")[2].Change(true);
+        cut.Find("[data-call=g1] [data-testid=rcw-pick]").Change(true);
+        cut.Find("[data-call=r2] [data-testid=rcw-pick]").Change(true);
         cut.Find("[data-testid=rcw-save-picked]").TextContent.Should().Contain("Save selected (2)");
         cut.Find("[data-testid=rcw-save-picked]").Click();
 
@@ -149,7 +158,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
     {
         NoProxy();
         _saved = [Saved("a", "barn", Rest("r2", "/api/x", 200))];
-        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        var cut = RenderAll();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-saved-call]").Should().ContainSingle("with saved calls and no proxy, Saved calls opens"));
         cut.Find("[data-testid=rcw-run]").HasAttribute("disabled").Should().BeTrue("Run again needs the proxy and a sign-in");
         cut.Find("[data-testid=rcw-run]").GetAttribute("title").Should().Contain("Local HTTPS proxy");
@@ -191,13 +200,14 @@ public sealed class RealCallsWorkspaceTests : BunitContext
             SessionActive = true,
             Calls = [Rest("r1", "/api/a", 200), Rest("w1", "/api/a", 201) with { Method = "POST" }, Rest("x1", "/api/a", 200) with { Resent = true }],
         });
-        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1", "w1"));
+        var cut = RenderAll();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().BeEquivalentTo(["r1", "w1"]));
+        cut.Find("[data-testid=rcw-more-filters]").Click();
         cut.Find("[data-testid=rcw-read-only]").Change(true);
         cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1");
         cut.Find("[data-testid=rcw-read-only]").Change(false);
         cut.Find("[data-testid=rcw-with-resent]").Change(true);
-        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("r1", "w1", "x1");
+        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().BeEquivalentTo(["r1", "w1", "x1"]);
     }
 
     [Fact]
@@ -219,12 +229,12 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         Full(full);
         _proxy.Setup(p => p.SaveCallsAsync(It.IsAny<SaveCallsRequest>())).ReturnsAsync(new SaveCallsResult(1, "Saved 1 call.", []));
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.Find("[data-call=r2] [data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("/api/autorisasjon/v1/users/1/barn"));
         cut.Find("[data-testid=rcw-save-one]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-message]").TextContent.Should().Contain("Saved 1 call"));
         _proxy.Verify(p => p.SaveCallsAsync(It.Is<SaveCallsRequest>(r => r.CallIds.SequenceEqual(new[] { "r2" }))));
-        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.Find("[data-call=r2] [data-testid=rcw-open]").Click();
         cut.FindAll("[data-testid=rcw-call-detail]").Should().BeEmpty("a second click closes the call");
     }
 
@@ -233,7 +243,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
     {
         _proxy.Setup(p => p.ObservedCallsAsync(It.IsAny<ObservedCallQuery>())).ReturnsAsync([]);
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-open]")[1].Click();
+        cut.Find("[data-call=r1] [data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("no longer in the proxy session"));
     }
 
@@ -243,7 +253,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         var post = Rest("w1", "/api/skole/v1/report", 201) with { Method = "POST" };
         _proxy.Setup(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>())).ReturnsAsync(new ObservedCallsSnapshot { SessionActive = true, Calls = [post] });
         Full(post);
-        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        var cut = RenderAll();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-open]"));
         cut.Find("[data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-save-one]"));
@@ -256,7 +266,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
     {
         Full(Rest("r1", "/api/skole/v1/utdanning/code-lists", 404));
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-open]")[1].Click();
+        cut.Find("[data-call=r1] [data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-call-detail]").TextContent.Should().Contain("Show real values"));
     }
 
@@ -270,7 +280,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
             .ReturnsAsync(new ObservedCallResendResult(true, "Sent read-only.", original with { Id = "resent-1", Resent = true, StatusCode = 403 }));
         _proxy.Setup(p => p.SaveCallsAsync(It.IsAny<SaveCallsRequest>())).ReturnsAsync(new SaveCallsResult(1, "Saved 1 call.", []));
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-open]")[0].Click();
+        cut.Find("[data-call=g1] [data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit]"));
         cut.Find("[data-testid=rcw-edit]").Click();
         cut.Find("[data-testid=rcw-edit-query]").TextContent.Should().Contain("query searchBarn");
@@ -294,7 +304,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         _proxy.Setup(p => p.ResendObservedCallAsync(It.IsAny<ObservedCallResendRequest>())).Callback<ObservedCallResendRequest>(r => sent = r)
             .ReturnsAsync(new ObservedCallResendResult(false, "Only approved hosts.", null));
         var cut = Open();
-        cut.FindAll("[data-testid=rcw-open]")[2].Click();
+        cut.Find("[data-call=r2] [data-testid=rcw-open]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit]"));
         cut.Find("[data-testid=rcw-edit]").Click();
         cut.FindAll("[data-testid=rcw-edit-query]").Should().BeEmpty("a REST call has no query");
@@ -451,5 +461,127 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         var cut = Open();
         foreach (var id in new[] { "rcw-refresh", "rcw-save-picked", "rcw-search" })
             cut.Find($"[data-testid={id}]").GetAttribute("title").Should().NotBeNullOrWhiteSpace($"{id} explains itself");
+    }
+
+    // ── groups, sub-groups and noise (2026-12-10) ─────────────────────────────────────────────────────────────────────────────
+
+    private void Captured(params ObservedCall[] calls) =>
+        _proxy.Setup(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>())).ReturnsAsync(new ObservedCallsSnapshot { SessionActive = true, ShowValues = true, Calls = [.. calls] });
+
+    [Fact]
+    public void Calls_are_grouped_REST_then_GraphQL_with_sub_groups_per_API_and_resource()
+    {
+        Captured(Gql("g1", "searchBarn"), Rest("u1", "/api/autorisasjon/v1/users/551ec0c6-83c7-4ac7-89bb-b92aecd55a1f/barn", 200),
+            Rest("u2", "/api/autorisasjon/v1/users/551ec0c6-83c7-4ac7-89bb-b92aecd55a1f/accesses", 200), Rest("s1", "/api/skole/v1/utdanning/code-lists", 404));
+        var cut = RenderAll();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Should().HaveCount(4));
+
+        cut.FindAll("[data-testid=rcw-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("REST", "GraphQL");
+        cut.FindAll("[data-group=REST] [data-testid=rcw-subgroup]").Select(g => g.GetAttribute("data-subgroup")).Should().Equal("Autorisasjon › users", "Skole › utdanning");
+        cut.Find("[data-group=GraphQL] [data-testid=rcw-subgroup]").GetAttribute("data-subgroup").Should().Be("Person");
+        cut.Find("[data-subgroup='Autorisasjon › users']").QuerySelectorAll("[data-testid=rcw-call]").Should().HaveCount(2);
+
+        cut.Find("[data-subgroup='Autorisasjon › users'] [data-testid=rcw-subgroup-pick]").Change(true);
+        cut.Find("[data-testid=rcw-save-picked]").TextContent.Should().Contain("(2)", "a sub-group's box selects its calls");
+        cut.Find("[data-group=REST] [data-testid=rcw-group-pick]").Change(true);
+        cut.Find("[data-testid=rcw-save-picked]").TextContent.Should().Contain("(3)");
+
+        cut.Find("[data-group=REST] [data-testid=rcw-group-toggle]").Click();
+        cut.FindAll("[data-group=REST] [data-testid=rcw-call]").Should().BeEmpty("a closed group hides its calls");
+        cut.Find("[data-subgroup=Person] [data-testid=rcw-subgroup-toggle]").Click();
+        cut.FindAll("[data-testid=rcw-call]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_apps_own_files_are_hidden_and_can_be_shown()
+    {
+        Captured(Rest("api", "/api/autorisasjon/v1/users/1/barn", 200), Rest("w", "/_framework/System.Linq.wasm", 304), Rest("f", "/_content/Radzen.Blazor/fonts/x.woff2", 304),
+            Rest("a", "/appsettings.QA.json", 304), Rest("j", "/js/app.js", 200));
+        var cut = RenderAll();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("api"));
+        cut.Find("[data-testid=rcw-noise-hidden]").TextContent.Should().Contain("4 of the app's own files hidden");
+        cut.Find("[data-testid=rcw-view] [data-key=captured]").TextContent.Should().Contain("(1)", "the count is of API calls only");
+        cut.Find("[data-testid=rcw-noise-show]").Click();
+        cut.FindAll("[data-testid=rcw-call]").Should().HaveCount(5);
+    }
+
+    [Fact]
+    public void The_same_request_made_again_is_one_row_unless_every_repeat_is_asked_for()
+    {
+        var older = Rest("old", "/api/autorisasjon/v1/users/551ec0c6-83c7-4ac7-89bb-b92aecd55a1f/barn", 200) with { ObservedAt = DateTimeOffset.UtcNow.AddMinutes(-2) };
+        var newer = Rest("new", "/api/autorisasjon/v1/users/551ec0c6-83c7-4ac7-89bb-b92aecd55a1f/barn", 200);
+        Captured(older, newer);
+        var cut = RenderAll();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("new"));
+        cut.Find("[data-call=new]").TextContent.Should().Contain("×2");
+        cut.Find("[data-testid=rcw-more-filters]").Click();
+        cut.Find("[data-testid=rcw-repeats]").Change(true);
+        cut.FindAll("[data-testid=rcw-call]").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Saved_calls_keep_their_group_and_can_be_moved_to_another_group()
+    {
+        _saved = [Saved("a", "barn", Rest("r2", "/api/autorisasjon/v1/users/1/barn", 200)) with { Group = "REST", SubGroup = "Autorisasjon › users" },
+                  Saved("g", "searchBarn", Gql("g1", "searchBarn")) with { Group = "GraphQL", SubGroup = "Person" },
+                  Saved("old", "no group yet", Rest("r1", "/api/skole/v1/utdanning/code-lists", 404))];
+        SavedCallUpdate? update = null;
+        _proxy.Setup(p => p.UpdateSavedCallAsync(Profile, "a", It.IsAny<SavedCallUpdate>())).Callback<string, string, SavedCallUpdate>((_, _, u) => update = u)
+            .ReturnsAsync(() => { _saved[0] = _saved[0] with { SubGroup = update!.SubGroup }; _saved = [.. _saved]; return _saved[0]; });
+        var cut = OpenSaved(3);
+        cut.FindAll("[data-testid=rcw-saved-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("REST", "GraphQL");
+        cut.FindAll("[data-testid=rcw-saved-subgroup]").Select(g => g.GetAttribute("data-subgroup")).Should().Equal("Autorisasjon › users", "Skole › utdanning", "Person");
+
+        cut.Find("[data-id=a] [data-testid=rcw-saved-open]").Click();
+        cut.Find("[data-testid=rcw-rename-open]").Click();
+        cut.Find("[data-testid=rcw-rename-group]").GetAttribute("value").Should().Be("Autorisasjon › users");
+        cut.Find("[data-testid=rcw-rename-group]").Change("Kode 6/7");
+        cut.Find("[data-testid=rcw-rename-save]").Click();
+        cut.WaitForAssertion(() => update!.SubGroup.Should().Be("Kode 6/7"));
+        cut.WaitForAssertion(() => cut.Find("[data-subgroup='Kode 6/7'] [data-id=a]"));
+    }
+
+    [Fact]
+    public void Edit_and_resend_shows_the_GraphQL_query_and_variables_formatted()
+    {
+        Full(Gql("g1", "searchBarn") with { GraphQlQuery = "query searchBarn($q: String) { searchBarn(q: $q) { id navn } }",
+            GraphQlVariables = new ObservedBody { Kind = ObservedBodyKind.Json, Text = "{\"q\":\"5-\"}", ValuesShown = true } });
+        var cut = Open();
+        cut.Find("[data-call=g1] [data-testid=rcw-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=rcw-edit]"));
+        cut.Find("[data-testid=rcw-edit]").Click();
+        cut.Find("[data-testid=rcw-edit-query]").TextContent.Should().Contain("\n", "the query is laid out over several lines");
+        cut.Find("[data-testid=rcw-edit-variables]").TextContent.Should().Contain("\"q\": \"5-\"");
+        int.Parse(cut.Find("[data-testid=rcw-edit-query]").GetAttribute("rows")!).Should().BeGreaterThan(2);
+    }
+
+    [Fact]
+    public void Groups_start_closed_show_all_opens_them_and_a_search_opens_what_it_finds()
+    {
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-group]").Should().HaveCount(2));
+        cut.FindAll("[data-testid=rcw-subgroup]").Should().BeEmpty("groups start closed");
+        cut.FindAll("[data-testid=rcw-call]").Should().BeEmpty();
+
+        cut.Find("[data-group=GraphQL] [data-testid=rcw-group-toggle]").Click();
+        cut.Find("[data-subgroup=Person] [data-testid=rcw-subgroup-toggle]").Click();
+        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal("g1");
+
+        cut.Find("[data-testid=rcw-search]").Input("code-lists");
+        cut.FindAll("[data-testid=rcw-call]").Select(c => c.GetAttribute("data-call")).Should().Equal(["r1"], "a search opens the groups it finds something in");
+        cut.Find("[data-testid=rcw-search]").Input("");
+
+        cut.Find("[data-testid=rcw-show-all]").Change(true);
+        cut.FindAll("[data-testid=rcw-call]").Should().HaveCount(3);
+        cut.Find("[data-testid=rcw-show-all]").Change(false);
+        cut.FindAll("[data-testid=rcw-call]").Should().BeEmpty("off closes them again");
+    }
+
+    [Fact]
+    public void Status_codes_explain_themselves()
+    {
+        var cut = Open();
+        cut.Find("[data-call=r1] [data-testid=rcw-status-code]").GetAttribute("title").Should().Be("HTTP 404 — Not found: nothing at this address.");
+        cut.Find("[data-call=g1] [data-testid=rcw-status-code]").GetAttribute("title").Should().StartWith("HTTP 200 — OK");
     }
 }

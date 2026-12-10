@@ -147,7 +147,7 @@ public sealed class Iteration14DiscoveryAndAqrTests : BunitContext
         _api.Calls.Add(Admin("resent-1", 50, "A", resent: true));
         var cut = Seen();
         Assert.StartsWith($"{_api.Calls.Count - 1}calls", cut.Find("[data-testid='siru-kpis']").TextContent.Trim());
-        Assert.Contains("1 resent or BirkNext calls not counted", cut.Markup);
+        Assert.Contains("Not counted: 1 call you or BirkNext resent", cut.Markup);
     }
 
     [Fact]

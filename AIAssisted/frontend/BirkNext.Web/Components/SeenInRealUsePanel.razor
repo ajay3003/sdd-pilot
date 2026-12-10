@@ -106,7 +106,7 @@
                 </li>
             }
         </ul>
-        <p class="siru-foot">Read @_report.GeneratedAt.ToLocalTime().ToString("HH:mm:ss") · @(_report.CallsExcluded > 0 ? $"{_report.CallsExcluded} resent or BirkNext calls not counted · " : "")Active checks (authorization, fuzzing, contracts) are in the review below.</p>
+        <p class="siru-foot">Read @_report.GeneratedAt.ToLocalTime().ToString("HH:mm:ss") · @ExcludedText(_report)Active checks (authorization, fuzzing, contracts) are in the review below.</p>
     }
 </section>
 
@@ -185,4 +185,14 @@
         DatabaseLoad => "🗄️",
         _ => "•",
     };
+
+    /// <summary>2026-12-10 (user: «what are these counts»): what was left out, said apart — the app's own files, and the calls you or BirkNext resent.</summary>
+    private static string ExcludedText(BirkNext.Web.Services.SeenInRealUse.Report r)
+    {
+        var resent = r.CallsExcluded - r.FilesExcluded;
+        var parts = new List<string>();
+        if (r.FilesExcluded > 0) parts.Add($"{r.FilesExcluded} of the app's own files (.wasm, scripts, fonts, appsettings, pages)");
+        if (resent > 0) parts.Add($"{resent} {(resent == 1 ? "call" : "calls")} you or BirkNext resent");
+        return parts.Count == 0 ? "" : $"Not counted: {string.Join(" and ", parts)} · ";
+    }
 }

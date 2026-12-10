@@ -6,7 +6,7 @@
             <CascadingValue Value="routeData">
                 <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
             </CascadingValue>
-            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            <BirkNext.Web.Layout.FocusOnPageChange RouteData="@routeData" Selector="h1" />
         </Found>
         <NotFound>
             <PageTitle>Not found</PageTitle>

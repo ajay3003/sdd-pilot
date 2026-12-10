@@ -1,0 +1,31 @@
+@inject NavigationManager Navigation
+
+@*
+    2026-12-10 (user: «When I click on Overview, REST, GraphQL, Contracts … the page moves to top»): FocusOnNavigate focuses the page's <h1> on every
+    navigation, including the replace-navigations a page makes to keep its tab or filter in the URL (?tab=contracts). Focusing the heading scrolls
+    the page to the top. This wrapper gives FocusOnNavigate a new route only when the PATH changes, so moving to another page still focuses its
+    heading (screen readers announce it) and a tab or filter change on the same page leaves the scroll position alone.
+*@
+<FocusOnNavigate RouteData="@_routeData" Selector="@Selector" />
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+    [Parameter] public string Selector { get; set; } = "h1";
+
+    private RouteData? _routeData;
+    private string? _path;
+
+    protected override void OnParametersSet()
+    {
+        var path = PathOf(Navigation.Uri);
+        if (_routeData is null || !string.Equals(path, _path, StringComparison.OrdinalIgnoreCase) || _routeData.PageType != RouteData.PageType)
+        {
+            _routeData = RouteData;
+            _path = path;
+        }
+    }
+
+    /// <summary>The URL's path without query and fragment: «/api-quality-review» for «/api-quality-review?tab=contracts#x».</summary>
+    internal static string PathOf(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var u) ? u.AbsolutePath.TrimEnd('/') : uri.Split('?', '#')[0].TrimEnd('/');
+}

@@ -39,6 +39,7 @@ public sealed class SavedCallStore
                 {
                     Id = Guid.NewGuid().ToString("N"), ProfileId = profileId, Name = DefaultName(call), Tags = [.. tags ?? []],
                     SavedAt = DateTimeOffset.UtcNow, Edited = call.Resent, Call = call,
+                    Group = RealCallGrouping.For(call).Group, SubGroup = RealCallGrouping.For(call).SubGroup,
                 };
                 all.Insert(0, saved);
                 added.Add(saved);
@@ -55,6 +56,7 @@ public sealed class SavedCallStore
         Name = string.IsNullOrWhiteSpace(update.Name) ? c.Name : update.Name.Trim(),
         Tags = [.. update.Tags.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
         Note = string.IsNullOrWhiteSpace(update.Note) ? null : update.Note.Trim(),
+        SubGroup = string.IsNullOrWhiteSpace(update.SubGroup) ? c.SubGroup : update.SubGroup.Trim(),
     });
 
     public SavedCall? SetLastRun(string profileId, string id, ObservedCall run) => Change(profileId, id, c => c with { LastRun = run });

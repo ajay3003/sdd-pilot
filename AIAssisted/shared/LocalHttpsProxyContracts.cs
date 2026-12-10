@@ -988,6 +988,10 @@ public sealed record SavedCall
     public ObservedCall Call { get; init; } = new();
     /// <summary>The newest «Run again», kept so the comparison survives a reload; null = never run again.</summary>
     public ObservedCall? LastRun { get; init; }
+    /// <summary>2026-12-10: «REST» or «GraphQL», set when saved (<see cref="RealCallGrouping"/>).</summary>
+    public string? Group { get; init; }
+    /// <summary>The sub-group inside <see cref="Group"/>: «Autorisasjon › users» for REST, «Person» for GraphQL. The tester can rename it.</summary>
+    public string? SubGroup { get; init; }
 }
 
 /// <summary>Save the chosen captured calls of the running proxy session (by call id; resent calls included).</summary>
@@ -996,7 +1000,92 @@ public sealed record SaveCallsRequest(string SessionId, string ProfileId, string
 public sealed record SaveCallsResult(int Saved, string Message, List<SavedCall> Calls);
 
 /// <summary>Rename, tag or annotate a saved call.</summary>
-public sealed record SavedCallUpdate(string Name, List<string> Tags, string? Note);
+public sealed record SavedCallUpdate(string Name, List<string> Tags, string? Note, string? SubGroup = null);
 
 /// <summary>«Run again» on saved calls: sent read-only with the current sign-in of the running proxy session.</summary>
 public sealed record SavedCallRunRequest(string SessionId, string ProfileId, string ContextFingerprint);
+
+/// <summary>
+/// 2026-12-10 (user: «create groups graphql and rest api and under each group a sub group — like users for rest api … I see a lot of noise … when we
+/// save, it should save with group structure»): how Review real calls groups calls, and which calls are noise (the app's own static files).
+/// Shared, so the backend stores the same group the page shows.
+/// </summary>
+public static class RealCallGrouping
+{
+    public const string Rest = "REST";
+    public const string GraphQl = "GraphQL";
+
+    private static readonly string[] StaticExtensions =
+        [".wasm", ".dll", ".pdb", ".dat", ".js", ".mjs", ".css", ".map", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif",
+         ".svg", ".ico", ".webp", ".avif", ".br", ".gz", ".html", ".htm", ".txt", ".webmanifest", ".xml"];
+
+    private static string PathOnly(string? pathOrUrl)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrUrl)) return "/";
+        var path = Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.AbsolutePath : pathOrUrl.Split('?', '#')[0];
+        return path.Length == 0 ? "/" : path;
+    }
+
+    /// <summary>The application's own files, not API calls: framework and content files (.wasm, .js, fonts, images …), appsettings*.json and the page itself.</summary>
+    public static bool IsNoise(ObservedCall call)
+    {
+        if (call.GraphQlOperationType != GraphQlOperationType.None) return false;
+        // The same rule as Seen in real use: what Endpoint Discovery files under Shared / background, and page documents (HTML), are not API calls.
+        if (NetworkEvidencePolicy.Classify(call.Path, call.Provenance) != NetworkResourceKind.Unknown) return true;
+        if (call.ResponseHeaders.Any(h => h.Name.Equals("content-type", StringComparison.OrdinalIgnoreCase) && h.Value.Contains("text/html", StringComparison.OrdinalIgnoreCase))) return true;
+        var path = PathOnly(call.Path).ToLowerInvariant();
+        if (path is "/" or "/favicon.ico" || path.StartsWith("/_framework/", StringComparison.Ordinal) || path.StartsWith("/_content/", StringComparison.Ordinal)
+            || path.StartsWith("/_blazor", StringComparison.Ordinal) || path.StartsWith("/css/", StringComparison.Ordinal) || path.StartsWith("/js/", StringComparison.Ordinal)
+            || path.StartsWith("/lib/", StringComparison.Ordinal) || path.StartsWith("/fonts/", StringComparison.Ordinal) || path.StartsWith("/images/", StringComparison.Ordinal))
+            return true;
+        var file = path[(path.LastIndexOf('/') + 1)..];
+        if (file.StartsWith("appsettings", StringComparison.Ordinal) && file.EndsWith(".json", StringComparison.Ordinal)) return true;
+        if (file is "manifest.json" or "service-worker-assets.js" or "blazor.boot.json") return true;
+        return StaticExtensions.Any(e => file.EndsWith(e, StringComparison.Ordinal));
+    }
+
+    /// <summary>«/api/autorisasjon» for «/api/autorisasjon/v1/users/…»; the first segment when the path does not start with /api.</summary>
+    public static string? ApiArea(string? pathOrUrl)
+    {
+        var segments = PathOnly(pathOrUrl).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0) return null;
+        return segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)
+            ? $"/api/{segments[1].ToLowerInvariant()}" : $"/{segments[0].ToLowerInvariant()}";
+    }
+
+    /// <summary>«Autorisasjon» for «/api/autorisasjon».</summary>
+    public static string ApiName(string? area)
+    {
+        var last = (area ?? "").TrimEnd('/').Split('/').LastOrDefault() ?? "";
+        return last.Length == 0 ? "Other" : char.ToUpperInvariant(last[0]) + last[1..];
+    }
+
+    /// <summary>An id-like path segment: a GUID, a number, a long hex or token, or a BirkId (B022-0059).</summary>
+    public static bool IsId(string segment) =>
+        Guid.TryParse(segment, out _) || segment.All(char.IsDigit)
+        || segment.Length >= 16 && segment.All(c => char.IsAsciiHexDigit(c) || c == '-')
+        || System.Text.RegularExpressions.Regex.IsMatch(segment, @"^[A-Za-z]\d{3}-\d{4}$")
+        || segment.StartsWith('{') && segment.EndsWith('}');
+
+    private static bool IsVersion(string segment) => System.Text.RegularExpressions.Regex.IsMatch(segment, @"^v\d+(\.\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The path with every id replaced by {id}: «/api/autorisasjon/v1/users/{id}/barn».</summary>
+    public static string Template(string? pathOrUrl) =>
+        "/" + string.Join('/', PathOnly(pathOrUrl).Split('/', StringSplitOptions.RemoveEmptyEntries).Select(s => IsId(s) ? "{id}" : s));
+
+    /// <summary>The group (REST or GraphQL) and the sub-group: the API and, for REST, its first resource («Autorisasjon › users»).</summary>
+    public static (string Group, string SubGroup) For(ObservedCall call)
+    {
+        var area = ApiArea(call.Path);
+        var api = ApiName(area);
+        if (call.GraphQlOperationType != GraphQlOperationType.None) return (GraphQl, api);
+        var segments = PathOnly(call.Path).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var skip = segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+        var resource = segments.Skip(skip).FirstOrDefault(s => !IsVersion(s) && !IsId(s));
+        return (Rest, resource is null ? api : $"{api} › {resource}");
+    }
+
+    /// <summary>Calls that are the same request (method, path template and GraphQL operation): shown once, newest first.</summary>
+    public static string SameRequestKey(ObservedCall call) => $"{call.Method} {Template(call.Path)} {call.GraphQlOperationName}";
+}
+

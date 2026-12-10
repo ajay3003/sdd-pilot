@@ -332,6 +332,11 @@ public sealed class UserGuidePageTests : BunitContext
         Normalize(cut.Find("#aqr-testplans").TextContent).Should().ContainAll("Automated testplans", "Changes for this run", "the newest 200");
         Normalize(cut.Find("[data-testid=guide-unattended-plain]").TextContent).Should().ContainAll("plain words", "Entra error 53000", "intern sone", "Technical details");
         UserGuideContent.Search("saved calls").First().Id.Should().Be("aqr-real-calls");
+        Normalize(cut.Find("[data-testid=guide-aqr-run-review]").TextContent).Should().ContainAll("does not use your captured calls", "query { __typename }", "Read-only requests executed", "logical issues", "Configure fallback");
+        Normalize(cut.Find("[data-testid=guide-aqr-groups]").TextContent).Should().ContainAll("REST APIs", "GraphQL APIs", "Autorisasjon › users", "Show all");
+        Normalize(cut.Find("[data-testid=guide-aqr-noise]").TextContent).Should().ContainAll("_framework/*.wasm", "appsettings*.json", "Show every repeat");
+        Normalize(cut.Find("[data-testid=guide-siru-counts]").TextContent).Should().ContainAll("count findings, not calls", "you or BirkNext resent");
+        UserGuideContent.Search("run api quality review").First().Id.Should().Be("aqr-real-calls");
     }
 
     [Fact] // Content task 2026-11-13: product-origin credit, tester start-up guidance, MT-7 and Relationship Review are in the existing guide

@@ -13,16 +13,16 @@
 *@
 <section class="rcw" data-testid="rcw" aria-labelledby="rcw-heading">
     <header class="rcw-head">
-        <div>
+        <div class="rcw-title">
             <h2 id="rcw-heading">Real calls</h2>
-            <p class="rcw-muted">The calls the application made while you used it through the Local HTTPS proxy. Open one to see its request and response,
-                change and resend a read call, and save the calls you want to keep. Saved calls stay on this PC, with request and response; the sign-in is never saved.</p>
+            <BirkNext.Web.Components.PageInfoTip Label="About real calls" TestId="rcw-info" PanelTestId="rcw-info-panel" GuideTopic="aqr-real-calls">The calls the application made while you used it through the Local HTTPS proxy, grouped by REST and GraphQL and by API. Open one to see its request and response, change and resend a read call, and save the calls you want to keep. Saved calls stay on this PC with their group, request and response; the sign-in is never saved. The app's own files (.wasm, scripts, fonts, appsettings) are hidden.</BirkNext.Web.Components.PageInfoTip>
         </div>
+        <p class="rcw-muted rcw-lead">Open a call to see its request and response; save the ones you want to keep.</p>
         <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Disabled="@_loading" Title="Read the captured and the saved calls again" OnClick="LoadAsync" data-testid="rcw-refresh">@(_loading ? "Reading …" : "Refresh")</Button>
     </header>
 
-    <ToggleGroup Label="Real calls view" title="Captured calls: what the proxy caught now (gone when it stops). Saved calls: the calls you kept on this PC." Value="@_view" ValueChanged="v => _view = v" data-testid="rcw-view"
-                 Items="@([new("captured", $"Captured calls ({_captured.Count(c => !c.Resent)})"), new("saved", $"Saved calls ({_saved.Count})")])" />
+    <ToggleGroup Label="Real calls view" title="Captured calls: what the proxy caught now (gone when it stops). Saved calls: the calls you kept on this PC." Value="@_view" ValueChanged="v => { _view = v; _open = null; }" data-testid="rcw-view"
+                 Items="@([new("captured", $"Captured calls ({_captured.Count(c => !c.Resent && !RealCallGrouping.IsNoise(c))})"), new("saved", $"Saved calls ({_saved.Count})")])" />
 
     @if (_message is { } message) { <Alert Severity="@(_messageOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="rcw-message">@message</Alert> }
 
@@ -36,85 +36,101 @@
         }
         else
         {
-            var shown = _captured.Where(CapturedVisible).ToList();
+            var shown = CapturedRows();
+            var noise = _captured.Count(c => !c.Resent && RealCallGrouping.IsNoise(c));
             <div class="rcw-toolbar">
-                <input type="search" class="ui-input rcw-search" placeholder="Search route, operation, page, status …" aria-label="Search the captured calls" title="Searches the route, URL, GraphQL operation, the page that made the call, the method and the status"
+                <input type="search" class="rcw-input rcw-search" placeholder="Search route, operation, page, status …" aria-label="Search the captured calls" title="Searches the route, URL, GraphQL operation, the page that made the call, the method and the status"
                        value="@_q" @oninput="e => _q = e.Value?.ToString() ?? string.Empty" data-testid="rcw-search" />
                 <ToggleGroup Label="Kind" title="REST calls, GraphQL calls, or both" Value="@_kind" ValueChanged="v => _kind = v" data-testid="rcw-kind"
                              Items="@([new("all", "All"), new("rest", "REST"), new("gql", "GraphQL")])" />
-                <ToggleGroup Label="Status" title="2xx = answered, 4xx = refused or not found (401 sign-in, 403 role, 404 missing), 5xx = server error" Value="@_status" ValueChanged="v => _status = v" data-testid="rcw-status"
+                <ToggleGroup Label="Status" title="2xx = answered, 3xx = not changed or moved, 4xx = refused or not found (401 sign-in, 403 role, 404 missing), 5xx = server error" Value="@_status" ValueChanged="v => _status = v" data-testid="rcw-status"
                              Items="@([new("all", "Any status"), new("2", "2xx"), new("4", "4xx"), new("5", "5xx")])" />
-                <select class="ui-input rcw-select" aria-label="API" title="Only the calls to one API (Person, Skole, Autorisasjon …)" value="@_api" @onchange="e => _api = e.Value?.ToString() ?? string.Empty" data-testid="rcw-api">
+                <select class="rcw-input rcw-select" aria-label="API" title="Only the calls to one API (Person, Skole, Autorisasjon …)" value="@_api" @onchange="e => _api = e.Value?.ToString() ?? string.Empty" data-testid="rcw-api">
                     <option value="">All APIs</option>
-                    @foreach (var api in _captured.Select(c => P.ApiArea(c.Path)).OfType<string>().Distinct().Order()) { <option value="@api">@P.ApiName(api)</option> }
+                    @foreach (var api in _captured.Where(c => !RealCallGrouping.IsNoise(c)).Select(c => RealCallGrouping.ApiArea(c.Path)).OfType<string>().Distinct().Order()) { <option value="@api">@RealCallGrouping.ApiName(api)</option> }
                 </select>
-                <label class="rcw-check" title="REST GET/HEAD and GraphQL queries: the calls BirkNext can send again"><input type="checkbox" checked="@_readOnly" @onchange="e => _readOnly = e.Value is true" data-testid="rcw-read-only" /> Read calls only</label>
-                <label class="rcw-check" title="Include the calls you sent yourself with «Edit and resend» or «Run again»"><input type="checkbox" checked="@_withResent" @onchange="e => _withResent = e.Value is true" data-testid="rcw-with-resent" /> Show my resent calls</label>
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Funnel" aria-expanded="@(_moreFilters ? "true" : "false")" Title="Read calls only, your resent calls, repeated calls and the app's own files" OnClick="() => _moreFilters = !_moreFilters" data-testid="rcw-more-filters">More filters@(MoreFiltersOn > 0 ? $" ({MoreFiltersOn})" : "")</Button>
             </div>
-            <div class="rcw-selectbar">
-                <label class="rcw-check"><input type="checkbox" checked="@(shown.Count > 0 && shown.All(c => _picked.Contains(c.Id)))" @onchange="e => PickAll(shown, e.Value is true)" aria-label="Select all shown calls" data-testid="rcw-pick-all" /> Select all shown (@shown.Count)</label>
-                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@(_picked.Count == 0 || _busy)" Busy="@_saving" Title="Keep the selected calls on this PC with their request and response (never the sign-in)" OnClick="SavePickedAsync" data-testid="rcw-save-picked">Save selected (@_picked.Count)</Button>
+            @if (_moreFilters)
+            {
+                <div class="rcw-more" data-testid="rcw-more-panel">
+                    <label class="rcw-check" title="REST GET/HEAD and GraphQL queries: the calls BirkNext can send again"><input type="checkbox" checked="@_readOnly" @onchange="e => _readOnly = e.Value is true" data-testid="rcw-read-only" /> Read calls only</label>
+                    <label class="rcw-check" title="Include the calls you sent yourself with «Edit and resend» or «Run again»"><input type="checkbox" checked="@_withResent" @onchange="e => _withResent = e.Value is true" data-testid="rcw-with-resent" /> Show my resent calls</label>
+                    <label class="rcw-check" title="The same request made more than once is shown once, newest first. Tick to list every call."><input type="checkbox" checked="@_repeats" @onchange="e => _repeats = e.Value is true" data-testid="rcw-repeats" /> Show every repeat</label>
+                    <label class="rcw-check" title="The application's own files: .wasm, .dll, scripts, styles, fonts, images and appsettings*.json"><input type="checkbox" checked="@_showNoise" @onchange="e => _showNoise = e.Value is true" data-testid="rcw-show-noise" /> Show the app's own files (@noise)</label>
+                </div>
+            }
+            <div class="rcw-listhead">
+                <label class="rcw-check"><input type="checkbox" checked="@(shown.Count > 0 && shown.All(r => _picked.Contains(r.Call.Id)))" @onchange="e => PickAll(shown.Select(r => r.Call), e.Value is true)" aria-label="Select all shown calls" data-testid="rcw-pick-all" /> Select all shown (@shown.Count)</label>
+                @if (noise > 0 && !_showNoise)
+                {
+                    <span class="rcw-muted" data-testid="rcw-noise-hidden">@noise of the app's own files hidden (.wasm, scripts, fonts, appsettings) · <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _showNoise = true" data-testid="rcw-noise-show">Show</Button></span>
+                }
+                <Switch Class="rcw-showall" Label="Show all" Checked="@_showAll" CheckedChanged="SetShowAll" title="Open every group and sub-group. Off: they start closed — open the ones you need." data-testid="rcw-show-all" />
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@(_picked.Count == 0 || _busy)" Busy="@_saving" Title="Keep the selected calls on this PC with their group, request and response (never the sign-in)" OnClick="SavePickedAsync" data-testid="rcw-save-picked">Save selected (@_picked.Count)</Button>
             </div>
             @if (shown.Count == 0)
             {
                 <p class="rcw-muted" data-testid="rcw-captured-empty">@(_captured.Count == 0 ? "No calls captured yet. Use the application in the dedicated browser, then press Refresh." : "No captured call matches the search and filters.")</p>
             }
-            <ul class="rcw-list" data-testid="rcw-captured">
-                @foreach (var c in shown)
+            <div class="rcw-groups" data-testid="rcw-captured">
+                @foreach (var g in shown.GroupBy(r => r.Group).OrderBy(g => GroupOrder(g.Key)))
                 {
-                    var open = _open == c.Id;
-                    <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-call" data-call="@c.Id">
-                        <div class="rcw-row-head">
-                            <input type="checkbox" checked="@_picked.Contains(c.Id)" @onchange="e => Pick(c.Id, e.Value is true)" aria-label="@($"Select {Label(c)}")" data-testid="rcw-pick" />
-                            <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenCapturedAsync(c)" data-testid="rcw-open">
-                                @Status(c.StatusCode)
-                                <span class="rcw-kind rcw-kind-@(IsGraphQl(c) ? "gql" : "rest")">@(IsGraphQl(c) ? "GraphQL" : c.Method)</span>
-                                <span class="rcw-name"><strong>@Label(c)</strong><small>@P.ApiName(P.ApiArea(c.Path) ?? c.Path)@(c.PagePath is { } page ? $" · from {page}" : "")@(c.Resent ? " · resent by you" : "")</small></span>
-                                <small class="rcw-muted">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss") · @c.Timing.TotalMs.ToString("0") ms</small>
-                                <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                    var gk = "c|" + g.Key;
+                    var gCalls = g.Select(r => r.Call).ToList();
+                    <section class="rcw-group" data-testid="rcw-group" data-group="@g.Key">
+                        <div class="rcw-group-head">
+                            <input type="checkbox" checked="@gCalls.All(c => _picked.Contains(c.Id))" @onchange="e => PickAll(gCalls, e.Value is true)" aria-label="@($"Select all {g.Key} calls")" data-testid="rcw-group-pick" />
+                            <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-group-toggle" aria-expanded="@(Collapsed(gk) ? "false" : "true")" OnClick="() => Toggle(gk)" data-testid="rcw-group-toggle">
+                                <Icon Name="@(Collapsed(gk) ? IconName.ChevronRight : IconName.ChevronDown)" /><span class="rcw-kind rcw-kind-@(g.Key == RealCallGrouping.GraphQl ? "gql" : "rest")">@g.Key</span> <strong>@(g.Key == RealCallGrouping.GraphQl ? "GraphQL APIs" : "REST APIs")</strong> <span class="rcw-muted">@gCalls.Count @(gCalls.Count == 1 ? "call" : "calls")</span>
                             </Button>
                         </div>
-                        @if (open)
+                        @if (!Collapsed(gk))
                         {
-                            <div class="rcw-body" data-testid="rcw-call-detail">
-                                @if (!_full.TryGetValue(c.Id, out var full)) { <Spinner Size="UiSize.Sm" Label="Reading the request and response …" /> }
-                                else if (full is null) { <p class="rcw-muted">The call is no longer in the proxy session (it keeps the newest calls only).</p> }
-                                else
-                                {
-                                    <div class="rcw-actions">
-                                        <Button Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@_busy" Title="Keep this call on this PC with its request and response" OnClick="() => SaveAsync([full.Id])" data-testid="rcw-save-one">Save this call</Button>
-                                        @if (IsRead(full)) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Title="Change the URL, GraphQL query or variables and send it again (read-only, with your sign-in)" OnClick="() => StartEdit(full)" data-testid="rcw-edit">Edit and resend</Button> }
-                                        else { <span class="rcw-muted">A write call: it can be saved, but BirkNext never sends it again.</span> }
-                                        @if (!full.ValuesShown) { <span class="rcw-muted">Structure only: turn on «Show real values» in Endpoint Discovery to keep the real values.</span> }
+                            @foreach (var sub in g.GroupBy(r => r.SubGroup).OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase))
+                            {
+                                var sk = gk + "|" + sub.Key;
+                                var sCalls = sub.Select(r => r.Call).ToList();
+                                <div class="rcw-sub" data-testid="rcw-subgroup" data-subgroup="@sub.Key">
+                                    <div class="rcw-sub-head">
+                                        <input type="checkbox" checked="@sCalls.All(c => _picked.Contains(c.Id))" @onchange="e => PickAll(sCalls, e.Value is true)" aria-label="@($"Select all calls in {sub.Key}")" data-testid="rcw-subgroup-pick" />
+                                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-sub-toggle" aria-expanded="@(Collapsed(sk) ? "false" : "true")" OnClick="() => Toggle(sk)" data-testid="rcw-subgroup-toggle">
+                                            <Icon Name="@(Collapsed(sk) ? IconName.ChevronRight : IconName.ChevronDown)" /><Icon Name="IconName.Folder" /> <strong>@sub.Key</strong> <span class="rcw-muted">@sCalls.Count</span>
+                                        </Button>
                                     </div>
-                                    @if (_edit is { } d && d.CallId == full.Id) { @EditForm(full, d) }
-                                    <CallInspector Call="full" ValuesOn="@_showValues" />
-                                }
-                            </div>
+                                    @if (!Collapsed(sk))
+                                    {
+                                        <ul class="rcw-list">
+                                            @foreach (var row in sub) { @CapturedRow(row) }
+                                        </ul>
+                                    }
+                                </div>
+                            }
                         }
-                    </li>
+                    </section>
                 }
-            </ul>
+            </div>
         }
     }
     else
     {
         var shownSaved = _saved.Where(SavedVisible).ToList();
         <div class="rcw-toolbar">
-            <input type="search" class="ui-input rcw-search" placeholder="Search name, route, operation, tag, note …" aria-label="Search the saved calls" title="Searches the name, note, tags, route, URL and GraphQL operation"
+            <input type="search" class="rcw-input rcw-search" placeholder="Search name, route, operation, group, tag, note …" aria-label="Search the saved calls" title="Searches the name, group, note, tags, route, URL and GraphQL operation"
                    value="@_sq" @oninput="e => _sq = e.Value?.ToString() ?? string.Empty" data-testid="rcw-saved-search" />
-            <select class="ui-input rcw-select" aria-label="Tag" title="Only the saved calls with this tag (set tags with «Rename, tag or note»)" value="@_tag" @onchange="e => _tag = e.Value?.ToString() ?? string.Empty" data-testid="rcw-tag">
+            <select class="rcw-input rcw-select" aria-label="Tag" title="Only the saved calls with this tag (set tags with «Rename, group, tag or note»)" value="@_tag" @onchange="e => _tag = e.Value?.ToString() ?? string.Empty" data-testid="rcw-tag">
                 <option value="">All tags</option>
                 @foreach (var t in _saved.SelectMany(s => s.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order()) { <option value="@t">@t</option> }
             </select>
             <ToggleGroup Label="Last run" title="Compares the last «Run again» with the saved answer" Value="@_runFilter" ValueChanged="v => _runFilter = v" data-testid="rcw-run-filter"
                          Items="@([new("all", "All"), new("differs", "Differs from saved"), new("same", "Same as saved"), new("never", "Not run again")])" />
         </div>
-        <div class="rcw-selectbar">
+        <div class="rcw-listhead">
             <label class="rcw-check"><input type="checkbox" checked="@(shownSaved.Count > 0 && shownSaved.All(s => _savedPicked.Contains(s.Id)))" @onchange="e => PickAllSaved(shownSaved, e.Value is true)" aria-label="Select all shown saved calls" data-testid="rcw-saved-pick-all" /> Select all shown (@shownSaved.Count)</label>
-            <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_savedPicked.Count == 0 || _busy || !_sessionActive)" Busy="@_running" Title="@(_sessionActive ? null : "Run again needs the Local HTTPS proxy and your sign-in")" OnClick="RunPickedAsync" data-testid="rcw-run-picked">Run selected again (@_savedPicked.Count)</Button>
+            <Switch Class="rcw-showall" Label="Show all" Checked="@_showAll" CheckedChanged="SetShowAll" title="Open every group and sub-group. Off: they start closed — open the ones you need." data-testid="rcw-show-all" />
+            <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_savedPicked.Count == 0 || _busy || !_sessionActive)" Busy="@_running" Title="@(_sessionActive ? "Send the selected read calls again with your current sign-in and compare" : "Run again needs the Local HTTPS proxy and your sign-in")" OnClick="RunPickedAsync" data-testid="rcw-run-picked">Run selected again (@_savedPicked.Count)</Button>
             <Button Size="UiSize.Sm" Color="UiColor.Danger" Icon="IconName.Trash" Disabled="@(_savedPicked.Count == 0 || _busy)" Title="Delete the selected saved calls from this PC (asks first)" OnClick="() => _confirm = Confirm.Selected" data-testid="rcw-delete-picked">Delete selected (@_savedPicked.Count)</Button>
-            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Disabled="@(_saved.Count == 0 || _busy)" Title="Delete every saved call of this Target Environment from this PC (asks first)" OnClick="() => _confirm = Confirm.All" data-testid="rcw-delete-all">Delete all</Button>
+            <Button Size="UiSize.Sm" Color="UiColor.Danger" Icon="IconName.Trash" Disabled="@(_saved.Count == 0 || _busy)" Title="Delete every saved call of this Target Environment from this PC (asks first)" OnClick="() => _confirm = Confirm.All" data-testid="rcw-delete-all">Delete all</Button>
         </div>
         @if (_saved.Count == 0)
         {
@@ -124,60 +140,43 @@
         {
             <p class="rcw-muted">No saved call matches the search and filters.</p>
         }
-        <ul class="rcw-list" data-testid="rcw-saved">
-            @foreach (var s in shownSaved)
+        <div class="rcw-groups" data-testid="rcw-saved">
+            @foreach (var g in shownSaved.GroupBy(GroupOf).OrderBy(g => GroupOrder(g.Key)))
             {
-                var open = _open == s.Id;
-                var diff = Differences(s);
-                <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-saved-call" data-id="@s.Id">
-                    <div class="rcw-row-head">
-                        <input type="checkbox" checked="@_savedPicked.Contains(s.Id)" @onchange="e => PickSaved(s.Id, e.Value is true)" aria-label="@($"Select {s.Name}")" data-testid="rcw-saved-pick" />
-                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenSaved(s)" data-testid="rcw-saved-open">
-                            @Status(s.Call.StatusCode)
-                            <span class="rcw-kind rcw-kind-@(IsGraphQl(s.Call) ? "gql" : "rest")">@(IsGraphQl(s.Call) ? "GraphQL" : s.Call.Method)</span>
-                            <span class="rcw-name"><strong>@s.Name</strong><small>@Label(s.Call) · saved @s.SavedAt.ToLocalTime().ToString("dd.MM HH:mm")@(s.Edited ? " · edited copy" : "")@(s.Tags.Count > 0 ? " · " + string.Join(", ", s.Tags) : "")</small></span>
-                            @if (diff is null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm" Title="Press «Run again» to compare today's answer with the saved one">Not run again</Tag> }
-                            else if (diff == 0) { <Tag Color="UiColor.Success" Size="UiSize.Sm" Title="The last run gave the same status and the same fields as the saved answer" data-testid="rcw-same">Same as saved</Tag> }
-                            else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" Title="Open the call to see what differs from the saved answer" data-testid="rcw-differs">@diff @(diff == 1 ? "difference" : "differences")</Tag> }
-                            <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                var gk = "s|" + g.Key;
+                var gItems = g.ToList();
+                <section class="rcw-group" data-testid="rcw-saved-group" data-group="@g.Key">
+                    <div class="rcw-group-head">
+                        <input type="checkbox" checked="@gItems.All(s => _savedPicked.Contains(s.Id))" @onchange="e => PickAllSaved(gItems, e.Value is true)" aria-label="@($"Select all saved {g.Key} calls")" data-testid="rcw-group-pick" />
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-group-toggle" aria-expanded="@(Collapsed(gk) ? "false" : "true")" OnClick="() => Toggle(gk)" data-testid="rcw-group-toggle">
+                            <Icon Name="@(Collapsed(gk) ? IconName.ChevronRight : IconName.ChevronDown)" /><span class="rcw-kind rcw-kind-@(g.Key == RealCallGrouping.GraphQl ? "gql" : "rest")">@g.Key</span> <strong>@(g.Key == RealCallGrouping.GraphQl ? "GraphQL APIs" : "REST APIs")</strong> <span class="rcw-muted">@gItems.Count saved</span>
                         </Button>
-                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_busy || !_sessionActive || !IsRead(s.Call))" Title="@RunTitle(s)" OnClick="() => RunSavedAsync(s)" data-testid="rcw-run">Run again</Button>
-                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" AriaLabel="@($"Delete {s.Name}")" Title="Delete this saved call from this PC" Disabled="@_busy" OnClick="() => DeleteAsync(s)" data-testid="rcw-delete" />
                     </div>
-                    @if (open)
+                    @if (!Collapsed(gk))
                     {
-                        <div class="rcw-body" data-testid="rcw-saved-detail">
-                            @if (_rename is { } r && r.Id == s.Id)
-                            {
-                                <div class="rcw-rename" data-testid="rcw-rename">
-                                    <label>Name <input class="ui-input" value="@r.Name" @onchange="e => r.Name = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-name" /></label>
-                                    <label>Tags (comma between) <input class="ui-input" value="@r.Tags" @onchange="e => r.Tags = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-tags" /></label>
-                                    <label>Note <input class="ui-input" value="@r.Note" @onchange="e => r.Note = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-note" /></label>
-                                    <div class="rcw-actions">
-                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => SaveRenameAsync(s)" data-testid="rcw-rename-save">Save</Button>
-                                        <Button Size="UiSize.Sm" OnClick="() => _rename = null">Cancel</Button>
-                                    </div>
+                        @foreach (var sub in g.GroupBy(SubGroupOf).OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase))
+                        {
+                            var sk = gk + "|" + sub.Key;
+                            var sItems = sub.ToList();
+                            <div class="rcw-sub" data-testid="rcw-saved-subgroup" data-subgroup="@sub.Key">
+                                <div class="rcw-sub-head">
+                                    <input type="checkbox" checked="@sItems.All(s => _savedPicked.Contains(s.Id))" @onchange="e => PickAllSaved(sItems, e.Value is true)" aria-label="@($"Select all saved calls in {sub.Key}")" data-testid="rcw-subgroup-pick" />
+                                    <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-sub-toggle" aria-expanded="@(Collapsed(sk) ? "false" : "true")" OnClick="() => Toggle(sk)" data-testid="rcw-subgroup-toggle">
+                                        <Icon Name="@(Collapsed(sk) ? IconName.ChevronRight : IconName.ChevronDown)" /><Icon Name="IconName.Folder" /> <strong>@sub.Key</strong> <span class="rcw-muted">@sItems.Count</span>
+                                    </Button>
                                 </div>
-                            }
-                            else
-                            {
-                                <div class="rcw-actions">
-                                    <Button Size="UiSize.Sm" Icon="IconName.Pencil" Title="Give the call a name you recognise, tags to group it, and a note" OnClick="() => _rename = new RenameDraft(s)" data-testid="rcw-rename-open">Rename, tag or note</Button>
-                                    @if (s.Note is { } note) { <span class="rcw-muted">Note: @note</span> }
-                                </div>
-                            }
-                            @if (s.LastRun is { } last)
-                            {
-                                @Comparison(s.Call, last, $"Saved {s.SavedAt.ToLocalTime():dd.MM HH:mm}", $"Run again {last.ObservedAt.ToLocalTime():dd.MM HH:mm}")
-                                <ToggleGroup Label="Show" Value="@_savedSide" ValueChanged="v => _savedSide = v" data-testid="rcw-saved-side"
-                                             Items="@([new("saved", "Saved request & response"), new("last", "Last run")])" />
-                            }
-                            <CallInspector Call="@(s.LastRun is { } lr && _savedSide == "last" ? lr : s.Call)" ValuesOn="true" />
-                        </div>
+                                @if (!Collapsed(sk))
+                                {
+                                    <ul class="rcw-list">
+                                        @foreach (var s in sItems) { @SavedRow(s) }
+                                    </ul>
+                                }
+                            </div>
+                        }
                     }
-                </li>
+                </section>
             }
-        </ul>
+        </div>
     }
 
     @if (_confirm is { } confirm)
@@ -212,6 +211,7 @@
     private sealed class RenameDraft(SavedCall s)
     {
         public string Id { get; } = s.Id;
+        public string SubGroup { get; set; } = SubGroupOf(s);
         public string Name { get; set; } = s.Name;
         public string Tags { get; set; } = string.Join(", ", s.Tags);
         public string Note { get; set; } = s.Note ?? "";
@@ -219,13 +219,50 @@
 
     private ILocalHttpsProxyApiService? Api => Services.GetService<ILocalHttpsProxyApiService>();
     private string _view = "captured", _q = "", _kind = "all", _status = "all", _api = "", _sq = "", _tag = "", _runFilter = "all", _savedSide = "saved";
-    private bool _readOnly, _withResent, _loading, _sessionActive, _showValues, _saving, _running, _messageOk;
+    private bool _readOnly, _withResent, _repeats, _showNoise, _moreFilters, _loading, _sessionActive, _showValues, _saving, _running, _messageOk;
     private bool _busy => _saving || _running;
     private string? _session, _fingerprint, _open, _message, _loadedFor;
     private IReadOnlyList<ObservedCall> _captured = [];
     private IReadOnlyList<SavedCall> _saved = [];
     private readonly HashSet<string> _picked = [], _savedPicked = [];
     private readonly Dictionary<string, ObservedCall?> _full = [];
+    private readonly HashSet<string> _collapsed = [], _expanded = [];
+    private bool _showAll;
+
+    /// <summary>One line of «Captured calls»: the newest call of a request (or every call with «Show every repeat»), its group and how often it was made.</summary>
+    internal sealed record CallRow(ObservedCall Call, string Group, string SubGroup, int Repeats);
+
+    private int MoreFiltersOn => (_readOnly ? 1 : 0) + (_withResent ? 1 : 0) + (_repeats ? 1 : 0) + (_showNoise ? 1 : 0);
+    private static int GroupOrder(string group) => group == RealCallGrouping.Rest ? 0 : 1;
+    /// <summary>
+    /// 2026-12-10 (user: «Groups in Real calls should be collapsed by default.. use show all switch like you did in planlegg og klargjør»): every
+    /// group starts closed; «Show all» opens every group (one can still be closed); a search opens the groups it finds something in.
+    /// </summary>
+    private bool Collapsed(string key)
+    {
+        if (Searching) return false;
+        return _showAll ? _collapsed.Contains(key) : !_expanded.Contains(key);
+    }
+    private bool Searching => (_view == "captured" ? _q : _sq).Trim().Length > 0;
+    private void Toggle(string key)
+    {
+        if (_showAll) { if (!_collapsed.Remove(key)) _collapsed.Add(key); }
+        else if (!_expanded.Remove(key)) _expanded.Add(key);
+    }
+    private void SetShowAll(bool on) { _showAll = on; _collapsed.Clear(); _expanded.Clear(); }
+    private static string GroupOf(SavedCall s) => s.Group ?? RealCallGrouping.For(s.Call).Group;
+    private static string SubGroupOf(SavedCall s) => s.SubGroup ?? RealCallGrouping.For(s.Call).SubGroup;
+
+    /// <summary>The captured calls the filters let through, grouped; the same request made again is one row (newest) unless «Show every repeat».</summary>
+    internal List<CallRow> CapturedRows()
+    {
+        var visible = _captured.Where(CapturedVisible).OrderByDescending(c => c.ObservedAt).ToList();
+        IEnumerable<(ObservedCall Call, int Repeats)> rows = _repeats
+            ? visible.Select(c => (c, 1))
+            : visible.GroupBy(c => (RealCallGrouping.SameRequestKey(c), c.Resent)).Select(g => (g.First(), g.Count()));
+        return [.. rows.Select(r => { var (group, sub) = RealCallGrouping.For(r.Call); return new CallRow(r.Call, group, sub, r.Repeats); })
+            .OrderBy(r => GroupOrder(r.Group)).ThenBy(r => r.SubGroup, StringComparer.OrdinalIgnoreCase).ThenBy(r => RealCallGrouping.Template(r.Call.Path), StringComparer.Ordinal)];
+    }
     private EditDraft? _edit;
     private RenameDraft? _rename;
     private Confirm? _confirm;
@@ -275,12 +312,13 @@
     internal bool CapturedVisible(ObservedCall c)
     {
         if (c.Resent && !_withResent) return false;
+        if (!_showNoise && RealCallGrouping.IsNoise(c)) return false;
         if (_kind == "rest" && IsGraphQl(c) || _kind == "gql" && !IsGraphQl(c)) return false;
         if (_status != "all" && (c.StatusCode / 100).ToString() != _status) return false;
-        if (_api.Length > 0 && P.ApiArea(c.Path) != _api) return false;
+        if (_api.Length > 0 && RealCallGrouping.ApiArea(c.Path) != _api) return false;
         if (_readOnly && !IsRead(c)) return false;
         if (_q.Trim() is not { Length: > 0 } q) return true;
-        return new[] { c.Path, c.Url, c.GraphQlOperationName, c.PagePath, c.StatusCode.ToString(), c.Method }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
+        return new[] { c.Path, c.Url, c.GraphQlOperationName, c.PagePath, c.StatusCode.ToString(), c.Method, RealCallGrouping.For(c).SubGroup }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
     }
 
     private void Pick(string id, bool on) { if (on) _picked.Add(id); else _picked.Remove(id); }
@@ -321,8 +359,8 @@
     // ── edit and resend ──────────────────────────────────────────────────────────────────────────────────────
     private void StartEdit(ObservedCall c) => _edit = new EditDraft
     {
-        CallId = c.Id, Url = c.Url, GraphQl = c.GraphQlOperationType == GraphQlOperationType.Query, Query = c.GraphQlQuery ?? "",
-        Variables = c.GraphQlVariables?.Text ?? "", OperationName = c.GraphQlOperationName, Method = c.GraphQlOperationType == GraphQlOperationType.Query ? "POST" : c.Method,
+        CallId = c.Id, Url = c.Url, GraphQl = c.GraphQlOperationType == GraphQlOperationType.Query, Query = c.GraphQlQuery is { Length: > 0 } q ? CallInspection.PrettyGraphQl(q) : "",
+        Variables = PrettyJson(c.GraphQlVariables?.Text), OperationName = c.GraphQlOperationName, Method = c.GraphQlOperationType == GraphQlOperationType.Query ? "POST" : c.Method,
     };
 
     private async Task SendEditAsync(EditDraft d)
@@ -347,11 +385,11 @@
         <div class="rcw-edit" data-testid="rcw-edit-form">
             <h4>Edit and resend</h4>
             <p class="rcw-muted">Sent read-only with your sign-in in the dedicated browser. Nothing is changed on the server.</p>
-            <label>URL <input class="ui-input rcw-mono" value="@d.Url" @onchange="e => d.Url = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-url" /></label>
+            <label>URL <input class="rcw-input rcw-mono" value="@d.Url" @onchange="e => d.Url = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-url" /></label>
             @if (d.GraphQl)
             {
-                <label>GraphQL query <textarea class="ui-input rcw-mono" rows="7" @onchange="e => d.Query = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-query">@d.Query</textarea></label>
-                <label>Variables (JSON) <textarea class="ui-input rcw-mono" rows="4" @onchange="e => d.Variables = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-variables">@d.Variables</textarea></label>
+                <label>GraphQL query <textarea class="rcw-input rcw-mono" rows="@Rows(d.Query, 3, 18)" @onchange="e => d.Query = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-query">@d.Query</textarea></label>
+                <label>Variables (JSON) <textarea class="rcw-input rcw-mono" rows="@Rows(d.Variables, 2, 10)" @onchange="e => d.Variables = e.Value?.ToString() ?? string.Empty" data-testid="rcw-edit-variables">@d.Variables</textarea></label>
             }
             <div class="rcw-actions">
                 <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Busy="@_running" Title="Send the changed call with your sign-in in the dedicated browser. Nothing is changed on the server." OnClick="() => SendEditAsync(d)" data-testid="rcw-edit-send">Send</Button>
@@ -367,6 +405,15 @@
         </div>
     };
 
+    private static string PrettyJson(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        try { return System.Text.Json.Nodes.JsonNode.Parse(text)?.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) ?? text; }
+        catch (System.Text.Json.JsonException) { return text; }
+    }
+
+    private static int Rows(string text, int min, int max) => Math.Clamp(text.Split('\n').Length + 1, min, max);
+
     // ── saved ───────────────────────────────────────────────────────────────────────────────────────────────
     private static int? Differences(SavedCall s)
     {
@@ -381,7 +428,7 @@
         var diff = Differences(s);
         if (_runFilter == "differs" && diff is not > 0 || _runFilter == "same" && diff != 0 || _runFilter == "never" && diff is not null) return false;
         if (_sq.Trim() is not { Length: > 0 } q) return true;
-        return new[] { s.Name, s.Note, s.Call.Path, s.Call.Url, s.Call.GraphQlOperationName, string.Join(" ", s.Tags) }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
+        return new[] { s.Name, s.Note, s.Call.Path, s.Call.Url, s.Call.GraphQlOperationName, string.Join(" ", s.Tags), SubGroupOf(s) }.Any(t => t?.Contains(q, StringComparison.OrdinalIgnoreCase) == true);
     }
 
     private void PickSaved(string id, bool on) { if (on) _savedPicked.Add(id); else _savedPicked.Remove(id); }
@@ -421,7 +468,7 @@
     private async Task SaveRenameAsync(SavedCall s)
     {
         if (Api is not { } api || ProfileId is null || _rename is not { } r) return;
-        await api.UpdateSavedCallAsync(ProfileId, s.Id, new SavedCallUpdate(r.Name, [.. r.Tags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)], r.Note));
+        await api.UpdateSavedCallAsync(ProfileId, s.Id, new SavedCallUpdate(r.Name, [.. r.Tags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)], r.Note, r.SubGroup));
         _rename = null;
         _saved = await api.SavedCallsAsync(ProfileId) ?? [];
     }
@@ -454,10 +501,111 @@
         _saved = await api.SavedCallsAsync(ProfileId) ?? [];
     }
 
+    // ── rows ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    private RenderFragment CapturedRow(CallRow row) => __builder =>
+    {
+        var c = row.Call;
+        var open = _open == c.Id;
+        <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-call" data-call="@c.Id">
+            <div class="rcw-row-head">
+                <input type="checkbox" checked="@_picked.Contains(c.Id)" @onchange="e => Pick(c.Id, e.Value is true)" aria-label="@($"Select {Label(c)}")" data-testid="rcw-pick" />
+                <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenCapturedAsync(c)" data-testid="rcw-open">
+                    @Status(c.StatusCode)
+                    @Kind(c)
+                    <span class="rcw-name"><strong>@ShortLabel(c)</strong><small>@(c.PagePath is { } page ? $"from {page}" : "")@(c.Resent ? " · resent by you" : "")</small></span>
+                    <small class="rcw-muted">@(row.Repeats > 1 ? $"×{row.Repeats} · " : "")@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss") · @c.Timing.TotalMs.ToString("0") ms</small>
+                    <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                </Button>
+            </div>
+            @if (open)
+            {
+                <div class="rcw-body" data-testid="rcw-call-detail">
+                    @if (!_full.TryGetValue(c.Id, out var full)) { <Spinner Size="UiSize.Sm" Label="Reading the request and response …" /> }
+                    else if (full is null) { <p class="rcw-muted">The call is no longer in the proxy session (it keeps the newest calls only).</p> }
+                    else
+                    {
+                        <div class="rcw-actions">
+                            <Button Size="UiSize.Sm" Icon="IconName.Bookmark" Disabled="@_busy" Title="Keep this call on this PC with its group, request and response" OnClick="() => SaveAsync([full.Id])" data-testid="rcw-save-one">Save this call</Button>
+                            @if (IsRead(full)) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Title="Change the URL, GraphQL query or variables and send it again (read-only, with your sign-in)" OnClick="() => StartEdit(full)" data-testid="rcw-edit">Edit and resend</Button> }
+                            else { <span class="rcw-muted">A write call: it can be saved, but BirkNext never sends it again.</span> }
+                            @if (!full.ValuesShown) { <span class="rcw-muted">Structure only: turn on «Show real values» in Endpoint Discovery to keep the real values.</span> }
+                        </div>
+                        @if (_edit is { } d && d.CallId == full.Id) { @EditForm(full, d) }
+                        <CallInspector Call="full" ValuesOn="@_showValues" />
+                    }
+                </div>
+            }
+        </li>
+    };
+
+    private RenderFragment SavedRow(SavedCall s) => __builder =>
+    {
+        var open = _open == s.Id;
+        var diff = Differences(s);
+        <li class="rcw-row @(open ? "is-open" : "")" data-testid="rcw-saved-call" data-id="@s.Id">
+            <div class="rcw-row-head">
+                <input type="checkbox" checked="@_savedPicked.Contains(s.Id)" @onchange="e => PickSaved(s.Id, e.Value is true)" aria-label="@($"Select {s.Name}")" data-testid="rcw-saved-pick" />
+                <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="rcw-toggle" aria-expanded="@(open ? "true" : "false")" OnClick="() => OpenSaved(s)" data-testid="rcw-saved-open">
+                    @Status(s.Call.StatusCode)
+                    @Kind(s.Call)
+                    <span class="rcw-name"><strong>@s.Name</strong><small>@(s.Name == Label(s.Call) ? "" : ShortLabel(s.Call) + " · ")saved @s.SavedAt.ToLocalTime().ToString("dd.MM HH:mm")@(s.Edited ? " · edited copy" : "")@(s.Tags.Count > 0 ? " · " + string.Join(", ", s.Tags) : "")</small></span>
+                    @if (diff is null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm" Title="Press «Run again» to compare today's answer with the saved one">Not run again</Tag> }
+                    else if (diff == 0) { <Tag Color="UiColor.Success" Size="UiSize.Sm" Title="The last run gave the same status and the same fields as the saved answer" data-testid="rcw-same">Same as saved</Tag> }
+                    else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" Title="Open the call to see what differs from the saved answer" data-testid="rcw-differs">@diff @(diff == 1 ? "difference" : "differences")</Tag> }
+                    <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
+                </Button>
+                <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_busy || !_sessionActive || !IsRead(s.Call))" Title="@RunTitle(s)" OnClick="() => RunSavedAsync(s)" data-testid="rcw-run">Run again</Button>
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" AriaLabel="@($"Delete {s.Name}")" Title="Delete this saved call from this PC" Disabled="@_busy" OnClick="() => DeleteAsync(s)" data-testid="rcw-delete" />
+            </div>
+            @if (open)
+            {
+                <div class="rcw-body" data-testid="rcw-saved-detail">
+                    @if (_rename is { } r && r.Id == s.Id)
+                    {
+                        <div class="rcw-rename" data-testid="rcw-rename">
+                            <label>Name <input class="rcw-input" value="@r.Name" @onchange="e => r.Name = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-name" /></label>
+                            <label>Group under @GroupOf(s) <input class="rcw-input" list="rcw-subgroups" value="@r.SubGroup" @onchange="e => r.SubGroup = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-group" /></label>
+                            <datalist id="rcw-subgroups">@foreach (var g in _saved.Select(SubGroupOf).Distinct(StringComparer.OrdinalIgnoreCase).Order()) { <option value="@g"></option> }</datalist>
+                            <label>Tags (comma between) <input class="rcw-input" value="@r.Tags" @onchange="e => r.Tags = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-tags" /></label>
+                            <label>Note <input class="rcw-input" value="@r.Note" @onchange="e => r.Note = e.Value?.ToString() ?? string.Empty" data-testid="rcw-rename-note" /></label>
+                            <div class="rcw-actions">
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => SaveRenameAsync(s)" data-testid="rcw-rename-save">Save</Button>
+                                <Button Size="UiSize.Sm" OnClick="() => _rename = null">Cancel</Button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rcw-actions">
+                            <Button Size="UiSize.Sm" Icon="IconName.Pencil" Title="Give the call a name you recognise, move it to another group, tag it and add a note" OnClick="() => _rename = new RenameDraft(s)" data-testid="rcw-rename-open">Rename, group, tag or note</Button>
+                            @if (s.Note is { } note) { <span class="rcw-muted">Note: @note</span> }
+                        </div>
+                    }
+                    @if (s.LastRun is { } last)
+                    {
+                        @Comparison(s.Call, last, $"Saved {s.SavedAt.ToLocalTime():dd.MM HH:mm}", $"Run again {last.ObservedAt.ToLocalTime():dd.MM HH:mm}")
+                        <ToggleGroup Label="Show" Value="@_savedSide" ValueChanged="v => _savedSide = v" data-testid="rcw-saved-side"
+                                     Items="@([new("saved", "Saved request & response"), new("last", "Last run")])" />
+                    }
+                    <CallInspector Call="@(s.LastRun is { } lr && _savedSide == "last" ? lr : s.Call)" ValuesOn="true" />
+                </div>
+            }
+        </li>
+    };
+
+    /// <summary>GET, POST … for REST; GraphQL for GraphQL — the same label everywhere in API Quality Review.</summary>
+    private static RenderFragment Kind(ObservedCall c) => __builder =>
+    {
+        <span class="rcw-kind rcw-kind-@(IsGraphQl(c) ? "gql" : "rest")">@(IsGraphQl(c) ? "GraphQL" : c.Method)</span>
+    };
+
+    /// <summary>The call without what its group already says: the GraphQL operation, or the REST path with ids shown as {id} after hovering.</summary>
+    private static string ShortLabel(ObservedCall c) => c.GraphQlOperationName is { Length: > 0 } op ? op : c.Path;
+
     // ── building blocks ─────────────────────────────────────────────────────────────────────────────────────
     private static RenderFragment Status(int status) => __builder =>
     {
-        <span class="rcw-status rcw-status-@(status / 100)" title="HTTP status of the answer">@(status > 0 ? status.ToString() : "—")</span>
+        <span class="rcw-status rcw-status-@(status / 100)" title="@(status > 0 ? $"HTTP {status} — {CallInspection.StatusMeaning(status)}" : "No answer")" data-testid="rcw-status-code">@(status > 0 ? status.ToString() : "—")</span>
     };
 
     /// <summary>What differs between two answers to the same request: the facts, then the fields.</summary>

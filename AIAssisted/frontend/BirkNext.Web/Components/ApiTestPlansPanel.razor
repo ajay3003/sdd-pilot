@@ -35,16 +35,43 @@
     }
     else if (_plans.Count > 0)
     {
+        @* 2026-12-10 (user: «This list is going to be long.. check boxes - select all - clear all instead of switch -- pagination + filters + search»). *@
+        var shownPlans = PlanList();
+        var pagePlans = shownPlans.Skip(_planPage * PlanPageSize).Take(PlanPageSize).ToList();
         <fieldset class="atp-plans" data-testid="atp-plans">
-            <legend>Testplans</legend>
-            @foreach (var plan in _plans)
+            <legend>Testplans · <span data-testid="atp-plans-count">@_plans.Count(p => _selected.Contains(p.PlanId)) of @_plans.Count selected</span></legend>
+            <div class="atp-plans-tools">
+                <input type="search" class="atp-search atp-plan-search" placeholder="Search testplans (name, US number)" aria-label="Search testplans" value="@_planQuery"
+                       @oninput="OnPlanSearch" data-testid="atp-plan-search" />
+                <ToggleGroup Label="Show testplans" Value="@_planFilter" ValueChanged="v => { _planFilter = v; _planPage = 0; }" data-testid="atp-plan-filter"
+                             title="Selected: the plans this run uses. Ready to run: plans with at least one case that can be sent now. Not selected: the plans left out."
+                             Items="@([new("all", $"All ({_plans.Count})"), new("selected", $"Selected ({_plans.Count(p => _selected.Contains(p.PlanId))})"), new("ready", $"Ready to run ({_plans.Count(PlanReady)})"), new("off", $"Not selected ({_plans.Count(p => !_selected.Contains(p.PlanId))})")])" />
+                <span class="atp-plans-push"></span>
+                <Button Size="UiSize.Sm" Disabled="@(shownPlans.Count == 0 || shownPlans.All(p => _selected.Contains(p.PlanId)))" OnClick="() => SelectPlansAsync(shownPlans, true)" title="Select every testplan in the list (all pages)" data-testid="atp-plans-all">Select all@(shownPlans.Count < _plans.Count ? $" {shownPlans.Count}" : "")</Button>
+                <Button Size="UiSize.Sm" Disabled="@(!shownPlans.Any(p => _selected.Contains(p.PlanId)))" OnClick="() => SelectPlansAsync(shownPlans, false)" title="Clear every testplan in the list (all pages)" data-testid="atp-plans-none">Clear all</Button>
+            </div>
+            @if (shownPlans.Count == 0)
+            {
+                <p class="atp-muted" data-testid="atp-plans-empty">No testplan matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearPlanFilter">Show all testplans</Button></p>
+            }
+            @foreach (var plan in pagePlans)
             {
                 var on = _selected.Contains(plan.PlanId);
                 var planId = plan.PlanId;
-                <div class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
-                    <Switch Checked="on" CheckedChanged="v => ToggleAsync(planId, v)" Label="@plan.PlanName" data-testid="atp-plan-toggle" />
+                <label class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
+                    <input type="checkbox" checked="@on" @onchange="e => ToggleAsync(planId, e.Value is true)" aria-label="Use @plan.PlanName in this run" data-testid="atp-plan-toggle" />
+                    <span class="atp-plan-name">@plan.PlanName</span>
                     @if (plan.Kind is { } kind) { <Tag Color="UiColor.Neutral" Class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</Tag> }
                     <span class="atp-muted" data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
+                </label>
+            }
+            @if (shownPlans.Count > PlanPageSize)
+            {
+                var pages = (shownPlans.Count + PlanPageSize - 1) / PlanPageSize;
+                <div class="atp-pager" data-testid="atp-plans-pager">
+                    <Button Size="UiSize.Sm" Disabled="@(_planPage == 0)" OnClick="() => _planPage--" data-testid="atp-plans-prev">Previous</Button>
+                    <span class="atp-muted" data-testid="atp-plans-page">@(_planPage * PlanPageSize + 1)–@Math.Min((_planPage + 1) * PlanPageSize, shownPlans.Count) of @shownPlans.Count · page @(_planPage + 1) of @pages</span>
+                    <Button Size="UiSize.Sm" Disabled="@(_planPage >= pages - 1)" OnClick="() => _planPage++" data-testid="atp-plans-next">Next</Button>
                 </div>
             }
         </fieldset>
@@ -163,7 +190,7 @@
                 <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" Title="Run every listed case that can run, one after the other; a case waiting for a sign-in is not sent" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
             }
             <ToggleGroup Label="Show" title="Filter by the result of each case's last run" Value="@_caseFilter" ValueChanged="v => _caseFilter = v" data-testid="atp-case-filter" Items="@CaseFilterItems(readable)" />
-            <input type="search" class="ui-input atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" title="Searches the case title, its id, the route or GraphQL operation and the testplan name" value="@_caseSearch"
+            <input type="search" class="atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" title="Searches the case title, its id, the route or GraphQL operation and the testplan name" value="@_caseSearch"
                    @oninput="e => _caseSearch = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-search" />
         </div>
         @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress under the button. *@
@@ -196,12 +223,12 @@
                                 else if (last is not null) { <Tag Color="@OutcomeColor(last.Outcome)" Size="UiSize.Sm" Title="@OutcomeHelp(last.Outcome)" data-testid="atp-case-badge">@P.OutcomeLabel(last.Outcome)</Tag> }
                                 else { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm" Title="This case has not been run for this Target Environment yet">Not run</Tag> }
                             </span>
-                            <span class="atp-kind atp-kind-@(row.Case.Kind == ApiCallKind.GraphQl ? "gql" : "rest")" title="@(row.Case.Kind == ApiCallKind.GraphQl ? "A GraphQL query or mutation" : "A REST call")">@(row.Case.Kind == ApiCallKind.GraphQl ? "GraphQL" : "REST")</span>
+                            <span class="atp-kind atp-kind-@(row.Case.Kind == ApiCallKind.GraphQl ? "gql" : "rest")" title="@(row.Case.Kind == ApiCallKind.GraphQl ? "A GraphQL query" : $"A REST {row.Case.Method ?? "GET"} call")">@(row.Case.Kind == ApiCallKind.GraphQl ? "GraphQL" : row.Case.Method ?? "GET")</span>
                             <span class="atp-case-name">
                                 <strong class="atp-case-title">@row.Case.Title</strong>
                                 <small class="atp-case-call"><code>@CallLabel(row)</code> · @string.Join(" · ", row.PlanNames)</small>
                             </span>
-                            <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="HTTP status of the last run">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted" title="Response time of the last run"> @ms.ToString("0") ms</small> }</span>
+                            <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="@($"HTTP {status} — {CallInspection.StatusMeaning(status)}")">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted" title="Response time of the last run"> @ms.ToString("0") ms</small> }</span>
                             <span class="atp-case-chevron"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                         </Button>
                         <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Play" data-testid="atp-run" Disabled="@(why is not null || running)" Title="@(why ?? (fromCase ? "Send the case's request to the Target Environment and check the answer" : "Send the captured call again with the case's changes and check the answer"))" OnClick="() => RunOneAsync(row)">@(running ? "Running …" : "Run")</Button>
@@ -211,7 +238,7 @@
                         @if (last is not null)
                         {
                             <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
-                                <p class="atp-result-line"><Tag Color="@OutcomeColor(last.Outcome)" Class="atp-badge">@P.OutcomeLabel(last.Outcome)</Tag> @last.Message</p>
+                                <p class="atp-result-line">@last.Message</p>
                                 @if (last.Checks.Count > 0)
                                 {
                                     <ul class="atp-checks">
@@ -585,9 +612,42 @@
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { }
     }
 
+    private const int PlanPageSize = 10;
+    private string _planQuery = "", _planFilter = "all";
+    private int _planPage;
+
+    /// <summary>A plan with at least one case that can be sent now (its own request, or a captured call).</summary>
+    private bool PlanReady(ApiTestPlanView plan) =>
+        P.Groups([plan], new HashSet<Guid> { plan.PlanId }, _calls).SelectMany(g => g.Rows).Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown) is null);
+
+    private List<ApiTestPlanView> PlanList()
+    {
+        var q = _planQuery.Trim();
+        var list = _plans.Where(p => q.Length == 0 || p.PlanName.Contains(q, StringComparison.OrdinalIgnoreCase) || (p.SeedKey?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
+            .Where(p => _planFilter switch { "selected" => _selected.Contains(p.PlanId), "off" => !_selected.Contains(p.PlanId), "ready" => PlanReady(p), _ => true })
+            .ToList();
+        var pages = Math.Max(1, (list.Count + PlanPageSize - 1) / PlanPageSize);
+        if (_planPage >= pages) _planPage = pages - 1;
+        return list;
+    }
+
+    private void OnPlanSearch(ChangeEventArgs e) { _planQuery = e.Value?.ToString() ?? ""; _planPage = 0; }
+    private void ClearPlanFilter() { _planQuery = ""; _planFilter = "all"; _planPage = 0; }
+
+    private async Task SelectPlansAsync(IEnumerable<ApiTestPlanView> plans, bool on)
+    {
+        foreach (var p in plans) { if (on) _selected.Add(p.PlanId); else _selected.Remove(p.PlanId); }
+        await SaveSelectionAsync();
+    }
+
     private async Task ToggleAsync(Guid plan, bool on)
     {
         if (on) _selected.Add(plan); else _selected.Remove(plan);
+        await SaveSelectionAsync();
+    }
+
+    private async Task SaveSelectionAsync()
+    {
         try { await JS.InvokeVoidAsync("localStorage.setItem", P.StorageKey(_project), System.Text.Json.JsonSerializer.Serialize(_selected.Select(id => id.ToString()))); }
         catch (Exception e) when (e is JSException or InvalidOperationException) { }
     }

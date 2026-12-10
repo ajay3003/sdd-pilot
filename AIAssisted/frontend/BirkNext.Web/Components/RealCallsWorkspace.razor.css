@@ -1,11 +1,12 @@
 /* 2026-12-10: Review real calls — captured and saved calls, in the style of Endpoint Discovery's call list. */
 .rcw { margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 12px; background: var(--clr-surface-white, #fff); display: grid; gap: .6rem; min-width: 0; }
-.rcw-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
-.rcw-head h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
-.rcw-head p { margin: 0; max-width: 90ch; }
+.rcw-head { display: flex; gap: .4rem 1rem; align-items: center; flex-wrap: wrap; }
+.rcw-title { display: flex; align-items: center; gap: .35rem; }
+.rcw-head h2 { margin: 0; font-size: 1.15rem; }
+.rcw-lead { margin: 0; flex: 1 1 20rem; }
 .rcw-muted { color: var(--clr-text-muted, #5f6368); font-size: .85rem; }
 .rcw-note { margin: 0; padding: .5rem .75rem; border-radius: 8px; background: var(--clr-surface-muted, #f6f8fa); font-size: .9rem; }
-.rcw-toolbar, .rcw-selectbar, .rcw-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+.rcw-toolbar, .rcw-listhead, .rcw-actions, .rcw-more { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
 .rcw-search { flex: 1 1 16rem; max-width: 26rem; }
 .rcw-select { width: auto; min-width: 9rem; }
 .rcw-check { display: inline-flex; gap: .35rem; align-items: center; font-size: .88rem; }
@@ -34,3 +35,24 @@
 .rcw-table { border-collapse: collapse; font-size: .82rem; width: 100%; }
 .rcw-table th, .rcw-table td { border-bottom: 1px solid #e2e8f0; padding: .25rem .5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 @media (max-width: 760px) { ::deep .rcw-toggle .ui-btn-label { grid-template-columns: auto minmax(0, 1fr) auto; } .rcw-kind, .rcw-toggle small.rcw-muted { display: none; } }
+
+/* 2026-12-10: kit-styled inputs, one filter row, «More filters», groups and sub-groups. */
+.rcw-input { box-sizing: border-box; min-height: 2.25rem; padding: .35rem .7rem; font: inherit; font-size: .9rem; color: var(--ui-color-neutral-text-default, #1f2937);
+    background: var(--ui-color-neutral-surface-default, #fff); border: 1px solid var(--ui-color-neutral-border-default, #cbd5e1); border-radius: var(--ui-radius-md, 8px); }
+.rcw-input:focus-visible { outline: none; border-color: var(--ui-color-accent-border-strong, #4f46e5); box-shadow: var(--ui-focus-ring, 0 0 0 3px rgba(79, 70, 229, .25)); }
+textarea.rcw-input { width: 100%; resize: vertical; line-height: 1.45; }
+.rcw-edit label > .rcw-input, .rcw-rename label > .rcw-input { width: 100%; font-weight: 400; }
+.rcw-more { padding: .45rem .75rem; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.rcw-listhead { padding: .1rem .1rem; }
+::deep .rcw-push { margin-left: auto; }
+.rcw-push { margin-left: auto; }
+.rcw-groups { display: grid; gap: .6rem; }
+.rcw-group { border: 1px solid var(--clr-border-subtle, #e2e8f0); border-radius: 10px; padding: .25rem .5rem .5rem; background: #fcfdfe; }
+.rcw-group-head, .rcw-sub-head { display: flex; align-items: center; gap: .4rem; }
+::deep .rcw-group-toggle, ::deep .rcw-sub-toggle { flex: 1; justify-content: flex-start; gap: .45rem; color: inherit; font-weight: 400; padding: .3rem .4rem; }
+::deep .rcw-group-toggle .ui-btn-label, ::deep .rcw-sub-toggle .ui-btn-label { display: inline-flex; align-items: center; gap: .45rem; }
+::deep .rcw-group-toggle strong { font-size: 1rem; }
+.rcw-sub { margin: .1rem 0 .35rem 1.4rem; display: grid; gap: .3rem; }
+::deep .rcw-sub-toggle strong { font-size: .92rem; }
+.rcw-sub .rcw-list { margin-left: .2rem; }
+::deep .rcw-showall { margin: 0 0 0 auto; }

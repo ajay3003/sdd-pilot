@@ -143,10 +143,13 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             var plan = page.Locator("[data-testid=atp-plan]", new() { HasText = "US 52881" }).First;
             await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(plan.GetByTestId("atp-plan-toggle")).ToBeCheckedAsync();
-            await Assertions.Expect(page.GetByTestId("atp-autorun-waiting")).ToContainTextAsync("nothing could run yet", new() { Timeout = 60000 });
-            await Assertions.Expect(page.GetByTestId("atp-no-session")).ToBeVisibleAsync();
-            await Assertions.Expect(page.GetByTestId("atp-autorun-done")).ToHaveCountAsync(0);
-            output.WriteLine(await page.GetByTestId("atp-autorun-waiting").InnerTextAsync());
+            // 2026-12-10: the US 52881 cases carry their own REST route, so «Kjør automatisk» sends them straight to the Target Environment (no proxy
+            // needed) and says what happened; before that change nothing could run and it said why it waited.
+            var done = page.GetByTestId("atp-autorun-done");
+            await Assertions.Expect(done).ToBeVisibleAsync(new() { Timeout = 120000 });
+            await Assertions.Expect(done).ToContainTextAsync(new Regex(@"Automatic run: \S"), new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("atp-autorun-waiting")).ToHaveCountAsync(0);
+            output.WriteLine(await done.InnerTextAsync());
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "auto-aqr-waiting.png"), FullPage = true });
 
             pageErrors.Should().BeEmpty();
