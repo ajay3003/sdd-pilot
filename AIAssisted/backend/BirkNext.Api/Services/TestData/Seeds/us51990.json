@@ -26,14 +26,14 @@
               },
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B022-0542",
+                "type": "BirkId",
+                "value": "B022-0059",
                 "required": false
               },
               {
                 "name": "barnRegistreringId",
-                "type": "String",
-                "value": "c07c482e-3a31-2740-e6fd-1e48000e5ec1",
+                "type": "BarnRegistreringId",
+                "value": "04cc7cef-923b-39a9-c5cc-e9b681bef83a",
                 "required": false
               },
               {
@@ -67,14 +67,14 @@
               },
               {
                 "name": "birkId",
-                "type": "String",
-                "value": "B022-0543",
+                "type": "BirkId",
+                "value": "B022-0098",
                 "required": false
               },
               {
                 "name": "barnRegistreringId",
-                "type": "String",
-                "value": "b4e6969b-6fc6-15a8-0641-5820f713bbcb",
+                "type": "BarnRegistreringId",
+                "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
                 "required": false
               },
               {

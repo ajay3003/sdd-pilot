@@ -19,7 +19,10 @@ public enum TestDataResourceKind { SingleValue, KeyValue, Json, GraphQlVariables
 
 /// <summary>Exact value types. Machine-readable text is invariant (ISO-8601 dates, '.' decimals); Null is an explicit marker, not "".</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum TestDataPrimitive { String, Int32, Int64, Decimal, Double, Boolean, Null, Date, Time, DateTime, Duration, Uuid, Enum, Json }
+/// <remarks>2026-12-10 (user: «such fields should have some kind of type»): <see cref="BirkId"/> and <see cref="BarnRegistreringId"/> are M2LB
+/// child ids; a barnRegistreringId is calculated from the BirkId in the same row or record (<see cref="M2lbChildIds"/>). Appended: stored
+/// values keep their names.</remarks>
+public enum TestDataPrimitive { String, Int32, Int64, Decimal, Double, Boolean, Null, Date, Time, DateTime, Duration, Uuid, Enum, Json, BirkId, BarnRegistreringId }
 
 /// <summary>One typed value. <see cref="Value"/> is the invariant text (null only for <see cref="TestDataPrimitive.Null"/>); a Json entry holds
 /// an object or array as JSON text.</summary>
@@ -200,6 +203,8 @@ public static partial class TestDataResourceRules
         TestDataPrimitive.DateTime => "Date-time (ISO-8601)",
         TestDataPrimitive.Duration => "Duration (ISO-8601)",
         TestDataPrimitive.Json => "Object / array (JSON)",
+        TestDataPrimitive.BirkId => "M2LB BirkId",
+        TestDataPrimitive.BarnRegistreringId => "M2LB barnRegistreringId (from BirkId)",
         _ => type.ToString(),
     };
 
@@ -217,6 +222,8 @@ public static partial class TestDataResourceRules
         TestDataPrimitive.Duration => "e.g. PT15M, P1D",
         TestDataPrimitive.Uuid => "8-4-4-4-12 hexadecimal",
         TestDataPrimitive.Json => "a JSON object or array",
+        TestDataPrimitive.BirkId => "e.g. B022-0059",
+        TestDataPrimitive.BarnRegistreringId => "calculated from the BirkId in the same row",
         _ => "",
     };
 
@@ -242,6 +249,8 @@ public static partial class TestDataResourceRules
             TestDataPrimitive.Uuid => Guid.TryParseExact(value, "D", out _) ? null : "Not a UUID (8-4-4-4-12).",
             TestDataPrimitive.Enum => enumValues is { Count: > 0 } allowed ? allowed.Contains(value) ? null : $"Not one of the allowed values ({string.Join(", ", allowed)})." : "An enum needs its allowed values.",
             TestDataPrimitive.Json => JsonError(value, requireContainer: true).Error,
+            TestDataPrimitive.BirkId => M2lbChildIds.IsBirkId(value) ? null : "Not a BirkId (B + 3 digits + - + 4 digits, e.g. B022-0059).",
+            TestDataPrimitive.BarnRegistreringId => Guid.TryParseExact(value, "D", out _) ? null : "Not a UUID (8-4-4-4-12). Use «Calculate from BirkId».",
             _ => null,
         };
     }

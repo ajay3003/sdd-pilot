@@ -18,6 +18,7 @@ public sealed class TestDataResourceService(AuthoredTestDataStore store, TestDat
 
     public async Task<TestDataResourceSaveResult> CreateAsync(TestDataResourceDraft draft, CancellationToken ct)
     {
+        draft = draft with { Content = TestDataDerivedValues.Fill(draft.Content) }; // empty calculated fields are filled from their source field
         var validation = await ValidateAsync(draft, ct);
         if (validation.Blocking) return new(false, null, validation, "Fix the failed checks before saving.");
         if (catalog.Assets().Any(a => a.Alias == draft.Alias))
@@ -32,7 +33,7 @@ public sealed class TestDataResourceService(AuthoredTestDataStore store, TestDat
     public async Task<TestDataResourceSaveResult> UpdateAsync(string alias, TestDataResourceDraft draft, CancellationToken ct)
     {
         if (store.Find(alias) is not { } existing) return new(false, null, new([]), "Not found.");
-        draft = draft with { Alias = alias };
+        draft = draft with { Alias = alias, Content = TestDataDerivedValues.Fill(draft.Content) };
         if (draft.Content.Kind != existing.Current.Content.Kind)
             return new(false, View(existing), new([]), $"The data kind of {alias} is {TestDataResourceRules.Label(existing.Current.Content.Kind)}; use Duplicate to start a different kind.");
         var validation = await ValidateAsync(draft, ct);

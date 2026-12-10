@@ -555,7 +555,7 @@ public sealed class ApiCaseTestingTests
         var changes = "barnRegistreringId = {testdata:us52881-barn/ut02/barnRegistreringId}; period = 2026-12";
         ApiCaseRunner.ResolveTestData(changes, a => a == "us52881-barn" ? Children("1b4e28ba-2fa1-11d2-883f-0016d3cca427") : null)
             .Should().Be(("barnRegistreringId = 1b4e28ba-2fa1-11d2-883f-0016d3cca427; period = 2026-12", (string?)null));
-        ApiCaseRunner.ResolveTestData(changes, a => a == "us52881-barn" ? Children("") : null).Problem.Should().Contain("Fill in «barnRegistreringId»");
+        ApiCaseRunner.ResolveTestData(changes, a => a == "us52881-barn" ? Children("") : null).Problem.Should().Contain("Fill in the child's BirkId").And.Contain("ut02");
         ApiCaseRunner.ResolveTestData(changes, _ => null).Problem.Should().Contain("does not exist");
         ApiCaseRunner.ResolveTestData(changes.Replace("ut02", "ut99"), _ => Children("x")).Problem.Should().Contain("no row «ut99»");
         ApiCaseRunner.ResolveTestData("id = 5", _ => null).Should().Be(("id = 5", (string?)null), "no reference = unchanged");
@@ -585,7 +585,8 @@ public sealed class ApiCaseTestingTests
             var open = answer.Replace("\"LOCKED\"", "\"OPEN\"").Replace($"\"expectedToReport\": {expected}", "\"expectedToReport\": null");
             ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, open, true, [], elapsedMs: 120)).Should().Be(ApiCaseOutcome.Failed, "an open period never passes");
             var raw = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.ChangesKey);
-            ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().Contain("Fill in", "the ids are the tester's to fill in; never a pass without them");
+            // 2026-12-10: the rows carry the tester's BirkIds (B022-0059 / B022-0098); barnRegistreringId is calculated from them, as M2LB does.
+            ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().BeNull();
         }
     }
 
@@ -622,7 +623,7 @@ public sealed class ApiCaseTestingTests
             // 2026-12-10: the ids are derived from the BirkId as M2LB's PersonAdapter does (SHA-256, first 16 bytes), so they resolve everywhere.
             var resolved = ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null);
             resolved.Problem.Should().BeNull();
-            resolved.Changes.Should().ContainAny("c07c482e-3a31-2740-e6fd-1e48000e5ec1", "b4e6969b-6fc6-15a8-0641-5820f713bbcb");
+            resolved.Changes.Should().ContainAny("04cc7cef-923b-39a9-c5cc-e9b681bef83a", "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5");
         }
 
         var monthHasReport = "{\n  \"data\": {\n    \"reportMonth\": {\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": true,\n      \"reports\": [\n        { \"receivedAt\": \"2026-11-05T10:00:00Z\" }\n      ]\n    }\n  }\n}";

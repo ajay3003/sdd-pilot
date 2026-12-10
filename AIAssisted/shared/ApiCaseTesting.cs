@@ -498,8 +498,18 @@ public static class ApiCaseRunner
             if (find(alias) is not { } content) { problem = $"Test Data «{alias}» does not exist. Add it in Test Data (it is seeded with the testplan)."; return m.Value; }
             if (content.Rows.FirstOrDefault(r => string.Equals(r.Id, row, StringComparison.OrdinalIgnoreCase)) is not { } r)
             { problem = $"Test Data «{alias}» has no row «{row}»."; return m.Value; }
-            var value = r.Values.FirstOrDefault(v => string.Equals(v.Name, field, StringComparison.OrdinalIgnoreCase))?.Value;
-            if (string.IsNullOrWhiteSpace(value)) { problem = $"Fill in «{field}» for row «{row}» in Test Data «{alias}» (the test child's id in this environment)."; return m.Value; }
+            var entry = r.Values.FirstOrDefault(v => string.Equals(v.Name, field, StringComparison.OrdinalIgnoreCase));
+            var value = entry?.Value;
+            // 2026-12-10: an empty M2LB barnRegistreringId is calculated from the row's BirkId, as M2LB's PersonAdapter does.
+            if (string.IsNullOrWhiteSpace(value) && (entry?.Type == TestData.TestDataPrimitive.BarnRegistreringId || string.Equals(field, "barnRegistreringId", StringComparison.OrdinalIgnoreCase)))
+                value = TestData.M2lbChildIds.BarnRegistreringId(r.Values.FirstOrDefault(v => v.Type == TestData.TestDataPrimitive.BirkId)?.Value);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                problem = string.Equals(field, "barnRegistreringId", StringComparison.OrdinalIgnoreCase)
+                    ? $"Fill in the child's BirkId for row «{row}» in Test Data «{alias}» (a field of type «M2LB BirkId»): BirkNext calculates «{field}» from it, as M2LB does."
+                    : $"Fill in «{field}» for row «{row}» in Test Data «{alias}» (the test child's id in this environment).";
+                return m.Value;
+            }
             return value;
         }, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return problem is null && resolved.Contains("{testdata:", StringComparison.OrdinalIgnoreCase)
