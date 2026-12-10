@@ -100,4 +100,14 @@ public sealed class SignInPerApiTests
         UnattendedApiTokenProvider.Expiry("not-a-jwt").Should().BeNull();
         UnattendedApiTokenProvider.Area(new Uri("https://m2lbqa.example.no/api/person/graphql/")).Should().Be("m2lbqa.example.no/api/person");
     }
+
+    /// <summary>2026-12-10: the application page that makes the application call an API area (M2LB: /api/person → /person).</summary>
+    [Fact]
+    public void Area_page_is_the_applications_own_page_for_the_API()
+    {
+        UnattendedApiTokenProvider.AreaPage("https://m2lbqa.example.no/", new Uri("https://m2lbqa.example.no/api/person/graphql/")).Should().Be("https://m2lbqa.example.no/person");
+        UnattendedApiTokenProvider.AreaPage("https://m2lbqa.example.no", new Uri("https://m2lbqa.example.no/api/skole/v1/utdanning/code-lists")).Should().Be("https://m2lbqa.example.no/skole");
+        UnattendedApiTokenProvider.AreaPage("https://m2lbqa.example.no", new Uri("https://api.other.no/api/person/graphql")).Should().BeNull("another host has no page in the application");
+        UnattendedApiTokenProvider.AreaPage("https://m2lbqa.example.no", new Uri("https://m2lbqa.example.no/api")).Should().BeNull();
+    }
 }

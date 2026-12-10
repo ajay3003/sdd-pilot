@@ -69,6 +69,10 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     /// <summary>An Entra ID sign-in page: its host (or host:port, for a local fake) is one of the Entra ID hosts.</summary>
     public bool IsEntraHost(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && (entraHosts.Contains(uri.Host) || entraHosts.Contains(uri.Authority));
 
+    /// <summary>2026-12-10 (M2LB QA): an application whose MSAL signs in with a popup keeps its own page and opens Entra ID in a new window
+    /// of the same fresh context. That window is the sign-in page.</summary>
+    private IPage? EntraPopup(IPage page) => page.Context.Pages.LastOrDefault(p => p != page && !p.IsClosed && IsEntraHost(p.Url));
+
     /// <param name="alreadyNavigated">True when the generic flow already opened the application and was redirected to Entra ID.</param>
     public async Task<(UnattendedLoginOutcome Outcome, string Message, List<UnattendedLoginStep> Steps)> LoginAsync(IPage page, UnattendedLoginSettings settings,
         UnattendedLoginCredential credential, Func<IPage, string, CancellationToken, Task<UnattendedLoginAttempt?>> navigate, bool alreadyNavigated, CancellationToken ct)
@@ -95,7 +99,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
         // 2. Redirect to Entra ID. SPAs redirect after their script starts; some show a sign-in button first (clicked once — no credential).
         var redirectDeadline = Stopwatch.StartNew();
         var clickedSignIn = false;
-        while (!IsEntraHost(page.Url))
+        IPage login = page;
+        while (!IsEntraHost(page.Url) && EntraPopup(page) is not { } popup)
         {
             ct.ThrowIfCancellationRequested();
             if (redirectDeadline.ElapsedMilliseconds > timeouts.RedirectWaitMs)
@@ -111,7 +116,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             }
             await Task.Delay(150, ct);
         }
-        steps.Pass("entra-redirect", $"Redirected to {new Uri(page.Url).Host}{(clickedSignIn ? " after the application's sign-in button" : "")}.");
+        if (!IsEntraHost(page.Url) && EntraPopup(page) is { } signInWindow) login = signInWindow;
+        steps.Pass("entra-redirect", $"{(login == page ? "Redirected" : "Sign-in window opened")} to {new Uri(login.Url).Host}{(clickedSignIn ? " after the application's sign-in button" : "")}.");
 
         // 3–5. Entra ID screens until the browser is back on the application.
         var submitted = false;
@@ -119,7 +125,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            var url = page.Url;
+            // A sign-in window (popup) is done when it closes or is back on the application: the application page takes over.
+            var url = login != page && login.IsClosed ? page.Url : login.Url;
             if (Uri.TryCreate(url, UriKind.Absolute, out var current) && string.Equals(current.Authority, appAuthority, StringComparison.OrdinalIgnoreCase) && !IsEntraHost(url))
             {
                 if (!submitted)
@@ -137,7 +144,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 return new(UnattendedLoginOutcome.UnsupportedAuthenticationFlow, message);
             }
 
-            if (await ChallengeAsync(page) is { } challenge)
+            if (await ChallengeAsync(login) is { } challenge)
             {
                 var message = challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
                     ? "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed."
@@ -145,13 +152,13 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", message);
                 return new(challenge, message);
             }
-            if (await AnyVisibleAsync(page, Unsupported))
+            if (await AnyVisibleAsync(login, Unsupported))
             {
                 const string message = "Microsoft Entra ID offers a sign-in method BirkNext does not automate (passkey, security key, phone sign-in or certificate).";
                 steps.Fail(submitted ? "authentication" : "login-form", message);
                 return new(UnattendedLoginOutcome.UnsupportedAuthenticationFlow, message);
             }
-            if (await AnyVisibleAsync(page, ErrorElements))
+            if (await AnyVisibleAsync(login, ErrorElements))
             {
                 var message = submitted ? "Microsoft Entra ID rejected the password. It was not retried, so the account is not locked by repeated attempts."
                     : "Microsoft Entra ID did not accept the test identity name.";
@@ -159,7 +166,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 return new(UnattendedLoginOutcome.AuthenticationRejected, message);
             }
 
-            if (await OnScreenAsync(page, PasswordField))
+            if (await OnScreenAsync(login, PasswordField))
             {
                 if (submitted)
                 {
@@ -173,42 +180,42 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     }
                     continue;
                 }
-                if (await DisplayedAccountAsync(page) is { Length: > 0 } displayed && !Same(displayed, credential.LoginName))
+                if (await DisplayedAccountAsync(login) is { Length: > 0 } displayed && !Same(displayed, credential.LoginName))
                 {
                     const string message = "The Microsoft Entra ID password screen is for another account than the configured test identity. No password was entered.";
                     steps.Fail("login-form", message);
                     return new(UnattendedLoginOutcome.IdentityMismatch, message);
                 }
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Password screen with the test identity already selected.");
-                await page.Locator(PasswordField).First.FillAsync(credential.Password, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
-                await ClickPrimaryAsync(page, PasswordField);
+                await login.Locator(PasswordField).First.FillAsync(credential.Password, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
+                await ClickPrimaryAsync(login, PasswordField);
                 submitted = true;
                 screenDeadline.Restart();
                 steps.Pass("credential-submission", "Test identity and password submitted once.");
                 continue;
             }
-            if (await OnScreenAsync(page, UsernameField))
+            if (await OnScreenAsync(login, UsernameField))
             {
                 if (steps.Has("login-form") && screenDeadline.ElapsedMilliseconds < 1_000) { await Task.Delay(150, ct); continue; }
                 steps.Pass("login-form", "Microsoft Entra ID username and password screens.");
-                await page.Locator(UsernameField).First.FillAsync(credential.LoginName, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
-                await ClickPrimaryAsync(page, UsernameField);
+                await login.Locator(UsernameField).First.FillAsync(credential.LoginName, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
+                await ClickPrimaryAsync(login, UsernameField);
                 screenDeadline.Restart();
                 await Task.Delay(300, ct);
                 continue;
             }
-            if (await AnyVisibleAsync(page, KmsiScreen) && await UnattendedLoginRunner.VisibleAsync(page, KmsiNo))
+            if (await AnyVisibleAsync(login, KmsiScreen) && await UnattendedLoginRunner.VisibleAsync(login, KmsiNo))
             {
                 // "Stay signed in?" → No: nothing persists beyond this isolated context anyway.
-                await page.Locator(KmsiNo).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
+                await login.Locator(KmsiNo).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
                 await Task.Delay(300, ct);
                 continue;
             }
-            if (!submitted && await AnyVisibleAsync(page, AccountTiles))
+            if (!submitted && await AnyVisibleAsync(login, AccountTiles))
             {
-                var tile = page.Locator($"[data-test-id='{credential.LoginName.Replace("'", "")}'], #tilesHolder [role='button']:has-text('{credential.LoginName.Replace("'", "")}')").First;
+                var tile = login.Locator($"[data-test-id='{credential.LoginName.Replace("'", "")}'], #tilesHolder [role='button']:has-text('{credential.LoginName.Replace("'", "")}')").First;
                 if (await tile.CountAsync() > 0 && await tile.IsVisibleAsync()) await tile.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
-                else if (await AnyVisibleAsync(page, OtherAccountTile)) await page.Locator(OtherAccountTile).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
+                else if (await AnyVisibleAsync(login, OtherAccountTile)) await login.Locator(OtherAccountTile).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Account picker: the test identity was chosen.");
                 await Task.Delay(300, ct);
                 continue;
@@ -223,7 +230,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             }
             await Task.Delay(150, ct);
         }
-        steps.Pass("authentication", $"Microsoft Entra ID returned to {UnattendedLoginRunner.SafeOrigin(page.Url)}.");
+        steps.Pass("authentication", $"Microsoft Entra ID returned to {UnattendedLoginRunner.SafeOrigin(page.Url)}{(login != page ? " (sign-in window)" : "")}.");
 
         // 6. Test identity: the application must show it (page text, or the signed-in account the application's MSAL keeps in web storage —
         //    account metadata only, never a token). A different account is a mismatch; none found is "not verified". Never URL alone.

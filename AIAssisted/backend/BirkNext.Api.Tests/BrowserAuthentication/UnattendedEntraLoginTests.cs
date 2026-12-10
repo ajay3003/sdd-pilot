@@ -167,6 +167,17 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         _passwordPosts.Should().BeEmpty();
     }
 
+    /// <summary>2026-12-10 (M2LB QA): the application keeps its page and opens Entra ID in a popup (MSAL loginPopup).</summary>
+    [Fact]
+    public async Task SignInPopup_IsFollowed_AndTheApplicationPageIsSignedIn()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var result = await Service("popup").ValidateAsync(default);
+        result.Outcome.Should().Be(UnattendedLoginOutcome.Succeeded, string.Join("; ", result.Steps.Select(s => $"{s.Key}={s.Status}:{s.Detail}")));
+        result.Steps.Single(s => s.Key == "entra-redirect").Detail.Should().Contain("Sign-in window opened");
+        _passwordPosts.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task ApplicationWithoutEntraRedirect_IsNeverConnected()
     {
@@ -249,6 +260,10 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             var authorize = Entra($"oauth2/v2.0/authorize?s={s}");
             switch (rest)
             {
+                case "callback" when s == "popup":
+                    // MSAL loginPopup: the sign-in window lands on the application, hands over and closes; the application page reloads signed in.
+                    c.Response.Headers.Add("Set-Cookie", $"app_{s}=ok; Path=/; HttpOnly");
+                    await Html(c, "<html><body><script>window.opener.location.reload(); window.close();</script></body></html>"); return;
                 case "callback":
                     c.Response.Headers.Add("Set-Cookie", $"app_{s}=ok; Path=/; HttpOnly");
                     c.Response.Redirect(App(s)); c.Response.Close(); return;
@@ -261,7 +276,9 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             if (s == "noredirect") { await Html(c, "<html><body><h1>M2LB</h1><p>Velkommen</p></body></html>"); return; }
             if (!signedIn)
             {
-                var html = s == "button"
+                var html = s == "popup"
+                    ? $"<html><body><div id=\"app\"></div><script>setTimeout(() => window.open('{authorize}', 'msal', 'width=480,height=600'), 600);</script></body></html>"
+                    : s == "button"
                     ? $"<html><body><h1>M2LB</h1><button onclick=\"location.href='{authorize}'\">Logg inn</button></body></html>"
                     : $"<html><body><div id=\"app\">Loading…</div><script>setTimeout(() => location.href = '{authorize}', {(s == "slowboot" ? 6000 : 600)});</script></body></html>";
                 await Html(c, html); return;

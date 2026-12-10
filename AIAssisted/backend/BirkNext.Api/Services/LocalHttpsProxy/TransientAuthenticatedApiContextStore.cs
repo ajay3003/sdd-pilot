@@ -117,6 +117,14 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         }
     }
 
+    /// <summary>
+    /// True when the application has sent a bearer to this API area (not expired). Without one, a run falls back to the environment's newest
+    /// bearer — usually another API's token, which the API refuses (HTTP 401).
+    /// </summary>
+    public bool HasAreaSignIn(string profileId, string contextFingerprint, Uri uri) =>
+        Area(uri.IdnHost, uri.AbsolutePath) is { } area && _areas.TryGetValue(AreaKey(profileId, area), out var own)
+        && own.ExpiresAt > _clock() && string.Equals(own.ContextFingerprint, contextFingerprint, StringComparison.Ordinal);
+
     /// <summary>The bearer the application used for the request's API area, else the environment's newest bearer.</summary>
     private Entry? For(string profileId, string contextFingerprint, Uri uri)
     {

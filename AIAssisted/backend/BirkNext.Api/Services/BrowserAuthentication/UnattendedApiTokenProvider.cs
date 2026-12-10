@@ -103,17 +103,39 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
             lock (seen) seen[area] = value[7..].Trim();
             if (area == wanted) done.TrySetResult();
         }
-        page.Request += OnRequest;
+        // The whole context: an application that signs in with a popup, or opens a page in a new window, still calls from this context.
+        page.Context.Request += OnRequest;
         try
         {
-            try { await page.GotoAsync(targetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15_000 }); }
-            catch (PlaywrightException) { }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(ObserveFor);
-            using (timeout.Token.Register(() => done.TrySetResult())) await done.Task;
+            using (timeout.Token.Register(() => done.TrySetResult()))
+            {
+                // 2026-12-10 (M2LB QA): each API has its own token, and the landing page calls only some of them. When the wanted area is not
+                // called within a few seconds, the application's own page for it is opened (/api/person → /person): a page load, no clicks.
+                foreach (var url in new[] { targetUrl, AreaPage(targetUrl, api) }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (done.Task.IsCompleted) break;
+                    try { await page.GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 15_000 }); }
+                    catch (PlaywrightException) { }
+                    await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(6), timeout.Token).ContinueWith(_ => { }, TaskScheduler.Default));
+                }
+                await done.Task;
+            }
             lock (seen) return new(seen);
         }
-        finally { page.Request -= OnRequest; }
+        finally { page.Context.Request -= OnRequest; }
+    }
+
+    /// <summary>The application's page for an API area on the application's own host: «https://app/api/person/graphql» → «https://app/person».
+    /// Null when the API is on another host or has no area name.</summary>
+    internal static string? AreaPage(string targetUrl, Uri api)
+    {
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var app) || !string.Equals(app.IdnHost, api.IdnHost, StringComparison.OrdinalIgnoreCase)) return null;
+        var segments = api.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var name = segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? segments[1]
+            : segments.Length >= 1 && !string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? segments[0] : null;
+        return name is null ? null : $"{app.Scheme}://{app.Authority}/{Uri.EscapeDataString(name.ToLowerInvariant())}";
     }
 
     /// <summary>The «exp» of a JWT (read only for the cache lifetime; the token is never validated or trusted here).</summary>
