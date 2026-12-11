@@ -61,7 +61,13 @@
         }
     </header>
 
-    @if (!_loaded)
+    @* 2026-12-11 (user: «create same type of Automated testplan tab as you did in AQR»): Load tests | Automated testplans, as in API Quality Review. *@
+    <Tabs Items="PageViews" Selected="@PageView" Label="Performance Test Review views" Class="aqr-page-views" data-testid="pt-page-views" />
+    @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
+    {
+        <BirkNext.Web.Components.PerformanceTestPlansPanel />
+    }
+    else if (!_loaded)
     {
         <div class="ptc-skeleton" role="status" aria-label="Loading Performance Test Review"><span></span><span></span><span></span><span></span></div>
     }
@@ -395,7 +401,18 @@
     /// <summary>The readiness item the next action resolves (for its label and disclosure).</summary>
     private PerformanceReadinessItem? NextItem => _readiness?.Items.FirstOrDefault(i => i.Blocking && i.Action == NextStepNow.Action);
     private PerformanceTestRun? ActiveRun => _runs.FirstOrDefault(r => r.IsActive);
-    private IReadOnlyList<ExportMenu.Option> RunExportOptions => [new("html", "HTML report of the selected run", ExportRunHtmlAsync)];
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+    /// <summary>2026-12-11: the page view — «tests» (default: definitions and runs) or «testplans» (Automated testplans).</summary>
+    private string PageView => ViewParam == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId ? ViewParam : "tests";
+    private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
+        [new("tests", "Load tests", IconName.LineGraph, Href: "/performance-test-review"),
+         new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/performance-test-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}")];
+    private IReadOnlyList<ExportMenu.Option> RunExportOptions => [new("html", "HTML report of the selected run", ExportRunHtmlAsync), new("json", "JSON of the selected run (metrics only)", ExportRunJsonAsync)];
+    private async Task ExportRunJsonAsync()
+    {
+        if (_selectedRun is not { } run) return;
+        await JS.InvokeVoidAsync("downloadJsonFile", BirkNext.Web.Services.PerformanceRunReport.FileName(run, "json"), BirkNext.Web.Services.PerformanceRunReport.Json(run));
+    }
     private async Task ExportRunHtmlAsync()
     {
         if (_selectedRun is not { } run) return;
@@ -1140,7 +1157,7 @@
             Observations="_observations" History="_history" HistoryLoaded="_historyLoaded" Assets="_testDataAssets" OnChange="Changed" OnStepAdded="FocusStep" OnConfigureStep="FocusStep" OnNewGraphQlDefinition="NewGraphQlDefinition"
             EndpointDiscoveryHref="@(_profile is null ? null : $"/admin/system-settings?section=target-environments&tab=endpoint&profile={Uri.EscapeDataString(_profile.Id)}")" />
 
-        @if (_draft.TargetType == PerformanceTargetType.GraphQlHttp) { <p class="sd-muted" data-testid="pt-graphql-note">GraphQL: query operations only. Mutations and subscriptions are blocked.</p> }
+        @if (PerformanceScenarioRuntime.HasGraphQl(_draft)) { <p class="sd-muted" data-testid="pt-graphql-note">GraphQL: query operations only. Mutations and subscriptions are blocked.</p> }
         <BirkNext.Web.Components.PerformanceScenarioSteps Definition="_draft" OnChange="Changed" Assets="_testDataAssets" Observations="_observations" ObservedAuthentication="ObservedAuthentication"
             History="_history" AuthenticationMethod="@(_profile?.Authentication is { RequiresAuthentication: true } auth ? BirkNext.Web.Services.AuthenticationPresentation.ProviderLabel(auth.AuthenticationType) : null)"
             OnTrial="@(_profile is null ? null : d => Api.TrialAsync(_profile.Id, new PerformanceTrialRequest { Definition = d, Identity = _identity }))" />

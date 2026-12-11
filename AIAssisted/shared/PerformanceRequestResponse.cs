@@ -121,6 +121,8 @@ public static partial class PerformanceRequestResponse
     private static partial Regex SensitiveNamePattern();
     [GeneratedRegex(@"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$")] private static partial Regex HeaderNamePattern();
     [GeneratedRegex(@"\{([A-Za-z_][A-Za-z0-9_]*)\}")] private static partial Regex PlaceholderPattern();
+    /// <summary>GraphQL variables: group 1 = a placeholder that is a whole JSON string (<c>"{criteria}"</c>), group 2 = a placeholder inside a string.</summary>
+    [GeneratedRegex(@"""\{([A-Za-z_][A-Za-z0-9_]*)\}""|\{([A-Za-z_][A-Za-z0-9_]*)\}")] public static partial Regex GraphQlPlaceholderPattern();
 
     public static bool IsSensitiveHeader(string? name) => name is not null && SensitiveHeaderNames.Contains(name.Trim().ToLowerInvariant());
 
@@ -190,21 +192,47 @@ public static partial class PerformanceRequestResponse
     /// </summary>
     public static string BodyEncoding(HttpPerformanceStep s, bool graphQl)
     {
-        if (graphQl) return "json";
+        if (graphQl) return GraphQlMode;
         var body = s.BodyTemplate?.Trim() ?? "";
         if (PlaceholderPattern().Match(body) is { Success: true } m && m.Value == body) return "text";
         return RequestFormat(s, false) switch { PayloadFormat.Json => "json", PayloadFormat.Xml => "xml", PayloadFormat.Form => "form", _ => "text" };
     }
 
+    /// <summary>The encoding of a GraphQL request body: JSON, and a variable that is a whole placeholder takes an object or list value as is.</summary>
+    public const string GraphQlMode = "graphql";
+
     /// <summary>Encodes a value for one placeholder position (same rules as the k6 runtime).</summary>
     public static string Encode(string value, string mode) => mode switch
     {
         "path" or "form" => Uri.EscapeDataString(value),
-        "json" => JsonSerializer.Serialize(value)[1..^1],
+        "json" or GraphQlMode => JsonSerializer.Serialize(value)[1..^1],
         "xml" => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&apos;"),
         "header" => value.Replace("\r", "").Replace("\n", ""),
         _ => value,
     };
+
+    /// <summary>
+    /// A value for a whole-string GraphQL variable placeholder (<c>"{criteria}"</c>): a JSON object or list (an input object or list from Test
+    /// Data) is inserted as JSON, so the variable keeps its GraphQL shape; null for any other value, which stays a JSON string. Same rule as the k6
+    /// runtime.
+    /// </summary>
+    public static string? JsonStructure(string? value)
+    {
+        var t = value?.Trim() ?? "";
+        if (!(t.StartsWith('{') || t.StartsWith('['))) return null;
+        try { return System.Text.Json.Nodes.JsonNode.Parse(t) is { } node && node is System.Text.Json.Nodes.JsonObject or System.Text.Json.Nodes.JsonArray ? node.ToJsonString() : null; }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>Fills a GraphQL body or variables text: a whole-string placeholder takes an object/list value as JSON, every other placeholder is
+    /// JSON-escaped. <paramref name="resolve"/> returns null to keep the placeholder (missing or masked).</summary>
+    public static string FillGraphQl(string? text, Func<string, string?> resolve) => GraphQlPlaceholderPattern().Replace(text ?? "", m =>
+    {
+        var whole = m.Groups[1].Success;
+        var key = whole ? m.Groups[1].Value : m.Groups[2].Value;
+        if (resolve(key) is not { } value) return m.Value;
+        return whole ? JsonStructure(value) ?? $"\"{Encode(value, GraphQlMode)}\"" : Encode(value, GraphQlMode);
+    });
 
     /// <summary>
     /// Whether the body template is valid for its declared Content-Type once values are inserted: JSON parses (placeholders as 0, which is valid both
@@ -275,15 +303,16 @@ public static partial class PerformanceRequestResponse
     public static PerformanceRequestSample Preview(PerformanceTestDefinition d, int index)
     {
         var s = d.Scenario.Steps[index];
-        var graphQl = d.TargetType == PerformanceTargetType.GraphQlHttp;
+        var graphQl = PerformanceScenarioRuntime.IsGraphQlStep(d, s);
         var masked = new List<string>();
-        string Show(string? text, string mode) => PlaceholderPattern().Replace(text ?? "", m =>
+        string? Shown(string key)
         {
-            var mapping = s.DataMappings?.FirstOrDefault(x => x.Variable == m.Groups[1].Value);
-            if (mapping is { Source: RuntimeValueSource.Fixed or RuntimeValueSource.AutoFilled, FixedValue: { } v }) return Encode(v, mode);
-            if (!masked.Contains(m.Groups[1].Value)) masked.Add(m.Groups[1].Value);
-            return m.Value;
-        });
+            var mapping = s.DataMappings?.FirstOrDefault(x => x.Variable == key);
+            if (mapping is { Source: RuntimeValueSource.Fixed or RuntimeValueSource.AutoFilled, FixedValue: { } v }) return v;
+            if (!masked.Contains(key)) masked.Add(key);
+            return null;
+        }
+        string Show(string? text, string mode) => PlaceholderPattern().Replace(text ?? "", m => Shown(m.Groups[1].Value) is { } v ? Encode(v, mode) : m.Value);
         var query = s.QueryParameters.Select(q => new PerformanceNameValue(q.Name, Show(q.Value, "text"))).ToList();
         var url = d.TargetOrigin.TrimEnd('/') + Show(s.RelativePath, "path")
             + (query.Count == 0 ? "" : "?" + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Name)}={q.Value}")));
@@ -296,7 +325,7 @@ public static partial class PerformanceRequestResponse
         {
             Method = graphQl ? "POST" : s.Method.ToUpperInvariant(), Url = url, Query = query, Headers = [.. headers.OrderBy(h => h.Name, StringComparer.Ordinal)],
             ContentType = contentType, Format = RequestFormat(s, graphQl), Body = Bound(body, RequestPreviewBytes), BodyBytes = bytes, BodyTruncated = bytes > RequestPreviewBytes,
-            GraphQlQuery = graphQl ? s.GraphQlQuery : null, GraphQlVariables = graphQl ? Show(s.GraphQlVariablesJson, "json") : null, Masked = masked,
+            GraphQlQuery = graphQl ? s.GraphQlQuery : null, GraphQlVariables = graphQl ? FillGraphQl(s.GraphQlVariablesJson, key => Shown(key)) : null, Masked = masked,
         };
     }
 

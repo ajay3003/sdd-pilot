@@ -683,7 +683,8 @@
                                 }
                             </tbody>
                         </table>
-                        <Pager PageIndex="@MatrixPage" PageSize="MatrixPageSize" Total="@VisibleMatrix.Count()" Noun="rader" OnPage="p => _matrixPage = p" TestId="at-matrix-pager" />
+                        <Pagination Page="@MatrixPage" PageSize="MatrixPageSize" Total="@VisibleMatrix.Count()" Numbered="true" Noun="rader" ShowingText="Viser" OfText="av" PageText="Side"
+                            PreviousText="‹ Forrige" NextText="Neste ›" PreviousLabel="Forrige side" NextLabel="Neste side" Label="Sider for rader" PageChanged="p => _matrixPage = p" TestIdPrefix="at-matrix" />
                     </div>
                 }
             }

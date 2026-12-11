@@ -216,11 +216,11 @@ public sealed class NavMenuLayoutTests : BunitContext
         var cut = Render<NavMenu>();
         cut.Find("#nav-section-quality-testing").HasAttribute("hidden").Should().BeTrue("closed by default");
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo("performance-test-review");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("test-data");
 
         cut.WaitForAssertion(() => cut.Find("#nav-section-quality-testing").HasAttribute("hidden").Should().BeFalse());
         cut.Find("[data-testid=nav-section-quality-testing]").GetAttribute("aria-expanded").Should().Be("true");
-        cut.Find("a[href='performance-test-review']").ClassList.Should().Contain("active");
+        cut.Find("a[href='test-data']").ClassList.Should().Contain("active");
         cut.FindAll("a.active").Should().ContainSingle();
     }
 
@@ -269,9 +269,9 @@ public sealed class NavMenuLayoutTests : BunitContext
         var cut = Render<NavMenu>();
 
         cut.FindAll("button.nav-section").Select(b => b.GetAttribute("data-testid")!["nav-section-".Length..]).Should().Equal(
-            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "quality-testing", "extensions", "admin");
+            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "tools", "quality-testing", "extensions", "admin");
         cut.FindAll("button.nav-section").Select(b => b.TextContent.Trim()).Should().Equal(
-            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Quality & Testing", "Prosjektutvidelser", "Help & Settings");
+            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Verktøy", "Quality & Testing", "Prosjektutvidelser", "Help & Settings");
     }
 
     [Theory]
@@ -284,7 +284,9 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
     // The Technical Testing workspace (2026-12-06): home, then Finn og forstå, Planlegg og klargjør and Testplaner, as in Manual Testing.
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
-    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "api-quality-review/contracts", "integration-suites", "execution-results", "parquet-viewer", "frontend-quality-review", "api-quality-review", "integration-topology", "integration-quality-review", "integration-journeys", "performance-test-review", "ui-test-automation" })]
+    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "api-quality-review/contracts", "integration-suites", "execution-results", "parquet-viewer", "frontend-quality-review", "api-quality-review", "integration-topology", "integration-quality-review", "integration-journeys", "ui-test-automation" })]
+    // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
+    [InlineData("tools", new[] { "performance-test-review" })]
     [InlineData("extensions", new[] { "security-classification-review", "extensions/skolenaervaer" })]
     [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
@@ -421,7 +423,7 @@ public sealed class NavMenuLayoutTests : BunitContext
         routes.IndexOf("test-coverage-review").Should().BeLessThan(firstTargetBound, "test inventory and gaps are source-only planning");
         routes.IndexOf("code-risk-review").Should().BeLessThan(firstTargetBound, "code risk triage reads only the source snapshot");
         routes.IndexOf("test-data").Should().BeLessThan(firstTargetBound, "Test Data is a prerequisite of the runs that need test identities/assets")
-            .And.BeLessThan(routes.IndexOf("performance-test-review")).And.BeLessThan(routes.IndexOf("ui-test-automation"));
+            .And.BeLessThan(routes.IndexOf("ui-test-automation"));
         routes.IndexOf("integration-quality-review").Should().Be(routes.IndexOf("integration-topology") + 1, "Topology (what connects) directly precedes IQR");
         routes.Last().Should().Be("ui-test-automation");
     }

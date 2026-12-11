@@ -179,7 +179,9 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             var b1 = (await target.Locator("option").EvaluateAllAsync<string[][]>("os => os.map(o => [o.value, o.textContent])")).First(o => o[1].Contains("PW Undergruppe B1"))[0];
             await target.SelectOptionAsync(b1);
             await page.GetByTestId("mtp-group-save").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("mtp-notice")).Not.ToBeEmptyAsync(new() { Timeout = 30000 });
+            // The move's own notice (an earlier «Lagret.» from step 8 must not count): the group form closes once the move is saved.
+            await Assertions.Expect(page.GetByTestId("mtp-notice")).ToContainTextAsync("flyttet", new() { Timeout = 30000 });
+            await Assertions.Expect(page.GetByTestId("mtp-group-target")).ToHaveCountAsync(0, new() { Timeout = 30000 });
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page);
             // Stored: the plan (as the server keeps it) has the case in the sub-group, and the sub-group under «PW Gruppe B».

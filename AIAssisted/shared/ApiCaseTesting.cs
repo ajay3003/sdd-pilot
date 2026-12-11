@@ -614,10 +614,12 @@ public sealed record ApiTestPlanView(Guid PlanId, string PlanName, string? Kind,
 
 public static class ApiTestPlans
 {
-    /// <summary>The plan's API Quality Review cases, or null when it has none.</summary>
+    /// <summary>The plan's API Quality Review cases, or null when it has none. 2026-12-11 (user: «We should have common rules engine»): which cases
+    /// are in use and which belong to the tool come from <see cref="ToolTestPlans"/>, the rule Performance Test Review uses too; only the
+    /// request a case carries is API-specific.</summary>
     public static ApiTestPlanView? View(TestPlanDraft plan)
     {
-        var cases = plan.Cases.Where(c => CaseTools.Uses(c.Edits, CaseTools.ApiQualityReview, c.EffectiveSteps) || ApiReviewCaseChecks.IsReviewChecked(c.Edits)).Select(c =>
+        var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && (ToolTestPlans.UsesTool(c, CaseTools.ApiQualityReview) || ApiReviewCaseChecks.IsReviewChecked(c.Edits))).Select(c =>
         {
             var spec = ApiCaseSpec.From(c.Edits);
             return new ApiTestCaseView(c.Source.ScenarioId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle,
@@ -707,7 +709,7 @@ public static class ApiReviewCaseChecks
     public static bool IsReviewChecked(TestCaseEdits edits) => ChecksOf(edits).Count > 0;
 
     /// <summary>A plan with at least one such case: Testplaner shows «Sjekkes av API review».</summary>
-    public static bool PlanIsReviewChecked(TestPlanDraft plan) => plan.Cases.Any(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && IsReviewChecked(c.Edits));
+    public static bool PlanIsReviewChecked(TestPlanDraft plan) => plan.Cases.Any(c => ToolTestPlans.Active(c) && IsReviewChecked(c.Edits));
 
     /// <summary>Automated testplans lists a case only when it can send a request of its own (or from a captured call). A case proved only by the
     /// review has no request: it is listed in «Testplans checked by API review» instead. A case can be in both.</summary>

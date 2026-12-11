@@ -323,7 +323,7 @@ public static class DocumentationCatalog
             ("api-quality-review","API Quality Review","/api-quality-review","quality-reviews","Quality & Testing",null,null),
             ("integration-topology","Integration Topology","/integration-topology","integration-journeys","Quality & Testing",null,null),
             ("integration-quality-review","Integration Quality Review","/integration-quality-review","integrations","Quality & Testing",null,null),
-            ("performance-test-review","Performance Test Review","/performance-test-review","performance-test-review","Quality & Testing",null,null),
+            ("performance-test-review","Performance Test Review","/performance-test-review","performance-test-review","Verktøy",null,null),
             ("ui-test-automation","UI Test Automation","/ui-test-automation","testing","Quality & Testing",null,null),
             ("test-coverage-review","Test Coverage & Overlap Review","/test-coverage-review","test-coverage-review","Quality & Testing",null,null),
             ("code-risk-review","Code Risk Review","/code-risk-review","code-risk-review","Quality & Testing",null,null),

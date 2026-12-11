@@ -150,7 +150,7 @@ public static partial class PerformanceTestSafety
             foreach (var o in step.Outputs ?? [])
                 if (PerformanceRequestResponse.OutputProblem(o) is { } outputProblem)
                     yield return new(PerformanceReadinessState.InvalidScenario, "output", $"Step {i + 1} '{step.Name}': {outputProblem}.");
-            if (PerformanceRequestResponse.BodyProblem(step, d.TargetType == PerformanceTargetType.GraphQlHttp) is { } bodyProblem)
+            if (PerformanceRequestResponse.BodyProblem(step, PerformanceScenarioRuntime.IsGraphQlStep(d, step)) is { } bodyProblem)
                 yield return new(PerformanceReadinessState.InvalidScenario, "body", $"Step {i + 1} '{step.Name}': {bodyProblem}.");
             if (step.Authentication == StepAuthenticationMode.Override && step.AuthenticationReference is null)
                 yield return new(PerformanceReadinessState.NeedsAuthentication, "authentication", $"Step {i + 1} '{step.Name}': the authentication override names no configuration.");
@@ -173,13 +173,13 @@ public static partial class PerformanceTestSafety
             yield return new(PerformanceReadinessState.InvalidScenario, "method", $"{label}: {method} is a write method; write and delete requests are blocked in performance tests.");
         else if (method == "POST")
         {
-            if (d.TargetType == PerformanceTargetType.GraphQlHttp) { }
+            if (PerformanceScenarioRuntime.IsGraphQlStep(d, s)) { }
             else if (!s.PostIsSafeRead)
                 yield return new(PerformanceReadinessState.InvalidScenario, "method", $"{label}: POST is only allowed for a read-only query/search API; mark the step as a safe read or use GET.");
         }
         else if (!PerformanceTestRules.ReadOnlyMethods.Contains(method))
             yield return new(PerformanceReadinessState.InvalidScenario, "method", $"{label}: the method '{s.Method}' is not supported.");
-        if (d.TargetType == PerformanceTargetType.GraphQlHttp && method != "POST")
+        if (PerformanceScenarioRuntime.IsGraphQlStep(d, s) && method != "POST")
             yield return new(PerformanceReadinessState.InvalidScenario, "method", $"{label}: GraphQL operations are sent as POST.");
 
         var path = s.RelativePath ?? "";
@@ -200,7 +200,7 @@ public static partial class PerformanceTestSafety
             yield return new(PerformanceReadinessState.InvalidScenario, "think", $"{label}: think time must be between 0 and 60 000 ms.");
         if ((s.BodyTemplate?.Length ?? 0) > 16_384 || (s.GraphQlQuery?.Length ?? 0) > 16_384)
             yield return new(PerformanceReadinessState.InvalidScenario, "body", $"{label}: the request body is larger than 16 KB.");
-        if (d.TargetType == PerformanceTargetType.GraphQlHttp && GraphQlIssue(s) is { } gql)
+        if (PerformanceScenarioRuntime.IsGraphQlStep(d, s) && GraphQlIssue(s) is { } gql)
             yield return new(PerformanceReadinessState.InvalidScenario, "graphql", $"{label}: {gql}");
         if (data is not null && Placeholders(s).Except(data.Columns, StringComparer.Ordinal).Except(Mapped(s), StringComparer.Ordinal).ToList() is { Count: > 0 } missing)
             yield return new(PerformanceReadinessState.NeedsConfiguration, "placeholder", $"{label}: runtime value missing for {string.Join(", ", missing.Select(m => "{" + m + "}"))} — not in the selected data profile and no value source configured.");

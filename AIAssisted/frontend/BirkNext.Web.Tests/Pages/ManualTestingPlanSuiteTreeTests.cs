@@ -58,6 +58,32 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
+    public void A_group_move_refused_as_stale_is_put_onto_the_newer_plan_and_sent_once_more()
+    {
+        // 2026-12-11 (gap 13): an automatic translation saved the plan first; before, the move was lost while an older notice still showed.
+        var plan = Tree();
+        Setup(plan);
+        var fresh = plan with { Revision = plan.Revision + 10, PlanName = "Oversatt imens" };
+        var sent = new List<SaveTestPlanDraftRequest>();
+        _api.Setup(x => x.SaveAsync(PlanId, It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => sent.Add(r))
+            .ReturnsAsync(() => sent.Count == 1 ? ((TestPlanDraft?)null, $"The plan is at revision {fresh.Revision}.") : (fresh with { Revision = fresh.Revision + 1 }, (string?)null));
+        var cut = Open();
+        _api.Setup(x => x.DraftAsync(PlanId, It.IsAny<CancellationToken>())).ReturnsAsync((fresh, (string?)null)); // the server's newer plan
+        cut.Find("[data-testid=mtp-case][data-case=i1]").Click();
+        cut.Find("[data-testid=mtp-case-suite]").Change("s-cdc");
+        sent.Should().HaveCount(2, "one refused save, one on the newer plan");
+        sent[0].PlanName.Should().NotBe("Oversatt imens");
+        sent[1].Should().Match<SaveTestPlanDraftRequest>(r => r.BaseRevision == fresh.Revision && r.PlanName == "Oversatt imens" && r.Cases.Single(c => c.ScenarioId == "i1").SuiteId == "s-cdc");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-notice]").TextContent.Should().Contain("flyttet"));
+
+        var rebased = PlanSuiteEditing.Rebase(fresh with { Cases = [.. fresh.Cases, Case("n1", "Ny") with { SuiteId = "s-mott" }] },
+            PlanSuiteEditing.MoveCase(plan, "i1", "s-cdc").Plan);
+        rebased.Cases.Select(c => (c.Source.ScenarioId, c.SuiteId)).Should().Equal(("e1", "s-rapp"), ("e2", "s-rapp"), ("i1", "s-cdc"), ("n1", "s-mott"));
+        rebased.PlanName.Should().Be("Oversatt imens", "everything but the groups comes from the newer plan");
+    }
+
+    [Fact]
     public void A_flat_plan_keeps_its_list_without_suite_headers()
     {
         Setup(Standard());

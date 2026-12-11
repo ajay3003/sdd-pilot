@@ -29,7 +29,7 @@ public static class K6ScriptGenerator
             ["thinkMs"] = s.ThinkTimeMs ?? 0,
             // Authenticated with the Target Environment API credential: the token is read from the container environment at run time, never written here.
             ["auth"] = PerformanceScenarioRuntime.EffectiveAuthentication(d, s) == PerformanceScenarioRuntime.TargetEnvironmentApiCredential,
-            ["bind"] = Bindings(d, s), ["bodyMode"] = PerformanceRequestResponse.BodyEncoding(s, d.TargetType == PerformanceTargetType.GraphQlHttp),
+            ["bind"] = Bindings(d, s), ["bodyMode"] = PerformanceRequestResponse.BodyEncoding(s, PerformanceScenarioRuntime.IsGraphQlStep(d, s)), ["gql"] = PerformanceScenarioRuntime.IsGraphQlStep(d, s),
             // [name, selector] reads the JSON body (k6 Response.json selector); [name, header, "header"] reads a response header.
             ["outputs"] = new JsonArray((s.Outputs ?? []).Where(o => PerformanceRequestResponse.OutputProblem(o) is null)
                 .Select(o => (JsonNode)(o.From == StepOutputSource.Header ? new JsonArray(o.Name, o.Path, "header") : new JsonArray(o.Name, PerformanceScenarioRuntime.Selector(o.Path)))).ToArray()),
@@ -44,7 +44,7 @@ public static class K6ScriptGenerator
         sb.Append("const ROWS = ").Append(JsonSerializer.Serialize(rows, Json)).Append(";\n");
         sb.Append("const SELECTION = ").Append(Lit((data?.Selection ?? TestDataSelection.RoundRobin).ToString())).Append(";\n");
         sb.Append("const SUMMARY_PATH = ").Append(Lit(summaryPath)).Append(";\n");
-        sb.Append("const GRAPHQL = ").Append(d.TargetType == PerformanceTargetType.GraphQlHttp ? "true" : "false").Append(";\n");
+        sb.Append("const GRAPHQL = ").Append(PerformanceScenarioRuntime.HasGraphQl(d) ? "true" : "false").Append(";\n");
         sb.Append("const thresholds = {};\nfor (const s of STEPS) {\n");
         sb.Append("  thresholds[`http_req_duration{name:${s.name}}`] = ['max>=0'];\n  thresholds[`http_req_failed{name:${s.name}}`] = ['rate>=0'];\n  thresholds[`http_reqs{name:${s.name}}`] = ['count>=0'];\n");
         sb.Append("  for (const m of ['birknext_unresolved_value', 'birknext_extraction_missing', 'birknext_graphql_errors']) thresholds[`${m}{name:${s.name}}`] = ['count>=0'];\n}\n");
@@ -81,13 +81,30 @@ public static class K6ScriptGenerator
             function enc(v, mode) {
               const t = String(v);
               if (mode === 'path' || mode === 'form') return encodeURIComponent(t);
-              if (mode === 'json') return JSON.stringify(t).slice(1, -1);
+              if (mode === 'json' || mode === 'graphql') return JSON.stringify(t).slice(1, -1);
               if (mode === 'xml') return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
               if (mode === 'header') return t.replace(/[\r\n]/g, '');
               return t;
             }
+            // A GraphQL variable that is a whole placeholder ("{criteria}") takes an object or list value (an input object from Test Data) as JSON.
+            function structure(v) {
+              if (typeof v === 'object') return JSON.stringify(v);
+              const t = String(v).trim();
+              if (!(t.startsWith('{') || t.startsWith('['))) return undefined;
+              try { const p = JSON.parse(t); return p !== null && typeof p === 'object' ? JSON.stringify(p) : undefined; } catch (e) { return undefined; }
+            }
             function fill(text, s, r, ctx, mode, miss) {
               if (text === null) return null;
+              if (mode === 'graphql') {
+                return text.replace(/"\{([A-Za-z_][A-Za-z0-9_]*)\}"|\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, w, k) => {
+                  const key = w !== undefined ? w : k;
+                  const v = value(s, key, r, ctx);
+                  if (v === undefined || v === null) { miss.push(key); return m; }
+                  if (w === undefined) return enc(v, mode);
+                  const j = structure(v);
+                  return j !== undefined ? j : `"${enc(v, mode)}"`;
+                });
+              }
               return text.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, k) => {
                 const v = value(s, k, r, ctx);
                 if (v === undefined || v === null) { miss.push(k); return m; }
@@ -133,10 +150,10 @@ public static class K6ScriptGenerator
                 // with a literal {placeholder} and no stale or sample value is substituted.
                 if (miss.length > 0) { UNRESOLVED.add(1, { name: s.name }); continue; }
                 const params = { headers, tags: { name: s.name }, responseCallback: http.expectedStatuses(...s.expected) };
-                if (GRAPHQL || s.outputs.some((o) => o[2] !== 'header')) params.responseType = 'text';
+                if (s.gql || s.outputs.some((o) => o[2] !== 'header')) params.responseType = 'text';
                 const res = http.request(s.method, url, body, params);
                 count(res);
-                if (GRAPHQL) {
+                if (s.gql) {
                   // HTTP 200 with GraphQL errors is a GraphQL failure, counted apart from the HTTP status.
                   let errors;
                   try { errors = res.json('errors'); } catch (e) { errors = undefined; }
@@ -208,14 +225,14 @@ public static class K6ScriptGenerator
     private static IEnumerable<KeyValuePair<string, string>> Headers(PerformanceTestDefinition d, HttpPerformanceStep s)
     {
         var headers = s.Headers.Select(h => KeyValuePair.Create(h.Name, h.Value)).ToList();
-        var contentType = d.TargetType == PerformanceTargetType.GraphQlHttp ? "application/json" : s.ContentType;
+        var contentType = PerformanceScenarioRuntime.IsGraphQlStep(d, s) ? "application/json" : s.ContentType;
         if (contentType is not null && !headers.Any(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))) headers.Add(KeyValuePair.Create("Content-Type", contentType));
         return headers.OrderBy(h => h.Key, StringComparer.Ordinal);
     }
 
     private static string? Body(PerformanceTestDefinition d, HttpPerformanceStep s)
     {
-        if (d.TargetType != PerformanceTargetType.GraphQlHttp) return s.BodyTemplate;
+        if (!PerformanceScenarioRuntime.IsGraphQlStep(d, s)) return s.BodyTemplate;
         var body = new JsonObject { ["query"] = s.GraphQlQuery ?? "" };
         if (!string.IsNullOrWhiteSpace(s.GraphQlOperationName)) body["operationName"] = s.GraphQlOperationName;
         if (!string.IsNullOrWhiteSpace(s.GraphQlVariablesJson)) body["variables"] = JsonNode.Parse(s.GraphQlVariablesJson);

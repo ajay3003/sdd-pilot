@@ -602,7 +602,6 @@
     "Shared/Components/Common/ReviewDisclosure.razor": 1,
     "Shared/Components/Loading/BusyButton.razor": 1,
     "Shared/Components/Loading/LoadError.razor": 1,
-    "Shared/Components/Loading/PersistentOperationStatus.razor": 1,
-    "Shared/Components/Results/Pager.razor": 3
+    "Shared/Components/Loading/PersistentOperationStatus.razor": 1
   }
 }

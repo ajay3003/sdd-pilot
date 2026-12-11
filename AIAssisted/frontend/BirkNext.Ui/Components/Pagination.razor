@@ -1,18 +1,37 @@
 @* Pagination (kit): Previous / Next for a long list, with where you are («11–20 of 34 · page 2 of 4»). Renders nothing when everything fits on one page. 2026-12-10
    (user: «Add filters like testplans page … use shared birknext.ui kit»): the testplan lists, «Testplans checked by API review» and Performance
-   Test Review's operation list share it. Test ids: {TestIdPrefix}-pager, -prev, -page, -next. *@
+   Test Review's operation list share it. 2026-12-11: the app's older numbered pager (Sporbarhet) merged into this one: Numbered adds a compact
+   window of page numbers (first, last, the current ±1, gaps as «…»), and the texts are parameters so a Norwegian page says «Viser 21–40 av 248
+   rader · Side 2 av 13». Test ids: {TestIdPrefix}-pager, -prev, -page (where you are), -number (data-page), -next. *@
 @if (Total > PageSize)
 {
     var pages = (Total + PageSize - 1) / PageSize;
     var page = Math.Clamp(Page, 0, pages - 1);
+    var first = page * PageSize + 1;
+    var last = Math.Min((page + 1) * PageSize, Total);
     <div class="@UiClass.Join("ui-pager", Class)" role="navigation" aria-label="@Label" data-testid="@($"{TestIdPrefix}-pager")">
-        <Button Size="UiSize.Sm" Disabled="@(page == 0)" OnClick="() => PageChanged.InvokeAsync(page - 1)" data-testid="@($"{TestIdPrefix}-prev")">@PreviousText</Button>
-        <span class="ui-pager-where" aria-live="polite" data-testid="@($"{TestIdPrefix}-page")">@(page * PageSize + 1)–@Math.Min((page + 1) * PageSize, Total) of @Total · page @(page + 1) of @pages</span>
-        <Button Size="UiSize.Sm" Disabled="@(page >= pages - 1)" OnClick="() => PageChanged.InvokeAsync(page + 1)" data-testid="@($"{TestIdPrefix}-next")">@NextText</Button>
+        @if (Numbered) { @Where(first, last, page, pages) }
+        <Button Size="UiSize.Sm" Disabled="@(page == 0)" OnClick="() => PageChanged.InvokeAsync(page - 1)" aria-label="@PreviousLabel" data-testid="@($"{TestIdPrefix}-prev")">@PreviousText</Button>
+        @if (!Numbered) { @Where(first, last, page, pages) }
+        else
+        {
+            foreach (var p in Window(page, pages))
+            {
+                if (p < 0) { <span class="ui-pager-gap" aria-hidden="true">…</span> continue; }
+                var target = p;
+                <Button Size="UiSize.Sm" Variant="@(target == page ? ButtonVariant.Primary : ButtonVariant.Secondary)" aria-current="@(target == page ? "page" : null)"
+                        aria-label="@($"{PageText} {target + 1}")" OnClick="() => PageChanged.InvokeAsync(target)" data-testid="@($"{TestIdPrefix}-number")" data-page="@(target + 1)">@(target + 1)</Button>
+            }
+        }
+        <Button Size="UiSize.Sm" Disabled="@(page >= pages - 1)" OnClick="() => PageChanged.InvokeAsync(page + 1)" aria-label="@NextLabel" data-testid="@($"{TestIdPrefix}-next")">@NextText</Button>
     </div>
 }
 
 @code {
+    /// <summary>Where you are; numbered: before the buttons, otherwise between Previous and Next.</summary>
+    private RenderFragment Where(int first, int last, int page, int pages) =>
+        @<span class="ui-pager-where" role="status" aria-live="polite" data-testid="@($"{TestIdPrefix}-page")">@(ShowingText.Length > 0 ? ShowingText + " " : "")@first–@last @OfText @Total@(Noun.Length > 0 ? " " + Noun : "") · @PageText @(page + 1) @OfText @pages</span>;
+
     /// <summary>The page shown, from 0.</summary>
     [Parameter] public int Page { get; set; }
     [Parameter] public EventCallback<int> PageChanged { get; set; }
@@ -21,6 +40,16 @@
     [Parameter] public string Label { get; set; } = "Pages";
     [Parameter] public string PreviousText { get; set; } = "Previous";
     [Parameter] public string NextText { get; set; } = "Next";
+    [Parameter] public string PreviousLabel { get; set; } = "Previous page";
+    [Parameter] public string NextLabel { get; set; } = "Next page";
+    /// <summary>Words of «[Showing] 11–20 of 34 [rows] · page 2 of 4»; Norwegian: ShowingText «Viser», OfText «av», PageText «Side».</summary>
+    [Parameter] public string ShowingText { get; set; } = "";
+    [Parameter] public string OfText { get; set; } = "of";
+    [Parameter] public string PageText { get; set; } = "page";
+    /// <summary>What is counted («rader»); empty = nothing after the total.</summary>
+    [Parameter] public string Noun { get; set; } = "";
+    /// <summary>Page-number buttons between Previous and Next (a compact window, never one button per page).</summary>
+    [Parameter] public bool Numbered { get; set; }
     [Parameter] public string TestIdPrefix { get; set; } = "ui";
     [Parameter] public string? Class { get; set; }
 
@@ -29,5 +58,18 @@
     {
         var pages = Math.Max(1, (items.Count + pageSize - 1) / pageSize);
         return items.Skip(Math.Clamp(page, 0, pages - 1) * pageSize).Take(pageSize);
+    }
+
+    /// <summary>First, last, the current page and its neighbours (from 0); -1 marks a gap.</summary>
+    public static IReadOnlyList<int> Window(int current, int pages)
+    {
+        var keep = new SortedSet<int> { 0, pages - 1, current - 1, current, current + 1 };
+        var result = new List<int>();
+        foreach (var p in keep.Where(p => p >= 0 && p < pages))
+        {
+            if (result.Count > 0 && p - result[^1] > 1) result.Add(-1);
+            result.Add(p);
+        }
+        return result;
     }
 }

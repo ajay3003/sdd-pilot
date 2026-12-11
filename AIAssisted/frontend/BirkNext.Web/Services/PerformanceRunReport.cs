@@ -11,7 +11,54 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class PerformanceRunReport
 {
-    public static string FileName(PerformanceTestRun run) => $"performance-test-review-{(run.FinishedAt ?? run.CreatedAt):yyyy-MM-dd-HHmm}.html";
+    public static string FileName(PerformanceTestRun run, string extension = "html") => $"performance-test-review-{(run.FinishedAt ?? run.CreatedAt):yyyy-MM-dd-HHmm}.{extension}";
+
+    /// <summary>
+    /// 2026-12-11 (gap 10): the same run as JSON for other tools — what ran, the verdict, metrics, thresholds, drift and limitations. Step names
+    /// only from the definition: no path value, header, body template, fixed value or Test Data (a run holds no response body).
+    /// </summary>
+    public static string Json(PerformanceTestRun run)
+    {
+        var d = run.DefinitionSnapshot;
+        var report = new
+        {
+            report = "performance-test-review", version = 1, generatedAt = DateTimeOffset.Now,
+            definition = new { d.Name, run.DefinitionVersion, steps = d.Scenario.Steps.Where(s => !s.Disabled).Select(s => s.Name).ToList(), d.Workload },
+            run = new { state = run.State.ToString(), run.StateReason, verdict = Verdict(run), run.EnvironmentType, run.TargetOrigin, run.StartedAt, run.FinishedAt,
+                loadGenerator = run.RuntimeId ?? "k6", run.RuntimeVersion, run.MetricsPartial },
+            metrics = run.Metrics,
+            thresholds = run.ThresholdResults.Select(t => new { metric = t.Metric.ToString(), t.Operator, t.Expected, t.Measured, severity = t.Severity.ToString(), outcome = t.Outcome.ToString(), t.Explanation }),
+            drift = run.Drift is { } dr ? new { dr.BaselineVersion, dr.Compatible, dr.CompatibilityNotes } : null,
+            run.Limitations,
+        };
+        return System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true, PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        });
+    }
+
+    /// <summary>p95 per step as horizontal bars (inline SVG, no script): which step is slow at a glance.</summary>
+    private static void StepChart(StringBuilder b, IReadOnlyList<PerformanceStepMetrics> steps)
+    {
+        var shown = steps.Where(s => s.P95Ms is > 0).ToList();
+        if (shown.Count == 0) return;
+        var max = shown.Max(s => s.P95Ms!.Value);
+        const int label = 220, width = 420, row = 26;
+        b.Append("<figure><svg role=\"img\" aria-label=\"p95 latency per step\" width=\"").Append(label + width + 90).Append("\" height=\"").Append(shown.Count * row + 8)
+         .Append("\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"12\">");
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var s = shown[i];
+            var y = i * row + 4;
+            var w = Math.Max(2, (int)Math.Round(s.P95Ms!.Value / max * width));
+            b.Append("<text x=\"0\" y=\"").Append(y + 15).Append("\" fill=\"#1d2733\">").Append(E(s.StepName.Length > 32 ? s.StepName[..31] + "…" : s.StepName)).Append("</text>")
+             .Append("<rect x=\"").Append(label).Append("\" y=\"").Append(y + 3).Append("\" width=\"").Append(w).Append("\" height=\"16\" rx=\"3\" fill=\"#3b6fb6\"><title>")
+             .Append(E($"{s.StepName}: p95 {Ms(s.P95Ms)}")).Append("</title></rect>")
+             .Append("<text x=\"").Append(label + w + 6).Append("\" y=\"").Append(y + 15).Append("\" fill=\"#5a6472\">").Append(E(Ms(s.P95Ms))).Append("</text>");
+        }
+        b.Append("</svg><figcaption class=\"muted\">p95 per step: 95 % of the step's requests answered within this time.</figcaption></figure>");
+    }
 
     public static string Html(PerformanceTestRun run, string? projectName)
     {
@@ -63,6 +110,7 @@ public static class PerformanceRunReport
                  .Append(s.ErrorRatePercent is { } e ? $"{e:0.##} %" : "—").Append("</td><td>").Append(Ms(s.P95Ms)).Append("</td><td>").Append(Ms(s.P99Ms))
                  .Append("</td><td>").Append(s.RequestsPerSecond is { } r ? $"{r:0.#}" : "—").Append("</td></tr>");
             b.Append("</table>");
+            StepChart(b, m.Steps);
         }
 
         if (m?.StatusCodes is { Count: > 0 } codes)

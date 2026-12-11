@@ -36,7 +36,6 @@ public sealed partial class PerformanceTrialService(IHttpClientFactory clients, 
         if (d.Scenario.Steps.Count is 0 or > 20) return new() { Message = "A validation request needs 1–20 steps.", At = now };
 
         var row = TestDataRow(d);
-        var graphQl = d.TargetType == PerformanceTargetType.GraphQlHttp;
         var ctx = new Dictionary<string, string?>(StringComparer.Ordinal);
         var results = new List<PerformanceTrialStep>();
         var last = Math.Min(request.ThroughStep ?? d.Scenario.Steps.Count - 1, d.Scenario.Steps.Count - 1);
@@ -44,7 +43,7 @@ public sealed partial class PerformanceTrialService(IHttpClientFactory clients, 
         {
             var s = d.Scenario.Steps[i];
             if (s.Disabled) continue;
-            results.Add(await StepAsync(d, i, s, origin, graphQl, row, ctx, request.Identity, ct));
+            results.Add(await StepAsync(d, i, s, origin, PerformanceScenarioRuntime.IsGraphQlStep(d, s), row, ctx, request.Identity, ct));
         }
         return new() { Steps = results, At = now };
     }
@@ -65,14 +64,16 @@ public sealed partial class PerformanceTrialService(IHttpClientFactory clients, 
         // Request: the same resolution and encoding as the k6 runtime; the display copy shows Test Data values as {placeholders}.
         var missing = new List<string>();
         var masked = new List<string>();
-        (string Value, string Display) Fill(string? text, string mode) => (PlaceholderPattern().Replace(text ?? "", m => Resolve(m, mode, false)), PlaceholderPattern().Replace(text ?? "", m => Resolve(m, mode, true)));
-        string Resolve(Match m, string mode, bool display)
+        (string Value, string Display) Fill(string? text, string mode) => mode == PerformanceRequestResponse.GraphQlMode
+            ? (PerformanceRequestResponse.FillGraphQl(text, key => Resolve(key, false)), PerformanceRequestResponse.FillGraphQl(text, key => Resolve(key, true)))
+            : (PlaceholderPattern().Replace(text ?? "", m => Resolve(m.Groups[1].Value, false) is { } v ? PerformanceRequestResponse.Encode(v, mode) : m.Value),
+               PlaceholderPattern().Replace(text ?? "", m => Resolve(m.Groups[1].Value, true) is { } v ? PerformanceRequestResponse.Encode(v, mode) : m.Value));
+        string? Resolve(string key, bool display)
         {
-            var key = m.Groups[1].Value;
             var (value, secret) = Value(d, s, key, row, ctx);
-            if (value is null) { if (!display && !missing.Contains(key)) missing.Add(key); return m.Value; }
-            if (display && secret) { if (!masked.Contains(key)) masked.Add(key); return m.Value; }
-            return PerformanceRequestResponse.Encode(value, mode);
+            if (value is null) { if (!display && !missing.Contains(key)) missing.Add(key); return null; }
+            if (display && secret) { if (!masked.Contains(key)) masked.Add(key); return null; }
+            return value;
         }
         var path = Fill(s.RelativePath, "path");
         var query = s.QueryParameters.Select(q => (q.Name, Value: Fill(q.Value, "text"))).ToList();
@@ -92,7 +93,7 @@ public sealed partial class PerformanceTrialService(IHttpClientFactory clients, 
             ContentType = contentType, Format = PerformanceRequestResponse.RequestFormat(s, graphQl),
             Body = graphQl ? null : PerformanceRequestResponse.Bound(displayBody, PerformanceRequestResponse.RequestPreviewBytes),
             BodyBytes = body.Value is null ? null : Encoding.UTF8.GetByteCount(body.Value), BodyTruncated = displayBody is not null && Encoding.UTF8.GetByteCount(displayBody) > PerformanceRequestResponse.RequestPreviewBytes,
-            GraphQlQuery = graphQl ? s.GraphQlQuery : null, GraphQlVariables = graphQl ? SensitiveDataRedactor.RedactText(Fill(s.GraphQlVariablesJson, "json").Display) : null, Masked = masked,
+            GraphQlQuery = graphQl ? s.GraphQlQuery : null, GraphQlVariables = graphQl ? SensitiveDataRedactor.RedactText(Fill(s.GraphQlVariablesJson, PerformanceRequestResponse.GraphQlMode).Display) : null, Masked = masked,
         };
         step = step with { Request = sample };
         if (missing.Count > 0)

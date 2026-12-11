@@ -19,7 +19,7 @@
         <dl class="pss-facts">
             <div><dt>Scenario</dt><dd data-testid="pss-name">@(string.IsNullOrWhiteSpace(Definition.Scenario.Name) ? "Unnamed scenario" : Definition.Scenario.Name)</dd></div>
             <div><dt>Target</dt><dd class="pss-break" data-testid="pss-target">@Definition.EnvironmentName · @(Definition.TargetOrigin.Length == 0 ? "not configured" : Definition.TargetOrigin)</dd></div>
-            <div><dt>Protocol</dt><dd data-testid="pss-protocol">@(Definition.TargetType == PerformanceTargetType.GraphQlHttp ? "GraphQL" : Definition.TargetType == PerformanceTargetType.RestHttp ? "REST" : "HTTP")</dd></div>
+            <div><dt>Protocol</dt><dd data-testid="pss-protocol">@(PerformanceScenarioRuntime.IsMixed(Definition) ? "REST + GraphQL" : Definition.TargetType == PerformanceTargetType.GraphQlHttp ? "GraphQL" : Definition.TargetType == PerformanceTargetType.RestHttp ? "REST" : "HTTP")</dd></div>
             <div><dt><label for="pss-default-auth">Default authentication</label></dt>
                 <dd><select id="pss-default-auth" value="@(Definition.AuthenticationReference ?? "")" @onchange="SetDefaultAuth" data-testid="pss-default-auth" aria-describedby="pss-auth-help">
                         <option value="">None</option>
@@ -616,7 +616,7 @@
 
     private RenderFragment Request(int index, HttpPerformanceStep s) => __builder =>
     {
-        var graphQl = Definition.TargetType == PerformanceTargetType.GraphQlHttp;
+        var graphQl = PerformanceScenarioRuntime.IsGraphQlStep(Definition, s);
         <fieldset class="pss-request" data-testid="pt-step-request">
             <legend>Request</legend>
             <div class="pss-form">

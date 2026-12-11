@@ -15,6 +15,24 @@ public static class PlanSuiteEditing
     private static Edit Ok(TestPlanDraft plan) => new(plan, null);
     private static Edit Refuse(TestPlanDraft plan, string why) => new(plan, why);
 
+    /// <summary>
+    /// Puts a group edit made on an older revision onto the newer plan the server holds (2026-12-11: an automatic translation was saved meanwhile,
+    /// and the group save was refused as stale). The edit's group tree, case order and each case's group win; everything else (translations, texts,
+    /// review) comes from the newer plan. Cases only the newer plan has keep their place after the others.
+    /// </summary>
+    public static TestPlanDraft Rebase(TestPlanDraft fresh, TestPlanDraft edited)
+    {
+        var newer = fresh.Cases.GroupBy(c => c.Source.ScenarioId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var editedIds = edited.Cases.Select(c => c.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
+        return fresh with
+        {
+            Suites = edited.Suites,
+            PlannedScenarios = edited.PlannedScenarios ?? fresh.PlannedScenarios,
+            Cases = [.. edited.Cases.Where(c => newer.ContainsKey(c.Source.ScenarioId)).Select(c => newer[c.Source.ScenarioId] with { SuiteId = c.SuiteId }),
+                .. fresh.Cases.Where(c => !editedIds.Contains(c.Source.ScenarioId))],
+        };
+    }
+
     /// <summary>A plan whose suites form a tree (any suite has a parent).</summary>
     public static bool Hierarchical(TestPlanDraft plan) => plan.Suites.Any(s => s.ParentId is not null);
 

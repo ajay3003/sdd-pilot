@@ -8,13 +8,24 @@
    sign-in or captured value reaches k6 (SavedCallSteps). *@
 <div class="psc" data-testid="psc">
     <p class="sd-muted" data-testid="psc-lead">Calls you saved in <a href="api-quality-review?view=real-calls">API Quality Review → Real calls</a>. k6 replays a step many times without you, so only its shape is used: method, path and the GraphQL document. Identifiers and values become placeholders you map to Test Data; headers, cookies and the sign-in are never copied — the scenario's authentication is used.</p>
+    @if (Environments.Count > 1)
+    {
+        @* 2026-12-11 (gap 4): calls saved in AQR under another Target Environment can be used too: only the shape is copied, and the step runs
+           against this definition's environment. *@
+        <label class="sd-field" data-testid="psc-from-label">Saved under
+            <select value="@From" @onchange="e => ChooseFromAsync(e.Value?.ToString())" data-testid="psc-from">
+                @foreach (var (id, name) in Environments) { <option value="@id">@name@(id == ProfileId ? " (this definition's environment)" : "")</option> }
+            </select>
+        </label>
+        @if (From != ProfileId) { <p class="sd-muted" data-testid="psc-from-note">These calls were saved under another Target Environment. A step keeps only the method, path and GraphQL document, and runs against this definition's environment.</p> }
+    }
     @if (_loading)
     {
         <div data-testid="psc-loading"><Spinner Label="Loading saved calls" /></div>
     }
     else if (_calls.Count == 0)
     {
-        <p class="sd-muted" data-testid="psc-empty">No saved calls for this Target Environment. In API Quality Review → Real calls, use the app, tick the calls and choose «Save».</p>
+        <p class="sd-muted" data-testid="psc-empty">No saved calls for this Target Environment@(Environments.Count > 1 ? " — another environment can be chosen above" : ""). In API Quality Review → Real calls, use the app, tick the calls and choose «Save».</p>
     }
     else
     {
@@ -107,13 +118,37 @@
         new("added", $"Added ({_calls.Count(IsAdded)})"),
     ];
 
+    private string? _from, _definitionProfile;
+
+    /// <summary>The Target Environment whose saved calls are listed: this definition's, unless the tester chose another.</summary>
+    private string From => _from ?? ProfileId;
+
+    /// <summary>The Target Environments of this browser (id, name), this definition's first.</summary>
+    private IReadOnlyList<(string Id, string Name)> Environments =>
+        Services.GetService(typeof(IFrontendAnalysisSettingsService)) is IFrontendAnalysisSettingsService settings && settings.IsLoaded
+            ? [.. settings.Settings.Profiles.Where(p => p.Id.Length > 0).OrderBy(p => p.Id == ProfileId ? 0 : 1).Select(p => (p.Id, p.Name.Length > 0 ? p.Name : p.Id))]
+            : [];
+
     protected override async Task OnParametersSetAsync()
     {
-        if (ProfileId == _loadedFor) return;
-        _loadedFor = ProfileId;
-        if (Services.GetService(typeof(ILocalHttpsProxyApiService)) is not ILocalHttpsProxyApiService api || ProfileId.Length == 0) { _calls = []; return; }
+        if (_definitionProfile != ProfileId) { _definitionProfile = ProfileId; _from = null; }
+        await LoadAsync();
+    }
+
+    private async Task ChooseFromAsync(string? id)
+    {
+        _from = string.IsNullOrEmpty(id) || id == ProfileId ? null : id;
+        _pages.Clear();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (From == _loadedFor) return;
+        _loadedFor = From;
+        if (Services.GetService(typeof(ILocalHttpsProxyApiService)) is not ILocalHttpsProxyApiService api || From.Length == 0) { _calls = []; return; }
         _loading = true;
-        try { _calls = await api.SavedCallsAsync(ProfileId) ?? []; }
+        try { _calls = await api.SavedCallsAsync(From) ?? []; }
         catch (Exception) { _calls = []; }
         finally { _loading = false; }
     }

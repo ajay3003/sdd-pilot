@@ -134,6 +134,32 @@ public sealed class PerformanceRealCallsReuseTests : BunitContext
     }
 
     [Fact]
+    public void Calls_saved_under_another_Target_Environment_can_be_listed_and_added()
+    {
+        // 2026-12-11 (gap 4): AQR may have saved the calls under another environment than the definition's.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var proxy = new Mock<ILocalHttpsProxyApiService>();
+        proxy.Setup(p => p.SavedCallsAsync("qa")).ReturnsAsync([]);
+        proxy.Setup(p => p.SavedCallsAsync("dev")).ReturnsAsync([Saved("GET", "/api/person/1")]);
+        Services.AddSingleton(proxy.Object);
+        var settings = new Mock<IFrontendAnalysisSettingsService>();
+        settings.SetupGet(x => x.IsLoaded).Returns(true);
+        settings.SetupGet(x => x.Settings).Returns(new BirkNext.Web.Models.FrontendAnalysisSettings
+        {
+            Profiles = [new() { Id = "dev", Name = "Development" }, new() { Id = "qa", Name = "QA" }],
+        });
+        Services.AddSingleton(settings.Object);
+        var cut = Render<PerformanceSavedCallsSource>(p => p.Add(c => c.ProfileId, "qa"));
+
+        cut.Find("[data-testid=psc-empty]").TextContent.Should().Contain("another environment can be chosen above");
+        cut.FindAll("[data-testid=psc-from] option").Select(o => o.GetAttribute("value")).Should().Equal(["qa", "dev"], "this definition's environment first");
+        cut.Find("[data-testid=psc-from]").Change("dev");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=psc-call]").Should().ContainSingle());
+        cut.Find("[data-testid=psc-from-note]").TextContent.Should().Contain("runs against this definition's environment");
+        proxy.Verify(p => p.SavedCallsAsync("dev"), Times.Once);
+    }
+
+    [Fact]
     public void The_run_report_is_html_with_thresholds_steps_and_status_meanings_and_no_secret()
     {
         var run = new PerformanceTestRun
@@ -154,5 +180,16 @@ public sealed class PerformanceRealCallsReuseTests : BunitContext
         html.Should().StartWith("<!DOCTYPE html>").And.Contain("Person &lt;s").And.NotContain("<søk>").And.Contain("p95 above 400 ms").And.Contain("hent-person")
             .And.Contain("One load generator").And.Contain("k6 0.52").And.Contain(CallInspection.StatusMeaning(503)).And.Contain("class=\"fail\"");
         PerformanceRunReport.FileName(run).Should().Be("performance-test-review-2026-12-10-0902.html");
+        html.Should().Contain("<svg role=\"img\" aria-label=\"p95 latency per step\"", "gap 10: a p95 bar per step");
+
+        // Gap 10: the same run as JSON (metrics only; the definition contributes step names, never a header or body template).
+        var secret = run with { DefinitionSnapshot = run.DefinitionSnapshot with { Scenario = new PerformanceScenario { Steps = [new HttpPerformanceStep { Name = "hent-person", RelativePath = "/api/person/B022-0059", BodyTemplate = "{\"pnr\":\"x\"}", Headers = [new("X-Trace", "abc")] }] } } };
+        var json = PerformanceRunReport.Json(secret);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        doc.RootElement.GetProperty("run").GetProperty("verdict").GetString().Should().Be("Fail");
+        doc.RootElement.GetProperty("metrics").GetProperty("requestCount").GetInt64().Should().Be(1000);
+        doc.RootElement.GetProperty("definition").GetProperty("steps")[0].GetString().Should().Be("hent-person");
+        json.Should().NotContain("B022-0059").And.NotContain("pnr").And.NotContain("X-Trace");
+        PerformanceRunReport.FileName(run, "json").Should().EndWith(".json");
     }
 }

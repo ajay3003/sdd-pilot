@@ -193,6 +193,65 @@ public sealed class PerformanceRequestResponseTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GraphQL_input_object_variables_keep_their_json_shape_and_inner_placeholders_are_escaped()
+    {
+        var search = new HttpPerformanceStep
+        {
+            Id = "search", Name = "search", Method = "POST", RelativePath = "/graphql", ExpectedStatusCodes = [200],
+            GraphQlQuery = "query Child($criteria: SearchCriteria!, $id: ID!) { child(id: $id) { id } }", GraphQlOperationName = "Child",
+            GraphQlVariablesJson = """{"criteria":"{criteria}","id":"{childId}","note":"x {childId} y"}""",
+            DataMappings = [Fixed("criteria", """{ "birkId": "B022-0059", "page": 1 }""", "variable"), Fixed("childId", "c\"1", "variable")],
+        };
+        (await Trial(Definition(PerformanceTargetType.GraphQlHttp, search))).Steps.Single().State.Should().Be(TrialStepState.Sent);
+        var variables = JsonDocument.Parse(_received.Single().Body).RootElement.GetProperty("variables");
+        variables.GetProperty("criteria").ValueKind.Should().Be(JsonValueKind.Object, "an input object is sent as an object, not as a string");
+        variables.GetProperty("criteria").GetProperty("page").GetInt32().Should().Be(1);
+        variables.GetProperty("id").GetString().Should().Be("c\"1", "a scalar stays a JSON string, escaped");
+        variables.GetProperty("note").GetString().Should().Be("x c\"1 y");
+
+        PerformanceRequestResponse.JsonStructure("[1,2]").Should().Be("[1,2]");
+        PerformanceRequestResponse.JsonStructure("{not json").Should().BeNull("text that is not JSON stays a string");
+        PerformanceRequestResponse.JsonStructure("B022-0059").Should().BeNull();
+        PerformanceScenarioRuntime.VariableType(search.GraphQlQuery, "criteria").Should().Be(TestDataDataType.JsonPayload);
+        PerformanceScenarioRuntime.VariableType(search.GraphQlQuery, "id").Should().Be(TestDataDataType.SimpleValues);
+        PerformanceScenarioRuntime.Parameters(search).Single(p => p.Variable == "criteria").DataType.Should().Be(TestDataDataType.JsonPayload);
+
+        var script = K6ScriptGenerator.Generate(Definition(PerformanceTargetType.GraphQlHttp, search), null, "/o.json");
+        var json = script[(script.IndexOf("const STEPS = ", StringComparison.Ordinal) + 14)..script.IndexOf(";\nconst ROWS", StringComparison.Ordinal)];
+        JsonDocument.Parse(json).RootElement[0].GetProperty("bodyMode").GetString().Should().Be("graphql");
+        script.Should().Contain("function structure(v)").And.Contain("if (mode === 'graphql')", "the k6 runtime applies the same whole-placeholder rule");
+    }
+
+    [Fact]
+    public async Task Rest_and_graphql_steps_share_one_scenario_and_each_is_sent_in_its_own_style()
+    {
+        var rest = Get("rest", "/text");
+        var gql = new HttpPerformanceStep
+        {
+            Id = "gql", Name = "gql", Method = "POST", RelativePath = "/graphql", ExpectedStatusCodes = [200],
+            GraphQlQuery = "query Child($id: ID!) { child(id: $id) { id } }", GraphQlOperationName = "Child", GraphQlVariablesJson = """{"id":"{childId}"}""",
+            DataMappings = [Fixed("childId", "c1", "variable")],
+        };
+        var d = Definition(PerformanceTargetType.RestHttp, rest, gql);
+        PerformanceScenarioRuntime.IsMixed(d).Should().BeTrue();
+        PerformanceScenarioRuntime.TargetFor(d, d.Scenario.Steps).Should().Be(PerformanceTargetType.RestHttp);
+        PerformanceScenarioRuntime.TargetFor(d, [gql]).Should().Be(PerformanceTargetType.GraphQlHttp);
+        PerformanceTestSafety.Check(d, null, new PerformanceTestOptions()).Should().NotContain(p => p.Key == "method" || p.Key == "graphql", "the GraphQL step is a POST query, the REST step a GET");
+
+        var steps = (await Trial(d)).Steps;
+        steps.Should().OnlyContain(s => s.State == TrialStepState.Sent);
+        steps[1].Request!.GraphQlVariables.Should().Be("""{"id":"c1"}""");
+        _received.Last().Body.Should().Contain("\"query\"");
+
+        var script = K6ScriptGenerator.Generate(d, null, "/o.json");
+        var json = script[(script.IndexOf("const STEPS = ", StringComparison.Ordinal) + 14)..script.IndexOf(";\nconst ROWS", StringComparison.Ordinal)];
+        var parsed = JsonDocument.Parse(json).RootElement;
+        (parsed[0].GetProperty("gql").GetBoolean(), parsed[1].GetProperty("gql").GetBoolean()).Should().Be((false, true));
+        parsed[1].GetProperty("body").GetString().Should().Contain("\"operationName\":\"Child\"");
+        script.Should().Contain("if (s.gql) {", "GraphQL errors are counted for GraphQL steps only");
+    }
+
+    [Fact]
     public async Task Samples_are_redacted_and_credentials_or_authenticated_steps_are_never_sent()
     {
         var tokens = Get("tokens", "/tokens");

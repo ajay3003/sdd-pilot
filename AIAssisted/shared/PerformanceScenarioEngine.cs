@@ -663,8 +663,6 @@ public static partial class PerformanceScenarioEngine
                 (runnable, why, proposed) = (false, "Captured query document, not declared in a schema: review it and create a GraphQL definition (proposed manual definition).", true);
             else (runnable, why) = (false, "The operation name was observed, but the GraphQL query document was not retained. BirkNext cannot construct an executable test safely.");
         }
-        else if (runnable && op.GraphQlKind is not null && op.Needs.Any(n => n.DataType == TestDataDataType.JsonPayload))
-            (runnable, why) = (false, "Input-object GraphQL variables are not supported by the load generator yet (scalar variables only).");
         else if (runnable && op.Needs.Any(n => n.In == "body" && n.DataType == TestDataDataType.FileFixture))
             (runnable, why) = (false, "File upload bodies are not supported by the load generator; reference the fixture from a manual step outside performance tests.");
         var requiresAuth = op.Security.Count > 0 || op.Observation?.AuthObserved == true;

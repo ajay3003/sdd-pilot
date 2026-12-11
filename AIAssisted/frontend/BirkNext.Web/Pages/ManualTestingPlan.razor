@@ -2668,6 +2668,15 @@
         try
         {
             var (draft, error) = await api.SaveAsync(_plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(edit.Plan));
+            // 2026-12-11: an automatic translation saved the plan first, so the server refused the group change as stale (before, the change was
+            // lost while an older notice still showed). Wait for the translation, put the change onto the newer plan and send it once more.
+            if (draft is null && P.IsStale(error))
+            {
+                await SettleAutoTranslationAsync();
+                var (fresh, readError) = await api.DraftAsync(_plan.Id);
+                if (fresh is null) { _suiteError = P.Friendly(readError ?? error, "Testgruppene kunne ikke lagres."); return false; }
+                (draft, error) = await api.SaveAsync(fresh.Id, TestPlanSuggestionsPresentation.ToSaveRequest(PlanSuiteEditing.Rebase(fresh, edit.Plan)));
+            }
             if (draft is null) { _suiteError = P.Friendly(error, "Testgruppene kunne ikke lagres."); return false; }
             _plan = draft;
             if (_selectedId is { } keep) Open(keep);

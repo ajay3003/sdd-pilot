@@ -293,7 +293,7 @@ public sealed class PerformanceTestReadinessService(PerformanceTestOptions optio
             + "; TLS verification is always on and cannot be disabled." + (options.Container.HttpsProxy is null && options.Container.HttpProxy is null ? " No proxy." : " Allow-listed proxy settings only."), false)
             { Category = Safety, Summary = "TLS verification" });
         Item("scenario", "Scenario", By("scenario", "step-name", "method", "path", "header", "status", "think", "body", "graphql", "runtime", "dependency", "output", "variable"),
-            $"{d.Scenario.Steps.Count} request step(s), read-only methods{(d.TargetType == PerformanceTargetType.GraphQlHttp ? ", GraphQL query only" : "")}.", Definition, "scenario", PerformanceReadinessActions.EditScenario);
+            $"{d.Scenario.Steps.Count} request step(s), read-only methods{(PerformanceScenarioRuntime.HasGraphQl(d) ? ", GraphQL query only" : "")}.", Definition, "scenario", PerformanceReadinessActions.EditScenario);
         var auth = PerformanceScenarioRuntime.AuthenticationRequirements(d, endpoint.ObservedAuthentication);
         var intentional = auth.Where(r => r.State == StepAuthenticationState.IntentionallyUnauthenticated).ToList();
         var configured = auth.Count(r => r.State == StepAuthenticationState.Configured);

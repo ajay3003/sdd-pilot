@@ -182,7 +182,7 @@ public static class PerformanceRegressionRules
     /// reported no GraphQL-error counter had 0 GraphQL errors; for REST runs and older scripts the rate stays not reported.
     /// </summary>
     public static double? Value(PerformanceTestRun run, string key) =>
-        key == "graphqlErrorRate" && run.Metrics is { GraphQlErrors: null, StatusCodes: not null, RequestCount: > 0 } && run.DefinitionSnapshot.TargetType == PerformanceTargetType.GraphQlHttp
+        key == "graphqlErrorRate" && run.Metrics is { GraphQlErrors: null, StatusCodes: not null, RequestCount: > 0 } && PerformanceScenarioRuntime.HasGraphQl(run.DefinitionSnapshot)
             ? 0 : Value(run.Metrics, key);
 
     private static bool Complete(PerformanceTestRun r) => r.State == PerformanceRunState.Completed && !r.MetricsPartial && r.Metrics is not null;

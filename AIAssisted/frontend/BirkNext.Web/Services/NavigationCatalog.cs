@@ -221,6 +221,13 @@ public static class NavigationCatalog
                 Hint: "the test plans tagged technical, and the tools' recorded results per area with environment, time and identity",
                 Aliases: ["Testplaner", "Technical results", "Investigate failures", "Verify & investigate"]),
         ], "nav-icon-workflow"),
+        // 2026-12-11 (user: «Move Performance Test Review to verktøy section in main menu and it should be visible to technical testers»): the
+        // tools a technical tester runs, as the Technical Testing sidebar's «Verktøy» group. Performance Test Review first; it holds the
+        // automated performance testplans (?view=testplans).
+        new("tools", "Verktøy",
+        [
+            new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6", "Ytelse", "Automated testplans"]),
+        ], "nav-icon-constitution-compliance"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
         // is the prerequisite of the runs that need test identities/assets (Performance, Critical E2E; readiness shown in API/Integration);
         // Topology precedes the IQR it reads bindings from; Critical E2E is the end-to-end release check.
@@ -246,7 +253,6 @@ public static class NavigationCatalog
             // Formerly reachable only from Integration Quality Review and Test Coverage: a module of its own (declared journeys and their revisions).
             new("integration-journeys", "Integration Journeys", "nav-icon-source-analysis", Always, WrapLabel: true,
                 Hint: "the integration journeys declared for the project: name, ordered component chain and revision history", Aliases: ["Journeys", "Declared journeys"]),
-            new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6"]),
             new("ui-test-automation", "UI Test Automation", "nav-icon-constitution-compliance", f => f.CriticalE2ERegression, ReviewId: "critical-e2e-regression", Aliases: ["E2E", "Regression", "Critical E2E", "Automation", "UI tests"]),
         ], "nav-icon-constitution-compliance"),
         // PROJECT EXTENSIONS: project-specific domain extensions, shown with their applicability (N/A unless the extension is enabled).

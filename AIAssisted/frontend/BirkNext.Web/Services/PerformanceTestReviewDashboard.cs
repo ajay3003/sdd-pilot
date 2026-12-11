@@ -432,7 +432,8 @@ public static class PerformanceTestReviewDashboard
             Add(body, "body", whole ? BirkNext.TestData.TestDataDataTypes.ForMediaType(step.ContentType ?? "application/json") is var t && t == BirkNext.TestData.TestDataDataType.SimpleValues ? BirkNext.TestData.TestDataDataType.JsonPayload : BirkNext.TestData.TestDataDataTypes.ForMediaType(step.ContentType ?? "application/json")
                 : BirkNext.TestData.TestDataDataType.SimpleValues);
         }
-        Add(step.GraphQlVariablesJson, "variable", BirkNext.TestData.TestDataDataType.SimpleValues);
+        foreach (System.Text.RegularExpressions.Match m in PlaceholderPattern.Matches(step.GraphQlVariablesJson ?? ""))
+            if (found.All(f => f.Item1 != m.Groups[1].Value)) found.Add((m.Groups[1].Value, "variable", PerformanceScenarioRuntime.VariableType(step.GraphQlQuery, m.Groups[1].Value)));
         return found;
     }
 

@@ -103,7 +103,7 @@
                         <div><dt>Dropped iterations</dt><dd data-testid="pt-result-dropped">@(m.DroppedIterations is { } dropped ? dropped.ToString("N0", CultureInfo.InvariantCulture) : "Not reported by this run")</dd></div>
                     </dl>
                     @StatusCodes(m)
-                    @if (snapshot.TargetType == PerformanceTargetType.GraphQlHttp)
+                    @if (PerformanceScenarioRuntime.HasGraphQl(snapshot))
                     {
                         <p class="prr-note" data-testid="pt-result-graphql">GraphQL errors: not assessed — load runs do not retain response bodies, so GraphQL <code>errors</code> arrays are not inspected. The HTTP status above is transport-level only (HTTP 200 can still carry GraphQL errors).</p>
                     }

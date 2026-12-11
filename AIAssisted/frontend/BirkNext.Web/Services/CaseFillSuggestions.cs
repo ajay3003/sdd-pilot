@@ -303,7 +303,7 @@ public static partial class CaseFillSuggestions
     [GeneratedRegex(@"\b(k6|JMeter|Gatling|Locust|NBomber|Artillery|Azure Load Testing|Postman|Newman|Playwright|SoapUI|Bruno)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ToolPattern();
 
-    [GeneratedRegex(@"(?<p>\d{1,2}(?:[.,]\d+)?)\s*%[^.\n]{0,40}?\b(?:innen|under|på under|within|in under|below)\s+(?<v>\d+(?:[.,]\d+)?)\s*(?<u>ms\b|millisek\w*|sek\w*|s\b|seconds?\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<p>\d{1,2}(?:[.,]\d+)?)\s*%|\bp(?<p>\d{2}(?:[.,]\d+)?)\b)[^.\n]{0,40}?\b(?:innen|under|på under|within|in under|below)\s+(?<v>\d+(?:[.,]\d+)?)\s*(?<u>ms\b|millisek\w*|sek\w*|s\b|seconds?\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TargetPattern();
 
     [GeneratedRegex(@"(?<n>\d{1,3}(?:[  .,]\d{3})+|\d+)\s*(?:\p{L}+\s+)?(?:per|pr\.?|i|/)\s*(?<per>timen?|hour|minutt\w*|minute|min|sekund\w*|second|s)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

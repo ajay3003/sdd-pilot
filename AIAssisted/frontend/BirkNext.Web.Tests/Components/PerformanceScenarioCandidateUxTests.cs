@@ -295,7 +295,7 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
     }
 
     [Fact]
-    public void GraphQlCandidate_InARestScenario_IsNotAddable_AndOffersANewGraphQlDefinition()
+    public void GraphQlCandidate_InARestScenario_IsAddedAsAGraphQlStep_AndTheScenarioIsMixed()
     {
         var contract = new SourceContract
         {
@@ -310,10 +310,14 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         var rest = new HttpPerformanceStep { Name = "orders", RelativePath = "/api/orders" };
         var cut = Builder([], Definition(rest) with { Scenario = Definition(rest).Scenario with { ContractSnapshotId = snapshot, ContractIds = ["schema"] } }, PerformanceScenarioBuilder.GraphQlKey);
         cut.WaitForAssertion(() => cut.Find("[data-testid=psb-operation]"));
-        cut.Find("[data-testid=psb-add]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=psb-why]").TextContent.Should().Be("This definition contains REST steps. Create a GraphQL definition to use this operation.");
-        cut.Find("[data-testid=psb-new-graphql]").Click();
-        _graphQl.Should().Be((true, (HttpPerformanceStep?)null));
-        _changed.Should().BeNull("no mixed-mode step is created");
+        // Gap F6 (2026-12-11): REST and GraphQL steps share one scenario; each step is sent in its own style.
+        cut.Find("[data-testid=psb-add]").HasAttribute("disabled").Should().BeFalse();
+        cut.FindAll("[data-testid=psb-new-graphql]").Should().BeEmpty();
+        cut.Find("[data-testid=psb-add]").Click();
+        _changed!.Scenario.Steps.Should().HaveCount(2);
+        _changed.TargetType.Should().NotBe(PerformanceTargetType.GraphQlHttp, "one step is REST");
+        PerformanceScenarioRuntime.IsGraphQlStep(_changed, _changed.Scenario.Steps[1]).Should().BeTrue();
+        PerformanceScenarioRuntime.IsGraphQlStep(_changed, _changed.Scenario.Steps[0]).Should().BeFalse();
+        PerformanceScenarioRuntime.IsMixed(_changed).Should().BeTrue();
     }
 }

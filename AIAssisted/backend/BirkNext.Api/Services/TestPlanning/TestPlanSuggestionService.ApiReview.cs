@@ -42,7 +42,7 @@ public sealed partial class TestPlanSuggestionService
         var marker = ApiReviewCaseChecks.RunMarker + runId;
         foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
         {
-            var cases = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && ApiReviewCaseChecks.IsReviewChecked(c.Edits)).ToList();
+            var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && ApiReviewCaseChecks.IsReviewChecked(c.Edits)).ToList();
             if (cases.Count == 0) continue;
             var occurrences = Occurrences(plan);
             var round = CurrentRound(await RoundsAsync(plan.Id, ct));
@@ -84,7 +84,7 @@ public sealed partial class TestPlanSuggestionService
         var list = new List<ApiReviewCheckedPlanView>();
         foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct))
         {
-            var cases = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && ApiReviewCaseChecks.IsReviewChecked(c.Edits)).ToList();
+            var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && ApiReviewCaseChecks.IsReviewChecked(c.Edits)).ToList();
             if (cases.Count == 0) continue;
             var occurrences = Occurrences(plan);
             var events = InRound(await EventsAsync(plan.Id, ct), CurrentRound(await RoundsAsync(plan.Id, ct)));
@@ -104,6 +104,28 @@ public sealed partial class TestPlanSuggestionService
                 };
             }).ToList();
             list.Add(new(plan.Id, plan.PlanName, plan.SeedKey, row.Lifecycle == ArchivedState, views));
+        }
+        return list;
+    }
+
+    /// <summary>2026-12-11 (user: «same type of Automated testplan tab as in AQR … testplans tagged automatisert og ytelse»): the project's plans
+    /// with cases <paramref name="tool"/> runs automatically (<see cref="ToolTestPlans"/>, the shared rule), archived ones flagged, deleted ones
+    /// left out; each case with the latest result recorded on it in the plan's current round (by any tool or tester).</summary>
+    public async Task<List<ToolTestPlanView>> ToolTestPlansAsync(string? projectKey, string tool, CancellationToken ct)
+    {
+        var list = new List<ToolTestPlanView>();
+        foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct))
+        {
+            if (ToolTestPlans.Cases(plan, tool).Count == 0 && !ToolTestPlans.PlanTagged(plan, tool)) continue;
+            var occurrences = Occurrences(plan);
+            var events = InRound(await EventsAsync(plan.Id, ct), CurrentRound(await RoundsAsync(plan.Id, ct)));
+            ScenarioExecutionEvent? Recorded(TestCaseDraft c)
+            {
+                var caseId = c.Source.ScenarioId;
+                var occurrence = occurrences.FirstOrDefault(o => o.CaseIds.Contains(caseId, StringComparer.Ordinal));
+                return occurrence is null ? null : (events.GetValueOrDefault(occurrence.Key) ?? []).Where(e => e.CaseId == caseId).MaxBy(e => e.At);
+            }
+            if (ToolTestPlans.View(plan, tool, row.Lifecycle == ArchivedState, Recorded) is { } view) list.Add(view);
         }
         return list;
     }

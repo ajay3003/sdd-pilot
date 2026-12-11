@@ -1,0 +1,140 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using BirkNext.Ui
+@using P = BirkNext.Web.Services.ToolTestPlansPresentation
+@inject IServiceProvider Services
+
+@*
+    2026-12-11 (user: «create same type of Automated testplan tab as you did in AQR.. All testplans tagged automatisert og ytelse … should be
+    visible there. Maybe we can create shared engine … Testplans should follow status from testplans page — like arkivert osv — same we did in AQR >
+    Automated testplans»): Performance Test Review → Automated testplans. The project's testplans with cases k6 runs automatically (shared rule:
+    ToolTestPlans — Verktøy «Performance» or Testtype Ytelse, and Utførelse Automatisert or a plan tagged Automatisert). Each case shows the result
+    the testplan holds and opens as a new k6 definition with its figures. Archived plans are shown disabled with the reason; deleted plans are not
+    listed. English (Performance Test Review).
+*@
+<section class="ptp" aria-labelledby="ptp-heading" data-testid="pt-testplans">
+    <div class="ptp-head">
+        <div>
+            <h2 id="ptp-heading">Automated testplans
+                <PageInfoTip Label="About automated performance testplans" TestId="ptp-info" GuideTopic="performance-testplans">
+                    Testplans whose cases k6 runs: a case whose «Verktøy» is Performance or whose Testtype is Ytelse, with Utførelse Automatisert (or in a
+                    testplan tagged Automatisert in Testplaner). Archived testplans are shown greyed out until they are restored in Testplaner.
+                </PageInfoTip>
+            </h2>
+            <p class="ptp-muted">Performance cases from the project's testplans. <strong>New k6 definition</strong> opens a definition with the case's load and
+                response-time target; add the scenario's requests, check it and save. Nothing runs until you start a run.</p>
+        </div>
+        <Button data-testid="ptp-refresh" Disabled="@_loading" OnClick="LoadAsync" title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+    </div>
+
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="ptp-error">@error</Alert>
+    }
+    else if (_plans is { } plans)
+    {
+        @if (plans.Count == 0)
+        {
+            <p class="ptp-muted" data-testid="ptp-none">No testplan in this project has an automated performance case. In a testplan, set a case's Testtype to Ytelse (or «Verktøy» to Performance) and Utførelse to Automatisert, or tag the testplan Automatisert with Performance in Testplaner.</p>
+        }
+        else
+        {
+            var shown = P.Filter(plans, _query, _filter);
+            var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
+            if (_page >= pages) _page = pages - 1;
+            <div class="ptp-tools">
+                <input type="search" class="ptp-input" placeholder="Search testplans or cases" aria-label="Search automated performance testplans" value="@_query" @oninput="OnSearch" data-testid="ptp-search" />
+                <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="ptp-filter"
+                             title="Failed: a case's latest result in the testplan is Failed. Not run: a case has no result in the current round. Archived: archived in Testplaner."
+                             Items="@([new("all", $"All ({plans.Count})"), new("failed", $"Failed ({P.Filter(plans, "", "failed").Count})"), new("open", $"Not run ({P.Filter(plans, "", "open").Count})"), new("archived", $"Archived ({plans.Count(p => p.Archived)})")])" />
+            </div>
+            @if (shown.Count == 0)
+            {
+                <p class="ptp-muted" data-testid="ptp-empty">No testplan matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => { _query = ""; _filter = "all"; _page = 0; })">Show all testplans</Button></p>
+            }
+            @foreach (var plan in shown.Skip(_page * P.PageSize).Take(P.PageSize))
+            {
+                var open = _open.TryGetValue(plan.PlanId, out var chosen) ? chosen : !plan.Archived && (shown.Count <= 3 || _query.Length > 0);
+                <article class="ptp-plan @(plan.Archived ? "is-archived" : "")" data-testid="ptp-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
+                         title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
+                    <h3 class="ptp-plan-name">
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="ptp-toggle" Icon="@(open ? IconName.ChevronDown : IconName.ChevronRight)"
+                                aria-expanded="@(open ? "true" : "false")" OnClick="() => _open[plan.PlanId] = !open" data-testid="ptp-plan-toggle"
+                                Title="@(open ? "Hide the cases" : "Show the cases")">@plan.PlanName</Button>
+                        @if (plan.Archived) { <Tag Color="UiColor.Neutral" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="ptp-plan-archived">Archived</Tag> }
+                        @if (plan.PlanAutomated) { <Tag Color="UiColor.Info" Icon="IconName.Robot" title="@($"Tagged Automatisert in Testplaner{(plan.PlanTools.Count > 0 ? $" · tools: {string.Join(", ", plan.PlanTools)}" : "")}")" data-testid="ptp-plan-automated">Automatisert</Tag> }
+                        <span class="ptp-muted ptp-small">@plan.Cases.Count @(plan.Cases.Count == 1 ? "performance case" : "performance cases") of @plan.CaseCount · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed) passed · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed) failed</span>
+                        <a class="ptp-small" href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="ptp-plan-open">Open testplan</a>
+                    </h3>
+                    @if (open)
+                    {
+                        <ul class="ptp-cases">
+                            @foreach (var c in plan.Cases)
+                            {
+                                var load = P.LoadSummary(c);
+                                <li class="ptp-case" data-testid="ptp-case" data-case="@c.CaseId" data-recorded="@P.RecordedKey(c)">
+                                    <div class="ptp-case-head">
+                                        @if (c.StableId.Length > 0) { <span class="ptp-id" title="The case's fixed test id in the testplan">@c.StableId</span> }
+                                        <a class="ptp-case-title" href="@P.PlanHref(plan, c.CaseId)" title="Open the case in its testplan">@c.Title</a>
+                                        <Tag Color="@(c.Recorded?.Status switch { ScenarioExecutionStatus.Passed => UiColor.Success, ScenarioExecutionStatus.Failed => UiColor.Danger, ScenarioExecutionStatus.Blocked => UiColor.Warning, _ => UiColor.Neutral })"
+                                             title="@P.RecordedTip(c)" data-testid="ptp-case-recorded">@P.RecordedText(c)</Tag>
+                                        <span class="ptp-muted ptp-small" title="Testtype and Utførelse of the case">@CaseTypeSections.Label(c.Type) · @CaseTypeSections.MethodLabel(c.Execution)</span>
+                                    </div>
+                                    @if (load is not null) { <p class="ptp-small" data-testid="ptp-case-load">Load and target: @load</p> }
+                                    else if (c.Detail is { } detail) { <p class="ptp-small ptp-muted" data-testid="ptp-case-detail">@detail</p> }
+                                    <div class="ptp-actions">
+                                        @if (plan.Archived)
+                                        {
+                                            <Button Size="UiSize.Sm" Disabled="true" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="ptp-case-definition">New k6 definition</Button>
+                                        }
+                                        else
+                                        {
+                                            <a class="btn btn-secondary btn-sm" href="@P.DefinitionHref(c)" title="A new, unsaved k6 definition with this case's load and target. Nothing runs until you start a run." data-testid="ptp-case-definition">New k6 definition</a>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </article>
+            }
+            <Pagination Total="shown.Count" PageSize="P.PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" TestIdPrefix="ptp" />
+        }
+    }
+    else if (_loading)
+    {
+        <InlineLoading Text="Reading the testplans …" TestId="ptp-loading" />
+    }
+</section>
+
+@code {
+    /// <summary>The project whose testplans are listed; null = the selected project.</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private List<ToolTestPlanView>? _plans;
+    private readonly Dictionary<Guid, bool> _open = [];
+    private string? _error;
+    private bool _loading;
+    private string _query = "", _filter = "all";
+    private int _page;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            if (Services.GetService<ITechnicalHistoryApiService>() is not { } history) { _error = "Testplans are not available in this build."; return; }
+            var project = ProjectKey;
+            if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (plans, error) = await history.ToolTestPlansAsync(CaseTools.Performance, project);
+            if (plans is null) { _error = error ?? "The testplans could not be read."; return; }
+            _plans = plans;
+        }
+        finally { _loading = false; }
+    }
+}

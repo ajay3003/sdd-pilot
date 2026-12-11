@@ -27,6 +27,9 @@ public interface ITechnicalHistoryApiService
         Task.FromResult<(TechnicalFinding?, string?)>((null, "Not available."));
     /// <summary>2026-12-10: «Testplans checked by API review» — the project's plans with cases proved by review checks, judged against the latest
     /// stored run of the environment.</summary>
+    /// <summary>2026-12-11: the project's testplans a tool runs automatically (Performance Test Review → Automated testplans).</summary>
+    Task<(List<BirkNext.TestPlanning.ToolTestPlanView>? Plans, string? Error)> ToolTestPlansAsync(string tool, string? projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(List<BirkNext.TestPlanning.ToolTestPlanView>?, string?)>((null, "Not available."));
     Task<(BirkNext.TestPlanning.ApiReviewCheckedView? View, string? Error)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
         Task.FromResult<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)>((null, "Not available."));
 }
@@ -47,6 +50,8 @@ public sealed class TechnicalHistoryApiService(HttpClient http) : ITechnicalHist
     public Task<(ApiReviewReport?, string?)> ApiReviewReportAsync(Guid runId, CancellationToken ct = default) =>
         Send<ApiReviewReport>(() => http.GetAsync($"{Base}/api-review-runs/{runId:D}", ct), "The stored run could not be read", ct);
 
+    public Task<(List<BirkNext.TestPlanning.ToolTestPlanView>?, string?)> ToolTestPlansAsync(string tool, string? projectKey, CancellationToken ct = default) =>
+        Send<List<BirkNext.TestPlanning.ToolTestPlanView>>(() => http.GetAsync($"{Base}/tool-testplans?tool={E(tool)}&projectKey={E(projectKey ?? "")}", ct), "The automated testplans could not be read", ct);
     public Task<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
         Send<BirkNext.TestPlanning.ApiReviewCheckedView>(() => http.GetAsync($"{Base}/api-review-checked?environmentId={E(environmentId ?? "")}&projectKey={E(projectKey ?? "")}", ct),
             "The testplans checked by API review could not be read", ct);

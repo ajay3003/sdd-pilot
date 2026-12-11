@@ -259,7 +259,7 @@ public sealed class PerformanceScenarioEngineTests
     }
 
     [Fact]
-    public void GraphQl_QueriesBecomeVariableDocuments_MutationsAndInputObjectsAreNotRunnable()
+    public void GraphQl_QueriesBecomeVariableDocuments_MutationsAreNotRunnable_InputObjectsAre()
     {
         IReadOnlyList<ObservedNetworkEndpoint> seen = [new ObservedNetworkEndpoint { Category = ObservedTrafficCategory.GraphQl, Host = "m2lbdev.example.test", Port = 443, Method = "POST", Path = "/graphql", OperationName = "child", Count = 5, LastObservedAt = DateTimeOffset.UnixEpoch, LastStatus = 200 }];
         var catalog = PerformanceScenarioEngine.Build([GraphQl()], null, null, Target, null, seen, [Asset("child-kode7", capabilities: "childId")], null, true);
@@ -273,7 +273,11 @@ public sealed class PerformanceScenarioEngineTests
             .Should().Match<ScenarioDataMapping>(m => m.Variable == "childId" && m.In == "variable" && m.AssetAliases.Single() == "child-kode7");
         PerformanceScenarioEngine.ToStep(catalog.Operations.Single(o => o.OperationId == "version"), types: GraphQl().Types).GraphQlQuery.Should().Be("query PerfVersion { version }");
         catalog.Operations.Single(o => o.OperationId == "grantAccess").Should().Match<ScenarioOperation>(o => !o.Runnable && o.Level == ScenarioRecommendationLevel.NotRunnable);
-        catalog.Operations.Single(o => o.OperationId == "children").NotRunnableReason.Should().Contain("Input-object");
+        // An input-object variable is a JSON payload from Test Data; the load generator sends it as a JSON object (gap F7, 2026-12-11).
+        var children = catalog.Operations.Single(o => o.OperationId == "children");
+        children.Runnable.Should().BeTrue();
+        children.Needs.Should().Contain(n => n.DataType == TestDataDataType.JsonPayload);
+        PerformanceScenarioEngine.ToStep(children, types: GraphQl().Types).GraphQlVariablesJson.Should().MatchRegex(@"""\{[A-Za-z]+\}""","the variable is a whole placeholder, so an object value keeps its shape");
         PerformanceScenarioEngine.SuggestName([child]).Should().Be("GraphQL child query baseline");
     }
 

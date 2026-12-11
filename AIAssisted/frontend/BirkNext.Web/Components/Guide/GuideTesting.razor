@@ -36,6 +36,7 @@
     <h2 id="performance-test-review-title" class="ug-section-title" tabindex="-1">Performance Test Review</h2>
     <GuideArticleMeta Topic="performance-test-review" />
     <p class="ug-lead"><a href="/performance-test-review">Performance Test Review</a> defines, checks, runs and analyzes a controlled load test for the active environment. Host capability (k6, Podman, images, resource providers) is in System Settings → Performance Test Engines.</p>
+    <p data-testid="guide-ptr-location">It is under <strong>Verktøy</strong> in the main menu (All Modules) and in the Technical Testing sidebar. The page has two views: <em>Load tests</em> (definitions and runs, below) and <a href="user-guide#performance-testplans">Automated testplans</a>.</p>
     <div class="ug-table-scroll" role="region" aria-label="Performance Test Review tabs" tabindex="0"><table class="ug-table">
         <thead><tr><th scope="col">Group</th><th scope="col">Tabs</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
@@ -57,6 +58,7 @@
     </ul>
     <h4 id="performance-saved-calls" class="ug-subtitle" data-testid="guide-ptr-saved-calls">Saved real calls as k6 steps</h4>
     <p>The <em>Saved real calls</em> source lists the calls you saved in API Quality Review → Real calls, grouped the same way, with search and the filters <em>All · Can be a k6 step · Added</em>. <em>Add as k6 step</em> keeps only the call's shape: method, path (identifiers become <code>{id}</code>), query parameter names and the GraphQL document. Values become placeholders you map to Test Data on the step; headers, cookies and the sign-in are never copied — the scenario's authentication is used. Only calls that read can be added: GET and GraphQL queries directly, a REST POST after you tick <em>This POST only reads (a search)</em>. PUT, PATCH, DELETE and GraphQL mutations are refused with the reason.</p>
+    <p data-testid="guide-ptr-saved-under"><em>Saved under</em> chooses the Target Environment whose saved calls are listed (the definition's environment first). Calls saved under another environment can be added too: only the shape is copied, so the step runs against this definition's target.</p>
 
     <h3 id="dynamic-parameters" class="ug-subtitle">Dynamic parameters need a runtime value</h3>
     <p>A path such as <code>/tilgang/{id}</code> has a dynamic parameter. It needs a <strong>runtime value</strong>, not necessarily Test Data: <strong>Test Data is optional</strong>, and a scenario is never invalid only because it uses none. Each value has a source, chosen on the step.</p>
@@ -85,10 +87,11 @@
     <p>Reorder steps by dragging the handle, or with <em>Move up</em> / <em>Move down</em> from the keyboard. Order is execution order and is validated: a step that uses another step’s output cannot run before it. A conflicting move shows the dependency and offers to move the dependent steps along. Each step inherits the scenario’s authentication, or sets none or its own.</p>
 
     <h3 id="rest-graphql" class="ug-subtitle">REST and GraphQL</h3>
-    <p>REST and GraphQL operations remain separate definitions. A GraphQL operation seen only in Live Discovery needs a captured query document, your review, and runtime values for its variables — an operation name alone is not executable.</p>
+    <p data-testid="guide-ptr-mixed">One scenario can hold REST and GraphQL steps together (the protocol then shows <em>REST + GraphQL</em>); each step is sent in its own style — a GraphQL step as a POST with <code>query</code> and <code>variables</code>, a REST step as written. GraphQL variables of an input-object type (for example <code>$input: SokInput!</code>) keep their JSON shape; placeholders inside them are filled as JSON values. A GraphQL operation seen only in Live Discovery needs a captured query document, your review, and runtime values for its variables — an operation name alone is not executable; mutations are never run.</p>
 
     <h3 id="performance-report" class="ug-subtitle" data-testid="guide-ptr-report">Report of a run</h3>
     <p>Like API Quality Review, the page header has an <em>Export</em> menu once a finished run is selected: <em>HTML report of the selected run</em> downloads one file with what ran (scenario, version, k6 version, target), the verdict, every threshold with expected and measured values, latency per step, status codes with their meaning, the comparison with the baseline and the limitations. It holds metrics only — never a request header, sign-in or response body.</p>
+    <p data-testid="guide-ptr-report-json">The HTML report also has a bar chart of the 95th percentile per step. <em>JSON of the selected run</em> downloads the same facts as data (names, thresholds, metrics per step, status codes) for another tool or an archive; like the report, it holds no request or response bodies and no secrets.</p>
 
     <h3 id="performance-readiness" class="ug-subtitle">Readiness</h3>
     <div class="ug-chip-row" role="list" aria-label="Readiness checks">
@@ -112,6 +115,9 @@
         <div class="ug-compare-col"><p class="ug-compare-label">History</p><p>The run inventory and <em>Promote to baseline</em> (with a reason). Old results keep the configuration that run used. The latest run never becomes baseline automatically.</p></div>
     </div>
     <p>Resource Stability is not a memory-leak detector: it evaluates available Podman resource data and BirkNext API runtime metrics. States include StableWithinPolicy, PotentialRegression, Regression, InsufficientEvidence, Unavailable and NotComparable.</p>
+    <h3 id="performance-testplans" class="ug-subtitle" data-testid="guide-ptr-testplans">Automated testplans</h3>
+    <p>The <em>Automated testplans</em> view (<code>/performance-test-review?view=testplans</code>) lists the project's testplans with cases k6 runs: a case whose <em>Verktøy</em> is Performance or whose Testtype is <em>Ytelse</em>, with Utførelse <em>Automatisert</em> — or any such case in a testplan tagged <em>Automatisert</em> in Testplaner. It works like <a href="user-guide#aqr-testplans">API Quality Review → Automated testplans</a> and uses the same rule engine: search, the filters <em>All · Failed · Not run · Archived</em>, and pages of ten testplans.</p>
+    <p>Each case shows the result its testplan holds in the current round (by any tool or tester), what it states about load and target (for example <em>300 per hour · p95 below 2000 ms</em>), and <em>New k6 definition</em>: a new, unsaved definition with those figures. Add the scenario's requests, check readiness and save — nothing runs until you start a run. Testplans follow their status in Testplaner: an <strong>archived</strong> testplan is shown greyed out with its cases disabled until it is restored there; a deleted testplan is not listed.</p>
 </section>
 
 <section id="quality-reviews" class="ug-section ug-topic" data-topic="quality-reviews" aria-labelledby="quality-reviews-title">

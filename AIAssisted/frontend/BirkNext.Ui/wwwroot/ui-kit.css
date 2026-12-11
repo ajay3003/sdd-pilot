@@ -251,3 +251,4 @@
 /* Pager: Previous / where you are / Next. */
 .ui-pager { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; flex-wrap: wrap; }
 .ui-pager-where { color: var(--ui-color-neutral-text-subtle); font-size: .875rem; }
+.ui-pager-gap { color: var(--ui-color-neutral-text-subtle); padding: 0 .125rem; }

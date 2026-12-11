@@ -99,8 +99,48 @@ public static partial class PerformanceScenarioRuntime
             var payload = TestDataDataTypes.ForMediaType(step.ContentType ?? "application/json");
             Add(body, "body", whole ? payload == TestDataDataType.SimpleValues ? TestDataDataType.JsonPayload : payload : TestDataDataType.SimpleValues);
         }
-        Add(step.GraphQlVariablesJson, "variable", TestDataDataType.SimpleValues);
+        foreach (Match m in PlaceholderPattern().Matches(step.GraphQlVariablesJson ?? ""))
+            if (found.All(f => f.Variable != m.Groups[1].Value)) found.Add(new(m.Groups[1].Value, "variable", VariableType(step.GraphQlQuery, m.Groups[1].Value)));
         return found;
+    }
+
+    /// <summary>
+    /// Whether one step is a GraphQL request (gap F6, 2026-12-11: REST and GraphQL steps can share a scenario). A step that carries a GraphQL
+    /// document is GraphQL in any definition; in a GraphQL definition a POST without a REST body is GraphQL too (its document is still to be
+    /// written). Everything else is REST.
+    /// </summary>
+    public static bool IsGraphQlStep(PerformanceTestDefinition d, HttpPerformanceStep s) =>
+        !string.IsNullOrWhiteSpace(s.GraphQlQuery)
+        || d.TargetType == PerformanceTargetType.GraphQlHttp && string.IsNullOrEmpty(s.BodyTemplate) && string.Equals((s.Method ?? "").Trim(), "POST", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The definition's API style after its steps change: GraphQL when every step carries a GraphQL document, REST as soon as one step is REST
+    /// (GraphQL steps keep their documents, so they stay GraphQL); unchanged when there are no steps.
+    /// </summary>
+    public static PerformanceTargetType TargetFor(PerformanceTestDefinition d, IReadOnlyList<HttpPerformanceStep> steps) =>
+        steps.Count == 0 ? d.TargetType
+        : steps.All(s => !string.IsNullOrWhiteSpace(s.GraphQlQuery)) ? PerformanceTargetType.GraphQlHttp
+        : d.TargetType == PerformanceTargetType.GraphQlHttp ? PerformanceTargetType.RestHttp : d.TargetType;
+
+    /// <summary>Whether the definition mixes REST and GraphQL steps.</summary>
+    public static bool IsMixed(PerformanceTestDefinition d) =>
+        d.Scenario.Steps.Any(s => IsGraphQlStep(d, s)) && d.Scenario.Steps.Any(s => !IsGraphQlStep(d, s));
+
+    /// <summary>Whether any step is GraphQL (GraphQL error metrics apply).</summary>
+    public static bool HasGraphQl(PerformanceTestDefinition d) => d.TargetType == PerformanceTargetType.GraphQlHttp || d.Scenario.Steps.Any(s => IsGraphQlStep(d, s));
+
+    private static readonly HashSet<string> BuiltInScalars = new(StringComparer.Ordinal) { "Int", "Float", "String", "Boolean", "ID" };
+
+    /// <summary>
+    /// The data shape of a GraphQL variable from the query's own declaration (<c>$criteria: SearchCriteria!</c>): a built-in scalar, or no
+    /// declaration, is a simple value; a list or another named type (an input object, or an enum) is a JSON payload, inserted as is by the load
+    /// generator when the value is a JSON object or list. Enum values stay compatible: see <see cref="CompatibleAssets"/>.
+    /// </summary>
+    public static TestDataDataType VariableType(string? query, string variable)
+    {
+        var m = Regex.Match(query ?? "", @"\$" + Regex.Escape(variable) + @"\s*:\s*(\[)?\s*([A-Za-z_][A-Za-z0-9_]*)");
+        if (!m.Success) return TestDataDataType.SimpleValues;
+        return m.Groups[1].Success || !BuiltInScalars.Contains(m.Groups[2].Value) ? TestDataDataType.JsonPayload : TestDataDataType.SimpleValues;
     }
 
     public static string SourceLabel(RuntimeValueSource source) => source switch
@@ -496,7 +536,7 @@ public static partial class PerformanceScenarioRuntime
         var blocked = new List<string>();
         var method = (s.Method ?? "").Trim().ToUpperInvariant();
         if (PerformanceTestRules.BlockedMethods.Contains(method)) blocked.Add($"{Step(index)}: {method} changes data — performance tests use read-only operations");
-        else if (method == "POST" && d.TargetType != PerformanceTargetType.GraphQlHttp && !s.PostIsSafeRead)
+        else if (method == "POST" && !IsGraphQlStep(d, s) && !s.PostIsSafeRead)
             blocked.Add($"{Step(index)}: a REST POST runs only when marked \"This POST only reads\"");
         if (string.IsNullOrWhiteSpace(s.RelativePath)) blocked.Add($"{Step(index)}: enter the request path");
         else if (!s.RelativePath.StartsWith('/')) blocked.Add($"{Step(index)}: the path must start with '/'");
@@ -504,7 +544,7 @@ public static partial class PerformanceScenarioRuntime
         blocked.AddRange(rows.Where(r => r.Problem?.Contains("invalid execution order", StringComparison.Ordinal) == true).Select(r => $"{Step(index)} · {r.Parameter.Variable}: {r.Problem}"));
         foreach (var o in s.Outputs ?? [])
             if (PerformanceRequestResponse.OutputProblem(o) is { } outputProblem) blocked.Add($"{Step(index)}: {outputProblem}");
-        if (PerformanceRequestResponse.BodyProblem(s, d.TargetType == PerformanceTargetType.GraphQlHttp) is { } bodyProblem) blocked.Add($"{Step(index)}: {bodyProblem}");
+        if (PerformanceRequestResponse.BodyProblem(s, IsGraphQlStep(d, s)) is { } bodyProblem) blocked.Add($"{Step(index)}: {bodyProblem}");
         if (blocked.Count > 0) return new(StepStatus.Blocked, blocked);
         var open = rows.Where(r => !r.Resolved).Select(r => $"{Step(index)} · {r.Parameter.Variable}: {r.Problem}").ToList();
         if (s.Authentication == StepAuthenticationMode.Override && s.AuthenticationReference is null) open.Add($"{Step(index)}: authentication override has no configuration");
@@ -581,6 +621,7 @@ public static partial class PerformanceScenarioRuntime
 
     /// <summary>Approved assets compatible with a parameter: same data shape (scalar ↔ simple values, body ↔ payload), usable in the environment.</summary>
     public static IReadOnlyList<TestDataAssetSummary> CompatibleAssets(RuntimeParameter p, IReadOnlyList<TestDataAssetSummary> assets, string? environment) =>
-        [.. assets.Where(a => a.Approval == TestDataApproval.Approved && TestDataDataTypes.Of(a) == p.DataType
+        [.. assets.Where(a => a.Approval == TestDataApproval.Approved
+            && (TestDataDataTypes.Of(a) == p.DataType || p.In == "variable" && p.DataType == TestDataDataType.JsonPayload && TestDataDataTypes.Of(a) == TestDataDataType.SimpleValues)
             && (a.Environment is null || environment is null || string.Equals(a.Environment, environment, StringComparison.OrdinalIgnoreCase))).OrderBy(a => a.Alias, StringComparer.Ordinal)];
 }

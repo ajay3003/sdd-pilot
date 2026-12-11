@@ -593,19 +593,13 @@
         if (string.IsNullOrEmpty(alias)) map.Remove(variable); else map[variable] = alias;
     }
 
-    private bool GraphQlInRestScenario(ScenarioOperation op) =>
-        op.GraphQlKind is not null && Definition.Scenario.Steps.Count > 0 && Definition.TargetType != PerformanceTargetType.GraphQlHttp;
-
-    /// <summary>A definition targets one API style: GraphQL steps and REST steps are separate scenarios.</summary>
+    /// <summary>2026-12-11 (gap F6): REST and GraphQL steps can share one scenario; each step is sent in its own style
+    /// (<see cref="PerformanceScenarioRuntime.IsGraphQlStep"/>).</summary>
     private bool CanAdd(ScenarioOperation op, out string? why)
     {
         if (IsAdded(op)) { why = "Already in the scenario."; return false; }
         if (!op.Runnable) { why = op.NotRunnableReason; return false; }
-        var graphQl = op.GraphQlKind is not null;
-        var steps = Definition.Scenario.Steps;
-        if (GraphQlInRestScenario(op)) { why = "This definition contains REST steps. Create a GraphQL definition to use this operation."; return false; }
-        if (!graphQl && steps.Count > 0 && Definition.TargetType == PerformanceTargetType.GraphQlHttp) { why = "This scenario is a GraphQL scenario; add REST operations to a separate definition."; return false; }
-        if (steps.Count >= 20) { why = "A scenario may contain at most 20 steps."; return false; }
+        if (Definition.Scenario.Steps.Count >= 20) { why = "A scenario may contain at most 20 steps."; return false; }
         why = null;
         return true;
     }
@@ -643,7 +637,7 @@
         var defaultName = string.IsNullOrWhiteSpace(Definition.Scenario.Name) || Definition.Scenario.Name == "Main scenario";
         var next = Definition with
         {
-            TargetType = Definition.TargetType == PerformanceTargetType.GraphQlHttp ? PerformanceTargetType.RestHttp : Definition.TargetType,
+            TargetType = PerformanceScenarioRuntime.TargetFor(Definition, steps),
             Scenario = Definition.Scenario with
             {
                 Steps = steps, SourceKind = Mode, ContractSnapshotId = ops.FirstOrDefault(o => o.SnapshotId is not null)?.SnapshotId ?? Definition.Scenario.ContractSnapshotId,
@@ -662,10 +656,9 @@
         if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be a k6 step: {added.Conversion.Refused}."; return; }
         if (Definition.Scenario.Steps.Count >= 20) { _message = "The scenario already has 20 steps."; return; }
         var steps = Definition.Scenario.Steps.Append(step).ToList();
-        var graphQl = step.GraphQlQuery is not null;
         var next = Definition with
         {
-            TargetType = graphQl && Definition.Scenario.Steps.Count == 0 ? PerformanceTargetType.GraphQlHttp : Definition.TargetType,
+            TargetType = PerformanceScenarioRuntime.TargetFor(Definition, steps),
             Scenario = Definition.Scenario with { Steps = steps, SourceKind = SavedKey },
         };
         _message = $"Added {added.Call.Name} as step {steps.Count}"
@@ -684,7 +677,7 @@
         var defaultName = string.IsNullOrWhiteSpace(Definition.Scenario.Name) || Definition.Scenario.Name == "Main scenario";
         var next = Definition with
         {
-            TargetType = op.GraphQlKind is not null ? PerformanceTargetType.GraphQlHttp : Definition.TargetType == PerformanceTargetType.GraphQlHttp ? PerformanceTargetType.RestHttp : Definition.TargetType,
+            TargetType = PerformanceScenarioRuntime.TargetFor(Definition, steps),
             Scenario = Definition.Scenario with
             {
                 Steps = steps, SourceKind = Mode, ContractSnapshotId = op.SnapshotId ?? Definition.Scenario.ContractSnapshotId,
@@ -817,12 +810,8 @@
                 else
                 {
                     <button type="button" class="@(canAdd && op.Level == ScenarioRecommendationLevel.Recommended ? "btn-primary" : "btn-secondary")" disabled="@(!canAdd)"
-                        aria-describedby="@whyId" @onclick="() => AddAsync(op)" data-testid="psb-add">@(op.GraphQlKind is not null ? "Add to GraphQL scenario" : "Add to scenario")</button>
+                        aria-describedby="@whyId" @onclick="() => AddAsync(op)" data-testid="psb-add">@(op.GraphQlKind is not null && Definition.Scenario.Steps.Count == 0 ? "Add to GraphQL scenario" : "Add to scenario")</button>
                     @if (!canAdd) { <span class="psb-why" id="@whyId" data-testid="psb-why">@why</span> }
-                    @if (GraphQlInRestScenario(op) && op.Runnable)
-                    {
-                        <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => OnNewGraphQlDefinition.InvokeAsync(null)" data-testid="psb-new-graphql">+ New GraphQL definition</Button>
-                    }
                 }
             </p>
             @if (_addReviewKey == op.Key && !added) { @AddReview(op, attention) }

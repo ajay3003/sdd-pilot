@@ -40,6 +40,17 @@ public sealed class TechnicalHistoryController(TechnicalHistoryService history) 
             latest?.EnvironmentName));
     }
 
+    /// <summary>2026-12-11: the project's testplans a tool runs automatically (Performance Test Review → Automated testplans; tool = a «Verktøy»
+    /// name such as «Performance»). Read-only.</summary>
+    [HttpGet("tool-testplans")]
+    public async Task<ActionResult<List<BirkNext.TestPlanning.ToolTestPlanView>>> ToolTestPlans([FromQuery] string tool, [FromQuery] string? projectKey, CancellationToken ct)
+    {
+        if (!BirkNext.TestPlanning.CaseTools.All.Contains(tool ?? "", StringComparer.OrdinalIgnoreCase)) return BadRequest("Unknown tool.");
+        if (Plans() is not { } plans) return Ok(new List<BirkNext.TestPlanning.ToolTestPlanView>());
+        var name = BirkNext.TestPlanning.CaseTools.All.First(t => string.Equals(t, tool, StringComparison.OrdinalIgnoreCase));
+        return Ok(await plans.ToolTestPlansAsync(projectKey, name, ct));
+    }
+
     private BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService? Plans() =>
         HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService)) as BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService;
 
