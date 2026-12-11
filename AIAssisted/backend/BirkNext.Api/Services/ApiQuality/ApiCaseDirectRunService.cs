@@ -20,7 +20,8 @@ namespace BirkNext.Api.Services.ApiQuality;
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
-    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null)
+    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null,
+    ApiAreaStore? areas = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>
@@ -88,6 +89,10 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         if ((testDataProblem ?? expectProblem ?? variablesProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem) with { Cause = ApiCaseCause.CaseIncomplete };
         var spec = ApiCaseSpec.Parse(request.Operation, changes, expect);
         if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».") with { Cause = ApiCaseCause.CaseIncomplete };
+        // 2026-12-11 (user: «add areas that are not supported, user should get message not supported»): a case whose call is in an API area BirkNext
+        // cannot test says so, with the reason, before anything else.
+        if (spec.Path is { Length: > 0 } casePath && areas is not null && ApiAreaRules.Match(areas.Areas(request.ProfileId), casePath.Split('?')[0]) is { Supported: false } unsupported)
+            return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NotSupportedMessage(unsupported)) with { Cause = ApiCaseCause.NotSupported, Api = unsupported.Area });
         if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext sends read calls only (REST GET/HEAD or a GraphQL query). The {spec.Method} step is done in the application."));
 
         ApprovedHostSet scope;
@@ -121,6 +126,15 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object.") with { Cause = ApiCaseCause.CaseIncomplete }; }
         catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case.") with { Cause = ApiCaseCause.CaseIncomplete }; }
 
+        if (areas?.For(request.ProfileId, url) is { } area)
+        {
+            if (!area.Supported)
+                return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NotSupportedMessage(area)) with { Cause = ApiCaseCause.NotSupported, Api = area.Area });
+            // An area only an application may call, and no API credential for it: not sent (a person's sign-in would only get 403), unless the case
+            // asks for the tester's own sign-in on purpose («Pålogging for kallet: Egen»).
+            if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && !request.OwnSignIn && serviceCredentials?.For(request.ProfileId, url) is null)
+                return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NeedsCredentialMessage(area)) with { Cause = ApiCaseCause.NeedsApiCredential, Api = area.Area });
+        }
         var (kind, label, notPossible) = SignInFor(request, url);
         if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
         var run = new ExecutionRunRequest

@@ -20,6 +20,7 @@ public static class SeedSources
     public const string TargetEnvironments = "target-environments";
     public const string SystemGuide = "system-guide";
     public const string UnattendedLogin = "unattended-login";
+    public const string ApiAreas = "api-areas";
 }
 
 /// <summary>Where a seed set lives: per project (testplans, rules), per Target Environment (Integration catalog, Skolenærvær) or global.</summary>

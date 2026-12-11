@@ -304,6 +304,27 @@ public sealed class ContractTestingController(ContractRegistryService registry, 
         return store.Delete(environmentId, area) ? NoContent() : NotFound();
     }
 
+    /// <summary>2026-12-11: the environment's API areas with their sign-in kind and state (Ready, Needs an API credential, Uses your sign-in, Not
+    /// supported). Never a secret.</summary>
+    [HttpGet("credentials/{environmentId}/areas")]
+    public ActionResult<IReadOnlyList<ApiAreaStatus>> Areas([FromServices] ApiAreaStore areas, [FromServices] ApiServiceCredentialStore credentials, string environmentId) =>
+        Ok(areas.Status(environmentId, credentials));
+
+    [HttpPut("credentials/{environmentId}/areas")]
+    [RequestSizeLimit(16 * 1024)]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public IActionResult SaveArea([FromServices] ApiAreaStore areas, string environmentId, [FromBody] ApiAreaDefinition area)
+    {
+        var (saved, error) = areas.Save(environmentId, area);
+        return saved is null ? UnprocessableEntity(new { message = error }) : Ok(saved);
+    }
+
+    /// <summary>Removes one API area (a seeded one comes back only with «Restore missing»); its API credential, if any, is kept.</summary>
+    [HttpDelete("credentials/{environmentId}/areas")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public IActionResult RemoveArea([FromServices] ApiAreaStore areas, string environmentId, [FromQuery] string area) =>
+        areas.Remove(environmentId, area) ? NoContent() : NotFound();
+
     /// <summary>Chain suggestions from the contract's evidence (body: optional Target Environment for step readiness). Reading only.</summary>
     [HttpPost("contracts/{key}/chain-suggestions/query")]
     public async Task<ActionResult<IReadOnlyList<ChainSuggestion>>> ChainSuggestions(string key, [FromBody] ContractTestEnvironment? environment,

@@ -59,6 +59,34 @@ public sealed class ApiServiceCredentialsPanelTests : BunitContext
     }
 
     [Fact]
+    public void API_areas_show_their_sign_in_kind_and_state_and_an_unsupported_area_says_why()
+    {
+        ApiAreaStatus Status(string area, ApiAreaSignIn kind, ApiAreaState state, bool supported = true, string? reason = null, string? scope = null) =>
+            new(new ApiAreaDefinition { Area = area, Name = area, SignIn = kind, Supported = supported, NotSupportedReason = reason, SeedKey = "m2lb-api-areas",
+                TokenUrl = "https://login.microsoftonline.com/t/oauth2/v2.0/token", Scope = scope, Role = kind == ApiAreaSignIn.ClientCredentials ? "Utdanning.Write" : null }, state, "msg", null);
+        _api.Setup(a => a.AreasAsync("qa", It.IsAny<CancellationToken>())).ReturnsAsync(((IReadOnlyList<ApiAreaStatus>)
+        [
+            Status("/api/skole/graphql", ApiAreaSignIn.Person, ApiAreaState.UsesYourSignIn),
+            Status("/api/skole/v1/utdanning", ApiAreaSignIn.ClientCredentials, ApiAreaState.NeedsCredential, scope: "api://<SkoleService API client id>/.default"),
+            Status("/scim/v2", ApiAreaSignIn.ClientCredentials, ApiAreaState.NotSupported, false, "Only Microsoft Entra ID's provisioning service may call it."),
+        ], (string?)null));
+        var cut = Render<ApiServiceCredentialsPanel>(p => p.Add(x => x.EnvironmentId, "qa"));
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=asc-area-row]").Should().HaveCount(3));
+        var rows = cut.FindAll("[data-testid=asc-area-row]");
+        rows[0].TextContent.Should().Contain("Your sign-in").And.Contain("Uses your sign-in");
+        rows[2].GetAttribute("data-state").Should().Be("NotSupported");
+        rows[2].TextContent.Should().Contain("Not supported").And.Contain("Only Microsoft Entra ID's provisioning service");
+        rows[2].QuerySelector("[data-testid=asc-area-add]").Should().BeNull("an unsupported area gets no credential");
+
+        rows[1].QuerySelector("[data-testid=asc-area-add]")!.Click();
+        cut.Find("[data-testid=asc-area]").GetAttribute("value").Should().Be("/api/skole/v1/utdanning");
+        cut.Find("[data-testid=asc-token-url]").GetAttribute("value").Should().Be("https://login.microsoftonline.com/t/oauth2/v2.0/token");
+        cut.Find("[data-testid=asc-scope]").GetAttribute("value").Should().BeNullOrEmpty("a «<…>» hint is a placeholder, never a value");
+        cut.Find("[data-testid=asc-scope]").GetAttribute("placeholder").Should().Contain("SkoleService API client id");
+    }
+
+    [Fact]
     public void Removing_an_area_credential_removes_only_that_area()
     {
         _stored = [View(null), View("/api/skole/v1/utdanning")];

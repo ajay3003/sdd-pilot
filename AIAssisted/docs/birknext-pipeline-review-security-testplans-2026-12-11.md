@@ -59,3 +59,11 @@ This matches the story's own verdict: Trivy is implemented, and MSDO and the fro
 - The environment of a nightly rescan comes from the template's `environment` parameter, or else from the job name.
 - Old snapshots: re-analyze in Source Analysis to get the per-environment `enforce`.
 - A source-only project no longer lists Pipeline Review among the Source path links. Pipeline Review is now a tool (Verktøy); the reviews list still shows it, in the Verktøy lane.
+
+## Follow-up 2026-12-11: API areas (all areas, sign-in kind, not supported)
+
+- Target Environments → Authentication → API credentials now lists **API areas**: each area's sign-in (Your sign-in / Client credentials / API key / No sign-in), app role and state (Uses your sign-in, Ready, Needs an API credential, Not supported). Never a secret.
+- Seeded per environment from `ApiAreas/m2lb-api-areas.json` (read from M2LB's proxy routes, access rules and Terraform app roles) when M2LB is imported; seed set «API areas (M2LB)» with Restore missing / Reset to default.
+- Runs: a case in an unsupported area stops with «Not supported: … » and the reason; a case in an app-only area without a credential stops with what to add (unless «Pålogging for kallet» = Egen).
+- «Add credential» on an area prefills area, kind and Bufdir's token endpoint; a «<…>» scope is a placeholder, never a value.
+- Tests: ApiAreaStoreTests (5), direct-run not-supported/needs-credential test, panel test; focused backend 209 passed, full web suite passed apart from two timing tests that passed on rerun.

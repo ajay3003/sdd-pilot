@@ -267,6 +267,30 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
             .Error.Should().StartWith("API area:");
     }
 
+    /// <summary>2026-12-11 (user: «add areas that are not supported, user should get message not supported»).</summary>
+    [Fact]
+    public async Task A_call_in_an_unsupported_API_area_is_not_sent_and_says_it_is_not_supported_and_why()
+    {
+        var areas = new ApiAreaStore(Path.Combine(_directory, "areas"));
+        areas.Ensure("m2lb-qa", ApiAreaCatalog.Find("m2lb-api-areas")!);
+        var service = new ApiCaseDirectRunService(_execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials,
+            areas: areas);
+
+        var write = await service.RunAsync(Request("POST /api/person/v1/internal/barn/get", expect: "status: 200", query: null), default);
+        write.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        write.Cause.Should().Be(ApiCaseCause.NotSupported);
+        write.Message.Should().StartWith("Not supported: Barn lookup (machine)").And.Contain("read calls");
+
+        var noCredential = await service.RunAsync(Request("GET /api/skole/v1/utdanning/code-lists", expect: "status: 200", query: null), default);
+        noCredential.Cause.Should().Be(ApiCaseCause.NeedsApiCredential);
+        noCredential.Message.Should().Contain("Utdanning.Write").And.Contain("API credentials");
+
+        Answer("""{"title":"Forbidden"}""", HttpStatusCode.Forbidden);
+        var own = await service.RunAsync(Request("GET /api/skole/v1/utdanning/code-lists", expect: "status: 403", query: null) with { OwnSignIn = true }, default);
+        own.Outcome.Should().Be(ApiCaseOutcome.Passed, "«Egen» sends the call with the tester's sign-in to show the 403");
+        _handler.LastRequest.Should().NotBeNull();
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);

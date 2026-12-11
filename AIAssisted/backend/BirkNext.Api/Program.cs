@@ -749,6 +749,9 @@ builder.Services.AddScoped<BirkNext.Api.Services.IntegrationSuites.IntegrationSu
 // at rest with Data Protection; tokens memory-only). The token client fetches only configured token endpoints, under the contract-source policy.
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore(
     BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+// 2026-12-11: the API areas of each Target Environment (sign-in kind, supported or not), next to the API credentials.
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.ExecutionEvidence.ApiAreaStore(
+    BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddHttpClient(BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver.TokenClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(BirkNext.Api.Services.ContractAnalysis.ContractSourcePolicy.CreateHandler);
 builder.Services.AddSingleton<BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver>();
@@ -859,6 +862,7 @@ builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.A
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.TestplanTemplateSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.SystemGuideSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.UnattendedLoginSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.ApiAreaSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.SeedEngine>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(

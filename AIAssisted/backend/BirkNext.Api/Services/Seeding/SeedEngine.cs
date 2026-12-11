@@ -423,3 +423,61 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
             : $"BirkNext's values again: {TestIdentity} on {ApplicationUrl}. Enter its password to use it."));
     }
 }
+
+/// <summary>
+/// 2026-12-11 (user: «We need all areas...connected kind...also add areas that are not supported»): Target Environments → Authentication → API areas.
+/// The application's API areas (sign-in kind, app role, supported or not; never a secret) are seeded into the active Target Environment once, when
+/// the open project's import is recognised as the application.
+/// </summary>
+public sealed class ApiAreaSeedSource(BirkNext.Api.Services.ExecutionEvidence.ApiAreaStore store, TestPlanSuggestionService? plans = null) : ISeedSource
+{
+    public string Id => SeedSources.ApiAreas;
+
+    private async Task<IReadOnlyList<BirkNext.Api.Services.ExecutionEvidence.ApiAreaSeed>> RecognisedAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (plans is null || string.IsNullOrWhiteSpace(scope.ProjectKey)) return [];
+        var (application, paths) = await plans.ImportFactsForAsync(scope.ProjectKey, ct);
+        return [.. BirkNext.Api.Services.ExecutionEvidence.ApiAreaCatalog.All.Where(s => s.Matches(application, paths))];
+    }
+
+    public async Task<int> EnsureAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.EnvironmentId)) return 0;
+        var added = 0;
+        foreach (var seed in await RecognisedAsync(scope, ct)) added += store.Ensure(scope.EnvironmentId, seed);
+        return added;
+    }
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.EnvironmentId)) return [];
+        var recognised = await RecognisedAsync(scope, ct);
+        var env = scope.EnvironmentId;
+        return [.. BirkNext.Api.Services.ExecutionEvidence.ApiAreaCatalog.All.Where(s => recognised.Contains(s) || store.Applied(env, s.Key)).Select(seed =>
+        {
+            var (items, missing, edited) = store.SeedState(env, seed);
+            return new SeedSet(Id, seed.Key, $"API areas ({seed.ApplicationName})", "Target Environments",
+                $"Seeded when {seed.ApplicationName} is imported and a Target Environment is active", SeedScopeKind.Environment,
+                "/admin/system-settings?section=target-environments&tab=auth", "API areas you added and every API credential (with its secret) are kept.")
+            {
+                Applied = store.Applied(env, seed.Key), Items = items, Missing = missing, Edited = edited,
+                TriggerNorwegian = $"Lagt inn når {seed.ApplicationName} importeres og et målmiljø er aktivt",
+                KeptOnResetNorwegian = "API-områder du har lagt til, og alle API-legitimasjoner (med hemmeligheten), beholdes.",
+                Note = "Never a secret: a credential for an area is entered by a person.",
+            };
+        })];
+    }
+
+    public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.EnvironmentId) || BirkNext.Api.Services.ExecutionEvidence.ApiAreaCatalog.Find(key) is not { } seed)
+            return Task.FromResult<SeedActionResult?>(null);
+        if (action == SeedAction.RestoreMissing)
+        {
+            var n = store.RestoreMissing(scope.EnvironmentId, seed);
+            return Task.FromResult<SeedActionResult?>(new(Id, key, action, n, n == 0 ? "Nothing was missing." : $"{SeedEngine.Plural(n, "API area", "API areas")} added back."));
+        }
+        var count = store.ResetToDefault(scope.EnvironmentId, seed);
+        return Task.FromResult<SeedActionResult?>(new(Id, key, action, count, $"{SeedEngine.Plural(count, "API area has", "API areas have")} BirkNext's values again; your own areas and every credential were kept."));
+    }
+}

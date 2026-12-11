@@ -216,6 +216,8 @@ public static class ApiTestPlansPresentation
                     ApiCaseCause.NotPermitted => ($"{api}{cases} — the signed-in user lacks the permission (a role question, not the sign-in)", AlertSeverity.Danger),
                     ApiCaseCause.SignInNotAvailable => ($"{api}{cases} — no sign-in available", AlertSeverity.Warning),
                     ApiCaseCause.Unreachable => ($"{api}{cases} — the server could not be reached", AlertSeverity.Danger),
+                    ApiCaseCause.NotSupported => ($"{api}{cases} — not supported: BirkNext cannot test this API area", AlertSeverity.Info),
+                    ApiCaseCause.NeedsApiCredential => ($"{api}{cases} — only an application may call it: add an API credential (Target Environments → Authentication)", AlertSeverity.Warning),
                     _ => ($"{cases} incomplete — the case lacks what it needs to run", AlertSeverity.Info),
                 };
                 return new WhyLine(g.Key.Cause, g.Key.Api, n, text, g.OrderByDescending(r => r.At).First().Message, severity);

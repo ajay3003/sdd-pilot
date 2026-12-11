@@ -66,7 +66,7 @@ public static class UserGuideContent
         new("local-tester-trust", "Local Tester trust", TestSetup, "local tester trust trusted target environment local development dev qa test switch environment types loopback local tester mode production rc never configuration targetenvironments trusted active runs submission dry run"),
         new("connected-systems", "Connected Systems", TestSetup, "altinn system provider detect needs attention blocked review required manual automated readiness",
             "per-hop-authentication", "needs-attention", "detection-vs-configuration", "manual-vs-automated"),
-        new("browser-authentication", "Browser authentication", TestSetup, "authentication attended unattended login mfa automation identity credential validate automated execution scheduled browser api credentials client credentials app role api key api area utdanning.write",
+        new("browser-authentication", "Browser authentication", TestSetup, "authentication attended unattended login mfa automation identity credential validate automated execution scheduled browser api credentials client credentials app role api key api area api areas not supported sign-in kind utdanning.write",
             "attended-login", "default-sign-in", "unattended-login", "api-credentials"),
         new("integrations", "Integration Catalog and IQR", TestSetup, "integration catalog iqr integration quality review proposal technical relationship consumer mapping contract"),
         new("test-data", "Test Data", TestSetup, "asset reporter child identity xml fixture payload scalar alias mapping fodselsnummer provenance built-in restore approve kode67",

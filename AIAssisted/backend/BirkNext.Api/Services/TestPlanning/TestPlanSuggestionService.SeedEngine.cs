@@ -9,6 +9,15 @@ public sealed record SeedPlanState(PermanentTestPlanDefinition Definition, TestP
 /// <summary>2026-12-09 (shared seed engine): the testplan and classification-rule parts of «Restore missing» and «Reset to default».</summary>
 public sealed partial class TestPlanSuggestionService
 {
+    /// <summary>2026-12-11 (API area seeds): the application key and source paths of the project's current import — what every application seed
+    /// is recognised by. (null, []) when the project has no import.</summary>
+    public async Task<(string? Application, IReadOnlyCollection<string> Paths)> ImportFactsForAsync(string projectKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(projectKey)) return (null, []);
+        try { return await ImportFactsAsync(TestScenarioDiscoveryService.Key(projectKey), ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return (null, []); }
+    }
+
     /// <summary>2026-12-09 (seed engine): the Source Analysis snapshot(s) of the project's current import — what an application's seed is
     /// recognised by (components and projects, never the archive name).</summary>
     public async Task<IReadOnlyList<BirkNext.Integrations.IqrSourceSnapshot>> ProjectImportSnapshotsAsync(string projectKey, CancellationToken ct)

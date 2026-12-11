@@ -51,6 +51,25 @@
         The run says which one it used («API credential for /api/skole/v1/utdanning (client credentials)»). The app registration and its role come from IT (an access
         request, not an exception); the secret is stored encrypted on your BirkNext backend, never shown again, never seeded and never in a backup. API runs from testplans and
         Contract Testing use it.</p>
+    <p data-testid="guide-api-areas"><strong>API areas.</strong> Above the credentials, <em>API areas</em> lists every part of the application's API and how it is signed in.
+        BirkNext fills it from the application's source when the project is imported and the environment is active (M2LB: the proxy routes, each service's access rule and
+        the app roles in Terraform). It never holds a secret. Each area shows its <em>Sign-in</em> — <em>Your sign-in</em> (a person: the Attended or Unattended switch),
+        <em>Client credentials</em> or <em>API key</em> (only an application may call it), or <em>No sign-in</em> — and its <em>State</em>:</p>
+    <ul class="ug-list" data-testid="guide-api-area-states">
+        <li><strong>Uses your sign-in</strong> / <strong>No sign-in needed</strong>: nothing to do.</li>
+        <li><strong>Needs an API credential</strong>: only an application may call it. <em>Add credential</em> opens the form with what BirkNext knows (the area, the kind,
+            Bufdir's token endpoint); you enter the client id, the scope and the secret from IT. A testplan case that calls the area is not sent until then, and says so —
+            unless the case's «Pålogging for kallet» is <em>Egen</em>, which sends it with your own sign-in to show the 403.</li>
+        <li><strong>Ready</strong>: a credential for the area is saved; BirkNext calls it as the application.</li>
+        <li><strong>Not supported</strong>: BirkNext cannot test it, with the reason — for example it only accepts writes (BirkNext sends read calls only), its lookups are
+            POST calls, or only Microsoft Entra ID may call it. A case that calls it stops with «Not supported: …» and the reason, and is never sent.</li>
+    </ul>
+    <p>M2LB's areas: the five GraphQL APIs and <code>/api/autorisasjon</code> (your sign-in); <code>/api/versions</code> (no sign-in); <code>/api/skole/v1/utdanning</code>
+        (client credentials, <code>Utdanning.Write</code>) and <code>/v1/internal/tiltak</code> (client credentials, the HendelseAdapter role) — neither is routed by the
+        M2LB gateway, so they need a Target Environment with the service's own address; <code>/api/person/v1/ingest/metrics</code> (GET). Not supported: Skolenærvær report
+        intake, Skole operations and local tools, Barn lookup, Person ingest, Placements per period and SCIM user provisioning. You can remove an area; System Settings →
+        Seeded content → <em>API areas (M2LB)</em> → <em>Restore missing</em> brings it back, and <em>Reset to default</em> puts BirkNext's values back (your own areas and
+        every credential are kept).</p>
     <h3 id="default-sign-in" class="ug-subtitle">Which sign-in a tool uses by default</h3>
     <p data-testid="guide-default-sign-in">API Quality Review, Frontend Quality Review, Integration Quality Review, Critical E2E, Browser Discovery and Endpoint Discovery share one
         <em>Authentication</em> choice: Attended, Unattended or None. The default is marked <em>· Default</em>, with the reason underneath:</p>

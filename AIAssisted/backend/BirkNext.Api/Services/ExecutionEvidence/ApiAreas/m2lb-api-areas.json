@@ -1,0 +1,132 @@
+{
+  "key": "m2lb-api-areas",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
+  "source": "Read from M2LB's source 2026-12-11: the proxy routes (M2LB.Proxy appsettings.json), each service's RequireAuthorization, and the app roles in Terraform layers/00-identity and 04-apps/app_role_assignments.tf. Tenant from terraform/environments/qa.tfvars.",
+  "areas": [
+    {
+      "area": "/api/person/graphql",
+      "name": "Person (GraphQL)",
+      "service": "PersonService",
+      "signIn": "Person"
+    },
+    {
+      "area": "/api/skole/graphql",
+      "name": "Skole (GraphQL)",
+      "service": "SkoleService",
+      "signIn": "Person"
+    },
+    {
+      "area": "/api/tjeneste/graphql",
+      "name": "Tjeneste (GraphQL)",
+      "service": "TjenesteService",
+      "signIn": "Person"
+    },
+    {
+      "area": "/api/hendelse/graphql",
+      "name": "Hendelse (GraphQL)",
+      "service": "HendelseService",
+      "signIn": "Person"
+    },
+    {
+      "area": "/api/autorisasjon",
+      "name": "Autorisasjon",
+      "service": "AutorisasjonService",
+      "signIn": "Person"
+    },
+    {
+      "area": "/api/versions",
+      "name": "Versions of every service",
+      "service": "M2LB gateway (Proxy)",
+      "signIn": "None"
+    },
+    {
+      "area": "/api/skole/v1/utdanning",
+      "name": "Utdanning (school data)",
+      "service": "SkoleService",
+      "signIn": "ClientCredentials",
+      "role": "Utdanning.Write",
+      "tokenUrl": "https://login.microsoftonline.com/25609970-3b75-45b9-9899-036bb1693ff3/oauth2/v2.0/token",
+      "scope": "api://<SkoleService API client id>/.default",
+      "note": "BirkNext sends the reads only (GET code-lists, GET record-ids); the writes are SkoleAdapter's. The M2LB gateway does not route this path (a call there answers 404): use a Target Environment with SkoleService's own address, reachable from your PC."
+    },
+    {
+      "area": "/api/skole/v1/skolenaervaer/reports",
+      "name": "Skolenærvær report intake",
+      "service": "SkoleService",
+      "signIn": "ClientCredentials",
+      "role": "Skolenaervaer.Submit",
+      "supported": false,
+      "notSupportedReason": "It only takes reports (POST) from Meldingsutveksleren, and BirkNext sends read calls only. Test report intake end to end in Integration Testing → Skolenærvær."
+    },
+    {
+      "area": "/api/skole/v1/operations",
+      "name": "Skole operations (period lock time)",
+      "service": "SkoleService",
+      "signIn": "Person",
+      "supported": false,
+      "notSupportedReason": "It only changes a period's lock time (PUT), and BirkNext sends read calls only. Do it in the application."
+    },
+    {
+      "area": "/api/skole/v1/local",
+      "name": "Skole local tools",
+      "service": "SkoleService",
+      "signIn": "None",
+      "supported": false,
+      "notSupportedReason": "It exists only when M2LB runs on a developer's PC, not in DEV or QA, and it only writes (POST)."
+    },
+    {
+      "area": "/api/person/v1/internal/barn",
+      "name": "Barn lookup (machine)",
+      "service": "PersonService",
+      "signIn": "ClientCredentials",
+      "role": "Barn.Lookup",
+      "supported": false,
+      "notSupportedReason": "Its lookups are POST calls (national identity numbers go in the body, never in the address), and BirkNext sends read calls (GET) only. SkoleService is its only caller."
+    },
+    {
+      "area": "/api/person/v1/ingest",
+      "name": "Person ingest",
+      "service": "PersonService",
+      "signIn": "ApiKey",
+      "header": "X-Api-Key",
+      "supported": false,
+      "notSupportedReason": "It only writes (PUT, POST, DELETE) for the ingest jobs, and BirkNext sends read calls only."
+    },
+    {
+      "area": "/api/person/v1/ingest/metrics",
+      "name": "Person ingest metrics",
+      "service": "PersonService",
+      "signIn": "Person",
+      "note": "GET only. The endpoint sets no sign-in rule of its own, so PersonService's default applies. The M2LB gateway does not route it (it routes /api/person/graphql only)."
+    },
+    {
+      "area": "/api/tjeneste/v1/internal/placements",
+      "name": "Placements per period (machine)",
+      "service": "TjenesteService",
+      "signIn": "ClientCredentials",
+      "role": "Placement.Read",
+      "supported": false,
+      "notSupportedReason": "It only answers POST calls from SkoleService, and BirkNext sends read calls (GET) only."
+    },
+    {
+      "area": "/v1/internal/tiltak",
+      "name": "Tiltak lookup (machine)",
+      "service": "TjenesteService",
+      "signIn": "ClientCredentials",
+      "role": "the HendelseAdapter role (AzureAd:HendelseAdapter in TjenesteService's settings)",
+      "tokenUrl": "https://login.microsoftonline.com/25609970-3b75-45b9-9899-036bb1693ff3/oauth2/v2.0/token",
+      "scope": "api://<TjenesteService API client id>/.default",
+      "note": "GET a tiltak by its BIRK key. The M2LB gateway does not route it: use a Target Environment with TjenesteService's own address, reachable from your PC."
+    },
+    {
+      "area": "/scim/v2",
+      "name": "User provisioning (SCIM)",
+      "service": "AutorisasjonService ScimAdapter",
+      "signIn": "ClientCredentials",
+      "supported": false,
+      "notSupportedReason": "Only Microsoft Entra ID's provisioning service may call it (it checks Entra's own app id), so no test credential is accepted. Test provisioning in Entra ID."
+    }
+  ]
+}

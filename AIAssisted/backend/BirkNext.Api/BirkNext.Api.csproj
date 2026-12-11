@@ -61,6 +61,7 @@
     <!-- Permanent test plans (2026-12-03, M03): human-authored plan content that ships inside the assembly, so it survives any data reset. -->
     <Content Remove="Services\TestPlanning\PermanentPlans\*.json" />
     <EmbeddedResource Include="Services\TestPlanning\PermanentPlans\*.json" LogicalName="BirkNext.PermanentPlans.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Services\ExecutionEvidence\ApiAreas\*.json" LogicalName="BirkNext.ApiAreas.%(Filename)%(Extension)" />
     <Content Remove="Services\TestData\Seeds\*.json" />
     <EmbeddedResource Include="Services\TestData\Seeds\*.json" LogicalName="BirkNext.TestDataSeeds.%(Filename)%(Extension)" />
     <Content Remove="Services\TestPlanning\ClassificationSeeds\*.json" />
@@ -264,6 +265,7 @@
     <Compile Include="../../shared/TestDataResourceContracts.cs" Link="Models/TestDataResourceContracts.cs" />
     <Compile Include="../../shared/M2lbChildIds.cs" Link="Models/M2lbChildIds.cs" />
     <Compile Include="../../shared/ExecutionEvidenceContracts.cs" Link="Models/ExecutionEvidenceContracts.cs" />
+    <Compile Include="../../shared/ApiAreaContracts.cs" Link="Models/ApiAreaContracts.cs" />
     <Compile Include="../../shared/ContractTestingContracts.cs" Link="Models/ContractTestingContracts.cs" />
     <Compile Include="../../shared/SecurityClassificationAssessmentContracts.cs" Link="Models/SecurityClassificationAssessmentContracts.cs" />
     <Compile Include="../../shared/ScimProvisioningContracts.cs" Link="Models/ScimProvisioningContracts.cs" />

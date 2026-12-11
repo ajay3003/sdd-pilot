@@ -599,7 +599,7 @@ public sealed record ApiCaseRunResult(Guid Id, string PlanId, string PlanName, s
 }
 
 /// <summary>Why a case run did not give a judgement (or failed for a reason outside the case's checks).</summary>
-public enum ApiCaseCause { None, WaitingForSignIn, SignInRefused, NotPermitted, SignInNotAvailable, Unreachable, CaseIncomplete }
+public enum ApiCaseCause { None, WaitingForSignIn, SignInRefused, NotPermitted, SignInNotAvailable, Unreachable, CaseIncomplete, NotSupported, NeedsApiCredential }
 
 /// <summary>One API case of a testplan, as API Quality Review lists it (the case's own fields; <see cref="Readable"/> = the call can be read).</summary>
 public sealed record ApiTestCaseView(string CaseId, string StableId, string Title, IReadOnlyList<string> Tools, string? Operation, string? Changes, string? Expect,

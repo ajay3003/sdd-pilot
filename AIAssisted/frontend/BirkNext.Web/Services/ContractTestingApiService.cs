@@ -60,6 +60,10 @@ public interface IContractTestingApiService
     /// <summary>2026-12-11: removes one API area's credential (<paramref name="area"/>), or the environment's own when it is null.</summary>
     Task<string?> DeleteCredentialAsync(string environmentId, string? area, CancellationToken ct = default) =>
         area is null ? DeleteCredentialAsync(environmentId, ct) : Task.FromResult<string?>("Not available.");
+    /// <summary>2026-12-11: the environment's API areas with their sign-in kind and state.</summary>
+    Task<(IReadOnlyList<ApiAreaStatus>? Areas, string? Error)> AreasAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult<(IReadOnlyList<ApiAreaStatus>?, string?)>(([], null));
+    Task<string?> RemoveAreaAsync(string environmentId, string area, CancellationToken ct = default) => Task.FromResult<string?>("Not available.");
     Task<(ContractTestSaveResult? Result, string? Error)> UpdateTestAsync(Guid testId, ContractTestEdit edit, CancellationToken ct = default);
     Task<(ContractTestDefinition? Test, string? Error)> DuplicateTestAsync(Guid testId, CancellationToken ct = default);
     Task<(IReadOnlyList<ContractTestRevisionInfo>? Revisions, string? Error)> RevisionsAsync(Guid testId, CancellationToken ct = default);
@@ -198,6 +202,12 @@ public sealed class ContractTestingApiService(HttpClient http) : IContractTestin
 
     public async Task<string?> DeleteCredentialAsync(string environmentId, string? area, CancellationToken ct = default) =>
         (await SendAsync<JsonElement?>(HttpMethod.Delete, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}{(area is null ? "" : $"?area={Uri.EscapeDataString(area)}")}", null, ct)).Error;
+
+    public Task<(IReadOnlyList<ApiAreaStatus>? Areas, string? Error)> AreasAsync(string environmentId, CancellationToken ct = default) =>
+        SendAsync<IReadOnlyList<ApiAreaStatus>>(HttpMethod.Get, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}/areas", null, ct);
+
+    public async Task<string?> RemoveAreaAsync(string environmentId, string area, CancellationToken ct = default) =>
+        (await SendAsync<JsonElement?>(HttpMethod.Delete, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}/areas?area={Uri.EscapeDataString(area)}", null, ct)).Error;
 
     public async Task<string?> DeleteCredentialAsync(string environmentId, CancellationToken ct = default) =>
         (await SendAsync<JsonElement?>(HttpMethod.Delete, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}", null, ct)).Error;
