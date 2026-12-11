@@ -596,7 +596,7 @@ public class ViewBehaviorTests : BunitContext
         var cut = Render<UserGuide>();
         cut.Find("#seeding").TextContent.Should().Be("How seeding is applied");
         cut.FindAll("[data-testid=guide-seeding] tbody tr").Select(r => r.GetAttribute("data-seed")).Should()
-            .Equal("protected-plans", "seeded-plans", "test-data", "altinn", "classification", "project-sources", "integration-catalog", "skolenaervaer-setup", "testplan-templates", "unattended-login", "target-environments", "system-guide");
+            .Equal("protected-plans", "seeded-plans", "test-data", "altinn", "classification", "project-sources", "integration-catalog", "skolenaervaer-setup", "api-areas", "testplan-templates", "unattended-login", "target-environments", "system-guide");
         cut.Find("[data-testid=guide-seed-panel-set]").Should().NotBeNull("the guide shows the shared seed panel itself");
         cut.Find("[data-testid=guide-seeding-overview]").TextContent.Should().Contain("System Settings → Seeded content");
         cut.FindAll("[data-testid=guide-seeding-common-rule] li").Should().HaveCount(5);

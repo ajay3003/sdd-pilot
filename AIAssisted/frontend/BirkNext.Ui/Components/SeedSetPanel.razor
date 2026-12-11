@@ -14,13 +14,16 @@
     <span class="ui-seed-set-state" data-testid="@($"{TestId}-state")">@StateText</span>
     @if (Note is { Length: > 0 }) { <span class="ui-seed-set-note" data-testid="@($"{TestId}-note")">@Note</span> }
     <span class="ui-seed-set-actions">
-        @if (ShowRestore)
+        @* 2026-12-11 (user: «weird looking … no tooltip … looks like 2 buttons do same job»): «Restore missing» is shown only when something
+           IS missing (the state already says «Everything is present»), so the two never sit side by side doing nothing; both buttons look
+           the same, and the tooltip sits on a wrapper so it also shows while a button is disabled (Edge shows no title on a disabled button). *@
+        @if (ShowRestore && Missing is not 0)
         {
-            <Button Size="UiSize.Sm" data-testid="@($"{TestId}-restore")" Disabled="@(Busy || !CanRestoreMissing)" OnClick="() => OnRestoreMissing.InvokeAsync()" Title="@RestoreTitle">@RestoreLabel</Button>
+            <span class="ui-seed-set-tip" title="@RestoreTitle"><Button Size="UiSize.Sm" data-testid="@($"{TestId}-restore")" Disabled="@(Busy || !CanRestoreMissing)" OnClick="() => OnRestoreMissing.InvokeAsync()" Title="@RestoreTitle" AriaLabel="@($"{RestoreLabel}: {RestoreTitle}")">@RestoreLabel@(Missing is > 0 ? $" ({Missing})" : "")</Button></span>
         }
         @if (ShowReset)
         {
-            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" data-testid="@($"{TestId}-reset")" Disabled="@(Busy || !CanResetToDefault)" OnClick="() => OnResetToDefault.InvokeAsync()" Title="@ResetTitle">@ResetLabel</Button>
+            <span class="ui-seed-set-tip" title="@ResetTitle"><Button Size="UiSize.Sm" data-testid="@($"{TestId}-reset")" Disabled="@(Busy || !CanResetToDefault)" OnClick="() => OnResetToDefault.InvokeAsync()" Title="@ResetTitle" AriaLabel="@($"{ResetLabel} {ResetTitle}")">@ResetLabel</Button></span>
         }
         @ChildContent
     </span>
@@ -62,12 +65,12 @@
     private string ResetLabel => Norwegian ? ResetLabelNo : ResetLabelEn;
 
     public static string RestoreTitleFor(bool norwegian) => norwegian
-        ? "Legger tilbake det BirkNext la inn og som er slettet. Endrer aldri noe du har endret."
-        : "Adds back what BirkNext seeded and was deleted. Never changes anything you edited.";
+        ? "Bare legger tilbake det BirkNext la inn og som er slettet. Endrer aldri noe du har endret."
+        : "Only adds back what BirkNext seeded and was deleted. Never changes anything you edited.";
 
     public static string ResetTitleFor(bool norwegian, string? kept) => (norwegian
-        ? "Gir det BirkNext la inn verdiene fra BirkNext igjen, også det du har endret. "
-        : "Gives what BirkNext seeded its original values again, also what you edited. ") + (kept ?? "");
+        ? "Overskriver endringene dine: det BirkNext la inn får BirkNext-verdiene igjen, og det som er slettet kommer tilbake. Du blir spurt først. "
+        : "Overwrites your edits: what BirkNext seeded gets BirkNext's values again, and what was deleted comes back. You are asked first. ") + (kept ?? "");
 
     private string RestoreTitle => RestoreTitleFor(Norwegian);
     private string ResetTitle => ResetTitleFor(Norwegian, KeptOnReset).Trim();

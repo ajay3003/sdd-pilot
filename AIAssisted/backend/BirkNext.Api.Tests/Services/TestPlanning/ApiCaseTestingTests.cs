@@ -602,7 +602,7 @@ public sealed class ApiCaseTestingTests
         var plan = Seeded("m2lb-us51990-skoletjeneste");
         var data = BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Load().Single(s => s.Key == "us51990").Resources.Single(r => r.Alias == "us51990-barn");
         BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Problems(data).Should().BeEmpty("the seed must be accepted by Add data");
-        data.Content.Rows.Select(r => r.Values.Single(v => v.Name == "alias").Value).Should().Equal("Ajay Barn Anand", "Barn fire Anand");
+        data.Content.Rows.Select(r => r.Values.Single(v => v.Name == "alias").Value).Should().Equal("M2LB Ajaybarn Anand", "M2LB Barnfire Anand", "M2LB Lauritz Mortensen");
         foreach (var row in data.Content.Rows)
         {
             var birkId = row.Values.Single(v => v.Name == "birkId").Value;

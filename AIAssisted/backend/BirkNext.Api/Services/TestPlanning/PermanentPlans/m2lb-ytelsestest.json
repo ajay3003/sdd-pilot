@@ -71,6 +71,18 @@
       ],
       "testLevel": "Integration",
       "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:yt-g5",
+      "name": "5. Automatisk røyktest (lett last)",
+      "cases": [
+        "YT-13",
+        "YT-14",
+        "YT-15",
+        "YT-16"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
     }
   ],
   "cases": [
@@ -652,6 +664,188 @@
         "measurements": "poster per minutt",
         "monitoring": "Application Insights / Grafana for tjenesten og databasen",
         "responsibleRole": "Ytelsestester"
+      }
+    },
+    {
+      "id": "YT-13",
+      "title": "Røyktest: søk i PersonService svarer innen p95 < 2 sekunder ved lett last",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Fange tidlig at søk på navn med testbarna i QA (Test Data qa-testbarn, navnet «Anand») er blitt tregere, med lett last som BirkNext kjører automatisk (Ytelsestest → Automated testplans). Erstatter ikke YT-04: full dimensjonerende last krever avtale med tjenesteeierne og kjøres manuelt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig. Lett last (noen få virtuelle brukere, kort tid) trenger ingen egen avtale."
+      ],
+      "steps": [
+        {
+          "action": "Kjør søk på navn med testbarna i QA (Test Data qa-testbarn, navnet «Anand») med 5 samtidige virtuelle brukere i 1 minutt (k6 i Performance Test Review, bare lesekall).",
+          "expected": "Alle kallene lykkes (feilrate 0 %)."
+        },
+        {
+          "action": "Les svartiden i kjørerapporten.",
+          "expected": "p95 < 2 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Kjørerapporten fra Performance Test Review, registrert på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "GraphQL-søk i PersonService",
+        "workload": "5 samtidige virtuelle brukere i 1 minutt",
+        "acceptanceCriteria": "p95 < 2 sekunder",
+        "thresholdSource": "SC-002 i PersonService/specs/001-person-module/spec.md",
+        "targetEnvironment": "QA, lett last (røyktest)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "BirkNext (automatisk), Ytelsestester følger opp",
+        "concurrency": "5 samtidige virtuelle brukere"
+      }
+    },
+    {
+      "id": "YT-14",
+      "title": "Røyktest: hendelsestidslinjen svarer innen p95 < 2 sekunder ved lett last",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Fange tidlig at henting av hendelsestidslinjen for testbarna i QA er blitt tregere, med lett last som BirkNext kjører automatisk (Ytelsestest → Automated testplans). Erstatter ikke YT-05: full dimensjonerende last krever avtale med tjenesteeierne og kjøres manuelt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig. Lett last (noen få virtuelle brukere, kort tid) trenger ingen egen avtale."
+      ],
+      "steps": [
+        {
+          "action": "Kjør henting av hendelsestidslinjen for testbarna i QA med 5 samtidige virtuelle brukere i 1 minutt (k6 i Performance Test Review, bare lesekall).",
+          "expected": "Alle kallene lykkes (feilrate 0 %)."
+        },
+        {
+          "action": "Les svartiden i kjørerapporten.",
+          "expected": "p95 < 2 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Kjørerapporten fra Performance Test Review, registrert på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "HendelseService/specs/001-hendelsestjenesten/spec.md",
+          "section": "Success Criteria",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Henting av hendelsestidslinje (hentHendelserForBarn)",
+        "workload": "5 samtidige virtuelle brukere i 1 minutt",
+        "acceptanceCriteria": "p95 < 2 sekunder",
+        "thresholdSource": "Success Criteria i HendelseService/specs/001-hendelsestjenesten/spec.md",
+        "targetEnvironment": "QA, lett last (røyktest)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "BirkNext (automatisk), Ytelsestester følger opp",
+        "concurrency": "5 samtidige virtuelle brukere"
+      },
+      "sourceNote": "Kriteriet står i spesifikasjonens tabell «Success Criteria» (uten SC-nummer); hele avsnittet følges for endringer."
+    },
+    {
+      "id": "YT-15",
+      "title": "Røyktest: plasseringshistorikken i TjenesteService svarer under 500 millisekunder ved lett last",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Fange tidlig at plasseringshistorikken for testbarna i QA er blitt tregere, med lett last som BirkNext kjører automatisk (Ytelsestest → Automated testplans). Erstatter ikke YT-06: full dimensjonerende last krever avtale med tjenesteeierne og kjøres manuelt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig. Lett last (noen få virtuelle brukere, kort tid) trenger ingen egen avtale."
+      ],
+      "steps": [
+        {
+          "action": "Kjør plasseringshistorikken for testbarna i QA med 2 samtidige virtuelle brukere i 1 minutt (k6 i Performance Test Review, bare lesekall).",
+          "expected": "Alle kallene lykkes (feilrate 0 %)."
+        },
+        {
+          "action": "Les svartiden i kjørerapporten.",
+          "expected": "under 500 millisekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Kjørerapporten fra Performance Test Review, registrert på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+          "criterion": "SC-001",
+          "strength": "direct"
+        },
+        {
+          "specification": "TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+          "requirement": "FR-001",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Spørring etter plasseringer for et barn",
+        "workload": "2 samtidige virtuelle brukere i 1 minutt",
+        "acceptanceCriteria": "under 500 millisekunder",
+        "thresholdSource": "SC-001 og FR-001 i TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+        "targetEnvironment": "QA, lett last (røyktest)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "BirkNext (automatisk), Ytelsestester følger opp",
+        "concurrency": "2 samtidige virtuelle brukere"
+      }
+    },
+    {
+      "id": "YT-16",
+      "title": "Røyktest: oversikten i lese-API-et for skolerapporter svarer under 3 sekunder ved lett last",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Fange tidlig at oversikten over skolerapporter for testbrukeren i QA er blitt tregere, med lett last som BirkNext kjører automatisk (Ytelsestest → Automated testplans). Erstatter ikke YT-08: full dimensjonerende last krever avtale med tjenesteeierne og kjøres manuelt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig. Lett last (noen få virtuelle brukere, kort tid) trenger ingen egen avtale."
+      ],
+      "steps": [
+        {
+          "action": "Kjør oversikten over skolerapporter for testbrukeren i QA med 2 samtidige virtuelle brukere i 1 minutt (k6 i Performance Test Review, bare lesekall).",
+          "expected": "Alle kallene lykkes (feilrate 0 %)."
+        },
+        {
+          "action": "Les svartiden i kjørerapporten.",
+          "expected": "under 3 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Kjørerapporten fra Performance Test Review, registrert på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Oversikt over skolerapporter (lese-API)",
+        "workload": "2 samtidige virtuelle brukere i 1 minutt",
+        "acceptanceCriteria": "under 3 sekunder",
+        "thresholdSource": "SC-006 i specs/005-school-report-read-api/spec.md",
+        "targetEnvironment": "QA, lett last (røyktest)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "BirkNext (automatisk), Ytelsestester følger opp",
+        "concurrency": "2 samtidige virtuelle brukere"
       }
     }
   ]

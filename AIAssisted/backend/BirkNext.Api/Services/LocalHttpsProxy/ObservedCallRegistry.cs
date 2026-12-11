@@ -67,6 +67,19 @@ internal sealed class ObservedCallRegistry(int callsPerEndpoint = 10, int maxEnd
                 }).ToList();
     }
 
+    /// <summary>2026-12-11 (user: «I dont see an Clear all»): forgets every captured call of the session; returns how many there were.</summary>
+    public int Clear()
+    {
+        lock (_lock)
+        {
+            var count = _oldestFirst.Count;
+            _byEndpoint.Clear();
+            _oldestFirst.Clear();
+            _bytes = 0;
+            return count;
+        }
+    }
+
     /// <summary>Drops every values view (bodies, query values, GraphQL variables and messages): only structure views remain.</summary>
     public void WipeValues()
     {
@@ -87,11 +100,6 @@ internal sealed class ObservedCallRegistry(int callsPerEndpoint = 10, int maxEnd
                 node = node.Next;
             }
         }
-    }
-
-    public void Clear()
-    {
-        lock (_lock) { _byEndpoint.Clear(); _oldestFirst.Clear(); _bytes = 0; }
     }
 
     private void Remove(Stored stored)

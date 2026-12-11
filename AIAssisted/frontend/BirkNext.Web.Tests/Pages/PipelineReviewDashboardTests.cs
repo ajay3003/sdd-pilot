@@ -73,10 +73,10 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         page.Find("[data-testid=pr-evidence-versions]").TextContent.Should().Contain("v1").And.Contain("v2");
         page.Find("[data-testid=pr-reanalyze]").GetAttribute("href").Should().Be("source-analysis");
 
-        page.FindAll("[data-testid^=pr-tab-]").Select(t => t.TextContent).Should().Equal("Overview", "Flow", "Findings", "Tests", "Security", "Environments", "Dependencies", "Changes");
+        page.FindAll("[data-testid=pr-tabs] [role=tab]").Select(t => t.TextContent).Should().Equal("Overview", "Flow", "Findings", "Tests", "Security", "Environments", "Dependencies", "Changes");
         foreach (var tab in new[] { "flow", "gaps", "tests", "environments", "dependencies", "changes" })
         {
-            page.Find($"[data-testid=pr-tab-{tab}]").Click();
+            page.Find($"[data-testid=pr-tabs] [data-key={tab}]").Click();
             page.Find("[data-testid=pr-placeholder]").GetAttribute("data-tab").Should().Be(tab);
             page.Find("[data-testid=pr-placeholder]").TextContent.Should().Contain("Refresh");
         }
@@ -113,7 +113,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
             ],
         };
         var page = Page(Option(ciCd: 2, pipelines: 4, repository: "shop"), result);
-        page.Find("[data-testid=pr-tab-tests]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=tests]").Click();
 
         var kinds = page.FindAll("[data-testid=pr-dependency-kind]");
         kinds.Select(k => k.GetAttribute("data-kind")).Should().Equal("Restore / install", "Security / license scan");
@@ -184,7 +184,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         box.GetAttribute("aria-describedby").Should().Be("pr-metadata-help");
         page.Find("#pr-metadata-help").TextContent.Should().Contain("works without them").And.Contain("not a prerequisite");
         page.Find("[data-testid=pr-runtime-metadata] .sd-pill").GetAttribute("data-status").Should().Be("Not included");
-        page.FindAll("[data-testid=pr-tab-flow]").Should().ContainSingle("the source review is usable without metadata");
+        page.FindAll("[data-testid=pr-tabs] [data-key=flow]").Should().ContainSingle("the source review is usable without metadata");
 
         box.Change(true);
         page.WaitForAssertion(() => page.Find("[data-testid=pr-runtime-metadata] .sd-pill").GetAttribute("data-status").Should().Be("Included"));
@@ -194,7 +194,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     public void FlowNodes_AreTypedFromEvidence_AndReadAsAnOrderedList()
     {
         var page = Page(Option(ciCd: 2, pipelines: 4, repository: "shop"), Shop());
-        page.Find("[data-testid=pr-tab-flow]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=flow]").Click();
 
         var nodes = page.FindAll("[data-testid=pr-flow-node]");
         nodes.Should().NotBeEmpty();
@@ -242,7 +242,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
     public void Changes_WithOneSnapshot_IsNotAvailable_NotNoChanges()
     {
         var page = Page(Option(ciCd: 2, pipelines: 4, repository: "shop"), Shop());
-        page.Find("[data-testid=pr-tab-changes]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=changes]").Click();
         page.Find("[data-testid=pr-changes]").TextContent.Should().Contain("Only one Source Analysis snapshot").And.NotContain("No pipeline definition change");
     }
 }

@@ -6,7 +6,7 @@
     {
       "alias": "us51990-barn",
       "label": "US 51990 – syntetiske testbarn i M2LB QA",
-      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». BirkNext regner ut barnRegistreringId fra birkId, slik M2LB gjør, så den er lik i alle miljøer; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå.",
+      "description": "Syntetiske testbarn som allerede finnes i M2LB QA, brukt av testplanen «US 51990 – Skoletjeneste via API Quality Review». BirkNext regner ut barnRegistreringId fra birkId, slik M2LB gjør, så den er lik i alle miljøer; testplanen bruker verdien gjennom {testdata:us51990-barn/<rad>/barnRegistreringId}. Perioden er 2026-11 (låses 11.12.2026 kl. 06:00); bytt periode her og i testplanen om dere bruker en annen. Forventningene er en første antakelse: den første kjøringen viser svaret, og dataene i QA eller forventningene justeres etterpå. Oppdatert 2026-12-11 etter QA-oversikten: ingen testbarn har registrert nærvær i QA ennå.",
       "appliesTo": [
         "m2lb",
         "skolenaervaer",
@@ -21,7 +21,7 @@
               {
                 "name": "alias",
                 "type": "String",
-                "value": "Ajay Barn Anand",
+                "value": "M2LB Ajaybarn Anand",
                 "required": true
               },
               {
@@ -45,13 +45,13 @@
               {
                 "name": "rolle",
                 "type": "String",
-                "value": "Har utdanningsforhold og har levert rapport for perioden",
+                "value": "Registrert på skole fra 01.12.2026 (QA-oversikten): ikke med i perioden 2026-11",
                 "required": true
               },
               {
                 "name": "forventet",
                 "type": "String",
-                "value": "readable true, periodState LOCKED, expectedToReport true, minst én mottatt rapport",
+                "value": "readable true, expectedToReport false for 2026-11 (ingen skoleregistrering i perioden)",
                 "required": true
               }
             ]
@@ -62,7 +62,7 @@
               {
                 "name": "alias",
                 "type": "String",
-                "value": "Barn fire Anand",
+                "value": "M2LB Barnfire Anand",
                 "required": true
               },
               {
@@ -86,13 +86,54 @@
               {
                 "name": "rolle",
                 "type": "String",
-                "value": "Har utdanningsforhold, men ingen rapport for perioden",
+                "value": "Registrert på skole fra 15.09.2026, ingen nærvær registrert i QA: forventes å rapportere, men har ingen rapport for perioden",
                 "required": true
               },
               {
                 "name": "forventet",
                 "type": "String",
                 "value": "readable true, periodState LOCKED, expectedToReport true, ingen rapporter",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "barn-rapport",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "M2LB Lauritz Mortensen",
+                "required": true
+              },
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0573",
+                "required": false
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "72386de9-a127-b606-488b-004e5b573b9e",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-11",
+                "required": true
+              },
+              {
+                "name": "rolle",
+                "type": "String",
+                "value": "Registrert på skole fra 26.11.2026. Har ingen rapport i QA ennå: send én for 2026-11 med Skolenærvær Testing før testtilfellet kjøres",
+                "required": true
+              },
+              {
+                "name": "forventet",
+                "type": "String",
+                "value": "readable true, periodState LOCKED, expectedToReport true, minst én mottatt rapport (etter innsending)",
                 "required": true
               }
             ]

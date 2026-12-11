@@ -208,6 +208,22 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
                         displayName: Trivy image re-scan
                 """,
         };
+        // Seeding reads the import's specification catalog, so the archive carries one specification (like M2LB's specs folders).
+        files[$"{project}/PersonService/specs/001-pipeline/spec.md"] = """
+            # Feature Specification: Person pipeline
+
+            ## User Scenarios & Testing
+
+            ### User Story 1 - Deploy safely (Priority: P1)
+
+            **Acceptance Scenarios**:
+
+            1. **Given** a change, **When** the pipeline runs, **Then** the image is scanned before it is pushed.
+
+            ## Requirements
+
+            - **FR-001**: The pipeline MUST scan the image before it is pushed.
+            """;
         // The seeded plan belongs to M2LB: an import with its six service folders (whatever the archive is called).
         foreach (var x in Services)
         {

@@ -374,6 +374,19 @@ public sealed class ObservedCallRegistryTests
     }
 
     [Fact]
+    public void ClearAll_ForgetsEveryCapturedCall_AndNewCallsAreKeptAgain()
+    {
+        var registry = new ObservedCallRegistry();
+        registry.Add(Call("/api/a", "c1", "body"), null);
+        registry.Add(Call("/api/b", "c2", "body"), null);
+        Assert.Equal(2, registry.Clear());
+        Assert.Equal(0, registry.Count);
+        Assert.Empty(registry.All(false, includeBodies: true));
+        registry.Add(Call("/api/a", "c3"), null);
+        Assert.Equal(["c3"], registry.All(false, includeBodies: false).Select(c => c.Id));
+    }
+
+    [Fact]
     public void AllWithoutBodies_DropsBodyText()
     {
         var registry = new ObservedCallRegistry();

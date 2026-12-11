@@ -32,6 +32,9 @@ public interface ILocalHttpsProxyService
     /// <summary>Turns real values on or off for the running session. Off wipes values already kept.</summary>
     Task<ObservedCallValuesState> SetObservedCallValuesAsync(ObservedCallValuesRequest request) =>
         Task.FromResult(new ObservedCallValuesState(false, "Call inspection is not available in this host."));
+    /// <summary>2026-12-11: forgets every captured call of the running session (Endpoint Discovery «Clear all»); returns how many there were.
+    /// The sign-in, the values switch and the session itself are kept.</summary>
+    Task<int> ClearObservedCallsAsync(LocalHttpsProxySessionRequest session) => Task.FromResult(0);
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint) => new();
     /// <summary>One captured call of the running session, with bodies as the values switch allows; null when it is gone (2026-12-06, API cases).</summary>
@@ -263,6 +266,19 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
                 Array.Clear(sent.ResponseBody);
                 sent.ResponseBody = [];
             }
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<int> ClearObservedCallsAsync(LocalHttpsProxySessionRequest request)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var session = Get(request);
+            var cleared = session.ClearCalls();
+            logger?.LogInformation("ObservedCallsCleared {RuntimeId} {ProfileId} {Count}", session.Id, session.Scope.ProfileId, cleared);
+            return cleared;
         }
         finally { _gate.Release(); }
     }
@@ -762,6 +778,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         public List<ObservedCall> AllCalls(bool includeBodies) => _calls.All(_showValues, includeBodies);
 
         public void AddCall(ObservedCall structure, ObservedCall? values) => _calls.Add(structure, values);
+        public int ClearCalls() => _calls.Clear();
 
         /// <summary>Stops inspecting and forgets every captured call (with the session).</summary>
         public void StopCalls()

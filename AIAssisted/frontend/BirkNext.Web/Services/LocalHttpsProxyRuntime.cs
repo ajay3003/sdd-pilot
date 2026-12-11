@@ -37,6 +37,8 @@ public interface ILocalHttpsProxyApiService
     Task<ObservedCallResendResult> ResendObservedCallAsync(ObservedCallResendRequest request) =>
         Task.FromResult(new ObservedCallResendResult(false, "Resend is not available in this host."));
     /// <summary>Every captured call of the environment's running session, without bodies: the evidence for "Seen in real use".</summary>
+    /// <summary>2026-12-11: forgets every captured call of the running session; null on success, else the reason.</summary>
+    Task<string?> ClearObservedCallsAsync(LocalHttpsProxySessionRequest request) => Task.FromResult<string?>("Not available.");
     Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) => Task.FromResult(new ObservedCallsSnapshot());
     /// <summary>2026-12-06: «Run» on a testplan's API case (API Quality Review → Testplaner), through the backend.</summary>
     Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) => Task.FromResult<BirkNext.TestPlanning.ApiCaseRunResult?>(null);
@@ -103,6 +105,11 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
         PostAsync<ObservedCallValuesState>("api/local-https-proxy/observed-calls/values", request);
     public Task<ObservedCallResendResult> ResendObservedCallAsync(ObservedCallResendRequest request) =>
         PostAsync<ObservedCallResendResult>("api/local-https-proxy/observed-calls/resend", request);
+    public async Task<string?> ClearObservedCallsAsync(LocalHttpsProxySessionRequest request)
+    {
+        try { await PostAsync<System.Text.Json.JsonElement>("api/local-https-proxy/observed-calls/clear", request); return null; }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException) { return e.Message; }
+    }
     public Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) =>
         PostAsync<ObservedCallsSnapshot>("api/local-https-proxy/observed-calls/all", request);
     public async Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) =>

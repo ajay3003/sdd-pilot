@@ -28,10 +28,10 @@ public sealed class SeedEngineUiTests : BunitContext
         cut.Find("[data-testid=seed-mark]").ClassList.Should().Contain("ui-seed-tag");
         cut.Find("[data-testid=seed-mark]").TextContent.Should().Contain("Seeded when M2LB is imported");
         cut.Find("[data-testid=seed-state]").TextContent.Should().Be("1 of 6 missing · 2 edited by you");
-        cut.Find("[data-testid=seed-restore]").TextContent.Trim().Should().Be("Restore missing");
+        cut.Find("[data-testid=seed-restore]").TextContent.Trim().Should().Be("Restore missing (1)", "the number missing is on the button");
         cut.Find("[data-testid=seed-restore]").GetAttribute("title").Should().Contain("Never changes anything you edited");
         cut.Find("[data-testid=seed-reset]").TextContent.Trim().Should().Be("Reset to default…");
-        cut.Find("[data-testid=seed-reset]").GetAttribute("title").Should().Contain("also what you edited").And.Contain("Rows you added are kept.");
+        cut.Find("[data-testid=seed-reset]").GetAttribute("title").Should().Contain("Overwrites your edits").And.Contain("Rows you added are kept.");
         cut.Find("[data-testid=seed-restore]").Click();
         restored.Should().Be(1);
     }
@@ -43,8 +43,9 @@ public sealed class SeedEngineUiTests : BunitContext
 
         cut.Find("[data-testid=seed-mark]").TextContent.Should().Contain("Fra BirkNext");
         cut.Find("[data-testid=seed-state]").TextContent.Should().Be("Alt er på plass (3)");
-        cut.Find("[data-testid=seed-restore]").TextContent.Trim().Should().Be(SeedSetPanel.RestoreLabelNo);
+        cut.FindAll("[data-testid=seed-restore]").Should().BeEmpty("nothing is missing, so only the reset is offered (2026-12-11: two buttons looked like one job)");
         cut.Find("[data-testid=seed-reset]").TextContent.Trim().Should().Be(SeedSetPanel.ResetLabelNo);
+        cut.Find("[data-testid=seed-reset]").ParentElement!.GetAttribute("title").Should().Contain("Overskriver endringene dine", "the tooltip also shows while the button is disabled");
     }
 
     [Fact]

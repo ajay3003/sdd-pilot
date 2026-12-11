@@ -12,28 +12,40 @@
     «Record in testplans» (the shared write-back: Bestått / Feilet by «Pipeline Review», once per case and snapshot). Archived plans are shown
     disabled; deleted plans are not listed. English (Pipeline Review); the testplan content stays as written.
 *@
+@* 2026-12-11 (user: «UI fix. Use Birknext.ui»; «Check AQR > Automated Testplans for how UI looks»): laid out like API Quality Review →
+   Automated testplans: a heading with what it judges, one toolbar (search, filter, Refresh, Record), each testplan a collapsible group with its
+   counts, and one compact row per case — what the snapshot says first, the id and title, the checks, the testplan's result on the right. A long
+   reason sits behind «Why» instead of a wall of text. *@
 <section class="prt" aria-labelledby="prt-heading" data-testid="pr-testplans">
     <div class="prt-head">
-        <div>
-            <h2 id="prt-heading">Testplans checked by Pipeline Review
-                <PageInfoTip Label="About testplans checked by Pipeline Review" TestId="prt-info" GuideTopic="pipeline-review-testplans">
-                    A case that names checks in «Sjekk i Pipeline Review» (for example «Image scan before push») gets its result from the pipeline definitions.
-                    Configured as required → Bestått; not configured → Feilet. Partly checked or nothing to judge is not recorded. Cases that need a run stay manual.
-                </PageInfoTip>
-            </h2>
-            <p class="prt-muted" data-testid="prt-source">
-                @if (_view?.Source is { Length: > 0 } source) { <text>Judged against the pipeline source in <strong>@source</strong>. Choose another snapshot under Review.</text> }
-                else { <text>No reviewed snapshot with pipelines yet: analyze the repository with its pipelines in Source Analysis.</text> }
-            </p>
-        </div>
-        <div class="prt-actions">
-            <Button Variant="ButtonVariant.Primary" Disabled="@(!CanRecord)" Busy="_recording" OnClick="RecordAsync" data-testid="prt-record"
-                    Title="@(CanRecord ? "Write Bestått / Feilet on the cases whose checks are configured or not — once per case and snapshot" : RecordReason)">Record in testplans</Button>
-            <Button Disabled="@_loading" OnClick="LoadAsync" data-testid="prt-refresh" Title="Read the testplans again">Refresh</Button>
-        </div>
+        <h2 id="prt-heading">Testplans checked by Pipeline Review
+            <PageInfoTip Label="About testplans checked by Pipeline Review" TestId="prt-info" GuideTopic="pipeline-review-testplans">
+                A case that names checks in «Sjekk i Pipeline Review» (for example «Image scan before push») gets its result from the pipeline definitions.
+                Configured as required → Bestått; not configured → Feilet. Partly checked or nothing to judge is not recorded. Cases that need a run stay manual.
+            </PageInfoTip>
+        </h2>
+        <p class="prt-muted" data-testid="prt-source">
+            @if (_view?.Source is { Length: > 0 } source) { <text>Judged against the pipeline source in <strong>@source</strong>. Choose another snapshot under Review.</text> }
+            else { <text>No reviewed snapshot with pipelines yet: analyze the repository with its pipelines in Source Analysis.</text> }
+        </p>
     </div>
 
     @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="prt-notice">@notice</Alert> }
+
+    <div class="prt-toolbar">
+        @if (_view is { Plans.Count: > 0 } toolView)
+        {
+            <input type="search" class="prt-input" placeholder="Search testplans or cases" aria-label="Search testplans checked by Pipeline Review" value="@_query" @oninput="OnSearch" data-testid="prt-search" />
+            <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="prt-filter"
+                         title="Fails now: a named check fails in the shown snapshot. Not recorded: no result in the testplan's current round. Archived: archived in Testplaner."
+                         Items="@([new("all", $"All ({toolView.Plans.Count})"), new("failed", $"Fails now ({P.Filter(toolView.Plans, "", "failed").Count})"), new("open", $"Not recorded ({P.Filter(toolView.Plans, "", "open").Count})"), new("archived", $"Archived ({toolView.Plans.Count(p => p.Archived)})")])" />
+        }
+        <span class="prt-push"></span>
+        <Button Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" data-testid="prt-refresh" Title="Read the testplans again">Refresh</Button>
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" Disabled="@(!CanRecord)" Busy="_recording" OnClick="RecordAsync" data-testid="prt-record"
+                Title="@(CanRecord ? "Write Bestått / Feilet on the cases whose checks are configured or not — once per case and snapshot" : RecordReason)">Record in testplans</Button>
+    </div>
+
     @if (_error is { } error)
     {
         <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="prt-error">@error</Alert>
@@ -49,49 +61,67 @@
             var shown = P.Filter(view.Plans, _query, _filter);
             var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
             if (_page >= pages) _page = pages - 1;
-            <div class="prt-tools">
-                <input type="search" class="prt-input" placeholder="Search testplans or cases" aria-label="Search testplans checked by Pipeline Review" value="@_query" @oninput="OnSearch" data-testid="prt-search" />
-                <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="prt-filter"
-                             title="Fails now: a named check fails in the shown snapshot. Not recorded: no result in the testplan's current round. Archived: archived in Testplaner."
-                             Items="@([new("all", $"All ({view.Plans.Count})"), new("failed", $"Fails now ({P.Filter(view.Plans, "", "failed").Count})"), new("open", $"Not recorded ({P.Filter(view.Plans, "", "open").Count})"), new("archived", $"Archived ({view.Plans.Count(p => p.Archived)})")])" />
-            </div>
+            @if (shown.Count == 0)
+            {
+                <p class="prt-muted" data-testid="prt-empty">No testplan matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearFilter">Show all testplans</Button></p>
+            }
             @foreach (var plan in shown.Skip(_page * P.PageSize).Take(P.PageSize))
             {
-                <article class="prt-plan @(plan.Archived ? "is-archived" : "")" data-testid="prt-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
-                         title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
-                    <h3 class="prt-plan-name">
-                        <a href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="prt-plan-open">@plan.PlanName</a>
-                        @if (plan.Archived) { <Tag Color="UiColor.Neutral" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="prt-plan-archived">Archived</Tag> }
-                        <span class="prt-muted prt-small">@plan.Cases.Count @(plan.Cases.Count == 1 ? "case" : "cases") · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed) passed · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed) failed</span>
-                    </h3>
-                    <ul class="prt-cases">
-                        @foreach (var c in plan.Cases)
-                        {
-                            <li class="prt-case" data-testid="prt-case" data-case="@c.CaseId" data-now="@P.NowKey(c)" data-recorded="@P.RecordedKey(c)">
-                                <div class="prt-case-head">
-                                    @if (c.StableId.Length > 0) { <span class="prt-id">@c.StableId</span> }
-                                    <a class="prt-case-title" href="@P.PlanHref(plan, c.CaseId)" title="Open the case in its testplan">@c.Title</a>
-                                    <Tag Color="@P.RecordedColor(c)" title="@P.RecordedTip(c)" data-testid="prt-case-recorded">@P.RecordedText(c)</Tag>
-                                </div>
-                                @if (c.Checks.Count > 0)
-                                {
-                                    <div class="prt-checks" data-testid="prt-case-checks">
-                                        @foreach (var check in c.Checks) { <Tag Variant="TagVariant.Outline" title="@PipelineReviewCaseChecks.Describe(check)" data-testid="prt-check">@check</Tag> }
+                var fails = plan.Cases.Count(c => P.NowKey(c) == "failed");
+                var passed = plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed);
+                var failed = plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed);
+                <Details Open="@(!plan.Archived)" Class="@($"prt-plan{(plan.Archived ? " is-archived" : "")}")" data-testid="prt-plan" data-plan="@plan.PlanId"
+                         data-archived="@(plan.Archived ? "true" : null)" title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
+                    <SummaryContent>
+                        <span class="prt-plan-name">@plan.PlanName</span>
+                        <span class="prt-plan-counts">
+                            @if (plan.Archived) { <Tag Color="UiColor.Neutral" Title="@ApiTestPlansPresentation.ArchivedTip" data-testid="prt-plan-archived">Archived</Tag> }
+                            <Tag Color="UiColor.Neutral" Title="Cases in this testplan that use Pipeline Review">@plan.Cases.Count @(plan.Cases.Count == 1 ? "case" : "cases")</Tag>
+                            @if (fails > 0) { <Tag Color="UiColor.Danger" Title="Cases whose named check fails in the shown snapshot">@fails fail now</Tag> }
+                            <span class="prt-muted prt-small" title="What the testplan holds in its current round">@passed passed · @failed failed</span>
+                        </span>
+                    </SummaryContent>
+                    <ChildContent>
+                        <p class="prt-plan-open"><a href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="prt-plan-open">Open the testplan</a></p>
+                        <ul class="prt-cases">
+                            @foreach (var c in plan.Cases)
+                            {
+                                <li class="prt-case" data-testid="prt-case" data-case="@c.CaseId" data-now="@P.NowKey(c)" data-recorded="@P.RecordedKey(c)">
+                                    <div class="prt-row">
+                                        @if (c.Now is { } nowTag) { <Tag Color="@P.NowColor(nowTag.Kind)" Class="prt-now-tag" Title="What the shown snapshot says">@P.NowText(nowTag.Kind)</Tag> }
+                                        else { <Tag Color="UiColor.Neutral" Class="prt-now-tag" Title="No check named: a run or a tester gives the result">Manual</Tag> }
+                                        @if (c.StableId.Length > 0) { <span class="prt-id">@c.StableId</span> }
+                                        <a class="prt-case-title" href="@P.PlanHref(plan, c.CaseId)" title="Open the case in its testplan">@c.Title</a>
+                                        <span class="prt-push"></span>
+                                        <Tag Color="@P.RecordedColor(c)" Title="@P.RecordedTip(c)" data-testid="prt-case-recorded">@P.RecordedText(c)</Tag>
                                     </div>
-                                }
-                                else
-                                {
-                                    <p class="prt-small prt-muted" data-testid="prt-case-manual">Uses Pipeline Review, but names no check: its result comes from a run or a tester.</p>
-                                }
-                                @if (c.UnknownChecks.Count > 0) { <p class="prt-warn" data-testid="prt-case-unknown">Not a Pipeline Review check: @string.Join(", ", c.UnknownChecks)</p> }
-                                @if (c.Now is { } now)
-                                {
-                                    <p class="prt-small" data-testid="prt-case-now"><Tag Color="@P.NowColor(now.Kind)">@P.NowText(now.Kind)</Tag> @now.Summary</p>
-                                }
-                            </li>
-                        }
-                    </ul>
-                </article>
+                                    @if (c.Checks.Count > 0)
+                                    {
+                                        <div class="prt-checks" data-testid="prt-case-checks">
+                                            @foreach (var check in c.Checks) { <Tag Variant="TagVariant.Outline" title="@PipelineReviewCaseChecks.Describe(check)" data-testid="prt-check">@check</Tag> }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p class="prt-small prt-muted" data-testid="prt-case-manual">Uses Pipeline Review, but names no check: its result comes from a run or a tester.</p>
+                                    }
+                                    @if (c.UnknownChecks.Count > 0) { <p class="prt-warn" data-testid="prt-case-unknown">Not a Pipeline Review check: @string.Join(", ", c.UnknownChecks)</p> }
+                                    @if (c.Now is { } now)
+                                    {
+                                        @if (now.Summary.Length <= ShortSummary)
+                                        {
+                                            <p class="prt-small prt-muted" data-testid="prt-case-now"><span class="visually-hidden">@P.NowText(now.Kind): </span>@now.Summary</p>
+                                        }
+                                        else
+                                        {
+                                            <Details Summary="Why" Class="prt-why" data-testid="prt-case-now"><span class="visually-hidden">@P.NowText(now.Kind): </span><p class="prt-small">@now.Summary</p></Details>
+                                        }
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </ChildContent>
+                </Details>
             }
             <Pagination Total="shown.Count" PageSize="P.PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" TestIdPrefix="prt" />
         }
@@ -108,6 +138,9 @@
     /// <summary>The project whose testplans are listed; null = the selected project.</summary>
     [Parameter] public string? ProjectKey { get; set; }
 
+    /// <summary>A reason up to this length is shown in the row; a longer one (a list of pipelines) opens under «Why».</summary>
+    private const int ShortSummary = 140;
+
     private PipelineReviewCheckedView? _view;
     private string? _error, _notice, _project;
     private bool _loading, _recording, _noticeOk;
@@ -120,6 +153,7 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    private void ClearFilter() { _query = string.Empty; _filter = "all"; _page = 0; }
     private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
 
     private async Task LoadAsync()

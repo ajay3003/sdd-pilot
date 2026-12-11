@@ -87,7 +87,7 @@ public sealed class PipelineReviewPageTests : BunitContext
     public void The_flow_keeps_every_statement_with_confidence_and_evidence_drilldown()
     {
         var page = Page();
-        page.Find("[data-testid=pr-tab-flow]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=flow]").Click();
         var steps = page.FindAll("[data-testid=pr-story-step]");
         steps.Should().HaveCount(Shop().Story.Count);
         steps[10].TextContent.Should().Contain("Integration tests run in this pipeline but are not on its path").And.Contain("Confirmed");
@@ -104,7 +104,7 @@ public sealed class PipelineReviewPageTests : BunitContext
     public void Gaps_are_grouped_by_severity_with_evidence_state_separate()
     {
         var page = Page();
-        page.Find("[data-testid=pr-tab-gaps]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
         page.Find("[data-testid=pr-gaps-High]").TextContent.Should().StartWith("High");
         var high = page.Find("[data-testid=pr-finding][data-severity=High]");
         high.TextContent.Should().Contain("Severity: High").And.Contain("Evidence: Confirmed");
@@ -126,7 +126,7 @@ public sealed class PipelineReviewPageTests : BunitContext
             Evidence = pipeline.Evidence with { Line = 999 } }] };
         _api.Setup(a => a.ReviewAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync((review, (string?)null));
         var page = Page();
-        page.Find("[data-testid=pr-tab-tests]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=tests]").Click();
         page.Find("[data-testid=pr-test-gate]").Change("");
         var row = page.FindAll("[data-testid=pr-test-row]").Single(r => r.TextContent.Contains("Infrastructure checks"));
         row.QuerySelector("[data-testid=pr-test-infra]")!.TextContent.Should().Contain("scripts/check-provider-versions.py").And.Contain("Provider version report")
@@ -138,7 +138,7 @@ public sealed class PipelineReviewPageTests : BunitContext
     public void The_tests_view_separates_test_presence_from_gating_in_words_and_symbols()
     {
         var page = Page();
-        page.Find("[data-testid=pr-tab-tests]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=tests]").Click();
         page.Find("[data-testid=pr-test-gate]").Change("");
         var rows = page.FindAll("[data-testid=pr-matrix-row]");
         var integration = rows.Single(r => r.TextContent.StartsWith("Integration tests"));
@@ -152,7 +152,7 @@ public sealed class PipelineReviewPageTests : BunitContext
     public void Environments_show_reach_validation_artifact_approval_and_rollback_conservatively()
     {
         var page = Page();
-        page.Find("[data-testid=pr-tab-environments]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=environments]").Click();
         var prod = page.FindAll("[data-testid=pr-deployment]").Single(d => d.TextContent.Contains("shop-prod"));
         prod.TextContent.Should().Contain("No validation detected").And.Contain("not assessable from YAML alone").And.Contain("No rollback mechanism detected");
         prod.TextContent.Should().NotContain("No approval");
@@ -163,7 +163,7 @@ public sealed class PipelineReviewPageTests : BunitContext
     public void Dependencies_keep_triggers_artifacts_and_likely_follows_apart_and_show_path_coverage()
     {
         var page = Page();
-        page.Find("[data-testid=pr-tab-dependencies]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=dependencies]").Click();
         page.Find("[data-testid=pr-relationship][data-kind=LikelyFollows]").TextContent.Should().Contain("shop-build").And.Contain("shop-release").And.Contain("without a trigger");
         page.Find("[data-testid=pr-unresolved-templates]").TextContent.Should().Contain("compliance/checks.yml@platform");
         page.FindAll("[data-testid=pr-coverage-row]").Should().Contain(r => r.TextContent.Contains("Shop.Common") && r.TextContent.Contains("pr-validation: Does not start"));
@@ -176,7 +176,7 @@ public sealed class PipelineReviewPageTests : BunitContext
             [new(PipelineChangeKind.GatingChanged, "shop-build", "Integration tests are no longer on the QA deployment path (`DeployQA`)", "Integration tests removed from the QA dependency path — delivery validation concern.", PipelineFindingSeverity.High)],
             PipelineReviewText.ChangesBoundary));
         var page = Page();
-        page.Find("[data-testid=pr-tab-changes]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=changes]").Click();
         page.Find("[data-testid=pr-changes]").TextContent.Should().Contain("does not compare runtime execution outcomes");
         page.Find("[data-testid=pr-compare]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=pr-change][data-kind=GatingChanged]").TextContent.Should().Contain("High").And.Contain("DeployQA"));

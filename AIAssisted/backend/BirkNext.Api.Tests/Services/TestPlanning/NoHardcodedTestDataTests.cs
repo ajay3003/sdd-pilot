@@ -87,7 +87,7 @@ public sealed class NoHardcodedTestDataTests
             }
         }
         rows.Where(x => x.Alias is "kode67-barn" or "us51990-barn" or "us52881-barn")
-            .Select(x => x.Row.Values.Single(v => v.Name == "birkId").Value).Distinct().Should().BeEquivalentTo(["B022-0059", "B022-0098"]);
+            .Select(x => x.Row.Values.Single(v => v.Name == "birkId").Value).Distinct().Should().BeEquivalentTo(["B022-0059", "B022-0098", "B022-0108", "B026-0791", "B025-0573"], "Lauritz Mortensen (US 51990 report case) and the Anand family in QA: ordinært, skjult adresse, K2 = Kode 6, K1 = Kode 7");
     }
 
     /// <summary>2026-12-10 (real QA run): «inneholder ikke: …» held on an HTTP 401 answer and the case was marked Passed.</summary>

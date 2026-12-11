@@ -44,7 +44,7 @@ public sealed class PipelineReviewUxTests : BunitContext
     private IRenderedComponent<BirkNext.Web.Pages.PipelineReview> Page(string? tab = null)
     {
         var page = Render<BirkNext.Web.Pages.PipelineReview>();
-        if (tab is not null) page.Find($"[data-testid=pr-tab-{tab}]").Click();
+        if (tab is not null) page.Find($"[data-testid=pr-tabs] [data-key={tab}]").Click();
         return page;
     }
 
@@ -218,7 +218,7 @@ public sealed class PipelineReviewUxTests : BunitContext
 
         foreach (var tab in new[] { "overview", "flow", "gaps", "tests", "environments", "dependencies", "changes" })
         {
-            page.Find($"[data-testid=pr-tab-{tab}]").Click();
+            page.Find($"[data-testid=pr-tabs] [data-key={tab}]").Click();
             page.Find("[data-testid=pr-technical-body]").HasAttribute("hidden").Should().BeTrue($"technical details are collapsed on {tab}");
             page.FindAll("details[open]").Should().BeEmpty($"no disclosure starts open on {tab}");
         }
@@ -260,7 +260,7 @@ public sealed class PipelineReviewUxTests : BunitContext
         var page = Page("flow");
 
         page.FindAll("[data-testid=pr-flow-pipeline]").Should().HaveCount(_review.Pipelines.Count(p => !p.IsTemplate));
-        page.Find("[data-testid=pr-tab-gaps]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=gaps]").Click();
         page.FindAll("[data-testid=pr-finding]").Should().HaveCount(_review.Findings.Count);
     }
 }

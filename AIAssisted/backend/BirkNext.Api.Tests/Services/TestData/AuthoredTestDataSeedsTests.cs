@@ -36,6 +36,37 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
         children.Content.Rows.SelectMany(r => r.Values).Should().NotContain(v => v.Name.Contains("foedselsnummer", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>2026-12-11 (user: «update testdata seeding based on data details from QA»): «qa-testbarn» is the QA overview — every child with
+    /// its code (K1 = Kode 7, K2 = Kode 6), BirkId and the barnRegistreringId M2LB derives from it; the Kode 6/7 and US 51990 children are those
+    /// same QA children, under the same names.</summary>
+    private static string Value(TestDataDatasetRow row, string name) => row.Values.Single(v => v.Name == name).Value ?? "";
+
+    [Fact]
+    public void The_QA_children_match_the_QA_overview_and_the_other_seeds_use_them()
+    {
+        var all = AuthoredTestDataSeeds.Load();
+        var qa = all.Single(s => s.Key == "qa-testbarn").Resources.Single(r => r.Alias == "qa-testbarn");
+        AuthoredTestDataSeeds.Problems(qa).Should().BeEmpty();
+        var children = qa.Content.Rows.ToDictionary(r => Value(r, "birkId"));
+        children.Should().HaveCount(12);
+        children.Values.Should().OnlyContain(r => Value(r, "barnRegistreringId") == M2lbChildIds.BarnRegistreringId(Value(r, "birkId")));
+        children.Values.Where(r => Value(r, "elementsKode") == "K1").Should().OnlyContain(r => Value(r, "kode") == "Kode7");
+        children.Values.Where(r => Value(r, "elementsKode") == "K2").Should().OnlyContain(r => Value(r, "kode") == "Kode6");
+        Value(children["B022-0098"], "kode").Should().Be("SkjultAdresse");
+        Value(children["B022-0059"], "kode").Should().Be("Ordinaert");
+
+        var level = new Dictionary<string, string> { ["Kode6"] = "Kode6", ["Kode7"] = "Kode7", ["SkjultAdresse"] = "SkjultAdresse", ["Ingen"] = "Ordinaert" };
+        foreach (var row in all.Single(s => s.Key == "kode67").Resources.Single(r => r.Alias == "kode67-barn").Content.Rows)
+        {
+            var child = children[Value(row, "birkId")];
+            Value(child, "kode").Should().Be(level[Value(row, "sikkerhetsnivaa")], $"{Value(row, "birkId")} has that code in QA");
+            Value(row, "navn").Should().Be(Value(child, "navn"));
+            Value(row, "barnRegistreringId").Should().Be(Value(child, "barnRegistreringId"));
+        }
+        foreach (var row in all.Single(s => s.Key == "us51990").Resources.Single(r => r.Alias == "us51990-barn").Content.Rows)
+            Value(row, "alias").Should().Be(Value(children[Value(row, "birkId")], "navn"));
+    }
+
     [Fact]
     public void Seeds_are_added_once_and_a_tester_edit_is_never_overwritten()
     {

@@ -100,7 +100,15 @@
                     <Button Icon="IconName.Plus" OnClick="() => NewGraphQlDefinition(null)" data-testid="pt-empty-new-graphql">New GraphQL definition</Button>
                 </p>
                 @* 2026-12-09 (user: «difference between New definition and New GraphQL definition?»): say it. *@
-                <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A definition is one or the other — choose GraphQL when the API is GraphQL.</p></div>
+                <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A definition is one or the other — choose GraphQL when the API is GraphQL.</p>
+                @* 2026-12-11 (user: «I thought UI was fix in same as AQR > Real calls ??» → «yes»): the calls saved in API Quality Review → Real calls
+                   are on the landing page too, grouped like Real calls. «Add» starts a new unsaved definition with that call as its first step (REST or
+                   GraphQL, by the call); nothing runs. *@
+                <section class="pt-empty-saved" aria-labelledby="pt-empty-saved-title" data-testid="pt-empty-saved">
+                    <h3 id="pt-empty-saved-title">Or start from a real call you saved</h3>
+                    <BirkNext.Web.Components.PerformanceSavedCallsSource ProfileId="@_profile.Id" Steps="@([])" OnAdd="StartFromSavedAsync" />
+                </section>
+</div>
         </div>
     }
     else
@@ -733,6 +741,25 @@
         if (string.IsNullOrEmpty(id)) return;
         _message = null;
         await ReloadAsync(id);
+    }
+
+    /// <summary>2026-12-11: «Add» on a saved real call on the landing page — a new unsaved definition (GraphQL when the call is GraphQL) whose
+    /// first step is the call. Nothing runs and nothing is saved until the tester saves.</summary>
+    private Task StartFromSavedAsync((BirkNext.LocalHttpsProxy.SavedCall Call, SavedCallSteps.Conversion Conversion) added)
+    {
+        if (_profile is null) return Task.CompletedTask;
+        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be a k6 step: {added.Conversion.Refused}."; return Task.CompletedTask; }
+        if (!string.IsNullOrEmpty(step.GraphQlQuery)) NewGraphQlDefinition(null); else NewDefinition();
+        var steps = new List<HttpPerformanceStep> { step };
+        _draft = _draft with
+        {
+            Name = $"{added.Call.Name} baseline",
+            TargetType = PerformanceScenarioRuntime.TargetFor(_draft, steps),
+            Scenario = _draft.Scenario with { Steps = steps, SourceKind = BirkNext.Web.Components.PerformanceScenarioBuilder.SavedKey },
+        };
+        _message = $"New definition (unsaved) from the saved call {added.Call.Name}"
+            + (added.Conversion.Placeholders.Count > 0 ? $" — map {string.Join(", ", added.Conversion.Placeholders.Select(p => $"{{{p}}}"))} to Test Data on the step" : "") + ". Nothing has run.";
+        return Task.CompletedTask;
     }
 
     private void NewDefinition()

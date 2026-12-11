@@ -210,7 +210,9 @@ public sealed class SourcePassageTrackingTests
         plans.Values.Should().OnlyContain(d => d.Protected && d.ApplicationKey == "m2lb" && d.Cases.All(c => c.Sources.Count > 0));
         (plans["m2lb-ytelsestest"].Kind, plans["m2lb-sikkerhetstest"].Kind, plans["m2lb-personverntest"].Kind, plans["m2lb-universell-utforming"].Kind)
             .Should().Be((ScenarioTestKind.Technical, ScenarioTestKind.Technical, ScenarioTestKind.Technical, ScenarioTestKind.Both));
-        plans["m2lb-ytelsestest"].Cases.Should().HaveCount(12).And.OnlyContain(c => c.TestType == TestCaseType.Performance
+        plans["m2lb-ytelsestest"].Cases.Where(c => c.ExecutionMethod == TestExecutionMethod.Automated).Select(c => c.Id).Should()
+            .Equal(["YT-13", "YT-14", "YT-15", "YT-16"], "2026-12-11: only the read cases get an automated light-load twin; the full load stays manual");
+        plans["m2lb-ytelsestest"].Cases.Should().HaveCount(16).And.OnlyContain(c => c.TestType == TestCaseType.Performance
             && c.Performance != null && !string.IsNullOrWhiteSpace(c.Performance.AcceptanceCriteria) && !string.IsNullOrWhiteSpace(c.Performance.ThresholdSource));
         plans["m2lb-sikkerhetstest"].Cases.Should().OnlyContain(c => c.TestType == TestCaseType.Security);
         // The DPIA: security findings in Sikkerhet, privacy findings in Personvern.

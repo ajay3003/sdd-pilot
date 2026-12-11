@@ -515,3 +515,5 @@
 .ptc-step-done { color: var(--clr-success, #1a7f37); }
 .ptc-step-skipped { color: var(--clr-text-muted); }
 .ptc-step-attention { color: var(--clr-warning-text, #8a5300); }
+.pt-empty-saved { margin-top: 1rem; border-top: 1px solid var(--clr-border, #d0d7de); padding-top: .75rem; }
+.pt-empty-saved h3 { margin: 0 0 .35rem; font-size: 1rem; }

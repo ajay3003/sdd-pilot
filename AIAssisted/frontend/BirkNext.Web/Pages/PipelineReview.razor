@@ -62,7 +62,7 @@
             <div>
                 <h2>Pipeline source required</h2>
                 <p>Pipeline Review reads the pipeline definitions (YAML) in a Source Analysis snapshot. Analyze the repository that contains your pipelines first.</p>
-                <p class="prv-actions"><a class="btn-primary" href="source-analysis" data-testid="pr-open-source-analysis">Open Source Analysis</a> <a class="btn-secondary" href="technology-coverage">Technology Coverage</a></p>
+                <p class="prv-actions"><Button Variant="ButtonVariant.Primary" Href="source-analysis" data-testid="pr-open-source-analysis">Open Source Analysis</Button> <Button Href="technology-coverage">Technology Coverage</Button></p>
             </div>
         </div>
     }
@@ -80,18 +80,23 @@
                 <div><dt>Runtime metadata</dt><dd data-testid="pr-runtime-metadata">@Pill(D.MetadataStatus(_metadata, _result?.Metadata), "Azure DevOps runtime metadata")</dd></div>
             </dl>
             <p class="prv-muted" data-testid="pr-ready-meaning">Source analysis complete means the source contains enough pipeline evidence to analyze the definitions. It does not mean the pipelines passed, deployments succeeded, or all gaps are resolved. Source coverage can be Partial at the same time.</p>
+            @* 2026-12-11 (user: «Why … change source ??»): this is not a source to change — it picks WHICH analyzed snapshot (an imported
+               ZIP in Source Analysis) is reviewed. Labelled and explained as that; the actions are kit buttons and the metadata option a switch. *@
             <div class="prv-evidence-actions" data-testid="pr-scope">
-                <label class="prv-select">Change source
-                    <select value="@_snapshotId" @onchange="SelectSnapshot" data-testid="pr-snapshot">
+                <Field For="pr-snapshot-select" Label="Reviewed snapshot" Class="prv-snapshot-field"
+                       title="Pipeline Review reads the pipeline YAML of one Source Analysis snapshot (one imported ZIP or repository). The newest snapshot of the application is chosen for you; pick an older one to review it, or use Changes to compare two.">
+                    <select id="pr-snapshot-select" class="prv-snapshot-select" value="@_snapshotId" @onchange="SelectSnapshot" data-testid="pr-snapshot" aria-describedby="pr-snapshot-help">
                         @foreach (var s in _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt))
                         {
                             <option value="@s.Id">@D.OptionText(s, s.Id == NewestId)</option>
                         }
                     </select>
-                </label>
-                <a class="btn-secondary" href="source-analysis">Open Source Analysis</a>
-                <label class="prv-toggle"><input type="checkbox" checked="@_metadata" @onchange="ToggleMetadata" data-testid="pr-metadata" aria-describedby="pr-metadata-help" /> Add Azure DevOps metadata <span class="prv-muted">(optional, read-only)</span></label>
+                </Field>
+                <Button Href="source-analysis" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Import or analyze another repository; it then appears in Reviewed snapshot">Open Source Analysis</Button>
+                <Switch Checked="@_metadata" CheckedChanged="SetMetadata" Label="Add Azure DevOps metadata (optional, read-only)" Class="prv-metadata-switch"
+                        data-testid="pr-metadata" aria-describedby="pr-metadata-help" />
             </div>
+            <p class="prv-muted prv-small" id="pr-snapshot-help">The snapshot is the imported source Pipeline Review reads (name · when it was analyzed · how complete Source Analysis found it). It changes nothing in the source.</p>
             <p class="prv-muted" id="pr-metadata-help">Azure DevOps approvals, checks and run history are not part of this source-only review. Pipeline Review works without them; runtime metadata is enrichment, not a prerequisite.</p>
             <details class="prv-more" data-testid="pr-evidence-details">
                 <summary>Source &amp; evidence details</summary>
@@ -114,7 +119,7 @@
                     <p>This source snapshot was analyzed before the current CI/CD evidence model was available, so its pipelines cannot be reviewed yet. It is not a pipeline problem.</p>
                     <p class="prv-callout-meta" data-testid="pr-evidence-versions"><span>Current: <strong>@(source.CiCdAnalyzerVersion <= 0 ? "none" : $"v{source.CiCdAnalyzerVersion}")</strong></span><span>Required: <strong>v@(PipelineReviewText.RequiredCiCdVersion)</strong></span></p>
                     <p class="prv-actions">
-                        <a class="btn-primary" href="source-analysis" data-testid="pr-reanalyze">Re-analyze in Source Analysis</a>
+                        <Button Variant="ButtonVariant.Primary" Href="source-analysis" data-testid="pr-reanalyze">Re-analyze in Source Analysis</Button>
                         <span class="prv-hint">Analyze @D.SourceName(source) again to produce CI/CD evidence v@(PipelineReviewText.RequiredCiCdVersion); this page refreshes when you return.</span>
                     </p>
                 </div>
@@ -125,7 +130,7 @@
             <section class="prv-callout prv-callout-danger" data-testid="pr-state" data-state="FailedAnalysis" aria-labelledby="pr-state-h">
                 <span class="prv-callout-icon" aria-hidden="true">✕</span>
                 <div class="prv-callout-body"><h2 id="pr-state-h">Pipeline analysis failed</h2><p>@(_result?.StateReason is { Length: > 0 } reason ? reason : "Source Analysis could not read the pipeline definitions in this snapshot.")</p>
-                    <p class="prv-actions"><a class="btn-secondary" href="source-analysis">Open Source Analysis</a></p></div>
+                    <p class="prv-actions"><Button Href="source-analysis">Open Source Analysis</Button></p></div>
             </section>
         }
         else if (_result is { State: D.NoPipelines } none)
@@ -136,7 +141,7 @@
                     <h2 id="pr-state-h">@(status.Label == "Unsupported" ? "Pipeline detected, provider not supported" : "No pipeline definition detected")</h2>
                     <p>@none.StateReason</p>
                     <ul class="prv-causes"><li>No supported pipeline files in this snapshot (pipelines may live in another repository).</li><li>The pipeline technology is not supported — a tool limitation, not a quality failure.</li></ul>
-                    <p class="prv-actions"><a class="btn-secondary" href="source-analysis">Open Source Analysis</a> <a class="btn-secondary" href="technology-coverage">Technology Coverage</a></p>
+                    <p class="prv-actions"><Button Href="source-analysis">Open Source Analysis</Button> <Button Href="technology-coverage">Technology Coverage</Button></p>
                 </div>
             </section>
         }
@@ -150,12 +155,8 @@
         }
 
         <div class="prv-tabbar">
-            <div class="prv-tabs" role="group" aria-label="Pipeline Review views">
-                @foreach (var (key, label) in Tabs)
-                {
-                    <button class="prv-tab" aria-pressed="@(_tab == key ? "true" : "false")" @onclick="() => ShowTab(key)" data-testid="@($"pr-tab-{key}")">@label</button>
-                }
-            </div>
+            @* 2026-12-11 (user: «Overview … Changes tabs — UI fix. Use Birknext.ui»): the kit's tablist (each tab: data-key = the view key). *@
+            <Tabs Items="ReviewTabs" Selected="@_tab" SelectedChanged="ShowTab" Label="Pipeline Review sections" Class="prv-tabs" data-testid="pr-tabs" />
             @if (_result is { State: D.Reviewed })
             {
                 <ExportMenu Options="ExportOptions" TestId="pr-export" />
@@ -243,6 +244,9 @@
     private static readonly (string Key, string Label)[] Tabs =
         [("overview", "Overview"), ("flow", "Flow"), ("gaps", "Findings"), ("tests", "Tests"), ("security", "Security"), ("environments", "Environments"), ("dependencies", "Dependencies"), ("changes", "Changes")];
 
+    /// <summary>The review sections as kit tabs.</summary>
+    private static readonly IReadOnlyList<Tabs.TabItem> ReviewTabs = [.. Tabs.Select(t => new Tabs.TabItem(t.Key, t.Label))];
+
     private PipelineReviewSourceOption? Selected => _sources.Snapshots.FirstOrDefault(s => s.Id == _snapshotId);
     private Guid? NewestId => _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
 
@@ -323,7 +327,7 @@
     }
 
     private async Task SelectSnapshot(ChangeEventArgs e) { if (Guid.TryParse(e.Value?.ToString(), out var id)) { _snapshotId = id; await Load(); } }
-    private async Task ToggleMetadata(ChangeEventArgs e) { _metadata = e.Value is true; await Load(); }
+    private async Task SetMetadata(bool on) { _metadata = on; await Load(); }
     private void ShowTab(string key)
     {
         _tab = key;
@@ -370,7 +374,7 @@
 
     private RenderFragment EvidenceButton(string key, string about) => __builder =>
     {
-        <button class="sd-link" aria-expanded="@(Open(key) ? "true" : "false")" @onclick="() => Toggle(key)" data-testid="pr-evidence-toggle">@(Open(key) ? "Hide evidence" : "View evidence")<span class="visually-hidden"> for @about</span></button>
+        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(Open(key) ? "true" : "false")" OnClick="() => Toggle(key)" data-testid="pr-evidence-toggle">@(Open(key) ? "Hide evidence" : "View evidence")<span class="visually-hidden"> for @about</span></Button>
     };
 
     private RenderFragment EvidenceTable(IEnumerable<PipelineEvidenceRef> evidence, string? detail = null) => __builder =>
@@ -496,10 +500,26 @@
                     @foreach (var (step, index) in release.Select((s, i) => (s, i)))
                     {
                         var link = step.Label.Contains('→');
-                        <li class="@(link ? "prv-release-link" : "prv-release-step")" data-testid="pr-release-step">
-                            <span class="visually-hidden">Step @(index + 1) of @release.Count: </span><strong>@step.Label</strong>
-                            <span class="prv-release-detail">@step.Detail</span>
-                        </li>
+                        @* 2026-12-11 (UI audit): the step between two environments is a connector, not a box: an arrow, «DEV → QA» and one short
+                           verdict; the long explanation is the tooltip and stays readable below in small text. *@
+                        @if (link)
+                        {
+                            var unlinked = step.Detail.StartsWith("No source relationship", StringComparison.OrdinalIgnoreCase);
+                            <li class="prv-release-link" data-testid="pr-release-step" data-linked="@(unlinked ? "false" : "true")" title="@step.Detail">
+                                <span class="visually-hidden">Step @(index + 1) of @release.Count: </span>
+                                <Icon Name="IconName.ArrowDown" Class="prv-release-arrow" />
+                                <strong>@step.Label</strong>
+                                <Tag Color="@(unlinked ? UiColor.Warning : UiColor.Success)" Variant="TagVariant.Outline">@(unlinked ? "No link found in the pipeline source" : "Linked in source")</Tag>
+                                <span class="prv-release-detail">@step.Detail</span>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="prv-release-step" data-testid="pr-release-step">
+                                <span class="visually-hidden">Step @(index + 1) of @release.Count: </span><strong>@step.Label</strong>
+                                <span class="prv-release-detail">@step.Detail</span>
+                            </li>
+                        }
                     }
                 </ol>
                 <p class="sd-muted" data-testid="pr-path-note">Source-derived from pipeline definitions — not deployment history; no runtime execution evidence. "No source relationship detected" does not prove that promotion never happens outside source.</p>
@@ -523,7 +543,7 @@
                         <li data-testid="pr-top-group"><span class="@P.SeverityCss(g.Severity)">@g.Severity · @g.Findings.Count</span> @Code(g.Title)@if (g.Environment is { } env) { <span class="prv-group-count">· @env</span> }</li>
                     }
                 </ul>
-                @if (r.Findings.Count > 0) { <button class="sd-link" @onclick="@(() => ShowTab("gaps"))" data-testid="pr-all-gaps">View all @r.Findings.Count findings in @G.Group(r.Findings).Count groups</button> }
+                @if (r.Findings.Count > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => ShowTab("gaps"))" data-testid="pr-all-gaps">View all @r.Findings.Count findings in @G.Group(r.Findings).Count groups</Button> }
             </section>
 
             <section aria-labelledby="pr-validation-h" data-testid="pr-gating-summary">
@@ -606,7 +626,7 @@
             <h2 id="pr-probe-h">Will a change to this path be validated?</h2>
             <div class="sd-filterbar">
                 <label>Repository path <input type="search" @bind="_probePath" @bind:event="oninput" placeholder="src/Shop.Common/Money.cs" data-testid="pr-probe-path" /></label>
-                <button class="btn-primary" @onclick="Probe" disabled="@(_probing || string.IsNullOrWhiteSpace(_probePath))" aria-busy="@(_probing ? "true" : "false")" data-testid="pr-probe-run">@if (_probing) { <span class="loading-spinner" aria-hidden="true"></span><span>Checking…</span> } else { <span>Check</span> }</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="Probe" Disabled="@(string.IsNullOrWhiteSpace(_probePath))" Busy="_probing" data-testid="pr-probe-run" Title="Show which pipelines a change to this file or folder starts, and what validates it before each environment">@(_probing ? "Checking…" : "Check")</Button>
             </div>
             @if (_probe is { } probe)
             {
@@ -1056,7 +1076,7 @@
                             @foreach (var s in _sources.Snapshots.Where(s => s.Id != _snapshotId).OrderByDescending(s => s.AnalyzedAt)) { <option value="@s.Id">@s.ArchiveName · @P.Utc(s.AnalyzedAt)</option> }
                         </select>
                     </label>
-                    <button class="btn-primary" @onclick="Compare" disabled="@(_comparing || _previousId is null)" aria-busy="@(_comparing ? "true" : "false")" data-testid="pr-compare">@if (_comparing) { <span class="loading-spinner" aria-hidden="true"></span><span>Comparing…</span> } else { <span>Compare</span> }</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="Compare" Disabled="@(_previousId is null)" Busy="_comparing" data-testid="pr-compare" Title="Compare the pipeline definitions of the two snapshots">@(_comparing ? "Comparing…" : "Compare")</Button>
                 </div>
                 @if (_previousId is { } previous && _sources.Snapshots.FirstOrDefault(s => s.Id == previous) is { } other && Selected is { } currentSource && D.SourceName(other) != D.SourceName(currentSource))
                 {

@@ -242,29 +242,8 @@
     border-bottom: 1px solid var(--clr-border);
 }
 
-.prv-tabs { display: flex; gap: 0.15rem; overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
-
-.prv-tab {
-    flex: 0 0 auto;
-    padding: 0.55rem 0.85rem;
-    border: 0;
-    border-bottom: 3px solid transparent;
-    background: transparent;
-    color: var(--clr-text-muted);
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.prv-tab:hover { color: var(--clr-text-heading); background: var(--clr-surface); }
-
-.prv-tab[aria-pressed="true"] {
-    color: var(--clr-primary-hover);
-    border-bottom-color: var(--clr-primary);
-    background: var(--clr-surface-selected);
-}
-
-.prv-tab:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: -2px; }
+/* 2026-12-11: the section tabs are the kit's <Tabs> (ui-tabs); only the spacing is set here. */
+.prv-tabbar ::deep .ui-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; border-bottom: 0; }
 
 .prv-placeholder {
     padding: 1.5rem 1.25rem;
@@ -472,8 +451,17 @@
 .prv-release { display: grid; gap: 0.4rem; }
 .prv-release-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
 .prv-release-steps li { display: grid; gap: 0.1rem; padding: 0.45rem 0.7rem; border: 1px solid var(--clr-border); border-radius: var(--radius-md); min-width: 0; }
-.prv-release-link { margin-left: 1.2rem; border-style: dashed !important; background: var(--clr-surface); }
+/* 2026-12-11 (UI audit): the step between two environments is a connector line, not a dashed box. */
+.prv-release-steps li.prv-release-link { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin-left: 1.2rem; padding: 0.15rem 0 0.15rem 0.8rem;
+    border: 0; border-left: 2px solid var(--clr-border); border-radius: 0; font-size: 0.86rem; }
+.prv-release-link .prv-release-detail { flex-basis: 100%; font-size: 0.8rem; }
+.prv-release-link ::deep .prv-release-arrow { color: var(--clr-text-muted); }
 .prv-release-detail { font-size: 0.84rem; color: var(--clr-text-muted); overflow-wrap: anywhere; }
 .prv-kpis { margin-top: 0.4rem; }
 .prv-open-flow { font-weight: 600; color: var(--clr-link, #2563eb); }
 .prv-subtype { font-weight: 400; }
+
+/* 2026-12-11 (UI audit): «Reviewed snapshot» field, Open Source Analysis and the metadata switch on one row. */
+.prv-evidence-actions ::deep .prv-snapshot-field { flex: 1 1 18rem; min-width: 0; margin: 0; }
+.prv-snapshot-select { width: 100%; min-width: 0; font-size: 0.86rem; padding: 0.35rem 0.4rem; border: 1px solid var(--clr-border); border-radius: 6px; background: var(--clr-surface); }
+.prv-small { font-size: 0.8rem; }

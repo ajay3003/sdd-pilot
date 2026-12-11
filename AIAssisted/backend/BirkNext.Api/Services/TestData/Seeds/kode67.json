@@ -6,7 +6,7 @@
     {
       "alias": "kode67-barn",
       "label": "Kode 6/7 – testbarn",
-      "description": "Fire testbarn, ett per sikkerhetsnivå: Kode 6, Kode 7, skjult adresse og ugradert. Bruk barn som finnes i målmiljøet med nettopp det sikkerhetsnivået; barnRegistreringId regnes ut fra BirkId, slik M2LB gjør. Uten fødselsnummer. Forventet synlighet per saksbehandler (A har gradert tilgang til begge de graderte barna, B til ingen) følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Er barnet på en rad ikke på det sikkerhetsnivået raden sier, feiler eller bekrefter testene ingenting om gradert tilgang.",
+      "description": "Fire testbarn i M2LB QA, ett per sikkerhetsnivå, alle i Anand-familien fra QA-oversikten (2026-12-10): M2LB K2 Anand (K2 = Kode 6), M2LB K1 Anand (K1 = Kode 7), M2LB Barnfire Anand (skjult adresse) og M2LB Ajaybarn Anand (ordinært). barnRegistreringId regnes ut fra BirkId, slik M2LB gjør. Uten fødselsnummer. Forventet synlighet per saksbehandler (A har gradert tilgang til begge de graderte barna, B til ingen) følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. personerMedTilgang er kolonnen «Personer» i QA-oversikten.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -21,19 +21,19 @@
               {
                 "name": "birkId",
                 "type": "BirkId",
-                "value": "B022-0098",
+                "value": "B022-0108",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Barn fire Anand",
+                "value": "M2LB K2 Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
                 "type": "BarnRegistreringId",
-                "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
+                "value": "89a50460-128d-637f-4442-0a9f0ea79f25",
                 "required": true
               },
               {
@@ -75,6 +75,12 @@
                   "Grunndata",
                   "Skjult"
                 ]
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Testbruker birk42; Inger Lise; Mary-Ann",
+                "required": false
               }
             ]
           },
@@ -84,19 +90,19 @@
               {
                 "name": "birkId",
                 "type": "BirkId",
-                "value": "B022-0059",
+                "value": "B026-0791",
                 "required": true
               },
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Ajay Barn Anand",
+                "value": "M2LB K1 Anand",
                 "required": true
               },
               {
                 "name": "barnRegistreringId",
                 "type": "BarnRegistreringId",
-                "value": "04cc7cef-923b-39a9-c5cc-e9b681bef83a",
+                "value": "f16d5680-e4f6-d899-b8fd-41e8e04e04fc",
                 "required": true
               },
               {
@@ -138,6 +144,12 @@
                   "Grunndata",
                   "Skjult"
                 ]
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Inger Lise",
+                "required": false
               }
             ]
           },
@@ -153,7 +165,7 @@
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Barn fire Anand",
+                "value": "M2LB Barnfire Anand",
                 "required": true
               },
               {
@@ -201,6 +213,12 @@
                   "Grunndata",
                   "Skjult"
                 ]
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Testbruker birk 32; Ajay; Kenneth",
+                "required": false
               }
             ]
           },
@@ -216,7 +234,7 @@
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Ajay Barn Anand",
+                "value": "M2LB Ajaybarn Anand",
                 "required": true
               },
               {
@@ -264,6 +282,12 @@
                   "Grunndata",
                   "Skjult"
                 ]
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Kenneth",
+                "required": false
               }
             ]
           }
@@ -273,7 +297,7 @@
     {
       "alias": "kode67-sok",
       "label": "Kode 6/7 – søk på testbarna",
-      "description": "Felles start på testbarnas BirkId, brukt i searchBarn (delsøk) så ett søk treffer alle testbarna i «kode67-barn». Endre den når du bytter testbarn.",
+      "description": "Søketekst for searchBarn (navnesøk, «inneholder») som treffer alle fire testbarna i «kode67-barn» (Anand-familien i QA) i ett søk. Endre den når du bytter testbarn.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -286,9 +310,9 @@
             "id": "testbarn",
             "values": [
               {
-                "name": "birkIdPrefiks",
+                "name": "navn",
                 "type": "String",
-                "value": "B022-00",
+                "value": "Anand",
                 "required": true
               }
             ]
@@ -314,7 +338,7 @@
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Saksbehandler A – gradert tilgang",
+                "value": "Saksbehandler A – gradert tilgang (i QA: Ajay, som har tilgang til M2LB K1 Anand og K2 Anand)",
                 "required": true
               },
               {
@@ -337,7 +361,7 @@
               {
                 "name": "navn",
                 "type": "String",
-                "value": "Saksbehandler B – uten gradert tilgang",
+                "value": "Saksbehandler B – uten gradert tilgang (i QA: f.eks. Ernesta, som ikke har tilgang til Anand-barna)",
                 "required": true
               },
               {
@@ -391,7 +415,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"criteria\": {\"birkId\": \"B022-00\"}, \"page\": 1, \"pageSize\": 20}"
+        "json": "{\"criteria\": {\"name\": \"Anand\"}, \"page\": 1, \"pageSize\": 20}"
       }
     },
     {
@@ -405,7 +429,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"2efb4448-d4d3-a56b-ad13-3770b2a9f2f5\"}"
+        "json": "{\"barnRegistreringId\": \"89a50460-128d-637f-4442-0a9f0ea79f25\"}"
       }
     },
     {
@@ -419,7 +443,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\"}"
+        "json": "{\"barnRegistreringId\": \"f16d5680-e4f6-d899-b8fd-41e8e04e04fc\"}"
       }
     },
     {
@@ -433,7 +457,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\"}"
+        "json": "{\"barnRegistreringId\": \"f16d5680-e4f6-d899-b8fd-41e8e04e04fc\"}"
       }
     },
     {
@@ -447,7 +471,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"input\": {\"barnRegistreringId\": \"04cc7cef-923b-39a9-c5cc-e9b681bef83a\", \"targetUserId\": \"\", \"validTo\": \"2026-01-01T00:15:00Z\", \"reason\": \"BirkNext testkjøring (tidsbegrenset)\"}}"
+        "json": "{\"input\": {\"barnRegistreringId\": \"f16d5680-e4f6-d899-b8fd-41e8e04e04fc\", \"targetUserId\": \"\", \"validTo\": \"2026-01-01T00:15:00Z\", \"reason\": \"BirkNext testkjøring (tidsbegrenset)\"}}"
       }
     },
     {
@@ -461,7 +485,7 @@
       ],
       "content": {
         "kind": "GraphQlVariables",
-        "json": "{\"barnRegistreringId\": \"2efb4448-d4d3-a56b-ad13-3770b2a9f2f5\", \"page\": 1, \"pageSize\": 20}"
+        "json": "{\"barnRegistreringId\": \"89a50460-128d-637f-4442-0a9f0ea79f25\", \"page\": 1, \"pageSize\": 20}"
       }
     }
   ]

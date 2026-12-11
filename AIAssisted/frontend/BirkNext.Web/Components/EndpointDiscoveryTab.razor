@@ -123,7 +123,22 @@
                     }
                 </div>
                 <label>Search <input class="ed-search" placeholder="Path, operation or host" data-testid="discovery-calls-search" value="@_callSearch" @oninput="e => _callSearch = e.Value?.ToString() ?? string.Empty" /></label>
+                @if (ApiCalls.Count > 0)
+                {
+                    @if (_confirmClearCalls)
+                    {
+                        <span class="ed-confirm" role="alert" data-testid="discovery-calls-clear-note">Clear every captured call and the evidence found for this Target Environment? New calls appear again as you use the app. Configured integrations and the sign-in are kept.
+                            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" data-testid="discovery-calls-clear-confirm" Disabled="@_clearing" OnClick="ClearAllCalls">Clear all</Button>
+                            <Button Size="UiSize.Sm" OnClick="() => _confirmClearCalls = false">Cancel</Button>
+                        </span>
+                    }
+                    else
+                    {
+                        <Button Size="UiSize.Sm" data-testid="discovery-calls-clear" Title="Start over: removes the calls listed here (and the pages and shared traffic found with them) so only what you do next is shown" OnClick="() => { _confirmClearCalls = true; _clearMessage = null; }">Clear all…</Button>
+                    }
+                }
             </div>
+            @if (_clearMessage is { } cleared) { <p class="ed-note" role="status" data-testid="discovery-calls-cleared">@cleared</p> }
             @if (ApiCalls.Count == 0)
             {
                 <p class="ed-empty" data-testid="discovery-calls-empty">No REST or GraphQL calls captured yet. @(Live.ObservationActive ? "Use the app in the proxy browser: search, open a page, save something. The calls appear here." : "Start the Local HTTPS proxy (step 1 above), then use the app.")</p>
@@ -459,6 +474,9 @@
     private string? _confirmDeletePage;
     private string? _refreshing;
     private bool _confirmDeleteAll;
+    private bool _confirmClearCalls;
+    private bool _clearing;
+    private string? _clearMessage;
     private string _categoryFilter = "all";      // app = REST/GraphQL/WebSocket/Auth/Other; excludes static/telemetry
     private string _search = "";
     private string _provenanceFilter = "all";
@@ -888,6 +906,24 @@
         _confirmDeletePage = null;
         if (Profile is not null) { await Discovery.DeletePageAsync(JS, Profile.Id, identity); if (_selectedPage == identity) _selectedPage = null; StateHasChanged(); }
     }
+    /// <summary>2026-12-11 (user: «I dont see an Clear all»): the API calls view clears what it lists — the retained discovery evidence of this
+    /// Target Environment and the running proxy session's captured calls (the call inspector), so only new traffic shows.</summary>
+    private async Task ClearAllCalls()
+    {
+        if (Profile is null) return;
+        _clearing = true;
+        try
+        {
+            await Discovery.DeleteAllAsync(JS, Profile.Id);
+            _selectedPage = null;
+            string? proxyProblem = null;
+            if (ProxyStatus.SessionId is { Length: > 0 } session && ProxyStatus.ContextFingerprint is { Length: > 0 } fingerprint && Services.GetService<ILocalHttpsProxyApiService>() is { } api)
+                proxyProblem = await api.ClearObservedCallsAsync(new LocalHttpsProxySessionRequest(session, Profile.Id, fingerprint));
+            _clearMessage = proxyProblem is null ? "Cleared. Use the app again and the calls appear here." : "Cleared the list. The proxy could not be reached, so call details captured earlier may still open until it restarts.";
+        }
+        finally { _clearing = false; _confirmClearCalls = false; }
+    }
+
     private async Task DeleteAll() { _confirmDeleteAll = false; if (Profile is not null) { await Discovery.DeleteAllAsync(JS, Profile.Id); _selectedPage = null; StateHasChanged(); } }
 
     // ── formatting ───────────────────────────────────────────────────────────

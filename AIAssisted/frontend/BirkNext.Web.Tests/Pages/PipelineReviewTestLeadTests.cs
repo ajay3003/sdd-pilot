@@ -44,7 +44,7 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
     private IRenderedComponent<BirkNext.Web.Pages.PipelineReview> Page(string? tab = null)
     {
         var page = Render<BirkNext.Web.Pages.PipelineReview>();
-        if (tab is not null) page.Find($"[data-testid=pr-tab-{tab}]").Click();
+        if (tab is not null) page.Find($"[data-testid=pr-tabs] [data-key={tab}]").Click();
         return page;
     }
 
@@ -146,7 +146,7 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
     {
         var page = Page("gaps");
 
-        page.Find("[data-testid=pr-tab-gaps]").TextContent.Should().Be("Findings");
+        page.Find("[data-testid=pr-tabs] [data-key=gaps]").TextContent.Should().Be("Findings");
         page.Find("[data-testid=pr-gaps-meaning]").TextContent.Should().Contain("not proof that a pipeline execution failed");
         page.Find("[data-testid=pr-gap-severity-summary]").TextContent.Should().Contain("group");
         page.FindAll("[data-testid=pr-gap-group]").Should().OnlyContain(g => !g.HasAttribute("open"), "occurrences are collapsed by default");

@@ -154,6 +154,7 @@ public sealed class EndpointDiscoveryService : IEndpointDiscoveryService
     {
         if (observed.Count == 0) return false;
         var snapshot = _byProfile.TryGetValue(profileId, out var existing) ? existing : new EndpointDiscoverySnapshot();
+        if (snapshot.ClearedAt is { } cleared) { observed = [.. observed.Where(o => o.LastObservedAt > cleared)]; if (observed.Count == 0) return false; }
         var changed = EndpointDiscoveryMerge.Merge(snapshot, observed, DateTimeOffset.UtcNow);
         if (!changed) return false;
         BrowserQualityAssessmentService.Assess(snapshot);
@@ -166,6 +167,7 @@ public sealed class EndpointDiscoveryService : IEndpointDiscoveryService
     {
         if (pages.Count == 0) return false;
         var snapshot = _byProfile.TryGetValue(profileId, out var existing) ? existing : new EndpointDiscoverySnapshot();
+        if (snapshot.ClearedAt is { } cleared) { pages = [.. pages.Where(p => p.CapturedAt > cleared)]; if (pages.Count == 0) return false; }
         var changed = EndpointDiscoveryMerge.MergeBrowserEvidence(snapshot, pages, DateTimeOffset.UtcNow);
         if (!changed) return false;
         BrowserQualityAssessmentService.Assess(snapshot);
@@ -178,6 +180,7 @@ public sealed class EndpointDiscoveryService : IEndpointDiscoveryService
     {
         if (visits.Count == 0) return false;
         var snapshot = _byProfile.TryGetValue(profileId, out var existing) ? existing : new EndpointDiscoverySnapshot();
+        if (snapshot.ClearedAt is { } cleared) { visits = [.. visits.Where(v => v.LastSeenAt > cleared)]; if (visits.Count == 0) return false; }
         if (!EndpointDiscoveryMerge.MergePageVisits(snapshot, visits, sessionKey, DateTimeOffset.UtcNow)) return false;
         _byProfile[profileId] = snapshot;
         await PersistAsync(js);
@@ -202,12 +205,13 @@ public sealed class EndpointDiscoveryService : IEndpointDiscoveryService
 
     public Task DeleteAllAsync(IJSRuntime js, string profileId) => MutateAsync(js, profileId, s =>
     {
-        var had = s.Pages.Count > 0 || s.Shared.Count > 0 || s.ExcludedPageHistory.Count > 0;
+        // What the proxy and the companion already reported stays cleared: only what happens after this moment is merged again.
+        s.ClearedAt = DateTimeOffset.UtcNow;
         s.ExcludedPageHistory.Clear();
         s.PageVisits.Clear();
         s.Pages.Clear();
         s.Shared.Clear();
-        return had;
+        return true; // the boundary is new even when nothing was listed (was: had)
     });
 
     private async Task MutateAsync(IJSRuntime js, string profileId, Func<EndpointDiscoverySnapshot, bool> mutate)

@@ -268,3 +268,6 @@
 /* A visited page whose evidence is pending: each dimension says what is known. */
 .bd-visit-dims { list-style: none; margin: .25rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .9rem; }
 .bd-visit-dims li[data-captured="false"] { color: var(--clr-text-muted, #64748b); }
+.bd-clear { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: flex-end; margin: 0.4rem 0; }
+.bd-clear-confirm { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; color: var(--clr-danger); }
+.bd-clear-done { font-size: 0.8rem; color: var(--clr-text-muted, #5f6368); margin-right: auto; }

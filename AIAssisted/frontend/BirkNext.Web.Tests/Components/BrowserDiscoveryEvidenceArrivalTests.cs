@@ -64,6 +64,38 @@ public sealed class BrowserDiscoveryEvidenceArrivalTests : BunitContext
     private static string Text(IRenderedComponent<BrowserDiscoveryTab> cut, string id) =>
         cut.Find($"[data-testid={id}]").TextContent.Trim();
 
+    /// <summary>2026-12-11 (user: «Same clear all needed in Browser Discovery»): Clear all asks first, empties the list, and the same
+    /// evidence the companion still reports does not come back on the next poll; a new visit does.</summary>
+    [Fact]
+    public async Task ClearAll_AsksFirst_EmptiesTheList_AndOldEvidenceDoesNotReturnOnTheNextPoll()
+    {
+        var status = Connected(EvidenceWithNoFindings());
+        var api = new Mock<IBrowserCompanionApiService>();
+        api.Setup(a => a.StatusAsync(_profileId, It.IsAny<CancellationToken>())).ReturnsAsync(() => status);
+        await using var runtime = new BrowserCompanionRuntime(api.Object, Discovery, Services.GetRequiredService<IJSRuntime>());
+        await runtime.FollowAsync(_profile);
+        var cut = Render<BrowserDiscoveryTab>(p => p.Add(c => c.Profile, _profile).Add(c => c.Runtime, runtime)).Loaded();
+        cut.WaitForAssertion(() => Text(cut, "bd-pages-count").Should().Be("1"));
+
+        cut.Find("[data-testid=browser-discovery-clear]").GetAttribute("title").Should().Contain("Start over");
+        cut.Find("[data-testid=browser-discovery-clear]").Click();
+        Text(cut, "browser-discovery-clear-note").Should().Contain("Endpoint Discovery is cleared too");
+        Text(cut, "bd-pages-count").Should().Be("1", "nothing is removed before the answer");
+        cut.Find("[data-testid=browser-discovery-clear-confirm]").Click();
+
+        cut.WaitForAssertion(() => Text(cut, "bd-pages-count").Should().Be("0"));
+        Text(cut, "browser-discovery-cleared").Should().StartWith("Cleared.");
+        cut.FindAll("[data-testid=browser-discovery-clear]").Should().BeEmpty("nothing left to clear");
+
+        await runtime.RefreshAsync();
+        cut.Render();
+        Text(cut, "bd-pages-count").Should().Be("0", "the companion still reports the old visit; it was cleared and stays cleared");
+
+        status = Connected(EvidenceWithNoFindings() with { VisitStartedAt = DateTimeOffset.UtcNow.AddSeconds(1), CapturedAt = DateTimeOffset.UtcNow.AddSeconds(2) });
+        await runtime.RefreshAsync();
+        cut.WaitForAssertion(() => Text(cut, "bd-pages-count").Should().Be("1", "a new visit after the clear is shown"));
+    }
+
     [Fact]
     public async Task FirstEvidenceAppearsThroughTheCompanionPollWithoutReloadingBirkNext()
     {

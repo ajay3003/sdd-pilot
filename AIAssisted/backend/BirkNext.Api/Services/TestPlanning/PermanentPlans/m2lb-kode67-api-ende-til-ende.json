@@ -80,7 +80,7 @@
       ],
       "steps": [
         {
-          "action": "Send POST /api/person/graphql searchBarn med variablene «kode67-sok-testbarn» (criteria.birkId = testbarnas felles BirkId-start («kode67-sok»)) som saksbehandler A.",
+          "action": "Send POST /api/person/graphql searchBarn med variablene «kode67-sok-testbarn» (criteria.name = «Anand» fra «kode67-sok»: navnesøket treffer alle fire testbarna i Anand-familien i QA) som saksbehandler A.",
           "expected": "Svaret har results med alle fire barnRegistreringId-ene og totalCount 4."
         },
         {
@@ -117,7 +117,7 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql searchBarn",
-        "api-changes": "criteria.birkId = {testdata:kode67-sok/testbarn/birkIdPrefiks}",
+        "api-changes": "criteria.name = {testdata:kode67-sok/testbarn/navn}",
         "api-expect": "ingen feil; inneholder: {testdata:kode67-barn/kode6/birkId}; inneholder: {testdata:kode67-barn/kode7/birkId}",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
@@ -181,7 +181,7 @@
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
         "operation": "POST /api/person/graphql searchBarn",
-        "api-changes": "criteria.birkId = {testdata:kode67-sok/testbarn/birkIdPrefiks}",
+        "api-changes": "criteria.name = {testdata:kode67-sok/testbarn/navn}",
         "api-expect": "ingen feil; inneholder ikke: {testdata:kode67-barn/kode6/birkId}; inneholder ikke: {testdata:kode67-barn/kode7/birkId}",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }

@@ -34,6 +34,11 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     [HttpPost("observed-calls")]
     public Task<IActionResult> ObservedCalls(ObservedCallQuery request) => Run(async () => Ok(await proxy.ObservedCallsAsync(request)));
 
+    /// <summary>2026-12-11: forgets every captured call of the running session («Clear all» in Endpoint Discovery). Memory only; the session,
+    /// its sign-in and the values switch are kept.</summary>
+    [HttpPost("observed-calls/clear")]
+    public Task<IActionResult> ClearObservedCalls(LocalHttpsProxySessionRequest request) => Run(async () => Ok(new { cleared = await proxy.ClearObservedCallsAsync(request) }));
+
     /// <summary>Turns real values on or off for the running session. Off wipes values already captured.</summary>
     [HttpPost("observed-calls/values")]
     public Task<IActionResult> ObservedCallValues(ObservedCallValuesRequest request) => Run(async () => Ok(await proxy.SetObservedCallValuesAsync(request)));

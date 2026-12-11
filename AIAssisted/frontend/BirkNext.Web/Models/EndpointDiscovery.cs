@@ -24,6 +24,9 @@ public sealed class EndpointDiscoverySnapshot
     [JsonPropertyName("updatedAt")] public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>Every page the paired browser visited (origin + route), kept independently of evidence: a visit observed is not a page evidenced.</summary>
     [JsonPropertyName("pageVisits")] public List<PageVisitRecord> PageVisits { get; set; } = [];
+    /// <summary>2026-12-11 «Clear all»: evidence, calls and visits from before this moment are never merged again (the proxy and the
+    /// companion keep reporting what they already saw). Null = never cleared.</summary>
+    [JsonPropertyName("clearedAt")] public DateTimeOffset? ClearedAt { get; set; }
 }
 
 public sealed class BrowserQualityState

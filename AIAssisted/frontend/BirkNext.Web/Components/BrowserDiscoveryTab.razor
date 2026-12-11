@@ -123,6 +123,24 @@
                     @onclick="() => Select(key)" @onkeydown="NavKey">@label@(count is { } c ? $" ({c})" : "")</button>
         }
     </nav>
+    @* 2026-12-11 (user: «Same clear all needed in Browser Discovery»): start over, like Endpoint Discovery's API calls view. *@
+    @if (Rows.Count > 0 || _clearMessage is not null)
+    {
+        <div class="bd-clear" data-testid="browser-discovery-clear-row">
+            @if (_clearMessage is { } cleared) { <span class="bd-clear-done" role="status" data-testid="browser-discovery-cleared">@cleared</span> }
+            @if (Rows.Count > 0 && _confirmClear)
+            {
+                <span class="bd-clear-confirm" role="alert" data-testid="browser-discovery-clear-note">Clear every page and all browser evidence captured for this Target Environment? Endpoint Discovery is cleared too (it is the same evidence). New pages appear again as you use the app; configuration and the sign-in are kept.
+                    <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" data-testid="browser-discovery-clear-confirm" OnClick="ClearAllAsync">Clear all</Button>
+                    <Button Size="UiSize.Sm" OnClick="() => _confirmClear = false">Cancel</Button>
+                </span>
+            }
+            else if (Rows.Count > 0)
+            {
+                <Button Size="UiSize.Sm" data-testid="browser-discovery-clear" Title="Start over: removes every captured page and its browser evidence so only what you do next is shown" OnClick="() => { _confirmClear = true; _clearMessage = null; }">Clear all…</Button>
+            }
+        </div>
+    }
 
     @* Every panel element exists so each tab's aria-controls always resolves; only the selected panel has content. *@
 
@@ -583,6 +601,18 @@
     [Parameter] public BrowserCompanionRuntime? Runtime { get; set; }
 
     private string _view = "overview";
+    private bool _confirmClear;
+    private string? _clearMessage;
+
+    private async Task ClearAllAsync()
+    {
+        _confirmClear = false;
+        if (Profile is null) return;
+        await Discovery.DeleteAllAsync(JS, Profile.Id);
+        _selected = null;
+        _clearMessage = "Cleared. Use the app again and the pages appear here.";
+        StateHasChanged();
+    }
     /// <summary>2026-12-07: the Source column only when the rows name more than one source.</summary>
     private bool ShowSourceColumn => Rows.Select(r => r.Source).Distinct().Skip(1).Any();
     private string? _selected;

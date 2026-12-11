@@ -1,0 +1,1114 @@
+{
+  "key": "qa-testbarn",
+  "label": "M2LB QA – testbarn (QA-oversikten)",
+  "applicationKey": "m2lb",
+  "resources": [
+    {
+      "alias": "qa-testbarn",
+      "label": "M2LB QA – alle testbarn",
+      "description": "Testbarna som finnes i M2LB QA, fra QA-oversikten (2026-12-10): tre familier (Kværne, Anand, Mortensen) med ett barn per kode — K1 (= Kode 7, fortrolig), K2 (= Kode 6, strengt fortrolig), skjult adresse og ordinært (Kværne har også et EMA-barn). Navnene er syntetiske QA-data. barnRegistreringId er regnet ut fra BirkId slik M2LB gjør. personerMedTilgang er kolonnen «Personer» i oversikten; registrertSkoleFra og naervaer viser skoleregistreringen. Uten fødselsnummer (fullstendigFoedselsnummer sier bare om barnet har det i QA). M2LB K1/K2/Skjult Larsen mangler BirkId i oversikten og er ikke med.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "skolenaervaer"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "kvaerne-k1",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B026-0744",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K1 Kværne",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "1b27f175-28db-7f3e-d243-54ae3d1b4b77",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode7",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K1",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2026/129",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Null",
+                "value": null,
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "kvaerne-k2",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B024-0435",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K2 Kværne",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "7f4af482-165e-de9a-c3f1-692aa94e818e",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode6",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K2",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2024/333",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Null",
+                "value": null,
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "kvaerne-skjult-adresse",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B024-0440",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Lillelise Kværne",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "5da3a822-c5b6-36c4-5a78-d1ff84ca4366",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "SkjultAdresse",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2024/344",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Ålesund",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Inger Lise; Karl Peder; Magne",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Null",
+                "value": null,
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "kvaerne-ema",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0580",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Ema Kværne",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "ccf1188c-758f-230c-88c4-dc8249fd83c9",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "EMA",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Ålesund",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Null",
+                "value": null,
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "merknad",
+                "type": "String",
+                "value": "Saksnummer mangler i QA-oversikten.",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "anand-k1",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B026-0791",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K1 Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "f16d5680-e4f6-d899-b8fd-41e8e04e04fc",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode7",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K1",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2026/205",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Ålesund",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Paalen (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-10-01",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "anand-k2",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B022-0108",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K2 Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "89a50460-128d-637f-4442-0a9f0ea79f25",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode6",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K2",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2026/206",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Mary-Ann",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Testbruker birk42; Inger Lise; Mary-Ann",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Einaren Bofellesskap (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-11-09",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "anand-skjult-adresse",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B022-0098",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Barnfire Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "SkjultAdresse",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2026/203",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Kenneth",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Testbruker birk 32; Ajay; Kenneth",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Oppedalen (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-09-15",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "anand-ordinaert",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B022-0059",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Ajaybarn Anand",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "04cc7cef-923b-39a9-c5cc-e9b681bef83a",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Ordinaert",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2023/68850",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak RV - Vestland",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Kenneth",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Ajay; Kenneth",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Bekkevik (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-12-01",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "mortensen-k1",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B026-0620",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K1 Mortensen",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "6a94d23b-edc7-8735-2650-ab5c45a0b076",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode7",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K1",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2026/17",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Karl Peder; Testbruker birk 10; Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Heimtun XL",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-11-21",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "mortensen-k2",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0516",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB K2 Mortensen",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "f87c31b7-02c8-8572-4297-2aa4c75c495a",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Kode6",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "K2",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2025/489",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Inger Lise",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Karl Peder; Inger Lise",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Aashaj avd 2 (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-09-01",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              },
+              {
+                "name": "merknad",
+                "type": "String",
+                "value": "Bare i Elements (ikke i BiRK): Bente, Heidi, Kenneth, Marte, Testbruker birk 41, Testbruker birk 42.",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "mortensen-skjult-adresse",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0547",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Karl Mortensen",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "98fe65c9-66fd-6bd3-f553-dbb671783815",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "SkjultAdresse",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2025/532",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak RV - Stavanger",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Kenneth",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Karl Peder; Kenneth",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Themsø bofellesskap (privat)",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-11-09",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          },
+          {
+            "id": "mortensen-ordinaert",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B025-0573",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "M2LB Lauritz Mortensen",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "72386de9-a127-b606-488b-004e5b573b9e",
+                "required": true
+              },
+              {
+                "name": "kode",
+                "type": "Enum",
+                "value": "Ordinaert",
+                "required": true,
+                "enumValues": [
+                  "Ordinaert",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6",
+                  "EMA"
+                ]
+              },
+              {
+                "name": "elementsKode",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "saksnummer",
+                "type": "String",
+                "value": "2025/577",
+                "required": false
+              },
+              {
+                "name": "hovedinntaksenhet",
+                "type": "String",
+                "value": "Enhet for inntak avdeling Trondheim",
+                "required": true
+              },
+              {
+                "name": "hovedsaksbehandler",
+                "type": "String",
+                "value": "Ernesta",
+                "required": true
+              },
+              {
+                "name": "personerMedTilgang",
+                "type": "String",
+                "value": "Karl Peder; Ernesta",
+                "required": true
+              },
+              {
+                "name": "aktivtTiltak",
+                "type": "String",
+                "value": "Stendi Fosterhjem (privat), hjem 6954",
+                "required": false
+              },
+              {
+                "name": "registrertSkoleFra",
+                "type": "Date",
+                "value": "2026-11-26",
+                "required": false
+              },
+              {
+                "name": "naervaer",
+                "type": "String",
+                "value": "Ingen nærvær registrert",
+                "required": false
+              },
+              {
+                "name": "fullstendigFoedselsnummer",
+                "type": "Boolean",
+                "value": "true",
+                "required": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

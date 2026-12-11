@@ -73,13 +73,17 @@ public sealed class ApiServiceCredentialsPanelTests : BunitContext
         var cut = Render<ApiServiceCredentialsPanel>(p => p.Add(x => x.EnvironmentId, "qa"));
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=asc-area-row]").Should().HaveCount(3));
-        var rows = cut.FindAll("[data-testid=asc-area-row]");
-        rows[0].TextContent.Should().Contain("Your sign-in").And.Contain("Uses your sign-in");
-        rows[2].GetAttribute("data-state").Should().Be("NotSupported");
-        rows[2].TextContent.Should().Contain("Not supported").And.Contain("Only Microsoft Entra ID's provisioning service");
-        rows[2].QuerySelector("[data-testid=asc-area-add]").Should().BeNull("an unsupported area gets no credential");
+        // Grouped by sign-in: an application's key first, then your sign-in, last what BirkNext cannot test.
+        cut.FindAll("[data-testid=asc-area-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("application", "person", "not-supported");
+        var rows = cut.FindAll("[data-testid=asc-area-row]").ToDictionary(r => r.GetAttribute("data-area")!);
+        rows["/api/skole/graphql"].TextContent.Should().Contain("Uses your sign-in");
+        rows["/api/skole/v1/utdanning"].TextContent.Should().Contain("Client credentials").And.Contain("Utdanning.Write");
+        rows["/scim/v2"].GetAttribute("data-state").Should().Be("NotSupported");
+        rows["/scim/v2"].TextContent.Should().Contain("Not supported").And.Contain("Only Microsoft Entra ID's provisioning service");
+        rows["/scim/v2"].QuerySelector("[data-testid=asc-area-add]").Should().BeNull("an unsupported area gets no credential");
+        cut.FindAll("[data-testid=asc-areas-seeded]").Should().ContainSingle("«Seeded» is said once, not on every row");
 
-        rows[1].QuerySelector("[data-testid=asc-area-add]")!.Click();
+        rows["/api/skole/v1/utdanning"].QuerySelector("[data-testid=asc-area-add]")!.Click();
         cut.Find("[data-testid=asc-area]").GetAttribute("value").Should().Be("/api/skole/v1/utdanning");
         cut.Find("[data-testid=asc-token-url]").GetAttribute("value").Should().Be("https://login.microsoftonline.com/t/oauth2/v2.0/token");
         cut.Find("[data-testid=asc-scope]").GetAttribute("value").Should().BeNullOrEmpty("a «<…>» hint is a placeholder, never a value");
