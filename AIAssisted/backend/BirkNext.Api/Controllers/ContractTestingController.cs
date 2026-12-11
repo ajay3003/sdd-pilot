@@ -277,8 +277,13 @@ public sealed class ContractTestingController(ContractRegistryService registry, 
     /// <summary>The Target Environment's unattended API service credential: configuration only; the secret is write-only and never returned.</summary>
     [HttpGet("credentials/{environmentId}")]
     /// No credential configured is a normal state, not an error: 204 (a 404 made every page visit log a browser console error).
-    public ActionResult<ApiServiceCredentialView> Credential([FromServices] ApiServiceCredentialStore store, string environmentId) =>
-        store.Get(environmentId) is { } view ? Ok(view) : NoContent();
+    public ActionResult<ApiServiceCredentialView> Credential([FromServices] ApiServiceCredentialStore store, string environmentId, [FromQuery] string? area = null) =>
+        store.Get(environmentId, area) is { } view ? Ok(view) : NoContent();
+
+    /// <summary>2026-12-11: every credential of the environment — its own and one per API area (Target Environments → Authentication).</summary>
+    [HttpGet("credentials/{environmentId}/all")]
+    public ActionResult<IReadOnlyList<ApiServiceCredentialView>> Credentials([FromServices] ApiServiceCredentialStore store, string environmentId) =>
+        Ok(store.List(environmentId));
 
     [HttpPut("credentials")]
     [RequestSizeLimit(64 * 1024)]
@@ -293,10 +298,10 @@ public sealed class ContractTestingController(ContractRegistryService registry, 
 
     [HttpDelete("credentials/{environmentId}")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public IActionResult DeleteCredential([FromServices] ApiServiceCredentialStore store, string environmentId)
+    public IActionResult DeleteCredential([FromServices] ApiServiceCredentialStore store, string environmentId, [FromQuery] string? area = null)
     {
         ExecutionCredentialResolver.Forget(environmentId);
-        return store.Delete(environmentId) ? NoContent() : NotFound();
+        return store.Delete(environmentId, area) ? NoContent() : NotFound();
     }
 
     /// <summary>Chain suggestions from the contract's evidence (body: optional Target Environment for step readiness). Reading only.</summary>

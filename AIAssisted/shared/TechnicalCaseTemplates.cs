@@ -44,6 +44,9 @@ public static partial class TechnicalCaseTemplates
         new("api-expect", "Forventet svar (sjekk)", "Hva svaret skal være, skilt med «;»: «status: 200», «data.reportMonth.expectedToReport = true», «data.x.reports er tom», «antall data.x.reports >= 1», «data.x finnes ikke», «tid < 2000 ms», «header Cache-Control inneholder no-store», «inneholder: {testdata:kode67-barn/kode7/birkId}», «inneholder ikke: {testdata:kode67-barn/kode6/birkId}», «feil: tekst», «ingen feil»."),
         // 2026-12-10: the request the case sends itself, so API Quality Review runs it without a captured call (REST needs only its route).
         new("graphql-query", "GraphQL-spørring", "Hele spørringen som sendes, for eksempel «query GetReportMonth($barnRegistreringId: UUID!, $period: String!) { reportMonth(…) { … } }». Bare spørringer (query), aldri mutation."),
+        // 2026-12-11: whose sign-in the call uses. Empty = as the Target Environment says (its API credential for the API area, else the sign-in);
+        // «Egen» = the tester's own sign-in, never an API credential — for a case that shows a person is refused (403) on an app-role API.
+        new("api-sign-in", "Pålogging for kallet", "Tomt = som målmiljøet (API-legitimasjon for API-området, ellers innloggingen). «Egen» = testerens egen pålogging, aldri API-legitimasjon — for å vise at en person nektes (403)."),
         new("graphql-variables", "GraphQL-variabler (JSON)", "Variablene som sendes, for eksempel {\"period\": \"2026-12\"}. «Endringer i kallet» legges oppå."),
         // 2026-12-10: the checks of «Run API Quality Review» that prove the case (ApiReviewCaseChecks) — the case gets its result from the review run.
         new("api-review-checks", "Sjekk i API review", "Sjekkene i «Run API Quality Review» som beviser testtilfellet, skilt med «;»: Introspection policy, Nitro, Schema download, Sign-in required. Da får testtilfellet resultatet fra review-kjøringen (vises under «Testplans checked by API review»)."),
@@ -54,8 +57,8 @@ public static partial class TechnicalCaseTemplates
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
     public static readonly IReadOnlyDictionary<TestWorkCategory, string[]> Templates = new Dictionary<TestWorkCategory, string[]>
     {
-        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-review-checks", "tools"],
-        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-review-checks", "tools"],
+        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "api-review-checks", "tools"],
+        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "api-review-checks", "tools"],
         [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],

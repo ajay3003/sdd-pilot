@@ -5,9 +5,12 @@
   "protected": false,
   "kind": "Technical",
   "sourceMarkers": [
-    ".pipeline",
-    "Frontend",
-    "PersonService"
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
   ],
   "planName": "M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)",
   "deliveryLabel": "Sikkerhetsskanning i pipelines · MSDO/SAST · Trivy før push · nattlig rescan",

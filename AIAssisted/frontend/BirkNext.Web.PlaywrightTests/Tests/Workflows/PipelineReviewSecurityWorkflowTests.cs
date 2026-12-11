@@ -12,7 +12,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// testplan like iteration14»; «And this should be moved to verktøy + userguide»; «Journey tests for PTR and pipeline review are also
 /// important»; «Also ui tests - with screenshots»). End to end in the browser, with screenshots of every view:
 /// <list type="number">
-/// <item>A project with M2LB's folders (.pipeline, Frontend, PersonService) and pipelines like M2LB's: a disabled MSDO step, Trivy before the
+/// <item>A project with M2LB's six service folders and pipelines like M2LB's: a disabled MSDO step, Trivy before the
 /// push, a deployment to QA and a nightly re-scan of QA. The seeded «M2LB – Sikkerhetsskanning i pipelines» testplan comes with the import.</item>
 /// <item>The main menu has Pipeline Review under Verktøy (not under Source &amp; Architecture).</item>
 /// <item>Teknisk testing → Testplaner shows «Sjekkes av Pipeline Review» on the plan.</item>
@@ -153,14 +153,14 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
         }
     }
 
+    private static readonly string[] Services = ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"];
+
     /// <summary>M2LB's folders with pipelines like M2LB's (a disabled MSDO step, Trivy before the push, QA deploy, nightly QA re-scan).</summary>
     internal static byte[] PipelineArchive(string project)
     {
         var files = new Dictionary<string, string>
         {
-            [$"{project}/{project}.slnx"] = "<Solution><Project Path=\"PersonService/PersonService.csproj\" /></Solution>",
-            [$"{project}/PersonService/PersonService.csproj"] = "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>",
-            [$"{project}/PersonService/Program.cs"] = "var app = WebApplication.Create(args); app.MapGet(\"/api/person\", () => \"ok\"); app.Run();",
+            [$"{project}/{project}.slnx"] = "<Solution>" + string.Concat(Services.Select(x => $"<Project Path=\"{x}/{x}.csproj\" />")) + "</Solution>",
             [$"{project}/PersonService/Dockerfile"] = "FROM mcr.microsoft.com/dotnet/aspnet:8.0\nCOPY . /app\n",
             [$"{project}/Frontend/package.json"] = "{ \"name\": \"frontend\", \"version\": \"1.0.0\" }",
             [$"{project}/Frontend/src/main.ts"] = "export const app = 1;\n",
@@ -208,6 +208,12 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
                         displayName: Trivy image re-scan
                 """,
         };
+        // The seeded plan belongs to M2LB: an import with its six service folders (whatever the archive is called).
+        foreach (var x in Services)
+        {
+            files[$"{project}/{x}/{x}.csproj"] = "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>";
+            files[$"{project}/{x}/Program.cs"] = $"var app = WebApplication.Create(args); app.MapGet(\"/api/{x.ToLowerInvariant()}\", () => \"ok\"); app.Run();";
+        }
         return AutomatedTestplanToolWorkflowTests.Zip(files);
     }
 }

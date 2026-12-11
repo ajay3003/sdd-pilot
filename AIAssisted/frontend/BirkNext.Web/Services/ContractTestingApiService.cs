@@ -54,6 +54,12 @@ public interface IContractTestingApiService
     Task<(ApiServiceCredentialView? Credential, string? Error)> CredentialAsync(string environmentId, CancellationToken ct = default);
     Task<string?> SaveCredentialAsync(ApiServiceCredentialSave save, CancellationToken ct = default);
     Task<string?> DeleteCredentialAsync(string environmentId, CancellationToken ct = default);
+    /// <summary>2026-12-11: every credential of the environment — its own and one per API area (Target Environments → Authentication).</summary>
+    Task<(IReadOnlyList<ApiServiceCredentialView>? Credentials, string? Error)> CredentialsAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult<(IReadOnlyList<ApiServiceCredentialView>?, string?)>(([], null));
+    /// <summary>2026-12-11: removes one API area's credential (<paramref name="area"/>), or the environment's own when it is null.</summary>
+    Task<string?> DeleteCredentialAsync(string environmentId, string? area, CancellationToken ct = default) =>
+        area is null ? DeleteCredentialAsync(environmentId, ct) : Task.FromResult<string?>("Not available.");
     Task<(ContractTestSaveResult? Result, string? Error)> UpdateTestAsync(Guid testId, ContractTestEdit edit, CancellationToken ct = default);
     Task<(ContractTestDefinition? Test, string? Error)> DuplicateTestAsync(Guid testId, CancellationToken ct = default);
     Task<(IReadOnlyList<ContractTestRevisionInfo>? Revisions, string? Error)> RevisionsAsync(Guid testId, CancellationToken ct = default);
@@ -186,6 +192,12 @@ public sealed class ContractTestingApiService(HttpClient http) : IContractTestin
 
     public async Task<string?> SaveCredentialAsync(ApiServiceCredentialSave save, CancellationToken ct = default) =>
         (await SendAsync<JsonElement?>(HttpMethod.Put, $"{Base}/credentials", save, ct)).Error;
+
+    public async Task<(IReadOnlyList<ApiServiceCredentialView>? Credentials, string? Error)> CredentialsAsync(string environmentId, CancellationToken ct = default) =>
+        await SendAsync<IReadOnlyList<ApiServiceCredentialView>>(HttpMethod.Get, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}/all", null, ct);
+
+    public async Task<string?> DeleteCredentialAsync(string environmentId, string? area, CancellationToken ct = default) =>
+        (await SendAsync<JsonElement?>(HttpMethod.Delete, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}{(area is null ? "" : $"?area={Uri.EscapeDataString(area)}")}", null, ct)).Error;
 
     public async Task<string?> DeleteCredentialAsync(string environmentId, CancellationToken ct = default) =>
         (await SendAsync<JsonElement?>(HttpMethod.Delete, $"{Base}/credentials/{Uri.EscapeDataString(environmentId)}", null, ct)).Error;

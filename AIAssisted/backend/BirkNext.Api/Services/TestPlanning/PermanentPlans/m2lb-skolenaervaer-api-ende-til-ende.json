@@ -52,7 +52,8 @@
       "cases": [
         "SN-API-08",
         "SN-API-10",
-        "SN-API-09"
+        "SN-API-09",
+        "SN-API-11"
       ],
       "testLevel": "Integration",
       "scenarioType": "Functional"
@@ -448,38 +449,30 @@
     },
     {
       "id": "SN-API-09",
-      "title": "Utdanningsdata: code-lists og record-ids",
+      "title": "Utdanningsdata: code-lists med appens tilgang (Utdanning.Write)",
       "priority": "P3",
       "estimateMinutes": 10,
-      "purpose": "Grunndata for utdanning brukes av forventet populasjon.",
+      "purpose": "Grunndata for utdanning brukes av forventet populasjon. /api/skole/v1/utdanning krever approllen Utdanning.Write (bare SkoleAdapter har den); testen viser at ruten finnes i målmiljøet og svarer med kodelistene når kalleren har rollen.",
       "preconditions": [
-        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
-        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
-        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+        "Målmiljøet er DEV eller QA.",
+        "En app-registrering med approllen Utdanning.Write på SkoleService i målmiljøet (bestilles fra IT som tilgang, ikke som unntak).",
+        "Target Environments → Authentication → API credentials: en API-legitimasjon for API-området /api/skole/v1/utdanning (OAuth2 client credentials: token-endepunkt, klient-id, scope api://<SkoleService-app-id>/.default, klienthemmelighet). Andre API-er bruker fortsatt testerens pålogging."
       ],
       "steps": [
         {
-          "action": "Send GET /api/skole/v1/utdanning/code-lists.",
-          "expected": "Kodelistene returneres."
+          "action": "API Quality Review → Automated testplans: kjør testtilfellet (GET /api/skole/v1/utdanning/code-lists).",
+          "expected": "HTTP 200 med version, utdanningType, skoleType og manglendeSkoletilbudReason. Kjøringen sier «API credential for /api/skole/v1/utdanning (client credentials)»."
         },
         {
-          "action": "Send GET /api/skole/v1/utdanning/record-ids.",
-          "expected": "Record-id-ene returneres."
-        },
-        {
-          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). Send GET code-lists på nytt.",
-          "expected": "Kodelistene returneres, og svartiden står i kallet."
-        },
-        {
-          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
-          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+          "action": "Åpne forespørsel og svar på kjøringen og sammenlign kodelistene med SkoleAdapter sin CodeTranslation-konfigurasjon for miljøet.",
+          "expected": "Hver kode SkoleAdapter er konfigurert til å sende (og «unknown» i hver liste) finnes i svaret."
         }
       ],
-      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
-      "roles": "Saksbehandler.",
+      "testData": "Ingen persondata: kodelistene er grunndata.",
+      "evidence": "Kjøringen i API Quality Review → Automated testplans (forespørsel og svar lagres med kjøringen). 401 = feil scope eller utløpt hemmelighet; 403 = rollen er ikke tildelt; 404 = ruten finnes ikke i miljøet.",
+      "roles": "Applikasjon med approllen Utdanning.Write (ikke en person).",
       "testKind": "Technical",
-      "executionMethod": "ToolAssisted",
+      "executionMethod": "Automated",
       "testType": "Integration",
       "sources": [
         {
@@ -490,9 +483,46 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Skolenærvær",
+        "tools": "API Quality Review",
         "operation": "GET /api/skole/v1/utdanning/code-lists",
-        "api-expect": "status: 200"
+        "api-expect": "status: 200; inneholder: \"version\"; antall utdanningType >= 1; antall skoleType >= 1; antall manglendeSkoletilbudReason >= 1"
+      }
+    },
+    {
+      "id": "SN-API-11",
+      "title": "Utdanningsdata: en person nektes code-lists (403)",
+      "priority": "P2",
+      "estimateMinutes": 5,
+      "purpose": "Utdanningsendepunktene er bare for SkoleAdapter (approllen Utdanning.Write). En innlogget person — også saksbehandler — skal nektes.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA.",
+        "Testerens egen pålogging (unattended login eller proxy-økten) mot Skole-API-et."
+      ],
+      "steps": [
+        {
+          "action": "API Quality Review → Automated testplans: kjør testtilfellet. «Pålogging for kallet» er «Egen», så kallet sendes med testerens pålogging selv om en API-legitimasjon finnes for området.",
+          "expected": "HTTP 403. Ingen kodelister i svaret."
+        }
+      ],
+      "testData": "Ingen.",
+      "evidence": "Kjøringen i API Quality Review → Automated testplans (forespørsel og svar). 200 her er et sikkerhetsfunn: en person får data som bare applikasjonen skal ha.",
+      "roles": "Saksbehandler (en person, ikke applikasjonen).",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US7",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review",
+        "operation": "GET /api/skole/v1/utdanning/code-lists",
+        "api-sign-in": "Egen",
+        "api-expect": "status: 403"
       }
     }
   ]

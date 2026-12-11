@@ -209,6 +209,64 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
         ApiCaseDirectRunService.PermissionNote(401, [], null).Should().BeNull("401 is a missing sign-in, explained by the API's sign-in note");
     }
 
+    /// <summary>2026-12-11 (user: «yes, build all three»): an API credential limited to an API area signs in only the calls in that area (the
+    /// SkoleService utdanning routes need the app role Utdanning.Write); every other API keeps the environment's sign-in.</summary>
+    [Fact]
+    public async Task An_API_area_credential_signs_in_only_calls_in_its_area()
+    {
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-App-Key", Secret = "app-key", ApiArea = "api/skole/v1/utdanning/" },
+            DateTimeOffset.UtcNow).Error.Should().BeNull();
+        Answer("""{"version":"2026.1","utdanningType":["grunnskole"],"skoleType":["offentlig"],"manglendeSkoletilbudReason":["unknown"]}""");
+
+        var inArea = await Service().RunAsync(Request("GET /api/skole/v1/utdanning/code-lists", expect: "status: 200; inneholder: \"version\"; antall utdanningType >= 1", query: null), default);
+        inArea.Outcome.Should().Be(ApiCaseOutcome.Passed, string.Join(" | ", inArea.Checks.Select(c => $"{c.Label}: {c.Detail}")));
+        inArea.SignIn.Should().Be("API credential for /api/skole/v1/utdanning (API key)");
+        _handler.LastRequest!.Headers.GetValues("X-App-Key").Should().Equal(["app-key"]);
+
+        var elsewhere = await Service().RunAsync(Request("GET /api/autorisasjon/v1/users/me", expect: "status: 200", query: null), default);
+        elsewhere.SignIn.Should().Be("no sign-in", "another API is not in the credential's area");
+        _handler.LastRequest!.Headers.Contains("X-App-Key").Should().BeFalse();
+    }
+
+    /// <summary>«Pålogging for kallet: Egen»: the case shows a person is refused (403) even where an API credential exists for the area.</summary>
+    [Fact]
+    public async Task A_case_with_its_own_sign_in_never_uses_the_areas_API_credential()
+    {
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-App-Key", Secret = "app-key", ApiArea = "/api/skole/v1/utdanning" },
+            DateTimeOffset.UtcNow).Error.Should().BeNull();
+        Answer("""{"title":"Forbidden"}""", HttpStatusCode.Forbidden);
+
+        var result = await Service().RunAsync(Request("GET /api/skole/v1/utdanning/code-lists", expect: "status: 403", query: null) with { OwnSignIn = true }, default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed, "403 is what the case expects");
+        result.SignIn.Should().NotContain("API credential");
+        _handler.LastRequest!.Headers.Contains("X-App-Key").Should().BeFalse();
+        ApiCaseSpec.OwnSignIn("Egen").Should().BeTrue();
+        ApiCaseSpec.OwnSignIn("").Should().BeFalse();
+    }
+
+    [Fact]
+    public void The_longest_area_wins_then_the_environments_own_credential()
+    {
+        var now = DateTimeOffset.UtcNow;
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Env", Secret = "env" }, now).Error.Should().BeNull();
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Skole", Secret = "skole", ApiArea = "/api/skole" }, now).Error.Should().BeNull();
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Utd", Secret = "utd", ApiArea = "https://x.example/api/skole/v1/utdanning" }, now)
+            .Error.Should().BeNull();
+
+        _credentials.For("m2lb-qa", $"https://{Host}/api/skole/v1/utdanning/code-lists")!.HeaderName.Should().Be("X-Utd");
+        _credentials.For("m2lb-qa", $"https://{Host}/api/skole/graphql/")!.HeaderName.Should().Be("X-Skole");
+        _credentials.For("m2lb-qa", $"https://{Host}/api/skolex")!.HeaderName.Should().Be("X-Env", "an area matches whole path segments only");
+        _credentials.List("m2lb-qa").Select(c => c.ApiArea).Should().Equal([null, "/api/skole", "/api/skole/v1/utdanning"]);
+        _credentials.Get("m2lb-qa")!.HeaderName.Should().Be("X-Env", "Get without an area is the environment's own, as before");
+        _credentials.For("m2lb-qa", $"https://{Host}/api/skole/v1/utdanning")!.Reference.Should().EndWith("@/api/skole/v1/utdanning");
+
+        _credentials.Delete("m2lb-qa", "/api/skole/v1/utdanning").Should().BeTrue();
+        _credentials.For("m2lb-qa", $"https://{Host}/api/skole/v1/utdanning/code-lists")!.HeaderName.Should().Be("X-Skole");
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Bad", Secret = "x", ApiArea = "/api/skole?x=1" }, now)
+            .Error.Should().StartWith("API area:");
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);

@@ -41,6 +41,16 @@
         <em>On /person: search (searchBarn)</em>) and its operations. Search and filter the list, copy the page address, do the action <strong>in the dedicated browser, in the tab you
         signed in with</strong>, then press <em>Check sign-ins</em>. BirkNext never opens a tab for this. If the application says you have no access (as Skolenærvær did for a role
         without SkoleService operations), no clicking helps: the role needs that API, or use another identity. This is needed once per sign-in, not per run.</p>
+    <h3 id="api-credentials" class="ug-subtitle">API credentials (client credentials or API key, per API area)</h3>
+    <p data-testid="guide-api-credentials">Some APIs refuse every person and accept only an application with an <em>app role</em>. M2LB's
+        <code>/api/skole/v1/utdanning</code> (for example <code>GET …/code-lists</code>) requires the role <code>Utdanning.Write</code>, which only the SkoleAdapter holds, so
+        your own sign-in gets <em>403</em> there. For such an API, add an <strong>API credential</strong> in Target Environments → Authentication → <em>API credentials</em>:
+        an app registration's OAuth2 client credentials (token endpoint, client id, scope such as <code>api://&lt;api-app-id&gt;/.default</code>, client secret) or an API key,
+        and limit it to the <strong>API area</strong> (a path such as <code>/api/skole/v1/utdanning</code>). A call uses the credential of the longest area that contains its
+        path, else the environment's own credential (empty area), else the sign-in above (unattended login or your proxy session), so every other API keeps your sign-in.
+        The run says which one it used («API credential for /api/skole/v1/utdanning (client credentials)»). The app registration and its role come from IT (an access
+        request, not an exception); the secret is stored encrypted on your BirkNext backend, never shown again, never seeded and never in a backup. API runs from testplans and
+        Contract Testing use it.</p>
     <h3 id="default-sign-in" class="ug-subtitle">Which sign-in a tool uses by default</h3>
     <p data-testid="guide-default-sign-in">API Quality Review, Frontend Quality Review, Integration Quality Review, Critical E2E, Browser Discovery and Endpoint Discovery share one
         <em>Authentication</em> choice: Attended, Unattended or None. The default is marked <em>· Default</em>, with the reason underneath:</p>

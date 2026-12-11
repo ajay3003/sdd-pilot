@@ -681,7 +681,7 @@
                 ApprovedHosts = [.. scope.ApprovedHosts], RestBaseUrl = profile.RestBaseUrl, GraphQlEndpoint = profile.GraphQlEndpoint,
                 PlanId = row.PlanId.ToString(), PlanName = row.PlanName, CaseId = row.Case.CaseId, CaseTitle = row.Case.Title,
                 Operation = row.Case.Operation ?? "", Changes = ChangesFor(row) is { Length: > 0 } c ? c : null, Expect = row.Case.Expect,
-                GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables,
+                GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables, OwnSignIn = row.Case.OwnSignIn,
             });
             if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
         }

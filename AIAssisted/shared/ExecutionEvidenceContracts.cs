@@ -82,8 +82,10 @@ public enum ExecutionAuthenticationKind { None, AttendedSession, ClientCredentia
 public enum CallAuthenticationOutcome { NotApplicable, Authenticated, AnonymousByDesign, BlockedForAuthentication, FailedAuthentication, AuthorizationDenied }
 
 /// <summary>An unattended API service credential as the UI reads it: configuration only — the secret is write-only.</summary>
+/// <remarks>2026-12-11 (user: «yes, build all three»): <see cref="ApiArea"/> — the path prefix the credential is for («/api/skole/v1/utdanning»);
+/// null = every API of the environment. A call uses the credential of the longest matching area, else the environment's own.</remarks>
 public sealed record ApiServiceCredentialView(string EnvironmentId, ExecutionAuthenticationKind Kind, string Reference, string? TokenUrl, string? ClientId, string? Scope,
-    string? HeaderName, bool SecretStored, int Version, DateTimeOffset UpdatedAt);
+    string? HeaderName, bool SecretStored, int Version, DateTimeOffset UpdatedAt, string? ApiArea = null);
 
 /// <summary>Save request. <see cref="Secret"/> (client secret or API key) is required on create and when the kind changes; empty keeps the stored one.</summary>
 public sealed record ApiServiceCredentialSave
@@ -95,7 +97,9 @@ public sealed record ApiServiceCredentialSave
     public string? Scope { get; init; }
     public string? HeaderName { get; init; }
     public string? Secret { get; init; }
-    public override string ToString() => $"ApiServiceCredentialSave({EnvironmentId}, {Kind}, secret redacted)";
+    /// <summary>2026-12-11: the API area (path prefix, «/api/skole/v1/utdanning») this credential is for; empty = every API of the environment.</summary>
+    public string? ApiArea { get; init; }
+    public override string ToString() => $"ApiServiceCredentialSave({EnvironmentId}, {ApiArea ?? "all APIs"}, {Kind}, secret redacted)";
 }
 
 /// <summary>A body after redaction. <see cref="ByteCount"/> is the size actually transmitted/received; <see cref="Sha256"/> hashes the stored

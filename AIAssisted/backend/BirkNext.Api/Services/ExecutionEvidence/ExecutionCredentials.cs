@@ -29,7 +29,30 @@ public sealed partial class ApiServiceCredentialStore
     private readonly IDataProtector _protector;
     private readonly object _gate = new();
 
-    private sealed record Entry(string EnvironmentId, ExecutionAuthenticationKind Kind, string? TokenUrl, string? ClientId, string? Scope, string? HeaderName, int Version, DateTimeOffset UpdatedAt);
+    /// <summary>One credential: the environment's own (<see cref="ApiArea"/> null) or one API area's (2026-12-11, a path prefix).</summary>
+    private sealed record Entry(string EnvironmentId, ExecutionAuthenticationKind Kind, string? TokenUrl, string? ClientId, string? Scope, string? HeaderName, int Version, DateTimeOffset UpdatedAt,
+        string? ApiArea = null);
+
+    [GeneratedRegex(@"^(/[A-Za-z0-9._~-]+)+$")] private static partial Regex AreaPattern();
+
+    /// <summary>«/api/skole/v1/utdanning» from what a tester writes («api/skole/v1/utdanning/», a full URL); null for empty; a problem text when it is
+    /// not a plain path.</summary>
+    public static (string? Area, string? Problem) NormalizeArea(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        if (text.Length == 0) return (null, null);
+        if (Uri.TryCreate(text, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https") text = absolute.AbsolutePath;
+        text = "/" + text.Trim('/');
+        if (text == "/") return (null, null);
+        return text.Length <= 200 && AreaPattern().IsMatch(text) ? (text, null)
+            : (null, "API area: a plain path such as /api/skole/v1/utdanning (letters, digits, '-', '.', '_', '~').");
+    }
+
+    /// <summary>Whether <paramref name="path"/> is in <paramref name="area"/> (the area itself or below it; segment boundary, case-insensitive).</summary>
+    public static bool InArea(string area, string path) =>
+        path.Equals(area, StringComparison.OrdinalIgnoreCase) || path.StartsWith(area + "/", StringComparison.OrdinalIgnoreCase);
+
+    private static string Key(string environmentId, string? area) => area is null ? environmentId : $"{environmentId}|{area.ToLowerInvariant()}";
 
     public ApiServiceCredentialStore(string directory)
     {
@@ -47,19 +70,42 @@ public sealed partial class ApiServiceCredentialStore
     public static string DefaultDirectory(IHostEnvironment environment) => System.IO.Path.Combine(BirkNext.Api.Services.AppDataLocation.Root(environment), "api-service-credentials");
 
     public IReadOnlyList<ApiServiceCredentialView> List() { lock (_gate) return [.. Load().Values.Select(View)]; }
-    public ApiServiceCredentialView? Get(string environmentId) { lock (_gate) return Load().TryGetValue(environmentId, out var e) ? View(e) : null; }
+    /// <summary>Every credential of one environment: its own first, then the API areas.</summary>
+    public IReadOnlyList<ApiServiceCredentialView> List(string environmentId)
+    {
+        lock (_gate) return [.. Load().Values.Where(e => e.EnvironmentId == environmentId).OrderBy(e => e.ApiArea is not null).ThenBy(e => e.ApiArea, StringComparer.OrdinalIgnoreCase).Select(View)];
+    }
+    /// <summary>The environment's own credential (every API), or one API area's when <paramref name="area"/> is given.</summary>
+    public ApiServiceCredentialView? Get(string environmentId, string? area = null)
+    {
+        lock (_gate) return Load().TryGetValue(Key(environmentId, NormalizeArea(area).Area), out var e) ? View(e) : null;
+    }
+    /// <summary>The credential a call to <paramref name="url"/> uses: the longest API area that contains its path, else the environment's own.</summary>
+    public ApiServiceCredentialView? For(string environmentId, string? url)
+    {
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath.TrimEnd('/') : "";
+        lock (_gate)
+        {
+            var all = Load().Values.Where(e => e.EnvironmentId == environmentId).ToList();
+            var area = all.Where(e => e.ApiArea is { } a && InArea(a, path)).OrderByDescending(e => e.ApiArea!.Length).FirstOrDefault();
+            return (area ?? all.FirstOrDefault(e => e.ApiArea is null)) is { } hit ? View(hit) : null;
+        }
+    }
 
     public (ApiServiceCredentialView? View, string? Error) Save(ApiServiceCredentialSave save, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(save.EnvironmentId) || save.EnvironmentId.Length > 200) return (null, "Select a Target Environment.");
+        var (area, areaProblem) = NormalizeArea(save.ApiArea);
+        if (areaProblem is not null) return (null, areaProblem);
+        var key = Key(save.EnvironmentId, area);
         if (save.Kind is not (ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.ApiKey))
             return (null, "An unattended API credential is OAuth2 client credentials or an API key.");
         lock (_gate)
         {
             var all = Load();
-            all.TryGetValue(save.EnvironmentId, out var existing);
+            all.TryGetValue(key, out var existing);
             var secret = string.IsNullOrEmpty(save.Secret) ? null : save.Secret;
-            if (secret is null && (existing is null || existing.Kind != save.Kind || !File.Exists(SecretPath(save.EnvironmentId))))
+            if (secret is null && (existing is null || existing.Kind != save.Kind || !File.Exists(SecretPath(save.EnvironmentId, area))))
                 return (null, save.Kind == ExecutionAuthenticationKind.ApiKey ? "Enter the API key." : "Enter the client secret.");
             if (secret is { Length: > 4096 }) return (null, "The secret is too long.");
             if (save.Kind == ExecutionAuthenticationKind.ClientCredentials)
@@ -72,31 +118,32 @@ public sealed partial class ApiServiceCredentialStore
                 return (null, "The API key header is a plain header name (letters, digits, '-') and not Authorization, Cookie, Host or a content header.");
             var entry = new Entry(save.EnvironmentId, save.Kind, save.Kind == ExecutionAuthenticationKind.ClientCredentials ? save.TokenUrl!.Trim() : null,
                 save.Kind == ExecutionAuthenticationKind.ClientCredentials ? save.ClientId!.Trim() : null, save.Kind == ExecutionAuthenticationKind.ClientCredentials ? save.Scope?.Trim() : null,
-                save.Kind == ExecutionAuthenticationKind.ApiKey ? save.HeaderName : null, (existing?.Version ?? 0) + 1, now);
-            if (secret is not null) Write(SecretPath(save.EnvironmentId), _protector.Protect(secret));
-            all[save.EnvironmentId] = entry;
+                save.Kind == ExecutionAuthenticationKind.ApiKey ? save.HeaderName : null, (existing?.Version ?? 0) + 1, now, area);
+            if (secret is not null) Write(SecretPath(save.EnvironmentId, area), _protector.Protect(secret));
+            all[key] = entry;
             Write(_settingsPath, JsonSerializer.Serialize(all.Values.ToList(), Json));
             return (View(entry), null);
         }
     }
 
-    public bool Delete(string environmentId)
+    public bool Delete(string environmentId, string? area = null)
     {
+        area = NormalizeArea(area).Area;
         lock (_gate)
         {
             var all = Load();
-            if (!all.Remove(environmentId)) return false;
-            if (File.Exists(SecretPath(environmentId))) File.Delete(SecretPath(environmentId));
+            if (!all.Remove(Key(environmentId, area))) return false;
+            if (File.Exists(SecretPath(environmentId, area))) File.Delete(SecretPath(environmentId, area));
             Write(_settingsPath, JsonSerializer.Serialize(all.Values.ToList(), Json));
             return true;
         }
     }
 
     /// <summary>The decrypted secret for one execution (backend memory only). Null when none is stored or it cannot be decrypted here.</summary>
-    internal string? ReadSecret(string environmentId)
+    internal string? ReadSecret(string environmentId, string? area = null)
     {
         string text;
-        lock (_gate) { if (!File.Exists(SecretPath(environmentId))) return null; text = File.ReadAllText(SecretPath(environmentId)); }
+        lock (_gate) { if (!File.Exists(SecretPath(environmentId, area))) return null; text = File.ReadAllText(SecretPath(environmentId, area)); }
         try { return _protector.Unprotect(text); } catch (CryptographicException) { return null; }
     }
 
@@ -108,19 +155,27 @@ public sealed partial class ApiServiceCredentialStore
         return uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback ? null : "Token endpoint: plain HTTP is allowed only for a loopback address; use HTTPS.";
     }
 
-    public static string Reference(string environmentId, ExecutionAuthenticationKind kind, int version) => $"api-credential:{environmentId}:{kind}:v{version}";
+    public static string Reference(string environmentId, ExecutionAuthenticationKind kind, int version, string? area = null) =>
+        $"api-credential:{environmentId}:{kind}:v{version}{(area is null ? "" : "@" + area)}";
 
-    private static ApiServiceCredentialView View(Entry e) => new(e.EnvironmentId, e.Kind, Reference(e.EnvironmentId, e.Kind, e.Version), e.TokenUrl, e.ClientId, e.Scope, e.HeaderName,
-        true, e.Version, e.UpdatedAt);
+    private static ApiServiceCredentialView View(Entry e) => new(e.EnvironmentId, e.Kind, Reference(e.EnvironmentId, e.Kind, e.Version, e.ApiArea), e.TokenUrl, e.ClientId, e.Scope, e.HeaderName,
+        true, e.Version, e.UpdatedAt, e.ApiArea);
 
     private Dictionary<string, Entry> Load()
     {
         if (!File.Exists(_settingsPath)) return new(StringComparer.Ordinal);
-        try { return (JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(_settingsPath), Json) ?? []).ToDictionary(e => e.EnvironmentId, StringComparer.Ordinal); }
+        try
+        {
+            var all = new Dictionary<string, Entry>(StringComparer.Ordinal);
+            foreach (var e in JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(_settingsPath), Json) ?? []) all[Key(e.EnvironmentId, e.ApiArea)] = e;
+            return all;
+        }
         catch (JsonException) { return new(StringComparer.Ordinal); }
     }
 
-    private string SecretPath(string environmentId) => System.IO.Path.Combine(_directory, $"secret-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(environmentId)))[..16].ToLowerInvariant()}.bin");
+    /// <summary>The environment's own secret keeps its file name from before API areas (2026-12-11); an area's secret is named by environment and area.</summary>
+    private string SecretPath(string environmentId, string? area = null) =>
+        System.IO.Path.Combine(_directory, $"secret-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Key(environmentId, area))))[..16].ToLowerInvariant()}.bin");
 
     private static void Write(string path, string text)
     {
@@ -166,6 +221,9 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
         _ => "None",
     };
 
+    /// <summary>The API credential a call to <paramref name="target"/> uses (2026-12-11: the longest matching API area, else the environment's own).</summary>
+    private ApiServiceCredentialView? Credential(ExecutionRunRequest r, Uri target) => service?.For(r.EnvironmentId, target.AbsoluteUri);
+
     public static ExecutionAuthenticationKind Effective(ExecutionRunRequest r) =>
         r.Authentication != ExecutionAuthenticationKind.None ? r.Authentication : r.UseTargetAuthentication ? ExecutionAuthenticationKind.AttendedSession : ExecutionAuthenticationKind.None;
 
@@ -200,7 +258,7 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
             }
             default:
             {
-                var view = service?.Get(r.EnvironmentId);
+                var view = Credential(r, origin);
                 var reference = view is null ? $"api-credential:{r.EnvironmentId}:{kind}:none" : view.Reference;
                 if (view is null) return new(Label(kind), reference, "No unattended API credential is configured for this Target Environment.");
                 if (view.Kind != kind) return new(Label(kind), reference, $"The configured unattended credential is {Label(view.Kind)}, not {Label(kind)}.");
@@ -217,7 +275,7 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
     {
         var kind = Effective(r);
         if (kind == ExecutionAuthenticationKind.None) return new([], null);
-        if (Prepare(r, new Uri(message.RequestUri!.GetLeftPart(UriPartial.Authority))) is { Problem: { } problem })
+        if (Prepare(r, message.RequestUri!) is { Problem: { } problem })
             return new([], problem, SessionUnavailable: kind == ExecutionAuthenticationKind.AttendedSession && attended is not null
                 && r.ProfileId is { Length: > 0 } && r.ContextFingerprint is { Length: > 0 } && attended.Describe(r.ProfileId, r.ContextFingerprint) is null);
         switch (kind)
@@ -236,26 +294,26 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
             }
             case ExecutionAuthenticationKind.ApiKey:
             {
-                var view = service!.Get(r.EnvironmentId)!;
-                if (service.ReadSecret(r.EnvironmentId) is not { } key) return new([], "The API key cannot be decrypted on this machine; save it again.");
+                var view = Credential(r, message.RequestUri!)!;
+                if (service!.ReadSecret(r.EnvironmentId, view.ApiArea) is not { } key) return new([], "The API key cannot be decrypted on this machine; save it again.");
                 message.Headers.TryAddWithoutValidation(view.HeaderName!, key);
                 return new([view.HeaderName!], null, view.Reference);
             }
             default:
             {
-                var (token, tokenProblem, acquisition) = await TokenAsync(r.EnvironmentId, ct);
+                var view = Credential(r, message.RequestUri!)!;
+                var (token, tokenProblem, acquisition) = await TokenAsync(view, ct);
                 if (token is null) return new([], tokenProblem);
                 message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-                return new(["Authorization"], null, $"{service!.Get(r.EnvironmentId)!.Reference}#t{acquisition}");
+                return new(["Authorization"], null, $"{view.Reference}#t{acquisition}");
             }
         }
     }
 
     /// <summary>OAuth2 client-credentials token for the environment (RFC 6749 § 4.4), memory-only, reused until 30 s before expiry. Single-flight per
     /// credential: concurrent callers wait for one token request (no refresh race). The acquisition number counts token requests that succeeded.</summary>
-    private async Task<(string? Token, string? Problem, int Acquisition)> TokenAsync(string environmentId, CancellationToken ct)
+    private async Task<(string? Token, string? Problem, int Acquisition)> TokenAsync(ApiServiceCredentialView view, CancellationToken ct)
     {
-        var view = service!.Get(environmentId)!;
         var cacheKey = view.Reference;
         if (Fresh(cacheKey) is { } hit) return (hit.Token, null, hit.Acquisition);
         var gate = TokenGates.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
@@ -263,7 +321,7 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
         try
         {
             if (Fresh(cacheKey) is { } renewed) return (renewed.Token, null, renewed.Acquisition);
-            var (token, problem) = await RequestTokenAsync(view, environmentId, ct);
+            var (token, problem) = await RequestTokenAsync(view, ct);
             return token is null ? (null, problem, 0) : (token, null, Tokens[cacheKey].Acquisition);
         }
         finally { gate.Release(); }
@@ -275,11 +333,11 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
     /// <summary>How many tokens were obtained for a credential reference since the backend started (diagnostics and tests).</summary>
     public static int TokenAcquisitions(string reference) => Acquisitions.TryGetValue(reference, out var n) ? n : 0;
 
-    private async Task<(string? Token, string? Problem)> RequestTokenAsync(ApiServiceCredentialView view, string environmentId, CancellationToken ct)
+    private async Task<(string? Token, string? Problem)> RequestTokenAsync(ApiServiceCredentialView view, CancellationToken ct)
     {
         var cacheKey = view.Reference;
         if (ApiServiceCredentialStore.TokenEndpointProblem(view.TokenUrl) is { } endpointProblem) return (null, endpointProblem);
-        if (service.ReadSecret(environmentId) is not { } secret) return (null, "The client secret cannot be decrypted on this machine; save it again.");
+        if (service!.ReadSecret(view.EnvironmentId, view.ApiArea) is not { } secret) return (null, "The client secret cannot be decrypted on this machine; save it again.");
         var form = new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["client_id"] = view.ClientId!, ["client_secret"] = secret };
         if (!string.IsNullOrWhiteSpace(view.Scope)) form["scope"] = view.Scope;
         try

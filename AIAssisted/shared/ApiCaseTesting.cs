@@ -85,6 +85,11 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
     /// variables (JSON) the case sends itself, so no captured call is needed. A REST case needs only its path.</summary>
     public const string QueryKey = "graphql-query";
     public const string VariablesKey = "graphql-variables";
+    /// <summary>2026-12-11: «Pålogging for kallet» — «Egen» = the tester's own sign-in, never an API credential (a 403 case on an app-role API).</summary>
+    public const string SignInKey = "api-sign-in";
+    public static bool OwnSignIn(string? value) =>
+        value is { Length: > 0 } v && (v.Contains("egen", StringComparison.OrdinalIgnoreCase) || v.Contains("own", StringComparison.OrdinalIgnoreCase)
+            || v.Contains("bruker", StringComparison.OrdinalIgnoreCase) || v.Contains("tester", StringComparison.OrdinalIgnoreCase));
     private static readonly string[] Methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
     /// <summary>The call as the tester reads it: «GraphQL getBarn» or «GET /api/autorisasjon/users/{id}/barn».</summary>
@@ -570,6 +575,8 @@ public sealed record ApiCaseDirectRunRequest
     public string? Expect { get; init; }
     public string? GraphQlQuery { get; init; }
     public string? GraphQlVariables { get; init; }
+    /// <summary>2026-12-11: the case's «Pålogging for kallet» is «Egen»: the run uses the tester's own sign-in, never an API credential.</summary>
+    public bool OwnSignIn { get; init; }
 }
 
 /// <summary>2026-12-10: which in-memory request/response of an API case sent from the case to show.</summary>
@@ -601,6 +608,8 @@ public sealed record ApiTestCaseView(string CaseId, string StableId, string Titl
     /// <summary>2026-12-10: the GraphQL document and variables the case sends itself (null = only a captured call can give them).</summary>
     public string? GraphQlQuery { get; init; }
     public string? GraphQlVariables { get; init; }
+    /// <summary>2026-12-11: «Pålogging for kallet» = «Egen» (the tester's own sign-in, never an API credential).</summary>
+    public bool OwnSignIn { get; init; }
     /// <summary>The case carries its whole request: a REST path, or a GraphQL document. Then no captured call is needed.</summary>
     /// <summary>2026-12-10: the checks of Run API Quality Review the case names in «Sjekk i API review» (ids, see <see cref="ApiReviewCaseChecks"/>).</summary>
     public IReadOnlyList<string> ReviewChecks { get; init; } = [];
@@ -631,6 +640,7 @@ public static class ApiTestPlans
             {
                 GraphQlQuery = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.QueryKey),
                 GraphQlVariables = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.VariablesKey),
+                OwnSignIn = ApiCaseSpec.OwnSignIn(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.SignInKey)),
                 ReviewChecks = [.. ApiReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)],
             };
         }).ToList();

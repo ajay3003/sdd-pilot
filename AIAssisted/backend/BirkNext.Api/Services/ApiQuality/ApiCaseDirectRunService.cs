@@ -121,7 +121,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         catch (JsonException) { return Result(ApiCaseOutcome.Refused, "«GraphQL-variabler» in the case is not a JSON object.") with { Cause = ApiCaseCause.CaseIncomplete }; }
         catch (UriFormatException) { return Result(ApiCaseOutcome.Refused, "The address could not be built from the Target Environment and the case.") with { Cause = ApiCaseCause.CaseIncomplete }; }
 
-        var (kind, label, notPossible) = SignInFor(request);
+        var (kind, label, notPossible) = SignInFor(request, url);
         if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
         var run = new ExecutionRunRequest
         {
@@ -191,8 +191,8 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     /// after a failure. Auto: the environment's API credential, else the validated unattended login (for its own application), else the tester's
     /// proxy session, else none. «unattended» / «attended» use only that one, and say why when it is not available.
     /// </summary>
-    private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request) =>
-        ChooseSignIn(serviceCredentials?.Get(request.ProfileId)?.Kind, unattendedTokens?.For(request.TargetUrl),
+    private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request, string url) =>
+        ChooseAreaSignIn(!request.OwnSignIn && serviceCredentials?.For(request.ProfileId, url) is { } credential ? (credential.Kind, credential.ApiArea) : null, unattendedTokens?.For(request.TargetUrl),
             attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null);
 
     /// <summary>
@@ -202,10 +202,16 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     /// session; otherwise no sign-in.
     /// </summary>
     internal static (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) ChooseSignIn(ExecutionAuthenticationKind? credential,
+        BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.Applicability? unattended, bool attendedActive) =>
+        ChooseAreaSignIn(credential is { } k ? (k, null) : null, unattended, attendedActive);
+
+    /// <summary>2026-12-11 (user: «yes, build all three»): the credential of the call's API area (or the environment's own) comes first; the label
+    /// names the area, so a run says «API credential for /api/skole/v1/utdanning (client credentials)».</summary>
+    internal static (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) ChooseAreaSignIn((ExecutionAuthenticationKind Kind, string? Area)? credential,
         BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.Applicability? unattended, bool attendedActive)
     {
-        if (credential is { } configured && configured != ExecutionAuthenticationKind.None)
-            return (configured, configured == ExecutionAuthenticationKind.ApiKey ? "API credential (API key)" : "API credential (client credentials)", null);
+        if (credential is { Kind: var configured, Area: var area } && configured != ExecutionAuthenticationKind.None)
+            return (configured, $"API credential{(area is null ? "" : $" for {area}")} ({(configured == ExecutionAuthenticationKind.ApiKey ? "API key" : "client credentials")})", null);
         if (unattended is { SwitchedOn: true } u)
             return u.Applies ? (ExecutionAuthenticationKind.UnattendedLogin, $"unattended login ({u.Identity})", null)
                 : (ExecutionAuthenticationKind.UnattendedLogin, "unattended login",

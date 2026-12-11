@@ -551,6 +551,12 @@
                         <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended">@if (_unattendedModeError is { } modeError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="fa-unattended-mode-error">Unattended login could not be switched: @modeError</Alert> }<BrowserAuthenticationSettings @key="_unattendedKey" Embedded="true" OnViewChanged="OnUnattendedViewChanged" /></section>
                     }
                 }
+                @* 2026-12-11 (user: «yes, build all three»): API credentials — the environment's own and one per API area — live here, next to the
+                   sign-in, instead of only in Contract Testing. *@
+                @if (SelectedProfile is not null && ServiceProvider.GetService(typeof(IContractTestingApiService)) is not null)
+                {
+                    <ApiServiceCredentialsPanel EnvironmentId="@SelectedProfile.Id" />
+                }
                 <details class="fa-auth-advanced" data-testid="auth-advanced-diagnostics" open="@(_authAdvancedOpen || OpenHeadlessAuthDiagnostic)">
                 <summary @onclick="() => _authAdvancedOpen = !_authAdvancedOpen" @onclick:preventDefault="true" data-testid="auth-advanced-toggle">Advanced Authentication Diagnostics</summary>
                 <div class="fa-auth-layout" data-testid="fa-auth-panel">

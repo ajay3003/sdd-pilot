@@ -19,7 +19,7 @@ This builds the five items queued in §6 of `birknext-ptr-real-calls-reuse-deliv
 | API | `GET api/pipeline-review/testplans`, `POST api/pipeline-review/testplans/record`. |
 | Pipeline Review page | **Review \| Testplans** page views, as in AQR and PTR. A new **Security** tab (also `?view=security`) lists each check with its per-pipeline lines and their file:line (passing lines hidden until asked). **Testplans** (`?view=testplans`) lists cases naming checks, with «now» against the snapshot, the recorded result, search, filters, pagination and **Record in testplans**. Archived plans are disabled with the standard tip; deleted plans are not listed. |
 | Testplaner | Badge «Sjekkes av Pipeline Review» (`TestPlanSummary.PipelineReviewChecked`). |
-| Seeded plan | `m2lb-pipeline-sikkerhetsskanning` (Technical, editable, markers .pipeline/Frontend/PersonService): 11 SEC cases in 4 groups. SEC-01, SEC-11, SEC-06/07 and SEC-08 are checked by Pipeline Review. The negative test, run logs, frontend scan and the prod decision stay manual. |
+| Seeded plan | `m2lb-pipeline-sikkerhetsskanning` (Technical, editable, the six M2LB service folders as markers): 11 SEC cases in 4 groups. SEC-01, SEC-11, SEC-06/07 and SEC-08 are checked by Pipeline Review. The negative test, run logs, frontend scan and the prod decision stay manual. |
 | Menu | Pipeline Review moved from Source & Architecture to **Verktøy** (main menu) and to the Technical Testing sidebar's Verktøy group. Documentation catalog section = Verktøy. Feature Visibility follows the catalog. |
 | User guide | Pipeline Review: location, `#pipeline-review-security` (the six checks, «configured is not ran»), `#pipeline-review-testplans` (record rules, archived), the seeded plan. Search keywords added. |
 
@@ -38,7 +38,16 @@ This matches the story's own verdict: Trivy is implemented, and MSDO and the fro
 
 ## 3. Verification
 
-PLAYWRIGHT_RESULTS
+- PerformanceTestplansWorkflowTests: **passed** (18 s; screenshots ptr-*.png).
+- PipelineReviewSecurityWorkflowTests: failed on the first rerun, because the seeded plan's markers (.pipeline/Frontend/PersonService) never matched: seeding reads project and spec-document folders only. Fixed: the seed now uses the six M2LB service folders like the other M2LB seeds, and the journey archive has them. Not rerun yet.
+- CoreTesterJourney: 2/2 passed.
+
+## Follow-up 2026-12-11: Utdanning API (`GET /api/skole/v1/utdanning/code-lists`)
+
+- **API credential per API area** in Target Environments → Authentication → API credentials (OAuth2 client credentials or API key, encrypted, never seeded). A call uses the credential for its longest matching area, then the environment's own, then the unattended/attended sign-in. Plain-language tooltips explain how it differs from the other sign-ins.
+- **«Pålogging for kallet»** case field: «Egen» = always the tester's own sign-in, never an API credential.
+- Seeded Skolenærvær plan: **SN-API-09** rewritten (app role Utdanning.Write, expects 200 and the four code lists); new **SN-API-11** (same call with «Egen», expects 403).
+- Guide: «API credentials» section (#api-credentials) and «Whose sign-in a case uses» in AQR.
 
 - Backend: `PipelineSecurityRulesTests` (7, including the M2LB regression test), Pipeline Review, analyzer, API review, seeded plans and ToolTestPlans. The seeded-plan pins now include the new plan.
 - Web: the full suite passed (11,104 passed, 2 skipped). New: `PipelineReviewTestplansPanelTests` (4). Updated pins: nav sections, feature taxonomy, TT workspace, Pipeline Review tabs, workflow lanes («Verktøy» lane for PTR and Pipeline Review).

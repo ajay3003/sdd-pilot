@@ -663,7 +663,7 @@ public sealed class ApiCaseTestingTests
     [InlineData("m2lb-us51990-skoletjeneste", 4)]
     [InlineData("m2lb-kode67-api-ende-til-ende", 8)]
     [InlineData("m2lb-iterasjon-14", 3)]
-    [InlineData("m2lb-skolenaervaer-api-ende-til-ende", 2)]
+    [InlineData("m2lb-skolenaervaer-api-ende-til-ende", 3)] // 2026-12-11: + SN-API-11 (a person is refused code-lists, 403)
     public void Seeded_API_cases_that_AQR_can_send_on_its_own_carry_their_request(string key, int selfContained)
     {
         var plan = Seeded(key);
