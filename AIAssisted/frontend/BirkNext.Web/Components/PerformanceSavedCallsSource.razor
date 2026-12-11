@@ -7,15 +7,15 @@
    grouped like there (REST APIs / GraphQL APIs, then one group per API), each offered as a k6 step. Only the shape is used: no header, cookie,
    sign-in or captured value reaches k6 (SavedCallSteps). *@
 <div class="psc" data-testid="psc">
-    <p class="sd-muted" data-testid="psc-lead">Calls you saved in <a href="api-quality-review?view=real-calls">API Quality Review → Real calls</a>. k6 replays a step many times without you, so only its shape is used: method, path and the GraphQL document. Identifiers and values become placeholders you map to Test Data; headers, cookies and the sign-in are never copied — the scenario's authentication is used.</p>
+    <p class="sd-muted" data-testid="psc-lead">Calls you saved in <a href="api-quality-review?view=real-calls">API Quality Review → Real calls</a>. The load test replays a step many times without you, so only its shape is used: method, path and the GraphQL document. Identifiers and values become placeholders you map to Test Data; headers, cookies and the sign-in are never copied — the scenario's authentication is used.</p>
     @if (Environments.Count > 1)
     {
         @* 2026-12-11 (gap 4): calls saved in AQR under another Target Environment can be used too: only the shape is copied, and the step runs
            against this definition's environment. *@
         <label class="sd-field" data-testid="psc-from-label">Saved under
-            <select value="@From" @onchange="e => ChooseFromAsync(e.Value?.ToString())" data-testid="psc-from">
-                @foreach (var (id, name) in Environments) { <option value="@id">@name@(id == ProfileId ? " (this definition's environment)" : "")</option> }
-            </select>
+            <Select Value="@From" OnChange="e => ChooseFromAsync(e.Value?.ToString())" TestId="psc-from" title="The Target Environment the calls were saved under; only their shape is copied, so they run against this load test's environment">
+                @foreach (var (id, name) in Environments) { <option value="@id">@name@(id == ProfileId ? " (this load test's environment)" : "")</option> }
+            </Select>
         </label>
         @if (From != ProfileId) { <p class="sd-muted" data-testid="psc-from-note">These calls were saved under another Target Environment. A step keeps only the method, path and GraphQL document, and runs against this definition's environment.</p> }
     }
@@ -29,9 +29,7 @@
     }
     else
     {
-        <label class="sd-field psb-search">Search saved calls
-            <input type="search" value="@_search" @oninput="e => { _search = e.Value?.ToString() ?? string.Empty; _pages.Clear(); }" placeholder="name, path, operation, tag" data-testid="psc-search" />
-        </label>
+        <SearchInput Class="psb-search" Label="Search saved calls" ShowLabel="true" Value="@_search" ValueChanged="v => { _search = v ?? string.Empty; _pages.Clear(); }" Placeholder="name, path, operation, tag" data-testid="psc-search" />
         <ToggleGroup Label="Show" Items="FilterItems" Value="@_filter" ValueChanged="v => { _filter = v; _pages.Clear(); }" data-testid="psc-filter" />
         var shown = Shown().ToList();
         <p class="psb-count" role="status" data-testid="psc-count">@shown.Count saved call@(shown.Count == 1 ? "" : "s") · nothing runs until you add it and start a run.</p>
@@ -66,8 +64,8 @@
                                 </div>
                                 @if (isPost && !added)
                                 {
-                                    <label class="sd-check" title="k6 sends it many times: only confirm when the call only reads (a search) and changes nothing"><input type="checkbox" checked="@confirmed" data-testid="psc-post-read"
-                                        @onchange="e => { if (e.Value is true) _postConfirmed.Add(s.Id); else _postConfirmed.Remove(s.Id); }" /> This POST only reads (a search) — it changes nothing</label>
+                                    <label class="sd-check" title="The load test sends it many times: only confirm when the call only reads (a search) and changes nothing"><Checkbox Checked="@confirmed" TestId="psc-post-read"
+                                        CheckedChanged="v => { if (v) _postConfirmed.Add(s.Id); else _postConfirmed.Remove(s.Id); }" /> This POST only reads (a search) — it changes nothing</label>
                                 }
                                 <p class="psb-actions">
                                     @if (added)
@@ -76,11 +74,11 @@
                                     }
                                     else if (refused is not null)
                                     {
-                                        <span class="psb-why psb-warn" data-testid="psc-refused">Cannot be a k6 step: @refused.</span>
+                                        <span class="psb-why psb-warn" data-testid="psc-refused">Cannot be added to a load test: @refused.</span>
                                     }
                                     else
                                     {
-                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => AddAsync(s)" title="Adds the call's shape as a step; map its placeholders to Test Data on the step" data-testid="psc-add">Add as k6 step</Button>
+                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => AddAsync(s)" title="Adds this request as a step of the load test: every virtual user sends it during the run. Nothing runs until you press Run and confirm." data-testid="psc-add">Add to load test</Button>
                                     }
                                 </p>
                             </li>
@@ -114,7 +112,7 @@
     private IReadOnlyList<ToggleGroup.ToggleItem> FilterItems =>
     [
         new("all", $"All ({_calls.Count})"),
-        new("usable", $"Can be a k6 step ({_calls.Count(c => SavedCallSteps.RefusedReason(c, true) is null)})"),
+        new("usable", $"Can be added ({_calls.Count(c => SavedCallSteps.RefusedReason(c, true) is null)})"),
         new("added", $"Added ({_calls.Count(IsAdded)})"),
     ];
 

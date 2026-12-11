@@ -115,6 +115,12 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
             return Task.FromResult(new PerformanceBaselineDecisionResult(b, null, null));
         }
         public string? DeleteError { get; set; }
+        public Task<string?> DeleteDefinitionAsync(string environmentId, string definitionId, CancellationToken ct = default)
+        {
+            Calls.Add("delete-definition:" + definitionId);
+            if (DeleteError is null && Overview is not null) Overview = Overview with { Definitions = [.. Overview.Definitions.Where(d => d.Id != definitionId)] };
+            return Task.FromResult(DeleteError);
+        }
         public Task<string?> DeleteRunAsync(string environmentId, Guid runId, CancellationToken ct = default)
         {
             Calls.Add("delete:" + runId);
@@ -175,12 +181,12 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-result-baseline-delta][data-metric=LatencyP95Ms]"));
         cut.Find("[data-testid=pt-results-open-compare]").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-compare]").GetAttribute("aria-pressed").Should().Be("true"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-compare]").GetAttribute("aria-selected").Should().Be("true"));
         _api.Compared.Should().ContainSingle().Which.Should().Be((run.RunId, (Guid?)null, "base-1"), "the run and its baseline are preselected — no re-selection");
         cut.Find("[data-testid=pt-compare-current]").GetAttribute("value").Should().Be(run.RunId.ToString());
         cut.Find("[data-testid=pt-compare-reference]").GetAttribute("value").Should().Be("b:base-1");
         cut.Find("[data-testid=pt-compare-back]").Click();
-        cut.Find("[data-testid=pt-tab-results]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-results]").GetAttribute("aria-selected").Should().Be("true");
     }
 
     private static PerformanceProviderStatus Provider(ProviderAvailability availability) => new()
@@ -214,8 +220,12 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private IRenderedComponent<PerformanceTestReview> Page()
+    /// <summary>2026-12-11: with saved load tests the page opens on the Load tests list; the tests here work on the first one (?definition=),
+    /// as a tester who opened it. <paramref name="home"/> renders the list instead.</summary>
+    private IRenderedComponent<PerformanceTestReview> Page(bool home = false)
     {
+        if (!home && _api.Overview?.Definitions.FirstOrDefault() is { } first)
+            Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo($"performance-test-review?definition={first.Id}");
         var cut = Render<PerformanceTestReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-page]"));
         return cut;
@@ -413,10 +423,10 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         });
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-hero-provider]").TextContent.Should().Contain("Unavailable (tool limitation)"));
-        cut.Find("[data-testid=pt-run-open]").ClassList.Should().Contain("btn-secondary", "Run test never competes with the real next action while blocked");
+        cut.Find("[data-testid=pt-run-open]").GetAttribute("data-variant").Should().Be("Secondary", "Run test never competes with the real next action while blocked");
         cut.Find("[data-testid=pt-run-open]").Click();
         _api.Calls.Should().NotContain("start", "Run test evaluates readiness and stops at the blocker");
-        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-selected").Should().Be("true");
         // The single blocker's explanation is stated once, in the blocker panel; the list item names it and points there.
         cut.Find("[data-testid=pt-readiness-item][data-key=provider]").TextContent.Should().Contain("Provider unavailable").And.Contain("See the blocker above");
         cut.Find("[data-testid=pt-blocker-detail]").TextContent.Should().Contain("not installed");
@@ -455,7 +465,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-definition-state] .sd-pill").GetAttribute("data-status").Should().Be("Unsaved changes to v2");
         cut.Find("[data-testid=pt-run-open]").HasAttribute("disabled").Should().BeTrue("edits of a saved version are never versioned silently by Run");
         cut.Find("[data-testid=pt-save]").TextContent.Should().Be("Save changes as new version");
-        cut.Find("[data-testid=pt-save]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=pt-save]").GetAttribute("data-variant").Should().Be("Primary");
         cut.Find("[data-testid=pt-save]").Click();
         _api.Calls.Should().Contain("update");
     }
@@ -630,7 +640,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.FindAll("[data-testid=pt-status], [data-testid=pt-definition-bar]").Should().BeEmpty("no draft status or actions before a definition exists");
         cut.Markup.Should().NotContain("Baseline check", "nothing is created until the tester asks for it");
         // 2026-12-09: the two choices say what they are.
-        cut.Find("[data-testid=pt-empty-new]").TextContent.Trim().Should().Be("New REST definition");
+        cut.Find("[data-testid=pt-empty-new]").TextContent.Trim().Should().Be("New REST load test");
         cut.Find("[data-testid=pt-empty-kinds]").TextContent.Should().Contain("HTTP calls to API paths").And.Contain("query operations sent to one GraphQL endpoint");
         cut.Find("[data-testid=pt-empty-new]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-no-definition]").Should().BeEmpty());
@@ -650,7 +660,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         Tab(cut, "scenario");
         cut.Find("[data-testid=pt-target]").TextContent.Should().Be("https://paymenthub-qa.example.test", "only the configured target's origin; no free destination field");
         cut.Find("[data-testid=pt-save-state] .sd-pill").GetAttribute("data-status").Should().Be("Draft · will be saved automatically before readiness check");
-        cut.Find("[data-testid=pt-save]").ClassList.Should().Contain("btn-secondary", "a deliberate save stays available, but it is not the primary step");
+        cut.Find("[data-testid=pt-save]").GetAttribute("data-variant").Should().Be("Secondary", "a deliberate save stays available, but it is not the primary step");
         cut.Find("[data-testid=pt-save]").Click();
         _api.Calls.Should().Contain("create");
     }
@@ -686,7 +696,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         _api.Calls.Should().NotContain("network-check", "the check sends a request, so it runs only on explicit action");
         var action = cut.Find("[data-testid=pt-blocker-action]");
         action.TextContent.Should().Be("Check container network");
-        action.ClassList.Should().Contain("btn-primary", "the only blocker's action is a strong primary button, never a faint link");
+        action.GetAttribute("data-variant").Should().Be("Primary", "the only blocker's action is a strong primary button, never a faint link");
         cut.Find("[data-testid=pt-blocker-action-disclosure]").TextContent.Should().Be("This sends one request from the k6 container to the PaymentHub QA target. It is not a load test.");
         _api.Readiness = ReadyState();
         action.Click();
@@ -768,12 +778,12 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-status] .sd-pill").ClassList.Should().Contain("sd-pill-muted").And.NotContain("sd-pill-attention", "a draft is a neutral editor state (shared vocabulary), never a failure");
         Status(cut, "pt-definition-state").Should().Be("Draft · will be saved automatically before readiness check");
         cut.Find("[data-testid=pt-primary-action]").TextContent.Should().Be("Check readiness");
-        cut.Find("[data-testid=pt-primary-action]").ClassList.Should().Contain("btn-primary");
-        cut.Find("[data-testid=pt-run-open]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=pt-primary-action]").GetAttribute("data-variant").Should().Be("Primary");
+        cut.Find("[data-testid=pt-run-open]").GetAttribute("data-variant").Should().Be("Secondary");
         cut.Find("[data-testid=pt-run-open]").GetAttribute("aria-describedby").Should().Be("pt-run-reason");
         cut.Find("#pt-run-reason").TextContent.Should().Be("Run test saves the draft as v1, checks readiness and then asks for confirmation.");
         cut.Find("[data-testid=pt-next-step]").TextContent.Should().Contain("Check readiness. You are asked to save the prefilled draft as v1 first; nothing runs.");
-        cut.FindAll("[data-testid=pt-save]").Should().ContainSingle().Which.ClassList.Should().Contain("btn-secondary");
+        cut.FindAll("[data-testid=pt-save]").Should().ContainSingle().Which.GetAttribute("data-variant").Should().Be("Secondary");
     }
 
     [Fact]
@@ -791,7 +801,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-message]").TextContent.Should().Be("Definition saved as v1 before readiness evaluation."));
         _api.Calls.Should().Equal(["create", "readiness-check"], "one explicit first save, then the coordinated readiness check of v1 — and no load");
         cut.FindAll("[data-testid=pt-flow-step]").Select(s => s.GetAttribute("data-state")).Should().Equal(["done", "done", "done", "done"]);
-        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid=pt-readiness-summary]").TextContent.Should().Contain("Ready to run.");
         Status(cut, "pt-definition-state").Should().Be("Saved · v1");
         cut.FindAll("[data-testid=pt-run-start]").Should().BeEmpty("readiness never starts a run");
@@ -810,7 +820,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         _api.Calls.Should().BeEmpty("Run test never saves a new draft silently");
         cut.Find("[data-testid=pt-save-and-check]").Click();
         cut.Find("[data-testid=pt-run-open]").Click();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-run]").GetAttribute("aria-pressed").Should().Be("true"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-run]").GetAttribute("aria-selected").Should().Be("true"));
         _api.Calls.Where(c => c != "readiness-check").Should().Equal(["create"], "Run test re-evaluates readiness (the backend reuses recent connectivity evidence) but saves only once");
         _api.Calls.Should().Contain("readiness-check");
         var traffic = cut.Find("[data-testid=pt-real-traffic]").TextContent;
@@ -827,10 +837,10 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         Register();
         var cut = Page();
         cut.WaitForAssertion(() => Status(cut, "pt-status").Should().Be("Ready"));
-        cut.Find("[data-testid=pt-run-open]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=pt-run-open]").GetAttribute("data-variant").Should().Be("Primary");
         cut.Find("[data-testid=pt-run-open]").Click();
         _api.Calls.Should().NotContain("create").And.NotContain("update").And.NotContain("start");
-        cut.Find("[data-testid=pt-tab-run]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-run]").GetAttribute("aria-selected").Should().Be("true");
     }
 
     [Fact]
@@ -896,7 +906,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
 
         cut.Find("[data-testid=pt-next-action]").Click();
 
-        cut.Find("[data-testid=pt-tab-scenario]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-scenario]").GetAttribute("aria-selected").Should().Be("true");
         cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Select(i => i.Arguments[0]?.ToString()).Should().Contain("pt-scenario-auth"),
             TimeSpan.FromSeconds(3));
         cut.Find("#pt-scenario-auth").GetAttribute("tabindex").Should().Be("-1", "the section can take focus");
@@ -911,7 +921,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-readiness-reason]").TextContent.Should().StartWith("Container reachability has not been checked.");
         var next = cut.Find("[data-testid=pt-next-action]");
         next.TextContent.Should().Be("Check container network");
-        next.ClassList.Should().Contain("btn-primary");
+        next.GetAttribute("data-variant").Should().Be("Primary");
         cut.Find("[data-testid=pt-primary-action]").GetAttribute("data-action").Should().Be(PerformanceReadinessActions.CheckNetwork, "the header offers the same operation");
         cut.Find("[data-testid=pt-next-action-disclosure]").TextContent.Should().Contain("It is not a load test");
         Tab(cut, "readiness");
@@ -963,8 +973,8 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         Tab(cut, "readiness");
         cut.Find("[data-testid=pt-blocker-callout]").GetAttribute("data-count").Should().Be("2");
         cut.FindAll("[data-testid=pt-blocker-action]").Should().BeEmpty();
-        cut.Find("[data-testid=pt-item-action-network]").ClassList.Should().Contain("btn-secondary");
-        cut.Find("[data-testid=pt-item-action-ca-trust]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=pt-item-action-network]").GetAttribute("data-variant").Should().Be("Secondary");
+        cut.Find("[data-testid=pt-item-action-ca-trust]").GetAttribute("data-variant").Should().Be("Secondary");
         cut.FindAll("[data-testid=pt-readiness-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("Definition", "Execution setup", "Reachability");
     }
 
@@ -979,7 +989,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-setup-import]").Click();
         cut.Find("[data-testid=sp-panel]").GetAttribute("data-mode").Should().Be("Import");
         cut.Find("[data-testid=pt-setup-continue]").Click();
-        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid=js-setup]").GetAttribute("data-journey").Should().Be("performance-def-1");
         cut.FindAll("[data-testid=js-step]").Select(s => s.GetAttribute("data-kind")).Should().Contain(["CaTrust", "ReadyToRun"]);
     }
@@ -1111,13 +1121,13 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
     {
         Register();
         var cut = Page();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-thresholds] .ptc-tab-badge"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-tab-thresholds] [data-testid=ui-tab-note]"));
 
         cut.Find("[data-testid=pt-tab-thresholds]").TextContent.Should().Contain(", 1 configured");
         cut.Find("[data-testid=pt-tab-resources]").TextContent.Should().Contain(", Optional");
-        cut.Find("[data-testid=pt-tab-overview]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-overview]").GetAttribute("aria-selected").Should().Be("true");
         Tab(cut, "scenario");
-        cut.Find("[data-testid=pt-tab-scenario]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-scenario]").GetAttribute("aria-selected").Should().Be("true");
     }
 
     [Fact]
@@ -1213,14 +1223,14 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
     {
         Register();
         var cut = Page();
-        cut.Find("[data-testid=pt-tabs]").TagName.Should().Be("NAV");
+        cut.Find("[data-testid=pt-tabs]").GetAttribute("role").Should().Be("tablist", "one kit Tabs row (2026-12-11)");
         var groups = cut.FindAll("[data-testid=pt-tab-group]");
         groups.Select(g => g.GetAttribute("data-group")).Should().Equal("Define", "Execute", "Analyze");
-        groups[0].QuerySelectorAll(".ptc-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-scenario", "pt-tab-workload", "pt-tab-thresholds", "pt-tab-resources");
-        groups[1].QuerySelectorAll(".ptc-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-readiness", "pt-tab-run");
-        groups[2].QuerySelectorAll(".ptc-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-results", "pt-tab-compare", "pt-tab-history");
-        foreach (var g in groups) cut.Find("#" + g.GetAttribute("aria-labelledby")).TextContent.Should().Be(g.GetAttribute("data-group"));
-        cut.FindAll(".ptc-tab").Should().HaveCount(10);
+        groups[0].QuerySelectorAll(".ui-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-scenario", "pt-tab-workload", "pt-tab-thresholds", "pt-tab-resources");
+        groups[1].QuerySelectorAll(".ui-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-readiness", "pt-tab-run");
+        groups[2].QuerySelectorAll(".ui-tab").Select(b => b.GetAttribute("data-testid")).Should().Equal("pt-tab-results", "pt-tab-compare", "pt-tab-history");
+        foreach (var g in groups) g.QuerySelector(".ui-tab-group-caption")!.TextContent.Should().Be(g.GetAttribute("data-group"));
+        cut.FindAll("[data-testid=pt-tabs] .ui-tab").Should().HaveCount(10);
     }
 
     [Fact]
@@ -1256,7 +1266,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-run-blocked]").TextContent.Should().Contain("Run test — ").And.NotContain("Cannot run yet");
         cut.FindAll("[data-testid=pt-run-start]").Should().BeEmpty();
         cut.Find("[data-testid=pt-run-go-readiness]").Click();
-        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=pt-tab-readiness]").GetAttribute("aria-selected").Should().Be("true");
         Tab(cut, "results");
         cut.Find("[data-testid=pt-no-results]").TextContent.Should().Contain("No completed run selected").And.Contain("choose one from History");
         cut.FindAll("[data-testid=pt-latency]").Should().BeEmpty("no empty charts or counters without a run");
@@ -1482,7 +1492,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         var pending = new TaskCompletionSource<BirkNext.LocalHttpsProxy.EndpointObservationHistoryView?>();
         _api.History = () => pending.Task;
         Register(definitions: [AutorisasjonGets]);
-        var cut = Render<PerformanceTestReview>();
+        var cut = Page();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-page]"));
         cut.Markup.Should().NotContain("No step requires authentication", "a claim without evidence while the endpoint history loads");
@@ -1765,5 +1775,201 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-check-step][data-key=connectivity]").TextContent.Should().Contain("Skipped").And.Contain("not available");
         cut.FindAll("[data-testid=pt-network-result]").Should().BeEmpty();
         cut.Find("[data-testid=pt-readiness-summary]").TextContent.Should().StartWith("Blocked");
+    }
+
+    // ── 2026-12-11: Load tests home, Real calls tab, Automated testplans Run ──────────────────────────────────────────────────────────────
+
+    private Microsoft.AspNetCore.Components.NavigationManager Nav => Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+    private static readonly PerformanceTestDefinition Second = Definition with { Id = "def-2", Name = "GraphQL search", TargetType = PerformanceTargetType.GraphQlHttp, Version = 1 };
+
+    [Fact]
+    public void Home_lists_the_load_tests_with_New_and_the_real_calls_start_even_when_load_tests_exist()
+    {
+        Register(definitions: [Definition, Second]);
+        var cut = Page(home: true);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-home-row]").Should().HaveCount(2));
+        cut.FindAll("[data-testid=pt-home-row]").Select(r => r.GetAttribute("data-id")).Should().BeEquivalentTo(["def-1", "def-2"]);
+        cut.Find("[data-testid=pt-home-row][data-id=def-2]").TextContent.Should().Contain("GraphQL").And.Contain("Saved v1");
+        cut.Find("[data-testid=pt-home-new]").TextContent.Trim().Should().Be("New REST load test");
+        cut.Find("[data-testid=pt-home-new-graphql]");
+        cut.Find("[data-testid=pt-home-real-calls-link]").GetAttribute("href").Should().Be("/performance-test-review?view=real-calls");
+        cut.FindAll("[data-testid=pt-tabs]").Should().BeEmpty("the editor opens only for a chosen load test");
+        cut.FindAll("[data-testid=pt-run-open]").Should().BeEmpty("the header actions belong to the editor");
+    }
+
+    [Fact]
+    public void Open_goes_to_the_editor_with_a_back_link_and_the_url_keeps_it_and_back_returns_to_the_list()
+    {
+        Register(definitions: [Definition, Second]);
+        var cut = Page(home: true);
+        cut.WaitForElement("[data-testid=pt-home-row][data-id=def-2] [data-testid=pt-home-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-back-home]"));
+        Nav.Uri.Should().EndWith("performance-test-review?definition=def-2");
+        cut.Find("[data-testid=pt-definition-select]").GetAttribute("value").Should().Be("def-2");
+
+        cut.Find("[data-testid=pt-back-home]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-home-row]").Should().HaveCount(2));
+        Nav.Uri.Should().EndWith("/performance-test-review");
+
+        // Browser Back: the URL with the load test opens it again.
+        Nav.NavigateTo("performance-test-review?definition=def-2");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-back-home]"));
+        Nav.NavigateTo("performance-test-review");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-home-row]").Should().HaveCount(2));
+    }
+
+    [Fact]
+    public void A_url_with_a_load_test_opens_its_editor_directly()
+    {
+        Register(definitions: [Definition, Second]);
+        Nav.NavigateTo("performance-test-review?definition=def-2");
+        var cut = Render<PerformanceTestReview>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-definition-select]").GetAttribute("value").Should().Be("def-2"));
+        cut.FindAll("[data-testid=pt-home-row]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void New_from_the_list_opens_an_unsaved_draft_and_back_offers_to_continue_it()
+    {
+        Register(definitions: [Definition]);
+        var cut = Page(home: true);
+        cut.WaitForElement("[data-testid=pt-home-new]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-back-home]"));
+        Nav.Uri.Should().EndWith("definition=new");
+        cut.Find("[data-testid=pt-back-home]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-home-draft]").TextContent.Should().Contain("not saved yet"));
+        cut.Find("[data-testid=pt-home-continue]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-back-home]"));
+        _api.Calls.Should().NotContain(c => c == "create" || c == "start", "nothing is saved or run by navigating");
+    }
+
+    [Fact]
+    public void Duplicate_makes_an_unsaved_copy_and_Delete_asks_first()
+    {
+        Register(definitions: [Definition, Second]);
+        var cut = Page(home: true);
+        cut.WaitForElement("[data-testid=pt-home-row][data-id=def-1] [data-testid=pt-home-delete]").Click();
+        _api.Calls.Should().BeEmpty("Delete asks first");
+        cut.Find("[data-testid=pt-home-delete-confirm]").TextContent.Should().Contain("Lookup baseline");
+        cut.Find("[data-testid=pt-home-delete-no]").Click();
+        cut.FindAll("[data-testid=pt-home-delete-confirm]").Should().BeEmpty();
+        cut.Find("[data-testid=pt-home-row][data-id=def-1] [data-testid=pt-home-delete]").Click();
+        cut.Find("[data-testid=pt-home-delete-yes]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-home-row]").Should().ContainSingle().Which.GetAttribute("data-id").Should().Be("def-2"));
+        _api.Calls.Should().Equal("delete-definition:def-1");
+
+        cut.Find("[data-testid=pt-home-duplicate]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-message]").TextContent.Should().Contain("Copy of «GraphQL search»"));
+        _api.Calls.Should().Equal(["delete-definition:def-1"], "a copy is not saved until the tester saves it");
+    }
+
+    [Fact]
+    public void Without_load_tests_the_list_is_the_empty_state_with_both_starts()
+    {
+        Register(definitions: []);
+        var cut = Page(home: true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-no-definition]"));
+        cut.Find("[data-testid=pt-empty-saved]");
+        cut.Find("[data-testid=pt-empty-new-graphql]");
+        cut.FindAll("[data-testid=pt-home-list]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_page_has_three_views_Load_tests_Real_calls_and_Automated_testplans()
+    {
+        Register();
+        var cut = Page();
+        cut.FindAll("[data-testid=pt-page-views] a").Select(a => a.GetAttribute("href")).Should().Equal(
+            "/performance-test-review", "/performance-test-review?view=real-calls", "/performance-test-review?view=testplans");
+        cut.FindAll("[data-testid=pt-page-views] a").Select(a => a.TextContent.Trim()).Should().Equal("Load tests", "Real calls", "Automated testplans");
+    }
+
+    [Fact]
+    public void Key_controls_explain_themselves_in_plain_words()
+    {
+        Register(definitions: [Definition]);
+        var cut = Page(home: true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-home-duplicate]").GetAttribute("title").Should().NotBeNullOrWhiteSpace());
+        cut.Find("[data-testid=pt-home-delete]").GetAttribute("title").Should().Contain("asks first");
+        cut.Find("[data-testid=pt-home-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-run-open]").GetAttribute("title").Should().Contain("confirm"));
+        cut.Find("[data-testid=pt-save]").GetAttribute("title").Should().Contain("Nothing to save", "a disabled button says why");
+        cut.Find("[data-testid=pt-tab-scenario] [data-testid=ui-tab-note]");
+        PerformanceCaseRuns.RunTip.Should().Contain("after you confirm");
+        PerformanceCaseRuns.PrepareTip.Should().Contain("nothing runs");
+    }
+
+    [Fact]
+    public void Run_on_a_linked_case_asks_first_then_runs_and_records_Passed_on_the_case()
+    {
+        Register(definitions: [Definition]);
+        var planId = Guid.NewGuid();
+        var plan = new BirkNext.TestPlanning.ToolTestPlanView(planId, "Ytelse", null, false, true, [BirkNext.TestPlanning.CaseTools.Performance], 1,
+            [new("c1", "PERF-01", "Oppslag svarer raskt", BirkNext.TestPlanning.TestCaseType.Performance, BirkNext.TestPlanning.TestExecutionMethod.Automated, [BirkNext.TestPlanning.CaseTools.Performance], "p95 under 500 ms")]);
+        var history = new Mock<ITechnicalHistoryApiService>();
+        history.Setup(h => h.ToolTestPlansAsync(BirkNext.TestPlanning.CaseTools.Performance, It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(([plan], null));
+        Services.AddSingleton(history.Object);
+        var plans = new Mock<ITestPlanSuggestionsApiService>();
+        plans.Setup(p => p.ExecutionAsync(planId, It.IsAny<CancellationToken>())).ReturnsAsync((new BirkNext.TestPlanning.PlanExecutionView { Occurrences = [new() { Key = "occ-1", CaseIds = ["c1"] }] }, null));
+        BirkNext.TestPlanning.RecordScenarioResultRequest? recorded = null;
+        plans.Setup(p => p.RecordResultAsync(planId, It.IsAny<BirkNext.TestPlanning.RecordScenarioResultRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, BirkNext.TestPlanning.RecordScenarioResultRequest, CancellationToken>((_, r, _) => recorded = r).ReturnsAsync((null, null));
+        Services.AddSingleton(plans.Object);
+        JSInterop.Setup<string?>("localStorage.getItem", "birknext.performance.case-links.pay")
+            .SetResult(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [PerformanceCaseLinks.Key(planId, "c1")] = "def-1" }));
+        _api.StartResult = PerformanceApiResult<PerformanceTestRun>.Ok(Run(PerformanceRunState.Completed, PerformanceQualityVerdict.Pass,
+            [new PerformanceThresholdResult { Metric = PerformanceMetric.LatencyP95Ms, Operator = ThresholdOperator.LessThan, Expected = 500, Measured = 412, Outcome = CheckOutcome.Pass }]));
+
+        Nav.NavigateTo("performance-test-review?view=testplans");
+        var cut = Render<PerformanceTestReview>();
+        cut.WaitForElement("[data-testid=ptp-case-run]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ptp-run-confirm]").TextContent.Should().Contain("Oppslag svarer raskt").And.Contain("Lookup baseline"));
+        _api.Calls.Should().NotContain("start", "nothing runs before the tester confirms");
+
+        cut.Find("[data-testid=ptp-run-confirm-yes]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ptp-run-result]").TextContent.Should().Contain("Passed").And.Contain("p95 ms 412"));
+        _api.Calls.Should().Contain("start");
+        recorded!.Status.Should().Be(BirkNext.TestPlanning.ScenarioExecutionStatus.Passed);
+        recorded.CaseId.Should().Be("c1");
+        recorded.OccurrenceKey.Should().Be("occ-1");
+    }
+
+    [Fact]
+    public void Real_calls_is_the_API_Quality_Review_workspace_with_Add_to_load_test_on_each_saved_call()
+    {
+        Register(definitions: [Definition]);
+        var proxy = new Mock<ILocalHttpsProxyApiService>();
+        var saved = new BirkNext.LocalHttpsProxy.SavedCall
+        {
+            Id = "s1", ProfileId = "pay", Name = "payments",
+            Call = new BirkNext.LocalHttpsProxy.ObservedCall { Id = "c1", Method = "GET", Host = "paymenthub-qa.example.test", Path = "/api/payments", Url = "https://paymenthub-qa.example.test/api/payments", StatusCode = 200, ObservedAt = DateTimeOffset.UtcNow },
+        };
+        proxy.Setup(p => p.SavedCallsAsync("pay")).ReturnsAsync(new List<BirkNext.LocalHttpsProxy.SavedCall> { saved });
+        Services.AddSingleton(proxy.Object);
+        Nav.NavigateTo("performance-test-review?view=real-calls");
+        var cut = Render<PerformanceTestReview>();
+        cut.WaitForElement("[data-testid=rcw]");
+        cut.Find("[data-testid=pt-real-calls-aqr]").GetAttribute("href").Should().Be("/api-quality-review?view=real-calls");
+        cut.WaitForElement("[data-testid=rcw-show-all]").Change(true);
+        var add = cut.WaitForElement("[data-testid=pt-real-call-add]");
+        add.TextContent.Trim().Should().Be("Add to load test");
+        add.GetAttribute("title").Should().Contain("Nothing runs until you press Run and confirm");
+        cut.Markup.Should().NotContain("k6 step", "plain words in the labels");
+        add.Click();
+        cut.WaitForAssertion(() => Nav.Uri.Should().EndWith("definition=new"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-message]").TextContent.Should().Contain("1 step(s) added").And.Contain("nothing has run"));
+        _api.Calls.Should().NotContain(c => c == "create" || c == "start");
+    }
+
+    [Fact]
+    public void Workload_fields_and_threshold_metrics_explain_themselves()
+    {
+        Register();
+        var cut = Page();
+        Tab(cut, "workload");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-field-tip][data-field=vus]").TextContent.Should().Contain("Virtual users: simulated users"));
+        cut.Find("[data-testid=pt-field-tip][data-field=rampup]").TextContent.Should().Contain("Seconds to go from the start to the full load");
+        Tab(cut, "thresholds");
+        cut.WaitForAssertion(() => cut.Find("select[aria-label='Metric of threshold 1']").GetAttribute("title").Should().StartWith("p95: 95 of 100 requests"));
     }
 }

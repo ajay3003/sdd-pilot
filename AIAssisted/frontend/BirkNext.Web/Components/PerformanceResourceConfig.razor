@@ -19,7 +19,7 @@
             <p>When enabled, each run also records:</p>
             <ul data-testid="prc-capabilities">
                 <li>memory and CPU of the components you select from the approved list</li>
-                <li>optionally, the health of the k6 load generator itself</li>
+                <li>optionally, the health of the load generator itself</li>
                 <li>your own stability and drift policies (none is preset)</li>
                 <li>a comparison with the active baseline’s resource evidence</li>
             </ul>
@@ -27,7 +27,7 @@
         </section>
     }
     <div class="prc-check">
-        <input type="checkbox" id="prc-enabled" checked="@(C.Enabled)" @onchange="e => Update(c => c with { Enabled = e.Value is true })" data-testid="prc-enabled" />
+        <Checkbox Checked="@(C.Enabled)" OnChange="e => Update(c => c with { Enabled = e.Value is true })" TestId="prc-enabled" Help="Also samples CPU and memory of the chosen components during the run, to spot leaks and saturation" id="prc-enabled" />
         <label for="prc-enabled">Enable resource observation</label>
     </div>
     @if (C.Enabled)
@@ -39,23 +39,23 @@
             {
                 var id = $"prc-target-{t.Target.Id}";
                 <div class="prc-check">
-                    <input type="checkbox" id="@id" checked="@C.TargetComponentIds.Contains(t.Target.Id)" @onchange="e => ToggleTarget(t.Target.Id, e.Value is true)" data-testid="prc-target" data-target="@t.Target.Id" />
-                    <label for="@id">@t.Target.DisplayName <span class="sd-pill sd-pill-@Tone(t.Availability)">@Availability(t.Availability)</span></label>
+                    <Checkbox Checked="@C.TargetComponentIds.Contains(t.Target.Id)" OnChange="e => ToggleTarget(t.Target.Id, e.Value is true)" TestId="prc-target" Help="A component whose CPU and memory are observed during the run" id="@id" data-target="@t.Target.Id" />
+                    <label for="@id">@t.Target.DisplayName <Tag Size="UiSize.Sm" Color="@Tone(t.Availability)" Title="Whether CPU and memory of this component can be read in the chosen environment" data-availability="@t.Availability">@Availability(t.Availability)</Tag></label>
                     <p class="sd-muted prc-detail">@t.Detail</p>
                 </div>
             }
             <div class="prc-check">
-                <input type="checkbox" id="prc-generator" checked="@C.ObserveLoadGenerator" @onchange="e => Update(c => c with { ObserveLoadGenerator = e.Value is true })" data-testid="prc-generator" />
-                <label for="prc-generator">Also observe the k6 load generator (generator health, never application stability)</label>
+                <Checkbox Checked="@C.ObserveLoadGenerator" OnChange="e => Update(c => c with { ObserveLoadGenerator = e.Value is true })" TestId="prc-generator" Help="Checks the load-test engine itself was not the bottleneck; it never says anything about the application" id="prc-generator" />
+                <label for="prc-generator">Also observe the load generator (generator health, never application stability)</label>
             </div>
         </fieldset>
         <div class="pt-form">
-            <label>Sample interval (s) <input type="number" min="5" max="60" value="@C.SampleIntervalSeconds" @onchange="e => Update(c => c with { SampleIntervalSeconds = Int(e.Value) ?? 10 })" data-testid="prc-interval" /></label>
-            <label>Warm-up excluded from the trend (s) <input type="number" min="0" value="@C.WarmupExclusionSeconds" placeholder="@($"{(Workload?.WarmupSeconds ?? 0) + (Workload?.RampUpSeconds ?? 0)} (warm-up + ramp-up)")" @onchange="e => Update(c => c with { WarmupExclusionSeconds = Int(e.Value) })" data-testid="prc-warmup" /></label>
-            <label>Cooldown observed after the load (s) <input type="number" min="0" max="600" value="@C.CooldownSeconds" @onchange="e => Update(c => c with { CooldownSeconds = Int(e.Value) ?? 0 })" data-testid="prc-cooldown" /></label>
+            <label>Sample interval (s) <TextInput Type="number" Value="@(System.Convert.ToString(C.SampleIntervalSeconds, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Update(c => c with { SampleIntervalSeconds = Int(e.Value) ?? 10 })" TestId="prc-interval" Help="How often CPU and memory are read, in seconds" Immediate="false" min="5" max="60" /></label>
+            <label>Warm-up excluded from the trend (s) <TextInput Type="number" Value="@(System.Convert.ToString(C.WarmupExclusionSeconds, System.Globalization.CultureInfo.InvariantCulture))" Placeholder="@($"{(Workload?.WarmupSeconds ?? 0) + (Workload?.RampUpSeconds ?? 0)} (warm-up + ramp-up)")" OnChange="e => Update(c => c with { WarmupExclusionSeconds = Int(e.Value) })" TestId="prc-warmup" Immediate="false" min="0" /></label>
+            <label>Cooldown observed after the load (s) <TextInput Type="number" Value="@(System.Convert.ToString(C.CooldownSeconds, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Update(c => c with { CooldownSeconds = Int(e.Value) ?? 0 })" TestId="prc-cooldown" Help="Seconds of observation after the load stops, to see whether memory and CPU come back down" Immediate="false" min="0" max="600" /></label>
         </div>
         <div class="prc-check">
-            <input type="checkbox" id="prc-require" checked="@C.RequireResourceEvidence" @onchange="e => Update(c => c with { RequireResourceEvidence = e.Value is true })" data-testid="prc-require" aria-describedby="prc-require-help" />
+            <Checkbox Checked="@C.RequireResourceEvidence" OnChange="e => Update(c => c with { RequireResourceEvidence = e.Value is true })" TestId="prc-require" Help="When on, the run is not ready unless the chosen components can actually be observed" id="prc-require" aria-describedby="prc-require-help" />
             <label for="prc-require">Require resource evidence to run</label>
             <p id="prc-require-help" class="sd-muted prc-detail">Leave off unless a run without telemetry is useless: unavailable providers then block the run. Otherwise telemetry never gates the load test.</p>
         </div>
@@ -70,19 +70,19 @@
                 {
                     var index = i; var p = C.Policies[i];
                     <tr data-testid="prc-policy">
-                        <td><select aria-label="Component of policy @(index + 1)" value="@(p.TargetComponentId ?? "")" @onchange="e => Policy(index, x => x with { TargetComponentId = Str(e) })">
-                            <option value="">All observed components</option>@foreach (var id in C.TargetComponentIds) { <option value="@id">@Name(id)</option> }</select></td>
-                        <td><select aria-label="Metric of policy @(index + 1)" value="@p.Metric" @onchange="e => Policy(index, x => x with { Metric = Enum.Parse<ResourceMetric>(e.Value!.ToString()!) })" data-testid="prc-policy-metric">
-                            @foreach (var m in Enum.GetValues<ResourceMetric>()) { <option value="@m">@ResourceFormat.Label(m)</option> }</select></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Maximum growth percent of policy @(index + 1)" value="@N(p.AllowedRelativeGrowthPercent)" @onchange="e => Policy(index, x => x with { AllowedRelativeGrowthPercent = Dbl(e.Value) })" data-testid="prc-policy-relative" /></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Maximum growth of policy @(index + 1)" value="@N(ToUnit(p.AllowedAbsoluteGrowth, p.Metric))" @onchange="e => Policy(index, x => x with { AllowedAbsoluteGrowth = FromUnit(Dbl(e.Value), x.Metric) })" /></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Maximum trend per minute of policy @(index + 1)" value="@N(ToUnit(p.AllowedSlopePerMinute, p.Metric))" @onchange="e => Policy(index, x => x with { AllowedSlopePerMinute = FromUnit(Dbl(e.Value), x.Metric) })" /></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Maximum p95 of policy @(index + 1)" value="@N(ToUnit(p.MaxValue, p.Metric))" @onchange="e => Policy(index, x => x with { MaxValue = FromUnit(Dbl(e.Value), x.Metric) })" /></td>
-                        <td><input type="number" min="0" aria-label="Minimum observation seconds of policy @(index + 1)" value="@p.MinimumObservationSeconds" @onchange="e => Policy(index, x => x with { MinimumObservationSeconds = Int(e.Value) })" /></td>
-                        <td><input type="number" min="0" aria-label="Minimum samples of policy @(index + 1)" value="@p.MinimumSampleCount" @onchange="e => Policy(index, x => x with { MinimumSampleCount = Int(e.Value) })" /></td>
-                        <td><select aria-label="Severity of policy @(index + 1)" value="@p.Severity" @onchange="e => Policy(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })">
-                            <option value="@ThresholdSeverity.Required">Required</option><option value="@ThresholdSeverity.Advisory">Advisory</option></select></td>
-                        <td><button type="button" class="sd-link" @onclick="() => Update(c => c with { Policies = c.Policies.Where((_, j) => j != index).ToList() })" aria-label="Remove policy @(index + 1)">Remove</button></td>
+                        <td><Select AriaLabel="@($"Component of policy {index + 1}")" Value="@(System.Convert.ToString(p.TargetComponentId ?? "", System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { TargetComponentId = Str(e) })">
+                            <option value="">All observed components</option>@foreach (var id in C.TargetComponentIds) { <option value="@id">@Name(id)</option> }</Select></td>
+                        <td><Select AriaLabel="@($"Metric of policy {index + 1}")" Value="@(System.Convert.ToString(p.Metric, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { Metric = Enum.Parse<ResourceMetric>(e.Value!.ToString()!) })" TestId="prc-policy-metric" Help="What the policy limits: CPU, memory or another resource measurement">
+                            @foreach (var m in Enum.GetValues<ResourceMetric>()) { <option value="@m">@ResourceFormat.Label(m)</option> }</Select></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Maximum growth percent of policy {index + 1}")" Value="@(System.Convert.ToString(N(p.AllowedRelativeGrowthPercent), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { AllowedRelativeGrowthPercent = Dbl(e.Value) })" TestId="prc-policy-relative" Immediate="false" min="0" step="0.1" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Maximum growth of policy {index + 1}")" Value="@(System.Convert.ToString(N(ToUnit(p.AllowedAbsoluteGrowth, p.Metric)), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { AllowedAbsoluteGrowth = FromUnit(Dbl(e.Value), x.Metric) })" Immediate="false" min="0" step="0.1" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Maximum trend per minute of policy {index + 1}")" Value="@(System.Convert.ToString(N(ToUnit(p.AllowedSlopePerMinute, p.Metric)), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { AllowedSlopePerMinute = FromUnit(Dbl(e.Value), x.Metric) })" Immediate="false" min="0" step="0.1" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Maximum p95 of policy {index + 1}")" Value="@(System.Convert.ToString(N(ToUnit(p.MaxValue, p.Metric)), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { MaxValue = FromUnit(Dbl(e.Value), x.Metric) })" Immediate="false" min="0" step="0.1" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Minimum observation seconds of policy {index + 1}")" Value="@(System.Convert.ToString(p.MinimumObservationSeconds, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { MinimumObservationSeconds = Int(e.Value) })" Immediate="false" min="0" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Minimum samples of policy {index + 1}")" Value="@(System.Convert.ToString(p.MinimumSampleCount, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { MinimumSampleCount = Int(e.Value) })" Immediate="false" min="0" /></td>
+                        <td><Select AriaLabel="@($"Severity of policy {index + 1}")" Value="@(System.Convert.ToString(p.Severity, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Policy(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })">
+                            <option value="@ThresholdSeverity.Required">Required</option><option value="@ThresholdSeverity.Advisory">Advisory</option></Select></td>
+                        <td><Button Variant="ButtonVariant.Link" OnClick="() => Update(c => c with { Policies = c.Policies.Where((_, j) => j != index).ToList() })" AriaLabel="@($"Remove policy {index + 1}")" Title="Removes this policy from the load test">Remove</Button></td>
                     </tr>
                 }
                 </tbody>
@@ -100,17 +100,17 @@
                 {
                     var index = i; var p = C.DriftPolicies[i];
                     <tr data-testid="prc-drift-policy">
-                        <td><select aria-label="Component of drift policy @(index + 1)" value="@(p.TargetComponentId ?? "")" @onchange="e => Drift(index, x => x with { TargetComponentId = Str(e) })">
-                            <option value="">All observed components</option>@foreach (var id in C.TargetComponentIds) { <option value="@id">@Name(id)</option> }</select></td>
-                        <td><select aria-label="Metric of drift policy @(index + 1)" value="@p.Metric" @onchange="e => Drift(index, x => x with { Metric = Enum.Parse<ResourceMetric>(e.Value!.ToString()!) })">
-                            @foreach (var m in Enum.GetValues<ResourceMetric>()) { <option value="@m">@ResourceFormat.Label(m)</option> }</select></td>
-                        <td><select aria-label="Statistic of drift policy @(index + 1)" value="@p.Statistic" @onchange="e => Drift(index, x => x with { Statistic = Enum.Parse<ResourceStatistic>(e.Value!.ToString()!) })">
-                            @foreach (var s in Enum.GetValues<ResourceStatistic>()) { <option value="@s">@StatLabel(s)</option> }</select></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Accepted change percent of drift policy @(index + 1)" value="@N(p.AllowedRelativeChangePercent)" @onchange="e => Drift(index, x => x with { AllowedRelativeChangePercent = Dbl(e.Value) })" data-testid="prc-drift-relative" /></td>
-                        <td><input type="number" min="0" step="0.1" aria-label="Accepted change of drift policy @(index + 1)" value="@N(ToUnit(p.AllowedAbsoluteChange, p.Metric))" @onchange="e => Drift(index, x => x with { AllowedAbsoluteChange = FromUnit(Dbl(e.Value), x.Metric) })" /></td>
-                        <td><select aria-label="Severity of drift policy @(index + 1)" value="@p.Severity" @onchange="e => Drift(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })">
-                            <option value="@ThresholdSeverity.Required">Required</option><option value="@ThresholdSeverity.Advisory">Advisory</option></select></td>
-                        <td><button type="button" class="sd-link" @onclick="() => Update(c => c with { DriftPolicies = c.DriftPolicies.Where((_, j) => j != index).ToList() })" aria-label="Remove drift policy @(index + 1)">Remove</button></td>
+                        <td><Select AriaLabel="@($"Component of drift policy {index + 1}")" Value="@(System.Convert.ToString(p.TargetComponentId ?? "", System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { TargetComponentId = Str(e) })">
+                            <option value="">All observed components</option>@foreach (var id in C.TargetComponentIds) { <option value="@id">@Name(id)</option> }</Select></td>
+                        <td><Select AriaLabel="@($"Metric of drift policy {index + 1}")" Value="@(System.Convert.ToString(p.Metric, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { Metric = Enum.Parse<ResourceMetric>(e.Value!.ToString()!) })">
+                            @foreach (var m in Enum.GetValues<ResourceMetric>()) { <option value="@m">@ResourceFormat.Label(m)</option> }</Select></td>
+                        <td><Select AriaLabel="@($"Statistic of drift policy {index + 1}")" Value="@(System.Convert.ToString(p.Statistic, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { Statistic = Enum.Parse<ResourceStatistic>(e.Value!.ToString()!) })">
+                            @foreach (var s in Enum.GetValues<ResourceStatistic>()) { <option value="@s">@StatLabel(s)</option> }</Select></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Accepted change percent of drift policy {index + 1}")" Value="@(System.Convert.ToString(N(p.AllowedRelativeChangePercent), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { AllowedRelativeChangePercent = Dbl(e.Value) })" TestId="prc-drift-relative" Immediate="false" min="0" step="0.1" /></td>
+                        <td><TextInput Type="number" AriaLabel="@($"Accepted change of drift policy {index + 1}")" Value="@(System.Convert.ToString(N(ToUnit(p.AllowedAbsoluteChange, p.Metric)), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { AllowedAbsoluteChange = FromUnit(Dbl(e.Value), x.Metric) })" Immediate="false" min="0" step="0.1" /></td>
+                        <td><Select AriaLabel="@($"Severity of drift policy {index + 1}")" Value="@(System.Convert.ToString(p.Severity, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => Drift(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })">
+                            <option value="@ThresholdSeverity.Required">Required</option><option value="@ThresholdSeverity.Advisory">Advisory</option></Select></td>
+                        <td><Button Variant="ButtonVariant.Link" OnClick="() => Update(c => c with { DriftPolicies = c.DriftPolicies.Where((_, j) => j != index).ToList() })" AriaLabel="@($"Remove drift policy {index + 1}")" Title="Removes this drift policy from the load test">Remove</Button></td>
                     </tr>
                 }
                 </tbody>
@@ -156,5 +156,5 @@
     };
 
     internal static string Availability(string a) => a switch { "Available" => "Available", "Partial" => "Partial — some metrics unavailable", "TargetNotFound" => "Not found", _ => a };
-    internal static string Tone(string a) => a switch { "Available" => "complete", "Partial" => "partial", "Unavailable" or "TargetNotFound" or "ProviderUnavailable" => "attention", _ => "muted" };
+    internal static UiColor Tone(string a) => a switch { "Available" => UiColor.Success, "Partial" => UiColor.Warning, "Unavailable" or "TargetNotFound" or "ProviderUnavailable" => UiColor.Danger, _ => UiColor.Neutral };
 }

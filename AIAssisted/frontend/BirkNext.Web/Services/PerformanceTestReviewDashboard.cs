@@ -159,6 +159,24 @@ public static class PerformanceTestReviewDashboard
         _ => "Review blockers",
     };
 
+    /// <summary>2026-12-11 (user: «Remember to add tooltips when needed»): one plain sentence on what an action button does.</summary>
+    public static string ActionTip(string action) => action switch
+    {
+        PerformanceReadinessActions.CheckNetwork => "Sends one request from the load-test container to the target to see that it can be reached; it is not a load test.",
+        PerformanceReadinessActions.OpenLocalExecutionSetup => "Opens the setup of the load-test engine on this machine.",
+        PerformanceReadinessActions.ConfigureTarget => "Opens the Target Environment settings, where the address under test is set.",
+        PerformanceReadinessActions.EditScenario => "Opens the requests the virtual users send.",
+        PerformanceReadinessActions.EditWorkload => "Opens how many virtual users or requests per second, and for how long.",
+        PerformanceReadinessActions.EditThresholds => "Opens the limits (for example p95 response time) that decide pass or fail.",
+        PerformanceReadinessActions.OpenEngines => "Opens System Settings → Performance Test Engines.",
+        "check-readiness" => "Checks that the saved version can run safely (target, engine, limits); a new draft is saved as v1 first, after asking.",
+        "save-version" => "Saves your changes as a new version; earlier runs keep the version they ran with.",
+        "scenario" => "Opens what the load test still needs before it can be saved.",
+        "run" => "Opens the run: you confirm before any load is sent.",
+        "history" => "Opens the earlier runs of this load test.",
+        _ => "Shows what blocks the run and how to fix it.",
+    };
+
     /// <summary>Actionable title of a container network check result (structured state; the raw detail stays secondary).</summary>
     public static string ProbeTitle(string state) => state switch
     {

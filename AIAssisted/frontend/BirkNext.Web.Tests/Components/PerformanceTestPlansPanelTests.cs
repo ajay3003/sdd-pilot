@@ -86,4 +86,83 @@ public sealed class PerformanceTestPlansPanelTests : BunitContext
         Returns();
         Open().Find("[data-testid=ptp-none]").TextContent.Should().Contain("Ytelse").And.Contain("Automatisert");
     }
+
+    // ── 2026-12-11 (user: «Cant see Run button on automated») ─────────────────────────────────────────────────────────────────────────────
+    private static readonly BirkNext.PerformanceTests.PerformanceTestDefinition Linked = new()
+    {
+        Id = "def-1", Name = "Søk under last",
+        Scenario = new BirkNext.PerformanceTests.PerformanceScenario { Steps = [new BirkNext.PerformanceTests.HttpPerformanceStep { Name = "search", RelativePath = "/api/search" }] },
+    };
+
+    private IRenderedComponent<PerformanceTestPlansPanel> OpenWithRuns(ToolTestPlanView plan, List<IReadOnlyList<PerformanceCaseRunItem>> runs, List<string> prepared,
+        BirkNext.PerformanceTests.PerformanceTestDefinition? definition = null)
+    {
+        Returns(plan);
+        var cut = Render<PerformanceTestPlansPanel>(p => p.Add(x => x.ProjectKey, "m2lb")
+            .Add(x => x.Links, new Dictionary<string, string> { [PerformanceCaseLinks.Key(plan.PlanId, "c1")] = "def-1" })
+            .Add(x => x.Definitions, [definition ?? Linked])
+            .Add(x => x.OnRun, items => runs.Add(items))
+            .Add(x => x.OnPrepare, t => prepared.Add(t.Case.CaseId)));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ptp-refresh]").HasAttribute("disabled").Should().BeFalse());
+        return cut;
+    }
+
+    [Fact]
+    public void A_linked_case_shows_Run_and_Open_definition_and_an_unlinked_case_Prepare_run()
+    {
+        var plan = Plan("Ytelse søk");
+        var runs = new List<IReadOnlyList<PerformanceCaseRunItem>>(); var prepared = new List<string>();
+        var cut = OpenWithRuns(plan, runs, prepared);
+        var cases = cut.FindAll("[data-testid=ptp-case]");
+        cases[0].QuerySelector("[data-testid=ptp-case-run]")!.TextContent.Trim().Should().Be("Run");
+        cases[0].QuerySelector("[data-testid=ptp-case-run]")!.GetAttribute("title").Should().Be(PerformanceCaseRuns.RunTip);
+        cases[0].QuerySelector("[data-testid=ptp-case-open-definition]").Should().NotBeNull();
+        cases[0].QuerySelector("[data-testid=ptp-case-linked]")!.TextContent.Should().Contain("Søk under last").And.Contain("1 request");
+        cases[1].QuerySelector("[data-testid=ptp-case-run]").Should().BeNull();
+        cases[1].QuerySelector("[data-testid=ptp-case-prepare]")!.GetAttribute("title").Should().Be(PerformanceCaseRuns.PrepareTip);
+
+        cases[0].QuerySelector("[data-testid=ptp-case-run]")!.Click();
+        runs.Should().ContainSingle().Which.Should().ContainSingle().Which.DefinitionId.Should().Be("def-1");
+        cut.Find("[data-testid=ptp-case][data-case=c2] [data-testid=ptp-case-prepare]").Click();
+        prepared.Should().Equal("c2");
+        cut.Find("[data-testid=ptp-run-all]").TextContent.Should().Contain("Run all ready (1)");
+        cut.Find("[data-testid=ptp-run-all]").Click();
+        runs.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void A_linked_load_test_without_requests_cannot_run_and_says_why()
+    {
+        var runs = new List<IReadOnlyList<PerformanceCaseRunItem>>(); var prepared = new List<string>();
+        var cut = OpenWithRuns(Plan("Ytelse søk"), runs, prepared, Linked with { Scenario = new BirkNext.PerformanceTests.PerformanceScenario() });
+        var run = cut.Find("[data-testid=ptp-case][data-case=c1] [data-testid=ptp-case-run]");
+        run.HasAttribute("disabled").Should().BeTrue();
+        run.GetAttribute("title").Should().Be(PerformanceCaseRuns.NoStepsTip);
+        cut.Find("[data-testid=ptp-run-all]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=ptp-run-all]").GetAttribute("title").Should().Contain("Prepare run");
+    }
+
+    [Fact]
+    public void Prepare_run_finds_the_saved_real_calls_that_match_the_case()
+    {
+        BirkNext.LocalHttpsProxy.SavedCall Saved(string id, string name, string path, string? op = null) => new()
+        {
+            Id = id, Name = name, SubGroup = op is null ? null : "Person",
+            Call = new BirkNext.LocalHttpsProxy.ObservedCall
+            {
+                Id = id, Method = op is null ? "GET" : "POST", Path = path, Url = "https://m2lbqa.example.test" + path, StatusCode = 200,
+                GraphQlOperationType = op is null ? BirkNext.LocalHttpsProxy.GraphQlOperationType.None : BirkNext.LocalHttpsProxy.GraphQlOperationType.Query, GraphQlOperationName = op, GraphQlQuery = op is null ? null : $"query {op} {{ x }}",
+            },
+        };
+        var saved = new[]
+        {
+            Saved("a", "searchBarn", "/api/person/graphql", "searchBarn"),
+            Saved("b", "code-lists", "/api/skole/v1/utdanning/code-lists"),
+            Saved("c", "delete user", "/api/autorisasjon/v1/users/1") with { Call = Saved("c", "x", "/api/autorisasjon/v1/users/1").Call with { Method = "DELETE" } },
+        };
+        PerformanceCaseRuns.MatchSavedCalls("YT-13 PersonService search", "p95 under 2000 ms", saved).Select(c => c.Id).Should().Equal("a");
+        PerformanceCaseRuns.MatchSavedCalls("Søk etter barn svarer raskt", null, saved).Select(c => c.Id).Should().Equal("a");
+        PerformanceCaseRuns.MatchSavedCalls("Innlogging tåler topp", null, saved).Should().BeEmpty("no shared word: nothing is guessed");
+        PerformanceCaseRuns.MatchSavedCalls("Slett bruker users", null, saved).Should().BeEmpty("a call that changes data is never a load-test step");
+    }
 }

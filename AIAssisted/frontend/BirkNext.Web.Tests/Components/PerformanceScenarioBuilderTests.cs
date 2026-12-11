@@ -225,12 +225,19 @@ public sealed class PerformanceScenarioBuilderTests : BunitContext
             .Be("/test-data?consumer=performance-test-review&consumerId=def-1&operation=GET%20%2Fapi%2Fperson%2F%7BpersonId%7D&variable=personId&dataType=SimpleValues&in=path&contentType=string&environment=Development");
     }
 
+    /// <summary>2026-12-11: groups start closed; «Show all groups» opens them (when there is more than one).</summary>
+    private static void ShowAll(IRenderedComponent<PerformanceScenarioBuilder> cut)
+    {
+        if (cut.FindAll("[data-testid=psb-show-all]").Count > 0) cut.Find("[data-testid=psb-show-all]").Change(true);
+    }
+
     [Fact]
     public void LiveDiscoveryAndManualSources_AreAvailable_AndObservedOnlyIsReviewRequired()
     {
         var cut = Render([Persons()], [Seen("/api/person/123"), Seen("/internal/case/6b1f0a3e-4f2b-4a8e-9a77-0c1f2e3d4b5a", 3)], [PersonIds], authenticated: true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=psb-source-observed]"));
         cut.Find("[data-testid=psb-source-observed]").Change("observed");
+        ShowAll(cut);
         cut.FindAll("[data-testid=psb-operation]").Should().OnlyContain(o => o.GetAttribute("data-evidence") == "ObservedOnly", "without a chosen contract nothing is declared");
         var observedOnly = cut.FindAll("[data-testid=psb-operation]").Single(o => o.QuerySelector(".psb-op-name")!.TextContent.Contains("/internal/case"));
         observedOnly.QuerySelector(".psb-op-name")!.TextContent.Should().Be("GET /internal/case/{id}", "the observed identifier is replaced by a placeholder");

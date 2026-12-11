@@ -129,6 +129,7 @@
             <label class="rcw-check"><input type="checkbox" checked="@(shownSaved.Count > 0 && shownSaved.All(s => _savedPicked.Contains(s.Id)))" @onchange="e => PickAllSaved(shownSaved, e.Value is true)" aria-label="Select all shown saved calls" data-testid="rcw-saved-pick-all" /> Select all shown (@shownSaved.Count)</label>
             <Switch Class="rcw-showall" Label="Show all" Checked="@_showAll" CheckedChanged="SetShowAll" title="Open every group and sub-group. Off: they start closed — open the ones you need." data-testid="rcw-show-all" />
             <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_savedPicked.Count == 0 || _busy || !_sessionActive)" Busy="@_running" Title="@(_sessionActive ? "Send the selected read calls again with your current sign-in and compare" : "Run again needs the Local HTTPS proxy and your sign-in")" OnClick="RunPickedAsync" data-testid="rcw-run-picked">Run selected again (@_savedPicked.Count)</Button>
+            @if (SavedSelectionActions is not null) { @SavedSelectionActions(_saved.Where(x => _savedPicked.Contains(x.Id)).ToList()) }
             <Button Size="UiSize.Sm" Color="UiColor.Danger" Icon="IconName.Trash" Disabled="@(_savedPicked.Count == 0 || _busy)" Title="Delete the selected saved calls from this PC (asks first)" OnClick="() => _confirm = Confirm.Selected" data-testid="rcw-delete-picked">Delete selected (@_savedPicked.Count)</Button>
             <Button Size="UiSize.Sm" Color="UiColor.Danger" Icon="IconName.Trash" Disabled="@(_saved.Count == 0 || _busy)" Title="Delete every saved call of this Target Environment from this PC (asks first)" OnClick="() => _confirm = Confirm.All" data-testid="rcw-delete-all">Delete all</Button>
         </div>
@@ -194,6 +195,13 @@
 
 @code {
     [Parameter] public string? ProfileId { get; set; }
+    /// <summary>2026-12-11 (user: «AQR is a good example with good UI--- reuse that»): Performance Test Review shows the same workspace with its own
+    /// actions. <see cref="InitialView"/> «saved» opens on the saved calls; <see cref="SavedCallActions"/> adds buttons to each saved call and
+    /// <see cref="SavedSelectionActions"/> to the selection bar (it gets the selected saved calls). Without them the workspace is exactly AQR's.</summary>
+    [Parameter] public string? InitialView { get; set; }
+    [Parameter] public RenderFragment<SavedCall>? SavedCallActions { get; set; }
+    [Parameter] public RenderFragment<IReadOnlyList<SavedCall>>? SavedSelectionActions { get; set; }
+    private bool _initialViewApplied;
 
     private enum Confirm { Selected, All }
     private sealed class EditDraft
@@ -278,6 +286,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!_initialViewApplied && InitialView is "captured" or "saved") { _view = InitialView; _initialViewApplied = true; }
         if (ProfileId == _loadedFor) return;
         _loadedFor = ProfileId;
         await LoadAsync();
@@ -564,6 +573,7 @@
                     <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
                 </Button>
                 <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(_busy || !_sessionActive || !IsRead(s.Call))" Title="@RunTitle(s)" OnClick="() => RunSavedAsync(s)" data-testid="rcw-run">Run again</Button>
+                @if (SavedCallActions is not null) { @SavedCallActions(s) }
                 <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" AriaLabel="@($"Delete {s.Name}")" Title="Delete this saved call from this PC" Disabled="@_busy" OnClick="() => DeleteAsync(s)" data-testid="rcw-delete" />
             </div>
             @if (open)

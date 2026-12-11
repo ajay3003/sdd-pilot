@@ -128,6 +128,12 @@ public sealed class PerformanceDiscoverOperationsTests : BunitContext
         Names(cut).Should().Equal("GET /api/status");
     }
 
+    /// <summary>2026-12-11: groups start closed; «Show all groups» opens them (when there is more than one).</summary>
+    private static void ShowAll(IRenderedComponent<PerformanceScenarioBuilder> cut)
+    {
+        if (cut.FindAll("[data-testid=psb-show-all]").Count > 0) cut.Find("[data-testid=psb-show-all]").Change(true);
+    }
+
     [Fact]
     public void Current_vs_include_historical_with_history_states_and_never_removed()
     {
@@ -138,6 +144,7 @@ public sealed class PerformanceDiscoverOperationsTests : BunitContext
             .And.Contain("1 previously observed but not seen this run");
         cut.Find("[data-testid=psb-history-current]").ParentElement!.TextContent.Should().Contain("Current observations (2)");
         cut.Find("[data-testid=psb-history-all]").ParentElement!.TextContent.Should().Contain("Include historical (3)");
+        ShowAll(cut);
         Names(cut).Should().HaveCount(2).And.NotContain(n => n.Contains("legacy"));
         cut.FindAll("[data-testid=psb-history-state]").Select(s => s.TextContent.Trim()).Should().BeEquivalentTo(["New", "Observed again"]);
 
@@ -197,6 +204,7 @@ public sealed class PerformanceDiscoverOperationsTests : BunitContext
     {
         var cut = Builder(History(RunSummary("run-2", 2, @new: 2), Op("GET", "/api/zeta", ObservedOperationState.New, 50), Op("GET", "/api/alpha", ObservedOperationState.New, 1)));
         cut.Find("[data-testid=psb-recommended-first]").Change(false);
+        ShowAll(cut);
         Names(cut).Should().Equal("GET /api/alpha", "GET /api/zeta");
     }
 

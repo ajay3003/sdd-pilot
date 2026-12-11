@@ -78,6 +78,8 @@ public interface IPerformanceTestApiService
     Task<PerformanceTrend?> TrendsAsync(string environmentId, string definitionId, string? baselineId, CancellationToken ct = default) => Task.FromResult<PerformanceTrend?>(null);
     /// <summary>Deletes one finished run; null = deleted, otherwise why not (e.g. the run of a baseline is protected).</summary>
     Task<string?> DeleteRunAsync(string environmentId, Guid runId, CancellationToken ct = default) => Task.FromResult<string?>("Deleting runs is not available.");
+    /// <summary>2026-12-11 (Load tests home): deletes a load test definition; null on success, otherwise the reason.</summary>
+    Task<string?> DeleteDefinitionAsync(string environmentId, string definitionId, CancellationToken ct = default) => Task.FromResult<string?>("Deleting load tests is not available.");
     /// <summary>Source Analysis snapshots holding API contracts (for an explicit choice; none is selected automatically).</summary>
     Task<List<ScenarioSourceSnapshot>> ScenarioSourcesAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<List<ScenarioSourceSnapshot>>([]);
     /// <summary>Send validation request: each enabled step once (no load); bounded, redacted request/response samples. Nothing is stored.</summary>
@@ -299,6 +301,17 @@ public sealed class PerformanceTestApiService(HttpClient http) : IPerformanceTes
 
     public Task<PerformanceTrend?> TrendsAsync(string environmentId, string definitionId, string? baselineId, CancellationToken ct = default) =>
         Get<PerformanceTrend>($"{Base}/trends?{Env(environmentId)}&definitionId={Uri.EscapeDataString(definitionId)}{(baselineId is null ? "" : "&baselineId=" + Uri.EscapeDataString(baselineId))}", ct);
+
+    public async Task<string?> DeleteDefinitionAsync(string environmentId, string definitionId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.SendForEnvironmentAsync(HttpMethod.Delete, $"{Base}/definitions/{Uri.EscapeDataString(definitionId)}?{Env(environmentId)}", null, environmentId, ct);
+            if (response.IsSuccessStatusCode) return null;
+            return response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized ? "You do not have permission to delete load tests." : await Message(response, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return BackendRequestClassifier.FromException("Performance test request", ex).UserMessage; }
+    }
 
     public async Task<string?> DeleteRunAsync(string environmentId, Guid runId, CancellationToken ct = default)
     {

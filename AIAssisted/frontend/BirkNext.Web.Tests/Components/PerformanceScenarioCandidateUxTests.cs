@@ -236,6 +236,12 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         cut.FindAll(Status).Single(f => f.GetAttribute("data-key") == "added").GetAttribute("aria-checked").Should().Be("true");
     }
 
+    /// <summary>2026-12-11: groups start closed; «Show all groups» opens them (when there is more than one).</summary>
+    private static void ShowAll(IRenderedComponent<PerformanceScenarioBuilder> cut)
+    {
+        if (cut.FindAll("[data-testid=psb-show-all]").Count > 0) cut.Find("[data-testid=psb-show-all]").Change(true);
+    }
+
     [Fact]
     public void RecommendedFirst_IsARankingOfTheLiveList_PagedAndTechnicalTrafficOnlyOnRequest()
     {
@@ -248,14 +254,15 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         cut.Find("[data-testid=psb-recommended-first]").HasAttribute("checked").Should().BeTrue();
         // 2026-12-10: grouped by API like Real calls; only the first group is open, so only its cards render (no massive first render).
         cut.FindAll("[data-testid=psb-group]").Should().HaveCount(31, "30 APIs and the diagnostic health check");
-        cut.FindAll("[data-testid=psb-group][data-open=true]").Should().ContainSingle();
-        cut.FindAll("[data-testid=psb-operation]").Should().ContainSingle("no massive uncontrolled first render");
+        cut.FindAll("[data-testid=psb-group][data-open=true]").Should().BeEmpty("2026-12-11: every group starts closed");
+        cut.FindAll("[data-testid=psb-operation]").Should().BeEmpty("no massive uncontrolled first render");
         cut.Find("[data-testid=psb-count]").TextContent.Should().StartWith("31 candidates · Added to scenario: 0");
         cut.Markup.Should().NotContain("appsettings", "technical/background traffic is hidden by default");
         cut.Find("[data-testid=psb-show-technical]").ParentElement!.TextContent.Should().Contain("Show technical/background endpoints (3)");
         cut.Find("[data-testid=psb-section]").GetAttribute("data-section").Should().Be("REST APIs");
         cut.Find("[data-testid=psb-show-all]").Should().NotBeNull("more than one group: «Show all groups»");
-        cut.FindAll("[data-testid=psb-operation]").Last().GetAttribute("data-traffic").Should().Be("Application");
+        cut.Find("[data-testid=psb-group] [data-testid=psb-group-toggle]").Click();
+        cut.FindAll("[data-testid=psb-operation]").Should().ContainSingle().Which.GetAttribute("data-traffic").Should().Be("Application");
 
         cut.Find("[data-testid=psb-show-technical]").Change(true);
         cut.Find("[data-testid=psb-search]").Input("appsettings");

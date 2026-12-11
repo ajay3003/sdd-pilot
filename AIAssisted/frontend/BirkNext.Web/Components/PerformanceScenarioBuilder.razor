@@ -24,8 +24,8 @@
         @foreach (var (key, label) in Sources)
         {
             var id = $"psb-source-{key}";
-            <label for="@id" class="psb-source @(Mode == key ? "psb-source-active" : "")"><input type="radio" id="@id" name="psb-source" value="@key" checked="@(Mode == key)"
-                @onchange="() => SelectSource(key)" data-testid="@id" /> @label</label>
+            <label for="@id" class="psb-source @(Mode == key ? "psb-source-active" : "")" title="@SourceTip(key)"><Radio id="@id" Name="psb-source" Value="@key" Checked="@(Mode == key)"
+                OnChange="() => SelectSource(key)" TestId="@id" /> @label</label>
         }
     </div>
 
@@ -54,22 +54,21 @@
             var technical = basis.Count(o => o.Traffic == ScenarioTrafficKind.TechnicalBackground);
             var shown = basis.Where(o => _showTechnical || o.Traffic != ScenarioTrafficKind.TechnicalBackground).ToList();
             var evidenceShown = shown.Where(o => Matches(o, _evidence)).ToList();
-            <label class="sd-field psb-search">Search @(Mode == ObservedKey ? "observed" : "declared") operations
-                <input type="search" value="@_search" @oninput="OnSearch" placeholder="path, method, operation, tag, contract, GraphQL operation, suggested use" data-testid="psb-search" />
-            </label>
+            <SearchInput Class="psb-search" Label="@($"Search {(Mode == ObservedKey ? "observed" : "declared")} operations")" ShowLabel="true" Value="@_search" ValueChanged="OnSearch"
+                         Placeholder="path, method, operation, tag, contract, GraphQL operation, suggested use" data-testid="psb-search" title="Searches the path, method, operation, tags, contract and GraphQL operation; it opens the groups it finds something in" />
             @* 2026-12-10 (user: «Add filters like testplans page.. search possibility.. grouping»): the kit's ToggleGroup filters with counts, groups
                by API (REST by its API area as in Real calls, GraphQL by its contract) in both evidence modes, «Show all groups», and a Pager per group. *@
             <div class="psb-filters" data-testid="psb-filters">
                 <ToggleGroup Label="Status" Items="@([.. Filters.Select(f => new ToggleGroup.ToggleItem(f.Key, $"{f.Label} ({evidenceShown.Count(o => Matches(o, f.Key))})"))])"
                              Value="@_filter" ValueChanged="SetFilter" data-testid="psb-status-filter" />
-                <label class="sd-check psb-rank"><input type="checkbox" checked="@_recommendedFirst" @onchange="e => _recommendedFirst = e.Value is true" data-testid="psb-recommended-first" /> Recommended first</label>
+                <label class="sd-check psb-rank" title="Shows the operations BirkNext recommends for a load test at the top; it only changes the order"><Checkbox Checked="@_recommendedFirst" CheckedChanged="v => _recommendedFirst = v" TestId="psb-recommended-first" /> Recommended first</label>
             </div>
             <div class="psb-filters psb-filters-secondary" data-testid="psb-evidence-filters">
                 <ToggleGroup Label="Evidence and protocol" Items="@([.. EvidenceFilters.Select(f => new ToggleGroup.ToggleItem(f.Key, $"{f.Label} ({shown.Count(o => Matches(o, f.Key))})"))])"
                              Value="@_evidence" ValueChanged="SetEvidence" data-testid="psb-evidence-filter" />
                 @if (technical > 0)
                 {
-                    <label class="sd-check psb-tech-toggle" title="The application's own pages and files, configuration and health checks: not a normal workload"><input type="checkbox" checked="@_showTechnical" @onchange="e => { _showTechnical = e.Value is true; _pages.Clear(); }" data-testid="psb-show-technical" /> Show technical/background endpoints (@technical)</label>
+                    <label class="sd-check psb-tech-toggle" title="The application's own pages and files, configuration and health checks: not a normal workload"><Checkbox Checked="@_showTechnical" CheckedChanged="v => { _showTechnical = v; _pages.Clear(); }" TestId="psb-show-technical" /> Show technical/background endpoints (@technical)</label>
                 }
             </div>
 
@@ -89,7 +88,6 @@
                 {
                     <Switch Label="Show all groups" Description="Opens every group; a search opens the groups it finds something in." Checked="_showAll" CheckedChanged="v => { _showAll = v; _groupOpen.Clear(); }" data-testid="psb-show-all" />
                 }
-                var first = true;
                 <div class="psb-groups" data-testid="psb-groups">
                     @foreach (var area in sections)
                     {
@@ -99,8 +97,7 @@
                         var key = $"{area.Key}|{g.Key}";
                         var items = g.ToList();
                         var page = _pages.GetValueOrDefault(key);
-                        var open = _groupOpen.TryGetValue(key, out var chosen) ? chosen : first || _showAll || _search.Length > 0 || visible.Count <= PageSize;
-                        first = false;
+                        var open = _groupOpen.TryGetValue(key, out var chosen) ? chosen : _showAll || _search.Length > 0 || groupCount == 1; // 2026-12-11: groups start closed
                         @* Only an open group renders its cards (no massive first render); the arrow opens and closes it (like Real calls). *@
                         <details class="psb-group" data-testid="psb-group" data-name="@g.Key" data-open="@(open ? "true" : "false")" open="@open">
                             <summary @onclick="() => _groupOpen[key] = !open" @onclick:preventDefault="true" data-testid="psb-group-toggle"><strong>@g.Key</strong> <span class="sd-context">@ProtocolOf(items) · @items.Count operation@(items.Count == 1 ? "" : "s") · observed @items.Count(o => o.Observation is not null) · added @items.Count(IsAdded)@LatencyOf(items)</span></summary>
@@ -338,10 +335,10 @@
         else
         {
             <label class="sd-field">@label
-                <select value="@(_snapshotId?.ToString() ?? "")" @onchange="SelectSnapshotAsync" data-testid="psb-snapshot" aria-describedby="psb-source-help">
+                <Select Value="@(_snapshotId?.ToString() ?? "")" OnChange="SelectSnapshotAsync" TestId="psb-snapshot" aria-describedby="psb-source-help" title="The Source Analysis snapshot whose OpenAPI/GraphQL contracts list the declared operations">
                     <option value="">@(_snapshots.Count == 0 ? "No snapshot with OpenAPI/GraphQL contracts" : observed ? "None — observed traffic only" : "Select a snapshot…")</option>
                     @foreach (var s in _snapshots) { <option value="@s.Id">@SnapshotLabel(s)</option> }
-                </select>
+                </Select>
             </label>
             @if (_bound.Count > 1) { <p class="psb-note" data-testid="psb-bound-several">@_bound.Count contract sources are bound to project @_boundProject — choose the one for this scenario.</p> }
         }
@@ -372,7 +369,31 @@
     /// <summary>« · p95 340 ms» over the group's observed operations (the slowest p95), or nothing.</summary>
     private static string LatencyOf(IReadOnlyList<ScenarioOperation> ops) =>
         ops.Select(o => o.Observation?.P95Ms).OfType<double>().DefaultIfEmpty(-1).Max() is var p95 && p95 >= 0 ? $" · slowest p95 {ObservedLatency.Ms(p95)}" : "";
-    private void OnSearch(ChangeEventArgs e) { _search = e.Value?.ToString() ?? ""; _pages.Clear(); }
+    private void OnSearch(string value) { _search = value ?? ""; _pages.Clear(); }
+
+    // 2026-12-11 (user: «Remember to add tooltips when needed»): what the evidence choices and the card states mean.
+    private static string SourceTip(string key) => key switch
+    {
+        ObservedKey => "Requests seen while someone used the application through the Local HTTPS proxy (Endpoint Discovery).",
+        DeclaredKey => "Operations the project's OpenAPI/GraphQL contracts say exist, seen or not.",
+        SavedKey => "Calls you saved in Real calls (shared with API Quality Review).",
+        ManualKey => "A step you type in yourself, with no evidence behind it.",
+        _ => "",
+    };
+
+    private static UiColor StateColor(string state) => state switch
+    {
+        "ready" => UiColor.Success, "added" => UiColor.Info, "review" or "conflict" => UiColor.Warning, _ => UiColor.Neutral,
+    };
+
+    private static string StateTip(string state) => state switch
+    {
+        "ready" => "Can be added to the load test as it is.",
+        "added" => "Already a step of this load test.",
+        "review" => "Can be added after you check the notes on the card.",
+        "conflict" => "Clashes with a step already in the load test; see the notes.",
+        _ => "Cannot run in this load test; «Why?» says why.",
+    };
 
     /// <summary>The candidates of the evidence mode — never a shared list that only pretends to be filtered: Live = observed runtime evidence
     /// only (with its declared match when one exists); Declared = contract operations only (observation shown as supporting evidence).</summary>
@@ -477,8 +498,8 @@
             @if (History is { EverRun: true })
             {
                 <div class="psb-filters psb-filters-secondary" role="radiogroup" aria-label="Observation scope" data-testid="psb-history-scope">
-                    <label class="sd-check"><input type="radio" name="psb-history" checked="@(!_includeHistorical)" @onchange="() => SetHistorical(false)" data-testid="psb-history-current" /> Current observations (@currentCount)</label>
-                    <label class="sd-check"><input type="radio" name="psb-history" checked="@_includeHistorical" @onchange="() => SetHistorical(true)" data-testid="psb-history-all" /> Include historical (@(currentCount + historicalCount))</label>
+                    <label class="sd-check" title="Only the calls seen in the latest Endpoint Discovery run"><Radio Name="psb-history" Checked="@(!_includeHistorical)" OnChange="() => SetHistorical(false)" TestId="psb-history-current" /> Current observations (@currentCount)</label>
+                    <label class="sd-check" title="Also the calls seen in earlier runs, marked as previously observed"><Radio Name="psb-history" Checked="@_includeHistorical" OnChange="() => SetHistorical(true)" TestId="psb-history-all" /> Include historical (@(currentCount + historicalCount))</label>
                 </div>
             }
             @if (HistoryLoaded && candidates == 0)
@@ -571,8 +592,8 @@
     private RenderFragment ContractOption(SourceContract c, string label, string? context = null) => __builder =>
     {
         var id = $"psb-contract-{c.Id.GetHashCode():x}";
-        <label for="@id" class="sd-check"><input type="checkbox" id="@id" checked="@InScope(c.Id)" data-testid="psb-contract-option" data-contract="@c.Name"
-            @onchange="args => ToggleContract(c.Id, args.Value is true)" /> @label <span class="sd-context">@(context ?? $"{ContractKind(c)} · {c.Operations.Count} operation{(c.Operations.Count == 1 ? "" : "s")}")</span></label>
+        <label for="@id" class="sd-check"><Checkbox id="@id" Checked="@InScope(c.Id)" TestId="psb-contract-option" data-contract="@c.Name"
+            CheckedChanged="v => ToggleContract(c.Id, v)" /> @label <span class="sd-context">@(context ?? $"{ContractKind(c)} · {c.Operations.Count} operation{(c.Operations.Count == 1 ? "" : "s")}")</span></label>
     };
 
     /// <summary>A contract is in scope when the person selected it, or (before any selection) when evidence resolved it for the target.</summary>
@@ -653,7 +674,7 @@
     /// <summary>2026-12-10: a saved real call (API Quality Review → Real calls) as a k6 step — its shape only (<see cref="SavedCallSteps"/>).</summary>
     private async Task AddSavedAsync((BirkNext.LocalHttpsProxy.SavedCall Call, SavedCallSteps.Conversion Conversion) added)
     {
-        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be a k6 step: {added.Conversion.Refused}."; return; }
+        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be added to a load test: {added.Conversion.Refused}."; return; }
         if (Definition.Scenario.Steps.Count >= 20) { _message = "The scenario already has 20 steps."; return; }
         var steps = Definition.Scenario.Steps.Append(step).ToList();
         var next = Definition with
@@ -763,18 +784,18 @@
             <div class="psb-op-head">
                 @if (Bulkable(op))
                 {
-                    <input type="checkbox" class="psb-select" data-testid="psb-select" checked="@_bulk.Contains(op.Key)" aria-label="@($"Select {op.Method} {op.Path} for Add selected")"
-                           @onchange="e => Select(op, e.Value is true)" />
+                    <Checkbox Class="psb-select" TestId="psb-select" Checked="@_bulk.Contains(op.Key)" AriaLabel="@($"Select {op.Method} {op.Path} for Add selected")"
+                              CheckedChanged="v => Select(op, v)" />
                 }
                 <h4 class="psb-op-name ptc-break" id="@headingId" data-testid="psb-op-name">@(op.GraphQlKind is not null ? op.Name : $"{op.Method} {op.Path}")</h4>
-                <span class="psb-chip psb-chip-@state.Key" data-testid="psb-state">@state.Label</span>
+                <Tag Class="@($"psb-chip psb-chip-{state.Key}")" Color="@StateColor(state.Key)" Title="@StateTip(state.Key)" data-testid="psb-state">@state.Label</Tag>
                 @if (added) { <span class="visually-hidden" data-testid="psb-added-badge">Added to scenario</span> }
                 <span class="visually-hidden" data-testid="psb-level">@E.LevelLabel(op.Level)</span>
             </div>
             <p class="psb-evidence-line" data-testid="psb-evidence-summary">
-                <span>@E.EvidenceLabel(op.Evidence)</span>
+                <Tag Variant="TagVariant.Outline" Color="UiColor.Neutral" Title="@E.EvidenceMeaning(op.Evidence)" data-testid="psb-evidence-tag">@E.EvidenceLabel(op.Evidence)</Tag>
                 @if (op.Observation is { } seen) { <span> · seen @seen.Count time@(seen.Count == 1 ? "" : "s")@if (seen.LastStatus > 0) { <text> · </text><span class="psb-status" title="@($"HTTP {seen.LastStatus} — {CallInspection.StatusMeaning(seen.LastStatus)}")" data-testid="psb-status-code">HTTP @seen.LastStatus</span> } · last seen @Time(seen.LastSeen)</span> }
-                @if (HistoryOf(op) is { } h) { <span class="psb-chip @(h.Current ? "" : "psb-chip-muted")" data-testid="psb-history-state" data-state="@h.State"> @HistoryStateLabel(h.State)</span> }
+                @if (HistoryOf(op) is { } h) { <Tag Class="psb-chip" Color="@(h.Current ? UiColor.Info : UiColor.Neutral)" Variant="@(h.Current ? TagVariant.Default : TagVariant.Outline)" Title="@(h.Current ? "Seen in the latest Endpoint Discovery run" : "Seen only in earlier runs")" data-testid="psb-history-state" data-state="@h.State">@HistoryStateLabel(h.State)</Tag> }
                 @if (op.Evidence == ScenarioEvidence.DeclaredOnly) { <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-not-observed">Declared · not observed</Tag> }
                 @if (op.ContractName is not null) { <span class="sd-context"> · @(op.Origin == ScenarioOperationOrigin.GraphQl ? "GraphQL" : "OpenAPI") · @op.ContractName</span> }
                 @if (op.AlsoDeclaredIn.Count > 0) { <span class="sd-context" title="The same operation in other contract files: one card per operation" data-testid="psb-also-declared"> · also in @string.Join(", ", op.AlsoDeclaredIn)</span> }
@@ -796,8 +817,8 @@
             <p class="psb-actions">
                 @if (added)
                 {
-                    <Button aria-describedby="@whyId" data-testid="psb-configure-step" OnClick="() => ConfigureStepAsync(op)">Configure scenario step</Button>
-                    <span class="psb-why" id="@whyId" data-testid="psb-why">Already in the scenario — configure that step (use Duplicate on the step for a second copy).</span>
+                    <Button Icon="IconName.Cog" aria-describedby="@whyId" data-testid="psb-configure-step" Title="Opens the step that already sends this request" OnClick="() => ConfigureStepAsync(op)">Configure scenario step</Button>
+                    <Details Quiet="true" Summary="Why?" Class="psb-why-details"><span class="psb-why" id="@whyId" data-testid="psb-why">Already in the scenario — configure that step (use Duplicate on the step for a second copy).</span></Details>
                 }
                 else if (op.ProposedDefinition)
                 {
@@ -809,9 +830,10 @@
                 }
                 else
                 {
-                    <button type="button" class="@(canAdd && op.Level == ScenarioRecommendationLevel.Recommended ? "btn-primary" : "btn-secondary")" disabled="@(!canAdd)"
-                        aria-describedby="@whyId" @onclick="() => AddAsync(op)" data-testid="psb-add">@(op.GraphQlKind is not null && Definition.Scenario.Steps.Count == 0 ? "Add to GraphQL scenario" : "Add to scenario")</button>
-                    @if (!canAdd) { <span class="psb-why" id="@whyId" data-testid="psb-why">@why</span> }
+                    <Button Variant="@(canAdd && op.Level == ScenarioRecommendationLevel.Recommended ? ButtonVariant.Primary : ButtonVariant.Secondary)" Icon="IconName.Plus" Disabled="@(!canAdd)"
+                            Title="@(canAdd ? "Adds this request as a step of the load test: every virtual user sends it during the run. Nothing runs until you press Run and confirm." : $"Cannot be added: {why}")"
+                            aria-describedby="@whyId" OnClick="() => AddAsync(op)" data-testid="psb-add">@(op.GraphQlKind is not null && Definition.Scenario.Steps.Count == 0 ? "Add to GraphQL scenario" : "Add to scenario")</Button>
+                    @if (!canAdd) { <Details Quiet="true" Summary="Why?" Class="psb-why-details" Open="true"><span class="psb-why" id="@whyId" data-testid="psb-why">@why</span></Details> }
                 }
             </p>
             @if (_addReviewKey == op.Key && !added) { @AddReview(op, attention) }

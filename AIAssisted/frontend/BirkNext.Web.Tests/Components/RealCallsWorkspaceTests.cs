@@ -584,4 +584,23 @@ public sealed class RealCallsWorkspaceTests : BunitContext
         cut.Find("[data-call=r1] [data-testid=rcw-status-code]").GetAttribute("title").Should().Be("HTTP 404 — Not found: nothing at this address.");
         cut.Find("[data-call=g1] [data-testid=rcw-status-code]").GetAttribute("title").Should().StartWith("HTTP 200 — OK");
     }
+
+    [Fact]
+    public void Another_page_adds_its_own_actions_to_each_saved_call_and_to_the_selection_and_can_open_on_saved_calls()
+    {
+        // 2026-12-11 (user: «AQR is a good example with good UI--- reuse that»): Performance Test Review shows this same workspace with its actions.
+        _saved = [new SavedCall { Id = "a", ProfileId = Profile, Name = "searchBarn", Call = Gql("g1", "searchBarn") },
+                  new SavedCall { Id = "b", ProfileId = Profile, Name = "barn", Call = Rest("r2", "/api/autorisasjon/v1/users/1/barn", 200) }];
+        var clicked = new List<string>();
+        var cut = Render<RealCallsWorkspace>(p => p.Add(x => x.ProfileId, Profile).Add(x => x.InitialView, "saved")
+            .Add(x => x.SavedCallActions, (SavedCall c) => b => { b.OpenElement(0, "button"); b.AddAttribute(1, "data-testid", "extra"); b.AddAttribute(2, "onclick", Microsoft.AspNetCore.Components.EventCallback.Factory.Create(this, () => clicked.Add(c.Id))); b.CloseElement(); })
+            .Add(x => x.SavedSelectionActions, (IReadOnlyList<SavedCall> picked) => b => { b.OpenElement(0, "span"); b.AddAttribute(1, "data-testid", "extra-selection"); b.AddContent(2, picked.Count); b.CloseElement(); }));
+        cut.WaitForElement("[data-testid=rcw-show-all]").Change(true);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=rcw-saved-call] [data-testid=extra]").Should().HaveCount(2));
+        cut.Find("[data-testid=extra-selection]").TextContent.Should().Be("0");
+        cut.Find("[data-testid=rcw-saved-call][data-id=b] [data-testid=rcw-saved-pick]").Change(true);
+        cut.Find("[data-testid=extra-selection]").TextContent.Should().Be("1");
+        cut.Find("[data-testid=rcw-saved-call][data-id=b] [data-testid=extra]").Click();
+        clicked.Should().Equal("b");
+    }
 }

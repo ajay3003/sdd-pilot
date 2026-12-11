@@ -21,10 +21,19 @@
                     testplan tagged Automatisert in Testplaner). Archived testplans are shown greyed out until they are restored in Testplaner.
                 </PageInfoTip>
             </h2>
-            <p class="ptp-muted">Performance cases from the project's testplans. <strong>New k6 definition</strong> opens a definition with the case's load and
+            <p class="ptp-muted">Performance cases from the project's testplans. <strong>New load test</strong> opens a load test with the case's load and
                 response-time target; add the scenario's requests, check it and save. Nothing runs until you start a run.</p>
         </div>
-        <Button data-testid="ptp-refresh" Disabled="@_loading" OnClick="LoadAsync" title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+        <div class="ptp-head-actions">
+            @if (OnRun.HasDelegate && _plans is { } all)
+            {
+                var ready = Ready(all);
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(ready.Count == 0 || Busy)" data-testid="ptp-run-all"
+                        Title="@(Busy ? "A run is in progress." : ready.Count == 0 ? "No case has a linked load test with requests yet: use «Prepare run» on a case first." : PerformanceCaseRuns.RunAllTip)"
+                        OnClick="() => OnRun.InvokeAsync(ready)">Run all ready (@ready.Count)</Button>
+            }
+            <Button data-testid="ptp-refresh" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+        </div>
     </div>
 
     @if (_error is { } error)
@@ -43,7 +52,7 @@
             var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
             if (_page >= pages) _page = pages - 1;
             <div class="ptp-tools">
-                <input type="search" class="ptp-input" placeholder="Search testplans or cases" aria-label="Search automated performance testplans" value="@_query" @oninput="OnSearch" data-testid="ptp-search" />
+                <SearchInput Class="ptp-input" Placeholder="Search testplans or cases" Label="Search automated performance testplans" Value="@_query" ValueChanged="OnSearch" data-testid="ptp-search" />
                 <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="ptp-filter"
                              title="Failed: a case's latest result in the testplan is Failed. Not run: a case has no result in the current round. Archived: archived in Testplaner."
                              Items="@([new("all", $"All ({plans.Count})"), new("failed", $"Failed ({P.Filter(plans, "", "failed").Count})"), new("open", $"Not run ({P.Filter(plans, "", "open").Count})"), new("archived", $"Archived ({plans.Count(p => p.Archived)})")])" />
@@ -85,11 +94,24 @@
                                     <div class="ptp-actions">
                                         @if (plan.Archived)
                                         {
-                                            <Button Size="UiSize.Sm" Disabled="true" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="ptp-case-definition">New k6 definition</Button>
+                                            <Button Size="UiSize.Sm" Disabled="true" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="ptp-case-definition">New load test</Button>
+                                        }
+                                        else if (OnRun.HasDelegate && Item(plan, c) is { } linked)
+                                        {
+                                            var noSteps = linked.Steps == 0;
+                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(noSteps || Busy)" data-testid="ptp-case-run"
+                                                    Title="@(noSteps ? PerformanceCaseRuns.NoStepsTip : Busy ? "A run is in progress." : PerformanceCaseRuns.RunTip)" OnClick="() => OnRun.InvokeAsync([linked])">Run</Button>
+                                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" data-testid="ptp-case-open-definition" Title="@($"Opens the load test «{linked.DefinitionName}» linked to this case")"
+                                                    OnClick="() => OnOpenDefinition.InvokeAsync(linked.DefinitionId)">Open definition</Button>
+                                            <span class="ptp-small ptp-muted" data-testid="ptp-case-linked" title="The load test this case runs">Load test: @linked.DefinitionName · @linked.Steps @(linked.Steps == 1 ? "request" : "requests")</span>
+                                        }
+                                        else if (OnPrepare.HasDelegate)
+                                        {
+                                            <Button Size="UiSize.Sm" Icon="IconName.Plus" data-testid="ptp-case-prepare" Title="@PerformanceCaseRuns.PrepareTip" OnClick="() => OnPrepare.InvokeAsync((plan, c))">Prepare run</Button>
                                         }
                                         else
                                         {
-                                            <a class="btn btn-secondary btn-sm" href="@P.DefinitionHref(c)" title="A new, unsaved k6 definition with this case's load and target. Nothing runs until you start a run." data-testid="ptp-case-definition">New k6 definition</a>
+                                            <Button Size="UiSize.Sm" Href="@P.DefinitionHref(c)" Title="A new, unsaved load test with this case's load and target. Nothing runs until you start a run." data-testid="ptp-case-definition">New load test</Button>
                                         }
                                     </div>
                                 </li>
@@ -110,6 +132,25 @@
 @code {
     /// <summary>The project whose testplans are listed; null = the selected project.</summary>
     [Parameter] public string? ProjectKey { get; set; }
+    /// <summary>2026-12-11: the load test linked to each case (PerformanceCaseLinks.Key → load test), and the load tests themselves.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string>? Links { get; set; }
+    [Parameter] public IReadOnlyList<BirkNext.PerformanceTests.PerformanceTestDefinition>? Definitions { get; set; }
+    /// <summary>Run the given linked cases (the page asks for confirmation first). Without it the panel only offers «New load test».</summary>
+    [Parameter] public EventCallback<IReadOnlyList<PerformanceCaseRunItem>> OnRun { get; set; }
+    [Parameter] public EventCallback<(ToolTestPlanView Plan, ToolTestCaseView Case)> OnPrepare { get; set; }
+    [Parameter] public EventCallback<string> OnOpenDefinition { get; set; }
+    /// <summary>A case run is in progress: Run stays disabled.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>Reads the testplans again (after a run recorded its results).</summary>
+    public Task RefreshAsync() => LoadAsync();
+
+    private PerformanceCaseRunItem? Item(ToolTestPlanView plan, ToolTestCaseView c) =>
+        Links?.GetValueOrDefault(PerformanceCaseLinks.Key(plan.PlanId, c.CaseId)) is { } id && Definitions?.FirstOrDefault(d => d.Id == id) is { } d
+            ? new(plan.PlanId, plan.PlanName, c.CaseId, c.Title, d.Id, d.Name, d.Scenario.Steps.Count) : null;
+
+    private List<PerformanceCaseRunItem> Ready(IEnumerable<ToolTestPlanView> plans) =>
+        [.. plans.Where(p => !p.Archived).SelectMany(p => p.Cases.Select(c => Item(p, c))).OfType<PerformanceCaseRunItem>().Where(i => i.Steps > 0)];
 
     private List<ToolTestPlanView>? _plans;
     private readonly Dictionary<Guid, bool> _open = [];
@@ -120,7 +161,7 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
-    private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
+    private void OnSearch(string value) { _query = value ?? ""; _page = 0; }
 
     private async Task LoadAsync()
     {

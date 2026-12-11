@@ -2,6 +2,7 @@
 @using System.Globalization
 @using BirkNext.Applicability
 @using BirkNext.PerformanceTests
+@using BirkNext.TestPlanning
 @using BirkNext.Web.Models
 @using P = BirkNext.Web.Services.PerformanceTestPresentation
 @using D = BirkNext.Web.Services.PerformanceTestReviewDashboard
@@ -37,11 +38,17 @@
             <h1 class="pt-title">Performance Test Review</h1>
             <p class="ptc-lead" data-testid="pt-intro">Measure how configured HTTP/API targets behave under controlled load and verify latency, throughput and errors against explicit expectations. <a class="ug-learn-more" href="/user-guide#performance-test-review" data-testid="pt-learn-more">Learn more</a></p>
         </div>
-        @if (_loaded && _profile is not null && _overview is not null && !NoDefinitionYet)
+        @if (_loaded && _profile is not null && _overview is not null && !ShowHome && PageView == "tests")
         {
             <div class="ptc-header-side">
+                <p class="ptc-header-name" data-testid="pt-header-name" title="The load test you are editing"><strong>@_draft.Name</strong> <Tag Size="UiSize.Sm" Color="@(_isNew ? UiColor.Warning : _dirty ? UiColor.Warning : UiColor.Info)" Title="@(_isNew ? "Not saved yet: save it to check readiness and run it" : _dirty ? "Changed since the saved version" : "The saved version readiness and runs use")" data-testid="pt-header-version">@(_isNew ? "Draft" : _dirty ? $"v{_draft.Version} · unsaved changes" : $"Saved v{_draft.Version}")</Tag></p>
                 <span class="ptc-status-line"><span class="ptc-status-label" aria-hidden="true">Test readiness</span> <span data-testid="pt-status">@Pill(PageState, "Test readiness")</span></span>
                 <div class="ptc-actions" data-testid="pt-definition-bar">
+                    <div class="ptc-def-save">
+                        <Button Variant="@(_dirty && !_isNew ? ButtonVariant.Primary : ButtonVariant.Secondary)" OnClick="SaveAsync" Disabled="@((!_dirty && !_isNew) || _saving || _isNew && !DraftValid)" aria-describedby="pt-save-hint" data-testid="pt-save"
+                                Title="@(_isNew && !DraftValid ? $"Cannot save yet: {string.Join(", ", D.DraftIssues(_draft))}" : !_dirty && !_isNew ? "Nothing to save: no changes since the saved version" : "Saves the load test as a new version; earlier runs keep the version they ran with")">@(_saving ? "Saving…" : _saveFailed ? "Retry save" : _isNew ? "Save definition" : "Save changes as new version")</Button>
+                        <span class="ptc-save-hint" id="pt-save-hint" data-testid="pt-save-hint">@(_saving ? "Saving the definition…" : _isNew ? DraftValid ? "Check readiness asks to save the draft as v1 first." : $"Required before readiness: {string.Join(", ", D.DraftIssues(_draft))}." : _dirty ? $"Unsaved changes to v{_draft.Version} — saving creates v{_draft.Version + 1}; earlier runs keep theirs." : $"Saved as v{_draft.Version}.")</span>
+                    </div>
                     @* 2026-12-10 (user: «report as in AQR»): the selected finished k6 run as an HTML report, like API Quality Review's export. *@
                     @if (_selectedRun is { IsActive: false, Metrics: not null })
                     {
@@ -52,9 +59,8 @@
                     {
                         @ActionControl(headerAction, NextItem, true, "pt-primary-action")
                     }
-                    <button type="button" class="@(CanRun || ActiveRun is not null ? "btn-primary ptc-run" : "btn-secondary")" @onclick="RunTestAsync" disabled="@(!RunEnabled)" data-testid="pt-run-open" aria-describedby="pt-run-reason">@(ActiveRun is not null ? "View run" : "Run test")</button>
-                    <Button OnClick="() => _tab = Tab.Scenario" data-testid="pt-configure">Configure test</Button>
-                    <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="NewDefinition" data-testid="pt-new" Title="A new definition of HTTP calls to API paths">+ New REST definition</Button>
+                    <Button Variant="@(CanRun || ActiveRun is not null ? ButtonVariant.Primary : ButtonVariant.Secondary)" Icon="IconName.Play" OnClick="RunTestAsync" Disabled="@(!RunEnabled)" data-testid="pt-run-open" aria-describedby="pt-run-reason"
+                            Title="@(ActiveRun is not null ? "Shows the run in progress" : RunEnabled ? "Opens the run: you confirm before any load is sent" : $"Cannot run yet: {RunReason}")">@(ActiveRun is not null ? "View run" : "Run test")</Button>
                 </div>
                 @if (!CanRun && ActiveRun is null) { <p class="ptc-run-reason" id="pt-run-reason" data-testid="pt-run-reason">@RunReason</p> }
             </div>
@@ -65,7 +71,11 @@
     <Tabs Items="PageViews" Selected="@PageView" Label="Performance Test Review views" Class="aqr-page-views" data-testid="pt-page-views" />
     @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
     {
-        <BirkNext.Web.Components.PerformanceTestPlansPanel />
+        @CaseRunsView()
+    }
+    else if (PageView == RealCallsView)
+    {
+        @RealCallsTab()
     }
     else if (!_loaded)
     {
@@ -87,32 +97,14 @@
                 <BackendRequestNotice Error="Api.LastReadError" OnRetry="() => ReloadAsync(null)" TestId="pt-unavailable-detail" /></div>
         </div>
     }
-    else if (NoDefinitionYet)
+    else if (ShowHome)
     {
-        @* No saved definition (2026-11-22): the page used to open an unsaved "Baseline check / Main scenario" draft with a red "Draft · incomplete"
-           status, which read as if a test already existed. Nothing is created until the tester asks for it. *@
-        <div class="ptc-empty" data-testid="pt-no-definition">
-            <span class="ptc-empty-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>
-            <div><h2>No performance test yet</h2>
-                <p>A performance test sends controlled load to @_profile.Name (@P.LiveOrigin(_profile)) and checks latency, throughput and errors against thresholds you set. It does not need an imported project.</p>
-                <p class="ptc-empty-actions">
-                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="NewDefinition" data-testid="pt-empty-new">New REST definition</Button>
-                    <Button Icon="IconName.Plus" OnClick="() => NewGraphQlDefinition(null)" data-testid="pt-empty-new-graphql">New GraphQL definition</Button>
-                </p>
-                @* 2026-12-09 (user: «difference between New definition and New GraphQL definition?»): say it. *@
-                <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A definition is one or the other — choose GraphQL when the API is GraphQL.</p>
-                @* 2026-12-11 (user: «I thought UI was fix in same as AQR > Real calls ??» → «yes»): the calls saved in API Quality Review → Real calls
-                   are on the landing page too, grouped like Real calls. «Add» starts a new unsaved definition with that call as its first step (REST or
-                   GraphQL, by the call); nothing runs. *@
-                <section class="pt-empty-saved" aria-labelledby="pt-empty-saved-title" data-testid="pt-empty-saved">
-                    <h3 id="pt-empty-saved-title">Or start from a real call you saved</h3>
-                    <BirkNext.Web.Components.PerformanceSavedCallsSource ProfileId="@_profile.Id" Steps="@([])" OnAdd="StartFromSavedAsync" />
-                </section>
-</div>
-        </div>
+        @Home()
     }
     else
     {
+        @* 2026-12-11 (user: «not able to go back to that page after clicking on New»): the way back to every load test. *@
+        <p class="pt-back"><Button Variant="ButtonVariant.Link" Icon="IconName.ChevronLeft" OnClick="GoHome" data-testid="pt-back-home">All load tests</Button></p>
         <BirkNext.Web.Components.RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.PerformanceK6" Profile="_profile" />
         var groups = D.Groups(_isNew, _dirty, _readiness);
         var (readyCount, requiredCount) = D.RequiredCounts(groups);
@@ -128,6 +120,13 @@
             </section>
         }
 
+        @* 2026-12-11: the four facts (target, environment, readiness, engine) fold into one line; open it for the details. *@
+        <Details Class="ptc-facts-details" SummaryTestId="pt-facts-summary" SummaryTitle="Target, environment safety, test readiness and the load-test engine — open for details">
+            <SummaryContent>
+                <span class="ptc-facts-line"><strong>@(string.IsNullOrWhiteSpace(_draft.TargetOrigin) ? "No target" : _draft.TargetOrigin)</strong> · @_draft.EnvironmentName @_draft.EnvironmentType
+                    · readiness: @PageState.Label · engine: @engine.Label</span>
+            </SummaryContent>
+            <ChildContent>
         <div class="ptc-primary">
             <section class="ptc-card ptc-accent-info" aria-labelledby="pt-card-target-h" data-testid="pt-card-target">
                 <h2 id="pt-card-target-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>Target</h2>
@@ -178,23 +177,20 @@
             </section>
         </div>
 
+            </ChildContent>
+        </Details>
+
         <section class="ptc-definition" aria-labelledby="pt-def-h" data-testid="pt-definition-card">
             <h2 id="pt-def-h" class="visually-hidden">Test definition</h2>
-            <label class="ptc-select">Test definition
-                <select value="@(_draft.Id)" @onchange="SelectDefinition" data-testid="pt-definition-select">
-                    @foreach (var d in _overview.Definitions) { <option value="@d.Id">@d.Name · v@(d.Version)</option> }
-                    @if (_isNew) { <option value="">@(_draft.Name) (draft, not saved yet)</option> }
-                </select>
-            </label>
+            <ValueSelect TValue="string" Label="Load test" Help="Switch to another saved load test of this Target Environment" Value="@(_draft.Id)" OnChange="SelectDefinition" TestId="pt-definition-select" Class="ptc-select">
+                @foreach (var d in _overview.Definitions) { <option value="@d.Id">@d.Name · v@(d.Version)</option> }
+                @if (_isNew) { <option value="">@(_draft.Name) (draft, not saved yet)</option> }
+            </ValueSelect>
             <dl class="ptc-def-facts">
                 <div><dt>Status</dt><dd data-testid="pt-definition-state"><span data-testid="pt-save-state">@Pill(_saveFailed ? new("Save failed", "✕", PtTone.Blocked) : definitionState, "Test definition")</span></dd></div>
                 <div><dt>Scenario</dt><dd>@_draft.Scenario.Name</dd></div>
                 <div><dt>Version</dt><dd>@(_isNew ? "—" : $"v{_draft.Version}")</dd></div>
             </dl>
-            <div class="ptc-def-save">
-                <button type="button" class="@(_dirty && !_isNew ? "btn-primary" : "btn-secondary")" @onclick="SaveAsync" disabled="@((!_dirty && !_isNew) || _saving || _isNew && !DraftValid)" aria-describedby="pt-save-hint" data-testid="pt-save">@(_saving ? "Saving…" : _saveFailed ? "Retry save" : _isNew ? "Save definition" : "Save changes as new version")</button>
-                <span class="ptc-save-hint" id="pt-save-hint" data-testid="pt-save-hint">@(_saving ? "Saving the definition…" : _isNew ? DraftValid ? "Check readiness asks to save the draft as v1 first." : $"Required before readiness: {string.Join(", ", D.DraftIssues(_draft))}." : _dirty ? $"Unsaved changes to v{_draft.Version} — saving creates v{_draft.Version + 1}; earlier runs keep theirs." : $"Saved as v{_draft.Version}.")</span>
-            </div>
             @if (_saveError is { } saveError) { <p class="ptc-save-error" role="alert" data-testid="pt-save-error">Not saved: @saveError Your changes are kept; retry when the cause is fixed.</p> }
         </section>
         @if (_message is { } message) { <p class="sd-reason" role="status" data-testid="pt-message">@message</p> }
@@ -221,16 +217,7 @@
         }
         <BirkNext.Web.Components.PerformanceStatusStrip Status="ScenarioStatus" OnOpenScenario="() => _tab = Tab.Scenario" />
 
-        <nav class="ptc-tabs" aria-label="Performance test sections" data-testid="pt-tabs">
-            @TabButton(Tab.Overview)
-            @foreach (var (group, tabs) in TabGroups)
-            {
-                <div class="ptc-tab-group" role="group" aria-labelledby="@($"pt-tabgroup-{group.ToLowerInvariant()}")" data-testid="pt-tab-group" data-group="@group">
-                    <span class="ptc-tab-group-label" id="@($"pt-tabgroup-{group.ToLowerInvariant()}")">@group</span>
-                    <div class="ptc-tab-group-tabs">@foreach (var t in tabs) { @TabButton(t) }</div>
-                </div>
-            }
-        </nav>
+        <Tabs Items="EditorTabs" Selected="@_tab.ToString().ToLowerInvariant()" SelectedChanged="k => _tab = Enum.Parse<Tab>(k, ignoreCase: true)" Label="Performance test sections" TestIdPrefix="pt-tab-" GroupTestId="pt-tab-group" Class="ptc-tabs" data-testid="pt-tabs" />
 
         @switch (_tab)
         {
@@ -288,11 +275,30 @@
         ("Analyze", [Tab.Results, Tab.Compare, Tab.History]),
     ];
 
-    private RenderFragment TabButton(Tab t) => __builder =>
+    /// <summary>2026-12-11: one kit Tabs row — Overview, then Define / Execute / Analyze; each tab's status (steps, problems, readiness) as its note.</summary>
+    private IReadOnlyList<Tabs.TabItem> EditorTabs =>
+        [Item(Tab.Overview, null), .. TabGroups.SelectMany(g => g.Tabs.Select(t => Item(t, g.Group)))];
+
+    private static string TabTip(Tab t) => t switch
+    {
+        Tab.Overview => "A summary of the load test and what to do next",
+        Tab.Scenario => "The requests each virtual user sends, in order",
+        Tab.Workload => "How much load: virtual users or requests per second, and for how long",
+        Tab.Thresholds => "The limits that decide pass or fail, for example p95 response time and error rate",
+        Tab.Resources => "Optional: CPU and memory of the application during the run",
+        Tab.Readiness => "Whether the saved version can run safely now",
+        Tab.Run => "Start the run (you confirm first) and follow it",
+        Tab.Results => "What the selected run measured, against the thresholds",
+        Tab.Compare => "A run against the baseline or an earlier run",
+        _ => "Every run of this load test",
+    };
+
+    private Tabs.TabItem Item(Tab t, string? group)
     {
         var badge = TabBadge(t);
-        <button type="button" class="ptc-tab" aria-pressed="@(_tab == t ? "true" : "false")" @onclick="() => _tab = t" data-testid="pt-tab-@t.ToString().ToLowerInvariant()">@t@if (badge is { } b) { <span class="ptc-tab-badge ptc-tone-@b.ToneClass"><span aria-hidden="true">@b.Glyph</span><span class="visually-hidden">, @b.Label</span></span> }</button>
-    };
+        var color = badge?.Tone switch { PtTone.Ready => UiColor.Success, PtTone.Blocked => UiColor.Danger, PtTone.Attention => UiColor.Warning, PtTone.Running or PtTone.Info => UiColor.Info, PtTone.Resource => UiColor.Accent, _ => UiColor.Neutral };
+        return new(t.ToString().ToLowerInvariant(), t.ToString(), Group: group, Note: badge?.Glyph, NoteColor: color, NoteLabel: badge?.Label, Tip: TabTip(t));
+    }
 
     private bool _saving;
     private bool _deliveryExpanded;
@@ -350,6 +356,354 @@
     private bool _isNew;
     /// <summary>No saved definition and nothing started: the empty state instead of an auto-created draft.</summary>
     private bool NoDefinitionYet => _overview is { Definitions.Count: 0 } && _isNew && !_dirty;
+    // ── Load tests home (2026-12-11, user: «No performance test yet page only appears once.. not able to go back to that page after clicking
+    //    on New»): the list of load tests is the start of «Load tests»; every load test opens in the editor with «All load tests» back to it,
+    //    and the URL keeps the place (?definition=<id>, «new» for an unsaved draft) so the browser's Back works. ─────────────────────────────
+    private const string NewDefinitionKey = "new";
+    private bool _home;
+    private string? _confirmDeleteDefinition;
+    private string? _homeError;
+    private bool ShowHome => _home || NoDefinitionYet;
+    /// <summary>An unsaved draft (new, or edits to a saved version) left open when going back to the list: offered there, never discarded silently.</summary>
+    private bool HasOpenDraft => _dirty;
+
+    private void SetUrl(string? definition, bool replace = false)
+    {
+        var url = definition is null ? "/performance-test-review" : $"/performance-test-review?definition={Uri.EscapeDataString(definition)}";
+        if (!string.Equals(Nav.ToAbsoluteUri(url).ToString(), Nav.Uri, StringComparison.Ordinal)) Nav.NavigateTo(url, replace: replace);
+    }
+
+    private void GoHome() { _home = true; _message = null; _confirmDeleteDefinition = null; SetUrl(null); }
+
+    private void ContinueDraft() { _home = false; SetUrl(_isNew ? NewDefinitionKey : _draft.Id); }
+
+    private async Task OpenDefinitionAsync(string id)
+    {
+        _message = null; _home = false;
+        await ReloadAsync(id);
+        SetUrl(id);
+    }
+
+    /// <summary>A copy of a saved load test as a new, unsaved draft («… (copy)»); nothing is saved or run until the tester does.</summary>
+    private void Duplicate(PerformanceTestDefinition source)
+    {
+        if (_profile is null) return;
+        (_draft, _) = P.WithLiveTarget(source with { Id = Guid.NewGuid().ToString("N"), Name = $"{source.Name} (copy)", Version = 1 }, _profile);
+        _isNew = true; _dirty = true; _readiness = null; _runs = []; _baselines = []; _selectedRun = null; _tab = Tab.Scenario; _home = false;
+        _message = $"Copy of «{source.Name}» (unsaved). Change it and save — nothing has run.";
+        SetUrl(NewDefinitionKey);
+    }
+
+    private async Task DeleteDefinitionAsync(PerformanceTestDefinition definition)
+    {
+        if (_profile is null) return;
+        _homeError = await Api.DeleteDefinitionAsync(_profile.Id, definition.Id);
+        _confirmDeleteDefinition = null;
+        if (_homeError is null)
+        {
+            var wasOpen = _draft.Id == definition.Id && !_isNew;
+            _overview = await Api.OverviewAsync(_profile.Id) ?? _overview;
+            if (wasOpen || _overview is { Definitions.Count: 0 }) await ReloadAsync(null);
+            _home = _overview is { Definitions.Count: > 0 };
+            _message = $"Deleted «{definition.Name}». Its runs stay in the history of this Target Environment.";
+        }
+    }
+
+    /// <summary>Browser Back/Forward between the list and a load test (and links that carry ?definition=).</summary>
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var uri = new Uri(e.Location);
+        if (!uri.AbsolutePath.TrimEnd('/').EndsWith("performance-test-review", StringComparison.OrdinalIgnoreCase) || _profile is null || _overview is null) return;
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        if (query.TryGetValue("view", out var view) && view.ToString() is { Length: > 0 } v && v != "tests") return;
+        var definition = query.TryGetValue("definition", out var d) ? d.ToString() : null;
+        _ = InvokeAsync(async () =>
+        {
+            if (string.IsNullOrEmpty(definition)) { if (!_home && _overview is { Definitions.Count: > 0 }) { _home = true; StateHasChanged(); } return; }
+            if (definition == NewDefinitionKey) { if (_home && _isNew && _dirty) { _home = false; StateHasChanged(); } return; }
+            if (_home || _isNew || definition != _draft.Id)
+            {
+                _home = false;
+                await ReloadAsync(definition);
+                StateHasChanged();
+            }
+        });
+    }
+
+    private RenderFragment Home() => __builder =>
+    {
+        var definitions = _overview?.Definitions ?? [];
+        @if (_message is { } homeMessage) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="pt-message">@homeMessage</Alert> }
+        @if (_homeError is { } homeError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="pt-home-error">@homeError</Alert> }
+        @if (HasOpenDraft && definitions.Count > 0)
+        {
+            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="pt-home-draft">
+                <strong>Unsaved changes:</strong> @(_draft.Name)@(_isNew ? " (new, not saved yet)" : $" (edits to v{_draft.Version})").
+                <Button Variant="ButtonVariant.Link" OnClick="ContinueDraft" data-testid="pt-home-continue">Continue editing</Button>
+            </Alert>
+        }
+        @if (definitions.Count == 0)
+        {
+            @* No saved definition (2026-11-22): nothing is created until the tester asks for it. *@
+            <div class="ptc-empty" data-testid="pt-no-definition">
+                <span class="ptc-empty-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>
+                <div><h2>No performance test yet</h2>
+                    <p>A performance test sends controlled load to @_profile!.Name (@P.LiveOrigin(_profile)) and checks latency, throughput and errors against thresholds you set. It does not need an imported project.</p>
+                    @if (HasOpenDraft) { <p><Button Variant="ButtonVariant.Link" OnClick="ContinueDraft" data-testid="pt-home-continue">Continue the unsaved load test «@_draft.Name»</Button></p> }
+                    <p class="ptc-empty-actions">@NewButtons("pt-empty-new", "pt-empty-new-graphql")</p>
+                    <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A load test is one or the other — choose GraphQL when the API is GraphQL.</p>
+                    <section class="pt-empty-saved" aria-labelledby="pt-empty-saved-title" data-testid="pt-empty-saved">
+                        <h3 id="pt-empty-saved-title">Or start from a real call you saved</h3>
+                        <BirkNext.Web.Components.PerformanceSavedCallsSource ProfileId="@_profile.Id" Steps="@([])" OnAdd="StartFromSavedAsync" />
+                    </section>
+                </div>
+            </div>
+        }
+        else
+        {
+            <Card Title="Load tests" Description="@($"Load tests for {_profile!.Name} ({P.LiveOrigin(_profile)}). Open one to change it, check readiness and run it.")" data-testid="pt-home">
+                <Actions>@NewButtons("pt-home-new", "pt-home-new-graphql")</Actions>
+                <ChildContent>
+                    <Table Caption="Load tests" Compact="true" data-testid="pt-home-list">
+                        <thead><tr><th scope="col">Name</th><th scope="col" title="REST: HTTP calls to API paths. GraphQL: query operations sent to one GraphQL endpoint.">Kind</th><th scope="col" title="The saved version; every save of a change makes a new one, and runs keep the version they ran with.">Version</th><th scope="col" title="The requests each virtual user sends, in order, during the run.">Requests</th><th scope="col">Updated</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in definitions.OrderByDescending(x => x.UpdatedAt))
+                            {
+                                <tr data-testid="pt-home-row" data-id="@d.Id">
+                                    <th scope="row"><Button Variant="ButtonVariant.Link" OnClick="() => OpenDefinitionAsync(d.Id)" data-testid="pt-home-open-name">@d.Name</Button></th>
+                                    <td><Tag Size="UiSize.Sm" Color="UiColor.Neutral" Variant="TagVariant.Outline">@(d.TargetType == PerformanceTargetType.GraphQlHttp ? "GraphQL" : "REST")</Tag></td>
+                                    <td><Tag Size="UiSize.Sm" Color="UiColor.Info" Title="@($"Saved as version {d.Version}; readiness and runs use this version")">Saved v@(d.Version)</Tag></td>
+                                    <td>@d.Scenario.Steps.Count</td>
+                                    <td>@(d.UpdatedAt == default ? "—" : d.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture))</td>
+                                    <td class="pt-home-actions">
+                                        @if (_confirmDeleteDefinition == d.Id)
+                                        {
+                                            <span role="alert" data-testid="pt-home-delete-confirm">Delete «@d.Name»?
+                                                <Button Size="UiSize.Sm" Color="UiColor.Danger" OnClick="() => DeleteDefinitionAsync(d)" data-testid="pt-home-delete-yes">Delete</Button>
+                                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => _confirmDeleteDefinition = null" data-testid="pt-home-delete-no">Cancel</Button></span>
+                                        }
+                                        else
+                                        {
+                                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" OnClick="() => OpenDefinitionAsync(d.Id)" data-testid="pt-home-open">Open</Button>
+                                            <Button Size="UiSize.Sm" Icon="IconName.Files" OnClick="() => Duplicate(d)" Title="A copy as a new, unsaved load test" data-testid="pt-home-duplicate">Duplicate</Button>
+                                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" AriaLabel="@($"Delete {d.Name}")" Title="Delete this load test (asks first)" OnClick="() => _confirmDeleteDefinition = d.Id" data-testid="pt-home-delete" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                    <p class="ptc-small" data-testid="pt-home-real-calls">Start from calls you used the application with: <a href="/performance-test-review?view=@RealCallsView" data-testid="pt-home-real-calls-link">Real calls</a> — select them and press «New load test from selected».</p>
+                </ChildContent>
+            </Card>
+        }
+    };
+
+    // ── Automated testplans: Run / Prepare run / Run all ready (2026-12-11, user: «Cant see Run button on automated») ─────────────────────
+    //    A case runs through the load test linked to it; the run asks for confirmation (one for «Run all ready»), runs one load test at a time
+    //    (one active run per environment), and records Passed / Failed on the case against the load test's thresholds.
+    private readonly PerformanceCaseLinks _caseLinks = new();
+    private BirkNext.Web.Components.PerformanceTestPlansPanel? _plansPanel;
+    private IReadOnlyList<PerformanceCaseRunItem>? _confirmCaseRuns;
+    private string? _pendingCaseLink;
+    private bool _caseRunning;
+    private string? _caseRunProgress;
+    private readonly List<(PerformanceCaseRunItem Item, ScenarioExecutionStatus? Status, string Text)> _caseRunResults = [];
+
+    private RenderFragment CaseRunsView() => __builder =>
+    {
+        @if (_caseRunProgress is { } progress) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="ptp-run-progress">@progress</Alert> }
+        @if (!_caseRunning && _caseRunResults.Count > 0)
+        {
+            <Alert Severity="@(_caseRunResults.All(r => r.Status == ScenarioExecutionStatus.Passed) ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="ptp-run-results">
+                <ul class="ptc-plain-list">
+                    @foreach (var r in _caseRunResults)
+                    {
+                        <li data-testid="ptp-run-result" data-case="@r.Item.CaseId">
+                            <Tag Size="UiSize.Sm" Color="@(r.Status switch { ScenarioExecutionStatus.Passed => UiColor.Success, ScenarioExecutionStatus.Failed => UiColor.Danger, _ => UiColor.Warning })"
+                                 Title="@(r.Status is null ? "Nothing was recorded on the case." : "Recorded on the case in its testplan's current round.")">@(r.Status?.ToString() ?? "Not run")</Tag>
+                            <strong>@r.Item.CaseTitle</strong> — @r.Text
+                        </li>
+                    }
+                </ul>
+            </Alert>
+        }
+        <BirkNext.Web.Components.PerformanceTestPlansPanel @ref="_plansPanel" Links="_caseLinks.All" Definitions="@(_overview?.Definitions)" Busy="_caseRunning"
+            OnRun="items => _confirmCaseRuns = items" OnPrepare="PrepareCaseAsync" OnOpenDefinition="OpenDefinitionAsync" />
+        @if (_confirmCaseRuns is { } confirm)
+        {
+            <Dialog Title="@(confirm.Count == 1 ? $"Run «{confirm[0].CaseTitle}»?" : $"Run {confirm.Count} cases?")" Alert="true" Size="UiSize.Md"
+                    Description="@($"Sends load to {_profile?.Name} ({(_profile is null ? "" : P.LiveOrigin(_profile))}). Each load test is checked for readiness first and runs one at a time; the results are recorded on the cases.")"
+                    OnClose="() => _confirmCaseRuns = null" data-testid="ptp-run-confirm">
+                <ChildContent>
+                    <ul class="ptc-plain-list">
+                        @foreach (var i in confirm) { <li data-testid="ptp-run-confirm-item"><strong>@i.CaseTitle</strong> → load test «@i.DefinitionName» (@i.Steps @(i.Steps == 1 ? "request" : "requests"))</li> }
+                    </ul>
+                </ChildContent>
+                <Footer>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunCasesAsync" data-testid="ptp-run-confirm-yes" Title="Start now; you can cancel a run from its load test">Run @(confirm.Count == 1 ? "it" : "them")</Button>
+                    <Button Variant="ButtonVariant.Tertiary" OnClick="() => _confirmCaseRuns = null" data-testid="ptp-run-confirm-no">Cancel</Button>
+                </Footer>
+            </Dialog>
+        }
+    };
+
+    private async Task PrepareCaseAsync((BirkNext.TestPlanning.ToolTestPlanView Plan, BirkNext.TestPlanning.ToolTestCaseView Case) target)
+    {
+        if (_profile is null) return;
+        var href = BirkNext.Web.Services.ToolTestPlansPresentation.DefinitionHref(target.Case);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(href[(href.IndexOf('?') + 1)..]);
+        StartFromCase(target.Case.Title, query);
+        _pendingCaseLink = PerformanceCaseLinks.Key(target.Plan.PlanId, target.Case.CaseId);
+        _tab = Tab.Scenario;
+        // 2026-12-11: saved real calls that match the case (same API or operation words, e.g. «PersonService search» → searchBarn) become its steps.
+        var matched = new List<string>();
+        if (ServiceProvider.GetService<ILocalHttpsProxyApiService>() is { } proxy)
+        {
+            IReadOnlyList<BirkNext.LocalHttpsProxy.SavedCall> saved;
+            try { saved = await proxy.SavedCallsAsync(_profile.Id); } catch (HttpRequestException) { saved = []; }
+            var steps = new List<HttpPerformanceStep>();
+            foreach (var call in PerformanceCaseRuns.MatchSavedCalls(target.Case.Title, target.Case.LoadText, saved))
+                if (SavedCallSteps.ToStep(call).Step is { } step) { steps.Add(step); matched.Add(call.Name); }
+            if (steps.Count > 0)
+                _draft = _draft with
+                {
+                    TargetType = PerformanceScenarioRuntime.TargetFor(_draft, steps),
+                    Scenario = _draft.Scenario with { Steps = steps, SourceKind = BirkNext.Web.Components.PerformanceScenarioBuilder.SavedKey },
+                };
+        }
+        _message += matched.Count > 0
+            ? $" Requests from your saved real calls that match the case: {string.Join(", ", matched)} — check them on the Scenario tab."
+            : " No saved real call matches the case: add its requests on the Scenario tab (or save them in Real calls first).";
+        _message += " It is linked to the case when you save it; then «Run» on the case in Automated testplans runs it.";
+        Nav.NavigateTo($"/performance-test-review?definition={NewDefinitionKey}");
+    }
+
+    private async Task RunCasesAsync()
+    {
+        if (_confirmCaseRuns is not { } items || _profile is null || _caseRunning) return;
+        _confirmCaseRuns = null;
+        _caseRunning = true;
+        _caseRunResults.Clear();
+        try
+        {
+            for (var n = 0; n < items.Count; n++)
+            {
+                var item = items[n];
+                _caseRunProgress = $"Running {n + 1} of {items.Count}: «{item.CaseTitle}» (load test «{item.DefinitionName}») …";
+                StateHasChanged();
+                _caseRunResults.Add(await RunCaseAsync(item));
+            }
+        }
+        finally
+        {
+            _caseRunning = false; _caseRunProgress = null;
+            StateHasChanged();
+            if (_plansPanel is not null) await _plansPanel.RefreshAsync();
+        }
+    }
+
+    private async Task<(PerformanceCaseRunItem, ScenarioExecutionStatus?, string)> RunCaseAsync(PerformanceCaseRunItem item)
+    {
+        if (item.Steps == 0) return (item, null, PerformanceCaseRuns.NoStepsTip);
+        // The open editor's unsaved edits to this load test are saved first (a new version), so the run uses what the tester sees.
+        if (_dirty && !_isNew && _draft.Id == item.DefinitionId && await SaveCoreAsync() is null) return (item, null, $"Not run: saving the load test failed — {_saveError}");
+        var readiness = await Api.ReadinessAsync(_profile!.Id, item.DefinitionId, _identity);
+        if (readiness is not { Ready: true }) return (item, null, "Not run: the load test is not ready — " + (readiness?.Blockers is { Count: > 0 } b ? string.Join("; ", b) : "readiness could not be read") + ".");
+        var started = await Api.StartAsync(_profile.Id, new PerformanceRunRequest { DefinitionId = item.DefinitionId, Identity = _identity });
+        if (started.Value is not { } run) return (item, null, "Not run: " + (started.Error ?? "the run could not start") + ".");
+        for (var i = 0; run.IsActive && i < 3600; i++)
+        {
+            await Task.Delay(2000);
+            run = await Api.RunAsync(_profile.Id, run.RunId) ?? run;
+        }
+        var status = PerformanceCaseRuns.Status(run);
+        var comment = PerformanceCaseRuns.Comment(run, item.DefinitionName);
+        var recordError = await RecordOnCaseAsync(item, status, comment);
+        return (item, recordError is null ? status : null, recordError is null ? comment : $"{comment} Not recorded on the case: {recordError}");
+    }
+
+    private async Task<string?> RecordOnCaseAsync(PerformanceCaseRunItem item, ScenarioExecutionStatus status, string comment)
+    {
+        if (ServiceProvider.GetService<ITestPlanSuggestionsApiService>() is not { } plans) return "testplans are not available in this build";
+        var (view, error) = await plans.ExecutionAsync(item.PlanId);
+        var occurrence = view?.Occurrences.FirstOrDefault(o => o.CaseIds.Contains(item.CaseId));
+        if (occurrence is null) return error ?? "the case is no longer in its testplan";
+        var (_, saveError) = await plans.RecordResultAsync(item.PlanId, new RecordScenarioResultRequest(occurrence.Key, status, comment, null, occurrence.Latest?.Id,
+            CaseId: item.CaseId, Environment: _profile?.Name, Actual: comment, EnvironmentId: _profile?.Id));
+        return saveError;
+    }
+
+    private RenderFragment NewButtons(string restId, string graphQlId) => __builder =>
+    {
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="NewDefinition" Title="HTTP calls to API paths (for example GET /api/persons)" data-testid="@restId">New REST load test</Button>
+        <Button Icon="IconName.Plus" OnClick="() => NewGraphQlDefinition(null)" Title="Query operations sent to one GraphQL endpoint (for example /graphql)" data-testid="@graphQlId">New GraphQL load test</Button>
+    };
+
+    // ── Real calls (2026-12-11, user: «Why cant we have Real calls tab separate like in Aqr»; «AQR is a good example … reuse that»): the same
+    //    RealCallsWorkspace as API Quality Review → Review real calls (one store; saving, editing and deleting are the same), with the load test
+    //    actions added to each saved call and to the selection. ─────────────────────────────────────────────────────────────────────────────
+    private const string AddToLoadTestTip = "Adds this request as a step of the load test: every virtual user sends it during the run. Nothing runs until you press Run and confirm.";
+    private string _addTarget = "";
+
+    private RenderFragment RealCallsTab() => __builder =>
+    {
+        @if (!_loaded) { <div class="ptc-skeleton" role="status" aria-label="Loading real calls"><span></span><span></span></div> }
+        else if (_profile is null) { <EmptyState Icon="IconName.Globe" Title="No Target Environment" Message="Select a Target Environment to see the calls made against it." data-testid="pt-real-calls-no-target" /> }
+        else
+        {
+            <div data-testid="pt-real-calls">
+                @if (_message is { } m) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="pt-real-calls-message">@m</Alert> }
+                <BirkNext.Web.Components.RealCallsWorkspace ProfileId="@_profile.Id" InitialView="saved">
+                    <SavedCallActions Context="call">
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Plus" Title="@AddToLoadTestTip" Disabled="@(SavedCallSteps.RefusedReason(call, true) is not null)" OnClick="() => AddCallsToLoadTestAsync([call])" data-testid="pt-real-call-add">Add to load test</Button>
+                    </SavedCallActions>
+                    <SavedSelectionActions Context="selected">
+                        <ValueSelect TValue="string" AriaLabel="Which load test the selected calls go to" Value="@_addTarget" ValueChanged="v => _addTarget = v ?? string.Empty" TestId="pt-real-calls-target">
+                            <option value="">New load test</option>
+                            @foreach (var d in _overview?.Definitions ?? []) { <option value="@d.Id">Add to «@d.Name»</option> }
+                        </ValueSelect>
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Primary" Icon="IconName.Plus" Disabled="@(selected.Count == 0)" Title="@AddToLoadTestTip" OnClick="() => AddCallsToLoadTestAsync(selected)" data-testid="pt-real-calls-use">@(_addTarget.Length == 0 ? "New load test from selected" : "Add selected to load test") (@selected.Count)</Button>
+                    </SavedSelectionActions>
+                </BirkNext.Web.Components.RealCallsWorkspace>
+                <p class="ptc-small">Saving, renaming and deleting calls works the same as in <a href="/api-quality-review?view=real-calls" data-testid="pt-real-calls-aqr">API Quality Review → Review real calls</a>: it is one list of saved calls.</p>
+            </div>
+        }
+    };
+
+    /// <summary>Saved real calls → steps of a load test: a new unsaved load test (GraphQL when the first usable call is GraphQL), or the chosen saved
+    /// load test with the steps added (unsaved until the tester saves). Calls that cannot be a step say why; nothing runs.</summary>
+    private async Task AddCallsToLoadTestAsync(IReadOnlyList<BirkNext.LocalHttpsProxy.SavedCall> calls)
+    {
+        if (_profile is null) return;
+        var converted = calls.Select(c => (Call: c, Conversion: SavedCallSteps.ToStep(c))).ToList();
+        var steps = converted.Where(x => x.Conversion.Step is not null).Select(x => x.Conversion.Step!).ToList();
+        var refused = converted.Where(x => x.Conversion.Step is null).Select(x => $"{x.Call.Name}: {x.Conversion.Refused}").ToList();
+        if (steps.Count == 0) { _message = "None of the selected calls can be a step of a load test. " + string.Join("; ", refused); return; }
+        var target = _addTarget.Length > 0 ? _overview?.Definitions.FirstOrDefault(d => d.Id == _addTarget) : null;
+        if (target is null)
+        {
+            if (!string.IsNullOrEmpty(steps[0].GraphQlQuery)) NewGraphQlDefinition(null); else NewDefinition();
+            _draft = _draft with
+            {
+                Name = calls.Count == 1 ? $"{calls[0].Name} load test" : $"Load test from {steps.Count} real calls",
+                TargetType = PerformanceScenarioRuntime.TargetFor(_draft, steps),
+                Scenario = _draft.Scenario with { Steps = steps, SourceKind = BirkNext.Web.Components.PerformanceScenarioBuilder.SavedKey },
+            };
+        }
+        else
+        {
+            await ReloadAsync(target.Id);
+            _draft = _draft with { Scenario = _draft.Scenario with { Steps = [.. _draft.Scenario.Steps, .. steps] } };
+            _dirty = true; _tab = Tab.Scenario; _home = false;
+        }
+        var placeholders = converted.SelectMany(x => x.Conversion.Placeholders).Distinct().ToList();
+        _message = $"{steps.Count} step(s) added to «{_draft.Name}» (unsaved)"
+            + (placeholders.Count > 0 ? $" — map {string.Join(", ", placeholders.Select(p => $"{{{p}}}"))} to Test Data on the step" : "")
+            + (refused.Count > 0 ? $". Not added: {string.Join("; ", refused)}" : "") + ". Save it, check readiness, then Run — nothing has run.";
+        Nav.NavigateTo(target is null ? $"/performance-test-review?definition={NewDefinitionKey}" : $"/performance-test-review?definition={Uri.EscapeDataString(target.Id)}");
+    }
+
     private bool _dirty;
     private bool _saveFirstPrompt, _saveConfirmed;
 
@@ -397,7 +751,8 @@
     private bool CanRun => !_isNew && !_dirty && _readiness?.Ready == true && !(_runs.FirstOrDefault()?.IsActive ?? false) && !D.IsProduction(_draft.EnvironmentType);
 
     /// <summary>Run test is a flow, not a start: a draft is saved and readiness evaluated first; a run still needs the explicit confirmation in Run.</summary>
-    private bool RunEnabled => ActiveRun is not null || !D.IsProduction(_draft.EnvironmentType) && !_dirty && (!_isNew || DraftValid) && !_saving;
+    // 2026-12-11: a valid new draft can press Run (it is saved as v1 and checked first, after asking); edits to a saved version must be saved first.
+    private bool RunEnabled => ActiveRun is not null || !D.IsProduction(_draft.EnvironmentType) && (_isNew ? DraftValid : !_dirty) && !_saving;
 
     private bool DraftValid => D.DraftIssues(_draft).Count == 0;
 
@@ -411,10 +766,13 @@
     private PerformanceTestRun? ActiveRun => _runs.FirstOrDefault(r => r.IsActive);
     [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
     /// <summary>2026-12-11: the page view — «tests» (default: definitions and runs) or «testplans» (Automated testplans).</summary>
-    private string PageView => ViewParam == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId ? ViewParam : "tests";
+    private string PageView => ViewParam == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId || ViewParam == RealCallsView ? ViewParam : "tests";
+    /// <summary>2026-12-11 (user: «Why cant we have Real calls tab separate like in Aqr»): Load tests | Real calls | Automated testplans.</summary>
+    private const string RealCallsView = "real-calls";
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
-        [new("tests", "Load tests", IconName.LineGraph, Href: "/performance-test-review"),
-         new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/performance-test-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}")];
+        [new("tests", "Load tests", IconName.LineGraph, Href: "/performance-test-review", Tip: "Your load tests: open one to change it, check it and run it"),
+         new(RealCallsView, "Real calls", IconName.ArrowRightLeft, Href: $"/performance-test-review?view={RealCallsView}", Tip: "Calls saved while using the application; turn them into load tests"),
+         new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/performance-test-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}", Tip: "Performance cases from the testplans: prepare and run them, results go back to the case")];
     private IReadOnlyList<ExportMenu.Option> RunExportOptions => [new("html", "HTML report of the selected run", ExportRunHtmlAsync), new("json", "JSON of the selected run (metrics only)", ExportRunJsonAsync)];
     private async Task ExportRunJsonAsync()
     {
@@ -603,13 +961,14 @@
     private RenderFragment ActionControl(string action, PerformanceReadinessItem? item, bool primary, string testId) => __builder =>
     {
         var label = D.ActionLabel(action, item);
-        var css = primary ? "btn-primary" : "btn-secondary";
-        if (D.ActionHref(action, ContextDefinitionId) is { } href) { <a class="@css ptc-action" href="@href" data-testid="@testId" data-action="@action">@label</a> }
+        if (D.ActionHref(action, ContextDefinitionId) is { } href) { <Button Variant="@(primary ? ButtonVariant.Primary : ButtonVariant.Secondary)" Class="ptc-action" Href="@href" Title="@D.ActionTip(action)" data-testid="@testId" data-action="@action">@label</Button> }
         else
         {
             var busy = action == PerformanceReadinessActions.CheckNetwork && (_checkingNetwork || _checkingReadiness) || action is "check-readiness" && (_saving || _checkingReadiness) || action == "save-version" && _saving;
-            <button type="button" class="@css ptc-action" @onclick="() => PerformAction(action)" disabled="@(busy || action == "check-readiness" && !DraftValid)" data-testid="@testId" data-action="@action"
-                aria-describedby="@(action == PerformanceReadinessActions.CheckNetwork ? $"{testId}-disclosure" : null)">@(busy ? "Working…" : label)</button>
+            var disabled = busy || action == "check-readiness" && !DraftValid;
+            <Button Variant="@(primary ? ButtonVariant.Primary : ButtonVariant.Secondary)" Class="ptc-action" OnClick="() => PerformAction(action)" Disabled="@disabled" data-testid="@testId" data-action="@action"
+                    Title="@(busy ? "Working on it …" : disabled ? "Fill in what the load test still needs first (see the readiness list)" : D.ActionTip(action))"
+                    aria-describedby="@(action == PerformanceReadinessActions.CheckNetwork ? $"{testId}-disclosure" : null)">@(busy ? "Working…" : label)</Button>
             @if (action == PerformanceReadinessActions.CheckNetwork)
             {
                 <span class="ptc-check-detail ptc-disclosure" id="@($"{testId}-disclosure")" data-testid="@($"{testId}-disclosure")">This sends one request from the k6 container to the @(_draft.EnvironmentName) target. It is not a load test.</span>
@@ -670,7 +1029,11 @@
         // "Back to Performance Test Review" from local execution setup returns to the same saved definition and tab (ids only).
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Nav.ToAbsoluteUri(Nav.Uri).Query);
         var returnDefinition = query.TryGetValue("definition", out var definition) ? definition.ToString() : null;
-        if (_profile is not null) { await ReloadAsync(returnDefinition); await LoadScenarioEvidenceAsync(); }
+        if (returnDefinition == NewDefinitionKey) returnDefinition = null; // an unsaved draft does not survive a reload: back to the list
+        if (_profile is not null) { await ReloadAsync(returnDefinition); await LoadScenarioEvidenceAsync(); await _caseLinks.LoadAsync(JS, _profile.Id); _caseLinks.KeepOnly(_overview?.Definitions.Select(d => d.Id) ?? []); }
+        // 2026-12-11: no definition in the URL = the Load tests home (the list); ?definition=<id> = that load test's editor.
+        _home = _overview is { Definitions.Count: > 0 } && returnDefinition is null && !query.ContainsKey("tab") && !query.ContainsKey("fromCase");
+        Nav.LocationChanged += OnLocationChanged;
         if (query.TryGetValue("tab", out var tab) && Enum.TryParse<Tab>(tab.ToString(), ignoreCase: true, out var requested)) _tab = requested;
         // 2026-12-07: «Kjør i Performance Test Review» from a load-test case in Planlegg og klargjør — a NEW, unsaved definition with the case's
         // figures (rate, response-time target). Nothing runs: the tester checks the scenario and saves it here.
@@ -694,7 +1057,7 @@
             draft = draft with { Thresholds = [.. draft.Thresholds.Where(t => t.Metric != metric && t.Metric is not (PerformanceMetric.LatencyP95Ms or PerformanceMetric.LatencyP99Ms or PerformanceMetric.LatencyP90Ms or PerformanceMetric.LatencyP50Ms)),
                 new PerformanceThreshold { Metric = metric, Operator = ThresholdOperator.LessThan, Value = targetMs, Severity = ThresholdSeverity.Required }] };
         }
-        _draft = draft; _isNew = true; _dirty = true; _tab = Tab.Workload;
+        _draft = draft; _isNew = true; _dirty = true; _tab = Tab.Workload; _home = false;
         var rate = Num("ratePerHour"); var total = Num("total"); var target = Num("targetMs"); var pct = Num("percentile") ?? 95;
         var parts = new List<string> { rate is { } r ? r.ToString("N0", CultureInfo.InvariantCulture) + " per hour" : "no rate" };
         if (total is { } t) parts.Add(t.ToString("N0", CultureInfo.InvariantCulture) + " in total");
@@ -741,6 +1104,7 @@
         if (string.IsNullOrEmpty(id)) return;
         _message = null;
         await ReloadAsync(id);
+        SetUrl(id);
     }
 
     /// <summary>2026-12-11: «Add» on a saved real call on the landing page — a new unsaved definition (GraphQL when the call is GraphQL) whose
@@ -748,7 +1112,7 @@
     private Task StartFromSavedAsync((BirkNext.LocalHttpsProxy.SavedCall Call, SavedCallSteps.Conversion Conversion) added)
     {
         if (_profile is null) return Task.CompletedTask;
-        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be a k6 step: {added.Conversion.Refused}."; return Task.CompletedTask; }
+        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be added to a load test: {added.Conversion.Refused}."; return Task.CompletedTask; }
         if (!string.IsNullOrEmpty(step.GraphQlQuery)) NewGraphQlDefinition(null); else NewDefinition();
         var steps = new List<HttpPerformanceStep> { step };
         _draft = _draft with
@@ -766,6 +1130,8 @@
     {
         _draft = P.NewDefinition(_profile!);
         _isNew = true; _dirty = true; _readiness = null; _runs = []; _baselines = []; _selectedRun = null; _tab = Tab.Scenario;
+        _home = false;
+        SetUrl(NewDefinitionKey);
     }
 
     private void Changed(PerformanceTestDefinition next) { _draft = next; _dirty = true; _saveFailed = false; _saveError = null; }
@@ -801,7 +1167,9 @@
             // A failed save keeps the draft and its unsaved state; it is never silently reverted.
             if (result.Value is null) { _saveFailed = true; _saveError = result.Error ?? "The backend did not accept the definition."; return null; }
             _saveFailed = false;
+            if (_pendingCaseLink is { } caseKey && _profile is not null) { await _caseLinks.SetAsync(JS, _profile.Id, caseKey, result.Value.Id); _pendingCaseLink = null; }
             await ReloadAsync(result.Value.Id);
+            SetUrl(result.Value.Id, replace: true);
             return result.Value;
         }
         finally { _saving = false; }
@@ -867,7 +1235,7 @@
         }
     }
 
-    public void Dispose() { StopPolling(); _checkCts?.Cancel(); }
+    public void Dispose() { StopPolling(); _checkCts?.Cancel(); Nav.LocationChanged -= OnLocationChanged; }
 
     // ── Baselines / compare ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1161,12 +1529,13 @@
             <fieldset class="ptc-panel" data-testid="pt-scenario-config">
                 <legend>Configuration</legend>
                 <div class="pt-form">
-                    <label>Definition name <input value="@_draft.Name" @onchange="e => Changed(_draft with { Name = Str(e) })" data-testid="pt-name" /></label>
-                    <label>Scenario name <input value="@_draft.Scenario.Name" @onchange="e => Changed(_draft with { Scenario = _draft.Scenario with { Name = Str(e) } })" data-testid="pt-scenario-name" /></label>
+                    <label>Load test name <TextInput Value="@_draft.Name" Immediate="false" OnChange="e => Changed(_draft with { Name = Str(e) })" TestId="pt-name" title="The name shown in the list of load tests and in run reports" /></label>
+                    <label>Scenario name <TextInput Value="@_draft.Scenario.Name" Immediate="false" OnChange="e => Changed(_draft with { Scenario = _draft.Scenario with { Name = Str(e) } })" TestId="pt-scenario-name" title="The name of the sequence of requests each virtual user repeats" /></label>
                     <label>Target type
-                        <select value="@_draft.TargetType" @onchange="e => Changed(_draft with { TargetType = Enum.Parse<PerformanceTargetType>(e.Value!.ToString()!) })" data-testid="pt-target-type">
+                        <ValueSelect TValue="PerformanceTargetType" Value="@_draft.TargetType" OnChange="e => Changed(_draft with { TargetType = Enum.Parse<PerformanceTargetType>(e.Value!.ToString()!) })" TestId="pt-target-type"
+                                     title="REST: HTTP calls to API paths. GraphQL: query operations sent to one GraphQL endpoint (queries only, never mutations).">
                             <option value="RestHttp">REST over HTTP</option><option value="GraphQlHttp">GraphQL over HTTP (query only)</option><option value="GenericHttp">Generic HTTP</option>
-                        </select>
+                        </ValueSelect>
                     </label>
                 </div>
             </fieldset>
@@ -1206,9 +1575,10 @@
             }
             @if (used.Count == 0) { <p class="ptc-sub" data-testid="pt-data-selection-note">Selection strategy applies after Test Data is mapped.</p> }
             <label class="ptc-inline-field">Selection strategy
-                <select value="@(_draft.Scenario.DataSelection ?? TestDataSelection.RoundRobin)" @onchange="e => Changed(_draft with { Scenario = _draft.Scenario with { DataSelection = Enum.Parse<TestDataSelection>(e.Value!.ToString()!) } })" data-testid="pt-data-selection">
+                <ValueSelect TValue="TestDataSelection" Value="@(_draft.Scenario.DataSelection ?? TestDataSelection.RoundRobin)" OnChange="e => Changed(_draft with { Scenario = _draft.Scenario with { DataSelection = Enum.Parse<TestDataSelection>(e.Value!.ToString()!) } })" TestId="pt-data-selection"
+                             title="How each virtual user picks a Test Data row: in turn, at random, or one row per user">
                     @foreach (var sel in Enum.GetValues<TestDataSelection>()) { <option value="@sel">@P.Selection(sel)</option> }
-                </select>
+                </ValueSelect>
             </label>
             <p><a class="sd-link" href="@D.TestDataHref(_draft, null, null, null, null)" data-testid="pt-open-test-data">Open Test Data</a></p>
             @if (_draft.Scenario.TestDataProfileId is { } legacy)
@@ -1422,7 +1792,7 @@
                 @if (auth.Count > 0)
                 {
                     <li data-testid="pt-unresolved-group" data-cause="authentication"><strong>Authentication</strong> — @auth.Count step@(auth.Count == 1 ? "" : "s") affected
-                        <button type="button" class="btn-link btn-sm" data-testid="pt-unresolved-fix" @onclick='() => _focusTarget = "pt-scenario-auth"'>Review scenario authentication</button></li>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pt-unresolved-fix" Title="Goes to the scenario's sign-in setting" OnClick='() => _focusTarget = "pt-scenario-auth"'>Review scenario authentication</Button></li>
                 }
                 @if (values.Count > 0)
                 {
@@ -1456,7 +1826,8 @@
             Scenario = new PerformanceScenario { Name = proposed is null ? "Main scenario" : $"GraphQL {proposed.GraphQlOperationName} (proposed)", Steps = proposed is null ? [] : [proposed], SourceKind = "graphql" },
         };
         _isNew = true; _dirty = true; _readiness = null; _runs = []; _baselines = []; _selectedRun = null; _tab = Tab.Scenario;
-        _message = proposed is null ? "New GraphQL definition (unsaved). Add GraphQL query operations to it." : "Proposed GraphQL definition created from the captured query document (unsaved). Review the query, map Test Data for its variables and save. Nothing has run.";
+        _home = false; SetUrl(NewDefinitionKey);
+        _message = proposed is null ? "New GraphQL load test (unsaved). Add GraphQL query operations to it." : "Proposed GraphQL definition created from the captured query document (unsaved). Review the query, map Test Data for its variables and save. Nothing has run.";
         _focusTarget = proposed is null ? null : "pt-step-h-1";
     }
 
@@ -1467,6 +1838,39 @@
         return x with { DataMappings = mappings.Count == 0 ? null : mappings };
     });
 
+    /// <summary>2026-12-11 (user: «Remember to add tooltips when needed»): what a workload field means, in one plain sentence.</summary>
+    private static string? FieldTip(string key) => key switch
+    {
+        "vus" => "Virtual users: simulated users who each send the scenario's requests, one after the other, again and again.",
+        "max-vus" => "The most simulated users the engine may start to keep the arrival rate; a ceiling, not a target.",
+        "start-rate" => "Requests per second at the start of the ramp-up.",
+        "rate" => "Scenario starts per second the engine keeps during the steady state, whatever the response times.",
+        "warmup" => "Seconds of light traffic first; not measured, so caches and connections are warm.",
+        "rampup" => "Seconds to go from the start to the full load, step by step.",
+        "steady" => "Seconds at full load; this is where the results (p95, error rate …) are measured.",
+        "rampdown" => "Seconds to go from full load back to none.",
+        "think" or "think-time" => "Pause in seconds between two requests of one virtual user, like a person reading the page.",
+        "max-requests" => "A safety stop: the run ends when this many requests have been sent.",
+        "max-duration" => "A safety stop: the run ends after this many seconds whatever happens.",
+        "error-stop" => "A safety stop: the run ends when this share of requests fails.",
+        _ => null,
+    };
+
+    /// <summary>What a threshold metric measures, in one plain sentence.</summary>
+    private static string MetricTip(PerformanceMetric m) => m switch
+    {
+        PerformanceMetric.LatencyP50Ms => "p50: half of the requests were answered faster than this (the median), in milliseconds.",
+        PerformanceMetric.LatencyP90Ms => "p90: 9 of 10 requests were answered faster than this, in milliseconds.",
+        PerformanceMetric.LatencyP95Ms => "p95: 95 of 100 requests were answered faster than this, in milliseconds — the usual response-time target.",
+        PerformanceMetric.LatencyP99Ms => "p99: 99 of 100 requests were answered faster than this, in milliseconds (the slow tail).",
+        PerformanceMetric.LatencyMeanMs => "The average response time in milliseconds; a few slow answers can hide behind it.",
+        PerformanceMetric.LatencyMaxMs => "The slowest single answer, in milliseconds.",
+        PerformanceMetric.ErrorRatePercent => "Error rate: the share of requests that failed (HTTP errors or no answer), in percent.",
+        PerformanceMetric.ThroughputRps => "Throughput: requests answered per second during the run.",
+        PerformanceMetric.FailedRequests => "The number of requests that failed.",
+        _ => m.ToString(),
+    };
+
     /// <summary>One labelled number field with its unit and inline error (aria-invalid + described by the message): nothing invalid is hidden.</summary>
     private RenderFragment NumField(string key, string label, string unit, string? value, string testId, Action<ChangeEventArgs> onChange, IReadOnlyList<WorkloadFieldIssue> issues,
         string min = "0", string step = "1") => __builder =>
@@ -1474,9 +1878,9 @@
         var issue = issues.FirstOrDefault(i => i.Field == key);
         var id = $"pt-field-{key}";
         <div class="ptc-field @(issue is null ? "" : "is-invalid")" data-testid="pt-workload-field" data-field="@key">
-            <label for="@id">@label <span class="ptc-unit">(@unit)</span></label>
-            <input id="@id" class="ptc-num" type="number" min="@min" step="@step" value="@value" @onchange="onChange" data-testid="@testId"
-                   aria-invalid="@(issue is null ? "false" : "true")" aria-describedby="@(issue is null ? null : $"{id}-error")" />
+            @if (FieldTip(key) is { } tip) { <Tooltip Text="@tip" data-testid="pt-field-tip" data-field="@key"><label for="@id">@label <span class="ptc-unit">(@unit)</span></label></Tooltip> } else { <label for="@id">@label <span class="ptc-unit">(@unit)</span></label> }
+            <TextInput Type="number" Immediate="false" Value="@value" OnChange="e => onChange(e)" TestId="@testId" Class="ptc-num" id="@id" min="@min" step="@step" title="@FieldTip(key)"
+                       aria-invalid="@(issue is null ? "false" : "true")" aria-describedby="@(issue is null ? null : $"{id}-error")" />
             @if (issue is not null) { <span id="@($"{id}-error")" class="ptc-field-error" data-testid="pt-field-error" data-field="@key" data-safety="@(issue.Safety ? "true" : "false")">@issue.Message</span> }
         </div>
     };
@@ -1507,17 +1911,19 @@
                     <div class="ptc-grid ptc-grid-2">
                         <div class="ptc-field @(issues.Any(i => i.Field == "purpose") ? "is-invalid" : "")">
                             <label for="pt-field-purpose">Purpose</label>
-                            <select id="pt-field-purpose" value="@w.Purpose" @onchange="e => UpdateWorkload(x => x with { Purpose = Enum.Parse<WorkloadPurpose>(e.Value!.ToString()!) })" data-testid="pt-purpose" aria-describedby="pt-purpose-help">
+                            <ValueSelect TValue="WorkloadPurpose" id="pt-field-purpose" Value="@w.Purpose" OnChange="e => UpdateWorkload(x => x with { Purpose = Enum.Parse<WorkloadPurpose>(e.Value!.ToString()!) })" TestId="pt-purpose" aria-describedby="pt-purpose-help"
+                                         title="What kind of test this is (smoke, load, stress …); it sets the safety limits that apply">
                                 @foreach (var p in _overview!.Provider?.Capabilities.Purposes ?? []) { <option value="@p">@p</option> }
-                            </select>
+                            </ValueSelect>
                             <span id="pt-purpose-help" class="ptc-field-help">@PerformanceWorkloadPresentation.PurposeMeaning(w.Purpose)</span>
                             @if (issues.FirstOrDefault(i => i.Field == "purpose") is { } pi) { <span class="ptc-field-error" data-testid="pt-field-error" data-field="purpose" data-safety="true">@pi.Message</span> }
                         </div>
                         <div class="ptc-field">
                             <label for="pt-field-mode">Load model</label>
-                            <select id="pt-field-mode" value="@w.Mode" @onchange="e => UpdateWorkload(x => x with { Mode = Enum.Parse<WorkloadMode>(e.Value!.ToString()!) })" data-testid="pt-mode" aria-describedby="pt-mode-help">
+                            <ValueSelect TValue="WorkloadMode" id="pt-field-mode" Value="@w.Mode" OnChange="e => UpdateWorkload(x => x with { Mode = Enum.Parse<WorkloadMode>(e.Value!.ToString()!) })" TestId="pt-mode" aria-describedby="pt-mode-help"
+                                         title="Virtual users: a fixed number of simulated users. Arrival rate: a fixed number of scenario starts per second.">
                                 @foreach (var m in _overview!.Provider?.Capabilities.Modes ?? [WorkloadMode.VirtualUsers]) { <option value="@m">@(m == WorkloadMode.VirtualUsers ? "Virtual users" : "Arrival rate (req/s)")</option> }
-                            </select>
+                            </ValueSelect>
                             <span id="pt-mode-help" class="ptc-field-help">@(w.Mode == WorkloadMode.VirtualUsers ? "A fixed number of concurrent users; the request rate follows from response times." : "A fixed rate of scenario iterations per second, independent of response times.")</span>
                         </div>
                     </div>
@@ -1616,17 +2022,17 @@
                     {
                         var index = row.Index; var t = row.Threshold; var n = index + 1;
                         <tr data-testid="pt-threshold-row" data-valid="@(row.Problem is null ? "true" : "false")" data-run-state="@row.RunState">
-                            <td data-label="Metric"><select aria-label="Metric of threshold @n" value="@t.Metric" @onchange="e => UpdateThreshold(index, x => x with { Metric = Enum.Parse<PerformanceMetric>(e.Value!.ToString()!) })">@foreach (var m in Enum.GetValues<PerformanceMetric>()) { <option value="@m">@PerformanceTestRules.Label(m)</option> }</select></td>
-                            <td data-label="Condition"><select aria-label="Condition of threshold @n" value="@t.Operator" @onchange="e => UpdateThreshold(index, x => x with { Operator = Enum.Parse<ThresholdOperator>(e.Value!.ToString()!) })">@foreach (var o in Enum.GetValues<ThresholdOperator>()) { <option value="@o">@PerformanceTestRules.Symbol(o)</option> }</select></td>
-                            <td data-label="Target value"><input aria-label="Target value of threshold @n (@PerformanceTestRules.Unit(t.Metric))" type="number" step="any" min="0" value="@t.Value.ToString(CultureInfo.InvariantCulture)"
-                                aria-invalid="@(row.Problem is null ? "false" : "true")" aria-describedby="@(row.Problem is null ? null : $"pt-thr-{index}-problem")"
-                                @onchange="e => UpdateThreshold(index, x => x with { Value = Dbl(e.Value) ?? 0 })" data-testid="pt-threshold-value" /></td>
+                            <td data-label="Metric"><ValueSelect TValue="PerformanceMetric" AriaLabel="@($"Metric of threshold {n}")" Value="@t.Metric" OnChange="e => UpdateThreshold(index, x => x with { Metric = Enum.Parse<PerformanceMetric>(e.Value!.ToString()!) })" title="@MetricTip(t.Metric)">@foreach (var m in Enum.GetValues<PerformanceMetric>()) { <option value="@m">@PerformanceTestRules.Label(m)</option> }</ValueSelect></td>
+                            <td data-label="Condition"><ValueSelect TValue="ThresholdOperator" AriaLabel="@($"Condition of threshold {n}")" Value="@t.Operator" OnChange="e => UpdateThreshold(index, x => x with { Operator = Enum.Parse<ThresholdOperator>(e.Value!.ToString()!) })" title="How the measured value must compare with the target value">@foreach (var o in Enum.GetValues<ThresholdOperator>()) { <option value="@o">@PerformanceTestRules.Symbol(o)</option> }</ValueSelect></td>
+                            <td data-label="Target value"><TextInput Type="number" Immediate="false" AriaLabel="@($"Target value of threshold {n} ({PerformanceTestRules.Unit(t.Metric)})")" step="any" min="0" Value="@t.Value.ToString(CultureInfo.InvariantCulture)"
+                                aria-invalid="@(row.Problem is null ? "false" : "true")" aria-describedby="@(row.Problem is null ? null : $"pt-thr-{index}-problem")" title="@($"The value the measured {PerformanceTestRules.Label(t.Metric)} is compared with, in {PerformanceTestRules.Unit(t.Metric)}")"
+                                OnChange="e => UpdateThreshold(index, x => x with { Value = Dbl(e.Value) ?? 0 })" TestId="pt-threshold-value" /></td>
                             <td data-label="Unit">@PerformanceTestRules.Unit(t.Metric)</td>
-                            <td data-label="Policy"><select aria-label="Policy of threshold @n" value="@t.Severity" @onchange="e => UpdateThreshold(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })"><option value="Required">Required</option><option value="Advisory">Advisory</option></select></td>
+                            <td data-label="Policy"><ValueSelect TValue="ThresholdSeverity" AriaLabel="@($"Policy of threshold {n}")" Value="@t.Severity" OnChange="e => UpdateThreshold(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })" title="Required: a miss fails the run. Advisory: a miss is a warning only."><option value="Required">Required</option><option value="Advisory">Advisory</option></ValueSelect></td>
                             <td data-label="Validation" data-testid="pt-threshold-validation">@if (row.Problem is { } problem) { <span id="@($"pt-thr-{index}-problem")" class="ptc-field-error">@problem</span> } else { <span>Valid</span> }</td>
                             <td data-label="Readiness impact" data-testid="pt-threshold-impact">@row.Impact</td>
                             <td data-label="Latest evaluation" data-testid="pt-threshold-run"><span class="ptc-thr-run ptc-thr-run-@row.RunState.ToString().ToLowerInvariant()">@row.RunText</span></td>
-                            <td><button type="button" class="ptc-remove" aria-label="Remove threshold @n" @onclick="() => Changed(_draft with { Thresholds = _draft.Thresholds.Where((_, j) => j != index).ToList() })">Remove</button></td>
+                            <td><Button Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Size="UiSize.Sm" Class="ptc-remove" AriaLabel="@($"Remove threshold {n}")" Title="Removes this threshold from the unsaved load test" OnClick="() => Changed(_draft with { Thresholds = _draft.Thresholds.Where((_, j) => j != index).ToList() })">Remove</Button></td>
                         </tr>
                     }
                 </tbody>
@@ -1648,11 +2054,11 @@
                     {
                         var index = i; var p = _draft.DriftPolicies[i];
                         <tr>
-                            <td><select aria-label="Drift metric" value="@p.Metric" @onchange="e => UpdateDrift(index, x => x with { Metric = Enum.Parse<PerformanceMetric>(e.Value!.ToString()!) })">@foreach (var m in PerformanceTestRules.ComparedMetrics) { <option value="@m">@PerformanceTestRules.Label(m)</option> }</select></td>
-                            <td><input aria-label="Accepted relative change" type="number" step="any" value="@p.AllowedRelativeChangePercent?.ToString(CultureInfo.InvariantCulture)" @onchange="e => UpdateDrift(index, x => x with { AllowedRelativeChangePercent = Dbl(e.Value) })" /></td>
-                            <td><input aria-label="Accepted absolute change" type="number" step="any" value="@p.AllowedAbsoluteChange?.ToString(CultureInfo.InvariantCulture)" @onchange="e => UpdateDrift(index, x => x with { AllowedAbsoluteChange = Dbl(e.Value) })" /></td>
-                            <td><select aria-label="Drift severity" value="@p.Severity" @onchange="e => UpdateDrift(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })"><option value="Required">Required</option><option value="Advisory">Advisory</option></select></td>
-                            <td><button type="button" class="ptc-remove" aria-label="Remove drift policy @(index + 1)" @onclick="() => Changed(_draft with { DriftPolicies = _draft.DriftPolicies.Where((_, j) => j != index).ToList() })">Remove</button></td>
+                            <td><ValueSelect TValue="PerformanceMetric" AriaLabel="Drift metric" Value="@p.Metric" OnChange="e => UpdateDrift(index, x => x with { Metric = Enum.Parse<PerformanceMetric>(e.Value!.ToString()!) })" title="@MetricTip(p.Metric)">@foreach (var m in PerformanceTestRules.ComparedMetrics) { <option value="@m">@PerformanceTestRules.Label(m)</option> }</ValueSelect></td>
+                            <td><TextInput Type="number" Immediate="false" AriaLabel="Accepted relative change" step="any" Value="@p.AllowedRelativeChangePercent?.ToString(CultureInfo.InvariantCulture)" OnChange="e => UpdateDrift(index, x => x with { AllowedRelativeChangePercent = Dbl(e.Value) })" title="How much worse than the baseline, in percent, still counts as no regression" /></td>
+                            <td><TextInput Type="number" Immediate="false" AriaLabel="Accepted absolute change" step="any" Value="@p.AllowedAbsoluteChange?.ToString(CultureInfo.InvariantCulture)" OnChange="e => UpdateDrift(index, x => x with { AllowedAbsoluteChange = Dbl(e.Value) })" title="How much worse than the baseline, in the metric's own unit, still counts as no regression" /></td>
+                            <td><ValueSelect TValue="ThresholdSeverity" AriaLabel="Drift severity" Value="@p.Severity" OnChange="e => UpdateDrift(index, x => x with { Severity = Enum.Parse<ThresholdSeverity>(e.Value!.ToString()!) })" title="Required: a regression fails the comparison. Advisory: it is a warning only."><option value="Required">Required</option><option value="Advisory">Advisory</option></ValueSelect></td>
+                            <td><Button Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Size="UiSize.Sm" Class="ptc-remove" AriaLabel="@($"Remove drift policy {index + 1}")" Title="Removes this drift policy from the unsaved load test" OnClick="() => Changed(_draft with { DriftPolicies = _draft.DriftPolicies.Where((_, j) => j != index).ToList() })">Remove</Button></td>
                         </tr>
                     }
                 </tbody>
@@ -1811,7 +2217,7 @@
             }
             @if (CanRun)
             {
-                <label class="ptc-inline-field">Release / version label (optional) <input @bind="_versionLabel" maxlength="100" data-testid="pt-version-label" /></label>
+                <label class="ptc-inline-field">Release / version label (optional) <TextInput @bind-Value="_versionLabel" Immediate="false" maxlength="100" TestId="pt-version-label" title="The application version you test (for example 2026.12.1), kept with the run to compare releases" /></label>
                 <Button Variant="ButtonVariant.Primary" Class="ptc-add" OnClick="StartAsync" Disabled="@_starting" data-testid="pt-run-start">@(_starting ? "Starting…" : "Run performance test")</Button>
             }
             else
@@ -1885,14 +2291,14 @@
         else
         {
             <div class="sd-filterbar">
-                <label>Run <select @bind="_compareCurrent" data-testid="pt-compare-current">
+                <label>Run <Select @bind-Value="_compareCurrent" TestId="pt-compare-current" title="The run to look at">
                     @foreach (var r in _runs) { <option value="@r.RunId">@P.Short(r.RunId) · @P.Utc(r.CreatedAt) · @r.State</option> }
-                </select></label>
-                <label>Compare with <select @bind="_compareReference" data-testid="pt-compare-reference">
+                </Select></label>
+                <label>Compare with <Select @bind-Value="_compareReference" TestId="pt-compare-reference" title="The baseline or earlier run it is compared with">
                     <option value="active">Active baseline</option>
                     @foreach (var b in _baselines) { <option value="b:@b.BaselineId">Baseline v@(b.Version) (@b.Status)</option> }
                     @foreach (var r in _runs) { <option value="@r.RunId">Run @P.Short(r.RunId)</option> }
-                </select></label>
+                </Select></label>
                 <Button OnClick="CompareAsync" data-testid="pt-compare-go">Compare</Button>
             </div>
             @if (_comparison is { } c)
@@ -1912,7 +2318,7 @@
 
     private RenderFragment History() => @<section class="pt-section" aria-labelledby="pt-history-h" data-testid="pt-history">
         <h2 id="pt-history-h">History</h2>
-        <label>Show <select @bind="_filter" data-testid="pt-history-filter">@foreach (var f in Enum.GetValues<HistoryFilter>()) { <option value="@f">@f</option> }</select></label>
+        <label>Show <ValueSelect TValue="HistoryFilter" @bind-Value="_filter" TestId="pt-history-filter" title="Which runs the history lists">@foreach (var f in Enum.GetValues<HistoryFilter>()) { <option value="@f">@f</option> }</ValueSelect></label>
         @if (_runs.Count == 0)
         {
             <div class="ptc-empty" data-testid="pt-history-empty">
@@ -1971,10 +2377,10 @@
                 </ul>
                 <p>Current baseline: @(ActiveBaseline is { } cur ? $"v{cur.Version} (run {P.Short(cur.RunId)})" : "none")</p>
                 @if (ActiveBaseline is { } current && _runs.FirstOrDefault(r => r.RunId == current.RunId) is { } currentRun) { @DeltaTable(PerformanceTestRules.Deltas(currentRun.Metrics, candidate.Metrics)) }
-                <label>Reason (optional) <input @bind="_promoteReason" maxlength="300" placeholder="e.g. infrastructure upgraded" data-testid="pt-promote-reason" /></label>
+                <label>Reason (optional) <TextInput @bind-Value="_promoteReason" Immediate="false" maxlength="300" Placeholder="e.g. infrastructure upgraded" TestId="pt-promote-reason" title="Why this run becomes the reference; kept with the baseline" /></label>
                 @if (PerformanceRegressionRules.Eligibility(candidate).Any(c => !c.Blocking && !c.Passed))
                 {
-                    <label class="sd-check"><input type="checkbox" @bind="_promoteAcceptFailures" data-testid="pt-promote-accept" /> Accept the warnings above and use this run as the reference anyway (recorded with the baseline)</label>
+                    <label class="sd-check"><Checkbox @bind-Checked="_promoteAcceptFailures" TestId="pt-promote-accept" /> Accept the warnings above and use this run as the reference anyway (recorded with the baseline)</label>
                 }
                 @if (_promoteError is { } pe) { <p class="sd-reason" role="alert">@pe</p> }
                 <Button Variant="ButtonVariant.Primary" OnClick="ProposeAsync" data-testid="pt-propose-confirm">Propose for approval</Button>
@@ -2005,7 +2411,7 @@
                                             <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => ApproveBaselineAsync(b)" data-testid="pt-baseline-approve">Approve</Button>
                                             @if (_rejectingBaselineId == b.BaselineId)
                                             {
-                                                <label>Reason <input @bind="_rejectReason" maxlength="300" data-testid="pt-baseline-reject-reason" /></label>
+                                                <label>Reason <TextInput @bind-Value="_rejectReason" Immediate="false" maxlength="300" TestId="pt-baseline-reject-reason" title="Why the baseline is rejected; required and kept with it" /></label>
                                                 <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => RejectBaselineAsync(b)" data-testid="pt-baseline-reject-confirm">Reject</Button>
                                             }
                                             else

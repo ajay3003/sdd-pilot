@@ -21,10 +21,10 @@
             <div><dt>Target</dt><dd class="pss-break" data-testid="pss-target">@Definition.EnvironmentName · @(Definition.TargetOrigin.Length == 0 ? "not configured" : Definition.TargetOrigin)</dd></div>
             <div><dt>Protocol</dt><dd data-testid="pss-protocol">@(PerformanceScenarioRuntime.IsMixed(Definition) ? "REST + GraphQL" : Definition.TargetType == PerformanceTargetType.GraphQlHttp ? "GraphQL" : Definition.TargetType == PerformanceTargetType.RestHttp ? "REST" : "HTTP")</dd></div>
             <div><dt><label for="pss-default-auth">Default authentication</label></dt>
-                <dd><select id="pss-default-auth" value="@(Definition.AuthenticationReference ?? "")" @onchange="SetDefaultAuth" data-testid="pss-default-auth" aria-describedby="pss-auth-help">
+                <dd><Select Value="@(System.Convert.ToString(Definition.AuthenticationReference ?? "", System.Globalization.CultureInfo.InvariantCulture))" OnChange="SetDefaultAuth" TestId="pss-default-auth" Help="How every step signs in unless the step says otherwise" id="pss-default-auth" aria-describedby="pss-auth-help">
                         <option value="">None</option>
                         @foreach (var (key, label) in AuthOptions) { <option value="@key">@label</option> }
-                    </select>
+                    </Select>
                     <span class="pss-hint" id="pss-auth-help">Steps inherit it unless they override it. A reference only — no token is copied.
                         @if (Definition.AuthenticationReference == R.TargetEnvironmentApiCredential) { <span data-testid="pss-api-credential-note">@R.ApiCredentialNote</span> }</span></dd></div>
             <div><dt>Steps</dt><dd data-testid="pss-steps-count">@Definition.Scenario.Steps.Count@(Definition.Scenario.Steps.Count(s => s.Disabled && !DD.IsDraft(s)) is > 0 and var off ? $" · {off} disabled" : "")@if (Definition.Scenario.Steps.Count(DD.IsDraft) is > 0 and var drafts) { <span class="pss-warn" data-testid="pss-drafts-count"> · @drafts discovered · review required</span> }</dd></div>
@@ -113,7 +113,7 @@
     public static readonly (string Key, string Label)[] AuthOptions =
     [
         (R.TargetEnvironmentApiCredential, "Target Environment API credential (Local HTTPS proxy)"),
-        (R.TargetEnvironmentAuthentication, "Target Environment authentication (attended sign-in — not for k6)"),
+        (R.TargetEnvironmentAuthentication, "Target Environment authentication (attended sign-in — not for load tests)"),
     ];
 
     private const string Up = "up", Down = "down", Get = "GET", Post = "POST", JsonType = "application/json";
@@ -464,9 +464,9 @@
                         @foreach (var (key, label) in Parts)
                         {
                             var partIssue = PartIssue(key, s, status, dims, rows);
-                            <button type="button" role="tab" id="@($"pt-part-{s.Id}-{key}")" class="pss-part @(part == key ? "is-active" : "")" aria-selected="@(part == key ? "true" : "false")"
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" role="tab" id="@($"pt-part-{s.Id}-{key}")" Class="@($"pss-part {(part == key ? "is-active" : "")}")" aria-selected="@(part == key ? "true" : "false")" Title="@($"Shows the {label} part of this step")"
                                     aria-controls="@($"pt-part-panel-{s.Id}")" tabindex="@(part == key ? 0 : -1)" data-testid="pt-step-part" data-part="@key" data-issue="@(partIssue ? "true" : "false")"
-                                    @onclick="() => _part[s.Id] = key">@label@if (partIssue) { <span class="pss-part-flag" aria-label="needs attention"> !</span> }</button>
+                                    OnClick="() => _part[s.Id] = key">@label@if (partIssue) { <span class="pss-part-flag" aria-label="needs attention"> !</span> }</Button>
                         }
                     </div>
                     <div class="pss-part-panel" role="tabpanel" id="@($"pt-part-panel-{s.Id}")" aria-labelledby="@($"pt-part-{s.Id}-{part}")" data-testid="pt-step-part-panel" data-part="@part">
@@ -604,9 +604,9 @@
             @if (DD.Observed(s))
             {
                 <div><dt><label for="@($"pt-step-tracking-{s.Id}")">Observation</label></dt>
-                    <dd><select id="@($"pt-step-tracking-{s.Id}")" value="@DD.Tracking(s)" @onchange="e => SetTracking(index, e)" aria-describedby="@($"pt-step-tracking-help-{s.Id}")" data-testid="pt-step-tracking">
+                    <dd><Select Value="@(System.Convert.ToString(DD.Tracking(s), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => SetTracking(index, e)" TestId="pt-step-tracking" Help="Pinned keeps this step as it is; Follow latest updates it from the newest Endpoint Discovery observation" id="@($"pt-step-tracking-{s.Id}")" aria-describedby="@($"pt-step-tracking-help-{s.Id}")">
                             @foreach (var t in new[] { ObservationTracking.FollowLatest, ObservationTracking.Pinned }) { <option value="@t">@DD.TrackingLabel(t)</option> }
-                        </select>
+                        </Select>
                         <span class="pss-hint" id="@($"pt-step-tracking-help-{s.Id}")" data-testid="pt-step-tracking-help">@TrackingHelp(s)</span></dd></div>
             }
         </dl>
@@ -620,34 +620,34 @@
         <fieldset class="pss-request" data-testid="pt-step-request">
             <legend>Request</legend>
             <div class="pss-form">
-                <label>Name <input value="@s.Name" @onchange="e => UpdateStep(index, x => x with { Name = Str(e) })" data-testid="pt-step-name" /></label>
+                <label>Name <TextInput Value="@(System.Convert.ToString(s.Name, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => UpdateStep(index, x => x with { Name = Str(e) })" TestId="pt-step-name" Help="A short name for the step, shown in results" Immediate="false" /></label>
                 <label>Method
-                    <select value="@s.Method" @onchange="e => EditOperation(index, x => x with { Method = Str(e, Get) })" data-testid="pt-step-method">
+                    <Select Value="@(System.Convert.ToString(s.Method, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => EditOperation(index, x => x with { Method = Str(e, Get) })" TestId="pt-step-method" Help="The HTTP method the step sends; a load test only reads (GET, or a POST that only searches)">
                         @foreach (var m in new[] { "GET", "HEAD", "OPTIONS", "POST" }) { <option value="@m">@m</option> }
-                    </select>
+                    </Select>
                 </label>
-                <label class="pss-wide">Relative path <input value="@s.RelativePath" placeholder="/api/…" @onchange="e => EditOperation(index, x => x with { RelativePath = Str(e) })" data-testid="pt-step-path" /></label>
-                <label>Expected responses <input value="@string.Join(", ", s.ExpectedStatusCodes)" @onchange="e => SetExpected(index, Str(e))" aria-describedby="@($"pt-step-expected-help-{s.Id}")" data-testid="pt-step-expected" />
+                <label class="pss-wide">Relative path <TextInput Value="@(System.Convert.ToString(s.RelativePath, System.Globalization.CultureInfo.InvariantCulture))" Placeholder="/api/…" OnChange="e => EditOperation(index, x => x with { RelativePath = Str(e) })" TestId="pt-step-path" Help="The API path after the target address, for example /api/persons/{id}" Immediate="false" /></label>
+                <label>Expected responses <TextInput Value="@(System.Convert.ToString(string.Join(", ", s.ExpectedStatusCodes), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => SetExpected(index, Str(e))" TestId="pt-step-expected" Help="The HTTP status codes that count as a good answer, for example 200, 204" Immediate="false" aria-describedby="@($"pt-step-expected-help-{s.Id}")" />
                     <span class="pss-hint" id="@($"pt-step-expected-help-{s.Id}")">One or more HTTP status codes, comma-separated (e.g. 200 or 200, 204).@(s.Source is { } src && src.Evidence != ScenarioEvidence.Manual ? " Documented responses are suggestions, not all accepted." : "")</span></label>
                 @if (_statusErrors.GetValueOrDefault(s.Id) is { } statusError) { <p class="pss-error" role="alert" data-testid="pt-step-expected-error">@statusError</p> }
-                <label>Delay before next step (ms) <input type="number" min="0" max="60000" value="@s.ThinkTimeMs" @onchange="e => UpdateStep(index, x => x with { ThinkTimeMs = Int(e.Value) })" data-testid="pt-step-delay" />
+                <label>Delay before next step (ms) <TextInput Type="number" Value="@(System.Convert.ToString(s.ThinkTimeMs, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => UpdateStep(index, x => x with { ThinkTimeMs = Int(e.Value) })" TestId="pt-step-delay" Help="Pause in milliseconds after this step, like a person reading the page (think time)" Immediate="false" min="0" max="60000" />
                     <span class="pss-hint">User think time after this request — not a request timeout.</span></label>
                 @if (s.Method == "POST" && !graphQl)
                 {
-                    <label class="sd-check pss-wide"><input type="checkbox" checked="@s.PostIsSafeRead" @onchange="e => UpdateStep(index, x => x with { PostIsSafeRead = e.Value is true })" data-testid="pt-step-post-read" /> This POST only reads (search/query API)</label>
+                    <label class="sd-check pss-wide"><Checkbox Checked="@s.PostIsSafeRead" OnChange="e => UpdateStep(index, x => x with { PostIsSafeRead = e.Value is true })" TestId="pt-step-post-read" Help="Tick only when this POST reads data (a search) and changes nothing; the load test sends it many times" /> This POST only reads (search/query API)</label>
                     <label>Content type
-                        <select value="@(s.ContentType ?? JsonType)" @onchange="e => EditOperation(index, x => x with { ContentType = Str(e, JsonType) })" data-testid="pt-step-content-type">
+                        <Select Value="@(System.Convert.ToString(s.ContentType ?? JsonType, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => EditOperation(index, x => x with { ContentType = Str(e, JsonType) })" TestId="pt-step-content-type" Help="The format of the request body">
                             @foreach (var ct in RR.BodyContentTypes) { <option value="@ct">@ct</option> }
                             @if (s.ContentType is { } own && !RR.BodyContentTypes.Contains(own)) { <option value="@own">@own</option> }
-                        </select></label>
-                    <label class="pss-wide">Body (@RR.Label(RR.Of(s.ContentType ?? JsonType)); dynamic values as {placeholders}) <textarea rows="5" class="pss-mono" @onchange="e => EditOperation(index, x => x with { BodyTemplate = e.Value?.ToString(), ContentType = x.ContentType ?? JsonType })" aria-describedby="@($"pt-step-body-help-{s.Id}")" data-testid="pt-step-body">@s.BodyTemplate</textarea>
+                        </Select></label>
+                    <label class="pss-wide">Body (@RR.Label(RR.Of(s.ContentType ?? JsonType)); dynamic values as {placeholders}) <TextArea Rows="5" Class="pss-mono" OnChange="e => EditOperation(index, x => x with { BodyTemplate = e.Value?.ToString(), ContentType = x.ContentType ?? JsonType })" TestId="pt-step-body" Help="The request body; values that change per user are written as {placeholders}" Value="@(System.Convert.ToString(s.BodyTemplate, System.Globalization.CultureInfo.InvariantCulture))" Immediate="false" aria-describedby="@($"pt-step-body-help-{s.Id}")" />
                         <span class="pss-hint" id="@($"pt-step-body-help-{s.Id}")">Values are encoded for the body format: escaped inside JSON strings, XML-escaped in XML, URL-encoded in a form. A body that is exactly one {placeholder} takes a whole payload.</span></label>
                     @if (RR.BodyProblem(s, false) is { } bodyProblem) { <p class="pss-error" role="alert" data-testid="pt-step-body-error">@bodyProblem</p> }
                 }
                 @if (graphQl)
                 {
-                    <label class="pss-wide">GraphQL query <textarea rows="4" @onchange="e => EditOperation(index, x => x with { GraphQlQuery = e.Value?.ToString(), Method = Post })" data-testid="pt-step-graphql">@s.GraphQlQuery</textarea></label>
-                    <label class="pss-wide">Variables (JSON object; values are {placeholders}) <textarea rows="2" @onchange="e => UpdateStep(index, x => x with { GraphQlVariablesJson = e.Value?.ToString() })" data-testid="pt-step-graphql-variables">@s.GraphQlVariablesJson</textarea></label>
+                    <label class="pss-wide">GraphQL query <TextArea Rows="4" OnChange="e => EditOperation(index, x => x with { GraphQlQuery = e.Value?.ToString(), Method = Post })" TestId="pt-step-graphql" Help="The GraphQL query document (queries only, never mutations)" Value="@(System.Convert.ToString(s.GraphQlQuery, System.Globalization.CultureInfo.InvariantCulture))" Immediate="false" /></label>
+                    <label class="pss-wide">Variables (JSON object; values are {placeholders}) <TextArea Rows="2" OnChange="e => UpdateStep(index, x => x with { GraphQlVariablesJson = e.Value?.ToString() })" TestId="pt-step-graphql-variables" Help="The query's variables as a JSON object; values that change per user are {placeholders}" Value="@(System.Convert.ToString(s.GraphQlVariablesJson, System.Globalization.CultureInfo.InvariantCulture))" Immediate="false" /></label>
                 }
                 @NameValues(index, s, "query", "Query parameters", s.QueryParameters)
                 @NameValues(index, s, "header", "Request headers", s.Headers)
@@ -681,8 +681,8 @@
                 </ul>
             }
             <div class="pss-inline">
-                <label>Name <input value="@draft.Item1" @oninput="e => _newPair[key] = (Str(e), draft.Item2)" data-testid="@($"pt-step-{kind}-name")" /></label>
-                <label>Value <input value="@draft.Item2" @oninput="e => _newPair[key] = (draft.Item1, Str(e))" placeholder="{value} or a literal" data-testid="@($"pt-step-{kind}-value")" /></label>
+                <label>Name <TextInput Value="@(System.Convert.ToString(draft.Item1, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _newPair[key] = (Str(e), draft.Item2)" TestId="@($"pt-step-{kind}-name")" /></label>
+                <label>Value <TextInput Value="@(System.Convert.ToString(draft.Item2, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _newPair[key] = (draft.Item1, Str(e))" Placeholder="{value} or a literal" TestId="@($"pt-step-{kind}-value")" /></label>
                 <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(draft.Item1.Length == 0 || problem is not null)" OnClick="() => AddPair(index, kind, draft.Item1, draft.Item2)" data-testid="@($"pt-step-{kind}-add")">Add</Button>
             </div>
             @if (problem is not null) { <p class="pss-warn" role="status" data-testid="@($"pt-step-{kind}-error")">@problem</p> }
@@ -719,11 +719,11 @@
         <div class="pss-auth" data-testid="pt-request-auth">
             <label for="@id">Authentication</label>
             <span class="pss-hint" id="@($"{id}-help")">Added by the authentication configuration — never a request header or runtime value.</span>
-            <select id="@id" aria-describedby="@($"{id}-help")" value="@AuthValue(s)" @onchange="e => SetStepAuth(index, Str(e))" data-testid="pt-step-auth">
+            <Select Value="@(System.Convert.ToString(AuthValue(s), System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => SetStepAuth(index, Str(e))" TestId="pt-step-auth" Help="How this step signs in; Inherit uses the scenario's default" id="@id" aria-describedby="@($"{id}-help")">
                 <option value="inherit">Inherit scenario default (@(Definition.AuthenticationReference is null ? "None" : AuthName(Definition.AuthenticationReference)))</option>
                 <option value="none">None</option>
                 @foreach (var (key, label) in AuthOptions) { <option value="@("override:" + key)">Override · @label</option> }
-            </select>
+            </Select>
         </div>
     };
 
@@ -777,13 +777,13 @@
                 </table>
             }
             <div class="pss-inline">
-                <label for="@nameId">Name <input id="@nameId" value="@draft.Item1" @oninput="e => _newOutput[s.Id] = (Str(e), draft.Item2, draft.Item3)" placeholder="personId" aria-describedby="@errorId" data-testid="pt-output-name" /></label>
+                <label for="@nameId">Name <TextInput Value="@(System.Convert.ToString(draft.Item1, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _newOutput[s.Id] = (Str(e), draft.Item2, draft.Item3)" Placeholder="personId" TestId="pt-output-name" Help="A name for the value this step returns, to use in later steps as {name}" id="@nameId" aria-describedby="@errorId" /></label>
                 <label for="@fromId">From
-                    <select id="@fromId" value="@draft.Item3" @onchange="e => SetOutputFrom(s.Id, draft.Item1, Str(e))" data-testid="pt-output-from">
+                    <Select Value="@(System.Convert.ToString(draft.Item3, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => SetOutputFrom(s.Id, draft.Item1, Str(e))" TestId="pt-output-from" Help="Where the value is read from: the JSON body or a response header" id="@fromId">
                         <option value="@StepOutputSource.Body">JSON body</option>
                         <option value="@StepOutputSource.Header">Response header</option>
-                    </select></label>
-                <label for="@pathId">@(draft.Item3 == StepOutputSource.Header ? "Header name" : "JSON path") <input id="@pathId" value="@draft.Item2" @oninput="e => _newOutput[s.Id] = (draft.Item1, Str(e), draft.Item3)" placeholder="@(draft.Item3 == StepOutputSource.Header ? "Location" : "$.id")" aria-describedby="@errorId" data-testid="pt-output-path" /></label>
+                    </Select></label>
+                <label for="@pathId">@(draft.Item3 == StepOutputSource.Header ? "Header name" : "JSON path") <TextInput Value="@(System.Convert.ToString(draft.Item2, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _newOutput[s.Id] = (draft.Item1, Str(e), draft.Item3)" Placeholder="@(draft.Item3 == StepOutputSource.Header ? "Location" : "$.id")" TestId="pt-output-path" Help="Where in the answer the value is: a JSON path such as $.id, or a header name" id="@pathId" aria-describedby="@errorId" /></label>
                 <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(draft.Item1.Length == 0 || problem is not null)" OnClick="() => AddOutput(index, candidate)" data-testid="pt-output-add">Add output</Button>
             </div>
             <p class="pss-warn" id="@errorId" role="status" data-testid="pt-output-error">@problem</p>
@@ -1105,12 +1105,12 @@
                 @foreach (var src in R.SourcesFor(p, _current is { Source: RuntimeValueSource.AutoFilled, FixedValue.Length: > 0 }))
                 {
                     var option = src;
-                    <label class="sd-check"><input type="radio" name="@radio" checked="@(_observedKey is null && _source == option)" @onchange="() => { _source = option; _observedKey = null; }" data-testid="pt-value-source-option" data-source="@option" />
+                    <label class="sd-check"><Radio Name="@radio" Checked="@(_observedKey is null && _source == option)" OnChange="() => { _source = option; _observedKey = null; }" TestId="pt-value-source-option" data-source="@option" />
                         @(option == RuntimeValueSource.AutoFilled ? R.SourceLabel(_current!) : option == RuntimeValueSource.TestData ? "Test Data (optional)" : R.SourceLabel(option))</label>
                 }
                 @if (observed is not null)
                 {
-                    <label class="sd-check"><input type="radio" name="@radio" checked="@(_observedKey is not null)" @onchange="() => _observedKey = _valueKey" data-testid="pt-value-source-option" data-source="ObservedSample" /> Observed sample (Live Discovery)</label>
+                    <label class="sd-check"><Radio Name="@radio" Checked="@(_observedKey is not null)" OnChange="() => _observedKey = _valueKey" TestId="pt-value-source-option" data-source="ObservedSample" /> Observed sample (Live Discovery)</label>
                 }
             </fieldset>
             @if (_observedKey is not null && observed is not null)
@@ -1141,17 +1141,17 @@
                             else
                             {
                                 <label>Source step
-                                    <select value="@_fromStep" @onchange="e => { _fromStep = Str(e); _output = string.Empty; }" data-testid="pt-value-step">
+                                    <Select Value="@(System.Convert.ToString(_fromStep, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => { _fromStep = Str(e); _output = string.Empty; }" TestId="pt-value-step" Help="The earlier step whose answer gives this value">
                                         @foreach (var e in earlier) { <option value="@e.Step.Id">Step @(e.Index + 1) · @e.Step.Name</option> }
-                                    </select></label>
+                                    </Select></label>
                                 <label>Output
-                                    <select value="@_output" @onchange="e => _output = Str(e)" data-testid="pt-value-output">
+                                    <Select Value="@(System.Convert.ToString(_output, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _output = Str(e)" TestId="pt-value-output" Help="Which saved output of that step">
                                         <option value="">New extraction…</option>
                                         @foreach (var o in producer?.Outputs ?? []) { <option value="@o.Name">@o.Name (@o.Path)</option> }
-                                    </select></label>
+                                    </Select></label>
                                 @if (_output.Length == 0)
                                 {
-                                    <label>Extract (JSON path) <input value="@_path" @oninput="e => _path = Str(e)" data-testid="pt-value-path" aria-describedby="@($"{titleId}-path")" />
+                                    <label>Extract (JSON path) <TextInput Value="@(System.Convert.ToString(_path, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _path = Str(e)" TestId="pt-value-path" Help="Where in the earlier answer the value is (JSON path)" aria-describedby="@($"{titleId}-path")" />
                                         <span class="pss-hint" id="@($"{titleId}-path")">Read from the source step's JSON response, e.g. $.id.</span></label>
                                 }
                             }
@@ -1164,10 +1164,10 @@
                             else
                             {
                                 <label>Variable
-                                    <select value="@_variable" @onchange="e => _variable = Str(e)" data-testid="pt-value-variable">
+                                    <Select Value="@(System.Convert.ToString(_variable, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _variable = Str(e)" TestId="pt-value-variable" Help="The Test Data column the value comes from">
                                         <option value="">Choose…</option>
                                         @foreach (var v in Definition.Scenario.Variables!) { <option value="@v.Name">{{@v.Name}} · @R.SourceLabel(v.Source)</option> }
-                                    </select></label>
+                                    </Select></label>
                             }
                             break;
                         case RuntimeValueSource.AutoFilled:
@@ -1179,24 +1179,24 @@
                             @if (_current?.AllowedValues is { Count: > 0 } allowed)
                             {
                                 <label>Fixed value
-                                    <select value="@_fixed" @onchange="e => _fixed = Str(e)" data-testid="pt-value-fixed-enum" aria-describedby="@($"{titleId}-fixed")">
+                                    <Select Value="@(System.Convert.ToString(_fixed, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _fixed = Str(e)" TestId="pt-value-fixed-enum" Help="One fixed value for every virtual user" aria-describedby="@($"{titleId}-fixed")">
                                         <option value="">Choose…</option>
                                         @foreach (var a in allowed) { <option value="@a">@a</option> }
-                                    </select></label>
+                                    </Select></label>
                             }
                             else
                             {
-                                <label>Fixed value <input value="@_fixed" @oninput="e => _fixed = Str(e)" maxlength="500" data-testid="pt-value-fixed" aria-invalid="@(typeProblem is null ? "false" : "true")" aria-describedby="@($"{titleId}-fixed {titleId}-fixed-error")" /></label>
+                                <label>Fixed value <TextInput Value="@(System.Convert.ToString(_fixed, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _fixed = Str(e)" TestId="pt-value-fixed" Help="One fixed value for every virtual user" maxlength="500" aria-invalid="@(typeProblem is null ? "false" : "true")" aria-describedby="@($"{titleId}-fixed {titleId}-fixed-error")" /></label>
                             }
                             <span class="pss-hint" id="@($"{titleId}-fixed")">@(_current?.DeclaredType is { } declared ? $"Declared type: {declared}. " : "")Fixed values are scenario configuration — not reusable Test Data assets. Never enter credentials.</span>
                             @if (typeProblem is not null) { <span class="pss-warn" role="alert" id="@($"{titleId}-fixed-error")" data-testid="pt-value-fixed-error">@typeProblem</span> }
                             break;
                         default:
                             <label>Generator
-                                <select value="@(_generator?.ToString() ?? "")" @onchange="e => _generator = Enum.TryParse<GeneratedValueKind>(Str(e), out var g) ? g : null" data-testid="pt-value-generator">
+                                <Select Value="@(System.Convert.ToString(_generator?.ToString() ?? "", System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _generator = Enum.TryParse<GeneratedValueKind>(Str(e), out var g) ? g : null" TestId="pt-value-generator" Help="A new value made for each request (for example a random id)">
                                     <option value="">Choose…</option>
                                     @foreach (var g in Enum.GetValues<GeneratedValueKind>()) { <option value="@g">@R.GeneratorLabel(g)</option> }
-                                </select></label>
+                                </Select></label>
                             break;
                     }
                 </div>
@@ -1253,29 +1253,29 @@
                 </ul>
             }
             <div class="pss-inline">
-                <label>Name <input value="@_varName" @oninput="e => _varName = Str(e)" placeholder="brukerId" data-testid="pss-var-name" /></label>
+                <label>Name <TextInput Value="@(System.Convert.ToString(_varName, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _varName = Str(e)" Placeholder="brukerId" TestId="pss-var-name" Help="The name used as {name} in paths, bodies and variables" /></label>
                 <label>Source
-                    <select value="@_varSource" @onchange="e => _varSource = Enum.Parse<RuntimeValueSource>(Str(e))" data-testid="pss-var-source">
+                    <Select Value="@(System.Convert.ToString(_varSource, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _varSource = Enum.Parse<RuntimeValueSource>(Str(e))" TestId="pss-var-source" Help="Where the value comes from: Test Data, a fixed value, a generated value or an earlier step">
                         <option value="Fixed">Fixed value</option><option value="TestData">Test Data</option><option value="Generated">Generated value</option>
-                    </select></label>
+                    </Select></label>
                 @switch (_varSource)
                 {
                     case RuntimeValueSource.TestData:
                         <label>Asset
-                            <select value="@_varAlias" @onchange="e => _varAlias = Str(e)" data-testid="pss-var-alias">
+                            <Select Value="@(System.Convert.ToString(_varAlias, System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _varAlias = Str(e)" TestId="pss-var-alias" Help="The Test Data column the value comes from">
                                 <option value="">@(scalar.Count == 0 ? "No compatible approved asset" : "Choose…")</option>
                                 @foreach (var a in scalar) { <option value="@a.Alias">@a.Alias</option> }
-                            </select></label>
+                            </Select></label>
                         break;
                     case RuntimeValueSource.Generated:
                         <label>Generator
-                            <select value="@(_varGenerator?.ToString() ?? "")" @onchange="e => _varGenerator = Enum.TryParse<GeneratedValueKind>(Str(e), out var g) ? g : null" data-testid="pss-var-generator">
+                            <Select Value="@(System.Convert.ToString(_varGenerator?.ToString() ?? "", System.Globalization.CultureInfo.InvariantCulture))" OnChange="e => _varGenerator = Enum.TryParse<GeneratedValueKind>(Str(e), out var g) ? g : null" TestId="pss-var-generator" Help="A new value made for each request">
                                 <option value="">Choose…</option>
                                 @foreach (var g in Enum.GetValues<GeneratedValueKind>()) { <option value="@g">@R.GeneratorLabel(g)</option> }
-                            </select></label>
+                            </Select></label>
                         break;
                     default:
-                        <label>Value <input value="@_varValue" @oninput="e => _varValue = Str(e)" maxlength="500" data-testid="pss-var-value" /></label>
+                        <label>Value <TextInput Value="@(System.Convert.ToString(_varValue, System.Globalization.CultureInfo.InvariantCulture))" OnInput="e => _varValue = Str(e)" TestId="pss-var-value" Help="One fixed value for every virtual user" maxlength="500" /></label>
                         break;
                 }
                 <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(NewVariable() is not { } nv || R.VariableProblem(nv) is not null || variables.Any(v => v.Name == nv.Name))" OnClick="AddVariable" data-testid="pss-var-add">Add variable</Button>
