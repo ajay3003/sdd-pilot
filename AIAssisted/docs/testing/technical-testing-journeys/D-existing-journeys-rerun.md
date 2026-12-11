@@ -39,7 +39,17 @@ before 20:00: one publish took 25 min and the 19 classes take well over an hour 
 | IntegrationCatalogSeedWorkflowTests · M2lb_dev_template… | Passed | 29 s | — | — |
 | IntegrationTestingWorkflowTests · Old_address_redirects… | Passed | 1 m 18 s | — | — |
 | Kode67InApiQualityReviewWorkflowTests · The_old_page_opens_the_Kode67_testplan… | **Failed** | 2 m 10 s | The redirect works (URL `…?view=testplaner&plan=m2lb-kode67-api-ende-til-ende#testplaner`), but no `atp-case` (line 43): the Kode 6/7 plan is seeded only for an M2LB import (`sourceMarkers` SkoleService, AutorisasjonService, …) and the test imported nothing (the class was written without being run). | Test fix: import the six-service pipeline archive (`PipelineReviewSecurityWorkflowTests.PipelineArchive`) first (`Kode67InApiQualityReviewWorkflowTests.cs:38–41`). *Unverified.* |
-<!-- MORE-OUTCOMES -->
+| NavigationWorkflowTests (2 tests) | Passed ×2 | 6 m 16 s class | — | — |
+| PerformanceTestplansWorkflowTests · A_performance_case_run_automatically… | **Failed** | 4 m 39 s | `ptp-plan` «US 52881» never visible on `performance-test-review?view=testplans` (line 109). The test sets Performance + Automated on `cases[0]` of the same shared US 52881 plan — in this database an empty DEF-D1 duplicate. Same symptom as the AQR listing; most likely DEF-D1, **not confirmed** (no time to inspect the listing). | Open; re-run after DEF-D1 is fixed. |
+| PerformanceTestReviewWorkflowTests · Scenario_run_baseline… | Running at 19:48 | — | — | `pt-home-new` change from the lead's inventory is in this run. Result not known at the deadline: see `results\PerformanceTestReviewWorkflowTests.trx` when the run ends. |
+| PipelineReviewSecurityWorkflowTests, SkolenaervaerChainWorkflowTests, SkolenaervaerQuickRunWorkflowTests, TechnicalTestingWorkflowTests, TestDataWorkflowTests | **Not run by 20:00** | — | The runner was still working through the classes alphabetically when the deadline came. | Run them with `-NoPublish -Classes …` (see the tip above). |
+
+Summary at the deadline: 14 classes run, 22 tests — 15 passed, 7 failed (ApiReviewChecked, AqrUs52881, AutomatedTestplanTool API, CoreTesterJourney
+Manual, FrontendQualityReview, Kode67InApiQualityReview, PerformanceTestplans); 1 class running; 5 classes not run. Of the 7 failures:
+3 (probably 4) are product defect DEF-D1; 4 had stale or incomplete tests, now fixed in the test code but not yet re-run.
+
+Next run (after a publish, because DEF-D1 needs a product fix; test-only fixes can use `-NoPublish`):
+`powershell -NoProfile -Command "& 'C:\Users\ajaan\source\sdd-repos\BirkNext\scripts\run-workflow-tests.ps1' -OutDir \"$env:TEMP\birknext-wf-D\" -NoPublish -Performance -FrontendQuality -Classes AqrUs52881RunWorkflowTests,CoreTesterJourneyWorkflowTests,FrontendQualityReviewWorkflowTests,Kode67InApiQualityReviewWorkflowTests,PerformanceTestReviewWorkflowTests,PipelineReviewSecurityWorkflowTests,SkolenaervaerChainWorkflowTests,SkolenaervaerQuickRunWorkflowTests,TechnicalTestingWorkflowTests,TestDataWorkflowTests"`
 
 ## Lead requests (inventory) — done
 
