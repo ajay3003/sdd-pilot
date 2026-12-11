@@ -1,7 +1,9 @@
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @using BirkNext.Ui
+@using BirkNext.Web.Models
 @using P = BirkNext.Web.Services.ToolTestPlansPresentation
+@using R = BirkNext.Web.Services.FrontendQualityCaseResults
 @inject IServiceProvider Services
 
 @*
@@ -10,6 +12,8 @@
     testplans with cases Frontend Quality Review checks automatically — the shared rule (ToolTestPlans): «Verktøy» Frontend Quality Review (or the
     older «Accessibility»), or Testtype Universell utforming, with Utførelse Automatisert or a testplan tagged Automatisert with the tool. Each case
     shows what it checks and the result the testplan holds; archived plans are shown disabled. English (Frontend Quality Review).
+    2026-12-11 (user: «see nothing happens after analysing in automated ones»): each case also shows what the latest run for the active Target
+    Environment means for it (FrontendQualityCaseResults: Passed, Failed, Partly checked, Not run), why, and «Run review» / «Record in testplan».
 *@
 <section class="fqt" aria-labelledby="fqt-heading" data-testid="fqr-testplans">
     <div class="fqt-head">
@@ -24,8 +28,41 @@
             <p class="fqt-muted">Frontend cases from the project's testplans: accessibility rules, security headers, Content Security Policy and cookies
                 that a review of the running frontend shows. Run the review under <strong>Review</strong>; each case says what it checks.</p>
         </div>
-        <Button data-testid="fqt-refresh" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+        <div class="fqt-head-actions">
+            <Button data-testid="fqt-refresh" Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="Running" OnClick="AskRun" data-testid="fqt-run"
+                    Disabled="@(!Running && RunDisabledReason is not null)" Title="@RunTip">@(Running ? "Analysing …" : "Run review")</Button>
+        </div>
     </div>
+
+    @* 2026-12-11 (user: «see nothing happens after analysing in automated ones»): the latest run for the active Target Environment, and what it
+       means for every case below. *@
+    <div class="fqt-run" data-testid="fqt-latest-run" data-state="@(Running ? "running" : LatestRun is null ? "none" : "done")">
+        @if (Running)
+        {
+            <Spinner Size="UiSize.Sm" Label="@(RunProgress ?? "The review is running …")" data-testid="fqt-running" />
+        }
+        else if (LatestRun is { } run)
+        {
+            <span><strong>Latest run</strong> <span title="@R.RunTime(run).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")" data-testid="fqt-latest-run-time">@R.RunTime(run).ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>@(EnvironmentName is { Length: > 0 } env ? $" · {env}" : "")</span>
+            @if (_plans is { Count: > 0 })
+            {
+                var results = ActiveResults().ToList();
+                <Tag Color="UiColor.Success" title="Cases the latest run found no issue for in every area they check">@results.Count(r => r.Result.Kind == ReviewCaseVerdictKind.Passed) passed</Tag>
+                <Tag Color="UiColor.Danger" title="Cases with at least one issue in an area they check">@results.Count(r => r.Result.Kind == ReviewCaseVerdictKind.Failed) failed</Tag>
+                <Tag Color="UiColor.Neutral" title="Cases the latest run could not judge: an area they check was not run, or the case names no area the review checks">@results.Count(r => !r.Result.Recordable) not judged</Tag>
+                <span class="fqt-push"></span>
+                <Button Icon="IconName.ClipboardCheckmark" Busy="_recording" Disabled="@(_recording || results.All(r => !r.Result.Recordable))" OnClick="() => RecordAsync(results)"
+                        Title="@(results.Any(r => r.Result.Recordable) ? "Record Passed and Failed on the cases in their active testplans (once per case and run). Partly checked and not run are not recorded." : "No case has a Passed or Failed result to record.")"
+                        data-testid="fqt-record-all">Record in testplans</Button>
+            }
+        }
+        else
+        {
+            <span class="fqt-muted" data-testid="fqt-no-run">@R.NoRunText</span>
+        }
+    </div>
+    @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="fqt-notice">@notice</Alert> }
 
     @if (_error is { } error)
     {
@@ -71,7 +108,8 @@
                         <ul class="fqt-cases">
                             @foreach (var c in plan.Cases)
                             {
-                                <li class="fqt-case" data-testid="fqt-case" data-case="@c.CaseId" data-recorded="@P.RecordedKey(c)">
+                                var result = R.Judge(c, LatestRun);
+                                <li class="fqt-case" data-testid="fqt-case" data-case="@c.CaseId" data-recorded="@P.RecordedKey(c)" data-result="@result.Key">
                                     <div class="fqt-case-head">
                                         @if (c.StableId.Length > 0) { <span class="fqt-id" title="The case's fixed test id in the testplan">@c.StableId</span> }
                                         <span class="fqt-case-title">@c.Title</span>
@@ -80,7 +118,41 @@
                                         <span class="fqt-muted fqt-small" title="Testtype and Utførelse of the case">@CaseTypeSections.Label(c.Type) · @CaseTypeSections.MethodLabel(c.Execution)</span>
                                     </div>
                                     @if (c.Detail is { } detail) { <p class="fqt-small fqt-muted" data-testid="fqt-case-detail">Checks: @detail</p> }
+                                    <div class="fqt-case-result">
+                                        <span class="fqt-small fqt-muted">Latest run</span>
+                                        <Tag Color="@ResultColor(result.Kind)" title="@ResultTip(result)" data-testid="fqt-case-result">@result.Label</Tag>
+                                        @foreach (var d in result.Domains)
+                                        {
+                                            <Tag Color="UiColor.Neutral" title="@AreaTip(d)" data-testid="fqt-case-area">@R.AreaName(d)</Tag>
+                                        }
+                                        @if (LatestRun is { } shownRun && result.Domains.Count > 0)
+                                        {
+                                            <span class="fqt-small fqt-muted" data-testid="fqt-case-run-time">@R.RunTime(shownRun).ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                        }
+                                    </div>
+                                    <Details Summary="Why" Quiet="true" SummaryTitle="What the latest run showed for this case" Class="fqt-why" data-testid="fqt-case-why">
+                                        <p class="fqt-small">@result.Summary</p>
+                                        @if (result.Lines.Count > 0)
+                                        {
+                                            <ul class="fqt-lines">
+                                                @foreach (var line in result.Lines.Take(12))
+                                                {
+                                                    <li class="fqt-small" data-testid="fqt-case-line"><strong>@line.Check</strong> · @line.Result — @line.Detail</li>
+                                                }
+                                                @if (result.Lines.Count > 12) { <li class="fqt-small fqt-muted">… and @(result.Lines.Count - 12) more</li> }
+                                            </ul>
+                                        }
+                                        @if (LatestRun is not null)
+                                        {
+                                            <a class="fqt-small" href="/frontend-quality-review?tab=issues" title="Open the latest run's issues and evidence under Review" data-testid="fqt-case-evidence">Open the issues and evidence</a>
+                                        }
+                                    </Details>
                                     <div class="fqt-actions">
+                                        <Button Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(!Running && RunDisabledReason is not null)" OnClick="AskRun" Title="@RunTip" data-testid="fqt-case-run">Run review</Button>
+                                        <Button Size="UiSize.Sm" Icon="IconName.ClipboardCheckmark" Busy="@(_recordingCase == c.CaseId)"
+                                                Disabled="@(plan.Archived || !result.Recordable || _recording || _recordingCase is not null)"
+                                                Title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : result.Recordable ? $"Record {result.Label} by Frontend Quality Review on this case in its testplan (once per run)." : "Only Passed or Failed is recorded. Run the review, or check the areas that were not run.")"
+                                                OnClick="() => RecordAsync([(c, result)], c.CaseId)" data-testid="fqt-case-record">Record in testplan</Button>
                                         @if (plan.Archived)
                                         {
                                             <Button Size="UiSize.Sm" Disabled="true" Title="@ApiTestPlansPresentation.ArchivedTip" data-testid="fqt-case-open">Open in testplan</Button>
@@ -103,11 +175,34 @@
     {
         <InlineLoading Text="Reading the testplans …" TestId="fqt-loading" />
     }
+
+    @if (_confirmRun)
+    {
+        <Dialog Title="A review is already running" Size="UiSize.Sm" data-testid="fqt-run-dialog" OnClose="() => _confirmRun = false"
+                Description="Only one review runs at a time. The results of every case update here when the running review completes.">
+            <Footer>
+                <Button Variant="ButtonVariant.Primary" Href="/frontend-quality-review" data-testid="fqt-run-dialog-open">Follow it under Review</Button>
+                <Button OnClick="() => _confirmRun = false" data-testid="fqt-run-dialog-close">Stay here</Button>
+            </Footer>
+        </Dialog>
+    }
 </section>
 
 @code {
     /// <summary>The project whose testplans are listed; null = the selected project.</summary>
     [Parameter] public string? ProjectKey { get; set; }
+    /// <summary>The latest run for the active Target Environment (this session's, else the newest in the browser history); null = none yet.</summary>
+    [Parameter] public FrontendQualityReviewReport? LatestRun { get; set; }
+    [Parameter] public string? EnvironmentId { get; set; }
+    [Parameter] public string? EnvironmentName { get; set; }
+    /// <summary>A review is running on the page.</summary>
+    [Parameter] public bool Running { get; set; }
+    /// <summary>The running stage and elapsed time.</summary>
+    [Parameter] public string? RunProgress { get; set; }
+    /// <summary>Why a review cannot start now (null = it can).</summary>
+    [Parameter] public string? RunDisabledReason { get; set; }
+    /// <summary>Starts the review (the page owns the run).</summary>
+    [Parameter] public EventCallback OnRunReview { get; set; }
 
     private List<ToolTestPlanView>? _plans;
     private readonly Dictionary<Guid, bool> _open = [];
@@ -115,6 +210,79 @@
     private bool _loading;
     private string _query = "", _filter = "all";
     private int _page;
+    private string? _notice, _recordingCase, _project;
+    private bool _noticeOk, _recording, _confirmRun;
+
+    private string RunTip => Running ? "A review is running; the results update here when it completes."
+        : RunDisabledReason ?? "Runs Frontend Quality Review against the active Target Environment; every case's result updates here when it completes. Nothing is changed on the site.";
+
+    private async Task AskRun()
+    {
+        if (Running) { _confirmRun = true; return; }
+        _notice = null;
+        await OnRunReview.InvokeAsync();
+    }
+
+    private IEnumerable<(ToolTestCaseView Case, FrontendQualityCaseResult Result)> ActiveResults() =>
+        (_plans ?? []).Where(p => !p.Archived).SelectMany(p => p.Cases).Select(c => (c, R.Judge(c, LatestRun)));
+
+    private async Task RecordAsync(IReadOnlyList<(ToolTestCaseView Case, FrontendQualityCaseResult Result)> items, string? caseId = null)
+    {
+        if (LatestRun is not { } run || Services.GetService<ITechnicalHistoryApiService>() is not { } history) return;
+        if (_project is not { Length: > 0 } project) { (_noticeOk, _notice) = (false, "Choose a project first."); return; }
+        var verdicts = items.Where(i => i.Result.Recordable).GroupBy(i => i.Case.CaseId)
+            .Select(g => new FrontendQualityCaseVerdict(g.Key, g.First().Result.Kind, g.First().Result.Summary, [.. g.First().Result.Lines.Take(18)])).ToList();
+        if (verdicts.Count == 0) return;
+        _recording = caseId is null; _recordingCase = caseId; _notice = null;
+        try
+        {
+            var (writes, error) = await history.RecordFrontendQualityAsync(new(project, R.RunId(EnvironmentId ?? "", run), EnvironmentName, verdicts));
+            if (writes is null) { (_noticeOk, _notice) = (false, error ?? "Nothing was recorded."); return; }
+            (_noticeOk, _notice) = (true, RecordSummary(writes));
+            await LoadAsync();
+        }
+        finally { _recording = false; _recordingCase = null; }
+    }
+
+    /// <summary>What a write-back did, in one sentence.</summary>
+    public static string RecordSummary(IReadOnlyList<ReviewCaseWrite> writes)
+    {
+        if (writes.Count == 0) return "No active testplan has these cases; nothing was recorded.";
+        var recorded = writes.Where(w => w.Recorded).ToList();
+        var already = writes.Count(w => !w.Recorded && w.Note.StartsWith("Already recorded", StringComparison.Ordinal));
+        var parts = new List<string>();
+        if (recorded.Count > 0)
+            parts.Add($"Recorded {recorded.Count} {(recorded.Count == 1 ? "result" : "results")}: {recorded.Count(w => w.Verdict == ReviewCaseVerdictKind.Passed)} passed, {recorded.Count(w => w.Verdict == ReviewCaseVerdictKind.Failed)} failed.");
+        if (already > 0) parts.Add($"{already} already recorded from this run.");
+        var other = writes.Count - recorded.Count - already;
+        if (other > 0) parts.Add($"{other} not recorded: {writes.First(w => !w.Recorded && !w.Note.StartsWith("Already recorded", StringComparison.Ordinal)).Note}");
+        return string.Join(" ", parts);
+    }
+
+    private static UiColor ResultColor(ReviewCaseVerdictKind kind) => kind switch
+    {
+        ReviewCaseVerdictKind.Passed => UiColor.Success,
+        ReviewCaseVerdictKind.Failed => UiColor.Danger,
+        ReviewCaseVerdictKind.PartlyChecked => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
+
+    private static string ResultTip(FrontendQualityCaseResult r) => r.Kind switch
+    {
+        ReviewCaseVerdictKind.Passed => "The latest run found no issue in any area this case checks. Not yet in the testplan until you record it.",
+        ReviewCaseVerdictKind.Failed => "The latest run found issues in an area this case checks. Open «Why» for the issues.",
+        ReviewCaseVerdictKind.PartlyChecked => "Some areas this case checks were not run, so a pass is not claimed and nothing is recorded.",
+        _ => r.Summary,
+    };
+
+    private static string AreaTip(FrontendQualityCategory d) => d switch
+    {
+        FrontendQualityCategory.Accessibility => "Accessibility: axe and the other accessibility engines (WCAG rules). Taken from the case's Testtype or its words (WCAG, axe, keyboard, contrast …).",
+        FrontendQualityCategory.Security => "Security: HTTP security headers, Content Security Policy and cookies of the frontend.",
+        FrontendQualityCategory.Standards => "Standards: header and markup standards the review checks alongside security headers.",
+        FrontendQualityCategory.Performance => "Performance: the review's page performance checks.",
+        _ => "",
+    };
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -129,6 +297,7 @@
             var project = ProjectKey;
             if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
                 try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            _project = project;
             var (plans, error) = await history.ToolTestPlansAsync(CaseTools.FrontendQualityReview, project);
             if (plans is null) { _error = error ?? "The testplans could not be read."; return; }
             _plans = plans;

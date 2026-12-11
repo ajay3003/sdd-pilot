@@ -15,35 +15,25 @@
         @if (Rows.Count > 3)
         {
             <div class="fqr-coverage-filters" role="group" aria-label="Filter engine coverage" data-testid="fqr-coverage-filters">
-                <label>Search <input type="search" class="form-control form-control-sm" data-testid="fqr-coverage-search" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" placeholder="Engine, surface, prerequisite or result" /></label>
-                <label>Release impact
-                    <select class="form-select form-select-sm" data-testid="fqr-coverage-impact" value="@_impact" @onchange="e => _impact = e.Value?.ToString() ?? string.Empty">
-                        <option value="">All</option>
-                        @foreach (var impact in Enum.GetValues<FrontendQualityReleaseImpact>()) { <option value="@impact">@FrontendQualityExecutionPlanner.ImpactLabel(impact)</option> }
-                    </select>
-                </label>
-                <label>Sort
-                    <select class="form-select form-select-sm" data-testid="fqr-coverage-sort" value="@_sort" @onchange="e => _sort = e.Value?.ToString() ?? string.Empty">
-                        <option value="plan">Plan order</option>
-                        <option value="impact">Blocking first</option>
-                        <option value="engine">Engine (A–Z)</option>
-                    </select>
-                </label>
+                <SearchInput Label="Search engine coverage" Placeholder="Engine, surface, prerequisite or result" Value="@_search" ValueChanged="v => _search = v" data-testid="fqr-coverage-search" />
+                <Select Label="Release impact" Value="@_impact" ValueChanged="v => _impact = v" EmptyText="All" TestId="fqr-coverage-impact" Help="@FrontendQualityTags.ReleaseImpactTip"
+                        Items="@([.. Enum.GetValues<FrontendQualityReleaseImpact>().Select(i => new Select.Item(i.ToString(), FrontendQualityExecutionPlanner.ImpactLabel(i)))])" />
+                <Select Label="Sort" Value="@_sort" ValueChanged="v => _sort = v" TestId="fqr-coverage-sort"
+                        Items="@([new Select.Item("plan", "Plan order"), new Select.Item("impact", "Blocking first"), new Select.Item("engine", "Engine (A–Z)")])" />
                 <span class="fqr-muted" role="status" data-testid="fqr-coverage-count">@($"Showing {Visible.Count} of {Rows.Count}")</span>
                 @if (_search.Length > 0 || _impact.Length > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="fqr-coverage-clear" OnClick="Clear">Clear filters</Button> }
             </div>
         }
         @if (Visible.Count == 0) { <p class="fqr-muted" data-testid="fqr-coverage-none">No engine matches these filters.</p> }
-        <table class="fqr-coverage-table">
-            <caption class="visually-hidden">Engine coverage for this run</caption>
+        <Table Caption="Engine coverage for this run" Compact="true" Class="fqr-coverage-table">
             <thead>
                 <tr>
                     <th scope="col">Engine</th>
-                    <th scope="col">Policy</th>
+                    <th scope="col" title="Required engines decide whether the review is complete; optional engines add evidence. Hover a row's policy for more.">Policy</th>
                     <th scope="col">Surface</th>
                     <th scope="col">Prerequisite</th>
                     <th scope="col">Result</th>
-                    <th scope="col">Release impact</th>
+                    <th scope="col" title="@FrontendQualityTags.ReleaseImpactTip">Release impact</th>
                 </tr>
             </thead>
             <tbody>
@@ -51,7 +41,7 @@
                 {
                     <tr data-testid="fqr-engine-coverage-row" data-engine="@row.Engine" data-impact="@row.ReleaseImpact">
                         <th scope="row" data-label="Engine">@row.Engine</th>
-                        <td data-label="Policy">@row.Policy</td>
+                        <td data-label="Policy"><span title="@(row.Policy == "Required" ? FrontendQualityTags.RequiredTip : row.Policy == "Optional" ? FrontendQualityTags.OptionalTip : null)">@row.Policy</span></td>
                         <td data-label="Surface">@row.Surface</td>
                         <td data-label="Prerequisite">
                             @row.Prerequisite
@@ -68,12 +58,12 @@
                             }
                         </td>
                         <td data-label="Release impact">
-                            <span class="fqr-pill fqr-pill-@Tone(row.ReleaseImpact)" data-testid="fqr-engine-coverage-impact">@row.ReleaseImpactLabel</span>
+                            <Tag Color="@FrontendQualityTags.Color(Tone(row.ReleaseImpact))" Class="@($"fqr-pill fqr-pill-{Tone(row.ReleaseImpact)}")" Title="@FrontendQualityTags.ReleaseImpactTip" data-testid="fqr-engine-coverage-impact">@row.ReleaseImpactLabel</Tag>
                         </td>
                     </tr>
                 }
             </tbody>
-        </table>
+        </Table>
     }
 </div>
 

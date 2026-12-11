@@ -7,7 +7,7 @@
     <nav class="@UiClass.Join("ui-tabs", Class)" aria-label="@Label" @attributes="AdditionalAttributes">
         @foreach (var item in Items)
         {
-            <a class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" href="@item.Href" aria-current="@(item.Key == Selected ? "page" : null)" data-key="@item.Key">@TabContent(item)</a>
+            <a class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" href="@item.Href" aria-current="@(item.Key == Selected ? "page" : null)" data-key="@item.Key" title="@item.Tip">@TabContent(item)</a>
         }
     </nav>
 }
@@ -37,9 +37,9 @@ else
 @code {
     /// <summary>One tab: its key, label, optional icon, count, link and group caption.</summary>
     /// <summary>Items without a Group sit outside the captions (e.g. an «Overview» before the groups). Note is a short status after the text (a
-    /// tinted tag in NoteColor, e.g. «!» or «3 runs»), NoteLabel what a screen reader hears for it.</summary>
+    /// tinted tag in NoteColor, e.g. «!» or «3 runs»), NoteLabel what a screen reader hears for it. Tip is a one-sentence tooltip (title) on the tab.</summary>
     public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null, string? Group = null,
-        string? Note = null, UiColor NoteColor = UiColor.Neutral, string? NoteLabel = null);
+        string? Note = null, UiColor NoteColor = UiColor.Neutral, string? NoteLabel = null, string? Tip = null);
 
     [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = [];
     [Parameter] public string? Selected { get; set; }
@@ -72,7 +72,7 @@ else
     {
         <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
                 id="@(IdPrefix is null ? null : IdPrefix + item.Key)" aria-controls="@(PanelIdPrefix is not null ? PanelIdPrefix + item.Key : PanelId)"
-                data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key"
+                data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key" title="@item.Tip"
                 @ref="_buttons[item.Key]" @onkeydown="e => KeyAsync(e, item.Key)" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>
     };
 

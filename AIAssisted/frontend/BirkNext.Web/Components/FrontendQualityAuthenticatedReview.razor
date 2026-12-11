@@ -7,7 +7,7 @@
 <section class="fqr-card fqr-auth" aria-labelledby="fqr-auth-heading" aria-live="polite" data-testid="fqr-authenticated-review" data-method="@Model.Method">
     <div class="fqr-card-head">
         <h2 id="fqr-auth-heading">Authenticated review</h2>
-        <span class="fqr-pill fqr-pill-@(Model.Connected ? "ready" : "attention")" data-testid="fqr-auth-status">Status: @Model.StatusLabel</span>
+        <Tag Color="@FrontendQualityTags.Color(Model.Connected ? "ready" : "attention")" Class="@($"fqr-pill fqr-pill-{(Model.Connected ? "ready" : "attention")}")" Title="@FrontendQualityTags.AuthStatusTip" data-testid="fqr-auth-status">Status: @Model.StatusLabel</Tag>
     </div>
     <p class="fqr-auth-intro" data-testid="@MethodTestId">@Model.Introduction</p>
 

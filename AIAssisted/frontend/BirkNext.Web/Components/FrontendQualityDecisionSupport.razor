@@ -18,7 +18,7 @@
         @if (InactiveCount > 0) { <span class="fqr-muted" data-testid="fqr-inactive-count"> &nbsp; @InactiveCount @(InactiveCount == 1 ? "engine" : "engines") not active (disabled or not selected) — excluded from coverage</span> }
     </p>
     <p class="fqr-engine-filter">
-        <label><input type="checkbox" checked="@_showInactive" @onchange="@((ChangeEventArgs e) => _showInactive = (bool)e.Value!)" data-testid="fqr-show-inactive" /> Show disabled / not selected engines</label>
+        <label><Checkbox @bind-Checked="_showInactive" TestId="fqr-show-inactive" /> Show disabled / not selected engines</label>
     </p>
     @if (RequiredTotal > 0 && RequiredAssessed < RequiredTotal)
     {
@@ -32,8 +32,7 @@
             </ul>
         </div>
     }
-    <div class="fqr-table-wrap">
-        <table class="fqr-findings-table fqr-engine-matrix">
+    <Table Caption="Engine outcomes of this run" Compact="true" Class="fqr-engine-matrix">
             <thead><tr><th>Engine</th><th>Policy</th><th>Enabled</th><th>Assessment</th><th>Access</th><th>Outcome</th><th>Evidence records</th><th>Findings</th><th>Duration</th><th>Tool / browser</th><th>Reason / required action</th></tr></thead>
             <tbody>
                 @foreach (var outcome in Report.EngineOutcomes.Where(item => _showInactive || !FrontendQualityCoverage.IsInactive(item)).OrderBy(item => item.EngineId))
@@ -68,8 +67,7 @@
                     </tr>
                 }
             </tbody>
-        </table>
-    </div>
+    </Table>
 </section>
 
 @if (Report.AuthenticatedApiSurface is { } surface)
@@ -79,8 +77,7 @@
         @if (surface.ContextAvailable && surface.Checks.Count > 0)
         {
             <p>Approved read-only requests executed by the backend gateway with the memory-only proxy credential. Response bodies, headers other than the security allow-list, and the credential itself are never captured.</p>
-            <div class="fqr-table-wrap">
-                <table class="fqr-findings-table">
+            <Table Caption="Authenticated API checks" Compact="true">
                     <thead><tr><th>Check</th><th>Endpoint</th><th>Mode</th><th>Status</th><th>Latency</th><th>Outcome</th><th>Security headers</th></tr></thead>
                     <tbody>
                         @foreach (var check in surface.Checks)
@@ -96,8 +93,7 @@
                             </tr>
                         }
                     </tbody>
-                </table>
-            </div>
+            </Table>
         }
         else
         {

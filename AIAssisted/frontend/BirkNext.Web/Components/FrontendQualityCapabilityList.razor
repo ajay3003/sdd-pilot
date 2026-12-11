@@ -47,7 +47,7 @@
         @foreach (var group in Groups)
         {
             <div class="fqr-card fqr-capability-group" data-testid="fqr-capability-group" data-policy="@group.Policy">
-                <h3>@(group.Policy == FrontendQualityEngineRequirement.Required ? "Required" : "Optional")</h3>
+                <h3 title="@(group.Policy == FrontendQualityEngineRequirement.Required ? FrontendQualityTags.RequiredTip : FrontendQualityTags.OptionalTip)" data-testid="fqr-capability-policy">@(group.Policy == FrontendQualityEngineRequirement.Required ? "Required" : "Optional")</h3>
                 @if (group.Rows.Count == 0)
                 {
                     <p class="fqr-muted">None configured.</p>
@@ -73,17 +73,14 @@
                                     {
                                         <span class="fqr-capability-enabled" data-testid="fqr-capability-enabled">Enabled</span>
                                     }
-                                    <span class="fqr-pill fqr-pill-@FrontendQualityCapabilityStates.Tone(row.State)" data-testid="fqr-capability-state">@FrontendQualityCapabilityStates.Label(row.State)</span>
+                                    <Tag Color="@FrontendQualityTags.Color(FrontendQualityCapabilityStates.Tone(row.State))" Class="@($"fqr-pill fqr-pill-{FrontendQualityCapabilityStates.Tone(row.State)}")" Title="@FrontendQualityTags.CapabilityStateTip" data-testid="fqr-capability-state">@FrontendQualityCapabilityStates.Label(row.State)</Tag>
                                     @if (row.SelectableEngineId is { } selectable)
                                     {
                                         @* Per-RUN inclusion, distinct from the saved Enabled toggle above it: clearing it
                                            leaves the engine enabled and excludes it from the next run only. *@
                                         <label class="fqr-capability-include" title="Include in this review run. The engine stays enabled in the Target Environment.">
-                                            <input type="checkbox"
-                                                   checked="@row.Selected"
-                                                   aria-label="@($"Include {row.DisplayName} in this review run")"
-                                                   data-testid="fqr-capability-include"
-                                                   @onchange="@((ChangeEventArgs e) => SelectionChanged.InvokeAsync((selectable, (bool)e.Value!)))" />
+                                            <Checkbox Checked="@row.Selected" AriaLabel="@($"Include {row.DisplayName} in this review run")" TestId="fqr-capability-include"
+                                                      CheckedChanged="v => SelectionChanged.InvokeAsync((selectable, v))" />
                                             <span>Include in this run</span>
                                         </label>
                                     }

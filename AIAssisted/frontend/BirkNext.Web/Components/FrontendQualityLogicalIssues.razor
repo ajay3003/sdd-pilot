@@ -20,9 +20,9 @@
                     data-testid="fqr-logical-issue" data-logical-id="@issue.LogicalId" data-severity="@issue.PrimarySeverity"
                     id="@(Compact ? null : AnchorId(issue.LogicalId))" tabindex="@(Compact ? null : "-1")">
                     <div class="fqr-issue-head">
-                        <span class="fqr-severity fqr-severity-@issue.PrimarySeverity.ToString().ToLowerInvariant()" data-testid="fqr-issue-severity"><span class="fqr-sr-label">Technical severity: </span>@issue.PrimarySeverity</span>
+                        <Tag Color="@FrontendQualityTags.SeverityColor(issue.PrimarySeverity)" Title="@FrontendQualityTags.SeverityTip" data-testid="fqr-issue-severity"><span class="fqr-sr-label">Technical severity: </span>@issue.PrimarySeverity</Tag>
                         <span class="fqr-issue-title" data-testid="fqr-issue-title">@issue.CanonicalTitle</span>
-                        <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-issue-domain">@FrontendQualityCategoryEngines.Label(issue.Category)</Tag>
+                        <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="@FrontendQualityTags.DomainTip" data-testid="fqr-issue-domain">@FrontendQualityCategoryEngines.Label(issue.Category)</Tag>
                         @* The same problem in another domain, named rather than duplicated into it. *@
                         @if (issue.RelatedCategories.Count > 0)
                         {
@@ -32,22 +32,22 @@
                         }
                         @if (issue.Derived)
                         {
-                            <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-issue-derived">Derived indicator</Tag>
+                            <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="@FrontendQualityTags.DerivedTip" data-testid="fqr-issue-derived">Derived indicator</Tag>
                         }
                         else if (issue.Informational)
                         {
-                            <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-issue-informational">Informational</Tag>
+                            <Tag Color="UiColor.Info" Class="fqr-pill" Title="@FrontendQualityTags.InformationalTip" data-testid="fqr-issue-informational">Informational</Tag>
                         }
                         @* Three different facts, each labelled: severity (above), the automatic release policy, and whether a person must decide.
                            "Critical" beside a bare "Does not block release" read as "critical but harmless". *@
                         @if (ImpactOf is not null && issue.IsActionable)
                         {
                             var impact = ImpactOf(issue);
-                            <span class="fqr-pill fqr-pill-@(impact == FrontendQualityReleaseImpact.Blocking ? "attention" : "muted") fqr-issue-policy" data-testid="fqr-issue-impact"
-                                  data-impact="@impact">Release impact: @FrontendQualityPostRunPresentation.IssueImpactLabel(impact)</span>
+                            <Tag Color="@FrontendQualityTags.Color(impact == FrontendQualityReleaseImpact.Blocking ? "attention" : "muted")" Class="@($"fqr-pill fqr-pill-{(impact == FrontendQualityReleaseImpact.Blocking ? "attention" : "muted")} fqr-issue-policy")"
+                                 Title="@FrontendQualityTags.ReleaseImpactTip" data-testid="fqr-issue-impact" data-impact="@impact">Release impact: @FrontendQualityPostRunPresentation.IssueImpactLabel(impact)</Tag>
                             @if (FrontendQualityPostRunPresentation.RequiresHumanReview(issue, impact))
                             {
-                                <Tag Color="UiColor.Info" Class="fqr-pill fqr-issue-policy" data-testid="fqr-issue-human-review">Human review required</Tag>
+                                <Tag Color="UiColor.Info" Class="fqr-pill fqr-issue-policy" Title="@FrontendQualityTags.HumanReviewTip" data-testid="fqr-issue-human-review">Human review required</Tag>
                             }
                         }
                     </div>

@@ -15,9 +15,8 @@
                 <div>
                     <dt>Browser Companion</dt>
                     <dd data-testid="fqr-evidence-session">
-                        <span class="fqr-pill fqr-pill-@(Model.LiveConnected ? "ready" : "muted")">
-                            <span aria-hidden="true"><Icon Name="@(Model.LiveConnected ? IconName.Checkmark : IconName.Circle)" /></span> @Model.LiveStatus
-                        </span>
+                        <Tag Color="@FrontendQualityTags.Color(Model.LiveConnected ? "ready" : "muted")" Class="@($"fqr-pill fqr-pill-{(Model.LiveConnected ? "ready" : "muted")}")" Title="@FrontendQualityTags.LiveSessionTip"
+                             Icon="@(Model.LiveConnected ? IconName.Checkmark : IconName.Circle)">@Model.LiveStatus</Tag>
                     </dd>
                 </div>
                 @* The route, which is what identifies a page to a reviewer. The full URL is technical detail. *@

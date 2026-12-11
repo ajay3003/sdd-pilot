@@ -17,7 +17,7 @@
         <div><dt>Review scope</dt><dd><span data-testid="fqr-target-scope">@Summary.ReviewScope</span> @ScopeControl</dd></div>
         <div><dt>Authenticated access</dt><dd data-testid="fqr-target-authenticated-access">@Summary.AuthenticatedAccess</dd></div>
         @if (Verification is not null) { <div><dt>Authentication verification</dt><dd>@Verification</dd></div> }
-        <div><dt>Target status</dt><dd data-testid="fqr-target-status"><span class="fqr-pill fqr-pill-@(Summary.TargetReady ? "ready" : "attention")">@Summary.TargetStatus</span></dd></div>
+        <div><dt>Target status</dt><dd data-testid="fqr-target-status"><Tag Color="@FrontendQualityTags.Color(Summary.TargetReady ? "ready" : "attention")" Class="@($"fqr-pill fqr-pill-{(Summary.TargetReady ? "ready" : "attention")}")" Title="@FrontendQualityTags.TargetStatusTip">@Summary.TargetStatus</Tag></dd></div>
     </dl>
     @if (TechnicalFields.Count > 0)
     {

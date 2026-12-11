@@ -11,16 +11,16 @@
         <p class="fqr-result-state" data-testid="fqr-result-state">
             @if (Semantics is { } badges)
             {
-                <span class="fqr-pill fqr-pill-@AutomationTone(badges.Automation)" data-testid="fqr-result-automation">@badges.AutomationLabel</span>
-                <span class="fqr-pill fqr-pill-@(badges.Coverage == FrontendQualityCoverageLevel.Complete ? "ready" : "warning")" data-testid="fqr-result-coverage">@badges.CoverageLabel</span>
+                <Tag Color="@FrontendQualityTags.Color(AutomationTone(badges.Automation))" Class="@($"fqr-pill fqr-pill-{AutomationTone(badges.Automation)}")" Title="@FrontendQualityTags.AutomationTip" data-testid="fqr-result-automation">@badges.AutomationLabel</Tag>
+                <Tag Color="@FrontendQualityTags.Color(badges.Coverage == FrontendQualityCoverageLevel.Complete ? "ready" : "warning")" Class="@($"fqr-pill fqr-pill-{(badges.Coverage == FrontendQualityCoverageLevel.Complete ? "ready" : "warning")}")" Title="@FrontendQualityTags.CoverageTip" data-testid="fqr-result-coverage">@badges.CoverageLabel</Tag>
                 @if (badges.ManualAssessmentRequired)
                 {
-                    <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-result-manual">Manual assessment required</Tag>
+                    <Tag Color="UiColor.Info" Class="fqr-pill" Title="@FrontendQualityTags.ManualAssessmentTip" data-testid="fqr-result-manual">Manual assessment required</Tag>
                 }
             }
             else
             {
-                <span class="fqr-pill fqr-pill-@FrontendQualityResultStates.Tone(Result.State)">@Result.StateLabel</span>
+                <Tag Color="@FrontendQualityTags.Color(FrontendQualityResultStates.Tone(Result.State))" Class="@($"fqr-pill fqr-pill-{FrontendQualityResultStates.Tone(Result.State)}")" Title="@FrontendQualityTags.ResultStateTip">@Result.StateLabel</Tag>
             }
         </p>
     </div>
@@ -166,13 +166,16 @@
             <div><dt>Derived indicators</dt><dd data-testid="fqr-metric-derived">@Result.DerivedIndicatorCount</dd></div>
         }
     </dl>
-    <p class="fqr-result-metrics-note" data-testid="fqr-result-metrics-note">
-        @if (Semantics is { } counts)
-        {
-            @counts.CountRelationship
-        }
-        Logical issues are grouped actionable problems. Source findings are individual engine observations and may map to the same logical issue, so the counts are not expected to match.
-    </p>
+    @* 2026-12-11 (overhaul): the explanation behind a «Why?» so the counts stay the first thing read. *@
+    <Details Summary="Why do the counts differ?" Quiet="true" SummaryTitle="How logical issues and source findings relate" Class="fqr-result-metrics-why">
+        <p class="fqr-result-metrics-note" data-testid="fqr-result-metrics-note">
+            @if (Semantics is { } counts)
+            {
+                @counts.CountRelationship
+            }
+            Logical issues are grouped actionable problems. Source findings are individual engine observations and may map to the same logical issue, so the counts are not expected to match.
+        </p>
+    </Details>
 
     @* ── Coverage and its release meaning, side by side ─────────────────────────────────────────────────────────────────────────── *@
     @if (Result.Completeness is { } completeness)
@@ -183,15 +186,15 @@
                 <dt>Required automated engines</dt>
                 <dd data-testid="fqr-completeness-required">
                     @FrontendQualityPostRunPresentation.CoverageCount(completeness.RequiredAssessed, completeness.RequiredTotal)
-                    <span class="fqr-pill fqr-pill-@(FrontendQualityPostRunPresentation.RequiredBlocking(completeness) ? "attention" : "muted")"
-                          data-testid="fqr-completeness-required-meaning">@FrontendQualityPostRunPresentation.RequiredMeaning(completeness)</span>
+                    <Tag Color="@FrontendQualityTags.Color(FrontendQualityPostRunPresentation.RequiredBlocking(completeness) ? "attention" : "muted")" Class="@($"fqr-pill fqr-pill-{(FrontendQualityPostRunPresentation.RequiredBlocking(completeness) ? "attention" : "muted")}")"
+                         Title="@(FrontendQualityPostRunPresentation.RequiredBlocking(completeness) ? FrontendQualityTags.RequiredBlockingTip : FrontendQualityTags.SatisfiedTip)" data-testid="fqr-completeness-required-meaning">@FrontendQualityPostRunPresentation.RequiredMeaning(completeness)</Tag>
                 </dd>
             </div>
             <div>
                 <dt>Optional automation coverage</dt>
                 <dd data-testid="fqr-completeness-optional">
                     @FrontendQualityPostRunPresentation.CoverageCount(completeness.OptionalAssessed, completeness.OptionalTotal)
-                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-completeness-optional-meaning">@FrontendQualityPostRunPresentation.OptionalMeaning(completeness)</Tag>
+                    <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="@FrontendQualityTags.NonBlockingTip" data-testid="fqr-completeness-optional-meaning">@FrontendQualityPostRunPresentation.OptionalMeaning(completeness)</Tag>
                 </dd>
             </div>
         </dl>

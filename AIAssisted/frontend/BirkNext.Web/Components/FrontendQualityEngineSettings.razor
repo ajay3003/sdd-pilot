@@ -32,7 +32,7 @@
                             <tbody>
                                 <tr data-testid="fqe-installation-policy">
                                     <td>Installation policy</td>
-                                    <td><span class="settings-badge @(status.Layer1Allowed ? "settings-badge-local" : "settings-badge-shared")">@(status.Layer1Allowed ? "Allowed" : "Not allowed")</span></td>
+                                    <td><Tag Color="@((status.Layer1Allowed) ? UiColor.Success : UiColor.Neutral)" Class="@((status.Layer1Allowed) ? "settings-badge settings-badge-local" : "settings-badge settings-badge-shared")" Title="@FrontendQualityTags.LayerAllowedTip">@((status.Layer1Allowed) ? "Allowed" : "Not allowed")</Tag></td>
                                 </tr>
                                 @* Installation-wide activation (SaveSettingsRequest.FrontendQualityEngines), NOT the
                                    per-Target-Environment "Enabled" state under Frontend Review Engines. *@
@@ -49,7 +49,7 @@
                                 <tr data-testid="fqe-runtime-readiness">
                                     <td>Runtime readiness</td>
                                     <td>
-                                        <span class="settings-badge @(status.Layer3Readiness?.IsAvailable == true ? "settings-badge-local" : "settings-badge-shared")">@(status.Layer3Readiness?.IsAvailable == true ? "Ready" : "Unavailable")</span>
+                                        <Tag Color="@((status.Layer3Readiness?.IsAvailable == true) ? UiColor.Success : UiColor.Neutral)" Class="@((status.Layer3Readiness?.IsAvailable == true) ? "settings-badge settings-badge-local" : "settings-badge settings-badge-shared")" Title="@FrontendQualityTags.LayerReadyTip">@((status.Layer3Readiness?.IsAvailable == true) ? "Ready" : "Unavailable")</Tag>
                                         @if (!string.IsNullOrWhiteSpace(status.Layer3Readiness?.StatusReason))
                                         {
                                             <span class="fqe-inline-reason">@status.Layer3Readiness.StatusReason</span>
@@ -58,11 +58,11 @@
                                 </tr>
                                 <tr data-testid="fqe-authenticated-review">
                                     <td>Authenticated review</td>
-                                    <td><span class="settings-badge @(authStatus?.AuthModeSupported == true ? "settings-badge-local" : "settings-badge-shared")">@(authStatus?.AuthModeSupported == true ? "Supported" : "Not supported")</span></td>
+                                    <td><Tag Color="@((authStatus?.AuthModeSupported == true) ? UiColor.Success : UiColor.Neutral)" Class="@((authStatus?.AuthModeSupported == true) ? "settings-badge settings-badge-local" : "settings-badge settings-badge-shared")" Title="@FrontendQualityTags.AuthModeTip">@((authStatus?.AuthModeSupported == true) ? "Supported" : "Not supported")</Tag></td>
                                 </tr>
                                 <tr data-testid="fqe-effective-availability">
                                     <td>Effective availability</td>
-                                    <td><span class="settings-badge @(status.Available ? "settings-badge-local" : "settings-badge-shared")">@(status.Available ? "Available" : "Unavailable")</span></td>
+                                    <td><Tag Color="@((status.Available) ? UiColor.Success : UiColor.Neutral)" Class="@((status.Available) ? "settings-badge settings-badge-local" : "settings-badge settings-badge-shared")" Title="@FrontendQualityTags.EngineAvailabilityTip">@((status.Available) ? "Available" : "Unavailable")</Tag></td>
                                 </tr>
                             </tbody>
                         </table>

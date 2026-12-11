@@ -32,6 +32,9 @@ public interface ITechnicalHistoryApiService
         Task.FromResult<(List<BirkNext.TestPlanning.ToolTestPlanView>?, string?)>((null, "Not available."));
     Task<(BirkNext.TestPlanning.ApiReviewCheckedView? View, string? Error)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
         Task.FromResult<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)>((null, "Not available."));
+    /// <summary>2026-12-11: Frontend Quality Review → Automated testplans → «Record in testplan» (POST): the page's verdicts from the latest run.</summary>
+    Task<(List<BirkNext.TestPlanning.ReviewCaseWrite>? Writes, string? Error)> RecordFrontendQualityAsync(BirkNext.TestPlanning.FrontendQualityRecordRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(List<BirkNext.TestPlanning.ReviewCaseWrite>?, string?)>((null, "Not available."));
 }
 
 public sealed class TechnicalHistoryApiService(HttpClient http) : ITechnicalHistoryApiService
@@ -52,6 +55,8 @@ public sealed class TechnicalHistoryApiService(HttpClient http) : ITechnicalHist
 
     public Task<(List<BirkNext.TestPlanning.ToolTestPlanView>?, string?)> ToolTestPlansAsync(string tool, string? projectKey, CancellationToken ct = default) =>
         Send<List<BirkNext.TestPlanning.ToolTestPlanView>>(() => http.GetAsync($"{Base}/tool-testplans?tool={E(tool)}&projectKey={E(projectKey ?? "")}", ct), "The automated testplans could not be read", ct);
+    public Task<(List<BirkNext.TestPlanning.ReviewCaseWrite>?, string?)> RecordFrontendQualityAsync(BirkNext.TestPlanning.FrontendQualityRecordRequest request, CancellationToken ct = default) =>
+        Send<List<BirkNext.TestPlanning.ReviewCaseWrite>>(() => http.PostAsJsonAsync("api/frontend-quality/testplans/record", request, Json, ct), "The results could not be recorded", ct);
     public Task<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
         Send<BirkNext.TestPlanning.ApiReviewCheckedView>(() => http.GetAsync($"{Base}/api-review-checked?environmentId={E(environmentId ?? "")}&projectKey={E(projectKey ?? "")}", ct),
             "The testplans checked by API review could not be read", ct);

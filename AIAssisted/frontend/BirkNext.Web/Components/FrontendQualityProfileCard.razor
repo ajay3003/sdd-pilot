@@ -26,10 +26,8 @@
             @foreach (var profile in WcagProfiles.Available)
             {
                 <label class="fqr-profile-option @(profile.ProfileId == Selected.ProfileId ? "fqr-profile-option-selected" : "")">
-                    <input type="radio" name="fqr-profile" value="@profile.ProfileId"
-                           checked="@(profile.ProfileId == Selected.ProfileId)"
-                           data-testid="@($"fqr-profile-option-{profile.ProfileId}")"
-                           @onchange="() => ChooseAsync(profile.ProfileId)" />
+                    <Radio Name="fqr-profile" Value="@profile.ProfileId" Checked="@(profile.ProfileId == Selected.ProfileId)"
+                           TestId="@($"fqr-profile-option-{profile.ProfileId}")" OnChange="() => ChooseAsync(profile.ProfileId)" />
                     <span class="fqr-profile-option-body">
                         <span class="fqr-profile-option-name">@profile.Label</span>
                         <span class="fqr-profile-option-scope">@profile.ScopeSummary</span>

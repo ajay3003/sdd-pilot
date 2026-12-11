@@ -1,7 +1,7 @@
 .frontend-quality-engine-settings { display: flex; flex-direction: column; gap: 0.875rem; }
 .fqe-toolbar { display: flex; justify-content: flex-end; }
 .fqe-message { padding: 0.75rem 1rem; border: 1px solid var(--clr-border); border-radius: var(--radius-md); color: var(--clr-text-muted); background: var(--clr-surface); font-size: 0.83rem; }
-.fqe-message-error { color: var(--clr-danger, #991b1b); }
+.fqe-message-error { color: var(--clr-danger); }
 
 .dev-diag-subgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 .dev-diag-section { min-width: 0; background: var(--clr-surface); border: 1px solid var(--clr-border-subtle); border-radius: var(--radius-md); padding: 0.875rem 1rem; }

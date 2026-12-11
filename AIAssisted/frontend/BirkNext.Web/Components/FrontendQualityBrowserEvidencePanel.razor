@@ -40,19 +40,18 @@
         <fieldset class="fbe-scope" data-testid="fqr-page-scope">
             <legend>Pages to review</legend>
             <label data-testid="fqr-page-scope-all">
-                <input type="radio" name="fbe-page-scope" checked="@(!CurrentPageOnly)" @onchange="() => CurrentPageOnlyChanged.InvokeAsync(false)" />
+                <Radio Name="fbe-page-scope" Value="all" Checked="@(!CurrentPageOnly)" OnChange="() => CurrentPageOnlyChanged.InvokeAsync(false)" />
                 @FrontendQualityPageScope.AllPagesLabel (@e.Pages.Count)
             </label>
             <label data-testid="fqr-page-scope-current">
-                <input type="radio" name="fbe-page-scope" checked="@CurrentPageOnly" disabled="@(e.CurrentPage is null)" aria-describedby="fbe-scope-current-help"
-                       @onchange="() => CurrentPageOnlyChanged.InvokeAsync(true)" data-testid="fqr-page-scope-current-input" />
+                <Radio Name="fbe-page-scope" Value="current" Checked="@CurrentPageOnly" Disabled="@(e.CurrentPage is null)" aria-describedby="fbe-scope-current-help"
+                       OnChange="() => CurrentPageOnlyChanged.InvokeAsync(true)" TestId="fqr-page-scope-current-input" />
                 @FrontendQualityPageScope.CurrentPageLabel@(e.CurrentPage is { } page ? $" — {page.Route}" : "")
             </label>
             <span class="fqr-muted" id="fbe-scope-current-help" data-testid="fqr-page-scope-help">@(e.CurrentPageUnavailable ?? "Reviews the open page alone: its browser evidence, and its address for the URL engines.")</span>
         </fieldset>
 
-        <details class="fbe-detail" data-testid="fqr-browser-evidence-detail">
-            <summary>Page list and access (@e.Pages.Count)</summary>
+        <Details Summary="@($"Page list and access ({e.Pages.Count})")" SummaryTitle="Every page with browser evidence, how fresh it is, and how it was accessed." Class="fbe-detail" data-testid="fqr-browser-evidence-detail">
             <ol class="fbe-pages" data-testid="fqr-browser-evidence-pages">
                 @foreach (var p in e.Pages)
                 {
@@ -68,10 +67,10 @@
                 <strong>Attended authentication:</strong> @AttendedConfiguration — not exercised by this browser evidence.
             </p>
             <label class="fbe-require-live" data-testid="fqr-require-live">
-                <input type="checkbox" checked="@RequireLive" @onchange="e2 => RequireLiveChanged.InvokeAsync(e2.Value is true)" data-testid="fqr-require-live-input" />
+                <Checkbox Checked="@RequireLive" CheckedChanged="v => RequireLiveChanged.InvokeAsync(v)" TestId="fqr-require-live-input" />
                 Require live evidence (current-runtime review) — historical pages then block the run instead of being a limitation
             </label>
-        </details>
+        </Details>
         @if (RequireLive && !CurrentPageOnly && e.LiveRequiredBlocker is { } blocker) { <p class="fqr-run-reason" role="alert" data-testid="fqr-require-live-blocker">@blocker</p> }
     }
 </section>

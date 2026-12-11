@@ -11,12 +11,12 @@
     <div class="fqr-domain-result-head">
         <h2 id="@_headingId">@Result.Title</h2>
         @* "Derived" for a domain that draws conclusions from other domains' evidence rather than observing the target. *@
-        <span class="fqr-pill fqr-pill-@(Result.Derived ? "muted" : FrontendQualityDomainResultStates.Tone(Result.State))"
-              data-testid="fqr-domain-result-state">@Result.StateLabel</span>
+        <Tag Color="@FrontendQualityTags.Color(Result.Derived ? "muted" : FrontendQualityDomainResultStates.Tone(Result.State))" Class="@($"fqr-pill fqr-pill-{(Result.Derived ? "muted" : FrontendQualityDomainResultStates.Tone(Result.State))}")"
+             Title="@FrontendQualityTags.DomainResultTip" data-testid="fqr-domain-result-state">@Result.StateLabel</Tag>
         @* A requirement no engine can discharge, stated beside the result rather than folded into it. *@
         @if (Result.ManualAssessmentRequired)
         {
-            <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-domain-result-manual">Manual assessment required</Tag>
+            <Tag Color="UiColor.Info" Class="fqr-pill" Title="@FrontendQualityTags.ManualAssessmentTip" data-testid="fqr-domain-result-manual">Manual assessment required</Tag>
         }
         @* Counts only ever appear when a review actually ran for this domain — and say which kind they are. *@
         @if (Result.CountLabel is { Length: > 0 } counts)

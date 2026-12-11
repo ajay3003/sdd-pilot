@@ -504,4 +504,64 @@ public sealed class FrontendQualityPostRunViewsTests : BunitContext
         history.ResetForLocalDataReset();
         history.For("dev").Should().BeEmpty();
     }
+    // ── 2026-12-11 (overhaul, API Quality Review as the model): kit header, tabs, stat tiles, tables and tooltips ────────────────────────────
+
+    [Fact]
+    public void The_result_uses_the_kit_header_tabs_stat_tiles_and_tables()
+    {
+        var page = Result(Report(policyBlocksCsp: true));
+
+        page.Find("[data-testid=fqr-info]").Should().NotBeNull("the header explains the page in one info tip, as in API Quality Review");
+        page.Find("[data-testid=fqr-run-again]").GetAttribute("title").Should().Contain("History");
+
+        var tabs = page.Find("[data-testid=fqr-result-tabs]");
+        tabs.ClassList.Should().Contain("ui-tabs");
+        page.FindAll("[data-testid^=fqr-tab-]").Should().OnlyContain(t => t.ClassList.Contains("ui-tab") && !string.IsNullOrEmpty(t.GetAttribute("title")));
+
+        var metrics = page.Find("[data-testid=fqr-summary-metrics]");
+        metrics.ClassList.Should().Contain("ui-metrics");
+        metrics.QuerySelectorAll(".ui-metric").Select(m => m.GetAttribute("data-key")).Should().StartWith(["issues", "blocking", "human-review", "required", "optional"]);
+        metrics.QuerySelector("[data-key=blocking] .ui-metric-value")!.TextContent.Should().Be("1", "the CSP issue is the one the release policy names");
+        metrics.QuerySelector("[data-key=blocking]")!.GetAttribute("title").Should().Be(FrontendQualityTags.ReleaseImpactTip);
+
+        page.Find("[data-testid=fqr-issue-search]").ClassList.Should().Contain("ui-search-input");
+        page.Find("[data-testid=fqr-issue-filter-impact]").ClassList.Should().Contain("ui-select");
+        page.Find("[data-testid=fqr-finding-filter-severity]").ClassList.Should().Contain("ui-select");
+        page.Find("[data-testid=fqr-tabpanel-evidence] .fqr-source-findings-table").ClassList.Should().Contain("ui-table-wrap");
+        page.Find("[data-testid=fqr-finding-sort-severity]").ClassList.Should().Contain("ui-btn");
+        page.Find("[data-testid=fqr-engine-coverage-table] .ui-table").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Every_non_obvious_status_tag_says_what_it_means()
+    {
+        var page = Result(Report(requiredCompleted: false, policyBlocksCsp: true));
+
+        page.Find("[data-testid=fqr-result-coverage]").GetAttribute("title").Should().Be(FrontendQualityTags.CoverageTip);
+        page.Find("[data-testid=fqr-result-automation]").GetAttribute("title").Should().Be(FrontendQualityTags.AutomationTip);
+        page.Find("[data-testid=fqr-completeness-required-meaning]").GetAttribute("title").Should().Be(FrontendQualityTags.RequiredBlockingTip);
+        page.Find("[data-testid=fqr-completeness-optional-meaning]").GetAttribute("title").Should().Be(FrontendQualityTags.NonBlockingTip);
+        page.FindAll("[data-testid=fqr-issue-impact]").Should().NotBeEmpty().And.OnlyContain(t => t.GetAttribute("title") == FrontendQualityTags.ReleaseImpactTip);
+        page.FindAll("[data-testid=fqr-issue-human-review]").Should().OnlyContain(t => t.GetAttribute("title") == FrontendQualityTags.HumanReviewTip);
+        page.FindAll("[data-testid=fqr-issue-severity]").Should().NotBeEmpty().And.OnlyContain(t => t.ClassList.Contains("ui-tag") && t.GetAttribute("title") == FrontendQualityTags.SeverityTip);
+        page.FindAll("[data-testid=fqr-engine-coverage-impact]").Should().OnlyContain(t => t.ClassList.Contains("ui-tag") && t.GetAttribute("title") == FrontendQualityTags.ReleaseImpactTip);
+        page.FindAll("[data-testid=fqr-engine-coverage-table] th[scope=col]").Single(h => h.TextContent == "Release impact").GetAttribute("title").Should().Be(FrontendQualityTags.ReleaseImpactTip);
+        page.FindAll(".fqr-pill").Should().OnlyContain(p => p.ClassList.Contains("ui-tag"), "every status pill is the kit Tag");
+    }
+
+    [Fact]
+    public async Task History_is_a_kit_table_with_one_row_per_run()
+    {
+        var orchestrator = Register(withHistory: true);
+        Returns(orchestrator, Report());
+        var page = Render<FrontendQualityReview>();
+        page.Find("[data-testid=fqr-run]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-result-summary]"));
+        page.Find("[data-testid=fqr-tab-history]").Click();
+        var table = page.Find("[data-testid=fqr-history-list]");
+        table.ClassList.Should().Contain("ui-table-wrap");
+        table.QuerySelectorAll("tbody tr[data-testid=fqr-history-run]").Should().NotBeEmpty();
+        table.QuerySelector("thead th[title]").Should().NotBeNull("the non-obvious columns say what they mean");
+        await Task.CompletedTask;
+    }
 }

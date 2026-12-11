@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<button @ref="_trigger" type="button" class="btn-secondary" data-testid="fqr-change-scope" @onclick="Open">Change scope</button>
+<Button @ref="_trigger" Size="UiSize.Sm" Icon="IconName.Pencil" data-testid="fqr-change-scope" OnClick="Open" Title="Choose whether the review covers public pages, signed-in pages or both.">Change scope</Button>
 @if (Notice is { } notice)
 {
     <span class="scope-notice" role="status" data-testid="fqr-scope-notice">@notice</span>
@@ -15,12 +15,12 @@
         @foreach (var scope in Enum.GetValues<FrontendReviewAccessScope>())
         {
             <label class="scope-choice" data-testid="@($"fqr-scope-option-{scope}")">
-                <input type="radio" name="fqr-review-scope" value="@scope" checked="@(_draft == scope)" @onchange="() => _draft = scope" />
+                <Radio Name="fqr-review-scope" Value="@scope.ToString()" Checked="@(_draft == scope)" OnChange="() => _draft = scope" AriaLabel="@FrontendQualityReviewScopes.Label(scope)" />
                 <span>
                     <strong>@FrontendQualityReviewScopes.Label(scope)</strong>
                     @if (IsRecommended(scope))
                     {
-                        <span class="scope-recommended" data-testid="fqr-scope-recommended">Recommended</span>
+                        <Tag Color="UiColor.Success" Class="scope-recommended" Title="The broadest scope this Target Environment can review right now." data-testid="fqr-scope-recommended">Recommended</Tag>
                     }
                     <small>@Description(scope)</small>
                 </span>
@@ -61,7 +61,8 @@
     [Parameter] public string Configuration { get; set; } = "Not assessed";
     [Parameter] public string Verification { get; set; } = "Not assessed";
     private FrontendReviewAccessScope? _draft;
-    private ElementReference _dialog, _trigger;
+    private ElementReference _dialog;
+    private Button? _trigger;
     private IJSObjectReference? _module;
     private bool _saving;
     private string? _error;
@@ -87,7 +88,8 @@
     }
     private async Task Close()
     {
-        if (_module is not null) await _module.InvokeVoidAsync("close", _dialog, _trigger);
+        if (_module is not null) await _module.InvokeVoidAsync("close", _dialog);
+        if (_trigger is not null) await _trigger.FocusAsync();
     }
     private async Task Apply()
     {

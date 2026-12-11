@@ -19,4 +19,4 @@ export function open(dialog) {
     }
     dialog.showModal();
 }
-export function close(dialog, trigger) { dialog.close(); trigger.focus(); }
+export function close(dialog, trigger) { dialog.close(); trigger?.focus(); }

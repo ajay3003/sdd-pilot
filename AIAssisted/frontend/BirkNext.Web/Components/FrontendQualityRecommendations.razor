@@ -19,8 +19,8 @@
                 <li class="fqr-recommendation fqr-recommendation-@theme.Priority.ToString().ToLowerInvariant()"
                     data-testid="fqr-recommendation" data-priority="@theme.Priority" data-key="@theme.Key">
                     <div class="fqr-recommendation-head">
-                        <span class="fqr-pill fqr-pill-@Tone(theme.Priority)" data-testid="fqr-recommendation-priority">@theme.PriorityLabel</span>
-                        <Tag Color="UiColor.Neutral" Class="fqr-pill">@FrontendQualityCategoryEngines.Label(theme.PrimaryCategory)</Tag>
+                        <Tag Color="@FrontendQualityTags.Color(Tone(theme.Priority))" Class="@($"fqr-pill fqr-pill-{Tone(theme.Priority)}")" Title="@FrontendQualityTags.PriorityTip" data-testid="fqr-recommendation-priority">@theme.PriorityLabel</Tag>
+                        <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="@FrontendQualityTags.DomainTip">@FrontendQualityCategoryEngines.Label(theme.PrimaryCategory)</Tag>
                     </div>
                     <p class="fqr-recommendation-title" data-testid="fqr-recommendation-title">@theme.Title</p>
                     <p class="fqr-recommendation-scale" data-testid="fqr-recommendation-scale">@theme.ScaleLabel</p>

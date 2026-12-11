@@ -126,3 +126,19 @@ public sealed record ReviewCaseVerdict(ReviewCaseVerdictKind Kind, string Summar
 
 /// <summary>What a write-back did for one case.</summary>
 public sealed record ReviewCaseWrite(Guid PlanId, string PlanName, string CaseId, string CaseTitle, ReviewCaseVerdictKind Verdict, bool Recorded, string Note);
+
+/// <summary>2026-12-11 (user: «see nothing happens after analysing in automated ones»): Frontend Quality Review's verdict on one automated testplan
+/// case, judged in the browser from the latest run for the active Target Environment (the review's report lives in the browser).</summary>
+public sealed record FrontendQualityCaseVerdict(string CaseId, ReviewCaseVerdictKind Kind, string Summary, List<ReviewCaseLine> Lines);
+
+/// <summary>«Record in testplan» from Frontend Quality Review: the verdicts of one run (<paramref name="RunId"/> makes it idempotent) on the
+/// project's active plans. Only Passed and Failed are written; archived plans never.</summary>
+public sealed record FrontendQualityRecordRequest(string ProjectKey, string RunId, string? Environment, List<FrontendQualityCaseVerdict> Cases);
+
+public static class FrontendQualityCaseChecks
+{
+    /// <summary>Who a recorded result is by.</summary>
+    public const string By = "Frontend Quality Review";
+    /// <summary>Evidence marker of one run: a case gets one result per run.</summary>
+    public const string RunMarker = "fqr-run:";
+}

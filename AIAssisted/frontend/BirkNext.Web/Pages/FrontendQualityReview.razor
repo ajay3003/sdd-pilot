@@ -20,16 +20,33 @@
 
 <div class="fqr-page">
 
+    @* 2026-12-11 (overhaul, API Quality Review as the model): the header names the page, explains it in one info tip and always holds Run and Export. *@
     <PageHeader Title="Frontend Quality Review"
                 Description="Review a deployed frontend for performance, security, accessibility, standards compliance, Blazor/WASM quality, and QA readiness.">
+        <TitleContent>
+            <PageInfoTip Label="About Frontend Quality Review" TestId="fqr-info" PanelTestId="fqr-info-panel" GuideTopic="frontend-testplans">
+                Frontend Quality Review runs automated engines (accessibility, security headers, performance, standards, Blazor/WASM) against the active
+                Target Environment's frontend and reads the browser evidence the Browser Companion recorded. Nothing is changed on the site. Each problem is
+                listed once as a logical issue; a required engine that cannot run is never shown as passed, and automated scans do not establish WCAG
+                conformance. Automated testplans shows what the latest run means for the project's automated frontend cases.
+            </PageInfoTip>
+        </TitleContent>
+        <ChildContent>
         @if (_report is not null)
         {
             @* One primary action after a run: Run again. Back is secondary; every export format sits in one menu. *@
             <Button data-testid="fqr-back" OnClick="BackToReview">Back to Frontend Quality Review</Button>
             <ExportMenu Options="ExportOptions" TestId="fqr-export" />
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="fqr-result-rerun" data-testid="fqr-run-again" OnClick="RunReview">Run again</Button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="fqr-result-rerun" data-testid="fqr-run-again" OnClick="RunReview" Busy="_running"
+                    Title="Runs the review again with the current settings; this result stays in History.">Run again</Button>
         }
-        @* Before a run the primary action sits in the decision area below, directly under target, profile and readiness. *@
+        else if (PageView == "review")
+        {
+            <Button Disabled="true" Icon="IconName.Download" data-testid="fqr-export-unavailable" Title="Export is available once a review has completed.">Export</Button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-header-run"
+                    Title="@(_running ? "The review is running; the steps below show how far it has come." : RunDisabledReason ?? "Runs the enabled review engines against the active Target Environment. Nothing is changed on the site.")">@(_running ? "Analysing …" : "Run review")</Button>
+        }
+        </ChildContent>
     </PageHeader>
 
     @* 2026-12-11 (user: «Frontend Quality Review … Add automated testplan tab»): Review | Automated testplans, as in API Quality Review and
@@ -37,7 +54,10 @@
     <Tabs Items="PageViews" Selected="@PageView" Label="Frontend Quality Review views" Class="aqr-page-views" data-testid="fqr-page-views" />
     @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
     {
-        <BirkNext.Web.Components.FrontendQualityTestPlansPanel />
+        @* 2026-12-11 (user: «see nothing happens after analysing in automated ones»): the panel judges every case from the latest run of the
+           active Target Environment, and can start the review; the run is the page's, so it carries on in either view. *@
+        <BirkNext.Web.Components.FrontendQualityTestPlansPanel LatestRun="LatestRunForCases" EnvironmentId="@_context?.ActiveProfile.Id" EnvironmentName="@_context?.ActiveProfile.Name"
+            Running="_running" RunProgress="@(_running ? RunProgressText : null)" RunDisabledReason="@(RunDisabled ? RunDisabledReason ?? "The review cannot start yet." : null)" OnRunReview="RunReview" />
     }
     else
     {
@@ -74,7 +94,10 @@
             @* Stored runs stay reachable without starting a new review: opening one shows it exactly as it completed, labelled historical. *@
             <section class="fqr-prerun-history" aria-labelledby="fqr-prerun-history-heading" data-testid="fqr-prerun-history">
                 <h2 id="fqr-prerun-history-heading" class="fqr-prerun-history-heading">Previous runs (@HistoryRuns.Count)</h2>
-                <p class="fqr-muted">Stored in this browser for this Target Environment. A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
+                <p class="fqr-muted">Stored in this browser for this Target Environment.</p>
+                <Details Summary="Why?" Quiet="true" SummaryTitle="What a stored run is and is not" data-testid="fqr-prerun-history-why">
+                    <p class="fqr-muted">A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
+                </Details>
                 <Button Class="fa-btn-sm" data-testid="fqr-prerun-history-open" OnClick="() => OpenHistoryRun(newestStored)">
                     Open the newest stored run (@newestStored.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC · @FrontendQualityReviewHistory.DispositionLabel(newestStored.Disposition))
                 </Button>
@@ -87,11 +110,25 @@
                 1. Decide. Everything needed to answer "should I run this review, and against what?" — the target, the
                 criteria it is judged against, whether it can run, and the run action itself. Nothing diagnostic here.
             *@
-            <section class="fqr-decide" aria-label="Review setup" data-testid="fqr-decide">
+            <section class="fqr-decide" aria-labelledby="fqr-before-heading" data-testid="fqr-decide">
+                @* 2026-12-11 (overhaul, AQR as the model): «Before you run» — the target, the scope and whether it can run, then Run. *@
+                <h2 id="fqr-before-heading" class="fqr-before-heading">Before you run
+                    <Tooltip Text="Check the target and the scope, then select Run review. The review reads the site; nothing is changed on it." Focusable="true">
+                        <Icon Name="IconName.InformationSquare" />
+                    </Tooltip>
+                </h2>
                 @if (_context is not null)
                 {
-                    <GuidedStepList Steps="@FrontendQualityWorkflow.Derive(_context.TargetUrl, SelectedScope(_context), SelectedWcagProfile, _authentication, landing.Capabilities, landing.Readiness, _evidenceLoaded, RunDisabledReason)"
-                                    TestId="fqr-steps" Label="Frontend Quality Review steps" />
+                    @* 2026-12-11 (user: «Needs spinner on Analysing»): while the review runs, the run step says so with a spinner, the stage and the time. *@
+                    <GuidedStepList Steps="@WithRunState(FrontendQualityWorkflow.Derive(_context.TargetUrl, SelectedScope(_context), SelectedWcagProfile, _authentication, landing.Capabilities, landing.Readiness, _evidenceLoaded, RunDisabledReason))"
+                                    TestId="fqr-steps" Label="Frontend Quality Review steps">
+                        <StepContent Context="step">
+                            @if (_running && step.Id == "run")
+                            {
+                                <Spinner Size="UiSize.Sm" Label="@RunProgressText" data-testid="fqr-step-running" />
+                            }
+                        </StepContent>
+                    </GuidedStepList>
                 }
                 <div class="fqr-decide-cards">
                     @* No technical disclosure here: the exact source values live in the ONE Technical details
@@ -137,7 +174,8 @@
                     BrowserDiscoveryHref="@($"{TargetEnvironmentsHref}&tab=browser{(_context is null ? "" : "&profile=" + Uri.EscapeDataString(_context.ActiveProfile.Id))}")" />
                 }
                 <div class="fqr-run-bar" data-testid="fqr-run-bar">
-                    <PrimaryButton OnClick="RunReview" Disabled="@RunDisabled" data-testid="fqr-run">@RunButtonText</PrimaryButton>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-run"
+                            Title="@(_running ? "The review is running; the steps above show how far it has come." : RunDisabledReason ?? "Runs the enabled review engines against the active Target Environment. Nothing is changed on the site.")">@RunButtonText</Button>
                     @if (_engineStatusPending)
                     {
                         <p class="fqr-run-reason" role="status" aria-live="polite" data-testid="fqr-engine-status-pending">@EngineStatusPendingText</p>
@@ -184,6 +222,7 @@
                     <h2 id="fqr-details-heading">Review details</h2>
                     <p class="fqr-section-note">How this review is scoped and what it can reach right now.</p>
                 </div>
+                <div class="fqr-detail-group" data-testid="fqr-detail-group">
 
                 @* 1. Review access — which surfaces of the target this review can reach. *@
                 @if (_access is { } landingAccess)
@@ -282,33 +321,44 @@
                             <p class="fqr-section-note">Only active backend engines are shown. Runtime installation and capability are managed in <a href="@FrontendQualityLandingPresentation.SystemSettingsHref">System Settings — Frontend Engine Capabilities</a>.</p>
                             @if (_readinessPending)
                             {
-                                <p class="fqr-muted fqr-engine-progress" role="status" aria-live="polite" data-testid="fqr-readiness-pending"><span class="loading-spinner" aria-hidden="true"></span>Checking runtime readiness of @ActiveBackendEngineIds.Count active engine@(ActiveBackendEngineIds.Count == 1 ? "" : "s")… The review can start meanwhile; readiness is re-validated at execution.</p>
+                                <p class="fqr-muted fqr-engine-progress" role="status" aria-live="polite" data-testid="fqr-readiness-pending"><span class="ui-spinner ui-spinner-inline" aria-hidden="true"></span> Checking runtime readiness of @ActiveBackendEngineIds.Count active engine@(ActiveBackendEngineIds.Count == 1 ? "" : "s")… The review can start meanwhile; readiness is re-validated at execution.</p>
                             }
                             @if (_engineStatus is not null)
                             {
                                 var activeBackendIds = ActiveBackendEngineIds;
-                                <div class="fqr-engine-grid" data-testid="fqr-engine-grid">
-                                    @foreach (var engine in _engineStatus.Engines.Where(e => activeBackendIds.Contains(e.EngineId)).OrderBy(e => e.EngineId))
-                                    {
-                                        <div class="fqr-engine-card" data-engine-id="@engine.EngineId">
-                                            <div class="fqr-engine-header">
-                                                <h4>@engine.DisplayName</h4>
-                                                <span class="fqr-pill fqr-pill-@(engine.Available ? "ready" : "attention")">@(engine.Available ? "Available" : "Unavailable")</span>
-                                            </div>
-                                            <dl class="fqr-engine-layers">
-                                                <div><dt>Engine ID</dt><dd>@engine.EngineId</dd></div>
-                                                <div><dt>Deployment policy</dt><dd>@(engine.Layer1Allowed ? "Allowed" : "Blocked")</dd></div>
-                                                <div><dt>System Settings</dt><dd>@(engine.Layer2Enabled ? "Enabled" : "Disabled")</dd></div>
-                                                <div><dt>Runtime</dt><dd>@(engine.Layer3Readiness is null || FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine) ? "Not checked yet" : engine.Layer3Readiness.IsAvailable ? "Ready" : "Unavailable")</dd></div>
-                                                @if (engine.Layer3Readiness is { IsAvailable: false, StatusReason: { Length: > 0 } statusReason } && !FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine))
-                                                {
-                                                    <div><dt>Runtime reason</dt><dd>@statusReason</dd></div>
-                                                }
-                                                <div><dt>Authenticated review</dt><dd>@(engine.AuthModeSupported ? "Supported" : "Not supported")</dd></div>
-                                            </dl>
-                                        </div>
-                                    }
-                                </div>
+                                @* 2026-12-11 (overhaul): one compact kit Table instead of a card per engine; every column header says what it means. *@
+                                <Table Caption="Active runtime-dependent engines" Compact="true" Class="fqr-engine-grid" data-testid="fqr-engine-grid">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Engine</th>
+                                            <th scope="col" title="@FrontendQualityTags.EngineAvailabilityTip">Status</th>
+                                            <th scope="col">Engine ID</th>
+                                            <th scope="col" title="@FrontendQualityTags.LayerAllowedTip">Deployment policy</th>
+                                            <th scope="col" title="Layer 2: whether the engine is enabled in System Settings.">System Settings</th>
+                                            <th scope="col" title="@FrontendQualityTags.LayerReadyTip">Runtime</th>
+                                            <th scope="col" title="@FrontendQualityTags.AuthModeTip">Authenticated review</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var engine in _engineStatus.Engines.Where(e => activeBackendIds.Contains(e.EngineId)).OrderBy(e => e.EngineId))
+                                        {
+                                            <tr class="fqr-engine-card" data-engine-id="@engine.EngineId">
+                                                <th scope="row">@engine.DisplayName</th>
+                                                <td><Tag Color="@FrontendQualityTags.Color(engine.Available ? "ready" : "attention")" Class="@($"fqr-pill fqr-pill-{(engine.Available ? "ready" : "attention")}")" Title="@FrontendQualityTags.EngineAvailabilityTip">@(engine.Available ? "Available" : "Unavailable")</Tag></td>
+                                                <td><code>@engine.EngineId</code></td>
+                                                <td>@(engine.Layer1Allowed ? "Allowed" : "Blocked")</td>
+                                                <td>@(engine.Layer2Enabled ? "Enabled" : "Disabled")</td>
+                                                <td>@(engine.Layer3Readiness is null || FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine) ? "Not checked yet" : engine.Layer3Readiness.IsAvailable ? "Ready" : "Unavailable")
+                                                    @if (engine.Layer3Readiness is { IsAvailable: false, StatusReason: { Length: > 0 } statusReason } && !FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine))
+                                                    {
+                                                        <span class="fqr-muted"> — @statusReason</span>
+                                                    }
+                                                </td>
+                                                <td>@(engine.AuthModeSupported ? "Supported" : "Not supported")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </Table>
                             }
                             else if (!_readinessPending)
                             {
@@ -332,11 +382,12 @@
                         }
                     </div>
                 </ReviewDisclosure>
+                </div>
             </section>
 
             @if (_running)
             {
-                <p class="fqr-run-progress" role="status" aria-live="polite">@_progressMessage</p>
+                <div class="fqr-run-progress" role="status" aria-live="polite" data-testid="fqr-run-progress"><Spinner Size="UiSize.Sm" Label="@RunProgressText" /></div>
             }
         </div>
     }
@@ -412,28 +463,46 @@
         }
         @if (report.BrowserEvidence is { Count: > 0 } usedEvidence)
         {
-            <details class="fqr-evidence-used" data-testid="fqr-evidence-used">
-                <summary>Browser evidence used by this review (@usedEvidence.Count page@(usedEvidence.Count == 1 ? "" : "s"): @usedEvidence.Count(u => u.Live) live, @usedEvidence.Count(u => !u.Live) historical)</summary>
+            <Details Summary="@($"Browser evidence used by this review ({usedEvidence.Count} page{(usedEvidence.Count == 1 ? "" : "s")}: {usedEvidence.Count(u => u.Live)} live, {usedEvidence.Count(u => !u.Live)} historical)")"
+                     SummaryTitle="Live evidence was captured in the current browser session; historical evidence is the last capture of a page." Class="fqr-evidence-used" data-testid="fqr-evidence-used">
                 <ul class="fqr-list">@foreach (var u in usedEvidence) { <li><code>@u.Route</code> · @(u.Live ? "Live evidence" : $"Historical evidence · captured {u.CapturedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "unknown"}") · version <code>@u.Fingerprint</code></li> }</ul>
-            </details>
+            </Details>
         }
 
         @* Five views of one result. Every panel stays in the DOM (inactive ones hidden) so a view switch never re-runs a projection and
            each concept has exactly one full rendering: issues in Issues, engines in Coverage, source findings in Evidence. *@
-        <div class="fqr-tabs" role="tablist" aria-label="Review result views" data-testid="fqr-result-tabs">
-            @foreach (var tab in FrontendQualityPostRunPresentation.Tabs)
-            {
-                var id = FrontendQualityPostRunPresentation.TabId(tab);
-                <button type="button" role="tab" class="fqr-tab @(_tab == tab ? "fqr-tab-active" : "")" id="fqr-tab-@id"
-                        aria-selected="@(_tab == tab ? "true" : "false")" aria-controls="fqr-tabpanel-@id" tabindex="@(_tab == tab ? "0" : "-1")"
-                        data-testid="fqr-tab-@id" @ref="_tabRefs[tab]" @onclick="() => SelectTab(tab)" @onkeydown="e => OnTabKey(e, tab)">@TabLabel(tab, result)</button>
-            }
-        </div>
+        @* 2026-12-11 (overhaul, AQR as the model): the kit Tabs — roving focus, arrow keys, Home/End — with the page's ids and test ids. *@
+        <Tabs Items="@ResultTabs(result)" Selected="@FrontendQualityPostRunPresentation.TabId(_tab)" SelectedChanged="SelectTabKey" Label="Review result views"
+              IdPrefix="fqr-tab-" PanelIdPrefix="fqr-tabpanel-" TestIdPrefix="fqr-tab-" Class="fqr-result-tabs" data-testid="fqr-result-tabs" />
 
         @* ── Summary: the decision, why, and the few things to act on first ─────────────────────────────────────────────────────── *@
         <div role="tabpanel" id="fqr-tabpanel-summary" aria-labelledby="fqr-tab-summary" class="fqr-tabpanel" tabindex="0"
              hidden="@(_tab != FrontendQualityResultTab.Summary)" data-testid="fqr-tabpanel-summary">
             <FrontendQualityResultSummary Result="result" Report="report" />
+
+            @* 2026-12-11 (overhaul, AQR and Pipeline Review as the model): the run in stat tiles — each tile's tooltip says what it counts. *@
+            <MetricGroup Label="This run in numbers" Class="fqr-metrics" data-testid="fqr-summary-metrics">
+                <Metric Label="Logical issues" Value="@actionableIssues.Count.ToString()" Help="Distinct actionable problems; one problem seen on many pages counts once." data-key="issues" />
+                <Metric Label="Blocking" Value="@actionableIssues.Count(i => FrontendQualityPostRunPresentation.IssueImpact(report, i) == FrontendQualityReleaseImpact.Blocking).ToString()"
+                        Help="@FrontendQualityTags.ReleaseImpactTip" data-key="blocking" />
+                <Metric Label="Human review" Value="@actionableIssues.Count(i => FrontendQualityPostRunPresentation.RequiresHumanReview(i, FrontendQualityPostRunPresentation.IssueImpact(report, i))).ToString()"
+                        Help="@FrontendQualityTags.HumanReviewTip" data-key="human-review" />
+                @if (result.Completeness is { } metricCompleteness)
+                {
+                    <Metric Label="Required engines" Value="@FrontendQualityPostRunPresentation.CoverageCount(metricCompleteness.RequiredAssessed, metricCompleteness.RequiredTotal)"
+                            Help="@FrontendQualityTags.RequiredTip" data-key="required" />
+                    <Metric Label="Optional engines" Value="@FrontendQualityPostRunPresentation.CoverageCount(metricCompleteness.OptionalAssessed, metricCompleteness.OptionalTotal)"
+                            Help="@FrontendQualityTags.OptionalTip" data-key="optional" />
+                }
+                @if (result.Accessibility is { RequireManualAssessment: > 0 } metricManual)
+                {
+                    <Metric Label="Manual WCAG criteria" Value="@metricManual.RequireManualAssessment.ToString()" Help="@FrontendQualityTags.ManualAssessmentTip" data-key="manual" />
+                }
+                @if (report.DurationMs is { } durationMs)
+                {
+                    <Metric Label="Duration" Value="@(durationMs >= 60_000 ? $"{durationMs / 60_000} min {durationMs % 60_000 / 1000} s" : $"{Math.Max(1, durationMs / 1000)} s")" Help="How long the engines ran." data-key="duration" />
+                }
+            </MetricGroup>
 
             <section class="fqr-section" aria-labelledby="fqr-key-issues-heading" data-testid="fqr-key-issues">
                 <div class="fqr-section-head">
@@ -491,27 +560,16 @@
                     <p class="fqr-section-note">Distinct actionable problems. Source findings behind each are under View evidence and in Evidence.</p>
                 </div>
                 <div class="fqr-findings-toolbar" role="group" aria-label="Filter logical issues">
-                    <input type="search" class="form-control fqr-search" placeholder="Search issues..." aria-label="Search issues"
-                           value="@_issueSearch" @oninput="e => _issueSearch = e.Value?.ToString() ?? string.Empty" data-testid="fqr-issue-search" />
-                    <select class="form-control fqr-select" @bind="_issueSeverity" aria-label="Filter issues by severity" data-testid="fqr-issue-filter-severity">
-                        <option value="">All severities</option>
-                        @foreach (var sev in Enum.GetValues<FrontendQualitySeverity>())
-                        {
-                            <option value="@sev.ToString()">@sev</option>
-                        }
-                    </select>
-                    <select class="form-control fqr-select" @bind="_issueDomain" aria-label="Filter issues by domain" data-testid="fqr-issue-filter-domain">
-                        <option value="">All domains</option>
-                        @foreach (var cat in Enum.GetValues<FrontendQualityCategory>())
-                        {
-                            <option value="@cat.ToString()">@CategoryLabel(cat)</option>
-                        }
-                    </select>
-                    <select class="form-control fqr-select" @bind="_issueImpact" aria-label="Filter issues by release impact" data-testid="fqr-issue-filter-impact">
-                        <option value="">Any release impact</option>
-                        <option value="@FrontendQualityReleaseImpact.Blocking">@FrontendQualityPostRunPresentation.IssueImpactLabel(FrontendQualityReleaseImpact.Blocking)</option>
-                        <option value="@FrontendQualityReleaseImpact.NonBlocking">@FrontendQualityPostRunPresentation.IssueImpactLabel(FrontendQualityReleaseImpact.NonBlocking)</option>
-                    </select>
+                    <SearchInput Label="Search issues" Placeholder="Search issues" Value="@(_issueSearch ?? "")" ValueChanged="v => _issueSearch = v" data-testid="fqr-issue-search" />
+                    <Select AriaLabel="Filter issues by severity" Value="@_issueSeverity" ValueChanged="v => _issueSeverity = v" EmptyText="All severities" TestId="fqr-issue-filter-severity"
+                            Items="@([.. Enum.GetValues<FrontendQualitySeverity>().Select(v => new Select.Item(v.ToString(), v.ToString()))])"
+                            Help="Severity is how serious the problem is for users; it never blocks a release on its own." />
+                    <Select AriaLabel="Filter issues by domain" Value="@_issueDomain" ValueChanged="v => _issueDomain = v" EmptyText="All domains" TestId="fqr-issue-filter-domain"
+                            Items="@([.. Enum.GetValues<FrontendQualityCategory>().Select(v => new Select.Item(v.ToString(), CategoryLabel(v)))])"
+                            Help="The review domain an issue belongs to; an issue also seen in another domain shows under both." />
+                    <Select AriaLabel="Filter issues by release impact" Value="@_issueImpact" ValueChanged="v => _issueImpact = v" EmptyText="Any release impact" TestId="fqr-issue-filter-impact"
+                            Items="@([new Select.Item(nameof(FrontendQualityReleaseImpact.Blocking), FrontendQualityPostRunPresentation.IssueImpactLabel(FrontendQualityReleaseImpact.Blocking)), new Select.Item(nameof(FrontendQualityReleaseImpact.NonBlocking), FrontendQualityPostRunPresentation.IssueImpactLabel(FrontendQualityReleaseImpact.NonBlocking))])"
+                            Help="@FrontendQualityTags.ReleaseImpactTip" />
                     @if (IssueFiltersActive)
                     {
                         <Button OnClick="ClearIssueFilters" data-testid="fqr-issue-clear">Clear</Button>
@@ -718,28 +776,11 @@
                 </div>
                 <div data-testid="fqr-all-findings">
                     <div class="fqr-findings-toolbar" role="group" aria-label="Filter source findings">
-                        <input type="search"
-                               class="form-control fqr-search"
-                               placeholder="Search findings..."
-                               aria-label="Search findings"
-                               value="@_findingSearch"
-                               @oninput="e => _findingSearch = e.Value?.ToString() ?? string.Empty" data-testid="fqr-finding-search" />
-
-                        <select class="form-control fqr-select" @bind="_severityFilterValue" @bind:after="ApplySeverityFilter" aria-label="Filter by severity" data-testid="fqr-finding-filter-severity">
-                            <option value="">All severities</option>
-                            @foreach (var sev in Enum.GetValues<FrontendQualitySeverity>())
-                            {
-                                <option value="@sev.ToString()">@sev</option>
-                            }
-                        </select>
-
-                        <select class="form-control fqr-select" @bind="_categoryFilterValue" @bind:after="ApplyCategoryFilter" aria-label="Filter by category" data-testid="fqr-finding-filter-domain">
-                            <option value="">All categories</option>
-                            @foreach (var cat in Enum.GetValues<FrontendQualityCategory>())
-                            {
-                                <option value="@cat.ToString()">@CategoryLabel(cat)</option>
-                            }
-                        </select>
+                        <SearchInput Label="Search findings" Placeholder="Search findings" Value="@(_findingSearch ?? "")" ValueChanged="v => _findingSearch = v" data-testid="fqr-finding-search" />
+                        <Select AriaLabel="Filter by severity" Value="@_severityFilterValue" ValueChanged="v => { _severityFilterValue = v; ApplySeverityFilter(); }" EmptyText="All severities"
+                                TestId="fqr-finding-filter-severity" Items="@([.. Enum.GetValues<FrontendQualitySeverity>().Select(v => new Select.Item(v.ToString(), v.ToString()))])" />
+                        <Select AriaLabel="Filter by category" Value="@_categoryFilterValue" ValueChanged="v => { _categoryFilterValue = v; ApplyCategoryFilter(); }" EmptyText="All categories"
+                                TestId="fqr-finding-filter-domain" Items="@([.. Enum.GetValues<FrontendQualityCategory>().Select(v => new Select.Item(v.ToString(), CategoryLabel(v)))])" />
 
                         @if (_sevFilter is not null || _catFilter is not null || !string.IsNullOrWhiteSpace(_findingSearch))
                         {
@@ -757,13 +798,12 @@
                     }
                     else
                     {
-                        <div class="fqr-table-wrap">
-                            <table class="fqr-findings-table fqr-source-findings-table">
+                        <Table Caption="Source findings" Compact="true" Class="fqr-findings-table fqr-source-findings-table">
                                 <thead>
                                     <tr>
-                                        <th scope="col" aria-sort="@AriaSort("severity")"><button type="button" @onclick='() => SortBy("severity")' data-testid="fqr-finding-sort-severity">Severity <span aria-hidden="true">@SortGlyph("severity")</span></button></th>
-                                        <th scope="col" aria-sort="@AriaSort("category")"><button type="button" @onclick='() => SortBy("category")' data-testid="fqr-finding-sort-domain">Domain <span aria-hidden="true">@SortGlyph("category")</span></button></th>
-                                        <th scope="col" aria-sort="@AriaSort("title")"><button type="button" @onclick='() => SortBy("title")' data-testid="fqr-finding-sort-title">Finding <span aria-hidden="true">@SortGlyph("title")</span></button></th>
+                                        <th scope="col" aria-sort="@AriaSort("severity")"><Button Variant="ButtonVariant.Plain" OnClick='() => SortBy("severity")' data-testid="fqr-finding-sort-severity" Title="Sort by severity">Severity <span aria-hidden="true">@SortGlyph("severity")</span></Button></th>
+                                        <th scope="col" aria-sort="@AriaSort("category")"><Button Variant="ButtonVariant.Plain" OnClick='() => SortBy("category")' data-testid="fqr-finding-sort-domain" Title="Sort by domain">Domain <span aria-hidden="true">@SortGlyph("category")</span></Button></th>
+                                        <th scope="col" aria-sort="@AriaSort("title")"><Button Variant="ButtonVariant.Plain" OnClick='() => SortBy("title")' data-testid="fqr-finding-sort-title" Title="Sort by finding">Finding <span aria-hidden="true">@SortGlyph("title")</span></Button></th>
                                         <th scope="col">Evidence source</th>
                                         <th scope="col">Grouped into</th>
                                         <th scope="col">Recommendation</th>
@@ -773,7 +813,7 @@
                                     @foreach (var finding in filtered)
                                     {
                                         <tr data-origin="@finding.Origin" data-testid="fqr-source-finding">
-                                            <td data-label="Severity"><span class="fqr-severity fqr-severity-@finding.Severity.ToString().ToLowerInvariant()">@finding.Severity</span></td>
+                                            <td data-label="Severity"><Tag Color="@FrontendQualityTags.SeverityColor(finding.Severity)" Title="@FrontendQualityTags.SeverityTip">@finding.Severity</Tag></td>
                                             <td data-label="Domain">@CategoryLabel(finding.Category)</td>
                                             <td data-label="Finding">
                                                 <strong>@finding.Title</strong>
@@ -783,7 +823,7 @@
                                                 }
                                                 @if (finding.Origin == FrontendQualityFindingOrigin.Derived)
                                                 {
-                                                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-finding-derived">Derived</Tag>
+                                                    <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="@FrontendQualityTags.DerivedTip" data-testid="fqr-finding-derived">Derived</Tag>
                                                 }
                                                 <span class="fqr-finding-desc">@finding.Description</span>
                                             </td>
@@ -793,8 +833,8 @@
                                                 else if (owningIssue.IsActionable)
                                                 {
                                                     @* The issue's one full card is in Issues: open it there (filters cleared so it is visible) and focus it. *@
-                                                    <button type="button" class="fqr-link-button" data-testid="fqr-finding-open-issue" data-logical-id="@owningIssue.LogicalId"
-                                                            aria-label="@($"Open issue {owningIssue.CanonicalTitle} in Issues")" @onclick="() => OpenIssue(owningIssue)">@owningIssue.CanonicalTitle</button>
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="fqr-finding-open-issue" data-logical-id="@owningIssue.LogicalId"
+                                                            AriaLabel="@($"Open issue {owningIssue.CanonicalTitle} in Issues")" OnClick="() => OpenIssue(owningIssue)">@owningIssue.CanonicalTitle</Button>
                                                 }
                                                 else { <span>@owningIssue.CanonicalTitle <span class="fqr-muted">(@(owningIssue.Derived ? "derived indicator" : "observation") — listed below)</span></span> }
                                             </td>
@@ -802,8 +842,7 @@
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                        </Table>
                     }
                 </div>
             </section>
@@ -974,7 +1013,10 @@
             <section class="fqr-section" aria-labelledby="fqr-history-heading" data-testid="fqr-history">
                 <div class="fqr-section-head">
                     <h2 id="fqr-history-heading">Previous runs</h2>
-                    <p class="fqr-section-note">The last @FrontendQualityReviewHistory.MaxRuns runs for this Target Environment, stored in this browser. Opening one shows its result as it completed. Each is historical evidence — not current readiness.</p>
+                    <p class="fqr-section-note">The last @FrontendQualityReviewHistory.MaxRuns runs for this Target Environment, stored in this browser.</p>
+                    <Details Summary="Why?" Quiet="true" SummaryTitle="What a previous run is and is not" data-testid="fqr-history-why">
+                        <p class="fqr-muted">Opening one shows its result as it completed. Each is historical evidence — not current readiness.</p>
+                    </Details>
                 </div>
                 @if (HistoryRuns.Count == 0)
                 {
@@ -982,36 +1024,54 @@
                 }
                 else
                 {
-                    <ul class="fqr-history-list" data-testid="fqr-history-list">
+                    @* 2026-12-11 (overhaul): the runs as one kit Table — a row per run, the open action last. *@
+                    <Table Caption="Previous runs for this Target Environment" Compact="true" Class="fqr-history-list" data-testid="fqr-history-list">
+                        <thead>
+                            <tr>
+                                <th scope="col">Completed</th>
+                                <th scope="col">Scope</th>
+                                <th scope="col" title="@($"{FrontendQualityTags.AutomationTip} {FrontendQualityTags.CoverageTip}")">Automation · coverage</th>
+                                <th scope="col" title="The release decision the run reached.">Decision</th>
+                                <th scope="col">Issues</th>
+                                <th scope="col" title="@FrontendQualityTags.RequiredTip">Required</th>
+                                <th scope="col"><span class="ui-visually-hidden">Action</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
                         @foreach (var run in HistoryRuns)
                         {
                             var current = ReferenceEquals(run.Report, report);
-                            <li class="fqr-history-run @(current ? "fqr-history-current" : "")" data-testid="fqr-history-run" data-run-id="@run.Id">
-                                <span class="fqr-history-time" data-testid="fqr-history-time">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</span>
-                                @{ var runSemantics = HistorySemantics(run); }
-                                <span data-testid="fqr-history-scope">@(run.Scope is { } scope ? FrontendQualityReviewScopes.Label(scope) : "Scope not recorded")</span>
-                                <span class="fqr-history-run-dimensions">
+                            var runSemantics = HistorySemantics(run);
+                            <tr class="fqr-history-run @(current ? "fqr-history-current" : "")" data-testid="fqr-history-run" data-run-id="@run.Id">
+                                <td><span class="fqr-history-time" data-testid="fqr-history-time">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</span></td>
+                                <td data-testid="fqr-history-scope">@(run.Scope is { } scope ? FrontendQualityReviewScopes.Label(scope) : "Scope not recorded")</td>
+                                <td class="fqr-history-run-dimensions">
                                     <span data-testid="fqr-history-automation">@runSemantics.AutomationLabel</span>
-                                    <span data-testid="fqr-history-coverage">@runSemantics.CoverageLabel</span>
-                                    <span data-testid="fqr-history-decision"><strong>@FrontendQualityReviewHistory.DispositionLabel(run.Disposition)</strong></span>
-                                </span>
-                                <span data-testid="fqr-history-issues">@run.IssueCount issue@(run.IssueCount == 1 ? "" : "s") · @runSemantics.CriticalHighIssues critical/high</span>
-                                <span data-testid="fqr-history-required">@run.RequiredAssessed/@run.RequiredTotal required</span>
-                                @if (runSemantics.ManualAssessmentRequired)
-                                {
-                                    <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-history-manual">Manual assessment required</Tag>
-                                }
-                                @if (current)
-                                {
-                                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-history-showing">Showing</Tag>
-                                }
-                                else
-                                {
-                                    <Button Icon="IconName.ArrowRight" Class="fa-btn-sm" data-testid="fqr-history-open" OnClick="() => OpenHistoryRun(run)" aria-label="@($"Open run from {run.CompletedAt:yyyy-MM-dd HH:mm}")">Open run</Button>
-                                }
-                            </li>
+                                    · <span data-testid="fqr-history-coverage">@runSemantics.CoverageLabel</span>
+                                </td>
+                                <td><span data-testid="fqr-history-decision"><strong>@FrontendQualityReviewHistory.DispositionLabel(run.Disposition)</strong></span></td>
+                                <td data-testid="fqr-history-issues">@run.IssueCount issue@(run.IssueCount == 1 ? "" : "s") · @runSemantics.CriticalHighIssues critical/high</td>
+                                <td>
+                                    <span data-testid="fqr-history-required">@run.RequiredAssessed/@run.RequiredTotal required</span>
+                                    @if (runSemantics.ManualAssessmentRequired)
+                                    {
+                                        <Tag Color="UiColor.Info" Class="fqr-pill" Title="@FrontendQualityTags.ManualAssessmentTip" data-testid="fqr-history-manual">Manual assessment required</Tag>
+                                    }
+                                </td>
+                                <td>
+                                    @if (current)
+                                    {
+                                        <Tag Color="UiColor.Neutral" Class="fqr-pill" Title="This run is the one shown above." data-testid="fqr-history-showing">Showing</Tag>
+                                    }
+                                    else
+                                    {
+                                        <Button Icon="IconName.ArrowRight" Size="UiSize.Sm" data-testid="fqr-history-open" OnClick="() => OpenHistoryRun(run)" AriaLabel="@($"Open run from {run.CompletedAt:yyyy-MM-dd HH:mm}")">Open run</Button>
+                                    }
+                                </td>
+                            </tr>
                         }
-                    </ul>
+                        </tbody>
+                    </Table>
                 }
             </section>
         </div>
@@ -1057,7 +1117,38 @@
         _activeEngines is null ? []
         : FrontendQualityActiveEngines.BackendEngineIds.Where(pair => _activeEngines.IsActive(pair.Key)).Select(pair => pair.Value).ToList();
     private string EngineStatusPendingText => $"Checking {ActiveBackendEngineIds.Count} active engine{(ActiveBackendEngineIds.Count == 1 ? "" : "s")}…";
-    private string RunButtonText => _running ? "Analysing..."
+    /// <summary>The run step while a review runs: current, «Running», no disabled reason.</summary>
+    private IReadOnlyList<GuidedStep> WithRunState(IReadOnlyList<GuidedStep> steps) => !_running ? steps
+        : [.. steps.Select(s => s.Id == "run" ? s with { State = GuidedStepState.Current, StatusLabel = "Running", DisabledReason = null } : s)];
+
+    private DateTimeOffset _runStartedAt;
+    private string RunProgressText
+    {
+        get
+        {
+            var elapsed = DateTimeOffset.UtcNow - _runStartedAt;
+            var time = elapsed.TotalMinutes >= 1 ? $"{(int)elapsed.TotalMinutes} min {elapsed.Seconds} s" : $"{Math.Max(0, (int)elapsed.TotalSeconds)} s";
+            return $"{(_progressMessage is { Length: > 0 } stage ? stage.TrimEnd('.', '…') : "Running the review")} … {time}";
+        }
+    }
+
+    /// <summary>Re-renders once a second while the review runs, so the elapsed time moves and the page shows it is alive.</summary>
+    private async Task TickWhileRunningAsync()
+    {
+        while (_running)
+        {
+            await Task.Delay(1000);
+            if (!_running) break;
+            try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { break; }
+        }
+    }
+
+    /// <summary>The latest run for the active Target Environment: this session's, else the newest in this browser's history.</summary>
+    private FrontendQualityReviewReport? LatestRunForCases =>
+        _context is null ? null
+        : RuntimeReviews.QualityReview.Report ?? (HistoryRuns.Count > 0 ? HistoryRuns[0].Report : null);
+
+    private string RunButtonText => _running ? "Analysing …"
         : _engineStatusPending ? EngineStatusPendingText
         : _currentPageOnly ? "Review current page"
         : "Run Frontend Quality Review";
@@ -1624,6 +1715,8 @@
     private async Task RunReviewCoreAsync()
     {
         _running     = true;
+        _runStartedAt = DateTimeOffset.UtcNow;
+        _ = TickWhileRunningAsync();
         // Resolve again at execution time; UI selection never participates. Preserve
         // this page's engine choices only when the target identity is unchanged.
         var previousContext = _context;
@@ -1820,9 +1913,20 @@
     // ── Result views ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private FrontendQualityResultTab _tab = FrontendQualityResultTab.Summary;
-    private readonly Dictionary<FrontendQualityResultTab, ElementReference> _tabRefs = new();
+    private void SelectTabKey(string key) =>
+        _tab = FrontendQualityPostRunPresentation.Tabs.FirstOrDefault(t => FrontendQualityPostRunPresentation.TabId(t) == key, _tab);
 
-    private void SelectTab(FrontendQualityResultTab tab) => _tab = tab;
+    /// <summary>The result views as kit tabs, each with a one-sentence tooltip.</summary>
+    private static IReadOnlyList<Tabs.TabItem> ResultTabs(FrontendQualityResultView result) =>
+        [.. FrontendQualityPostRunPresentation.Tabs.Select(t => new Tabs.TabItem(FrontendQualityPostRunPresentation.TabId(t), TabLabel(t, result), Tip: t switch
+        {
+            FrontendQualityResultTab.Summary => "The release decision, the stat tiles and the few issues to act on first.",
+            FrontendQualityResultTab.Issues => "Every distinct problem once, with filters, recommendations and manual follow-up.",
+            FrontendQualityResultTab.Coverage => "What the review could reach: scope, engines, domains and target access.",
+            FrontendQualityResultTab.Evidence => "The source findings and evidence behind every issue.",
+            FrontendQualityResultTab.History => "The last runs for this Target Environment, stored in this browser.",
+            _ => null,
+        }))];
 
     /// <summary>A link inside a panel that opens another view: the clicked control disappears with its panel, so focus moves to the opened panel.</summary>
     private void OpenTab(FrontendQualityResultTab tab)
@@ -1865,26 +1969,6 @@
         if (_report is null || _urlTab == _tab) return;
         _urlTab = _tab;
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("tab", _tab == FrontendQualityResultTab.Summary ? null : _tab.ToString().ToLowerInvariant()), replace: true);
-    }
-
-    /// <summary>WAI-ARIA tabs: arrow keys, Home and End move between views and move focus with them.</summary>
-    private async Task OnTabKey(KeyboardEventArgs e, FrontendQualityResultTab current)
-    {
-        var tabs = FrontendQualityPostRunPresentation.Tabs;
-        var index = tabs.ToList().IndexOf(current);
-        var next = e.Key switch
-        {
-            "ArrowRight" => tabs[(index + 1) % tabs.Count],
-            "ArrowLeft" => tabs[(index - 1 + tabs.Count) % tabs.Count],
-            "Home" => tabs[0],
-            "End" => tabs[^1],
-            _ => current,
-        };
-        if (next == current) return;
-        _tab = next;
-        StateHasChanged();
-        if (_tabRefs.TryGetValue(next, out var element))
-            try { await element.FocusAsync(); } catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
     }
 
     private static string TabLabel(FrontendQualityResultTab tab, FrontendQualityResultView result) => tab switch

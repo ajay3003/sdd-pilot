@@ -579,7 +579,8 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         // Read the titles in their collapsed wording (the two open sections say "Hide …" while open).
         foreach (var id in OpenDisclosures) Toggle(page, id).Click();
 
-        var titles = page.Find("[data-testid=fqr-details]")
+        // 2026-12-11: the disclosures are one group (fqr-detail-group) inside Review details, not separate bars.
+        var titles = page.Find("[data-testid=fqr-details] > [data-testid=fqr-detail-group]")
             .QuerySelectorAll(":scope > .disclosure > .disclosure-toggle .disclosure-text")
             .Select(t => t.TextContent.Trim()).ToList();
 

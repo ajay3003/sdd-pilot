@@ -9,9 +9,9 @@
         {
             <li class="fqr-coverage-row" data-testid="fqr-coverage-row" data-coverage="@row.Label" data-state="@row.State">
                 <span class="fqr-coverage-label">@row.Label</span>
-                <span class="fqr-pill fqr-pill-@FrontendQualityCoverageStates.Tone(row.State)" data-testid="fqr-coverage-state">
+                <Tag Color="@FrontendQualityTags.Color(FrontendQualityCoverageStates.Tone(row.State))" Class="@($"fqr-pill fqr-pill-{FrontendQualityCoverageStates.Tone(row.State)}")" Title="@FrontendQualityTags.CoverageStateTip" data-testid="fqr-coverage-state">
                     <span aria-hidden="true">@FrontendQualityCoverageStates.Glyph(row.State)</span> @FrontendQualityCoverageStates.Label(row.State)
-                </span>
+                </Tag>
                 <span class="fqr-coverage-detail">@row.Detail</span>
             </li>
         }
