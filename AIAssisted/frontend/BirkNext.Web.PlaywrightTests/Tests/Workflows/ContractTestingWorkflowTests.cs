@@ -33,6 +33,9 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
 
     private static string Page => $"{BrowserTestServers.FrontendUrl}/api-quality-review/contracts";
 
+    /// <summary>The canonical address of the Contract checks tab (the old <see cref="Page"/> redirects here).</summary>
+    private static string CanonicalPage => $"{BrowserTestServers.FrontendUrl}/api-quality-review?view=contracts";
+
     /// <summary>Imports a contract by URL as a new contract; returns its key (from the detail heading's URL).</summary>
     private async Task<string> ImportByUrlAsync(IPage page, string url, string name)
     {
@@ -197,10 +200,15 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
             await PinCollectionAsync(page, graphQl, alias);
 
             // 2. The documented API: every ready test passes.
+            // 2026-12-11: Contract Testing is API Quality Review's «Contract checks» tab. The old address redirects with every parameter kept
+            // (its view= becomes cview=); the canonical address opens the same tests.
             _api.Broken = false;
             await page.GotoAsync($"{Page}?contract={rest}&view=tests", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex($@"/api-quality-review\?view=contracts&contract={rest}&cview=tests"), new() { Timeout = 60000 });
             var restOk = await RunReadyAsync(page, "REST ok");
-            await page.GotoAsync($"{Page}?contract={graphQl}&view=tests", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{CanonicalPage}&contract={graphQl}&cview=tests", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page.GetByTestId("ct-tab-tests")).ToBeVisibleAsync(new() { Timeout = 60000 });
+            page.Url.Should().Contain($"/api-quality-review?view=contracts&contract={graphQl}&cview=tests", "the canonical address opens the tab as it is");
             var gqlOk = await RunReadyAsync(page, "GraphQL ok");
 
             // 3. The API breaks its contract: the same tests fail, with the contract findings.

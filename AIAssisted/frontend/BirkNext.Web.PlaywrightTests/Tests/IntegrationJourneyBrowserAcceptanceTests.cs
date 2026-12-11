@@ -62,7 +62,11 @@ public sealed class IntegrationJourneyBrowserAcceptanceTests
                 executionRequests++;
         };
 
-        await page.GotoAsync(frontend + "/integration-quality-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+        // 2026-12-11: the journey panel lives in Integration Quality Review's «Setup & evidence» view, behind «Open integration journeys».
+        await page.GotoAsync(frontend + "/integration-quality-review?view=setup-evidence", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+        var journeysToggle = page.Locator("[data-testid=iqr-open-journeys-toggle]");
+        await journeysToggle.WaitForAsync(new() { Timeout = 60000 });
+        if (await journeysToggle.GetAttributeAsync("aria-expanded") != "true") await journeysToggle.ClickAsync();
         var panel = page.Locator("[data-testid=ijp-panel]");
         await panel.WaitForAsync(new() { Timeout = 60000 });
         await page.Locator("[data-testid=ijp-overview-row]").First.WaitForAsync(new() { Timeout = 60000 });

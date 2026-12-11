@@ -55,7 +55,8 @@ public sealed class ActiveEventTestingBrowserAcceptanceTests
         var sendRequests = 0;
         page.Request += (_, request) => { if (request.Method == "POST" && request.Url.Contains("/api/active-events/runs", StringComparison.Ordinal)) sendRequests++; };
 
-        await page.GotoAsync(frontend + "/integration-quality-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+        // 2026-12-11: the active test providers live in Integration Quality Review's «Setup & evidence» view.
+        await page.GotoAsync(frontend + "/integration-quality-review?view=setup-evidence", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
         var panel = page.Locator("[data-testid=act-panel]");
         await panel.WaitForAsync(new() { Timeout = 60000 });
         await page.Locator("[data-testid=act-open]").ClickAsync();

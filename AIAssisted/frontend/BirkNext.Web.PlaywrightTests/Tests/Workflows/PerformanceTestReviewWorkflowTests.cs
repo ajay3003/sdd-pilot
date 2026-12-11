@@ -81,11 +81,12 @@ public sealed class PerformanceTestReviewWorkflowTests : IAsyncLifetime
         {
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/performance-test-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             // No saved definition opens the empty state (2026-11-22): New definition creates the draft; with saved ones, + New definition.
-            await page.Locator("[data-testid=pt-empty-new], [data-testid=pt-tab-scenario]").First.WaitForAsync(new() { Timeout = 120000 });
+            // 2026-12-11: with saved definitions the page opens the load-test list (pt-home) and «New REST load test» is pt-home-new.
+            await page.Locator("[data-testid=pt-empty-new], [data-testid=pt-home-new], [data-testid=pt-tab-scenario]").First.WaitForAsync(new() { Timeout = 120000 });
 
             // 1. Scenario: one read-only request to the endpoint under test.
             if (await page.GetByTestId("pt-empty-new").CountAsync() > 0) await page.GetByTestId("pt-empty-new").ClickAsync();
-            else if (await page.GetByTestId("pt-new").CountAsync() > 0) await page.GetByTestId("pt-new").ClickAsync();
+            else if (await page.GetByTestId("pt-home-new").CountAsync() > 0) await page.GetByTestId("pt-home-new").ClickAsync();
             await page.GetByTestId("pt-tab-scenario").WaitForAsync(new() { Timeout = 30000 });
             await SetAsync(page, "pt-name", "Items API load");
             await TabAsync(page, "scenario");
