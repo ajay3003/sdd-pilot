@@ -21,7 +21,51 @@ Tip for the runner: call it with `-Command "& '…\run-workflow-tests.ps1' … -
 
 ## Outcomes (run 2)
 
-<!-- OUTCOMES -->
+Times are local start times. «Fix» says what was done; a fix marked *unverified* was made after the run and has not been re-run (no time
+before 20:00: one publish took 25 min and the 19 classes take well over an hour on this machine).
+
+| Class · test | Outcome | Duration | Error / root cause | Fix · final state |
+|---|---|---|---|---|
+| ApiQualityReviewWorkflowTests · Defects_are_found… | Passed | 27 s | — | — |
+| ApiReviewCheckedWorkflowTests · A_case_checked_by_API_review… | **Failed** | 55 s | `arc-case-checks` expected «also in Automated testplans», was «Introspection policy» (line 140). The case the test edits (`cases[0]`) is an empty duplicate of UT01 without technical values — **DEF-D1** (product). | Open product defect DEF-D1; test unchanged. |
+| AqrRealCallsWorkflowTests (7 tests) | Passed ×7 | 10–19 s each (3 m 14 s class) | — | — |
+| AqrUs52881RunWorkflowTests · The_US_52881_testplan_runs… | **Failed** | 40 s | `PUT /api/test-data/resources/us52881-barn answered 422` (line 116). Since f7e111dd (2026-12-10) `barnRegistreringId` is the field type «M2LB barnRegistreringId» and must be a UUID; the test wrote `PW-52881-UT01`. | Test fix: one distinct synthetic UUID per row (MD5 of `PW-52881-<ROW>`), `AqrUs52881RunWorkflowTests.cs:108–109`. *Unverified*; after it, the run also depends on DEF-D1 (the plan's duplicate cases have no request). |
+| AutomatedTestplanToolWorkflowTests · Automated_renovate_testplan… | Passed | 43 s | — | — |
+| AutomatedTestplanToolWorkflowTests · Automated_API_testplan_with_test_data… | **Failed** | 4 m 46 s | `atp-plan` «US 52881» never visible (line 144); AQR said «No testplan in this project has a case with the tool API Quality Review». Same shared US 52881 plan as above — **DEF-D1**. | Open product defect DEF-D1; test unchanged. |
+| ContractTestingWorkflowTests · REST_and_GraphQL_contracts… | Passed | 3 m 30 s | — (includes the new redirect + canonical-address assertions) | Test change (lead request): asserts `/api-quality-review/contracts?contract=X&view=tests` → `?view=contracts&contract=X&cview=tests`, and opens GraphQL once through the canonical `?view=contracts&…&cview=tests`. **Verified passed.** |
+| CoreTesterJourneyWorkflowTests · Manual_testing_core_journey… | **Failed** | 1 m 9 s | «Clicking the checkbox did not change its state» unchecking `mtd-select:checked` right after closing the add-to-plan dialog (line 117). The Technical variant with the same code passed → a re-render race. | Test fix: wait until `asp-dialog` is hidden and the network is idle, uncheck if still checked, then expect no checked scenario (`CoreTesterJourneyWorkflowTests.cs:114–123`). *Unverified.* |
+| CoreTesterJourneyWorkflowTests · Technical_testing_core_journey… | Passed | 2 m 21 s | — | — |
+| FrontendQualityReviewWorkflowTests · Defects_block_the_release… | **Failed** | 4 m 30 s | Timeout waiting for `table.fqr-engine-matrix` (Fixtures/FrontendQualityReviewPage.cs:34). Since the BirkNext.Ui migration (c319fca9) the matrix is the kit `<Table Class=…>`, which puts the class on its wrapper `div.ui-table-wrap`, not on `<table>`. The run itself completed (coverage tab and diagnostics toggle were reached). | Test fix: `.fqr-engine-matrix table` in `Fixtures/FrontendQualityReviewPage.cs:33` and `Tests/FrontendQualityReviewLayoutMeasurementTest.cs:454`. *Unverified.* |
+| IntegrationCatalogSeedWorkflowTests · M2lb_dev_template… | Passed | 29 s | — | — |
+| IntegrationTestingWorkflowTests · Old_address_redirects… | Passed | 1 m 18 s | — | — |
+| Kode67InApiQualityReviewWorkflowTests · The_old_page_opens_the_Kode67_testplan… | **Failed** | 2 m 10 s | The redirect works (URL `…?view=testplaner&plan=m2lb-kode67-api-ende-til-ende#testplaner`), but no `atp-case` (line 43): the Kode 6/7 plan is seeded only for an M2LB import (`sourceMarkers` SkoleService, AutorisasjonService, …) and the test imported nothing (the class was written without being run). | Test fix: import the six-service pipeline archive (`PipelineReviewSecurityWorkflowTests.PipelineArchive`) first (`Kode67InApiQualityReviewWorkflowTests.cs:38–41`). *Unverified.* |
+<!-- MORE-OUTCOMES -->
+
+## Lead requests (inventory) — done
+
+1. `PerformanceTestReviewWorkflowTests.cs:84–89`: the start now waits for `pt-empty-new`, `pt-home-new` or `pt-tab-scenario` and clicks
+   `pt-home-new` («New REST load test» on the load-test list, `PerformanceTestReview.razor:464`) when saved definitions exist — no longer
+   clean-database only. (Already in the lead's WIP commit 5f79b68a.)
+2. `Tests/ActiveEventTestingBrowserAcceptanceTests.cs:58` and `Tests/IntegrationJourneyBrowserAcceptanceTests.cs:65` open
+   `/integration-quality-review?view=setup-evidence`; the journey test opens the `iqr-open-journeys` disclosure (`iqr-open-journeys-toggle`)
+   before waiting for `ijp-panel`. Both are environment-gated and normally skip; not run here. (In 5f79b68a.)
+3. `ContractTestingWorkflowTests.cs`: keeps entering through `/api-quality-review/contracts`, asserts the redirect to the canonical
+   `?view=contracts&contract=…&cview=tests` once, and opens the GraphQL tests once through the canonical address (`CanonicalPage`). Passed in run 2.
+
+## Changed files (this agent)
+
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/PerformanceTestReviewWorkflowTests.cs` (pt-home-new) — committed by the lead in 5f79b68a
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/ActiveEventTestingBrowserAcceptanceTests.cs` (setup-evidence view) — in 5f79b68a
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/IntegrationJourneyBrowserAcceptanceTests.cs` (setup-evidence view + disclosure) — in 5f79b68a
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/ContractTestingWorkflowTests.cs` (redirect + canonical address) — in 5f79b68a
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/AqrUs52881RunWorkflowTests.cs` (UUID barnRegistreringId)
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/CoreTesterJourneyWorkflowTests.cs` (wait before unchecking)
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Fixtures/FrontendQualityReviewPage.cs` (`.fqr-engine-matrix table`)
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/FrontendQualityReviewLayoutMeasurementTest.cs` (same selector)
+- `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/Kode67InApiQualityReviewWorkflowTests.cs` (M2LB-like import first)
+- `AIAssisted/docs/testing/technical-testing-journeys/D-existing-journeys-rerun.md` (this report)
+
+No product file was changed.
 
 ## Defects and root causes
 

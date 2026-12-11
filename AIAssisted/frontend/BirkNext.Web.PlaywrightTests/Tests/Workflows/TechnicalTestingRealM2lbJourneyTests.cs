@@ -254,7 +254,8 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             step = "5-plans";
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            var seeded = page.Locator("[data-testid=mt-plan]", new() { HasText = "M2LB.Common – Renovate" }).First;
+            // The list shows 8 plans first («Vis n flere»); a seeded M2LB plan on the first page is run.
+            var seeded = page.Locator("[data-testid=mt-plan]", new() { HasText = "Skolenærvær – API-kall ende til ende" }).First;
             await Assertions.Expect(seeded).ToBeVisibleAsync(new() { Timeout = 300000 });
             var planRows = await page.GetByTestId("mt-plan").EvaluateAllAsync<string[]>("els => els.map(e => (e.querySelector('.msb-plan-name')?.textContent ?? '').trim() + ' — ' + (e.querySelector('[data-testid=mt-plan-facts]')?.textContent ?? '').trim())");
             Log($"Technical plans ({planRows.Length}): " + string.Join(" | ", planRows));

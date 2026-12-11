@@ -13,7 +13,8 @@ public static class LogStore
 {
     public static LogEntryRecord ToRecord(LogEntryView e) => new()
     {
-        Time = e.Time,
+        // 2026-12-11 (journey E): entries carry local time (+01:00); PostgreSQL timestamptz accepts only offset 0, so nothing was stored.
+        Time = e.Time.ToUniversalTime(),
         Level = e.Level,
         LevelRank = (short)Math.Max(0, LogLevelNames.Rank(e.Level)),
         Category = Cut(e.Category, 300) ?? "",

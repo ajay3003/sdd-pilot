@@ -33,7 +33,10 @@ Setup: `ContractStandIn` started; active Target Environment «Views stand-in (De
 | 11 | Import the stand-in OpenAPI contract by URL | /api-quality-review?view=contracts&contract=views-rest-7ea1da&cview=operations | `ct-detail` names it | key views-rest-7ea1da | tool-11-import-the-stand-in-s-openapi-contract-by-url.png | PASS |
 | 12–14 | Contract views `cview=chains/coverage/lifecycle` | /api-quality-review?view=contracts&contract=views-rest-7ea1da&cview=<key> | `ct-tab-<key>` aria-selected=true; the only selected tab | as asserted for all three | tool-12/13/14-aqr-contract-cview-<key>.png | PASS ×3 |
 
-Run 2 (SystemSettingsSections after the product fix and the corrected heading expectations): still running when this report was written at 19:17 — publish started 19:09 in `%TEMP%\birknext-wf-E2`; check `%TEMP%\birknext-wf-E2\results\SystemSettingsSectionsWorkflowTests.trx`. Expected: config-health still FAILS (open overflow defect); logging, manual-testing and review-context-validation pass.
+Run 2 (SystemSettingsSections after the product fix and the corrected heading expectations): 19:09–19:42 (~33 min; publish ran alongside run 1), trx outcome **Failed**, 40/42 steps, 7 m 20 s, no page errors. Fixed: manual-testing
+(PASS, «Testoversikt default layout»), review-context-validation (PASS: opens General — the product fix works). Still failing, both **real
+product defects**: config-health (scrollWidth 392 at 390 px) and logging — with the heading check now passing, the 390 px check runs and
+fails: **scrollWidth 473 at 390 px** (the Log levels table does not fit a phone width). All other 38 steps PASS as in run 1.
 
 ## 1. TechnicalTestingViewsWorkflowTests — run 1: PASSED (17/17, 3 m 44 s, no page errors)
 
@@ -70,7 +73,7 @@ named, menu «Target Environments», no horizontal scroll at both widths. Screen
 | 2 | section=config-health | **FAIL** | **Horizontal scroll at 390 px: scrollWidth 392** (2 px overflow). Product defect, not fixed (time; element not identified). |
 | 3 | feature-visibility | PASS | |
 | 4 | seeded-content | PASS | |
-| 5 | logging | FAIL (test expectation) | Menu marked; content has no literal «Logging» — the section opens on its «Log levels» tab. Test now expects «Log levels». **Screenshot also shows a real backend defect:** «The log entries could not be saved to the database: Cannot write DateTimeOffset with Offset=01:00:00 to PostgreSQL type 'timestamp with time zone', only offset 0 (UTC) is supported.» (Stored logs card, ss-05-section-logging.png). Not fixed — backend, outside this scope; reported. |
+| 5 | logging | FAIL (test expectation) | Menu marked; content has no literal «Logging» — the section opens on its «Log levels» tab. Test now expects «Log levels»; in run 2 the heading passes and the step **FAILS on a real overflow at 390 px (scrollWidth 473)**. **Screenshot also shows a real backend defect:** «The log entries could not be saved to the database: Cannot write DateTimeOffset with Offset=01:00:00 to PostgreSQL type 'timestamp with time zone', only offset 0 (UTC) is supported.» (Stored logs card, ss-05-section-logging.png). Not fixed — backend, outside this scope; reported. |
 | 6 | platform | PASS | |
 | 7 | manual-testing | FAIL (test expectation) | Menu «Test Planning» marked; content opens on «Manual Testing — Testoversikt default layout» (no literal «Test Planning»). Test now expects that heading. |
 | 8–23 | specification-format, azure-devops-test-plans, data-quality, translation, target-environments, git-sources, package-info, frontend-quality-engines, performance-test-engines, ai, environment-diagnostics, diagnostics, project-compatibility, content-integrity, explorer-text-coverage, doc-health | PASS | all named, no horizontal scroll at 1440/390 |
@@ -84,7 +87,7 @@ named, menu «Target Environments», no horizontal scroll at both widths. Screen
 
 ## Defects found
 
-1. **Configuration Health overflows at 390 px** (scrollWidth 392). Open.
+1. **Configuration Health overflows at 390 px** (scrollWidth 392) and **Logging overflows at 390 px** (scrollWidth 473, Log levels table). Open; SystemSettingsSectionsWorkflowTests stays red until they are fixed.
 2. **Stored logs cannot be written to PostgreSQL**: `DateTimeOffset` with a +01:00 offset sent to a `timestamp with time zone` column (Npgsql only accepts UTC). Shown in System Settings → Logging → Stored logs. Backend; open.
 3. **Developer-only System Settings section by address showed a blank page** outside Development. Fixed (see changed files).
 4. (Data gap, not a defect) The synthetic project gives Teknisk testoversikt no figure with a `?work=` link, so the click from the overview is unproven; the `?work=` address itself works.

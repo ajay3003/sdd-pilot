@@ -36,6 +36,10 @@ public sealed class Kode67InApiQualityReviewWorkflowTests(ITestOutputHelper outp
         page.PageError += (_, error) => pageErrors.Add(error);
         try
         {
+            // 2026-12-11 (first run): the Kode 6/7 plan is seeded for M2LB only — without an import with M2LB's service folders the isolated
+            // database has no such plan and the tab lists no case. The pipeline archive has the six service folders.
+            var project = SyntheticProjects.NewName("PwK67");
+            await SyntheticProjects.ImportAndUseAsync(page, project, PipelineReviewSecurityWorkflowTests.PipelineArchive(project));
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/security-classification-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.WaitForURLAsync("**/api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende*", new() { Timeout = 120000 });
 
