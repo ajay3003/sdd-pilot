@@ -96,6 +96,10 @@ public static class ReviewNavigator
     /// traceability, decisions), the shared applicability evaluation (sidebar rows with a ReviewId) and the project inputs. Rows hidden by
     /// Feature & Menu Visibility are left out — never recommended, never counted.
     /// </summary>
+    /// <summary>2026-12-11: Verktøy tools whose evidence is the analysed source snapshot (Dependency Review), so they belong to the «Source review»
+    /// path whatever sidebar section holds them.</summary>
+    private static bool ReadsSource(string route) => route is "dependency-review";
+
     public static IReadOnlyList<ReviewCapability> Build(
         IReadOnlyList<WorkflowStepViewModel> steps, ProjectInputs inputs, SourceBindingState binding, ChangeProvenanceState change,
         Func<string, ReviewApplicability?> applicability, FeatureVisibilityService? features, bool generatedDocumentationPresent, bool comparableDocuments)
@@ -155,7 +159,7 @@ public static class ReviewNavigator
             var runtime = NeedsTarget(id);
             if (FeatureAvailabilityCatalog.IsUnavailable(item.FeatureId))
             {
-                capabilities.Add(new(id, item.Label, section.Id == "source-review" ? ReviewSection.Source : runtime ? ReviewSection.Runtime : ReviewSection.QualityTesting,
+                capabilities.Add(new(id, item.Label, section.Id == "source-review" || ReadsSource(item.Route) ? ReviewSection.Source : runtime ? ReviewSection.Runtime : ReviewSection.QualityTesting,
                     ReviewApplicabilityState.NotApplicable, ReviewReadiness.NotApplicable, ReviewRequiredness.Optional, ReviewDecisionState.NoDecisionTracked,
                     item.Route, [], "Unavailable in this installation."));
                 continue;
@@ -165,6 +169,8 @@ public static class ReviewNavigator
                 "document-review" => ReviewSection.Documentation,
                 "traceability" => ReviewSection.Traceability,
                 "source-review" => ReviewSection.Source,
+                // 2026-12-11: tools moved to «Verktøy» that read the source snapshot stay source reviews (the sidebar section is navigation only).
+                _ when ReadsSource(item.Route) => ReviewSection.Source,
                 "extensions" => ReviewSection.Extensions,
                 _ => runtime ? ReviewSection.Runtime : ReviewSection.QualityTesting,
             };

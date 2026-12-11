@@ -33,7 +33,7 @@ public sealed class NavMenuSourceAnalysisTests : BunitContext
         entries.Should().ContainInConsecutiveOrder("Prosjektkilder", "Source Management", "Demo Projects", "Target Environments", "§Delivery Management");
         entries.Should().ContainInConsecutiveOrder("§Traceability & Impact", "Requirements Traceability", "Relationship Review", "Snapshots", "§Source & Architecture");
         entries.Should().NotContain("Change Traceability", "optional Azure DevOps provenance is off by default");
-        entries.Should().ContainInConsecutiveOrder("§Source & Architecture", "Source Analysis", "Schema Studio", "Generated Documentation Explorer", "Generated Documentation Health", "Technology Coverage", "Dependency Review", "Environment Analysis");
+        entries.Should().ContainInConsecutiveOrder("§Source & Architecture", "Source Analysis", "Schema Studio", "Generated Documentation Explorer", "Generated Documentation Health", "Technology Coverage", "Environment Analysis");
         cut.FindAll("a[href='azure-environment']").Should().ContainSingle();
         cut.Find("a[href='source-analysis'] .nav-icon-source-analysis").GetAttribute("aria-hidden").Should().Be("true");
     }

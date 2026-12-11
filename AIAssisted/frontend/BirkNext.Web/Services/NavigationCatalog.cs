@@ -183,7 +183,6 @@ public static class NavigationCatalog
                 Hint: "generated documentation in the current project: availability, provenance, freshness and consistency", WrapLabel: true, Aliases: ["Generated Documentation"]),
             new("technology-coverage", "Technology Coverage", "nav-icon-source-analysis", Always,
                 Hint: "what the source contains and what BirkNext can assess"),
-            new("dependency-review", "Dependency Review", "nav-icon-constitution-compliance", Always, ReviewId: "dependency-review"),
             // The page is the Azure provider of environment analysis; the menu stays generic and names the provider in the status.
             new("azure-environment", "Environment Analysis", "nav-icon-source-analysis", f => f.AzureEnvironmentAnalysis,
                 ReviewId: "azure-environment", Hint: "read-only cloud environment inventory (provider: Azure)", ProviderWhenApplicable: "Azure", FeatureId: "environment-analysis",
@@ -220,15 +219,22 @@ public static class NavigationCatalog
                 Hint: "the test plans tagged technical, and the tools' recorded results per area with environment, time and identity",
                 Aliases: ["Testplaner", "Technical results", "Investigate failures", "Verify & investigate"]),
         ], "nav-icon-workflow"),
-        // 2026-12-11 (user: «Move Performance Test Review to verktøy section in main menu and it should be visible to technical testers»): the
-        // tools a technical tester runs, as the Technical Testing sidebar's «Verktøy» group. Performance Test Review first; it holds the
-        // automated performance testplans (?view=testplans).
+        // 2026-12-11 (user: «Move Performance Test Review to verktøy section in main menu and it should be visible to technical testers»; later
+        // «fix All modules … so that menu items are under correct section (like technical and manual testing view)»): the tools a technical tester
+        // runs, in the same order as the Technical Testing sidebar's «Verktøy» group (tt-tools). Each module is in exactly one section.
         new("tools", "Verktøy",
         [
+            new("api-quality-review", "API Quality Review", "nav-icon-constitution-compliance", f => f.ApiQualityReview, ReviewId: "api-quality-review", Aliases: ["AQR", "API & Integration Quality"]),
+            new("api-quality-review/contracts", "Contract Testing", "nav-icon-task-alignment", Always, Hint: "stored REST/GraphQL contracts: versions, tests, readiness, runs, impact and coverage",
+                Aliases: ["Contract-Driven Testing", "Contracts"]),
+            new("integration-quality-review", "Integration Quality Review", "nav-icon-constitution-compliance", f => f.IntegrationQualityReview, ReviewId: "integration-quality-review",
+                Aliases: ["IQR", "API & Integration Quality"]),
+            new("frontend-quality-review", "Frontend Quality Review", "nav-icon-constitution-compliance", f => f.FrontendQualityReview, ReviewId: "frontend-quality-review", Aliases: ["FQR"]),
             new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6", "Ytelse", "Automated testplans"]),
             // 2026-12-11 (user: «And this should be moved to verktøy»): Pipeline Review — delivery flow and security scanning of the pipeline
             // definitions, with the testplans its checks prove (?view=testplans).
             new("pipeline-review", "Pipeline Review", "nav-icon-task-alignment", Always, ReviewId: "pipeline-review", Aliases: ["Pipelines", "Trivy", "MSDO", "Security scanning", "Sikkerhetsskanning"]),
+            new("dependency-review", "Dependency Review", "nav-icon-constitution-compliance", Always, ReviewId: "dependency-review"),
         ], "nav-icon-constitution-compliance"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
         // is the prerequisite of the runs that need test identities/assets (Performance, Critical E2E; readiness shown in API/Integration);
@@ -238,20 +244,14 @@ public static class NavigationCatalog
             new("test-coverage-review", "Test Coverage & Overlap Review", "nav-icon-task-alignment", Always),
             new("code-risk-review", "Code Risk Review", "nav-icon-constitution-compliance", Always, ReviewId: "code-risk-review"),
             new("test-data", "Test Data", "nav-icon-task-alignment", Always, Hint: "approved typed test data: values, payloads, files, entity references, data sets, expected results"),
-            new("api-quality-review/contracts", "Contract Testing", "nav-icon-task-alignment", Always, Hint: "stored REST/GraphQL contracts: versions, tests, readiness, runs, impact and coverage",
-                Aliases: ["Contract-Driven Testing", "Contracts"]),
             new("integration-suites", "Integration Test Suites", "nav-icon-task-alignment", Always, WrapLabel: true,
                 Hint: "from an analysed source snapshot: contracts, tests, test data, flow, Kode 6/7 scenarios, readiness and what remains before a run",
                 Aliases: ["Integration Suites", "Generate Suite", "ATG"]),
             new("execution-results", "Test Execution & Evidence", "nav-icon-task-alignment", Always, Hint: "actual results of every test module: runs, outcomes, request/response, timelines, traceability, retention"),
             new("parquet-viewer", "Parquet Quality Review", "nav-icon-task-alignment", Always, Hint: "validate a Parquet file against its source contract: schema, generated rules, coverage, profile, baseline, evidence",
                 Aliases: ["Parquet"]),
-            new("frontend-quality-review", "Frontend Quality Review", "nav-icon-constitution-compliance", f => f.FrontendQualityReview, ReviewId: "frontend-quality-review", Aliases: ["FQR"]),
-            new("api-quality-review", "API Quality Review", "nav-icon-constitution-compliance", f => f.ApiQualityReview, ReviewId: "api-quality-review", Aliases: ["AQR", "API & Integration Quality"]),
             new("integration-topology", "Integration Topology", "nav-icon-source-analysis", Always, Hint: "components, interfaces (REST, GraphQL, messaging, file/storage) and connections with their sources",
                 Aliases: ["API & Integration Quality"]),
-            new("integration-quality-review", "Integration Quality Review", "nav-icon-constitution-compliance", f => f.IntegrationQualityReview, ReviewId: "integration-quality-review",
-                Aliases: ["IQR", "API & Integration Quality"]),
             // Formerly reachable only from Integration Quality Review and Test Coverage: a module of its own (declared journeys and their revisions).
             new("integration-journeys", "Integration Journeys", "nav-icon-source-analysis", Always, WrapLabel: true,
                 Hint: "the integration journeys declared for the project: name, ordered component chain and revision history", Aliases: ["Journeys", "Declared journeys"]),
@@ -475,6 +475,12 @@ public static class WorkspaceViews
     /// </summary>
     public static IReadOnlyList<WorkspaceViewDefinition> All { get; } = [.. Definitions().OrderBy(v => SelectorOrder.ToList().IndexOf(v.View))];
 
+    /// <summary>2026-12-11: the tools in the Technical Testing sidebar's «Verktøy» order — the same list in All Modules (section «tools») and the
+    /// views that show all tools.</summary>
+    /// (A property, not a field: <see cref="All"/> is initialised before the fields below it.)
+    public static IReadOnlyList<string> ToolRoutes =>
+        ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"];
+
     private static IReadOnlyList<WorkspaceViewDefinition> Definitions() =>
     [
         new(WorkspaceView.AllModules, "All Modules", "Every module, grouped by area. Nothing is hidden by a workspace here.", "all-modules", [], []),
@@ -500,10 +506,14 @@ public static class WorkspaceViews
             new("tl-prepare", "Functional test preparation", "nav-icon-workflow", ["manual-testing", "manual-testing/plan", "test-data"]),
             new("tl-coverage", "Coverage & traceability", "nav-icon-artifact-traceability", ["artifact-traceability", "test-coverage-review", "correlation-review"]),
             new("tl-execution", "Execution & regression", "nav-icon-task-alignment", ["ui-test-automation", "execution-results", "integration-suites"]),
-            new("tl-technical", "Technical quality", "nav-icon-constitution-compliance",
-                ["technical-testing", "api-quality-review/contracts", "api-quality-review", "integration-quality-review", "performance-test-review", "frontend-quality-review",
-                 // 2026-12-01: project extensions, shown only when they apply to the selected project (ProjectExtensionState).
-                 ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
+            new("tl-technical", "Technical testing", "nav-icon-workflow", ["technical-testing"]),
+            // 2026-12-11 (user: «menu items under correct section (like technical and manual testing view)»): the tools in a «Verktøy» group, in the
+            // Technical Testing sidebar's order (the test tools; Pipeline and Dependency Review are Developer and Architect tools), and the project
+            // extensions in their own group as there.
+            new("tl-tools", "Verktøy", "nav-icon-constitution-compliance",
+                ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review"]),
+            // 2026-12-01: project extensions, shown only when they apply to the selected project (ProjectExtensionState).
+            new("tl-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
             new("tl-environment", "Environments & setup", "nav-icon-target", [NavigationCatalog.TargetEnvironmentsRoute]),
         ]),
         CreateManualTesting(),
@@ -528,7 +538,7 @@ public static class WorkspaceViews
             // Review was almost hidden).
             new("tt-tools", "Verktøy", "nav-icon-constitution-compliance",
                 // 2026-12-08 (user): Dependency Review is one of the tools too (last; still in Developer and Architect).
-                ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"]),
+                ToolRoutes),
             // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
             // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
             new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
@@ -538,17 +548,20 @@ public static class WorkspaceViews
         [
             new("dev-source", "Source", "nav-icon-source-analysis", ["sources", "source-analysis", "project-import", "demo-projects"]),
             new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability"]),
-            new("dev-quality", "Code quality & build", "nav-icon-constitution-compliance", ["code-risk-review", "dependency-review", "pipeline-review", "technology-coverage", NavigationCatalog.GeneratedDocumentationHealthRoute]),
-            new("dev-api", "APIs & contracts", "nav-icon-task-alignment", ["api-quality-review", "api-quality-review/contracts", "schema-studio"]),
+            new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
+            // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
+            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "api-quality-review/contracts", "pipeline-review", "dependency-review"]),
             new("dev-impact", "Change impact & tests", "nav-icon-impact-analysis", ["impact-analysis", "execution-results"]),
             new("dev-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),
         Groups(WorkspaceView.Architect, "Architect", "Explore architecture, dependencies and integration boundaries.", "system-understanding",
         [
-            new("arch-system", "System & integrations", "nav-icon-system-understanding", ["system-understanding", "integration-topology", "integration-quality-review"]),
+            new("arch-system", "System & integrations", "nav-icon-system-understanding", ["system-understanding", "integration-topology"]),
             new("arch-source", "Source & structure", "nav-icon-source-analysis",
-                ["sources", "source-analysis", "technology-coverage", "dependency-review", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
-            new("arch-data", "Data & contracts", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio", "api-quality-review/contracts", "api-quality-review"]),
+                ["sources", "source-analysis", "technology-coverage", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
+            new("arch-data", "Data models & schemas", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio"]),
+            // 2026-12-11: the tools an architect uses, as a «Verktøy» group in the Technical Testing sidebar's order.
+            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "dependency-review"]),
             new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "change-review", "artifact-traceability", "snapshots", "azure-environment"]),
             new("arch-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),

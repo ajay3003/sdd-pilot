@@ -279,14 +279,14 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("delivery-reporting", new[] { NavigationCatalog.DeliverySnapshotsRoute, NavigationCatalog.DeliveryOverviewRoute, "delivery-reporting" })]
     [InlineData("document-review", new[] { "specification-explorer", "constitution-explorer", "dpia-explorer", "change-review", "data-model-explorer", "plan-explorer", "task-explorer", "quality/document", "task-alignment", "documentation-drift" })]
     [InlineData("traceability", new[] { "artifact-traceability", "correlation-review", "snapshots" })] // Impact Analysis is optional and off by default
-    [InlineData("source-review", new[] { "source-analysis", "schema-studio", "generated-documentation-explorer", "generated-documentation-health", "technology-coverage", "dependency-review", "azure-environment" })]
+    [InlineData("source-review", new[] { "source-analysis", "schema-studio", "generated-documentation-explorer", "generated-documentation-health", "technology-coverage", "azure-environment" })]
     // The Manual Testing workspace: home, then its three stages in the tester's order (Plan & prepare is Test Plan Suggestions, moved here).
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
     // The Technical Testing workspace (2026-12-06): home, then Finn og forstå, Planlegg og klargjør and Testplaner, as in Manual Testing.
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
-    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "api-quality-review/contracts", "integration-suites", "execution-results", "parquet-viewer", "frontend-quality-review", "api-quality-review", "integration-topology", "integration-quality-review", "integration-journeys", "ui-test-automation" })]
+    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "integration-suites", "execution-results", "parquet-viewer", "integration-topology", "integration-journeys", "ui-test-automation" })]
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
-    [InlineData("tools", new[] { "performance-test-review", "pipeline-review" })]
+    [InlineData("tools", new[] { "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review" })]
     [InlineData("extensions", new[] { "security-classification-review", "extensions/skolenaervaer" })]
     [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
@@ -424,7 +424,9 @@ public sealed class NavMenuLayoutTests : BunitContext
         routes.IndexOf("code-risk-review").Should().BeLessThan(firstTargetBound, "code risk triage reads only the source snapshot");
         routes.IndexOf("test-data").Should().BeLessThan(firstTargetBound, "Test Data is a prerequisite of the runs that need test identities/assets")
             .And.BeLessThan(routes.IndexOf("ui-test-automation"));
-        routes.IndexOf("integration-quality-review").Should().Be(routes.IndexOf("integration-topology") + 1, "Topology (what connects) directly precedes IQR");
+        // 2026-12-11: IQR moved to «Verktøy» with the other tools (in the Technical Testing order); Topology stays here as its prerequisite.
+        routes.Should().NotContain("integration-quality-review");
+        RoutesOf("tools").Should().Equal(WorkspaceViews.ToolRoutes, "All Modules lists the tools in the Technical Testing sidebar's order");
         routes.Last().Should().Be("ui-test-automation");
     }
 

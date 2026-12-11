@@ -34,7 +34,15 @@ public static class ToolTestPlans
     {
         CaseTools.Performance => TestCaseType.Performance,
         CaseTools.Accessibility => TestCaseType.Accessibility,
+        CaseTools.FrontendQualityReview => TestCaseType.Accessibility,
         _ => null,
+    };
+
+    /// <summary>2026-12-11: the names that count as the tool — Frontend Quality Review also answers to the older «Accessibility».</summary>
+    public static IReadOnlyList<string> Aliases(string tool) => tool switch
+    {
+        CaseTools.FrontendQualityReview => [CaseTools.FrontendQualityReview, CaseTools.Accessibility],
+        _ => [tool],
     };
 
     /// <summary>The case is in use (not excluded and not replaced).</summary>
@@ -42,11 +50,11 @@ public static class ToolTestPlans
 
     /// <summary>The case belongs to the tool: its Verktøy names it, or its Testtype is the tool's type.</summary>
     public static bool UsesTool(TestCaseDraft c, string tool) =>
-        CaseTools.Uses(c.Edits, tool, c.EffectiveSteps) || TypeOf(tool) is { } type && c.EffectiveType == type;
+        Aliases(tool).Any(name => CaseTools.Uses(c.Edits, name, c.EffectiveSteps)) || TypeOf(tool) is { } type && c.EffectiveType == type;
 
     /// <summary>The plan is tagged Automatisert in Testplaner with the tool among its tools.</summary>
     public static bool PlanTagged(TestPlanDraft plan, string tool) =>
-        plan.Automation is { Automated: true } a && a.Tools.Contains(tool, StringComparer.OrdinalIgnoreCase);
+        plan.Automation is { Automated: true } a && Aliases(tool).Any(name => a.Tools.Contains(name, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>The case is run automatically by the tool: its Utførelse is Automatisert, or its plan is tagged Automatisert with the tool
     /// (a plan tagged Automatisert for another tool does not make its manual cases this tool's).</summary>

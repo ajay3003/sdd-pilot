@@ -32,6 +32,17 @@
         @* Before a run the primary action sits in the decision area below, directly under target, profile and readiness. *@
     </PageHeader>
 
+    @* 2026-12-11 (user: «Frontend Quality Review … Add automated testplan tab»): Review | Automated testplans, as in API Quality Review and
+       Performance Test Review. The review itself is unchanged under «Review». *@
+    <Tabs Items="PageViews" Selected="@PageView" Label="Frontend Quality Review views" Class="aqr-page-views" data-testid="fqr-page-views" />
+    @if (PageView == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId)
+    {
+        <BirkNext.Web.Components.FrontendQualityTestPlansPanel />
+    }
+    else
+    {
+    <div class="fqr-review-view" data-testid="fqr-review-view">
+
     @if (_report is null)
     {
         var landing = BuildLanding();
@@ -1006,6 +1017,8 @@
         </div>
     }
 
+    </div>
+    }
 </div>
 
 @code {
@@ -1822,6 +1835,12 @@
     private string? _focusId;
 
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+    /// <summary>2026-12-11: the page view — «review» (default) or «testplans» (Automated testplans).</summary>
+    private string PageView => ViewParam == BirkNext.Web.Services.ToolTestPlansPresentation.ViewId ? ViewParam : "review";
+    private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
+        [new("review", "Review", IconName.MagnifyingGlass, Href: "/frontend-quality-review"),
+         new(BirkNext.Web.Services.ToolTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/frontend-quality-review?view={BirkNext.Web.Services.ToolTestPlansPresentation.ViewId}")];
     /// <summary>A review stored on the server (Technical Testing → Verify): opened read-only as a previous run, exactly as it completed.</summary>
     [SupplyParameterFromQuery(Name = "storedRun")] public Guid? StoredRunParam { get; set; }
     private string? _storedRunError;

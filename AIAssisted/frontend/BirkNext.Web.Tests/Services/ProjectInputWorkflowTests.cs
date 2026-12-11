@@ -180,7 +180,7 @@ public sealed class ProjectInputWorkflowTests
         r.PathOf(WorkflowPathKind.Documents)!.State.Should().Be(WorkflowPathState.Unavailable);
         r.PathOf(WorkflowPathKind.Documents)!.PrimaryLabel.Should().Be("Import project documents");
         r.PathOf(WorkflowPathKind.Runtime)!.State.Should().Be(WorkflowPathState.NeedsSetup);
-        r.ApplicableReviews.Select(x => (x.ReviewId, x.Lane)).Should().Contain([("dependency-review", "Source & Architecture"), ("pipeline-review", "Verktøy")], "2026-12-11: Pipeline Review is a tool (Verktøy)");
+        r.ApplicableReviews.Select(x => (x.ReviewId, x.Lane)).Should().Contain([("dependency-review", "Verktøy"), ("pipeline-review", "Verktøy")], "2026-12-11: Pipeline Review and Dependency Review are tools (Verktøy)");
         r.AlternativeActions.Should().BeEmpty();
         VerifyNoDocumentSteps();
     }
@@ -374,7 +374,7 @@ public sealed class ProjectInputWorkflowTests
             ["generated-documentation-health", "documentation-drift", "change-traceability", "task-alignment"],
             "no generated docs in the session and no Azure DevOps: these optional reviews never appear by category");
         r.ApplicableReviews.Should().Contain(x => x.ReviewId == "quality-review" && x.Lane == "Specifications & Planning");
-        r.ApplicableReviews.Should().Contain(x => x.ReviewId == "dependency-review" && x.Lane == "Source & Architecture", "source prerequisites unchanged");
+        r.ApplicableReviews.Should().Contain(x => x.ReviewId == "dependency-review" && x.Lane == "Verktøy", "source prerequisites unchanged; 2026-12-11 the tool sits under Verktøy");
         NavigationCatalog.Sections.SelectMany(s => s.Items)
             .Where(i => i.Route is "task-alignment" or "documentation-drift" or NavigationCatalog.GeneratedDocumentationHealthRoute)
             .Should().HaveCount(3).And.OnlyContain(i => i.ReviewId == null, "no applicability-driven workflow step is derived from these rows");
@@ -388,7 +388,7 @@ public sealed class ProjectInputWorkflowTests
 
         var r = await ReadinessAsync();
 
-        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Source & Architecture", "Quality & Testing", "Verktøy"]);
+        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Quality & Testing", "Verktøy"], "2026-12-11: the tools (Dependency Review included) are under Verktøy");
         r.ApplicableReviews.Should().NotContain(x => x.ReviewId == "quality-review", "no documents: no requirements to review");
         r.NextRecommendedAction!.Key.Should().Be(WorkflowPaths.ChoosePathKey, "source and runtime are both open paths; neither is forced");
         r.PathOf(WorkflowPathKind.Source)!.State.Should().Be(WorkflowPathState.Ready);

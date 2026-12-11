@@ -359,7 +359,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
     public void CollapsedSidebar_ShowsGroupIconsWithFlyouts_CompactSearch_AndIsRemembered()
     {
         State.SetView(WorkspaceView.AllModules); // the full catalog's groups as rail icons
-        Services.GetRequiredService<NavigationManager>().NavigateTo("api-quality-review");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("test-data");
         var cut = Render<NavMenu>();
         cut.Find("[data-testid=nav-collapse-toggle]").GetAttribute("aria-label").Should().Be("Collapse sidebar");
 
@@ -377,7 +377,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
         quality.Click();
         cut.Find("[data-testid=nav-rail-quality-testing]").GetAttribute("aria-expanded").Should().Be("true");
         cut.Find("[data-testid=nav-flyout][data-flyout=quality-testing]").GetAttribute("role").Should().Be("menu");
-        cut.Find("[data-testid=nav-flyout] a[href='api-quality-review']").GetAttribute("aria-current").Should().Be("page");
+        cut.Find("[data-testid=nav-flyout] a[href='test-data']").GetAttribute("aria-current").Should().Be("page");
         cut.Find("[data-testid=nav-flyout-backdrop]").Click();
         cut.FindAll("[data-testid=nav-flyout]").Should().BeEmpty("click outside closes the flyout");
 

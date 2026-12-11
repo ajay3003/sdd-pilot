@@ -1569,3 +1569,6 @@
 .fqr-link-button { background: none; border: 0; padding: 0; color: var(--clr-link, #1d4ed8); text-decoration: underline; cursor: pointer; text-align: left; font: inherit; overflow-wrap: anywhere; }
 .fqr-link-button:focus-visible { outline: 2px solid var(--clr-focus, #1d4ed8); outline-offset: 2px; }
 .fqr-filter-count { margin: .25rem 0 .5rem; }
+
+/* 2026-12-11: the Review view wrapper adds no box of its own. */
+.fqr-review-view { display: contents; }

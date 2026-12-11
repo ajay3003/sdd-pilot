@@ -26,7 +26,10 @@ public static class CaseTools
     public const string Accessibility = "Accessibility";
     /// <summary>2026-12-11: pipeline configuration checks (security scanning) — cases naming «Sjekk i Pipeline Review».</summary>
     public const string PipelineReview = "Pipeline Review";
-    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility, PipelineReview];
+    /// <summary>2026-12-11: browser checks of the running frontend (accessibility rules, headers, CSP, cookies) — Frontend Quality Review →
+    /// Automated testplans. The older name «Accessibility» counts as this tool too (<see cref="ToolTestPlans.Aliases"/>).</summary>
+    public const string FrontendQualityReview = "Frontend Quality Review";
+    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility, PipelineReview, FrontendQualityReview];
 
     /// <summary>The tools written on the case (tech.tools, separated by «;» or «,»), in the catalogue's spelling; unknown names are kept as written.</summary>
     public static IReadOnlyList<string> Explicit(TestCaseEdits edits) => Parse(TechnicalCaseTemplates.Value(edits, Key));

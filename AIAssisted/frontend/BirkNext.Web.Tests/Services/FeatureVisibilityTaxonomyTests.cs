@@ -47,7 +47,7 @@ public sealed class FeatureVisibilityTaxonomyTests
     public void Sidebar_source_review_holds_the_source_snapshot_features_including_generated_documentation_health()
     {
         SidebarLabels("source-review").Should().Equal(
-            "Source Analysis", "Schema Studio", "Generated Documentation Explorer", "Generated Documentation Health", "Technology Coverage", "Dependency Review", "Environment Analysis",
+            "Source Analysis", "Schema Studio", "Generated Documentation Explorer", "Generated Documentation Health", "Technology Coverage", "Environment Analysis",
             "AI Change Review");
     }
 

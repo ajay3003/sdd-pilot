@@ -1,0 +1,24 @@
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): the kit's search box — a labelled type=search input with a
+   magnifier icon. The label is read by screen readers (visible when ShowLabel). Value updates while typing (oninput). Extra attributes
+   (data-testid, title) go on the input. *@
+<label class="@UiClass.Join("ui-search", Class)">
+    <span class="@(ShowLabel ? "ui-search-label" : "ui-visually-hidden")">@Label</span>
+    <span class="ui-search-box">
+        <Icon Name="IconName.MagnifyingGlass" Class="ui-search-icon" />
+        <input type="search" class="ui-search-input" value="@Value" placeholder="@Placeholder" disabled="@Disabled" @oninput="ChangedAsync" @attributes="AdditionalAttributes" />
+    </span>
+</label>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>What is searched («Search testplans»); the accessible name of the box.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool ShowLabel { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task ChangedAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

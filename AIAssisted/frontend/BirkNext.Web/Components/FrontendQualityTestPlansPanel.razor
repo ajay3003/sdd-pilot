@@ -1,0 +1,138 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using BirkNext.Ui
+@using P = BirkNext.Web.Services.ToolTestPlansPresentation
+@inject IServiceProvider Services
+
+@*
+    2026-12-11 (user: «Frontend Quality Review : Move menu item under verktøy -- Add automated testplan tab - Maybe add relevant tag to
+    M2LB – Universell utforming (WCAG 2.1 AA) so that it is displayed in FQR»): Frontend Quality Review → Automated testplans. The project's
+    testplans with cases Frontend Quality Review checks automatically — the shared rule (ToolTestPlans): «Verktøy» Frontend Quality Review (or the
+    older «Accessibility»), or Testtype Universell utforming, with Utførelse Automatisert or a testplan tagged Automatisert with the tool. Each case
+    shows what it checks and the result the testplan holds; archived plans are shown disabled. English (Frontend Quality Review).
+*@
+<section class="fqt" aria-labelledby="fqt-heading" data-testid="fqr-testplans">
+    <div class="fqt-head">
+        <div>
+            <h2 id="fqt-heading">Automated testplans
+                <PageInfoTip Label="About automated frontend testplans" TestId="fqt-info" GuideTopic="frontend-testplans">
+                    Testplans whose cases Frontend Quality Review checks: a case whose «Verktøy» is Frontend Quality Review or whose Testtype is Universell
+                    utforming, with Utførelse Automatisert (or in a testplan tagged Automatisert with Frontend Quality Review in Testplaner). Archived
+                    testplans are shown greyed out until they are restored in Testplaner.
+                </PageInfoTip>
+            </h2>
+            <p class="fqt-muted">Frontend cases from the project's testplans: accessibility rules, security headers, Content Security Policy and cookies
+                that a review of the running frontend shows. Run the review under <strong>Review</strong>; each case says what it checks.</p>
+        </div>
+        <Button data-testid="fqt-refresh" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+    </div>
+
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="fqt-error">@error</Alert>
+    }
+    else if (_plans is { } plans)
+    {
+        @if (plans.Count == 0)
+        {
+            <p class="fqt-muted" data-testid="fqt-none">No testplan in this project has an automated frontend case. In a testplan, set a case's «Verktøy» to Frontend Quality Review (or Testtype to Universell utforming) and Utførelse to Automatisert, or tag the testplan Automatisert with Frontend Quality Review in Testplaner.</p>
+        }
+        else
+        {
+            var shown = P.Filter(plans, _query, _filter);
+            var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
+            if (_page >= pages) _page = pages - 1;
+            <div class="fqt-tools">
+                <SearchInput Label="Search automated frontend testplans" Placeholder="Search testplans or cases" Value="@_query" ValueChanged="OnSearch" data-testid="fqt-search" />
+                <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="fqt-filter"
+                             title="Failed: a case's latest result in the testplan is Failed. Not run: a case has no result in the current round. Archived: archived in Testplaner."
+                             Items="@([new("all", $"All ({plans.Count})"), new("failed", $"Failed ({P.Filter(plans, "", "failed").Count})"), new("open", $"Not run ({P.Filter(plans, "", "open").Count})"), new("archived", $"Archived ({plans.Count(p => p.Archived)})")])" />
+            </div>
+            @if (shown.Count == 0)
+            {
+                <p class="fqt-muted" data-testid="fqt-empty">No testplan matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => { _query = ""; _filter = "all"; _page = 0; })">Show all testplans</Button></p>
+            }
+            @foreach (var plan in shown.Skip(_page * P.PageSize).Take(P.PageSize))
+            {
+                var open = _open.TryGetValue(plan.PlanId, out var chosen) ? chosen : !plan.Archived && (shown.Count <= 3 || _query.Length > 0);
+                <article class="fqt-plan @(plan.Archived ? "is-archived" : "")" data-testid="fqt-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
+                         title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
+                    <h3 class="fqt-plan-name">
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Class="fqt-toggle" Icon="@(open ? IconName.ChevronDown : IconName.ChevronRight)"
+                                aria-expanded="@(open ? "true" : "false")" OnClick="() => _open[plan.PlanId] = !open" data-testid="fqt-plan-toggle"
+                                Title="@(open ? "Hide the cases" : "Show the cases")">@plan.PlanName</Button>
+                        @if (plan.Archived) { <Tag Color="UiColor.Neutral" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="fqt-plan-archived">Archived</Tag> }
+                        @if (plan.PlanAutomated) { <Tag Color="UiColor.Info" Icon="IconName.Robot" title="@($"Tagged Automatisert in Testplaner{(plan.PlanTools.Count > 0 ? $" · tools: {string.Join(", ", plan.PlanTools)}" : "")}")" data-testid="fqt-plan-automated">Automatisert</Tag> }
+                        <span class="fqt-muted fqt-small">@plan.Cases.Count @(plan.Cases.Count == 1 ? "frontend case" : "frontend cases") of @plan.CaseCount · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed) passed · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed) failed</span>
+                        <a class="fqt-small" href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="fqt-plan-open">Open testplan</a>
+                    </h3>
+                    @if (open)
+                    {
+                        <ul class="fqt-cases">
+                            @foreach (var c in plan.Cases)
+                            {
+                                <li class="fqt-case" data-testid="fqt-case" data-case="@c.CaseId" data-recorded="@P.RecordedKey(c)">
+                                    <div class="fqt-case-head">
+                                        @if (c.StableId.Length > 0) { <span class="fqt-id" title="The case's fixed test id in the testplan">@c.StableId</span> }
+                                        <span class="fqt-case-title">@c.Title</span>
+                                        <Tag Color="@(c.Recorded?.Status switch { ScenarioExecutionStatus.Passed => UiColor.Success, ScenarioExecutionStatus.Failed => UiColor.Danger, ScenarioExecutionStatus.Blocked => UiColor.Warning, _ => UiColor.Neutral })"
+                                             title="@P.RecordedTip(c)" data-testid="fqt-case-recorded">@P.RecordedText(c)</Tag>
+                                        <span class="fqt-muted fqt-small" title="Testtype and Utførelse of the case">@CaseTypeSections.Label(c.Type) · @CaseTypeSections.MethodLabel(c.Execution)</span>
+                                    </div>
+                                    @if (c.Detail is { } detail) { <p class="fqt-small fqt-muted" data-testid="fqt-case-detail">Checks: @detail</p> }
+                                    <div class="fqt-actions">
+                                        @if (plan.Archived)
+                                        {
+                                            <Button Size="UiSize.Sm" Disabled="true" Title="@ApiTestPlansPresentation.ArchivedTip" data-testid="fqt-case-open">Open in testplan</Button>
+                                        }
+                                        else
+                                        {
+                                            <Button Size="UiSize.Sm" Href="@P.PlanHref(plan, c.CaseId)" Title="Open the case in its testplan (Planlegg og klargjør)" data-testid="fqt-case-open">Open in testplan</Button>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </article>
+            }
+            <Pagination Total="shown.Count" PageSize="P.PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" TestIdPrefix="fqt" />
+        }
+    }
+    else if (_loading)
+    {
+        <InlineLoading Text="Reading the testplans …" TestId="fqt-loading" />
+    }
+</section>
+
+@code {
+    /// <summary>The project whose testplans are listed; null = the selected project.</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private List<ToolTestPlanView>? _plans;
+    private readonly Dictionary<Guid, bool> _open = [];
+    private string? _error;
+    private bool _loading;
+    private string _query = "", _filter = "all";
+    private int _page;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void OnSearch(string value) { _query = value; _page = 0; }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            if (Services.GetService<ITechnicalHistoryApiService>() is not { } history) { _error = "Testplans are not available in this build."; return; }
+            var project = ProjectKey;
+            if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (plans, error) = await history.ToolTestPlansAsync(CaseTools.FrontendQualityReview, project);
+            if (plans is null) { _error = error ?? "The testplans could not be read."; return; }
+            _plans = plans;
+        }
+        finally { _loading = false; }
+    }
+}
