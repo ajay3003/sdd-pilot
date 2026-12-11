@@ -398,7 +398,9 @@ builder.Services.AddSingleton<BirkNext.Api.Services.BrowserAuthentication.IUnatt
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginRunner(
     sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.IUnattendedLoginBrowserLauncher>(),
     sp.GetRequiredService<ILogger<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginRunner>>(),
-    entraHosts: BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.DevelopmentHosts(builder.Environment, builder.Configuration)));
+    entraHosts: BirkNext.Api.Services.BrowserAuthentication.EntraIdLoginFlow.DevelopmentHosts(builder.Environment, builder.Configuration),
+    diagnosticsDirectory: System.IO.Path.Combine(sp.GetRequiredService<IConfiguration>()["BrowserAuthentication:StorageDirectory"] is { Length: > 0 } diagDir ? diagDir
+        : BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()), "unattended-login-diagnostics")));
 builder.Services.AddScoped<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>();
 // 2026-12-10: the API sign-in the application sends after the unattended login (AQR cases, Contract Testing); memory only.
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>();

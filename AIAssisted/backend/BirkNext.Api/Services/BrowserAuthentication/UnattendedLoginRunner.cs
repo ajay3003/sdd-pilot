@@ -69,7 +69,7 @@ public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightU
 /// <para>Microsoft Entra ID: with that provider, or whenever the generic flow lands on an Entra ID host, <see cref="EntraIdLoginFlow"/> signs in
 /// and reports each step. <paramref name="entraHosts"/> is the set of Entra ID sign-in hosts (tests: a loopback fake).</para>
 public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launcher, ILogger<UnattendedLoginRunner> logger, UnattendedLoginTimeouts? timeouts = null,
-    IReadOnlySet<string>? entraHosts = null)
+    IReadOnlySet<string>? entraHosts = null, string? diagnosticsDirectory = null)
 {
     private readonly UnattendedLoginTimeouts _timeouts = timeouts ?? new();
     private readonly EntraIdLoginFlow _entra = new(entraHosts ?? EntraIdLoginFlow.DefaultEntraHosts, timeouts ?? new());
@@ -85,6 +85,35 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex RejectionText = new(@"incorrect|invalid (user|login|password|credentials)|wrong (user|password)|not recognized|does not exist|login failed|sign-?in failed|authentication failed|feil (brukernavn|passord)|ugyldig",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>2026-12-11 (QA: «Trenger mer informasjon» before any username was typed, while a manual InPrivate sign-in from intern sone
+    /// goes straight in): a failed login keeps a screenshot of every open window and its address (no query: it may carry tokens) in
+    /// <c>App_Data/…/unattended-login-diagnostics</c>, overwritten by the next failure. Sensitive inputs are cleared before the screenshot;
+    /// the files never leave this machine.</summary>
+    private async Task SaveFailureScreensAsync(IBrowserContext context, UnattendedLoginOutcome outcome)
+    {
+        if (diagnosticsDirectory is null) return;
+        try
+        {
+            Directory.CreateDirectory(diagnosticsDirectory);
+            foreach (var old in Directory.GetFiles(diagnosticsDirectory, "last-failure-*")) File.Delete(old);
+            var lines = new List<string> { $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}  outcome {outcome}" };
+            var index = 0;
+            foreach (var window in context.Pages.Where(p => !p.IsClosed))
+            {
+                index++;
+                var address = Uri.TryCreate(window.Url, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Host}{u.AbsolutePath}" : "(no address)";
+                lines.Add($"window {index}: {address}  title «{await window.TitleAsync()}»");
+                await window.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(diagnosticsDirectory, $"last-failure-{index}.png"), FullPage = true, Timeout = 5_000 });
+            }
+            await File.WriteAllLinesAsync(System.IO.Path.Combine(diagnosticsDirectory, "last-failure-windows.txt"), lines);
+            logger.LogInformation("Unattended login: failure screens saved to {Directory}", diagnosticsDirectory);
+        }
+        catch (Exception ex) when (ex is PlaywrightException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            logger.LogWarning("Unattended login: the failure screens could not be saved: {Reason}", ex.Message);
+        }
+    }
 
     /// <summary>Signs in and, on success, runs <paramref name="consumer"/> on the authenticated page.</summary>
     public async Task<(UnattendedLoginAttempt Attempt, T? Result)> RunAsync<T>(UnattendedLoginSettings settings, UnattendedLoginCredential credential,
@@ -115,6 +144,7 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             if (attempt.Outcome != UnattendedLoginOutcome.Succeeded)
             {
                 await ClearSensitiveInputsAsync(page, settings);
+                await SaveFailureScreensAsync(context, attempt.Outcome);
                 return (attempt, default);
             }
             var result = consumer is null ? default : await consumer(page, ct);
