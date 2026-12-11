@@ -144,6 +144,7 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
     [Theory]
     [InlineData("mfa", UnattendedLoginOutcome.InteractiveChallengeDetected)]
     [InlineData("proofup", UnattendedLoginOutcome.InteractiveChallengeDetected)]
+    [InlineData("proofup-trenger", UnattendedLoginOutcome.InteractiveChallengeDetected)]
     [InlineData("ca", UnattendedLoginOutcome.ConditionalAccessChallenge)]
     public async Task MfaProofUpAndConditionalAccess_StopTheLogin_RequiresInteraction(string scenario, UnattendedLoginOutcome expected)
     {
@@ -157,6 +158,19 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         _passwordPosts.Should().ContainSingle();
         if (scenario == "ca") result.Message.Should().Contain("The screen said: «You can't get there from here»", "the tester sees which policy screen stopped it");
     }
+
+    /// <summary>2026-12-11 (QA blocker): Entra's registration screen in its current Norwegian and English wording is proof-up, never
+    /// «Login page not recognized»; an ordinary sign-in screen is not.</summary>
+    [Theory]
+    [InlineData("Trenger mer informasjon", true)]
+    [InlineData("Organisasjonen din trenger mer informasjon for å holde kontoen din sikker", true)]
+    [InlineData("More information required", true)]
+    [InlineData("Your organization needs more information to keep your account secure", true)]
+    [InlineData("Mer informasjon er påkrevd", true)]
+    [InlineData("Logg på", false)]
+    [InlineData("Angi passord", false)]
+    public void SecurityInfoRegistration_IsRecognisedByItsWording(string screen, bool expected) =>
+        EntraIdLoginFlow.IsSecurityInfoRegistration(screen).Should().Be(expected);
 
     [Fact]
     public async Task PasskeyOnly_IsUnsupported_NotConnected()
@@ -348,6 +362,7 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                 switch (s)
                 {
                     case "mfa": await Html(c, "<html><body><div id=\"idDiv_SAOTCAS_Title\">Godkjenn påloggingsforespørsel</div><p>Åpne Authenticator-appen.</p></body></html>"); return;
+                    case "proofup-trenger": await Html(c, "<html><body><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p><a>Hopp over for nå</a><input type='button' value='Neste'></body></html>"); return;
                     case "proofup": await Html(c, "<html><body><div>Mer informasjon kreves</div><p>Organisasjonen trenger mer informasjon for å holde kontoen sikker.</p></body></html>"); return;
                     case "newkmsi":
                         await Html(c, $"""<html><body><div role="heading">Stay signed in?</div><p>Do this to reduce the number of times you are asked to sign in.</p><button id="acceptButton" data-testid="primaryButton">Yes</button><button id="declineButton" data-testid="secondaryButton" onclick="location.href='{Entra($"kmsi?s={s}")}'">No</button></body></html>"""); return;

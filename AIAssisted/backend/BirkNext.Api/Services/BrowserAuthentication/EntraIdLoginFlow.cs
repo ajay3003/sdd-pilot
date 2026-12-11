@@ -48,7 +48,10 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     private const string ErrorElements = "#usernameError:not(:empty), #passwordError:not(:empty), #idTD_Error:not(:empty), #errorText:not(:empty)";
     private const string EntraChallenge = "#idDiv_SAOTCAS_Title, #idDiv_SAOTCC_Title, #idTxtBx_SAOTCC_OTC, #idDiv_SAOTCS_Title, #idDiv_ProofUp_Title, #idRichContext_DisplaySign";
     private const string Unsupported = "#fidoDialogTitle, #idDiv_RemoteNGC_PollingDescription, #certificateAuthBtn, [data-unsupported-auth]";
-    private static readonly Regex ProofUpText = new(@"more information required|mer informasjon (er )?påkrevd|mer informasjon kreves|keep your account secure|help us protect your account", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ProofUpText = new(@"more information (is )?(required|needed)|needs more information|(trenger|krever) mer informasjon|mer informasjon (er )?påkrevd|mer informasjon kreves|keep your account secure|help us protect your account", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>2026-12-11 (QA blocker): «Trenger mer informasjon» is Entra's security-info registration (proof-up) screen. It is a policy step a
+    /// person answers; BirkNext never skips it («Hopp over»).</summary>
+    internal static bool IsSecurityInfoRegistration(string text) => ProofUpText.IsMatch(text);
     private static readonly Regex MfaText = new(@"approve (the |this |your )?sign[- ]?in( request)?|enter (the )?code|verify your identity|godkjenn påloggings(forespørsel|forespørselen)|bekreft identiteten|skriv inn kode",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex SignInPrompt = new(@"^\s*(logg (inn|på)|sign in|log in)\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -160,7 +163,9 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     : null;
                 var message = (challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
                     ? "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed."
-                    : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.")
+                    : IsSecurityInfoRegistration(await UnattendedLoginRunner.BodyTextAsync(login))
+                        ? "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup, «Trenger mer informasjon») before it may sign in. BirkNext does not skip or answer it. The test account needs that registration done by a person once, or the people who manage Microsoft Entra ID must exempt it from the registration policy."
+                        : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.")
                     + (screen is null ? "" : $" The screen said: «{screen}».")
                     + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».")
                     + (EntraDetails(await FullTextAsync(login)) is { Length: > 0 } details ? $" Details from Entra: {details}." : "");
@@ -244,6 +249,12 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             if (screenDeadline.ElapsedMilliseconds > timeouts.FieldWaitMs * 2L)
             {
                 var screen = await ScreenNameAsync(login);
+                if (screen is not null && IsSecurityInfoRegistration(screen))
+                {
+                    const string proofUp = "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup) before it may sign in. BirkNext does not skip or answer it.";
+                    steps.Fail("authentication", proofUp + $" The screen said: «{screen}».");
+                    return new(UnattendedLoginOutcome.InteractiveChallengeDetected, proofUp + $" The screen said: «{screen}».");
+                }
                 var message = (submitted
                     ? "After the password, Microsoft Entra ID showed a screen BirkNext does not recognise and did not return to the application."
                     : "No Microsoft Entra ID username, account or password screen was recognised.")
