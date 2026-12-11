@@ -31,7 +31,7 @@
 {
     @* Multi-tab safety: the same Target Environment was saved in another tab after this page loaded; nothing was written here. *@
     <div class="notification notification-error" role="alert" data-testid="te-save-conflict">@_saveConflict
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="te-save-conflict-reload" @onclick="ReloadAfterConflictAsync">Reload settings</button></div>
+        <Button Size="UiSize.Sm" data-testid="te-save-conflict-reload" OnClick="ReloadAfterConflictAsync">Reload settings</Button></div>
 }
 
 @* ── Active profile summary card ─────────────────────────────────────────── *@
@@ -84,23 +84,20 @@
         @foreach (var p in FrontendAnalysisSettingsService.Ordered(FaSettings.Settings.Profiles))
         {
             var enabled = FrontendAnalysisSettingsService.IsEnabled(p);
-            <button type="button" class="fa-profile-chip @(p.Id == _selectedProfileId ? "fa-profile-chip-selected" : "") @(enabled ? "" : "fa-profile-chip-disabled")"
-                    aria-pressed="@(p.Id == _selectedProfileId ? "true" : "false")" disabled="@(!enabled)" title="@(enabled ? null : FrontendAnalysisSettingsService.DisabledReason)"
-                    data-testid="fa-profile-chip" data-env="@p.EnvironmentType" data-enabled="@(enabled ? "true" : "false")"
-                    @onclick="() => SelectProfile(p.Id)">
+            <Button Variant="ButtonVariant.Plain" Class='@($"fa-profile-chip {(p.Id == _selectedProfileId ? "fa-profile-chip-selected" : "")} {(enabled ? "" : "fa-profile-chip-disabled")}")' aria-pressed="@(p.Id == _selectedProfileId ? "true" : "false")" Disabled="@(!enabled)" Title="@(enabled ? null : FrontendAnalysisSettingsService.DisabledReason)" data-testid="fa-profile-chip" data-profile-id="@p.Id" data-env="@p.EnvironmentType" data-enabled="@(enabled ? "true" : "false")" OnClick="() => SelectProfile(p.Id)">
                 <span class="fa-env-dot fa-env-dot-@p.EnvironmentType.ToString().ToLowerInvariant()"></span>
                 @p.Name
                 @if (p.Seeded) { <SeedTag Text="Seeded" Title="Seeded when BirkNext starts. You can edit or delete it; a deleted environment stays deleted until Restore missing." data-testid="fa-profile-seed" /> }
                 @if (p.Id == EffectiveActiveProfile?.Id)
                 {
-                    <span class="fa-active-badge">Active</span>
+                    <Tag Class="fa-active-badge">Active</Tag>
                 }
                 @if (p.Id == _selectedProfileId)
                 {
-                    <span class="fa-selected-badge">Selected</span>
+                    <Tag Class="fa-selected-badge">Selected</Tag>
                 }
-                @if (!enabled) { <span class="fa-disabled-badge">Disabled</span> }
-            </button>
+                @if (!enabled) { <Tag Class="fa-disabled-badge">Disabled</Tag> }
+            </Button>
         }
     </div>
     <SecondaryButton OnClick="OpenCreateDialog" Class="fa-btn-create">+ Add Environment</SecondaryButton>
@@ -161,7 +158,7 @@
                     }
                     else
                     {
-                        <span class="fa-active-badge" role="status" data-testid="active-target-badge">Active environment</span>
+                        <Tag Class="fa-active-badge" role="status" data-testid="active-target-badge">Active environment</Tag>
                     }
                 }
             </div>
@@ -216,29 +213,8 @@
 
         @* ── Section tabs ── One tablist (arrow keys move across all tabs), visually grouped: General · Discovery · Quality settings ·
            Integrations. Group captions are plain, aria-hidden text: never a tab. *@
-        <div class="fa-section-tabs fa-section-tab-groups" role="tablist" aria-label="Target Environment sections">
-            @foreach (var (group, keys) in TabGroups)
-            {
-                <div class="fa-tab-group" data-testid="te-tab-group" data-group="@group">
-                    <span class="fa-tab-group-caption" aria-hidden="true">@group</span>
-                    <div class="fa-tab-group-tabs">
-                    @foreach (var key in keys)
-                    {
-                        var label = Tabs.First(t => t.Key == key).Label;
-                        <button type="button" class="fa-tab @(_activeTab == key ? "fa-tab-active" : "")"
-                                id="@($"target-tab-{key}")" aria-controls="target-section-panel"
-                                tabindex="@(_activeTab == key ? 0 : -1)" @ref="_tabElements[Array.FindIndex(Tabs, t => t.Key == key)]"
-                                @onkeydown="e => SectionTabKey(e, key)"
-                                role="tab"
-                                aria-selected="@(_activeTab == key ? "true" : "false")"
-                                @onclick="() => _activeTab = key">
-                            @label
-                        </button>
-                    }
-                    </div>
-                </div>
-            }
-        </div>
+        <Tabs Class="fa-section-tabs" Label="Target Environment sections" Items="SectionTabItems" Selected="@_activeTab" SelectedChanged="k => _activeTab = k"
+              IdPrefix="target-tab-" PanelId="target-section-panel" GroupTestId="te-tab-group" />
 
         @* ── Tab content ── *@
         <div class="fa-tab-content" role="tabpanel" id="target-section-panel" aria-labelledby="@($"target-tab-{_activeTab}")" tabindex="0">
@@ -251,24 +227,24 @@
                     <div class="fa-form-grid">
                         <div class="form-field">
                             <label class="fa-label">Environment Name <span class="wsr-required">*</span></label>
-                            <input type="text" class="form-control" @bind="_editProfile.Name" />
+                            <TextInput Class="form-control" @bind-Value="_editProfile.Name" Immediate="false" />
                         </div>
                         <div class="form-field">
                             <label class="fa-label">Environment Type</label>
-                            <select class="form-control" @bind="_editProfile.EnvironmentType">
+                            <ValueSelect Class="form-control" @bind-Value="_editProfile.EnvironmentType">
                                 @foreach (var env in Enum.GetValues<FrontendEnvironmentType>().Where(e => FrontendAnalysisSettingsService.IsEnabled(e) || e == _editProfile.EnvironmentType))
                                 {
                                     <option value="@env" disabled="@(!FrontendAnalysisSettingsService.IsEnabled(env))">@env@(FrontendAnalysisSettingsService.IsEnabled(env) ? "" : " (disabled)")</option>
                                 }
-                            </select>
+                            </ValueSelect>
                         </div>
                         <div class="form-field fa-field-full">
                             <label class="fa-label">Description <span class="form-optional">(optional)</span></label>
-                            <input type="text" class="form-control" @bind="_editProfile.Description" />
+                            <TextInput Class="form-control" @bind-Value="_editProfile.Description" Immediate="false" />
                         </div>
                         <div class="form-field fa-field-full">
                             <label class="fa-label">Notes <span class="form-optional">(optional)</span></label>
-                            <textarea class="form-control" rows="3" @bind="_editProfile.Notes"></textarea>
+                            <TextArea Class="form-control" Rows="3" @bind-Value="_editProfile.Notes" Immediate="false" />
                         </div>
                     </div>
                 }
@@ -316,14 +292,12 @@
                                    blur, and the tester's first click landed beside it (2026-11-18). *@
                                 @if (next.Action != "check")
                                 {
-                                    <button type="button" class="btn btn-primary btn-sm" data-testid="target-next-action" data-action="@next.Action"
-                                            @onclick="() => RunTargetNextActionAsync(next.Action)">@next.Label</button>
+                                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="target-next-action" data-action="@next.Action" OnClick="() => RunTargetNextActionAsync(next.Action)">@next.Label</Button>
                                 }
-                                <button type="button" class="btn @(next.Action == "check" ? "btn-primary" : "btn-secondary") btn-sm" data-testid="target-check-again"
-                                        data-primary="@(next.Action == "check" ? "true" : "false")" disabled="@_isDetecting" @onclick="DetectConfigurationAsync">@(_isDetecting ? "Checking…" : _detectionResult is null ? "Check target" : "Check target again")</button>
+                                <Button Size="UiSize.Sm" Variant="@(next.Action == "check" ? ButtonVariant.Primary : ButtonVariant.Secondary)" data-testid="target-check-again" data-primary="@(next.Action == "check" ? "true" : "false")" Disabled="@_isDetecting" OnClick="DetectConfigurationAsync">@(_isDetecting ? "Checking…" : _detectionResult is null ? "Check target" : "Check target again")</Button>
                             </div>
                         </div>
-                        <p class="fa-target-badges" data-testid="target-detection-badges">
+                        <p class="fa-target-tag-list" data-testid="target-detection-badges">
                             <SemanticStatusBadge Status="@TargetApplicationNextActions.ReachabilityStatus(_detectionResult)" QualifiedLabel="@TargetApplicationNextActions.Reachability(_detectionResult)" TestId="target-detection-reachability" />
                             @if (_detectionResult?.DetectedClientFramework is { } framework) { <MetaBadge Kind="BadgeKind.Type" Text="@DetectionPresentation.FrameworkLabel(framework)" TestId="target-detection-framework" /> }
                             @if (_detectionResult is { DetectedAuthenticationType: not FrontendAuthenticationType.None } withAuth) { <MetaBadge Kind="BadgeKind.Type" Text="@AuthenticationPresentation.ProviderLabel(withAuth.DetectedAuthenticationType)" TestId="target-detection-provider" /> }
@@ -333,7 +307,7 @@
                         <p class="fa-target-next" data-testid="target-next-reason">@next.Reason</p>
                         @if (_detectionResult?.Success == true && next.Action != "endpoint")
                         {
-                            <p class="fa-target-alt">Source-derived endpoints never need a sign-in: <button type="button" class="btn btn-link btn-sm" data-testid="target-open-discovery" @onclick='() => _activeTab = "endpoint"'>Open Endpoint Discovery</button></p>
+                            <p class="fa-target-alt">Source-derived endpoints never need a sign-in: <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="target-open-discovery" OnClick='() => _activeTab = "endpoint"'>Open Endpoint Discovery</Button></p>
                         }
                     </section>
                 }
@@ -405,43 +379,42 @@
 
                         @* Summary first; once the Target Application is established the full detail is collapsed (still one click away). *@
                         <p class="fa-detected-summary-line" data-testid="target-detected-line">@DetectedSummaryLine</p>
-                        <details class="fa-detected-details" data-testid="target-detected-details" open="@(BirkNext.Web.Services.ProjectEvidence.TargetApplications.Of(CurrentProfile) is null)">
-                            <summary>Detected target details</summary>
+                        <Details Quiet="true" Class="fa-detected-details" data-testid="target-detected-details" Open="@(BirkNext.Web.Services.ProjectEvidence.TargetApplications.Of(CurrentProfile) is null)"><SummaryContent>Detected target details</SummaryContent><ChildContent>
                         <dl class="fa-detected-list">
-                            <div class="fa-detected-row"><dt>Reachability</dt><dd class="fa-detected-value">@_detectionResult.Reachability</dd><dd class="fa-source-badge">Detected</dd></div>
+                            <div class="fa-detected-row"><dt>Reachability</dt><dd class="fa-detected-value">@_detectionResult.Reachability</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
 
                             @if (_detectionResult.DetectedClientFramework.HasValue)
                             {
-                                <div class="fa-detected-row"><dt>Framework</dt><dd class="fa-detected-value">@DetectionPresentation.FrameworkLabel(_detectionResult.DetectedClientFramework)</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Framework</dt><dd class="fa-detected-value">@DetectionPresentation.FrameworkLabel(_detectionResult.DetectedClientFramework)</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (_detectionResult.AuthenticationRequired)
                             {
-                                <div class="fa-detected-row"><dt>Authentication required</dt><dd class="fa-detected-value">Yes</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Authentication required</dt><dd class="fa-detected-value">Yes</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (_detectionResult.DetectedAuthenticationType != FrontendAuthenticationType.None && !string.IsNullOrWhiteSpace(_detectionResult.DetectedAuthority))
                             {
-                                <div class="fa-detected-row"><dt>Identity provider</dt><dd class="fa-detected-value" data-testid="target-identity-provider">@AuthenticationPresentation.ProviderLabel(_detectionResult.DetectedAuthenticationType)</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Identity provider</dt><dd class="fa-detected-value" data-testid="target-identity-provider">@AuthenticationPresentation.ProviderLabel(_detectionResult.DetectedAuthenticationType)</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (!string.IsNullOrWhiteSpace(_detectionResult.DetectedAuthority))
                             {
-                                <div class="fa-detected-row"><dt>Authority</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-authority">@_detectionResult.DetectedAuthority</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Authority</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-authority">@_detectionResult.DetectedAuthority</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (!string.IsNullOrWhiteSpace(_detectionResult.DetectedTenantId))
                             {
-                                <div class="fa-detected-row"><dt>Tenant</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-tenant">@_detectionResult.DetectedTenantId</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Tenant</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-tenant">@_detectionResult.DetectedTenantId</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
                             else if (!string.IsNullOrWhiteSpace(_detectionResult.TenantMode))
                             {
-                                <div class="fa-detected-row"><dt>Tenant mode</dt><dd class="fa-detected-value" data-testid="target-tenant">@_detectionResult.TenantMode</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Tenant mode</dt><dd class="fa-detected-value" data-testid="target-tenant">@_detectionResult.TenantMode</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (!string.IsNullOrWhiteSpace(_detectionResult.DetectedClientId))
                             {
-                                <div class="fa-detected-row"><dt>Client/Application ID</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-client-id">@_detectionResult.DetectedClientId</dd><dd class="fa-source-badge">Detected</dd></div>
+                                <div class="fa-detected-row"><dt>Client/Application ID</dt><dd class="fa-detected-value fa-detected-mono" data-testid="target-client-id">@_detectionResult.DetectedClientId</dd><dd><Tag Class="fa-source-badge" Variant="TagVariant.Outline">Detected</Tag></dd></div>
                             }
 
                             @if (_detectionResult.SuggestedEnvironmentType.HasValue)
@@ -452,19 +425,19 @@
                                         @_detectionResult.SuggestedEnvironmentType
                                         @if (CurrentProfile is not null && CurrentProfile.EnvironmentType != _detectionResult.SuggestedEnvironmentType.Value)
                                         {
-                                            <button type="button" class="fa-apply-suggestion" @onclick="ApplyDetectedEnvironmentType">Apply detected type</button>
+                                            <Button Variant="ButtonVariant.Plain" Class="fa-apply-suggestion" OnClick="ApplyDetectedEnvironmentType">Apply detected type</Button>
                                         }
                                     </dd>
-                                    <dd class="fa-source-badge fa-source-badge-suggested">Suggested</dd>
+                                    <dd><Tag Class="fa-source-badge fa-source-badge-suggested" Color="UiColor.Info" Variant="TagVariant.Outline">Suggested</Tag></dd>
                                 </div>
                             }
 
                             @if (!string.IsNullOrWhiteSpace(_detectionResult.SuggestedProfileName))
                             {
-                                <div class="fa-detected-row"><dt>Profile name</dt><dd class="fa-detected-value">@_detectionResult.SuggestedProfileName</dd><dd class="fa-source-badge fa-source-badge-suggested">Suggested</dd></div>
+                                <div class="fa-detected-row"><dt>Profile name</dt><dd class="fa-detected-value">@_detectionResult.SuggestedProfileName</dd><dd><Tag Class="fa-source-badge fa-source-badge-suggested" Color="UiColor.Info" Variant="TagVariant.Outline">Suggested</Tag></dd></div>
                             }
                         </dl>
-                        </details>
+                        </ChildContent></Details>
 
                         @if (IsDetectionStale)
                         {
@@ -492,9 +465,7 @@
                         <div class="form-field fa-field-full">
                             @{ var urlValue = EnvironmentValue(EnvironmentValueKeys.FrontendOrigin, SelectedProfile?.TargetUrl, SelectedProfile); }
                             <label class="fa-label" for="fa-edit-target-url">Frontend Base URL</label>
-                            <input id="fa-edit-target-url" type="url" class="form-control" placeholder="@(string.IsNullOrWhiteSpace(_editProfile.TargetUrl) ? "https://myapp.example.com" : null)"
-                                   @bind="_editProfile.TargetUrl" aria-describedby="fa-edit-target-url-source" data-testid="fa-edit-target-url"
-                                   @bind:after="() => { _prefilled.Remove(EnvironmentValueKeys.FrontendOrigin); ClearDetectionState(); }" />
+                            <TextInput Type="url" id="fa-edit-target-url" Class="form-control" Placeholder="@(string.IsNullOrWhiteSpace(_editProfile.TargetUrl) ? "https://myapp.example.com" : null)" aria-describedby="fa-edit-target-url-source" data-testid="fa-edit-target-url" @bind-Value="_editProfile.TargetUrl" @bind-Value:after="() => { _prefilled.Remove(EnvironmentValueKeys.FrontendOrigin); ClearDetectionState(); }" Immediate="false" />
                             <EnvironmentValueHint Resolution="urlValue" Field="Frontend Base URL" Id="fa-edit-target-url-source" TestId="fa-target-url-source"
                                                   Prefilled="IsPrefilled(EnvironmentValueKeys.FrontendOrigin, _editProfile.TargetUrl, urlValue)"
                                                   AnySourceValue="AnySourceValue(EnvironmentValueKeys.FrontendOrigin)"
@@ -506,13 +477,13 @@
                             <div class="form-field">
                                 <label class="fa-label" for="fa-edit-timeout">Request Timeout</label>
                                 <div style="display:flex;align-items:center;gap:.5rem">
-                                    <input id="fa-edit-timeout" type="number" class="form-control fa-threshold-input" min="1" max="300" @bind="_editProfile.RequestTimeoutSeconds" />
+                                    <NumberInput id="fa-edit-timeout" Class="form-control fa-threshold-input" min="1" max="300" @bind-Value="_editProfile.RequestTimeoutSeconds" />
                                     <span class="fa-threshold-unit">seconds</span>
                                 </div>
                             </div>
                             <div class="form-field">
                                 <label class="fa-label" for="fa-edit-retry">Retry Count</label>
-                                <input id="fa-edit-retry" type="number" class="form-control fa-threshold-input" min="0" max="10" @bind="_editProfile.RetryCount" />
+                                <NumberInput id="fa-edit-retry" Class="form-control fa-threshold-input" min="0" max="10" @bind-Value="_editProfile.RetryCount" />
                             </div>
                         </div>
                     </div>
@@ -557,6 +528,15 @@
                 {
                     <ApiServiceCredentialsPanel EnvironmentId="@SelectedProfile.Id" />
                 }
+                @* 2026-12-11 (user: «Why attended shown in unattended?»): the dedicated Edge browser, the local proxy, the inspection certificate and
+                   the manual sign-in check are attended-sign-in machinery. Unattended shows one line instead, also when a deep link asks for the
+                   diagnostics; Attended keeps the disclosure and its deep links. *@
+                @if (_authMode == AuthenticationMode.Unattended)
+                {
+                    <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="auth-advanced-attended-only">The dedicated Edge browser, the local proxy and manual sign-in checks belong to attended sign-in. Switch to Attended to see them.</Alert>
+                }
+                else
+                {
                 <details class="fa-auth-advanced" data-testid="auth-advanced-diagnostics" open="@(_authAdvancedOpen || OpenHeadlessAuthDiagnostic)">
                 <summary @onclick="() => _authAdvancedOpen = !_authAdvancedOpen" @onclick:preventDefault="true" data-testid="auth-advanced-toggle">Advanced Authentication Diagnostics</summary>
                 <div class="fa-auth-layout" data-testid="fa-auth-panel">
@@ -653,12 +633,12 @@
                             }
                             <label class="fa-label" for="configured-authentication-type">Configured Authentication Type</label>
                             @* The enum name is an implementation detail; the option text is the provider as a person reads it. *@
-                            <select id="configured-authentication-type" class="form-control" @bind="auth.AuthenticationType">
+                            <ValueSelect id="configured-authentication-type" Class="form-control" @bind-Value="auth.AuthenticationType">
                                 @foreach (var t in Enum.GetValues<FrontendAuthenticationType>())
                                 {
                                     <option value="@t">@AuthenticationPresentation.ProviderLabel(t)</option>
                                 }
-                            </select>
+                            </ValueSelect>
                             @if (EffectiveAuth is { } formEffective && formEffective.Values.Where(v => v.Origin is AuthenticationValueOrigin.Observed or AuthenticationValueOrigin.DetectedFromConfiguration).ToList() is { Count: > 0 } fromEvidence)
                             {
                                 <p class="fa-auth-help" data-testid="configured-authentication-effective">In use without saving: @string.Join(" · ", fromEvidence.Select(v => $"{v.Setting} {v.Value} ({EffectiveAuthentication.OriginLabel(v.Origin)})")). Leave a value unchanged to keep using it; changing it records a configured override.</p>
@@ -666,15 +646,14 @@
                         </div>
                         <div class="form-field fa-field-checks">
                             <label class="fa-check-row">
-                                <input type="checkbox" @bind="auth.RequiresAuthentication" />
+                                <Checkbox @bind-Checked="auth.RequiresAuthentication" />
                                 <span>Requires Authentication</span>
                             </label>
                         </div>
                         <div class="form-field fa-field-full">
                             <label class="fa-label" for="configured-authority">Expected Authority <span class="form-optional">(optional, configured)</span></label>
                             @{ var authorityValue = EnvironmentValue(EnvironmentValueKeys.AuthenticationAuthority, SelectedProfile?.Authentication?.ExpectedAuthority, SelectedProfile); }
-                            <input id="configured-authority" type="url" class="form-control" placeholder="@(string.IsNullOrWhiteSpace(auth.ExpectedAuthority) ? "https://login.microsoftonline.com/…" : null)"
-                                   @bind="auth.ExpectedAuthority" @bind:after="() => _prefilled.Remove(EnvironmentValueKeys.AuthenticationAuthority)" aria-describedby="configured-authority-source" />
+                            <TextInput Type="url" id="configured-authority" Class="form-control" Placeholder="@(string.IsNullOrWhiteSpace(auth.ExpectedAuthority) ? "https://login.microsoftonline.com/…" : null)" aria-describedby="configured-authority-source" @bind-Value="auth.ExpectedAuthority" @bind-Value:after="() => _prefilled.Remove(EnvironmentValueKeys.AuthenticationAuthority)" Immediate="false" />
                             <EnvironmentValueHint Resolution="authorityValue" Field="Expected Authority" Id="configured-authority-source" TestId="fa-authority-source"
                                                   Prefilled="IsPrefilled(EnvironmentValueKeys.AuthenticationAuthority, auth.ExpectedAuthority, authorityValue)"
                                                   AnySourceValue="AnySourceValue(EnvironmentValueKeys.AuthenticationAuthority)" OnUse="value => auth.ExpectedAuthority = value" />
@@ -682,32 +661,29 @@
                         <div class="form-field">
                             <label class="fa-label" for="configured-tenant">Expected Tenant <span class="form-optional">(optional, configured)</span></label>
                             @{ var tenantValue = EnvironmentValue(EnvironmentValueKeys.AuthenticationTenant, SelectedProfile?.Authentication?.ExpectedTenant, SelectedProfile); }
-                            <input id="configured-tenant" type="text" class="form-control" placeholder="@(string.IsNullOrWhiteSpace(auth.ExpectedTenant) ? "00000000-0000-0000-0000-000000000000" : null)"
-                                   @bind="auth.ExpectedTenant" @bind:after="() => _prefilled.Remove(EnvironmentValueKeys.AuthenticationTenant)" aria-describedby="configured-tenant-source" />
+                            <TextInput id="configured-tenant" Class="form-control" Placeholder="@(string.IsNullOrWhiteSpace(auth.ExpectedTenant) ? "00000000-0000-0000-0000-000000000000" : null)" aria-describedby="configured-tenant-source" @bind-Value="auth.ExpectedTenant" @bind-Value:after="() => _prefilled.Remove(EnvironmentValueKeys.AuthenticationTenant)" Immediate="false" />
                             <EnvironmentValueHint Resolution="tenantValue" Field="Expected Tenant" Id="configured-tenant-source" TestId="fa-tenant-source"
                                                   Prefilled="IsPrefilled(EnvironmentValueKeys.AuthenticationTenant, auth.ExpectedTenant, tenantValue)"
                                                   AnySourceValue="AnySourceValue(EnvironmentValueKeys.AuthenticationTenant)" OnUse="value => auth.ExpectedTenant = value" />
                         </div>
                         <div class="form-field">
                             <label class="fa-label" for="configured-client-id">Expected Client ID <span class="form-optional">(optional, configured)</span></label>
-                            <input id="configured-client-id" type="text" class="form-control" placeholder="00000000-0000-0000-0000-000000000000" @bind="auth.ExpectedClientId" />
+                            <TextInput id="configured-client-id" Class="form-control" Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="auth.ExpectedClientId" Immediate="false" />
                         </div>
                         <div class="form-field fa-field-full">
                             <label class="fa-label" for="configured-redirect-urls">Allowed Redirect URLs <span class="form-optional">(one per line, configured)</span></label>
-                            <textarea id="configured-redirect-urls" class="form-control" rows="3"
-                                      value="@ListToText(auth.AllowedRedirectUrls)"
-                                      @onchange="e => auth.AllowedRedirectUrls = TextToList(e.Value?.ToString())"></textarea>
+                            <TextArea id="configured-redirect-urls" Class="form-control" Rows="3" Value="@ListToText(auth.AllowedRedirectUrls)" OnChange="e => auth.AllowedRedirectUrls = TextToList(e.Value?.ToString())" />
                         </div>
 
                         @* The saved method and the alternatives to it, edited here and nowhere else: the method is part
                            of the saved authentication configuration, so this is the card that owns draft-versus-saved. *@
                         <div class="form-field fa-field-full">
                             <label class="fa-label" for="authenticated-testing-method-select">Authenticated testing method</label>
-                            <select id="authenticated-testing-method-select" class="form-control" @bind="auth.AuthenticatedTestingMethod">
+                            <ValueSelect id="authenticated-testing-method-select" Class="form-control" @bind-Value="auth.AuthenticatedTestingMethod">
                                 <option value="@AuthenticatedTestingMethod.LocalHttpsProxy">@AuthenticatedTestingMethodLabels.EditOption(AuthenticatedTestingMethod.LocalHttpsProxy)</option>
                                 <option value="@AuthenticatedTestingMethod.ManagedEdgeCdp">@AuthenticatedTestingMethodLabels.CdpOption</option>
                                 <option value="@AuthenticatedTestingMethod.ManualOnly">@AuthenticatedTestingMethodLabels.ManualOption</option>
-                            </select>
+                            </ValueSelect>
                         </div>
 
                         @* Browser delivery trust: saved policy for managed-Edge authenticated testing. Exact origin is always preferred;
@@ -723,11 +699,11 @@
                                 <div class="fa-dl-row"><dt>Configured target</dt><dd data-testid="browser-delivery-trust-target">@(BrowserDeliveryTrustLabels.ConfiguredTarget(_editProfile) ?? "Configure a Frontend URL")</dd></div>
                             </dl>
                             <label class="fa-label" for="browser-delivery-trust-model">Trust model</label>
-                            <select id="browser-delivery-trust-model" class="form-control" @bind="auth.BrowserDeliveryTrust">
+                            <ValueSelect id="browser-delivery-trust-model" Class="form-control" @bind-Value="auth.BrowserDeliveryTrust">
                                 <option value="@ManagedEdgeTrustModel.ExactOrigin">@BrowserDeliveryTrustLabels.ExactOriginOption</option>
                                 <option value="@ManagedEdgeTrustModel.ApprovedMcasProxyOrigin">@BrowserDeliveryTrustLabels.ApprovedProxyOption</option>
-                            </select>
-                            <details><summary>Trust policy details</summary><p data-testid="browser-delivery-trust-help">@BrowserDeliveryTrustLabels.Help(auth.BrowserDeliveryTrust)</p></details>
+                            </ValueSelect>
+                            <Details Quiet="true"><SummaryContent>Trust policy details</SummaryContent><ChildContent><p data-testid="browser-delivery-trust-help">@BrowserDeliveryTrustLabels.Help(auth.BrowserDeliveryTrust)</p></ChildContent></Details>
                         </div>
                     }
 
@@ -748,7 +724,7 @@
                             <div class="fa-dl-row"><dt>Configured target</dt><dd data-testid="browser-delivery-trust-target">@(BrowserDeliveryTrustLabels.ConfiguredTarget(profile) ?? "Configure a Frontend URL")</dd></div>
                             <div class="fa-dl-row"><dt>Trust model</dt><dd data-testid="browser-delivery-trust-model">@BrowserDeliveryTrustLabels.Policy(auth.BrowserDeliveryTrust)</dd></div>
                         </dl>
-                        <details><summary>Trust policy details</summary><p data-testid="browser-delivery-trust-help">@BrowserDeliveryTrustLabels.Help(auth.BrowserDeliveryTrust) Use Edit Environment to change the trust model; the change is saved only with Save changes.</p></details>
+                        <Details Quiet="true"><SummaryContent>Trust policy details</SummaryContent><ChildContent><p data-testid="browser-delivery-trust-help">@BrowserDeliveryTrustLabels.Help(auth.BrowserDeliveryTrust) Use Edit Environment to change the trust model; the change is saved only with Save changes.</p></ChildContent></Details>
                     </div>
                     }
                 }
@@ -775,7 +751,7 @@
                     {
                         @if (!_manualInstructionsOpen)
                         {
-                            <button type="button" class="btn-secondary fa-btn-sm" data-testid="authentication-verification-open" @onclick="OpenManualVerification">Open manual sign-in check</button>
+                            <Button Size="UiSize.Sm" data-testid="authentication-verification-open" OnClick="OpenManualVerification">Open manual sign-in check</Button>
                         }
                         else
                         {
@@ -891,7 +867,7 @@
                         @if (SelectedTestingMethod == AuthenticatedTestingMethod.LocalHttpsProxy)
                         {
                             <p class="fa-auth-note" data-testid="authenticated-testing-method-help">
-                                <span class="fa-auth-note-tag">DEV only</span>
+                                <Tag Class="fa-auth-note-tag">DEV only</Tag>
                                 <span data-testid="proxy-security-warning">@AuthenticatedTestingMethodLabels.Help(SelectedTestingMethod)</span>
                             </p>
                         }
@@ -921,12 +897,12 @@
                                                TrafficVerified="@(SelectedTestingMethod == AuthenticatedTestingMethod.LocalHttpsProxy)" />
                 </Capabilities>
                 </AuthenticationReadinessPanel>
-                <details class="fa-auth-diagnostics" data-testid="authentication-diagnostics" open="@OpenHeadlessAuthDiagnostic">
-                    <summary>Authentication diagnostics</summary>
+                <Details Quiet="true" Class="fa-auth-diagnostics" data-testid="authentication-diagnostics" Open="@OpenHeadlessAuthDiagnostic"><SummaryContent>Authentication diagnostics</SummaryContent><ChildContent>
                     <HeadlessAuthDiagnosticCard Profile="CurrentProfile" />
-                </details>
+                </ChildContent></Details>
                 </div>
                 </details>
+                }
             }
 
             @* ── Endpoint Discovery ── *@
@@ -947,8 +923,7 @@
                                       OnOpenAuthentication='() => _activeTab = "auth"' InitialView="calls" AqrReviewHref="/api-quality-review#seen-in-real-use" />
 
                 @* Opened (once) by the "Review authorization checks" deep link; afterwards the person's own toggling wins. *@
-                <details class="fa-endpoint-review-settings" data-testid="endpoint-api-review-settings" open="@(_authorizationDeepLink ? true : null)">
-                    <summary>API review safety settings</summary>
+                <Details Quiet="true" Class="fa-endpoint-review-settings" data-testid="endpoint-api-review-settings" Open="@(_authorizationDeepLink)"><SummaryContent>API review safety settings</SummaryContent><ChildContent>
                     <p>These settings constrain API Quality Review and frontend security checks. They do not approve discovered source values.</p>
                     <RuntimeSecurityExpectationsEditor @ref="_securityEditor" Settings="@EndpointSecuritySettings.RuntimeSecurity" Editable="_isEditMode"
                                                        Suggestions="_authorizationSuggestions" SourceNote="@_authorizationSourceNote" />
@@ -959,7 +934,7 @@
                         @SecurityListField("REST hosts for proxy scope", "rest", EndpointSecuritySettings.AllowedRestHosts)
                         @SecurityListField("GraphQL hosts for proxy scope", "graphql", EndpointSecuritySettings.AllowedGraphQlHosts)
                     </dl>
-                </details>
+                </ChildContent></Details>
             }
 
             @* ── Performance Thresholds ── *@
@@ -980,31 +955,25 @@
                         <span class="fa-threshold-mode-label">
                             Mode: <strong>@_editProfile.Performance.Mode</strong>
                         </span>
-                        <button class="btn-secondary fa-btn-sm" @onclick="ApplyDefaultPreset">Set to Default</button>
-                        <button class="btn-secondary fa-btn-sm" @onclick="ApplyStrictPreset">Set to Strict Defaults</button>
+                        <Button Size="UiSize.Sm" OnClick="ApplyDefaultPreset">Set to Default</Button>
+                        <Button Size="UiSize.Sm" OnClick="ApplyStrictPreset">Set to Strict Defaults</Button>
                     </div>
                     <div class="fa-threshold-grid">
                         <div class="fa-threshold-group">
                             <div class="fa-threshold-group-title">Startup</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Startup Size</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxStartupSizeBytes)"
-                                       @onchange="e => SetMaxStartupSizeMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxStartupSizeBytes)" OnChange="e => SetMaxStartupSizeMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Startup Requests</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1"
-                                       @bind="_editProfile.Performance.MaxStartupRequests"
-                                       @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.MaxStartupRequests" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">requests</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Startup API Calls</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1"
-                                       @bind="_editProfile.Performance.MaxStartupApiCalls"
-                                       @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.MaxStartupApiCalls" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">calls</span>
                             </div>
                         </div>
@@ -1012,9 +981,7 @@
                             <div class="fa-threshold-group-title">Payloads</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum REST Payload</label>
-                                <input type="number" class="form-control fa-threshold-input" step="10" min="0"
-                                       value="@ToKB(_editProfile.Performance.MaxRestPayloadBytes)"
-                                       @onchange="e => SetMaxRestPayloadKb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="10" min="0" Value="@ToKB(_editProfile.Performance.MaxRestPayloadBytes)" OnChange="e => SetMaxRestPayloadKb(e.Value)" />
                                 <span class="fa-threshold-unit">KB</span>
                             </div>
                             <div class="fa-threshold-row">
@@ -1022,9 +989,7 @@
                                     <label for="fa-thr-graphql-payload">Maximum GraphQL Payload</label>
                                     <span class="fa-threshold-hint" id="fa-thr-graphql-payload-hint" data-testid="fa-threshold-owner-graphql-payload">API Quality Review · observed GraphQL business responses</span>
                                 </span>
-                                <input type="number" class="form-control fa-threshold-input" step="10" min="0" id="fa-thr-graphql-payload" aria-describedby="fa-thr-graphql-payload-hint"
-                                       value="@ToKB(_editProfile.Performance.MaxGraphQlPayloadBytes)"
-                                       @onchange="e => SetMaxGraphQlPayloadKb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="10" min="0" id="fa-thr-graphql-payload" aria-describedby="fa-thr-graphql-payload-hint" Value="@ToKB(_editProfile.Performance.MaxGraphQlPayloadBytes)" OnChange="e => SetMaxGraphQlPayloadKb(e.Value)" />
                                 <span class="fa-threshold-unit">KB</span>
                             </div>
                             <div class="fa-threshold-row">
@@ -1032,9 +997,7 @@
                                     <label for="fa-thr-compression-min">Compression Minimum Payload</label>
                                     <span class="fa-threshold-hint" id="fa-thr-compression-min-hint" data-testid="fa-threshold-owner-compression-min">Smallest response API Quality Review expects compressed</span>
                                 </span>
-                                <input type="number" class="form-control fa-threshold-input" step="1" min="0" id="fa-thr-compression-min" aria-describedby="fa-thr-compression-min-hint" data-testid="fa-threshold-compression-min"
-                                       value="@ToKB(_editProfile.Performance.CompressionMinPayloadBytes)"
-                                       @onchange="e => SetCompressionMinPayloadKb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="1" min="0" id="fa-thr-compression-min" aria-describedby="fa-thr-compression-min-hint" data-testid="fa-threshold-compression-min" Value="@ToKB(_editProfile.Performance.CompressionMinPayloadBytes)" OnChange="e => SetCompressionMinPayloadKb(e.Value)" />
                                 <span class="fa-threshold-unit">KB</span>
                             </div>
                         </div>
@@ -1045,9 +1008,7 @@
                                     <label for="fa-thr-avg-latency">Maximum Average API Latency</label>
                                     <span class="fa-threshold-hint" id="fa-thr-avg-latency-hint" data-testid="fa-threshold-owner-avg-latency">API Quality Review · mean of a target's requests (2+ samples)</span>
                                 </span>
-                                <input type="number" class="form-control fa-threshold-input" min="1" id="fa-thr-avg-latency" aria-describedby="fa-thr-avg-latency-hint"
-                                       @bind="_editProfile.Performance.MaxAverageApiLatencyMs"
-                                       @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" id="fa-thr-avg-latency" aria-describedby="fa-thr-avg-latency-hint" @bind-Value="_editProfile.Performance.MaxAverageApiLatencyMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
@@ -1055,9 +1016,7 @@
                                     <label for="fa-thr-single-latency">Maximum Single Request Latency</label>
                                     <span class="fa-threshold-hint" id="fa-thr-single-latency-hint" data-testid="fa-threshold-owner-single-latency">Each API request · API Quality Review, FQR API checks</span>
                                 </span>
-                                <input type="number" class="form-control fa-threshold-input" min="1" id="fa-thr-single-latency" aria-describedby="fa-thr-single-latency-hint"
-                                       @bind="_editProfile.Performance.MaxSingleRequestLatencyMs"
-                                       @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" id="fa-thr-single-latency" aria-describedby="fa-thr-single-latency-hint" @bind-Value="_editProfile.Performance.MaxSingleRequestLatencyMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                         </div>
@@ -1065,30 +1024,22 @@
                             <div class="fa-threshold-group-title">Bundle Sizes</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum WASM Runtime Size</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxWasmRuntimeSizeBytes)"
-                                       @onchange="e => SetMaxWasmRuntimeSizeMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxWasmRuntimeSizeBytes)" OnChange="e => SetMaxWasmRuntimeSizeMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Framework Size</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxFrameworkSizeBytes)"
-                                       @onchange="e => SetMaxFrameworkSizeMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxFrameworkSizeBytes)" OnChange="e => SetMaxFrameworkSizeMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Application Assembly Size</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxApplicationAssemblySizeBytes)"
-                                       @onchange="e => SetMaxAppAssemblySizeMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxApplicationAssemblySizeBytes)" OnChange="e => SetMaxAppAssemblySizeMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Individual Asset Size</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxIndividualAssetSizeBytes)"
-                                       @onchange="e => SetMaxIndividualAssetSizeMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxIndividualAssetSizeBytes)" OnChange="e => SetMaxIndividualAssetSizeMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                         </div>
@@ -1097,49 +1048,47 @@
                             <p class="fa-threshold-hint fa-threshold-group-hint" data-testid="fa-threshold-owner-performance-quality">Proxy/browser-observed traffic only; not used by API Quality Review.</p>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">API Response Warning</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.ApiResponseWarningMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.ApiResponseWarningMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">API Response Poor</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.ApiResponsePoorMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.ApiResponsePoorMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Page Stabilization Good</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.PageStabilizationGoodMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.PageStabilizationGoodMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Page Stabilization Poor</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.PageStabilizationPoorMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.PageStabilizationPoorMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum JavaScript Transfer</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.5" min="0"
-                                       value="@ToMB(_editProfile.Performance.MaxJsTransferBytes)"
-                                       @onchange="e => SetMaxJsTransferMb(e.Value)" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.5" min="0" Value="@ToMB(_editProfile.Performance.MaxJsTransferBytes)" OnChange="e => SetMaxJsTransferMb(e.Value)" />
                                 <span class="fa-threshold-unit">MB</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Slow Resource Duration</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.SlowResourceMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.SlowResourceMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Long Tasks</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="_editProfile.Performance.MaxLongTasks" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" @bind-Value="_editProfile.Performance.MaxLongTasks" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">tasks</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Main-thread Blocking Warning</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="_editProfile.Performance.MainThreadBlockingWarningMs" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" @bind-Value="_editProfile.Performance.MainThreadBlockingWarningMs" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Maximum Identical API Calls</label>
-                                <input type="number" class="form-control fa-threshold-input" min="1" @bind="_editProfile.Performance.MaxIdenticalApiCalls" @bind:after="MarkThresholdsCustom" />
+                                <NumberInput Class="form-control fa-threshold-input" min="1" @bind-Value="_editProfile.Performance.MaxIdenticalApiCalls" @bind-Value:after="MarkThresholdsCustom" />
                                 <span class="fa-threshold-unit">calls</span>
                             </div>
                         </div>
@@ -1148,9 +1097,9 @@
                 else
                 {
                     var perf = profile.Performance;
-                    <div class="fa-threshold-mode-pill fa-threshold-mode-pill-@perf.Mode.ToString().ToLowerInvariant()">
+                    <Tag Class='@($"fa-threshold-mode-pill fa-threshold-mode-pill-{perf.Mode.ToString().ToLowerInvariant()}")' Size="UiSize.Md" Color="@ThresholdModeColor(perf.Mode)">
                         @perf.Mode Thresholds
-                    </div>
+                    </Tag>
                     <div class="fa-threshold-card-groups">
                         <div class="fa-threshold-card">
                             <div class="fa-threshold-card-title">Startup</div>
@@ -1201,7 +1150,7 @@
                 @* Configuration only: these thresholds classify evidence in Frontend Quality Review; nothing is measured on this tab. *@
                 <p class="fa-cwv-owner" data-testid="cwv-owner-note">@CoreWebVitalsPresentation.OwnerNote</p>
                 <p class="fa-cwv-profile" data-testid="cwv-profile"><span class="fa-cwv-profile-label">Threshold profile</span>
-                    <span class="fa-cwv-profile-badge" data-testid="cwv-profile-state" data-profile="@cwvProfile">@cwvProfile</span></p>
+                    <Tag Class="fa-cwv-profile-badge" data-testid="cwv-profile-state" data-profile="@cwvProfile">@cwvProfile</Tag></p>
                 @if (_isEditMode && _editProfile is not null)
                 {
                     var cwv = _editProfile.CoreWebVitals;
@@ -1210,12 +1159,12 @@
                             <div class="fa-threshold-group-title">Largest Contentful Paint (LCP)</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Good threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="cwv.LcpGoodMs" aria-label="LCP good threshold (ms)" data-testid="cwv-input-lcp-good" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" AriaLabel="LCP good threshold (ms)" data-testid="cwv-input-lcp-good" @bind-Value="cwv.LcpGoodMs" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Poor threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="cwv.LcpPoorMs" aria-label="LCP poor threshold (ms)" data-testid="cwv-input-lcp-poor" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" AriaLabel="LCP poor threshold (ms)" data-testid="cwv-input-lcp-poor" @bind-Value="cwv.LcpPoorMs" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                         </div>
@@ -1223,12 +1172,12 @@
                             <div class="fa-threshold-group-title">Interaction to Next Paint (INP)</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Good threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="cwv.InpGoodMs" aria-label="INP good threshold (ms)" data-testid="cwv-input-inp-good" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" AriaLabel="INP good threshold (ms)" data-testid="cwv-input-inp-good" @bind-Value="cwv.InpGoodMs" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Poor threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" min="0" @bind="cwv.InpPoorMs" aria-label="INP poor threshold (ms)" data-testid="cwv-input-inp-poor" />
+                                <NumberInput Class="form-control fa-threshold-input" min="0" AriaLabel="INP poor threshold (ms)" data-testid="cwv-input-inp-poor" @bind-Value="cwv.InpPoorMs" />
                                 <span class="fa-threshold-unit">ms</span>
                             </div>
                         </div>
@@ -1236,12 +1185,12 @@
                             <div class="fa-threshold-group-title">Cumulative Layout Shift (CLS)</div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Good threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.01" min="0" @bind="cwv.ClsGood" aria-label="CLS good threshold (unitless)" data-testid="cwv-input-cls-good" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.01" min="0" AriaLabel="CLS good threshold (unitless)" data-testid="cwv-input-cls-good" @bind-Value="cwv.ClsGood" />
                                 <span class="fa-threshold-unit">unitless</span>
                             </div>
                             <div class="fa-threshold-row">
                                 <label class="fa-threshold-label">Poor threshold</label>
-                                <input type="number" class="form-control fa-threshold-input" step="0.01" min="0" @bind="cwv.ClsPoor" aria-label="CLS poor threshold (unitless)" data-testid="cwv-input-cls-poor" />
+                                <NumberInput Class="form-control fa-threshold-input" step="0.01" min="0" AriaLabel="CLS poor threshold (unitless)" data-testid="cwv-input-cls-poor" @bind-Value="cwv.ClsPoor" />
                                 <span class="fa-threshold-unit">unitless</span>
                             </div>
                         </div>
@@ -1276,7 +1225,7 @@
                                 <p data-testid="cwv-restore-text">@CoreWebVitalsPresentation.RestoreConfirmation</p>
                                 <div class="fa-cwv-confirm-actions">
                                     <SecondaryButton OnClick="RestoreCoreWebVitalsAsync" Class="fa-btn-sm">@CoreWebVitalsPresentation.RestoreLabel</SecondaryButton>
-                                    <button type="button" class="fa-cwv-cancel" data-testid="cwv-restore-cancel" @onclick="() => _confirmRestoreCwv = false">Cancel</button>
+                                    <Button Variant="ButtonVariant.Plain" Class="fa-cwv-cancel" data-testid="cwv-restore-cancel" OnClick="() => _confirmRestoreCwv = false">Cancel</Button>
                                 </div>
                             </div>
                         }
@@ -1342,11 +1291,7 @@
                                             @if (_isEditMode && _editProfile is not null)
                                             {
                                                 <label class="fa-check-row">
-                                                    <input type="checkbox" checked="@row.Enabled"
-                                                           aria-label="@($"Enable {row.DisplayName} for this target")"
-                                                           disabled="@(!row.Enabled && FrontendReviewEnginePresentation.ServerUnavailableReason(row.EngineId, _passiveSecurityServerStatus) is not null)"
-                                                           data-testid="engine-enabled-input"
-                                                           @onchange="@((ChangeEventArgs e) => FrontendReviewEnginePresentation.SetEnabled(_editProfile.Features, row.EngineId, (bool)e.Value!))" />
+                                                    <Checkbox Checked="@row.Enabled" AriaLabel="@($"Enable {row.DisplayName} for this target")" Disabled="@(!row.Enabled && FrontendReviewEnginePresentation.ServerUnavailableReason(row.EngineId, _passiveSecurityServerStatus) is not null)" data-testid="engine-enabled-input" OnChange="@((ChangeEventArgs e) => FrontendReviewEnginePresentation.SetEnabled(_editProfile.Features, row.EngineId, (bool)e.Value!))" />
                                                     <span class="fa-engine-state" data-testid="engine-enabled">@(row.Enabled ? "Enabled" : "Disabled")</span>
                                                 </label>
                                             }
@@ -1390,7 +1335,7 @@
                                     <p data-testid="engines-restore-text">@FrontendReviewEnginePresentation.RestoreConfirmation</p>
                                     <div class="fa-engines-confirm-actions">
                                         <SecondaryButton OnClick="RestoreFeatureTogglesAsync" Class="fa-btn-sm">@FrontendReviewEnginePresentation.RestoreLabel</SecondaryButton>
-                                        <button type="button" class="fa-engines-link fa-engines-cancel" data-testid="engines-restore-cancel" @onclick="() => _confirmRestoreEngines = false">Cancel</button>
+                                        <Button Variant="ButtonVariant.Link" Class="fa-engines-link fa-engines-cancel" data-testid="engines-restore-cancel" OnClick="() => _confirmRestoreEngines = false">Cancel</Button>
                                     </div>
                                 </div>
                             }
@@ -1434,15 +1379,15 @@
                         <dd>
                             @if (v.IsValid && v.Warnings.Count == 0)
                             {
-                                <span class="fa-validation-ok-inline">✓ Configuration valid — no configuration errors</span>
+                                <Tag Class="fa-validation-ok-inline" Color="UiColor.Success" Icon="IconName.Checkmark">Configuration valid — no configuration errors</Tag>
                             }
                             else if (v.Errors.Count == 0 && v.Warnings.Count > 0)
                             {
-                                <span style="color:var(--color-warning)">⚠ Valid with @v.Warnings.Count warning(s)</span>
+                                <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">Valid with @v.Warnings.Count warning(s)</Tag>
                             }
                             else
                             {
-                                <span style="color:var(--color-error)">✕ @v.Errors.Count error(s)</span>
+                                <Tag Color="UiColor.Danger" Icon="IconName.XMark">@v.Errors.Count error(s)</Tag>
                             }
                         </dd>
                     </div>
@@ -1451,15 +1396,15 @@
                         <dd>
                             @if (!DetectionReady)
                             {
-                                <span style="color:var(--color-text-muted)">Not ready — @DetectionReadinessReason</span>
+                                <Tag>Not ready — @DetectionReadinessReason</Tag>
                             }
                             else if (!_isEditMode || IsDirty == false)
                             {
-                                <span class="fa-validation-ok-inline">✓ Ready for activation</span>
+                                <Tag Class="fa-validation-ok-inline" Color="UiColor.Success" Icon="IconName.Checkmark">Ready for activation</Tag>
                             }
                             else if (_isEditMode && IsDirty)
                             {
-                                <span style="color:var(--color-warning)">⚠ Unsaved changes — save changes before activation</span>
+                                <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">Unsaved changes — save changes before activation</Tag>
                             }
                         </dd>
                     </div>
@@ -1563,21 +1508,20 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             <div class="fa-form-grid">
                 <div class="form-field fa-field-full">
                     <label class="fa-label" for="fa-create-name">Environment Name <span class="wsr-required">*</span></label>
-                    <input id="fa-create-name" type="text" class="form-control" @bind="_newProfileName" @bind:after="PrefillNewProfileUrl" placeholder="e.g. Staging" autofocus />
+                    <TextInput id="fa-create-name" Class="form-control" Placeholder="e.g. Staging" autofocus @bind-Value="_newProfileName" @bind-Value:after="PrefillNewProfileUrl" Immediate="false" />
                 </div>
                 <div class="form-field fa-field-full">
                     <label class="fa-label" for="fa-create-type">Environment Type</label>
-                    <select id="fa-create-type" class="form-control" @bind="_newProfileEnv" @bind:after="PrefillNewProfileUrl" data-testid="fa-create-type">
+                    <ValueSelect id="fa-create-type" Class="form-control" data-testid="fa-create-type" @bind-Value="_newProfileEnv" @bind-Value:after="PrefillNewProfileUrl">
                         @foreach (var env in Enum.GetValues<FrontendEnvironmentType>().Where(FrontendAnalysisSettingsService.IsEnabled))
                         {
                             <option value="@env">@env</option>
                         }
-                    </select>
+                    </ValueSelect>
                 </div>
                 <div class="form-field fa-field-full">
                     <label class="fa-label" for="fa-create-url">Frontend Base URL</label>
-                    <input id="fa-create-url" type="url" class="form-control" @bind="_newProfileUrl" @bind:event="oninput" @bind:after="() => _newUrlFromSource = false"
-                           placeholder="@(string.IsNullOrWhiteSpace(_newProfileUrl) ? "https://your-application.example.com/" : null)" aria-describedby="fa-create-url-help fa-create-url-source" data-testid="fa-create-url" />
+                    <TextInput Type="url" id="fa-create-url" Class="form-control" Placeholder="@(string.IsNullOrWhiteSpace(_newProfileUrl) ? "https://your-application.example.com/" : null)" aria-describedby="fa-create-url-help fa-create-url-source" data-testid="fa-create-url" @bind-Value="_newProfileUrl" @bind-Value:after="() => _newUrlFromSource = false" />
                     <small id="fa-create-url-help">Optional. Add the frontend URL to check the target application after creation.</small>
                     <EnvironmentValueHint Resolution="NewProfileUrlValue" Field="Frontend Base URL" Id="fa-create-url-source" TestId="fa-create-url-source"
                                           Prefilled="_newUrlFromSource" AnySourceValue="AnySourceValue(EnvironmentValueKeys.FrontendOrigin)"
@@ -1714,8 +1658,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             @if (_isEditMode)
             {
                 <label class="visually-hidden" for="@($"endpoint-security-{key}")">@label (one value per line)</label>
-                <textarea id="@($"endpoint-security-{key}")" class="form-control" rows="2" value="@string.Join(Environment.NewLine, values)"
-                          @onchange="e => SetSecurityValues(key, e.Value?.ToString())"></textarea>
+                <TextArea id="@($"endpoint-security-{key}")" Class="form-control" Rows="2" Value="@string.Join(Environment.NewLine, values)" OnChange="e => SetSecurityValues(key, e.Value?.ToString())" />
             }
             else { @DisplayValues(values) }
         </dd>
@@ -1805,16 +1748,11 @@ else if (FaSettings.Settings.Profiles.Count == 0)
 
     // ── Computed ─────────────────────────────────────────────────────────────
 
-    private readonly ElementReference[] _tabElements = new ElementReference[Tabs.Length];
-    private async Task SectionTabKey(KeyboardEventArgs e, string key)
-    {
-        if (e.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End")) return;
-        var index = Array.FindIndex(Tabs, t => t.Key == key);
-        index = e.Key == "Home" ? 0 : e.Key == "End" ? Tabs.Length - 1
-            : (index + (e.Key == "ArrowRight" ? 1 : -1) + Tabs.Length) % Tabs.Length;
-        _activeTab = Tabs[index].Key;
-        await _tabElements[index].FocusAsync(preventScroll: true);
-    }
+    /// <summary>The section tabs in visual order, each under its group caption (one tablist; the kit Tabs move focus with the arrow keys).</summary>
+    private static UiColor ThresholdModeColor(FrontendThresholdMode mode) => mode.ToString() switch { "Default" => UiColor.Success, "Strict" => UiColor.Info, _ => UiColor.Warning };
+
+    private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabItem> SectionTabItems = TabGroups
+        .SelectMany(g => g.Keys.Select(k => new BirkNext.Ui.Tabs.TabItem(k, Tabs.First(t => t.Key == k).Label, Group: g.Group))).ToArray();
 
     private ManagedEdgeRuntime? _edgeRuntime;
     private LocalHttpsProxyRuntime? _proxyRuntime;
@@ -2563,26 +2501,26 @@ else if (FaSettings.Settings.Profiles.Count == 0)
                 // Show appropriate message based on final state
                 if (result.State == DetectionState.Complete)
                 {
-                    _detectionError = "✓ Interactive detection complete!";
+                    _detectionError = "Interactive detection complete.";
                     await Task.Delay(2000);
                     _detectionError = null;
                 }
                 else if (result.State == DetectionState.Partial && result.BrowserRuntimeInspectionRequired == true)
                 {
-                    _detectionError = $"⚠ Additional confirmation required in browser. {result.Message}";
+                    _detectionError = $"Additional confirmation required in browser. {result.Message}";
                     await Task.Delay(3000);
                     _detectionError = null;
                 }
                 else if (result.State == DetectionState.Partial)
                 {
-                    _detectionError = $"⚠ Partial detection: {result.StrategySuggestion}";
+                    _detectionError = $"Partial detection: {result.StrategySuggestion}";
                     await Task.Delay(3000);
                     _detectionError = null;
                 }
                 else
                 {
                     // Use typed message from backend for all failures
-                    _detectionError = $"✗ {(result.Message ?? "Interactive detection could not be completed. Try again.")}";
+                    _detectionError = $"{(result.Message ?? "Interactive detection could not be completed. Try again.")}";
                     // Keep error visible longer for failures
                 }
 
@@ -2591,7 +2529,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             else
             {
                 _browserDetectionInProgress = false;
-                _detectionError = "✗ Browser detection request failed. Please try again.";
+                _detectionError = "Browser detection request failed. Please try again.";
                 StateHasChanged();
             }
         }
@@ -2600,7 +2538,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             if (_currentBrowserDetectionAttemptId != attemptId)
                 return;
             _browserDetectionInProgress = false;
-            _detectionError = $"✗ Error during browser detection: {ex.Message}";
+            _detectionError = $"Error during browser detection: {ex.Message}";
             StateHasChanged();
         }
         finally

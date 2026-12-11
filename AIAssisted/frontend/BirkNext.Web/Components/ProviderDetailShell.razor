@@ -21,7 +21,7 @@
                 <div data-key="@card.Key" data-testid="@($"{Prefix}-card")">
                     <dt>@card.Label</dt>
                     <dd>
-                        <span class="ps-pill ps-pill-@card.Tone" title="@(card.Help ?? ProviderShellPresentation.StatusHelp(card.Status))">@card.Status</span>
+                        <Tag Color="@UiTone.Color(card.Tone)" Class='@($"ps-pill ps-pill-{(card.Tone)}")' Title="@(card.Help ?? ProviderShellPresentation.StatusHelp(card.Status))">@card.Status</Tag>
                         @if (card.Reason.Length > 0) { <span class="ps-card-reason" data-testid="@($"{Prefix}-card-reason")">@card.Reason</span> }
                     </dd>
                 </div>
@@ -40,8 +40,8 @@
                 <div class="ps-fix-header">
                     @Heading($"{Prefix}-fix-title", "Needs attention")
                     <p class="ps-fix-count" data-testid="@($"{Prefix}-fix-count")" data-blockers="@blockers" data-reviews="@reviews">
-                        @if (blockers > 0) { <span class="ps-pill ps-pill-bad">@blockers blocker@(blockers == 1 ? "" : "s")</span> }
-                        @if (reviews > 0) { <span class="ps-pill ps-pill-warn">@reviews review item@(reviews == 1 ? "" : "s")</span> }
+                        @if (blockers > 0) { <Tag Color="UiColor.Danger" Class="ps-pill ps-pill-bad">@blockers blocker@(blockers == 1 ? "" : "s")</Tag> }
+                        @if (reviews > 0) { <Tag Color="UiColor.Warning" Class="ps-pill ps-pill-warn">@reviews review item@(reviews == 1 ? "" : "s")</Tag> }
                     </p>
                 </div>
                 @if (categorized)
@@ -96,7 +96,7 @@
                             {
                                 var key = proposal.Key;
                                 <label class="ps-proposal" data-testid="@($"{Prefix}-proposal")" data-key="@key">
-                                    <input type="checkbox" checked="@Selected.Contains(key)" @onchange="e => OnToggle.InvokeAsync((key, e.Value is true))" />
+                                    <Checkbox Checked="@Selected.Contains(key)" OnChange="e => OnToggle.InvokeAsync((key, e.Value is true))" />
                                     <span class="ps-proposal-body">
                                         <span class="ps-proposal-label">@proposal.Label</span>
                                         <span class="ps-proposal-value" data-testid="@($"{Prefix}-proposal-value")">@proposal.Value</span>
@@ -105,7 +105,7 @@
                                 </label>
                             }
                             @* The count is the selected applicable values: preselected is not applied, and a conflict is never part of Apply. *@
-                            <button type="button" class="btn btn-primary btn-sm" data-testid="@($"{Prefix}-apply")" data-count="@count" disabled="@(Busy || count == 0)" @onclick="() => OnApply.InvokeAsync()">Apply selected (@count)</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="@($"{Prefix}-apply")" data-count="@count" Disabled="@(Busy || count == 0)" OnClick="() => OnApply.InvokeAsync()">Apply selected (@count)</Button>
                         </fieldset>
                     }
                     @if (conflicts.Count > 0)
@@ -142,13 +142,12 @@
                         @Heading($"{Prefix}-{key}-title", part.Title)
                         @if (part.Status is { } status)
                         {
-                            <span class="ps-pill ps-pill-@part.Tone" data-testid="@($"{Prefix}-section-status")" title="@ProviderShellPresentation.StatusHelp(status)"><span class="visually-hidden">@part.Title status: </span>@status</span>
+                            <Tag Color="@UiTone.Color(part.Tone)" Class='@($"ps-pill ps-pill-{(part.Tone)}")' data-testid="@($"{Prefix}-section-status")" Title="@ProviderShellPresentation.StatusHelp(status)"><span class="visually-hidden">@part.Title status: </span>@status</Tag>
                         }
                         <span class="ps-muted ps-line" data-testid="@($"{Prefix}-section-line")">@part.Summary</span>
                         @if (part.Body is not null)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="@($"{Prefix}-toggle-{key}")" aria-expanded="@Expanded(open)"
-                                    aria-controls="@($"{Prefix}-{key}-body")" @onclick="() => Toggle(key)">@(open ? "Hide" : part.ToggleLabel)</button>
+                            <Button Size="UiSize.Sm" data-testid="@($"{Prefix}-toggle-{key}")" aria-expanded="@Expanded(open)" aria-controls="@($"{Prefix}-{key}-body")" OnClick="() => Toggle(key)">@(open ? "Hide" : part.ToggleLabel)</Button>
                         }
                         else if (part.LinkHref is { } link)
                         {
@@ -170,8 +169,7 @@
                 <div class="ps-section-head">
                     @Heading($"{Prefix}-advanced-title", "Advanced details")
                     <span class="ps-muted ps-line">Every value with its state, source and candidates; internal references and evidence.</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="@($"{Prefix}-advanced-toggle")" aria-expanded="@Expanded(_advanced)"
-                            aria-controls="@($"{Prefix}-advanced-body")" @onclick="() => _advanced = !_advanced">@(_advanced ? "Hide advanced details" : "Show advanced details")</button>
+                    <Button Size="UiSize.Sm" data-testid="@($"{Prefix}-advanced-toggle")" aria-expanded="@Expanded(_advanced)" aria-controls="@($"{Prefix}-advanced-body")" OnClick="() => _advanced = !_advanced">@(_advanced ? "Hide advanced details" : "Show advanced details")</Button>
                 </div>
                 @if (_advanced)
                 {
@@ -249,8 +247,8 @@
         <article class="ps-fix-group ps-tone-@ShellSeverity.Tone(group.Severity)" data-testid="@($"{Prefix}-fix-group")" data-key="@group.Key" data-severity="@group.Severity" aria-labelledby="@titleId">
             <div class="ps-fix-head">
                 <strong id="@titleId" class="ps-fix-title">@group.Title</strong>
-                <span class="ps-pill ps-pill-@ShellSeverity.Tone(group.Severity)" data-testid="@($"{Prefix}-fix-severity")" title="@ProviderShellPresentation.StatusHelp(group.Severity)">@group.Severity</span>
-                @if (group.CountBadge is { } badge) { <span class="ps-pill ps-pill-muted" data-testid="@($"{Prefix}-fix-badge")">@badge</span> }
+                <Tag Color="@UiTone.Color(ShellSeverity.Tone(group.Severity))" Class='@($"ps-pill ps-pill-{(ShellSeverity.Tone(group.Severity))}")' data-testid="@($"{Prefix}-fix-severity")" Title="@ProviderShellPresentation.StatusHelp(group.Severity)">@group.Severity</Tag>
+                @if (group.CountBadge is { } badge) { <Tag Class="ps-pill ps-pill-muted" data-testid="@($"{Prefix}-fix-badge")">@badge</Tag> }
             </div>
             @if (group.Impact is { } impact) { <p class="ps-fix-impact" data-testid="@($"{Prefix}-fix-impact")">@impact</p> }
             <ul class="ps-list">
@@ -265,11 +263,11 @@
                 else
                 {
                     var current = group;
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="@($"{Prefix}-fix-action")" disabled="@Busy" @onclick="() => FixAsync(current)">@group.ActionLabel<span class="visually-hidden"> · @group.Title</span></button>
+                    <Button Size="UiSize.Sm" data-testid="@($"{Prefix}-fix-action")" Disabled="@Busy" OnClick="() => FixAsync(current)">@group.ActionLabel<span class="visually-hidden"> · @group.Title</span></Button>
                 }
                 @if (group.Details is { } details)
                 {
-                    <details class="ps-fix-details" data-testid="@($"{Prefix}-fix-details")"><summary>Show details</summary><p class="ps-muted">@details</p></details>
+                    <Details Quiet="true" Class="ps-fix-details" data-testid="@($"{Prefix}-fix-details")"><SummaryContent>Show details</SummaryContent><ChildContent><p class="ps-muted">@details</p></ChildContent></Details>
                 }
             </div>
         </article>

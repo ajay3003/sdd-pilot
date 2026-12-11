@@ -58,8 +58,8 @@
                             {
                                 <fieldset class="spv-decision" data-testid="spv-decision">
                                     <legend class="spv-sr">Conflict for @change.Setting</legend>
-                                    <label><input type="radio" name="@($"spv-{id}")" checked="@(Decisions.TryGetValue(id, out var keep) && !keep)" @onchange="() => Decide(id, false)" /> Keep current</label>
-                                    <label><input type="radio" name="@($"spv-{id}")" checked="@(Decisions.TryGetValue(id, out var apply) && apply)" @onchange="() => Decide(id, true)" /> Apply package</label>
+                                    <label><Radio Name="@($"spv-{id}")" Checked="@(Decisions.TryGetValue(id, out var keep) && !keep)" OnChange="() => Decide(id, false)" /> Keep current</label>
+                                    <label><Radio Name="@($"spv-{id}")" Checked="@(Decisions.TryGetValue(id, out var apply) && apply)" OnChange="() => Decide(id, true)" /> Apply package</label>
                                 </fieldset>
                             }
                             else { @change.Classification }
@@ -91,7 +91,7 @@
                         @foreach (var d in group.Items)
                         {
                             <li data-testid="spv-dependency" data-state="@d.State" data-kind="@d.Dependency.Kind" data-role="@d.Dependency.Role" data-phase="@d.Phase" data-cause="@d.Cause">
-                                <span class="spv-pill spv-@ExternalIntegrationPresentation.Tone(d.State)">@ExternalIntegrationPresentation.Label(d.State)</span>
+                                <Tag Color="@UiTone.Color(ExternalIntegrationPresentation.Tone(d.State))" Class='@($"spv-pill spv-{(ExternalIntegrationPresentation.Tone(d.State))}")'>@ExternalIntegrationPresentation.Label(d.State)</Tag>
                                 <strong>@ExternalIntegrationPresentation.DependencyLabel(d.Dependency)</strong>@(d.Dependency.Required ? "" : " (optional)") — @d.Detail
                                 @if (d.Hint is { } hint && d.State != SetupDependencyState.Resolved) { <span class="spv-muted" data-testid="spv-hint"> @hint</span> }
                             </li>

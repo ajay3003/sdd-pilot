@@ -12,7 +12,7 @@
 .ae-pill-warn { background: color-mix(in sRGB, var(--clr-warning, #d97706) 14%, transparent); color: var(--clr-warning, #b45309); }
 .ae-pill-bad { background: color-mix(in sRGB, var(--clr-danger, #dc2626) 12%, transparent); color: var(--clr-danger, #b42318); }
 .ae-pill-muted { background: color-mix(in sRGB, var(--clr-text-muted, #5f6368) 12%, transparent); color: var(--clr-text-muted, #5f6368); }
-.ae-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--clr-link, #0b5cad); text-decoration: underline; font-size: .82rem; cursor: pointer; }
+::deep .ae-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--clr-link, #0b5cad); text-decoration: underline; font-size: .82rem; cursor: pointer; }
 .ae-list { margin: .3rem 0; padding-left: 1.2rem; font-size: .85rem; overflow-wrap: anywhere; }
 .ae-h5 { margin: .6rem 0 .3rem; font-size: .82rem; font-weight: 600; }
 .ae-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

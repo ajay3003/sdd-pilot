@@ -265,7 +265,7 @@ public sealed class AltinnSubmissionUiTests : BunitContext
         var fallback = cut.Find("[data-testid=atp-interactive-fallback]");
         fallback.TagName.Should().Be("DETAILS");
         fallback.HasAttribute("open").Should().BeFalse("the interactive sign-in is a collapsed, secondary fallback");
-        cut.Find("[data-testid=atp-sign-in]").ClassList.Should().Contain("btn-secondary").And.NotContain("btn-primary");
+        cut.Find("[data-testid=atp-sign-in]").ClassList.Should().Contain("ui-btn-secondary").And.NotContain("ui-btn-primary");
         cut.Find("[data-testid=atp-sign-in]").Closest("[data-testid=atp-interactive-fallback]").Should().NotBeNull("the TestID button only exists inside the fallback");
     }
 

@@ -1,5 +1,7 @@
 @* Tabs for switching views. With Href per item they are links (the URL keeps the tab, e.g. ?tab=…) in a nav; otherwise buttons in a
-   tablist (aria-selected). Each item may carry an icon and a count badge. *@
+   tablist (aria-selected) with roving focus: Arrow Left/Right, Home and End select and focus the next tab. Each item may carry an icon, a
+   count badge and a Group: grouped tabs stay one tablist (the arrow keys move across all of them) under plain, aria-hidden captions.
+   IdPrefix gives each tab the id IdPrefix+key; PanelId (or PanelIdPrefix+key) is the tab's aria-controls; TestIdPrefix+key its data-testid. *@
 @if (Items.Any(i => i.Href is not null))
 {
     <nav class="@UiClass.Join("ui-tabs", Class)" aria-label="@Label" @attributes="AdditionalAttributes">
@@ -11,25 +13,80 @@
 }
 else
 {
-    <div class="@UiClass.Join("ui-tabs", Class)" role="tablist" aria-label="@Label" @attributes="AdditionalAttributes">
-        @foreach (var item in Items)
+    <div class="@UiClass.Join("ui-tabs", Items.Any(i => i.Group is not null) ? "ui-tabs-grouped" : null, Class)" role="tablist" aria-label="@Label" @attributes="AdditionalAttributes">
+        @if (Items.Any(i => i.Group is not null))
         {
-            <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
-                    tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>
+            @foreach (var group in Items.GroupBy(i => i.Group ?? ""))
+            {
+                <div class="ui-tab-group" role="presentation" data-testid="@GroupTestId" data-group="@group.Key">
+                    <span class="ui-tab-group-caption" aria-hidden="true">@group.Key</span>
+                    <div class="ui-tab-group-tabs" role="presentation">
+                        @foreach (var item in group) { @TabButton(item) }
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            @foreach (var item in Items) { @TabButton(item) }
         }
     </div>
 }
 
 @code {
-    /// <summary>One tab: its key, label, optional icon, count and link.</summary>
-    public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null);
+    /// <summary>One tab: its key, label, optional icon, count, link and group caption.</summary>
+    public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null, string? Group = null);
 
     [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = [];
     [Parameter] public string? Selected { get; set; }
     [Parameter] public EventCallback<string> SelectedChanged { get; set; }
     [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>Each tab's id is IdPrefix + key (so a panel can be aria-labelledby it).</summary>
+    [Parameter] public string? IdPrefix { get; set; }
+    /// <summary>The one panel every tab controls (aria-controls).</summary>
+    [Parameter] public string? PanelId { get; set; }
+    /// <summary>A panel per tab: aria-controls is PanelIdPrefix + key.</summary>
+    [Parameter] public string? PanelIdPrefix { get; set; }
+    /// <summary>Each tab's data-testid is TestIdPrefix + key.</summary>
+    [Parameter] public string? TestIdPrefix { get; set; }
+    /// <summary>The data-testid of each group wrapper (grouped tabs only).</summary>
+    [Parameter] public string? GroupTestId { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly Dictionary<string, ElementReference> _buttons = new();
+
+    /// <summary>Moves keyboard focus to a tab (after the caller selected it), e.g. when a link elsewhere opens that view.</summary>
+    public async Task FocusAsync(string key)
+    {
+        if (!_buttons.TryGetValue(key, out var element)) return;
+        try { await element.FocusAsync(preventScroll: true); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+
+    private RenderFragment TabButton(TabItem item) => __builder =>
+    {
+        <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
+                id="@(IdPrefix is null ? null : IdPrefix + item.Key)" aria-controls="@(PanelIdPrefix is not null ? PanelIdPrefix + item.Key : PanelId)"
+                data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key"
+                @ref="_buttons[item.Key]" @onkeydown="e => KeyAsync(e, item.Key)" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>
+    };
+
+    private async Task KeyAsync(KeyboardEventArgs e, string key)
+    {
+        if (e.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End") || Items.Count == 0) return;
+        var keys = Items.Select(i => i.Key).ToList();
+        var index = Math.Max(0, keys.IndexOf(key));
+        var next = e.Key switch
+        {
+            "Home" => keys[0],
+            "End" => keys[^1],
+            "ArrowRight" => keys[(index + 1) % keys.Count],
+            _ => keys[(index - 1 + keys.Count) % keys.Count],
+        };
+        await SelectedChanged.InvokeAsync(next);
+        await FocusAsync(next);
+    }
 
     private static RenderFragment TabContent(TabItem item) => __builder =>
     {

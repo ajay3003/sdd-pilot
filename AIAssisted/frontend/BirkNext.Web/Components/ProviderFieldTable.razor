@@ -14,7 +14,7 @@
                     @AltinnEnvironmentPresentation.Display(field)
                     @if (Evidence && field.DisplayValue is not null) { <span class="pft-req" data-testid="@($"{Prefix}-raw-reference")">ID/reference: @field.Value</span> }
                 </td>
-                <td><span class="pft-pill pft-pill-@AltinnEnvironmentPresentation.Tone(field)" data-testid="@($"{Prefix}-field-state")">@AltinnEnvironmentPresentation.StateLabel(field)</span></td>
+                <td><Tag Color="@UiTone.Color(AltinnEnvironmentPresentation.Tone(field))" Class='@($"pft-pill pft-pill-{(AltinnEnvironmentPresentation.Tone(field))}")' data-testid="@($"{Prefix}-field-state")">@AltinnEnvironmentPresentation.StateLabel(field)</Tag></td>
                 <td class="pft-muted">@field.SourceLabel</td>
             </tr>
             @if (Evidence && (field.Detail.Length > 0 || field.Candidates.Count > 1))

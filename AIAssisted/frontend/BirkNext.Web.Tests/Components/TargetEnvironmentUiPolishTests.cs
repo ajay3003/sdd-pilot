@@ -54,7 +54,7 @@ public sealed class TargetEnvironmentUiPolishTests : BunitContext
     private IRenderedComponent<Component> Open()
     {
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         return cut;
     }
 

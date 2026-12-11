@@ -86,7 +86,7 @@ public sealed class AuthenticatedTestingMethodTests : BunitContext
             ]}
             """);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         return cut;
     }
 
@@ -735,5 +735,43 @@ public sealed class AuthenticatedTestingMethodTests : BunitContext
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync());
         Assert.NotEmpty(discovery.GetSnapshot("dev").Pages);
         Assert.Contains(discovery.GetSnapshot("dev").Pages, p => p.PagePath == "/barn/1");
+    }
+
+    /// <summary>2026-12-11 (user: «Why attended shown in unattended?»): the Advanced Authentication Diagnostics (manual sign-in check, inspection
+    /// certificate, local proxy, dedicated Edge) are attended sign-in. Unattended shows one line instead, even when a deep link asks for them.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Advanced_authentication_diagnostics_belong_to_attended_sign_in(bool unattended, bool deepLink)
+    {
+        var cut = OpenInMode(unattended, deepLink);
+        if (!unattended)
+        {
+            cut.WaitForAssertion(() => Assert.True(Has(cut, "auth-advanced-diagnostics")));
+            Assert.False(Has(cut, "auth-advanced-attended-only"));
+            if (deepLink) Assert.True(cut.Find("[data-testid='auth-advanced-diagnostics']").HasAttribute("open"), "a deep link still opens the diagnostics in Attended");
+            return;
+        }
+        cut.WaitForAssertion(() => Assert.True(Has(cut, "auth-advanced-attended-only")));
+        Assert.False(Has(cut, "auth-advanced-diagnostics"));
+        Assert.False(Has(cut, "fa-auth-panel"));
+        Assert.Contains("Switch to Attended", cut.Find("[data-testid='auth-advanced-attended-only']").TextContent);
+    }
+
+    private IRenderedComponent<Component> OpenInMode(bool unattended, bool deepLink)
+    {
+        var api = new Mock<IBrowserAuthenticationApiService>();
+        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>()))
+           .ReturnsAsync(() => (unattended ? new BirkNext.BrowserAuthentication.UnattendedLoginView { Enabled = true, Configured = true } : null, null));
+        Services.AddSingleton(api.Object);
+        JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult($$"""
+            {"activeProfileId":"dev","profiles":[{"id":"dev","name":"M2LB DEV","environmentType":"Development","targetUrl":"{{Url}}","authentication":{ "authenticationType": "MicrosoftEntraId" } } ] }
+            """);
+        var cut = Render<Component>(p => p.Add(x => x.InitialTab, "auth").Add(x => x.OpenHeadlessAuthDiagnostic, deepLink));
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
+        if (!Has(cut, "fa-auth-panel") && !Has(cut, "auth-advanced-attended-only")) OpenTab(cut, "Authentication");
+        return cut;
     }
 }

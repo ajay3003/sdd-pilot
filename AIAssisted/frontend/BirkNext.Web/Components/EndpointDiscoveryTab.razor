@@ -17,24 +17,23 @@
         Each step says whether it is done and offers the one action that moves it forward.
     *@
     @* 2026-12-07 (noise): once the proxy runs and calls are captured, the four steps fold into one line. *@
-    <details class="ed-flow-wrap" open="@(!FlowSteps.Take(2).All(s => s.State == "done"))" data-testid="discovery-flow-wrap">
-    <summary class="ed-flow-summary">@string.Join(" · ", FlowSteps.Select(s => $"{(s.State == "done" ? "✓" : s.Number.ToString())} {s.Title}"))</summary>
+    <Details Quiet="true" Class="ed-flow-wrap" Open="@(!FlowSteps.Take(2).All(s => s.State == "done"))" data-testid="discovery-flow-wrap" SummaryClass="ed-flow-summary"><SummaryContent>@string.Join(" · ", FlowSteps.Select(s => $"{(s.State == "done" ? "Done:" : s.Number.ToString())} {s.Title}"))</SummaryContent><ChildContent>
     <ol class="ed-flow" data-testid="discovery-flow" aria-label="How to inspect the app's calls">
         @foreach (var step in FlowSteps)
         {
             <li class="ed-flow-step ed-flow-@(step.State)" data-testid="discovery-flow-step" data-step="@step.Id" data-state="@step.State" aria-current="@(step.Id == NextStepId ? "step" : null)">
-                <span class="ed-flow-n" aria-hidden="true">@(step.State == "done" ? "✓" : step.Number.ToString())</span>
+                <span class="ed-flow-n" aria-hidden="true">@if (step.State == "done") { <Icon Name="IconName.Checkmark" /> } else { @step.Number }</span>
                 <div>
                     <strong>@step.Title</strong>
                     <p class="ed-note">@step.Text</p>
                 </div>
                 @if (step.Id == "proxy" && step.State != "done" && OnOpenAuthentication.HasDelegate)
                 {
-                    <button type="button" class="ed-link" data-testid="discovery-flow-action" @onclick="() => OnOpenAuthentication.InvokeAsync()">Open Authentication</button>
+                    <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-flow-action" OnClick="() => OnOpenAuthentication.InvokeAsync()">Open Authentication</Button>
                 }
                 else if (step.Id == "inspect" && ApiCalls.Count > 0 && _view != "calls")
                 {
-                    <button type="button" class="ed-link" data-testid="discovery-flow-action" @onclick='() => _view = "calls"'>Show API calls</button>
+                    <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-flow-action" OnClick='() => _view = "calls"'>Show API calls</Button>
                 }
                 else if (step.Id == "judge" && AqrReviewHref is { } aqr)
                 {
@@ -43,7 +42,7 @@
             </li>
         }
     </ol>
-    </details>
+    </ChildContent></Details>
 
     <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.EndpointDiscovery" Profile="Profile" />
     <AttendedOnlyNote What="Endpoint Discovery" Observes="the calls your Edge makes through the Local HTTPS proxy" Empty="@(!Live.ObservationActive && AllEndpoints.Count == 0)" />
@@ -70,7 +69,7 @@
     }
     <div class="ed-values" data-testid="discovery-values">
         <label class="ed-switch">
-            <input type="checkbox" role="switch" checked="@_showValues" disabled="@_valuesBusy" @onchange="e => SetShowValuesAsync(e.Value is true)" data-testid="discovery-values-switch" />
+            <Checkbox role="switch" Checked="@_showValues" Disabled="@_valuesBusy" OnChange="e => SetShowValuesAsync(e.Value is true)" data-testid="discovery-values-switch" />
             <span class="ed-switch-track" aria-hidden="true"></span>
             <span><strong>Show real values</strong> in captured calls</span>
         </label>
@@ -82,10 +81,9 @@
     </div>
     @if ((!Live.ObservationActive || !ProxyStatus.AuthenticatedCredentialAvailable) && OnOpenAuthentication.HasDelegate)
     {
-        <button type="button" class="ed-link" data-testid="discovery-open-authentication" @onclick="() => OnOpenAuthentication.InvokeAsync()">Review Authentication</button>
+        <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-open-authentication" OnClick="() => OnOpenAuthentication.InvokeAsync()">Review Authentication</Button>
     }
-    <details class="ed-evidence-details" data-testid="discovery-evidence-details">
-    <summary>Observed evidence counts</summary>
+    <Details Quiet="true" Class="ed-evidence-details" data-testid="discovery-evidence-details"><SummaryContent>Observed evidence counts</SummaryContent><ChildContent>
     <div class="ed-overview" data-testid="discovery-evidence-summary">
         <div class="ed-ov-item"><span class="ed-ov-label">Application pages observed</span><span class="ed-ov-value" data-testid="discovery-pages-count">@Evidence.ApplicationPageCount</span></div>
         <div class="ed-ov-item" title="Distinct hostnames, case-insensitive; eligible observed application traffic only. Ports do not create additional hosts."><span class="ed-ov-label">Backend hosts observed</span><span class="ed-ov-value" data-testid="discovery-hosts-count">@Evidence.BackendHostCount</span></div>
@@ -95,18 +93,10 @@
         <div class="ed-ov-item"><span class="ed-ov-label">Last captured evidence</span><span class="ed-ov-value">@(Evidence.LastCapturedEvidenceAt is { } captured ? captured.ToLocalTime().ToString("g") : "None retained")</span></div>
     </div>
     <p class="ed-note" data-testid="discovery-evidence-help">Counts describe retained evidence, not lifetime traffic. Application requests are application-classified communication; static, configuration, authentication-callback, probe and unknown-provenance evidence is excluded from them. Shared / background counts requests not correlated to a single page, so an uncorrelated application call can appear in both.</p>
-    </details>
+    </ChildContent></Details>
 
-    <nav class="ed-nav" role="tablist" aria-label="Observed network evidence">
-        @for (var i = 0; i < Views.Length; i++)
-        {
-            var index = i;
-            var view = Views[i];
-            <button type="button" role="tab" id="@($"discovery-tab-{view.Key}")" aria-controls="discovery-evidence-panel" aria-selected="@(_view == view.Key ? "true" : "false")"
-                    tabindex="@(_view == view.Key ? 0 : -1)" @ref="_tabButtons[index]" @onkeydown="e => NavigateTab(e, index)"
-                    class="ed-navbtn @(_view == view.Key ? "ed-navbtn-active" : "")" data-testid="@($"discovery-nav-{view.Key}")" @onclick="() => _view = view.Key">@view.Label</button>
-        }
-    </nav>
+    <Tabs @ref="_tabs" Class="ed-nav" Label="Observed network evidence" Items="ViewItems" Selected="@_view" SelectedChanged="k => _view = k"
+          IdPrefix="discovery-tab-" PanelId="discovery-evidence-panel" TestIdPrefix="discovery-nav-" />
     <div id="discovery-evidence-panel" role="tabpanel" aria-labelledby="@($"discovery-tab-{_view}")">
 
 
@@ -116,13 +106,13 @@
             <p class="ed-note">Every REST and GraphQL call the app made while you used it, once per endpoint and GraphQL operation. Open one to see what was sent and what came back.
                 Static files, configuration and background traffic are under Shared / background.</p>
             <div class="ed-toolbar" data-testid="discovery-calls-toolbar">
-                <div class="ed-chips" role="group" aria-label="Kind of call">
+                <div class="ed-kind-group" role="group" aria-label="Kind of call">
                     @foreach (var (key, label) in CallKinds)
                     {
-                        <button type="button" class="ed-chip @(_callKind == key ? "ed-chip-on" : "")" aria-pressed="@(_callKind == key ? "true" : "false")" data-testid="@($"discovery-calls-kind-{key}")" @onclick="() => _callKind = key">@label <span class="ed-chip-n">@CallsOfKind(key).Count</span></button>
+                        <Button Variant="ButtonVariant.Plain" Class='@($"ed-chip {(_callKind == key ? "ed-chip-on" : "")}")' aria-pressed="@(_callKind == key ? "true" : "false")" data-testid="@($"discovery-calls-kind-{key}")" OnClick="() => _callKind = key">@label <span class="ed-chip-n">@CallsOfKind(key).Count</span></Button>
                     }
                 </div>
-                <label>Search <input class="ed-search" placeholder="Path, operation or host" data-testid="discovery-calls-search" value="@_callSearch" @oninput="e => _callSearch = e.Value?.ToString() ?? string.Empty" /></label>
+                <label>Search <TextInput Class="ed-search" Placeholder="Path, operation or host" data-testid="discovery-calls-search" Value="@_callSearch" OnInput="e => _callSearch = e.Value?.ToString() ?? string.Empty" /></label>
                 @if (ApiCalls.Count > 0)
                 {
                     @if (_confirmClearCalls)
@@ -145,7 +135,7 @@
             }
             else if (VisibleCalls.Count == 0)
             {
-                <p class="ed-empty" data-testid="discovery-calls-none-match">No calls match. <button type="button" class="ed-link" @onclick='() => { _callKind = "all"; _callSearch = ""; }'>Show all calls</button></p>
+                <p class="ed-empty" data-testid="discovery-calls-none-match">No calls match. <Button Variant="ButtonVariant.Link" Class="ed-link" OnClick='() => { _callKind = "all"; _callSearch = ""; }'>Show all calls</Button></p>
             }
             else
             {
@@ -155,7 +145,7 @@
                         var open = _openCall == call.Key;
                         var e = call.Endpoint;
                         <li class="ed-callrow @(open ? "ed-callrow-open" : "")" data-testid="discovery-call" data-kind="@(e.Category == ObservedTrafficCategory.GraphQl ? "graphql" : "rest")">
-                            <button type="button" class="ed-callhead" aria-expanded="@(open ? "true" : "false")" data-testid="discovery-call-open" @onclick="() => _openCall = open ? null : call.Key">
+                            <Button Variant="ButtonVariant.Plain" Class="ed-callhead" aria-expanded="@(open ? "true" : "false")" data-testid="discovery-call-open" OnClick="() => _openCall = open ? null : call.Key">
                                 @CategoryBadge(e.Category)
                                 <span class="ed-mono ed-call-method">@e.Method</span>
                                 <span class="ed-call-name">
@@ -172,8 +162,8 @@
                                 <span class="ed-call-status ed-status-@(StatusClass(e.LastStatus))" data-testid="discovery-call-status" title="Last status">@ResultLabel(e)</span>
                                 <span class="ed-call-count" title="Calls captured">@call.Calls×</span>
                                 <span class="ed-mono ed-muted">@Time(call.LastSeen)</span>
-                                <span class="ed-call-toggle" aria-hidden="true">@(open ? "▾" : "▸")</span>
-                            </button>
+                                <span class="ed-call-toggle" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
+                            </Button>
                             @if (open)
                             {
                                 <div class="ed-callbody" data-testid="discovery-call-detail">
@@ -213,9 +203,7 @@
                                     <td>
                                         @if (svc.PageCount > 0)
                                         {
-                                            <button type="button" class="ed-link ed-count-link" data-testid="discovery-overview-pages"
-                                                    aria-label="@($"Show the {svc.PageCount} page{(svc.PageCount == 1 ? "" : "s")} with {CategoryLabel(svc.Category)} traffic to {svc.Host}")"
-                                                    @onclick="() => OpenPagesFor(svc.Host, svc.Category)">@svc.PageCount</button>
+                                            <Button Variant="ButtonVariant.Link" Class="ed-link ed-count-link" data-testid="discovery-overview-pages" AriaLabel="@($"Show the {svc.PageCount} page{(svc.PageCount == 1 ? "" : "s")} with {CategoryLabel(svc.Category)} traffic to {svc.Host}")" OnClick="() => OpenPagesFor(svc.Host, svc.Category)">@svc.PageCount</Button>
                                         }
                                         else { <span title="Not correlated to an application page">0</span> }
                                     </td>
@@ -232,8 +220,8 @@
                 <p class="ed-note" data-testid="discovery-overview-help">Application communication only: the Calls column adds up to Application requests (@Evidence.TotalObservedRequestCount). Static, configuration, authentication-callback and probe evidence is summarised below. Select a page count to see those pages.</p>
             }
             <div class="ed-crosslinks" data-testid="discovery-overview-links">
-                <button type="button" class="ed-link" data-testid="discovery-view-pages" @onclick="() => OpenPagesFor(null, null)">View Pages</button>
-                <button type="button" class="ed-link" data-testid="discovery-view-shared" @onclick="OpenShared">View Shared / background</button>
+                <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-view-pages" OnClick="() => OpenPagesFor(null, null)">View Pages</Button>
+                <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-view-shared" OnClick="OpenShared">View Shared / background</Button>
             </div>
 
             @*
@@ -255,10 +243,10 @@
                             <li><span>@reason</span> <strong>@calls</strong></li>
                         }
                     </ul>
-                    <button type="button" class="ed-link" data-testid="discovery-show-technical" @onclick="() => OpenTechnical(null)">Show technical evidence</button>
+                    <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-show-technical" OnClick="() => OpenTechnical(null)">Show technical evidence</Button>
                     @if (Evidence.ProbeCount > 0)
                     {
-                        <button type="button" class="ed-link" data-testid="discovery-show-probes" @onclick='() => OpenTechnical("probe")'>Show discovery probes only</button>
+                        <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-show-probes" OnClick='() => OpenTechnical("probe")'>Show discovery probes only</Button>
                     }
                 }
             </section>
@@ -268,9 +256,9 @@
     {
         @if (_pageFilter is { } filter)
         {
-            <p class="ed-filter-chip" role="status" data-testid="discovery-page-filter">
+            <p class="ed-filter-status" role="status" data-testid="discovery-page-filter">
                 Showing pages with @CategoryLabel(filter.Category) traffic to <span class="ed-mono">@filter.Host</span>.
-                <button type="button" class="ed-link" data-testid="discovery-page-filter-clear" @onclick="() => _pageFilter = null">Show all pages</button>
+                <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-page-filter-clear" OnClick="() => _pageFilter = null">Show all pages</Button>
             </p>
         }
         <div class="ed-panel ed-split">
@@ -283,13 +271,13 @@
                 {
                     @foreach (var pg in PageListPages)
                     {
-                        <button type="button" class="ed-pagelink @(SelectedPage?.Identity == pg.Identity ? "ed-pagelink-active" : "")" aria-current="@(SelectedPage?.Identity == pg.Identity ? "page" : null)" data-testid="discovery-page-link" @onclick="() => _selectedPage = pg.Identity">
+                        <Button Variant="ButtonVariant.Plain" Class='@($"ed-pagelink {(SelectedPage?.Identity == pg.Identity ? "ed-pagelink-active" : "")}")' aria-current="@(SelectedPage?.Identity == pg.Identity ? "page" : null)" data-testid="discovery-page-link" OnClick="() => _selectedPage = pg.Identity">
                             <span class="ed-pagetitle">@pg.PagePath</span>
                             @if (ShowPageTitles && !string.IsNullOrWhiteSpace(pg.DisplayName)) { <span class="ed-pagecount">@pg.DisplayName</span> }
                             @if (ShowPageOrigins) { <span class="ed-pagecount">@pg.PageOrigin</span> }
                             <span class="ed-pagecount">@(pg.IsWaitingForFreshTraffic ? "Waiting for fresh traffic" : $"Last observed {Time(pg.LastObservedAt)}")</span>
                             <span class="ed-pagecount" title="@CaptureHelp">@CaptureLabel(pg) &middot; @GroupLabel(pg)</span>
-                        </button>
+                        </Button>
                     }
                 }
             </aside>
@@ -306,7 +294,7 @@
                                 <div><dt>Current communication</dt><dd>@GroupLabel(sel)</dd></div>
                                 <div><dt>Authenticated traffic</dt><dd>@(sel.Endpoints.Any(e => NetworkEvidencePolicy.IsApplicationTraffic(e) && e.AuthObserved) ? "Bearer observed" : "None observed")</dd></div>
                             </dl>
-                            <details class="ed-count-help"><summary>About these counts</summary><p class="ed-note">@CaptureHelp Current communication shows the current generation. Groups distinguish method, origin, path, protocol, GraphQL operation, transport and provenance. Calls are retained cumulative counts; Result is the latest observed status. Archived evidence is available in Overview maintenance.</p></details>
+                            <Details Quiet="true" Class="ed-count-help"><SummaryContent>About these counts</SummaryContent><ChildContent><p class="ed-note">@CaptureHelp Current communication shows the current generation. Groups distinguish method, origin, path, protocol, GraphQL operation, transport and provenance. Calls are retained cumulative counts; Result is the latest observed status. Archived evidence is available in Overview maintenance.</p></ChildContent></Details>
                         </div>
                     </div>
                     @if (sel.IsWaitingForFreshTraffic)
@@ -323,7 +311,7 @@
                 <div class="ed-shared-pointer" data-testid="discovery-shared-pointer">
                     <strong>Shared / background evidence</strong>
                     <p class="ed-note">Technical and background evidence is available separately.</p>
-                    <button type="button" class="ed-link" data-testid="discovery-open-shared" @onclick="OpenShared">Open Shared / background</button>
+                    <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-open-shared" OnClick="OpenShared">Open Shared / background</Button>
                 </div>
             </div>
         </div>
@@ -364,11 +352,11 @@
             }
             @if (foldStatic)
             {
-                <button type="button" class="ed-link" data-testid="discovery-show-static" @onclick="() => _showStatic = true">Show @staticRows static files (framework, scripts, styles, images)</button>
+                <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-show-static" OnClick="() => _showStatic = true">Show @staticRows static files (framework, scripts, styles, images)</Button>
             }
             else if (_showStatic && staticRows > StaticFoldThreshold)
             {
-                <button type="button" class="ed-link" data-testid="discovery-hide-static" @onclick="() => _showStatic = false">Hide static files</button>
+                <Button Variant="ButtonVariant.Link" Class="ed-link" data-testid="discovery-hide-static" OnClick="() => _showStatic = false">Hide static files</Button>
             }
             @RenderEndpointTable(sharedRows, "discovery-shared-table", SharedEvidence.Count == 0 ? "No shared, background or technical evidence retained yet." : "No shared, background or technical evidence matches these filters.")
         </div>
@@ -385,30 +373,28 @@
     *@
     @if (_view == "overview" && (Snapshot.Pages.Count > 0 || Snapshot.Shared.Count > 0 || Snapshot.ExcludedPageHistory.Count > 0))
     {
-        <details class="ed-manage" data-testid="discovery-manage"><summary>Maintenance: retained evidence (@History.RetainedPageAnalyses page analyses)</summary>
+        <Details Quiet="true" Class="ed-manage" data-testid="discovery-manage"><SummaryContent>Maintenance: retained evidence (@History.RetainedPageAnalyses page analyses)</SummaryContent><ChildContent>
             @foreach (var sel in OrderedPages)
             {
-                <details class="ed-page-actions"><summary>@sel.PagePath captures and actions</summary>
+                <Details Quiet="true" Class="ed-page-actions"><SummaryContent>@sel.PagePath captures and actions</SummaryContent><ChildContent>
                     <p>@CaptureLabel(sel) (analysis generations). Refresh archives current evidence and waits for new traffic.</p>
                     @foreach (var capture in sel.NetworkHistory.OrderByDescending(c => c.LastObservedAt))
                     {
-                        <details><summary>Generation @capture.Generation - @capture.LastObservedAt.ToLocalTime().ToString("g")</summary>
+                        <Details Quiet="true"><SummaryContent>Generation @capture.Generation - @capture.LastObservedAt.ToLocalTime().ToString("g")</SummaryContent><ChildContent>
                             @RenderEndpointTable(VisibleEndpoints(capture.Endpoints), "discovery-capture-table", "No network requests in this capture.")
-                        </details>
+                        </ChildContent></Details>
                     }
-                    <button type="button" class="btn-secondary fa-btn-sm" data-testid="discovery-refresh" disabled="@(_refreshing is not null)"
-                            title="Archive this page's current observations and collect fresh endpoint traffic as you use the page again."
-                            @onclick="() => RefreshPage(sel.Identity)">Refresh analysis</button>
+                    <Button Size="UiSize.Sm" data-testid="discovery-refresh" Disabled="@(_refreshing is not null)" Title="Archive this page's current observations and collect fresh endpoint traffic as you use the page again." OnClick="() => RefreshPage(sel.Identity)">Refresh analysis</Button>
                     @if (_confirmDeletePage == sel.Identity)
                     {
-                        <button type="button" class="btn-danger fa-btn-sm" data-testid="discovery-delete-page-confirm" @onclick="() => DeletePage(sel.Identity)">Confirm delete</button>
-                        <button type="button" class="btn-secondary fa-btn-sm" @onclick="() => _confirmDeletePage = null">Cancel</button>
+                        <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" data-testid="discovery-delete-page-confirm" OnClick="() => DeletePage(sel.Identity)">Confirm delete</Button>
+                        <Button Size="UiSize.Sm" OnClick="() => _confirmDeletePage = null">Cancel</Button>
                     }
                     else
                     {
-                        <button type="button" class="btn-danger fa-btn-sm" data-testid="discovery-delete-page" @onclick="() => _confirmDeletePage = sel.Identity">Delete analysis</button>
+                        <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" data-testid="discovery-delete-page" OnClick="() => _confirmDeletePage = sel.Identity">Delete analysis</Button>
                     }
-                </details>
+                </ChildContent></Details>
                 @if (_confirmDeletePage == sel.Identity)
                 {
                     <p class="ed-warn" data-testid="discovery-delete-page-note">Delete analysis for "@sel.PagePath"? This removes discovered endpoint history for this page only. Target Environment configuration is not changed.</p>
@@ -418,23 +404,23 @@
             @if (_confirmDeleteAll)
             {
                 <span class="ed-confirm" role="alert">Delete all retained page captures, shared, technical and probe evidence for this Target Environment? Configured integrations are kept.
-                    <button type="button" class="btn-danger fa-btn-sm" data-testid="discovery-delete-all-confirm" @onclick="DeleteAll">Delete all</button>
-                    <button type="button" class="btn-secondary fa-btn-sm" @onclick="() => _confirmDeleteAll = false">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" data-testid="discovery-delete-all-confirm" OnClick="DeleteAll">Delete all</Button>
+                    <Button Size="UiSize.Sm" OnClick="() => _confirmDeleteAll = false">Cancel</Button>
                 </span>
             }
             else
             {
                 @* Named for what it removes: every retained page, shared, technical and probe record — not only "analyses". *@
-                <button type="button" class="btn-secondary fa-btn-sm" data-testid="discovery-delete-all" @onclick="() => _confirmDeleteAll = true">Delete all retained evidence…</button>
+                <Button Size="UiSize.Sm" data-testid="discovery-delete-all" OnClick="() => _confirmDeleteAll = true">Delete all retained evidence…</Button>
             }
             @foreach (var old in Snapshot.ExcludedPageHistory)
             {
-                <details><summary>@old.PagePath ? @NetworkEvidencePolicy.Classify(old.PagePath)</summary>
+                <Details Quiet="true"><SummaryContent>@old.PagePath ? @NetworkEvidencePolicy.Classify(old.PagePath)</SummaryContent><ChildContent>
                     <p>Last captured @old.LastObservedAt.ToLocalTime().ToString("g"). Historical provenance may be unknown.</p>
                     @RenderEndpointTable(VisibleEndpoints(old.Endpoints), "discovery-history-table", "No retained network endpoints.")
-                </details>
+                </ChildContent></Details>
             }
-        </details>
+        </ChildContent></Details>
     }
 </section>
 
@@ -452,7 +438,8 @@
     [Parameter] public string? AqrReviewHref { get; set; }
 
     private static readonly (string Key, string Label)[] Views = [("calls", "API calls"), ("overview", "Overview"), ("pages", "Pages"), ("shared", "Shared / background")];
-    private readonly ElementReference[] _tabButtons = new ElementReference[Views.Length];
+    private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabItem> ViewItems = Views.Select(v => new BirkNext.Ui.Tabs.TabItem(v.Key, v.Label)).ToArray();
+    private BirkNext.Ui.Tabs? _tabs;
     private static int ViewIndex(string key) => Array.FindIndex(Views, v => v.Key == key);
     private bool _initialViewSet;
     protected override void OnParametersSet()
@@ -460,14 +447,6 @@
         if (_initialViewSet) return;
         _initialViewSet = true;
         if (ViewIndex(InitialView) >= 0) _view = InitialView;
-    }
-    private async Task NavigateTab(KeyboardEventArgs e, int index)
-    {
-        var n = Views.Length;
-        var next = e.Key switch { "ArrowRight" => (index + 1) % n, "ArrowLeft" => (index + n - 1) % n, "Home" => 0, "End" => n - 1, _ => -1 };
-        if (next < 0) return;
-        _view = Views[next].Key;
-        await _tabButtons[next].FocusAsync();
     }
     private string _view = "overview";
     private string? _selectedPage;
@@ -564,12 +543,12 @@
         var pageTable = testId == "discovery-page-table";
         var showHost = !pageTable || endpoints.Select(e => e.Origin).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any();
         <div class="ed-toolbar">
-            <label>Search <input class="ed-search" placeholder="Search path or host" data-testid="discovery-search" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" /></label>
-            <label>Type <select @bind="_categoryFilter" data-testid="discovery-type-filter">@foreach (var (key, label) in Filters) { <option value="@key">@label</option> }</select></label>
-            <label>Provenance <select @bind="_provenanceFilter" data-testid="discovery-provenance-filter">
+            <label>Search <TextInput Class="ed-search" Placeholder="Search path or host" data-testid="discovery-search" Value="@_search" OnInput="e => _search = e.Value?.ToString() ?? string.Empty" /></label>
+            <label>Type <Select data-testid="discovery-type-filter" @bind-Value="_categoryFilter">@foreach (var (key, label) in Filters) { <option value="@key">@label</option> }</Select></label>
+            <label>Provenance <Select data-testid="discovery-provenance-filter" @bind-Value="_provenanceFilter">
                 <option value="all">All provenance</option><option value="app">Application / browser traffic</option><option value="shared">Background / shared</option><option value="probe">Discovery probe</option><option value="diagnostic">BirkNext diagnostic</option><option value="unknown">Unknown / historical</option>
-            </select></label>
-            <label title="@AuthEvidenceHelp"><input type="checkbox" @bind="_authenticatedOnly" data-testid="discovery-auth-evidence-filter" aria-describedby="discovery-auth-evidence-help" /> Auth evidence only</label>
+            </Select></label>
+            <label title="@AuthEvidenceHelp"><Checkbox data-testid="discovery-auth-evidence-filter" aria-describedby="discovery-auth-evidence-help" @bind-Checked="_authenticatedOnly" /> Auth evidence only</label>
             <span id="discovery-auth-evidence-help" class="ed-sr-only">@AuthEvidenceHelp</span>
         </div>
         @if (endpoints.Count == 0)
@@ -586,7 +565,7 @@
                         {
                             var key = EndpointDiscoveryMerge.Key(e);
                             <tr class="ed-row" data-testid="discovery-endpoint-row">
-                                <td><button type="button" class="ed-expand" @onclick="() => Toggle(key)" aria-expanded="@(_expanded.Contains(key) ? "true" : "false")" aria-label="@($"Toggle details for {e.Method} {e.Path}")">@(_expanded.Contains(key) ? "▾" : "▸")</button></td>
+                                <td><Button Variant="ButtonVariant.Plain" Class="ed-expand" OnClick="() => Toggle(key)" aria-expanded="@(_expanded.Contains(key) ? "true" : "false")" AriaLabel="@($"Toggle details for {e.Method} {e.Path}")"><Icon Name="@(_expanded.Contains(key) ? IconName.ChevronDown : IconName.ChevronRight)" /></Button></td>
                                 <td data-label="Type">@CategoryBadge(e.Category)</td>
                                 @if (!pageTable) { <td>@NetworkEvidencePolicy.Reason(e)</td> }<td data-label="Method" class="ed-mono">@e.Method</td>
                                 @if (showHost) { <td data-label="Host" class="ed-mono">@e.Host</td> }
@@ -689,7 +668,7 @@
     {
         _search = ""; _categoryFilter = "all"; _provenanceFilter = "all"; _authenticatedOnly = false;
         _view = "shared";
-        await _tabButtons[ViewIndex("shared")].FocusAsync();
+        if (_tabs is not null) await _tabs.FocusAsync("shared");
     }
 
     private void Toggle(string key) { if (!_expanded.Remove(key)) _expanded.Add(key); }
@@ -725,7 +704,7 @@
         _pageFilter = host is not null && category is { } c ? (host, c) : null;
         _selectedPage = PageListPages.FirstOrDefault()?.Identity;
         _view = "pages";
-        await _tabButtons[ViewIndex("pages")].FocusAsync();
+        if (_tabs is not null) await _tabs.FocusAsync("pages");
     }
 
     private async Task OpenTechnical(string? provenance)
@@ -944,6 +923,6 @@
             ObservedTrafficCategory.Telemetry => ("ed-badge-static", "Telemetry"),
             _ => ("ed-badge-other", "Other")
         };
-        <span class="ed-badge @cls" title="@(label == "Other" ? "Observed communication not classified as REST, GraphQL or WebSocket; may include page navigation. Expand details for explanation." : null)">@label</span>
+        <Tag Class='@($"ed-badge {(cls)}")' Title="@(label == "Other" ? "Observed communication not classified as REST, GraphQL or WebSocket; may include page navigation. Expand details for explanation." : null)">@label</Tag>
     };
 }

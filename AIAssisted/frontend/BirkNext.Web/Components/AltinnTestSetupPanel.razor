@@ -27,30 +27,29 @@
         {
             <div class="atp-change" data-testid="atp-contract-changed" data-impact="@changes.Impact">
                 <p><strong>Deployed Altinn contract changed since last confirmation.</strong> Real execution is blocked until the changes are reviewed.</p>
-                <details data-testid="atp-change-review">
-                    <summary>Review changes (@changes.Changes.Count)</summary>
+                <Details Quiet="true" data-testid="atp-change-review"><SummaryContent>Review changes (@changes.Changes.Count)</SummaryContent><ChildContent>
                     <div class="atp-table" tabindex="0" role="region" aria-label="Contract changes" data-testid="atp-changes">
-                        <table>
+                        <table class="ui-table ui-table-compact">
                             <thead><tr><th scope="col">Change</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Impact</th></tr></thead>
                             <tbody>
                                 @foreach (var change in changes.Changes)
                                 {
                                     <tr data-testid="atp-change" data-impact="@change.Impact"><th scope="row">@change.Area</th><td class="atp-mono">@change.Before</td><td class="atp-mono">@change.After</td>
-                                        <td><span class="atp-pill atp-pill-@(change.Impact is AltinnContractChangeImpact.Compatible ? "neutral" : "attention")">@ImpactLabel(change.Impact)</span> <span class="atp-muted">@change.Detail</span></td></tr>
+                                        <td><Tag Color="@UiTone.Color(change.Impact is AltinnContractChangeImpact.Compatible ? "neutral" : "attention")" Class='@($"atp-pill atp-pill-{(change.Impact is AltinnContractChangeImpact.Compatible ? "neutral" : "attention")}")'>@ImpactLabel(change.Impact)</Tag> <span class="atp-muted">@change.Detail</span></td></tr>
                                 }
                             </tbody>
                         </table>
                     </div>
                     <p class="atp-muted" data-testid="atp-changes-detail">@contract.ChangesDetail</p>
                     <div class="atp-actions">
-                        <button type="button" class="btn-secondary" data-testid="atp-accept-changes" disabled="@(_busy || !contract.ChangesAcceptable)" @onclick="AcceptChangesAsync">Accept reviewed changes</button>
+                        <Button data-testid="atp-accept-changes" Disabled="@(_busy || !contract.ChangesAcceptable)" OnClick="AcceptChangesAsync">Accept reviewed changes</Button>
                     </div>
-                </details>
+                </ChildContent></Details>
             </div>
         }
         @if (contract.ConfiguredAppId is not null)
         {
-            <p data-testid="atp-app"><span class="atp-pill atp-pill-@(contract.AppApproved ? "ready" : "neutral")">@(contract.AppApproved ? "Approved app" : "App not ready")</span>
+            <p data-testid="atp-app"><Tag Color="@UiTone.Color(contract.AppApproved ? "ready" : "neutral")" Class='@($"atp-pill atp-pill-{(contract.AppApproved ? "ready" : "neutral")}")'>@(contract.AppApproved ? "Approved app" : "App not ready")</Tag>
                 <span class="atp-mono">@contract.ConfiguredAppId</span> <span class="atp-muted">@contract.AppDetail</span></p>
         }
         @if (DefaultsPending(contract))
@@ -62,9 +61,9 @@
         }
         <fieldset class="atp-source" data-testid="atp-source">
             <legend>Contract source</legend>
-            <label class="atp-option"><input type="radio" name="@($"{_id}-source")" checked="@(_source == "source")" data-testid="atp-source-analysis" @onchange="@(() => _source = "source")" />
+            <label class="atp-option"><Radio Name="@($"{_id}-source")" Checked="@(_source == "source")" data-testid="atp-source-analysis" OnChange="@(() => _source = "source")" />
                 <span>The Altinn app's source in Source Analysis (authoritative): applicationmetadata.json, the form model's *.schema.json and, optionally, process.bpmn from the uploaded app repository</span></label>
-            <label class="atp-option"><input type="radio" name="@($"{_id}-source")" checked="@(_source == "public")" data-testid="atp-source-public" @onchange="@(() => _source = "public")" />
+            <label class="atp-option"><Radio Name="@($"{_id}-source")" Checked="@(_source == "public")" data-testid="atp-source-public" OnChange="@(() => _source = "public")" />
                 <span>Public TT02 metadata of the configured app (read-only): its metadata, the form's schema and its deployed OpenAPI contract, which can establish the process operation without process.bpmn</span></label>
         </fieldset>
         @if (_source == "source")
@@ -88,7 +87,7 @@
             {
                 <p data-testid="atp-source-using">Source evidence: using <span class="atp-mono">@bound.ArchiveName</span> · analyzed @bound.AnalyzedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC <span class="atp-muted">(bound in Integration Quality Review → Evidence)</span> <a href="@($"source-analysis?snapshot={bound.SnapshotId}")">Open evidence</a></p>
                 <div class="atp-actions">
-                    <button type="button" class="btn-secondary" data-testid="atp-use-source" disabled="@_busy" @onclick="UseSourceAsync">Use this app source</button>
+                    <Button data-testid="atp-use-source" Disabled="@_busy" OnClick="UseSourceAsync">Use this app source</Button>
                 </div>
             }
             <p class="atp-muted">Source Analysis owns uploaded source; only the app's contract facts and a fingerprint are kept here. Nothing is sent to Altinn.</p>
@@ -96,7 +95,7 @@
         else
         {
             <div class="atp-actions">
-                <button type="button" class="btn-secondary" data-testid="atp-read-public" disabled="@(_busy || !(contract.AppApproved || DefaultsPending(contract)))" @onclick="ReadPublicAsync">Read public TT02 metadata</button>
+                <Button data-testid="atp-read-public" Disabled="@(_busy || !(contract.AppApproved || DefaultsPending(contract)))" OnClick="ReadPublicAsync">Read public TT02 metadata</Button>
             </div>
             <p class="atp-muted">Read-only, anonymous GETs: application metadata, the form's JSON schema, the app's deployed OpenAPI document and its authorization policy (hash only).
                 Nothing is submitted and nobody signs in.</p>
@@ -106,7 +105,7 @@
                 <p class="atp-muted">An imported document is compared with the live contract. It is never live-verified and never used to run.</p>
             </div>
         }
-        <p data-testid="atp-freshness" data-freshness="@contract.Freshness"><span class="atp-pill atp-pill-@(contract.Freshness == AltinnContractFreshness.Current ? "ready" : contract.Freshness == AltinnContractFreshness.NotRead ? "neutral" : "attention")">Deployed contract: @FreshnessLabel(contract.Freshness)</span>
+        <p data-testid="atp-freshness" data-freshness="@contract.Freshness"><Tag Color="@UiTone.Color(contract.Freshness == AltinnContractFreshness.Current ? "ready" : contract.Freshness == AltinnContractFreshness.NotRead ? "neutral" : "attention")" Class='@($"atp-pill atp-pill-{(contract.Freshness == AltinnContractFreshness.Current ? "ready" : contract.Freshness == AltinnContractFreshness.NotRead ? "neutral" : "attention")}")'>Deployed contract: @FreshnessLabel(contract.Freshness)</Tag>
             <span class="atp-muted">@contract.FreshnessDetail@(contract.Sources.FirstOrDefault(item => item.Source == AltinnContractSourceKind.PublicTt02Metadata) is { } live ? $" · fingerprint {live.Fingerprint[..Math.Min(12, live.Fingerprint.Length)]}…" : "")@(contract.Confirmed is { } confirmed ? $" · confirmed {confirmed.ConfirmedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC ({confirmed.Basis})" : "")</span></p>
         @if (contract.ImportedOpenApi is { } imported)
         {
@@ -117,14 +116,14 @@
         }
 
         <div class="atp-table" tabindex="0" role="region" aria-label="App contract parts" data-testid="atp-parts">
-            <table>
+            <table class="ui-table ui-table-compact">
                 <thead><tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">Detail</th></tr></thead>
                 <tbody>
                     @foreach (var part in contract.Parts)
                     {
                         <tr data-testid="atp-part" data-part="@part.Part" data-present="@(part.Present ? "true" : "false")">
                             <th scope="row">@PartLabel(part.Part)</th>
-                            <td><span class="atp-pill atp-pill-@(part.Present ? "ready" : "attention")">@(part.Part == AltinnContractPartKind.ProcessDefinition ? ProcessStatus(contract.Process.Status) : part.Present ? "Present" : "Missing")</span></td>
+                            <td><Tag Color="@UiTone.Color(part.Present ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(part.Present ? "ready" : "attention")}")'>@(part.Part == AltinnContractPartKind.ProcessDefinition ? ProcessStatus(contract.Process.Status) : part.Present ? "Present" : "Missing")</Tag></td>
                             <td>@(part.Source switch
                                 {
                                     AltinnContractSourceKind.SourceAnalysisSnapshot => "App source (Source Analysis)",
@@ -141,7 +140,7 @@
         <section class="atp-process" aria-labelledby="@($"{_id}-process")" data-testid="atp-process" data-status="@contract.Process.Status">
             <h5 class="atp-minor" id="@($"{_id}-process")">Process contract for the intended operation</h5>
             <dl class="atp-facts">
-                <div><dt>Current operation contract</dt><dd data-testid="atp-process-status"><span class="atp-pill atp-pill-@(contract.Process.Confirmed ? "ready" : "attention")">@ProcessStatus(contract.Process.Status)</span></dd></div>
+                <div><dt>Current operation contract</dt><dd data-testid="atp-process-status"><Tag Color="@UiTone.Color(contract.Process.Confirmed ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(contract.Process.Confirmed ? "ready" : "attention")}")'>@ProcessStatus(contract.Process.Status)</Tag></dd></div>
                 <div><dt>Process definition source</dt><dd data-testid="atp-process-source">@(contract.Process.Sources.Count > 0 ? string.Join(" + ", contract.Process.Sources) : "None")</dd></div>
                 @if (contract.Process.DeclaredTaskCount is { } declared)
                 {
@@ -166,7 +165,7 @@
             <ul class="atp-list" data-testid="atp-bindings">
                 @foreach (var binding in contract.Bindings)
                 {
-                    <li data-present="@(binding.Present ? "true" : "false")"><span class="atp-pill atp-pill-@(binding.Present ? "ready" : "attention")">@(binding.Present ? "Verified" : "Not verified")</span>
+                    <li data-present="@(binding.Present ? "true" : "false")"><Tag Color="@UiTone.Color(binding.Present ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(binding.Present ? "ready" : "attention")}")'>@(binding.Present ? "Verified" : "Not verified")</Tag>
                         @binding.Label <span class="atp-mono">@binding.ExpectedPath</span> <span class="atp-muted">@binding.Detail</span></li>
                 }
             </ul>
@@ -177,7 +176,7 @@
                 (@string.Join(", ", contract.RequiredUnboundFields.Take(8).Select(field => field.Path))@(contract.RequiredUnboundFields.Count > 8 ? ", …" : "")).
                 Altinn's own validation step will show whether the app fills them.</p>
         }
-        <p data-testid="atp-contract-state"><span class="atp-pill atp-pill-@(contract.Complete ? "ready" : "attention")">@(contract.Complete ? "Contract complete" : "Contract incomplete")</span></p>
+        <p data-testid="atp-contract-state"><Tag Color="@UiTone.Color(contract.Complete ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(contract.Complete ? "ready" : "attention")}")'>@(contract.Complete ? "Contract complete" : "Contract incomplete")</Tag></p>
         @if (!contract.Complete)
         {
             <ul class="atp-list atp-missing" data-testid="atp-missing" aria-label="Missing contract information">@foreach (var item in contract.Missing) { <li>@item</li> }</ul>
@@ -197,7 +196,7 @@
                     {
                         <tr data-testid="atp-config-item" data-key="@item.Key" data-state="@item.State">
                             <th scope="row">@item.Label</th><td class="atp-mono">@(item.Value ?? "—")</td>
-                            <td><span class="atp-pill atp-pill-@ConfigTone(item.State)">@item.State</span></td>
+                            <td><Tag Color="@UiTone.Color(ConfigTone(item.State))" Class='@($"atp-pill atp-pill-{(ConfigTone(item.State))}")'>@item.State</Tag></td>
                             <td>@item.Source<span class="atp-muted atp-block">@item.Detail</span></td>
                         </tr>
                     }
@@ -210,8 +209,8 @@
             {
                 <li data-testid="atp-reporter" data-alias="@reporter.Alias">
                     <strong>@reporter.Label</strong> <span class="atp-muted">(@reporter.Alias)</span>
-                    · Identifier <span class="atp-pill atp-pill-@(reporter.IdentifierConfigured ? "ready" : "attention")" data-testid="atp-reporter-identifier">@(reporter.IdentifierConfigured ? "Configured" : "Missing")</span>
-                    · TT02 profile <span class="atp-pill atp-pill-@(reporter.ProfileConfirmed ? "ready" : "attention")" data-testid="atp-reporter-profile">@(reporter.ProfileConfirmed ? "Confirmed" : "Not confirmed")</span>
+                    · Identifier <Tag Color="@UiTone.Color(reporter.IdentifierConfigured ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(reporter.IdentifierConfigured ? "ready" : "attention")}")' data-testid="atp-reporter-identifier">@(reporter.IdentifierConfigured ? "Configured" : "Missing")</Tag>
+                    · TT02 profile <Tag Color="@UiTone.Color(reporter.ProfileConfirmed ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(reporter.ProfileConfirmed ? "ready" : "attention")}")' data-testid="atp-reporter-profile">@(reporter.ProfileConfirmed ? "Confirmed" : "Not confirmed")</Tag>
                     · Role @reporter.Role · <span class="atp-muted">Source: local backend configuration</span>
                     @if (reporter.Problem is { } problem) { <span class="atp-muted atp-block" data-testid="atp-reporter-problem">@problem</span> }
                 </li>
@@ -227,18 +226,18 @@
     {
         <ul class="atp-list atp-readiness" data-testid="atp-unattended-readiness" aria-label="Unattended run readiness">
             <li data-testid="atp-readiness-item" data-key="local-execution" data-state="@(CanExecute ? "Ready" : "NotReady")">
-                <span class="atp-pill atp-pill-@(CanExecute ? "ready" : "attention")">@(CanExecute ? "Ready" : "Not ready")</span>
+                <Tag Color="@UiTone.Color(CanExecute ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(CanExecute ? "ready" : "attention")}")'>@(CanExecute ? "Ready" : "Not ready")</Tag>
                 <strong>Local execution</strong> <span class="atp-muted">@ExecutionGate.Detail(Authentication, _access)</span>
             </li>
             @foreach (var item in _readiness)
             {
                 <li data-testid="atp-readiness-item" data-key="@item.Key" data-state="@item.State">
-                    <span class="atp-pill atp-pill-@(item.State == JourneyReadinessState.Ready ? "ready" : "attention")">@ReadinessLabel(item)</span>
+                    <Tag Color="@UiTone.Color(item.State == JourneyReadinessState.Ready ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(item.State == JourneyReadinessState.Ready ? "ready" : "attention")}")'>@ReadinessLabel(item)</Tag>
                     <strong>@item.Label</strong> <span class="atp-muted">@item.Detail</span>
                 </li>
             }
             <li data-testid="atp-readiness-item" data-key="real-execution" data-state="@(RealExecutionReady ? "Ready" : "NotReady")">
-                <span class="atp-pill atp-pill-@(RealExecutionReady ? "ready" : "attention")">@(RealExecutionReady ? "Ready" : "Not ready")</span>
+                <Tag Color="@UiTone.Color(RealExecutionReady ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(RealExecutionReady ? "ready" : "attention")}")'>@(RealExecutionReady ? "Ready" : "Not ready")</Tag>
                 <strong>Real external execution (E2E-01)</strong>
                 <span class="atp-muted">@(RealExecutionReady
                     ? "Every prerequisite is met. A run is a real call to ID-porten TEST and Altinn TT02: validate it first, then confirm it explicitly. One attempt; nothing is retried."
@@ -248,8 +247,7 @@
     }
     else if (_readinessError is { } readinessError) { <p class="atp-muted" data-testid="atp-readiness-unavailable">@readinessError</p> }
 
-    <details class="atp-fallback" data-testid="atp-interactive-fallback">
-        <summary>Alternative: interactive TestID sign-in (fallback)</summary>
+    <Details Quiet="true" Class="atp-fallback" data-testid="atp-interactive-fallback"><SummaryContent>Alternative: interactive TestID sign-in (fallback)</SummaryContent><ChildContent>
         <p class="atp-muted">Only needed when no synthetic reporter can be used unattended. You choose or enter the synthetic person in TestID yourself (BirkNext sends no
             identity hint). The resulting Altinn TT02 token stays in backend memory for your BirkNext session and this environment only. Choose
             "Interactive TestID sign-in" as the reporter when running.</p>
@@ -259,7 +257,7 @@
         }
         else if (_signIn is { } status)
         {
-            <p data-testid="atp-sign-in-state"><span class="atp-pill atp-pill-@(status.SignedIn ? "ready" : "neutral")">@(status.SignedIn ? "Signed in" : status.Configured ? "Not signed in" : "Not configured")</span>
+            <p data-testid="atp-sign-in-state"><Tag Color="@UiTone.Color(status.SignedIn ? "ready" : "neutral")" Class='@($"atp-pill atp-pill-{(status.SignedIn ? "ready" : "neutral")}")'>@(status.SignedIn ? "Signed in" : status.Configured ? "Not signed in" : "Not configured")</Tag>
                 <span class="atp-muted">@status.Detail@(status.ExpiresAt is { } expires ? $" Expires {expires:HH:mm} UTC." : "")</span></p>
             @if (status.ConfigurationProblems.Count > 0)
             {
@@ -268,22 +266,22 @@
             <div class="atp-actions">
                 @if (status.SignedIn)
                 {
-                    <button type="button" class="btn-secondary" data-testid="atp-sign-out" disabled="@_busy" @onclick="SignOutAsync">Sign out of ID-porten TEST</button>
+                    <Button data-testid="atp-sign-out" Disabled="@_busy" OnClick="SignOutAsync">Sign out of ID-porten TEST</Button>
                 }
                 else
                 {
-                    <button type="button" class="btn-secondary" data-testid="atp-sign-in" disabled="@(_busy || !status.Configured)" @onclick="SignInAsync">Sign in with TestID</button>
+                    <Button data-testid="atp-sign-in" Disabled="@(_busy || !status.Configured)" OnClick="SignInAsync">Sign in with TestID</Button>
                 }
             </div>
         }
-    </details>
+    </ChildContent></Details>
 
     <h4 class="atp-subheading">3. Altinn instance evidence (read-only)</h4>
     <p class="atp-muted" data-testid="atp-instance-evidence">Read one existing Altinn instance — process state and data-element metadata — from Altinn Storage. <strong>Read-only: no data is submitted or changed.</strong>
         The app's own instance endpoint is not used, because it marks the instance as read. An Altinn storage path is Altinn's own storage, not an MU blob, and an observed instance is not a verified submission.</p>
     @if (OnOpenJourney.HasDelegate)
     {
-        <div class="atp-actions"><button type="button" class="btn-secondary" data-testid="atp-open-instance-evidence" @onclick="@(() => OnOpenJourney.InvokeAsync("instance-evidence"))">Check an Altinn instance</button></div>
+        <div class="atp-actions"><Button data-testid="atp-open-instance-evidence" OnClick="@(() => OnOpenJourney.InvokeAsync("instance-evidence"))">Check an Altinn instance</Button></div>
     }
 
     <h4 class="atp-subheading">4. Run the test</h4>
@@ -291,7 +289,7 @@
         Authentication, instance, data, validation, submission and receipt are recorded as separate steps; MU, MM and Skolenærværsrapport steps stay Not assessed.</p>
     @if (OnOpenJourney.HasDelegate)
     {
-        <div class="atp-actions"><button type="button" class="btn-secondary" data-testid="atp-open-journey" @onclick="@(() => OnOpenJourney.InvokeAsync(null))">Open the Rapportmottak run</button></div>
+        <div class="atp-actions"><Button data-testid="atp-open-journey" OnClick="@(() => OnOpenJourney.InvokeAsync(null))">Open the Rapportmottak run</Button></div>
     }
 </section>
 

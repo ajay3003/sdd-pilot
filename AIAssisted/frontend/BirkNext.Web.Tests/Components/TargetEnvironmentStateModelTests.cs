@@ -43,7 +43,7 @@ public sealed class TargetEnvironmentStateModelTests : BunitContext
     private IRenderedComponent<Component> Open()
     {
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("App QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("App QA"));
         cut.WaitForAssertion(() => Chip(cut, "configuration").Should().Be("Configured"));
         return cut;
     }

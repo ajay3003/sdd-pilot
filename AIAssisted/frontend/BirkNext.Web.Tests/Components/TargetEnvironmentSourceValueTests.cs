@@ -67,7 +67,7 @@ public sealed class TargetEnvironmentSourceValueTests : BunitContext
     {
         var cut = Render<Component>();
         cut.WaitForAssertion(() => cut.FindAll(".fa-profile-chip").Should().NotBeEmpty());
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains(profileName) && (profileName != "App DEV" || !b.TextContent.Contains("saved"))).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains(profileName) && (profileName != "App DEV" || !b.TextContent.Contains("saved")));
         TargetTab(cut);
         return cut;
     }
@@ -101,12 +101,12 @@ public sealed class TargetEnvironmentSourceValueTests : BunitContext
         Edit(cut);
         Value(cut, "fa-edit-target-url").Should().Be(QaOrigin);
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancel").Click();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("App DEV") && !b.TextContent.Contains("saved")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("App DEV") && !b.TextContent.Contains("saved"));
         TargetTab(cut);
         Edit(cut);
         Value(cut, "fa-edit-target-url").Should().Be(DevOrigin);
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancel").Click();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("App QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("App QA"));
         TargetTab(cut);
         Edit(cut);
         Value(cut, "fa-edit-target-url").Should().Be(QaOrigin);

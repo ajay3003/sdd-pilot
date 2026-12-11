@@ -29,7 +29,7 @@
                                     RelatedExplanation="Suggested when the primary references another source that hosts a Wolverine application of its own; each snapshot is analyzed on its own."
                                     OnScopeChanged="ReloadScopeAsync" OnChangeSnapshot="FocusAsync" />
             <div class="am-actions">
-                <button type="button" class="btn-primary" data-testid="am-use-scope" disabled="@(_busy || !_scope.Resolved)" aria-describedby="am-rebuild-explanation" @onclick="UseScopeAsync">@(Evidence is null ? "Build messaging evidence" : "Rebuild messaging evidence")</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="am-use-scope" Disabled="@(_busy || !_scope.Resolved)" aria-describedby="am-rebuild-explanation" OnClick="UseScopeAsync">@(Evidence is null ? "Build messaging evidence" : "Rebuild messaging evidence")</Button>
             </div>
             @* What the action does, exactly (ApplicationMessagingStore.UseSourceScopeAsync): it copies the messaging evidence the chosen snapshots
                already hold into this environment's one stored evidence set. *@
@@ -54,10 +54,10 @@
                 @foreach (var app in Evidence.Applications.OrderBy(a => a.ApplicationId, StringComparer.OrdinalIgnoreCase))
                 {
                     <label class="am-bind" data-testid="am-link-row" data-application="@app.ApplicationId">@app.ApplicationId
-                        <select class="form-control" data-testid="am-binding" value="@(app.BoundConsumer ?? "")" disabled="@_busy" @onchange="e => BindAsync(app, e.Value?.ToString())">
+                        <Select Class="form-control" data-testid="am-binding" Value="@(app.BoundConsumer ?? "")" Disabled="@_busy" OnChange="e => BindAsync(app, e.Value?.ToString())">
                             <option value="">Not linked</option>
                             @foreach (var consumer in ApplicationMessagingPresentation.Consumers(Catalog)) { <option value="@consumer">@consumer</option> }
-                        </select>
+                        </Select>
                     </label>
                 }
             </div>
@@ -68,7 +68,7 @@
     <dl class="am-overview" data-testid="am-overview">
         @foreach (var row in ApplicationMessagingPresentation.Overview(Evidence))
         {
-            <div data-testid="@($"am-overview-{row.Key}")"><dt>@row.Label</dt><dd><span class="am-badge am-badge-@row.Tone" title="@row.Detail">@row.Status</span>
+            <div data-testid="@($"am-overview-{row.Key}")"><dt>@row.Label</dt><dd><Tag Color="@UiTone.Color(row.Tone)" Class='@($"am-badge am-badge-{(row.Tone)}")' Title="@row.Detail">@row.Status</Tag>
                 @if (row.Key == "wolverine" && Evidence is not null)
                 {
                     <span class="am-muted">@Evidence.Applications.Count(a => a.Detection == MessagingDetection.Confirmed) detected / @Evidence.Applications.Count(a => a.Detection == MessagingDetection.Likely) likely</span>
@@ -100,7 +100,7 @@
     else
     {
         <div class="am-search">
-            <label>Search applications <input type="search" class="form-control" data-testid="am-search" @bind="_search" @bind:event="oninput" /></label>
+            <label>Search applications <TextInput Type="search" Class="form-control" data-testid="am-search" @bind-Value="_search" /></label>
             <span class="am-muted" data-testid="am-shown">@Evidence.Applications.Count analyzed · @Applications.Count shown</span>
         </div>
         <div class="am-master">
@@ -110,9 +110,9 @@
                     @foreach (var app in Applications)
                     {
                         <tr @key="app.ApplicationId" class="@(_selected == app.ApplicationId ? "am-selected" : "")" data-testid="am-app" data-application="@app.ApplicationId" @onclick="() => Select(app)">
-                            <th scope="row"><button type="button" class="am-select" aria-pressed="@(_selected == app.ApplicationId ? "true" : "false")" aria-controls="am-selected-detail" @onclick="() => Select(app)">@app.ApplicationId<span class="am-mobile">View details</span></button></th>
-                            <td data-label="Wolverine"><span class="am-badge am-badge-@ApplicationMessagingPresentation.Tone(app.Detection)" data-testid="am-detection">@ApplicationMessagingPresentation.Detection(app.Detection)</span></td>
-                            <td data-label="Handler evidence"><span class="am-badge am-badge-@ApplicationMessagingPresentation.Tone(app.HandlerMapping)" data-testid="am-mapping">@ApplicationMessagingPresentation.HandlerState(app.HandlerMapping)</span></td>
+                            <th scope="row"><Button Variant="ButtonVariant.Plain" Class="am-select" aria-pressed="@(_selected == app.ApplicationId ? "true" : "false")" aria-controls="am-selected-detail" OnClick="() => Select(app)">@app.ApplicationId<span class="am-mobile">View details</span></Button></th>
+                            <td data-label="Wolverine"><Tag Color="@UiTone.Color(ApplicationMessagingPresentation.Tone(app.Detection))" Class='@($"am-badge am-badge-{(ApplicationMessagingPresentation.Tone(app.Detection))}")' data-testid="am-detection">@ApplicationMessagingPresentation.Detection(app.Detection)</Tag></td>
+                            <td data-label="Handler evidence"><Tag Color="@UiTone.Color(ApplicationMessagingPresentation.Tone(app.HandlerMapping))" Class='@($"am-badge am-badge-{(ApplicationMessagingPresentation.Tone(app.HandlerMapping))}")' data-testid="am-mapping">@ApplicationMessagingPresentation.HandlerState(app.HandlerMapping)</Tag></td>
                             <td data-label="IQR link">@(app.BoundConsumer is null ? "Messaging evidence available · no configured integration linked" : "Linked")</td>
                             <td data-label="Runtime" data-testid="am-runtime">Not assessed</td>
                         </tr>
@@ -125,7 +125,7 @@
         @if (Selected is { } selected)
         {
             <section class="am-detail" data-testid="am-detail" aria-labelledby="am-detail-heading" @key="selected.ApplicationId">
-                <div class="am-title"><h4 id="am-detail-heading">@selected.ApplicationId</h4><button type="button" class="btn-secondary" @onclick="() => _selected = null">Collapse details</button></div>
+                <div class="am-title"><h4 id="am-detail-heading">@selected.ApplicationId</h4><Button OnClick="() => _selected = null">Collapse details</Button></div>
                 <dl class="am-states">
                     <div><dt>Wolverine usage</dt><dd>@ApplicationMessagingPresentation.Detection(selected.Detection)</dd></div>
                     <div><dt>Handler evidence</dt><dd>@ApplicationMessagingPresentation.HandlerState(selected.HandlerMapping)</dd></div>
@@ -135,10 +135,10 @@
                 @if (View == ApplicationMessagingView.Full)
                 {
                 <label class="am-bind">IQR integration link
-                    <select class="form-control" data-testid="am-binding" value="@(selected.BoundConsumer ?? "")" disabled="@_busy" @onchange="e => BindAsync(selected, e.Value?.ToString())">
+                    <Select Class="form-control" data-testid="am-binding" Value="@(selected.BoundConsumer ?? "")" Disabled="@_busy" OnChange="e => BindAsync(selected, e.Value?.ToString())">
                         <option value="">Not linked</option>
                         @foreach (var consumer in ApplicationMessagingPresentation.Consumers(Catalog)) { <option value="@consumer">@consumer</option> }
-                    </select>
+                    </Select>
                 </label>
                 }
                 <ApplicationMessagingDetail Application="selected" Catalog="Catalog" />

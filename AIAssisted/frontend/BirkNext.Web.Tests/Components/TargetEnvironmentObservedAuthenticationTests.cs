@@ -184,7 +184,7 @@ public sealed class TargetEnvironmentObservedAuthenticationTests : BunitContext
         ]}
         """);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Dev")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Dev"));
         return cut;
     }
 

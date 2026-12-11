@@ -14,9 +14,9 @@
                      Proposals="Proposals" Selected="_selected" OnToggle="Toggle" OnApply="ApplySelectedAsync" DetectionLine="@DetectionLine"
                      Notes="Notes" Sections="Sections" InitiallyOpen="InitiallyOpen" Placeholder="Placeholder" Advanced="Advanced">
     <HeaderActions>
-        <button type="button" class="btn btn-primary btn-sm" data-testid="ae-detect" disabled="@_busy" @onclick="DetectAsync">Detect Altinn settings</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-review-evidence" @onclick="() => _shell?.OpenAdvanced()">Review evidence</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-clear-session" disabled="@_busy" @onclick="ClearSessionAsync">Clear session values</button>
+        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ae-detect" Disabled="@_busy" OnClick="DetectAsync">Detect Altinn settings</Button>
+        <Button Size="UiSize.Sm" data-testid="ae-review-evidence" OnClick="() => _shell?.OpenAdvanced()">Review evidence</Button>
+        <Button Size="UiSize.Sm" data-testid="ae-clear-session" Disabled="@_busy" OnClick="ClearSessionAsync">Clear session values</Button>
     </HeaderActions>
     <Banner>
         @if (_error is { } error) { <p class="ae-banner ae-banner-error" role="alert" data-testid="ae-error">@error</p> }
@@ -31,11 +31,11 @@
                 @{ var manual = AltinnEnvironmentPresentation.ManualTesting(view); }
                 <div class="ae-readiness-card" data-testid="ae-readiness-manual" data-blockers="@manual.Blockers">
                     <span class="ae-readiness-label">Manual testing</span>
-                    <span class="ae-pill ae-pill-@manual.Tone"><span class="visually-hidden">Manual testing status: </span>@manual.Status</span>
+                    <Tag Color="@UiTone.Color(manual.Tone)" Class='@($"ae-pill ae-pill-{(manual.Tone)}")'><span class="visually-hidden">Manual testing status: </span>@manual.Status</Tag>
                     <span class="ae-muted" data-testid="ae-readiness-manual-line">@manual.Reason</span>
                     @if (view.ManualReadiness.State == AltinnReadinessState.Ready && view.ManualReadiness.Reason.Length > 0)
                     {
-                        <details class="ae-readiness-details" data-testid="ae-readiness-manual-details"><summary>Show details</summary><p class="ae-muted">@view.ManualReadiness.Reason</p></details>
+                        <Details Quiet="true" Class="ae-readiness-details" data-testid="ae-readiness-manual-details"><SummaryContent>Show details</SummaryContent><ChildContent><p class="ae-muted">@view.ManualReadiness.Reason</p></ChildContent></Details>
                     }
                 </div>
                 @foreach (var capability in new[] { AltinnCapability.AutomatedExecution, AltinnCapability.EndToEndVerification })
@@ -44,13 +44,13 @@
                     var testId = capability == AltinnCapability.AutomatedExecution ? "ae-readiness-automated" : "ae-readiness-e2e";
                     <div class="ae-readiness-card" data-testid="@testId" data-status="@item.Status" data-blockers="@item.Blockers" data-reviews="@item.ReviewItems">
                         <span class="ae-readiness-label">@(capability == AltinnCapability.AutomatedExecution ? "Automated BirkNext execution" : item.Label)</span>
-                        <span class="ae-pill ae-pill-@AltinnEnvironmentPresentation.Tone(item.Status)"><span class="visually-hidden">@item.Label status: </span>@item.StatusLabel</span>
+                        <Tag Color="@UiTone.Color(AltinnEnvironmentPresentation.Tone(item.Status))" Class='@($"ae-pill ae-pill-{(AltinnEnvironmentPresentation.Tone(item.Status))}")'><span class="visually-hidden">@item.Label status: </span>@item.StatusLabel</Tag>
                         <span class="ae-muted" data-testid="@($"{testId}-counts")">@(item.Required ? AltinnEnvironmentPresentation.Counts(item) : "Not required for manual testing")</span>
                         <span class="ae-muted">@item.Reason</span>
                         @if (item.Blockers > 0 && FixGroups.Count > 0)
                         {
                             @* The blockers are the Needs attention cards (owner + action), not a raw list; the full list stays in Advanced details. *@
-                            <button type="button" class="ae-link" data-testid="@(capability == AltinnCapability.AutomatedExecution ? "ae-blockers-toggle" : "ae-e2e-blockers-toggle")" @onclick="ViewBlockersAsync">View blockers</button>
+                            <Button Variant="ButtonVariant.Link" Class="ae-link" data-testid="@(capability == AltinnCapability.AutomatedExecution ? "ae-blockers-toggle" : "ae-e2e-blockers-toggle")" OnClick="ViewBlockersAsync">View blockers</Button>
                         }
                     </div>
                 }
@@ -67,7 +67,7 @@
                             <ul class="ae-list">
                                 @foreach (var line in group.Lines)
                                 {
-                                    <li data-testid="ae-detected-line" data-found="@(line.Found ? "true" : "false")"><span aria-hidden="true">@(line.Found ? "✓" : "○")</span><span class="visually-hidden">@(line.Found ? "Found:" : "Not found:")</span> @line.Text</li>
+                                    <li data-testid="ae-detected-line" data-found="@(line.Found ? "true" : "false")"><Icon Name="@(line.Found ? IconName.Checkmark : IconName.Circle)" /><span class="visually-hidden">@(line.Found ? "Found:" : "Not found:")</span> @line.Text</li>
                                 }
                             </ul>
                         </div>
@@ -113,7 +113,7 @@
         }
         @if (_view is { } view && view.Contract.Reason.Length > 0)
         {
-            <details class="ae-contract-details" data-testid="ae-contract-details"><summary>Show details</summary><p class="ae-muted">@view.Contract.Reason</p></details>
+            <Details Quiet="true" Class="ae-contract-details" data-testid="ae-contract-details"><SummaryContent>Show details</SummaryContent><ChildContent><p class="ae-muted">@view.Contract.Reason</p></ChildContent></Details>
         }
         <AltinnTestSetupPanel EnvironmentId="@EnvironmentId" />
     };
@@ -230,7 +230,7 @@
                             <a class="ae-link" data-testid="ae-hop-review-integration" href="@AltinnAccessPresentation.IntegrationCatalogHref(EnvironmentId)">Review integration authentication<span class="visually-hidden"> for @hop.From to @hop.To</span></a>
                             break;
                         case "automated":
-                            <button type="button" class="ae-link" data-testid="ae-hop-configure-execution" @onclick="OpenExecutionCredentials">Configure execution credentials</button>
+                            <Button Variant="ButtonVariant.Link" Class="ae-link" data-testid="ae-hop-configure-execution" OnClick="OpenExecutionCredentials">Configure execution credentials</Button>
                             break;
                     }
                 </li>
@@ -249,19 +249,19 @@
         }
         else
         {
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-browser-record" aria-expanded="@Expanded(_browserForm)" aria-controls="ae-browser-form" @onclick="() => _browserForm = !_browserForm">@(_browserForm ? "Hide browser login observation" : "Record browser login observation")</button>
+        <Button Size="UiSize.Sm" data-testid="ae-browser-record" aria-expanded="@Expanded(_browserForm)" aria-controls="ae-browser-form" OnClick="() => _browserForm = !_browserForm">@(_browserForm ? "Hide browser login observation" : "Record browser login observation")</Button>
         }
         @if (_browserForm && !_browserAuth.Usable)
         {
             <div id="ae-browser-form" class="ae-form" data-testid="ae-browser-form">
                 <span class="ae-muted">Authorization request parameters only. A code, state, nonce, request_uri or token is refused.</span>
-                <label>Issuer <input class="form-control" @bind="_bIssuer" autocomplete="off" placeholder="https://test.idporten.no" /></label>
-                <label>Authentication level <input class="form-control" @bind="_bAcr" autocomplete="off" placeholder="idporten-loa-substantial" /></label>
-                <label>Observed browser client ID <input class="form-control" @bind="_bClient" autocomplete="off" /></label>
-                <label>Observed browser redirect URI <input class="form-control" @bind="_bRedirect" data-testid="ae-browser-redirect" autocomplete="off" placeholder="https://af.tt02.altinn.no/api/cb" /></label>
-                <label>Observed browser scopes (space separated) <input class="form-control" @bind="_bScopes" autocomplete="off" /></label>
-                <label>PKCE method <input class="form-control" @bind="_bPkce" autocomplete="off" placeholder="S256" /></label>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-record-browser" disabled="@_busy" @onclick="RecordBrowserAsync">Record observation</button>
+                <label>Issuer <TextInput Class="form-control" autocomplete="off" Placeholder="https://test.idporten.no" @bind-Value="_bIssuer" Immediate="false" /></label>
+                <label>Authentication level <TextInput Class="form-control" autocomplete="off" Placeholder="idporten-loa-substantial" @bind-Value="_bAcr" Immediate="false" /></label>
+                <label>Observed browser client ID <TextInput Class="form-control" autocomplete="off" @bind-Value="_bClient" Immediate="false" /></label>
+                <label>Observed browser redirect URI <TextInput Class="form-control" data-testid="ae-browser-redirect" autocomplete="off" Placeholder="https://af.tt02.altinn.no/api/cb" @bind-Value="_bRedirect" Immediate="false" /></label>
+                <label>Observed browser scopes (space separated) <TextInput Class="form-control" autocomplete="off" @bind-Value="_bScopes" Immediate="false" /></label>
+                <label>PKCE method <TextInput Class="form-control" autocomplete="off" Placeholder="S256" @bind-Value="_bPkce" Immediate="false" /></label>
+                <Button Size="UiSize.Sm" data-testid="ae-record-browser" Disabled="@_busy" OnClick="RecordBrowserAsync">Record observation</Button>
             </div>
         }
     };
@@ -272,19 +272,19 @@
             <span>Client secret: <strong data-testid="ae-secret-state">@SecretLabel</strong></span>
             @if (!_secretOpen)
             {
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-secret-reveal" aria-expanded="false" aria-controls="ae-secret-form" @onclick="() => _secretOpen = true">Add secret for this session</button>
+                <Button Size="UiSize.Sm" data-testid="ae-secret-reveal" aria-expanded="false" aria-controls="ae-secret-form" OnClick="() => _secretOpen = true">Add secret for this session</Button>
             }
         </div>
         @if (_secretOpen)
         {
             <div id="ae-secret-form" class="ae-form ae-secret" data-testid="ae-secret-form">
                 <label>Client secret for this session
-                    <input type="password" class="form-control" @bind="_secret" data-testid="ae-secret" autocomplete="new-password" aria-describedby="ae-secret-help" />
+                    <TextInput Type="password" Class="form-control" data-testid="ae-secret" autocomplete="new-password" aria-describedby="ae-secret-help" @bind-Value="_secret" Immediate="false" />
                 </label>
                 <span id="ae-secret-help" class="ae-muted">Held in backend memory until the backend restarts or the session expires. Never stored, logged, exported or shown.</span>
                 <div class="ae-actions">
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="ae-add-secret" disabled="@(_busy || string.IsNullOrEmpty(_secret))" @onclick="AddSecretAsync">Add session secret</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-secret-cancel" @onclick="CancelSecret">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ae-add-secret" Disabled="@(_busy || string.IsNullOrEmpty(_secret))" OnClick="AddSecretAsync">Add session secret</Button>
+                    <Button Size="UiSize.Sm" data-testid="ae-secret-cancel" OnClick="CancelSecret">Cancel</Button>
                 </div>
             </div>
         }
@@ -293,16 +293,16 @@
     private RenderFragment AutomatedBody => __builder =>
     {
         @Table("Automated execution")
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ae-edit-client" aria-expanded="@Expanded(_clientForm)" aria-controls="ae-client-form" @onclick="() => _clientForm = !_clientForm">@(_clientForm ? "Hide unattended client" : "Edit unattended client")</button>
+        <Button Size="UiSize.Sm" data-testid="ae-edit-client" aria-expanded="@Expanded(_clientForm)" aria-controls="ae-client-form" OnClick="() => _clientForm = !_clientForm">@(_clientForm ? "Hide unattended client" : "Edit unattended client")</Button>
         @if (_clientForm)
         {
             <div id="ae-client-form" class="ae-form" data-testid="ae-client-form">
                 <span class="ae-muted">BirkNext's own registered ID-porten TEST client. Never the browser login client above.</span>
-                <label>Client ID <input class="form-control" @bind="_clientId" data-testid="ae-client-id" autocomplete="off" /></label>
-                <label>Registered redirect URI <input class="form-control" @bind="_redirectUri" data-testid="ae-redirect" autocomplete="off" placeholder="https://…" /></label>
-                <label>Scopes (space separated) <input class="form-control" @bind="_scopes" data-testid="ae-scopes" autocomplete="off" /></label>
-                <label class="ae-check"><input type="checkbox" @bind="_enabled" data-testid="ae-enabled" /> Automated execution enabled for this environment</label>
-                <button type="button" class="btn btn-primary btn-sm" data-testid="ae-save-client" disabled="@_busy" @onclick="SaveClientAsync">Save</button>
+                <label>Client ID <TextInput Class="form-control" data-testid="ae-client-id" autocomplete="off" @bind-Value="_clientId" Immediate="false" /></label>
+                <label>Registered redirect URI <TextInput Class="form-control" data-testid="ae-redirect" autocomplete="off" Placeholder="https://…" @bind-Value="_redirectUri" Immediate="false" /></label>
+                <label>Scopes (space separated) <TextInput Class="form-control" data-testid="ae-scopes" autocomplete="off" @bind-Value="_scopes" Immediate="false" /></label>
+                <label class="ae-check"><Checkbox data-testid="ae-enabled" @bind-Checked="_enabled" /> Automated execution enabled for this environment</label>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ae-save-client" Disabled="@_busy" OnClick="SaveClientAsync">Save</Button>
             </div>
         }
     };
@@ -321,13 +321,13 @@
         <div id="ae-observe-form" class="ae-form ae-inline" data-testid="ae-observe-form">
             <span class="ae-muted">Observations are evidence: they never prove BirkNext's unattended client, its secret, or MU/MM/downstream receipt.</span>
             <label>Observation
-                <select class="form-select" @bind="_observationKind" data-testid="ae-observation-kind">
+                <ValueSelect Class="form-select" data-testid="ae-observation-kind" @bind-Value="_observationKind">
                     @foreach (var kind in Enum.GetValues<AltinnRuntimeObservationKind>()) { <option value="@kind">@AltinnEnvironmentPresentation.ObservationLabel(kind)</option> }
-                </select>
+                </ValueSelect>
             </label>
-            <label class="ae-check"><input type="checkbox" @bind="_observationSucceeded" /> Succeeded</label>
-            <label>Note <input class="form-control" @bind="_observationNote" maxlength="500" /></label>
-            <button type="button" class="btn btn-primary btn-sm" data-testid="ae-record-observation" disabled="@_busy" @onclick="RecordObservationAsync">Record observation</button>
+            <label class="ae-check"><Checkbox @bind-Checked="_observationSucceeded" /> Succeeded</label>
+            <label>Note <TextInput Class="form-control" maxlength="500" @bind-Value="_observationNote" Immediate="false" /></label>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ae-record-observation" Disabled="@_busy" OnClick="RecordObservationAsync">Record observation</Button>
         </div>
     };
 

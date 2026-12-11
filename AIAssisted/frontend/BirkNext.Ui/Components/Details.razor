@@ -1,6 +1,6 @@
 @* A disclosure (native details/summary: keyboard and screen readers for free) with the kit's chevron. *@
-<details class="@UiClass.Join("ui-details", Class)" open="@Open" @ontoggle="ToggledAsync" @attributes="AdditionalAttributes">
-    <summary class="ui-details-summary"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
+<details class="@UiClass.Join("ui-details", Quiet ? "ui-details-quiet" : null, Class)" open="@Open" @ontoggle="ToggledAsync" @attributes="AdditionalAttributes">
+    <summary class="@UiClass.Join("ui-details-summary", SummaryClass)" data-testid="@SummaryTestId" aria-label="@SummaryAriaLabel" title="@SummaryTitle"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
     <div class="ui-details-body">@ChildContent</div>
 </details>
 
@@ -9,6 +9,13 @@
     [Parameter] public RenderFragment? SummaryContent { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public IconName? Icon { get; set; }
+    /// <summary>Hooks on the summary line (a page's own class, its data-testid, an accessible name and hover text).</summary>
+    /// <summary>An inline disclosure («Why?», «More»): no frame, a link-coloured summary, the body right below.</summary>
+    [Parameter] public bool Quiet { get; set; }
+    [Parameter] public string? SummaryClass { get; set; }
+    [Parameter] public string? SummaryTestId { get; set; }
+    [Parameter] public string? SummaryAriaLabel { get; set; }
+    [Parameter] public string? SummaryTitle { get; set; }
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     [Parameter] public string? Class { get; set; }

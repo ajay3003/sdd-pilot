@@ -40,8 +40,8 @@
 .scim-file-button { position: relative; display: inline-flex; align-items: center; padding: .3rem .7rem; border: 1px solid var(--clr-border); border-radius: var(--radius-md); cursor: pointer; font-size: .84rem; background: var(--clr-surface); }
 .scim-file-button:focus-within { outline: 2px solid var(--clr-link, #2563eb); outline-offset: 2px; }
 ::deep .scim-file-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.scim-link { background: none; border: 0; padding: 0; color: var(--clr-link, #2563eb); text-decoration: underline; cursor: pointer; font-size: .84rem; }
-.scim-link:focus-visible { outline: 2px solid var(--clr-link, #2563eb); outline-offset: 2px; }
+::deep .scim-link { background: none; border: 0; padding: 0; color: var(--clr-link, #2563eb); text-decoration: underline; cursor: pointer; font-size: .84rem; }
+::deep .scim-link:focus-visible { outline: 2px solid var(--clr-link, #2563eb); outline-offset: 2px; }
 .scim-form { border: 1px solid var(--clr-border); border-radius: var(--radius-md); padding: .6rem .75rem; display: grid; gap: .4rem; margin: 0; min-width: 0; }
 .scim-form legend { font-size: .86rem; font-weight: 600; padding: 0 .25rem; }
 .scim-field { display: grid; gap: .2rem; font-size: .8rem; color: var(--clr-text-muted); max-width: 32rem; }

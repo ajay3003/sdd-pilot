@@ -45,7 +45,7 @@
     @* Starting and stopping the proxy belong to the Local HTTPS Proxy prerequisite card, which is also where every
        reason a start would fail is stated. Re-running the compatibility check is a different operation and stays here. *@
     <div class="fa-field-full" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.5rem 0">
-        <button type="button" class="btn-secondary" disabled="@(Runtime is null || Runtime.Busy || Profile is null)" @onclick="Check">Check proxy compatibility</button>
+        <Button Disabled="@(Runtime is null || Runtime.Busy || Profile is null)" OnClick="Check">Check proxy compatibility</Button>
     </div>
 
     @* The dedicated browser is a prerequisite card above; what belongs here is the fact that BirkNext never touches a
@@ -69,7 +69,7 @@
         }
     </dl>
 
-    <details><summary>Proxy diagnostics</summary>
+    <Details Quiet="true"><SummaryContent>Proxy diagnostics</SummaryContent><ChildContent>
     <dl class="fa-detail-list">
         <div class="fa-dl-row"><dt>Local integration</dt><dd data-testid="proxy-local-integration">@(Checked ? (Status.LocalIntegrationAvailable ? "Available" : "Local proxy integration unavailable in this deployment mode") : "Not checked")</dd></div>
         <div class="fa-dl-row"><dt>Environment</dt><dd data-testid="proxy-environment">@EnvironmentLabel</dd></div>
@@ -83,7 +83,7 @@
         Intercepting approved hosts requires trusting the dedicated <em>BirkNext DEV HTTPS Inspection CA</em> for the current Windows user. BirkNext never installs it silently:
         confirm on the certificate card, then confirm the Windows prompt. Removing it again lives under Advanced / Maintenance.
     </p>
-    </details>
+    </ChildContent></Details>
 
     @* Endpoint Discovery has exactly one call to action on the Authentication pane; this is the sentence that points
        at it, not a second button beside it. *@

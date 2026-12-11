@@ -17,7 +17,7 @@
     <ul class="am-facts" data-testid="am-facts">
         @foreach (var fact in Application.Facts)
         {
-            <li><strong>@fact.Label</strong> <span class="am-badge am-badge-@ApplicationMessagingPresentation.Tone(fact.State)">@ApplicationMessagingLabels.Fact(fact.State)</span>
+            <li><strong>@fact.Label</strong> <Tag Color="@UiTone.Color(ApplicationMessagingPresentation.Tone(fact.State))" Class='@($"am-badge am-badge-{(ApplicationMessagingPresentation.Tone(fact.State))}")'>@ApplicationMessagingLabels.Fact(fact.State)</Tag>
                 <p>@fact.Detail</p><p class="am-mono">@ApplicationMessagingPresentation.Locations(fact)</p></li>
         }
     </ul>

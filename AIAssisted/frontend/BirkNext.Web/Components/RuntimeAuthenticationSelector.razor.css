@@ -21,4 +21,4 @@
 p.rta-warn { font-size: .85rem; }
 /* 2026-12-07: the default mode (no separate «Auto» choice) and the way back to it. */
 .rta-default { font-weight: 600; color: var(--clr-success, #1a7f37); }
-.rta-link { border: 0; background: none; padding: 0; color: var(--clr-primary, #0969da); text-decoration: underline; cursor: pointer; font: inherit; }
+::deep .rta-link { border: 0; background: none; padding: 0; color: var(--clr-primary, #0969da); text-decoration: underline; cursor: pointer; font: inherit; }

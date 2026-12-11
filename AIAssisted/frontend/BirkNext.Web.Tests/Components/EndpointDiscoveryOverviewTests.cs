@@ -205,7 +205,7 @@ public sealed class EndpointDiscoveryOverviewTests : BunitContext
         manage.QuerySelector("summary")!.TextContent.Should().StartWith("Maintenance");
 
         var delete = cut.Find("[data-testid=discovery-delete-all]");
-        delete.ClassList.Should().Contain("btn-secondary").And.NotContain("btn-danger");
+        delete.ClassList.Should().Contain("ui-btn-secondary").And.NotContain("ui-color-danger");
         delete.Click();
         cut.Find("[role=alert]").TextContent.Should().Contain("Configured integrations are kept");
         cut.Find("[data-testid=discovery-delete-all-confirm]").Should().NotBeNull();

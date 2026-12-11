@@ -133,7 +133,7 @@ public sealed class AuthenticationPaneSemanticsTests : BunitContext
         // only for that reason (never for an assertion failure).
         for (var attempt = 0; ; attempt++)
         {
-            try { cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click(); break; }
+            try { cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV")); break; }
             catch (Bunit.Rendering.UnknownEventHandlerIdException) when (attempt < 5) { }
         }
         if (detect)

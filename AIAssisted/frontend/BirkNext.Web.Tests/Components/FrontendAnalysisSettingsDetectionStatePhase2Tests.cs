@@ -68,7 +68,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             .ReturnsAsync(Failure(AuthenticationFailureReason.GenericFailure, "Authentication failed: Unknown authentication failure"))
             .ReturnsAsync(Failure(AuthenticationFailureReason.NavigationTimeout, "Authentication failed: Navigation timeout during authentication"));
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
         cut.FindAll("button").Single(b => b.TextContent.Contains("Continue detection in browser")).Click();
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Unknown authentication failure"));
@@ -98,7 +98,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -127,7 +127,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -153,7 +153,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -181,7 +181,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
 
         // Click "Check target application" - this auto-enters edit mode
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
@@ -228,7 +228,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -269,7 +269,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -306,7 +306,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -365,7 +365,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -406,7 +406,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -439,7 +439,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -470,7 +470,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -518,7 +518,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -586,7 +586,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
         var cut = RenderAuthRequiredQa();
         cut.FindAll("button").Single(b => b.TextContent.Contains("Continue detection in browser")).Click();
 
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Trim().StartsWith("LocalActive")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Trim().StartsWith("LocalActive"));
         pending.SetResult(CompleteOutcome("https://application-qa.example.test"));
 
         cut.WaitForAssertion(() => cut.Find(".fa-detail-name").TextContent.Trim().Should().Be("Local"));
@@ -649,7 +649,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
     private IRenderedComponent<TargetSettingsComponent> RenderAuthRequiredQa()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
         cut.WaitForAssertion(() => cut.Find(".fa-detection-value").TextContent.Trim().Should().Be("Authentication required"));
         return cut;
@@ -686,7 +686,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -735,7 +735,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             .ReturnsAsync(CompleteOutcome("https://application-qa.example.test"));
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -798,7 +798,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -862,7 +862,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase2Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>

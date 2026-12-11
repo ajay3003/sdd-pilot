@@ -9,8 +9,7 @@
         <p class="evh-line" data-testid="@($"{TestId}-line")">@line</p>
         @if (Resolution.Candidates.Count > 0)
         {
-            <details class="evh-details" data-testid="@($"{TestId}-source")">
-                <summary>View source<span class="visually-hidden"> for @Field</span></summary>
+            <Details Quiet="true" Class="evh-details" data-testid="@($"{TestId}-source")"><SummaryContent>View source<span class="visually-hidden"> for @Field</span></SummaryContent><ChildContent>
                 <ul class="evh-list">
                     @foreach (var candidate in Resolution.Candidates)
                     {
@@ -19,13 +18,13 @@
                             <span class="evh-muted">@EnvironmentValuePresentation.Provenance(candidate) · @candidate.ArchiveFileName · @candidate.Environment.Raw (@candidate.EnvironmentBasis) · @candidate.Basis</span>
                             @if (OnUse.HasDelegate && Resolution.State is EnvironmentValueState.ReviewRequired or EnvironmentValueState.ConfiguredDiffersFromSource)
                             {
-                                <button type="button" class="evh-use" data-testid="@($"{TestId}-use")" @onclick="() => OnUse.InvokeAsync(candidate.Value)">Use this value<span class="visually-hidden"> for @Field</span></button>
+                                <Button Class="evh-use" data-testid="@($"{TestId}-use")" OnClick="() => OnUse.InvokeAsync(candidate.Value)">Use this value<span class="visually-hidden"> for @Field</span></Button>
                             }
                         </li>
                     }
                 </ul>
                 <p class="evh-muted">Declared in source; not deployed, reachable or runtime verified because of it.</p>
-            </details>
+            </ChildContent></Details>
         }
     </div>
 }

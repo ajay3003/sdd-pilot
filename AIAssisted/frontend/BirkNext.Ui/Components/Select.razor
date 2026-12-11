@@ -1,27 +1,60 @@
-@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a labelled choice of string values (EnumSelect is for enums).
-   Items are (value, text) pairs; an optional empty choice first. Domain-free: the page supplies the items. *@
-<label class="@UiClass.Join("ui-select-field", Class)" title="@Help" @attributes="AdditionalAttributes">
-    @if (Label is { Length: > 0 }) { <span class="ui-select-label">@Label</span> }
-    <select class="ui-select" disabled="@Disabled" value="@(Value ?? "")" @onchange="OnChange" data-testid="@TestId" aria-label="@(Label is { Length: > 0 } ? null : AriaLabel)">
-        @if (EmptyText is { } empty) { <option value="" selected="@(string.IsNullOrEmpty(Value))">@empty</option> }
-        @foreach (var item in Items) { <option value="@item.Value" selected="@(item.Value == Value)">@item.Text</option> }
-    </select></label>
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a choice of string values (EnumSelect is for enums). Items are
+   (value, text) pairs with an optional empty choice first, or the page's own <option> elements as child content. Without Label it renders the
+   bare select (for a page that already labels it) and extra attributes land on the select. OnChange passes the browser's change event. Domain-free. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-select-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+        <span class="ui-select-label">@Label</span>
+        <select class="ui-select" disabled="@Disabled" value="@(Value ?? "")" @onchange="OnChangeAsync" @ref="_element" data-testid="@TestId">@Options</select></label>
+}
+else
+{
+    <select class="@UiClass.Join("ui-select", Class)" disabled="@Disabled" value="@(Value ?? "")" @onchange="OnChangeAsync" @ref="_element" data-testid="@TestId" title="@Help"
+            aria-label="@AriaLabel" @attributes="AdditionalAttributes">@Options</select>
+}
 
 @code {
     public sealed record Item(string Value, string Text);
 
     [Parameter] public string? Label { get; set; }
     [Parameter] public string? Help { get; set; }
-    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+    /// <summary>The page's own options (with optgroups or conditions) instead of Items.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     /// <summary>The first, empty choice («Choose …»); null = none.</summary>
     [Parameter] public string? EmptyText { get; set; }
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>The browser's change event, for a caller that handles ChangeEventArgs.</summary>
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? AriaLabel { get; set; }
     [Parameter] public string? TestId { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private Task OnChange(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    private RenderFragment Options => __builder =>
+    {
+        if (EmptyText is { } empty) { <option value="" selected="@(string.IsNullOrEmpty(Value))">@empty</option> }
+        foreach (var item in Items) { <option value="@item.Value" selected="@(item.Value == Value)">@item.Text</option> }
+        @ChildContent
+    };
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+        await OnChange.InvokeAsync(e);
+    }
+
+    private ElementReference _element;
+
+    /// <summary>The underlying element, for a caller that hands it on (e.g. to scroll or focus it later).</summary>
+    public ElementReference Element => _element;
+
+    /// <summary>Moves keyboard focus to the field (e.g. the first field when a form opens).</summary>
+    public async Task FocusAsync(bool preventScroll = false)
+    {
+        try { await _element.FocusAsync(preventScroll); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
 }

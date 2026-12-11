@@ -36,7 +36,7 @@
             <h4 id="ip-template-heading">Integration template</h4>
             @if (!IsNew) { <p class="ip-muted" data-testid="ip-edit-template-origin">@OriginText</p> }
             <label class="ip-field">Start from
-                <select class="form-control" data-testid="ip-edit-template-select" @ref="_templateSelect" value="@_selectedKey" @onchange="OnTemplateChanged" aria-describedby="ip-template-help">
+                <Select Class="form-control" data-testid="ip-edit-template-select" @ref="_templateSelect" Value="@_selectedKey" OnChange="OnTemplateChanged" aria-describedby="ip-template-help">
                     <option value="">Manual / custom integration</option>
                     @foreach (var group in Templates.GroupBy(t => t.PackName))
                     {
@@ -44,7 +44,7 @@
                             @foreach (var t in group) { <option value="@t.Key">@t.DisplayName@(t.AlreadyConfigured.Count > 0 ? " (already configured)" : "")</option> }
                         </optgroup>
                     }
-                </select>
+                </Select>
             </label>
             <p class="ip-muted" id="ip-template-help">The template prefills safe known values only. It never fills secrets, trust decisions or test results.</p>
             @if (_pending is { } pending)
@@ -52,9 +52,9 @@
                 <div class="ip-template-confirm" role="group" aria-labelledby="ip-template-confirm-heading" data-testid="ip-edit-template-confirm" tabindex="-1" @ref="_confirmFocus">
                     <p id="ip-template-confirm-heading"><strong>Apply template values?</strong> @pending.Conflicts.Count @(pending.Conflicts.Count == 1 ? "field already contains a value" : "fields already contain values") you entered: @string.Join(", ", pending.Conflicts.Select(IntegrationTemplatePresentation.FieldLabel)).</p>
                     <div class="ip-editor-actions">
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-template-keep" @onclick="() => ResolvePending(TemplateApplyMode.KeepMine)">Keep my values</button>
-                        <button type="button" class="btn-primary" data-testid="ip-edit-template-where-empty" @onclick="() => ResolvePending(TemplateApplyMode.WhereEmpty)">Apply template where empty</button>
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-template-replace" @onclick="() => ResolvePending(TemplateApplyMode.Replace)">Replace with template values</button>
+                        <Button data-testid="ip-edit-template-keep" OnClick="() => ResolvePending(TemplateApplyMode.KeepMine)">Keep my values</Button>
+                        <Button Variant="ButtonVariant.Primary" data-testid="ip-edit-template-where-empty" OnClick="() => ResolvePending(TemplateApplyMode.WhereEmpty)">Apply template where empty</Button>
+                        <Button data-testid="ip-edit-template-replace" OnClick="() => ResolvePending(TemplateApplyMode.Replace)">Replace with template values</Button>
                     </div>
                 </div>
             }
@@ -94,16 +94,16 @@
     <fieldset class="ip-fieldset">
         <legend>Integration configuration @SectionPrefill("DisplayName", "Kind")</legend>
         <label class="ip-field">Display name <span aria-hidden="true">*</span>
-            <input class="form-control" data-testid="ip-edit-name" @ref="_nameInput" @bind="_model.DisplayName" @bind:event="oninput" @onblur='() => Touch("name")' aria-required="true" aria-invalid="@Invalid("name", string.IsNullOrWhiteSpace(_model.DisplayName))" />
+            <TextInput Class="form-control" data-testid="ip-edit-name" @ref="_nameInput" OnBlur='() => Touch("name")' aria-required="true" aria-invalid="@Invalid("name", string.IsNullOrWhiteSpace(_model.DisplayName))" @bind-Value="_model.DisplayName" />
             @Provenance("DisplayName")
         </label>
         @if (Show("name") && string.IsNullOrWhiteSpace(_model.DisplayName)) { <span class="ip-field-error" role="status">Display name is required.</span> }
-        <label class="ip-check"><input type="checkbox" data-testid="ip-edit-enabled" @bind="_model.Enabled" /> Enabled</label>
+        <label class="ip-check"><Checkbox data-testid="ip-edit-enabled" @bind-Checked="_model.Enabled" /> Enabled</label>
         <label class="ip-field">Type <span aria-hidden="true">*</span>
-            <select class="form-control" data-testid="ip-edit-kind" @bind="KindText" aria-required="true" aria-invalid="@Invalid("kind", _model.Kind is null)">
+            <Select Class="form-control" data-testid="ip-edit-kind" aria-required="true" aria-invalid="@Invalid("kind", _model.Kind is null)" @bind-Value="KindText">
                 @if (_model.Kind is null) { <option value="">Select type</option> }
                 @foreach (var kind in Enum.GetValues<IntegrationKind>()) { <option value="@kind">@IntegrationConfigurationRules.KindLabel(kind)</option> }
-            </select>
+            </Select>
             @Provenance("Kind")
         </label>
         @if (Show("kind") && _model.Kind is null) { <span class="ip-field-error" role="status">Choose a type.</span> }
@@ -126,21 +126,21 @@
     <fieldset class="ip-fieldset">
         <legend>Connection @SectionPrefill("SystemName", "EndpointOrTopic", "Producer", "Consumer", "SourceResource", "SourceSystem", "DestinationSystem")</legend>
         <label class="ip-field">Integration system
-            <input class="form-control" data-testid="ip-edit-system" @bind="_model.SystemName" placeholder="e.g. BIRK CDC / Debezium" />
+            <TextInput Class="form-control" data-testid="ip-edit-system" Placeholder="e.g. BIRK CDC / Debezium" @bind-Value="_model.SystemName" Immediate="false" />
             @Provenance("SystemName")
         </label>
         @* A platform is the environment's shared messaging platform (an Event Hubs / Service Bus namespace); an HTTP/API integration has none. *@
         @if (!IsHttpApi)
         {
             <label class="ip-field">Messaging platform
-                <select class="form-control" data-testid="ip-edit-platform" @bind="_model.PlatformId">
+                <Select Class="form-control" data-testid="ip-edit-platform" @bind-Value="_model.PlatformId">
                     <option value="">None</option>
                     @foreach (var p in Platforms) { <option value="@p.Id">@p.Name</option> }
-                </select>
+                </Select>
             </label>
         }
         <label class="ip-field">@EndpointLabel <span aria-hidden="true">*</span>
-            <input class="form-control ip-mono" data-testid="ip-edit-topic" @bind="_model.EndpointOrTopic" @bind:event="oninput" @onblur='() => Touch("topic")' aria-required="true" aria-invalid="@Invalid("topic", string.IsNullOrWhiteSpace(_model.EndpointOrTopic))" />
+            <TextInput Class="form-control ip-mono" data-testid="ip-edit-topic" OnBlur='() => Touch("topic")' aria-required="true" aria-invalid="@Invalid("topic", string.IsNullOrWhiteSpace(_model.EndpointOrTopic))" @bind-Value="_model.EndpointOrTopic" />
             @Provenance("EndpointOrTopic")
         </label>
         @if (Show("topic") && string.IsNullOrWhiteSpace(_model.EndpointOrTopic)) { <span class="ip-field-error" role="status">This field is required.</span> }
@@ -154,7 +154,7 @@
         @if (!IsHttpApi)
         {
             <label class="ip-field">Consumer group
-                <input class="form-control ip-mono" data-testid="ip-edit-consumer-group" @bind="_model.ConsumerGroup" placeholder="Leave blank until confirmed" aria-describedby="ip-edit-consumer-group-help" />
+                <TextInput Class="form-control ip-mono" data-testid="ip-edit-consumer-group" Placeholder="Leave blank until confirmed" aria-describedby="ip-edit-consumer-group-help" @bind-Value="_model.ConsumerGroup" Immediate="false" />
             </label>
             <p class="ip-muted" id="ip-edit-consumer-group-help" data-testid="ip-edit-consumer-group-help">Consumer group is required for checkpoint/lag review. Leave blank if not confirmed — <code>$Default</code> is never assumed.</p>
             @if (!string.IsNullOrWhiteSpace(EnvironmentId) && _model.Kind == IntegrationKind.EventHub)
@@ -163,31 +163,31 @@
                                           Parent="@_model.EndpointOrTopic" OnUse="c => UseDeclared(c, false)" TestId="ip-edit-consumer-group-source" />
             }
         }
-        <label class="ip-field">Producer <input class="form-control" data-testid="ip-edit-producer" @bind="_model.Producer" />@Provenance("Producer")</label>
-        @if (!IsHttpApi) { <label class="ip-field">Source <input class="form-control ip-mono" data-testid="ip-edit-source" @bind="_model.SourceResource" placeholder="e.g. BirkM2LB.dbo.Person" />@Provenance("SourceResource")</label> }
-        <label class="ip-field">Consumer <input class="form-control" data-testid="ip-edit-consumer" @bind="_model.ConsumerName" />@Provenance("Consumer")</label>
+        <label class="ip-field">Producer <TextInput Class="form-control" data-testid="ip-edit-producer" @bind-Value="_model.Producer" Immediate="false" />@Provenance("Producer")</label>
+        @if (!IsHttpApi) { <label class="ip-field">Source <TextInput Class="form-control ip-mono" data-testid="ip-edit-source" Placeholder="e.g. BirkM2LB.dbo.Person" @bind-Value="_model.SourceResource" Immediate="false" />@Provenance("SourceResource")</label> }
+        <label class="ip-field">Consumer <TextInput Class="form-control" data-testid="ip-edit-consumer" @bind-Value="_model.ConsumerName" Immediate="false" />@Provenance("Consumer")</label>
         @if (!IsHttpApi)
         {
             <label class="ip-field">Delete / tombstone expectation
-                <select class="form-control" data-testid="ip-edit-delete-expectation" @bind="_model.DeleteExpectation">
+                <ValueSelect Class="form-control" data-testid="ip-edit-delete-expectation" @bind-Value="_model.DeleteExpectation">
                     <option value="@CdcDeleteExpectation.NotSpecified">Not specified</option>
                     <option value="@CdcDeleteExpectation.DeleteEventOnly">Delete event only (no tombstone)</option>
                     <option value="@CdcDeleteExpectation.DeleteEventAndTombstone">Delete event followed by a tombstone</option>
                     <option value="@CdcDeleteExpectation.TombstoneNotExpected">Tombstones not expected</option>
-                </select>
+                </ValueSelect>
             </label>
         }
     </fieldset>
 
     @* Review needed: decisions, evidence and references — statuses with actions, never text fields to type a state into. *@
     <section class="ip-review" data-testid="ip-edit-review" aria-labelledby="ip-review-heading" tabindex="-1" @ref="_reviewSection">
-        <h4 id="ip-review-heading">Review needed <span class="ip-pill ip-pill-@(ReviewItems().Count == 0 ? "ready" : "attention")" data-testid="ip-edit-review-count">@(ReviewItems().Count == 0 ? "Nothing remaining" : $"{ReviewItems().Count} remaining")</span></h4>
+        <h4 id="ip-review-heading">Review needed <Tag Color="@UiTone.Color(ReviewItems().Count == 0 ? "ready" : "attention")" Class='@($"ip-pill ip-pill-{(ReviewItems().Count == 0 ? "ready" : "attention")}")' data-testid="ip-edit-review-count">@(ReviewItems().Count == 0 ? "Nothing remaining" : $"{ReviewItems().Count} remaining")</Tag></h4>
         <p class="ip-muted">The integration can be saved before these are finished; each stays in its current state until you decide.</p>
 
         @* Consumer mapping *@
         <article class="ip-review-card" data-testid="ip-edit-mapping-card" aria-labelledby="ip-mapping-heading">
             <div class="ip-review-head"><h5 id="ip-mapping-heading">Consumer mapping</h5>
-                <span class="ip-pill ip-pill-@(_model.MappingState == ConsumerMappingState.Confirmed ? "ready" : "attention")" data-testid="ip-edit-mapping-state">@IntegrationConfigurationRules.MappingLabel(_model.MappingState)</span></div>
+                <Tag Color="@UiTone.Color(_model.MappingState == ConsumerMappingState.Confirmed ? "ready" : "attention")" Class='@($"ip-pill ip-pill-{(_model.MappingState == ConsumerMappingState.Confirmed ? "ready" : "attention")}")' data-testid="ip-edit-mapping-state">@IntegrationConfigurationRules.MappingLabel(_model.MappingState)</Tag></div>
             <dl class="ip-template-facts">
                 <div><dt>Proposed</dt><dd data-testid="ip-edit-mapping-proposed">@(string.IsNullOrWhiteSpace(_model.ConsumerName) ? "No consumer set" : _model.ConsumerName)</dd></div>
                 <div><dt>Why</dt><dd data-testid="ip-edit-mapping-why">@MappingWhy</dd></div>
@@ -195,18 +195,18 @@
             <div class="ip-editor-actions">
                 @if (!string.IsNullOrWhiteSpace(_model.ConsumerName) && _model.MappingState != ConsumerMappingState.Confirmed)
                 {
-                    <button type="button" class="btn-secondary" data-testid="ip-edit-mapping-confirm" @onclick="() => _model.MappingState = ConsumerMappingState.Confirmed">Confirm mapping</button>
+                    <Button data-testid="ip-edit-mapping-confirm" OnClick="() => _model.MappingState = ConsumerMappingState.Confirmed">Confirm mapping</Button>
                 }
                 else if (_model.MappingState == ConsumerMappingState.Confirmed)
                 {
-                    <button type="button" class="btn-secondary" data-testid="ip-edit-mapping-unconfirm" @onclick="() => _model.MappingState = ConsumerMappingState.NeedsConfirmation">Undo confirmation</button>
+                    <Button data-testid="ip-edit-mapping-unconfirm" OnClick="() => _model.MappingState = ConsumerMappingState.NeedsConfirmation">Undo confirmation</Button>
                 }
             </div>
             <ReviewDisclosure Text="Review details" CollapseText="Hide details" TestId="ip-edit-mapping-details" Class="disclosure-inline disclosure-small">
                 <label class="ip-field">Mapping state
-                    <select class="form-control" data-testid="ip-edit-mapping" @bind="_model.MappingState">
+                    <ValueSelect Class="form-control" data-testid="ip-edit-mapping" @bind-Value="_model.MappingState">
                         @foreach (var m in Enum.GetValues<ConsumerMappingState>()) { <option value="@m">@IntegrationConfigurationRules.MappingLabel(m)</option> }
-                    </select>
+                    </ValueSelect>
                 </label>
                 <p class="ip-muted">Confirming records that a person reviewed this consumer for this environment. Saving alone never confirms it.</p>
             </ReviewDisclosure>
@@ -215,7 +215,7 @@
         @* Source evidence *@
         <article class="ip-review-card ip-evidence" data-testid="ip-edit-evidence" data-state="@EvidenceState" aria-labelledby="ip-evidence-heading">
             <div class="ip-review-head"><h5 id="ip-evidence-heading">Source evidence</h5>
-                <span class="ip-pill ip-pill-@IntegrationTemplatePresentation.Tone(EvidenceState)" data-testid="ip-edit-evidence-state">@EvidenceBadge</span></div>
+                <Tag Color="@UiTone.Color(IntegrationTemplatePresentation.Tone(EvidenceState))" Class='@($"ip-pill ip-pill-{(IntegrationTemplatePresentation.Tone(EvidenceState))}")' data-testid="ip-edit-evidence-state">@EvidenceBadge</Tag></div>
             @if (Binding is { } binding)
             {
                 <p data-testid="ip-edit-evidence-bound">Canonical evidence: <span class="ip-wrap">@binding.ArchiveName</span></p>
@@ -247,7 +247,7 @@
                 {
                     var only = choices[0];
                     <div class="ip-editor-actions">
-                        <button type="button" class="@(_evidenceChoice == only.SnapshotId ? "btn-primary" : "btn-secondary")" data-testid="ip-edit-evidence-use" aria-pressed="@(_evidenceChoice == only.SnapshotId ? "true" : "false")" @onclick="() => ToggleEvidence(only.SnapshotId)">@(_evidenceChoice == only.SnapshotId ? "Using for IQR evidence" : "Use for IQR evidence")</button>
+                        <Button Variant="@(_evidenceChoice == only.SnapshotId ? ButtonVariant.Primary : ButtonVariant.Secondary)" data-testid="ip-edit-evidence-use" aria-pressed="@(_evidenceChoice == only.SnapshotId ? "true" : "false")" OnClick="() => ToggleEvidence(only.SnapshotId)">@(_evidenceChoice == only.SnapshotId ? "Using for IQR evidence" : "Use for IQR evidence")</Button>
                         <a class="ip-link" href="@ProjectImportPresentation.SourceAnalysisHref(only.SnapshotId)" data-testid="ip-edit-evidence-open">Open Source Analysis</a>
                     </div>
                     <ReviewDisclosure Text="Technical details" CollapseText="Hide technical details" TestId="ip-edit-evidence-details" Class="disclosure-inline disclosure-small">
@@ -263,17 +263,17 @@
                 else
                 {
                     <div class="ip-editor-actions">
-                        @if (recommended is { } useBest) { <button type="button" class="btn-secondary" data-testid="ip-edit-evidence-use-recommended" @onclick="() => _evidenceChoice = useBest.SnapshotId">Use recommended source</button> }
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-evidence-choose" aria-expanded="@(_chooseEvidence ? "true" : "false")" @onclick="() => _chooseEvidence = !_chooseEvidence">@(recommended is null ? "Choose source" : "Choose another source")</button>
+                        @if (recommended is { } useBest) { <Button data-testid="ip-edit-evidence-use-recommended" OnClick="() => _evidenceChoice = useBest.SnapshotId">Use recommended source</Button> }
+                        <Button data-testid="ip-edit-evidence-choose" aria-expanded="@(_chooseEvidence ? "true" : "false")" OnClick="() => _chooseEvidence = !_chooseEvidence">@(recommended is null ? "Choose source" : "Choose another source")</Button>
                     </div>
                     @if (_chooseEvidence || recommended is null)
                     {
                         <fieldset class="ip-evidence-choices" data-testid="ip-edit-evidence-choices">
                             <legend>Choose source evidence</legend>
-                            <label class="ip-check"><input type="radio" name="ip-evidence-choice" data-testid="ip-edit-evidence-none-choice" checked="@(_evidenceChoice is null)" @onchange="() => _evidenceChoice = null" /> Save without source evidence</label>
+                            <label class="ip-check"><Radio Name="ip-evidence-choice" data-testid="ip-edit-evidence-none-choice" Checked="@(_evidenceChoice is null)" OnChange="() => _evidenceChoice = null" /> Save without source evidence</label>
                             @foreach (var choice in choices)
                             {
-                                <label class="ip-check" data-testid="ip-edit-evidence-option"><input type="radio" name="ip-evidence-choice" value="@choice.SnapshotId" checked="@(_evidenceChoice == choice.SnapshotId)" @onchange="() => _evidenceChoice = choice.SnapshotId" />
+                                <label class="ip-check" data-testid="ip-edit-evidence-option"><Radio Name="ip-evidence-choice" Value="@choice.SnapshotId.ToString()" Checked="@(_evidenceChoice == choice.SnapshotId)" OnChange="() => _evidenceChoice = choice.SnapshotId" />
                                     <span class="ip-wrap">@choice.ArchiveFileName <span class="ip-muted">· analyzed @choice.AnalyzedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC@(choice.Bound ? " · bound to another integration" : "")@(recommended?.SnapshotId == choice.SnapshotId ? " · recommended" : "")</span></span></label>
                             }
                         </fieldset>
@@ -298,7 +298,7 @@
                             <div><dt>Action</dt><dd>Use this Source Analysis snapshot as canonical evidence for this integration.</dd></div>
                         </dl>
                         <p class="ip-muted">It is bound right after the integration is saved; the snapshot itself is not copied or changed. IQR Evidence is where it is changed later.</p>
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-evidence-cancel" @onclick="() => _evidenceChoice = null">Save without source evidence</button>
+                        <Button data-testid="ip-edit-evidence-cancel" OnClick="() => _evidenceChoice = null">Save without source evidence</Button>
                     </div>
                 }
             }
@@ -309,7 +309,7 @@
             @* This integration's own authentication (how the producer authenticates to the consumer) is separate from how end users sign in to
                the producer application: a reporter's browser login (ID-porten) never says anything about it. *@
             <div class="ip-review-head"><h5 id="ip-auth-heading">Integration authentication</h5>
-                <span class="ip-pill ip-pill-muted" data-testid="ip-edit-auth-state">@InteractionAuthRules.Describe(IntegrationAuthRequirement)</span></div>
+                <Tag Class="ip-pill ip-pill-muted" data-testid="ip-edit-auth-state">@InteractionAuthRules.Describe(IntegrationAuthRequirement)</Tag></div>
             <dl class="ip-template-facts" data-testid="ip-edit-auth-requirement">
                 <div><dt>Requirement</dt><dd data-testid="ip-edit-auth-requirement-value" data-requirement="@IntegrationAuthRequirement.Requirement" data-conflict="@(IntegrationAuthRequirement.Conflict ? "true" : "false")">@(IntegrationAuthRequirement.Conflict
                     ? $"Conflict — producer and consumer authentication disagree ({AuthOption(_model.ProducerAuthentication)} vs {AuthOption(_model.ConsumerAuthentication)}). Review authentication."
@@ -339,14 +339,14 @@
             <ReviewDisclosure Text="Integration authentication mechanism" CollapseText="Hide integration authentication mechanism" TestId="ip-edit-auth-mechanism" Class="disclosure-inline disclosure-small" Expanded="@(!IsHttpApi)">
                 <p class="ip-muted">Describes the mechanism only — never credentials, keys, tokens or secrets.</p>
                 <label class="ip-field">Producer authentication
-                    <select class="form-control" data-testid="ip-edit-producer-auth" @bind="_model.ProducerAuthentication">
+                    <ValueSelect Class="form-control" data-testid="ip-edit-producer-auth" @bind-Value="_model.ProducerAuthentication">
                         @foreach (var a in Enum.GetValues<IntegrationAuthMechanism>()) { <option value="@a">@AuthOption(a)</option> }
-                    </select>
+                    </ValueSelect>
                 </label>
                 <label class="ip-field">Consumer authentication
-                    <select class="form-control" data-testid="ip-edit-consumer-auth" @bind="_model.ConsumerAuthentication">
+                    <ValueSelect Class="form-control" data-testid="ip-edit-consumer-auth" @bind-Value="_model.ConsumerAuthentication">
                         @foreach (var a in Enum.GetValues<IntegrationAuthMechanism>()) { <option value="@a">@AuthOption(a)</option> }
-                    </select>
+                    </ValueSelect>
                 </label>
             </ReviewDisclosure>
         </article>
@@ -354,7 +354,7 @@
         @* Contract: the declared submission contract, the matching schema in the source, and their relationship — never confirmed by a name match. *@
         <article class="ip-review-card" data-testid="ip-edit-section-contract" aria-labelledby="ip-contract-heading">
             <div class="ip-review-head"><h5 id="ip-contract-heading">Contract</h5>
-                <span class="ip-pill ip-pill-@(_model.ContractRelationship == ContractRelationshipState.RelationshipVerified ? "ready" : "attention")" data-testid="ip-edit-contract-state">@ContractStateLabel</span></div>
+                <Tag Color="@UiTone.Color(_model.ContractRelationship == ContractRelationshipState.RelationshipVerified ? "ready" : "attention")" Class='@($"ip-pill ip-pill-{(_model.ContractRelationship == ContractRelationshipState.RelationshipVerified ? "ready" : "attention")}")' data-testid="ip-edit-contract-state">@ContractStateLabel</Tag></div>
             @if (ContractReference.Count > 0)
             {
                 <section class="ip-reference" aria-labelledby="ip-contract-reference-heading" data-testid="ip-edit-contract-reference">
@@ -398,12 +398,11 @@
                 <div class="ip-editor-actions">
                     @if (_model.ContractRelationship == ContractRelationshipState.RelationshipVerified)
                     {
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-contract-unconfirm" @onclick="() => _model.ContractRelationship = DerivedContractState">Undo confirmation</button>
+                        <Button data-testid="ip-edit-contract-unconfirm" OnClick="() => _model.ContractRelationship = DerivedContractState">Undo confirmation</Button>
                     }
                     else
                     {
-                        <button type="button" class="btn-secondary" data-testid="ip-edit-contract-confirm" disabled="@(DerivedContractState != ContractRelationshipState.BothContractsAvailable)"
-                                aria-describedby="ip-edit-contract-confirm-help" @onclick="() => _model.ContractRelationship = ContractRelationshipState.RelationshipVerified">Confirm relationship</button>
+                        <Button data-testid="ip-edit-contract-confirm" Disabled="@(DerivedContractState != ContractRelationshipState.BothContractsAvailable)" aria-describedby="ip-edit-contract-confirm-help" OnClick="() => _model.ContractRelationship = ContractRelationshipState.RelationshipVerified">Confirm relationship</Button>
                     }
                 </div>
                 <p class="ip-muted" id="ip-edit-contract-confirm-help">@(DerivedContractState == ContractRelationshipState.BothContractsAvailable
@@ -425,11 +424,11 @@
     <fieldset class="ip-fieldset">
         <legend class="ip-sr">Operations</legend>
         <p class="ip-muted">Optional operational links for this integration.</p>
-        <label class="ip-field">Health URL <input class="form-control ip-mono" @bind="_model.HealthUrl" @onblur='() => Touch("urls")' /></label>
+        <label class="ip-field">Health URL <TextInput Class="form-control ip-mono" OnBlur='() => Touch("urls")' @bind-Value="_model.HealthUrl" Immediate="false" /></label>
         @* A worker endpoint belongs to a background consumer (queue/topic/stream processor); a request/response API has none. *@
-        @if (!IsHttpApi || !string.IsNullOrWhiteSpace(_model.WorkerUrl)) { <label class="ip-field">Worker URL <input class="form-control ip-mono" @bind="_model.WorkerUrl" @onblur='() => Touch("urls")' /></label> }
-        <label class="ip-field">Monitoring URL <input class="form-control ip-mono" @bind="_model.MonitoringUrl" @onblur='() => Touch("urls")' /></label>
-        <label class="ip-field">Runbook URL <input class="form-control ip-mono" @bind="_model.RunbookUrl" @onblur='() => Touch("urls")' /></label>
+        @if (!IsHttpApi || !string.IsNullOrWhiteSpace(_model.WorkerUrl)) { <label class="ip-field">Worker URL <TextInput Class="form-control ip-mono" OnBlur='() => Touch("urls")' @bind-Value="_model.WorkerUrl" Immediate="false" /></label> }
+        <label class="ip-field">Monitoring URL <TextInput Class="form-control ip-mono" OnBlur='() => Touch("urls")' @bind-Value="_model.MonitoringUrl" Immediate="false" /></label>
+        <label class="ip-field">Runbook URL <TextInput Class="form-control ip-mono" OnBlur='() => Touch("urls")' @bind-Value="_model.RunbookUrl" Immediate="false" /></label>
         @if (Show("urls") && UrlErrors().ToList() is { Count: > 0 } urlErrors) { <span class="ip-field-error" role="status">@string.Join(" ", urlErrors)</span> }
     </fieldset>
     </ReviewDisclosure>
@@ -439,7 +438,7 @@
     <fieldset class="ip-fieldset">
         <legend class="ip-sr">Ownership</legend>
         <p class="ip-muted">The accountable team or system owner, when it is known. Producer and consumer are set under Connection.</p>
-        <label class="ip-field">Owner / responsible team <input class="form-control" data-testid="ip-edit-owner" @bind="_model.TechnicalOwner" /></label>
+        <label class="ip-field">Owner / responsible team <TextInput Class="form-control" data-testid="ip-edit-owner" @bind-Value="_model.TechnicalOwner" Immediate="false" /></label>
     </fieldset>
     </ReviewDisclosure>
 
@@ -447,9 +446,9 @@
                       TestId="ip-edit-section-consumer-runtime" Class="disclosure-inline">
     <fieldset class="ip-fieldset">
         <legend class="ip-sr">Consumer runtime identity</legend>
-        <label class="ip-field">Consumer application (logical) <input class="form-control ip-mono" @bind="_model.ConsumerLogicalName" /></label>
-        <label class="ip-field">Container app (optional) <input class="form-control ip-mono" @bind="_model.ConsumerContainerApp" /></label>
-        <label class="ip-field">Managed identity (optional) <input class="form-control ip-mono" @bind="_model.ConsumerManagedIdentity" /></label>
+        <label class="ip-field">Consumer application (logical) <TextInput Class="form-control ip-mono" @bind-Value="_model.ConsumerLogicalName" Immediate="false" /></label>
+        <label class="ip-field">Container app (optional) <TextInput Class="form-control ip-mono" @bind-Value="_model.ConsumerContainerApp" Immediate="false" /></label>
+        <label class="ip-field">Managed identity (optional) <TextInput Class="form-control ip-mono" @bind-Value="_model.ConsumerManagedIdentity" Immediate="false" /></label>
     </fieldset>
     </ReviewDisclosure>
 
@@ -457,8 +456,8 @@
     @if (!IsHttpApi)
     {
         <ReviewDisclosure Text="Advanced" CollapseText="Hide advanced" TestId="ip-edit-advanced" Class="disclosure-inline">
-            <label class="ip-field">Partition count <input type="number" min="1" class="form-control" @bind="_model.PartitionCount" /></label>
-            <label class="ip-field">Retention (days) <input type="number" min="1" class="form-control" @bind="_model.RetentionDays" /></label>
+            <label class="ip-field">Partition count <NumberInput min="1" Class="form-control" @bind-Value="_model.PartitionCount" /></label>
+            <label class="ip-field">Retention (days) <NumberInput min="1" Class="form-control" @bind-Value="_model.RetentionDays" /></label>
         </ReviewDisclosure>
     }
     @if (!IsNew) { <p class="ip-muted ip-small" data-testid="ip-edit-identity">Id: <code>@_model.Id</code> · Origin: @Original?.Origin@(Original?.TemplateKey is { } templateKey ? $" · template {templateKey}" : "")</p> }
@@ -473,7 +472,7 @@
                 <ul class="ip-readiness-list" data-testid="ip-edit-readiness-configured">
                     @foreach (var (label, set, required) in ConfiguredItems())
                     {
-                        <li data-set="@(set ? "true" : "false")"><span aria-hidden="true">@(set ? "✓" : required ? "✗" : "–")</span> @label<span class="ip-sr">@(set ? ": set" : required ? ": missing, required" : ": not set")</span>@(!set && required ? " — required" : "")</li>
+                        <li data-set="@(set ? "true" : "false")"><Icon Name="@(set ? IconName.Checkmark : required ? IconName.XMark : IconName.Minus)" /> @label<span class="ip-sr">@(set ? ": set" : required ? ": missing, required" : ": not set")</span>@(!set && required ? " — required" : "")</li>
                     }
                 </ul>
             </div>
@@ -482,10 +481,10 @@
                 <div>
                     <p class="ip-readiness-title">Review remaining</p>
                     <ul class="ip-readiness-list" data-testid="ip-edit-readiness-review">
-                        @if (ReviewItems().Count == 0) { <li><span aria-hidden="true">✓</span> Nothing remaining</li> }
-                        @foreach (var item in ReviewItems()) { <li><span aria-hidden="true">△</span> @item<span class="ip-sr">: review remaining</span></li> }
+                        @if (ReviewItems().Count == 0) { <li><Icon Name="IconName.Checkmark" /> Nothing remaining</li> }
+                        @foreach (var item in ReviewItems()) { <li><Icon Name="IconName.ExclamationmarkTriangle" /> @item<span class="ip-sr">: review remaining</span></li> }
                     </ul>
-                    @if (ReviewItems().Count > 0) { <button type="button" class="ip-link" data-testid="ip-edit-review-remaining" @onclick="FocusReviewAsync">Review remaining items</button> }
+                    @if (ReviewItems().Count > 0) { <Button Variant="ButtonVariant.Link" Class="ip-link" data-testid="ip-edit-review-remaining" OnClick="FocusReviewAsync">Review remaining items</Button> }
                 </div>
                 <div>
                     <p class="ip-readiness-title">Optional</p>
@@ -502,8 +501,8 @@
     </section>
 
     <div class="ip-editor-actions">
-        <button type="button" class="btn-primary" data-testid="ip-edit-save" disabled="@_saving" @onclick="SaveAsync">@(IsNew ? "Save integration" : "Save changes")</button>
-        <button type="button" class="btn-secondary" data-testid="ip-edit-cancel" @onclick="OnCancel">Cancel</button>
+        <Button Variant="ButtonVariant.Primary" data-testid="ip-edit-save" Disabled="@_saving" OnClick="SaveAsync">@(IsNew ? "Save integration" : "Save changes")</Button>
+        <Button data-testid="ip-edit-cancel" OnClick="OnCancel">Cancel</Button>
     </div>
 </section>
 
@@ -619,8 +618,8 @@
     private bool _attempted;
     private bool _saving;
     private IReadOnlyList<string> _errors = [];
-    private ElementReference _templateSelect;
-    private ElementReference _nameInput;
+    private Select? _templateSelect;
+    private TextInput? _nameInput;
     private ElementReference _confirmFocus;
     private bool _focusConfirm;
     /// <summary>The template whose values are in the form (null: manual), what the form itself wrote (template values, platform defaults —
@@ -649,7 +648,7 @@
     {
         try
         {
-            if (firstRender) await (Templates.Count > 0 ? _templateSelect : _nameInput).FocusAsync();
+            if (firstRender) { if (Templates.Count > 0 && _templateSelect is not null) await _templateSelect.FocusAsync(); else if (_nameInput is not null) await _nameInput.FocusAsync(); }
             if (_focusConfirm) { _focusConfirm = false; await _confirmFocus.FocusAsync(); }
         }
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
@@ -871,12 +870,12 @@
             <p><strong>@label</strong>: <span class="ip-wrap ip-mono" data-testid="@($"{testId}-value")">@(string.IsNullOrWhiteSpace(current) ? "Not selected" : current)</span></p>
             @foreach (var (value, origin) in candidates.Where(c => !string.Equals(c.Value, current, StringComparison.Ordinal)))
             {
-                <button type="button" class="btn-secondary ip-btn-sm" data-testid="@($"{testId}-use")" @onclick="() => set(value)">Select <span class="ip-wrap">@value</span> <span class="ip-muted">(@origin)</span></button>
+                <Button Size="UiSize.Sm" data-testid="@($"{testId}-use")" OnClick="() => set(value)">Select <span class="ip-wrap">@value</span> <span class="ip-muted">(@origin)</span></Button>
             }
-            @if (!string.IsNullOrWhiteSpace(current)) { <button type="button" class="ip-link" data-testid="@($"{testId}-clear")" @onclick="() => set(null)">Clear</button> }
+            @if (!string.IsNullOrWhiteSpace(current)) { <Button Variant="ButtonVariant.Link" Class="ip-link" data-testid="@($"{testId}-clear")" OnClick="() => set(null)">Clear</Button> }
             <ReviewDisclosure Text="Enter manually" CollapseText="Hide manual entry" TestId="@($"{testId}-manual")" Class="disclosure-inline disclosure-small">
                 <label class="ip-field">@label reference
-                    <input class="form-control ip-mono" data-testid="@($"{testId}-input")" value="@current" @onchange="e => set(e.Value?.ToString())" />
+                    <TextInput Class="form-control ip-mono" data-testid="@($"{testId}-input")" Value="@current" OnChange="e => set(e.Value?.ToString())" />
                 </label>
             </ReviewDisclosure>
         </div>

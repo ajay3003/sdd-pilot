@@ -38,7 +38,7 @@ public sealed partial class AuthenticationApplyDraftTests
         JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult(settingsJson);
         SetupSnapshotStore(snapshotMapJson);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         cut.Find("#target-tab-target").Click();
         return cut;
     }

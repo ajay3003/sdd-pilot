@@ -17,7 +17,7 @@
         <div class="ar-hero-head">
             <span class="ar-icon ar-icon-key" aria-hidden="true"></span>
             <h3 class="ar-hero-title">Authentication</h3>
-            <span class="ar-chip ar-chip-@Summary.Tone" data-testid="auth-readiness-state">@Summary.Label</span>
+            <Tag Color="@UiTone.Color(Summary.Tone)" Class='@($"ar-chip ar-chip-{(Summary.Tone)}")' data-testid="auth-readiness-state">@Summary.Label</Tag>
         </div>
         <p class="ar-hero-detail" data-testid="auth-readiness-detail">@Summary.Detail</p>
 
@@ -57,20 +57,19 @@
         <div class="ar-hero-actions">
             @if (Summary.CanVerify)
             {
-                <button type="button" class="btn-primary" data-testid="auth-verify" @onclick="OnVerify">Check sign-in manually</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="auth-verify" OnClick="OnVerify">Check sign-in manually</Button>
             }
             else
             {
                 @* Not a greyed-out button: the state, the reason, and the one action that removes the reason. Manual sign-in
                    is separate from the authentication settings check, so a settings difference never appears here. *@
                 <p class="ar-blocked" data-testid="auth-verify-blocked">
-                    <span class="ar-chip ar-chip-muted" data-testid="auth-verify-unavailable">Manual sign-in unavailable</span>
+                    <Tag Class="ar-chip ar-chip-muted" data-testid="auth-verify-unavailable">Manual sign-in unavailable</Tag>
                     <span>@AuthenticationReadinessPresentation.VerificationBlockedReason(Summary)</span>
                 </p>
                 @if (VerificationFix is { } fix)
                 {
-                    <button type="button" class="btn-secondary" data-testid="auth-verify-fix" disabled="@Busy"
-                            @onclick="() => OnAction.InvokeAsync(fix.ActionId)">@fix.ActionLabel</button>
+                    <Button data-testid="auth-verify-fix" Disabled="@Busy" OnClick="() => OnAction.InvokeAsync(fix.ActionId)">@fix.ActionLabel</Button>
                 }
             }
         </div>
@@ -90,7 +89,7 @@
                             <span class="ar-icon ar-icon-@item.Icon" aria-hidden="true"></span>
                             <div>
                                 <h5 class="ar-card-title">@item.Title</h5>
-                                <span class="ar-chip ar-chip-@item.Tone" data-testid="auth-status-@item.Id">@item.StatusLabel</span>
+                                <Tag Color="@UiTone.Color(item.Tone)" Class='@($"ar-chip ar-chip-{(item.Tone)}")' data-testid='@($"auth-status-{(item.Id)}")'>@item.StatusLabel</Tag>
                             </div>
                         </div>
 
@@ -112,8 +111,7 @@
 
                         @if (item.ActionLabel is { Length: > 0 } action)
                         {
-                            <button type="button" class="btn-secondary" data-testid="auth-action-@item.Id"
-                                    disabled="@(item.Id == AuthenticationSettingsChecks.Id ? SettingsBusy : Busy)" @onclick="() => OnAction.InvokeAsync(item.ActionId)">@action</button>
+                            <Button data-testid='@($"auth-action-{(item.Id)}")' Disabled="@(item.Id == AuthenticationSettingsChecks.Id ? SettingsBusy : Busy)" OnClick="() => OnAction.InvokeAsync(item.ActionId)">@action</Button>
                         }
                     </article>
                 }
@@ -133,16 +131,16 @@
             <h4 class="ar-card-title">@EndpointDiscoveryCta.Title</h4>
             <p class="ar-card-text">@EndpointDiscoveryCta.Description</p>
             <p class="ar-cta-status">
-                <span class="ar-chip ar-chip-@DiscoveryTone" data-testid="auth-discovery-status">@DiscoveryStatus</span>
+                <Tag Color="@UiTone.Color(DiscoveryTone)" Class='@($"ar-chip ar-chip-{(DiscoveryTone)}")' data-testid="auth-discovery-status">@DiscoveryStatus</Tag>
                 @if (DiscoveryNote is { Length: > 0 })
                 {
                     <span class="ar-cta-note" data-testid="auth-discovery-note">@DiscoveryNote</span>
                 }
             </p>
         </div>
-        <button type="button" class="btn-secondary" data-testid="auth-open-discovery" @onclick="OnOpenDiscovery">
+        <Button data-testid="auth-open-discovery" OnClick="OnOpenDiscovery">
             Open Endpoint Discovery →
-        </button>
+        </Button>
     </article>
 
     @if (Capabilities is not null)

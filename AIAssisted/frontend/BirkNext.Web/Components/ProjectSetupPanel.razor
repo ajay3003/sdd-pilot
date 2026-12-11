@@ -41,8 +41,8 @@
                 var selectedCount = Selected(group).Count;
                 var many = group.Items.Count > 3;
                 <fieldset class="psp-role" data-testid="psp-role" data-role="@group.Role.RoleKey">
-                    <legend class="psp-role-title">@group.Role.Label <span class="psp-badge">@(group.Role.Requirement == ProjectEvidenceRequirement.Required ? "Required" : "Optional")</span>
-                        @if (group.Role.Origin == ProjectEvidenceRoleOrigin.Expected) { <span class="psp-badge">Expected</span> }
+                    <legend class="psp-role-title">@group.Role.Label <Tag Class="psp-badge">@(group.Role.Requirement == ProjectEvidenceRequirement.Required ? "Required" : "Optional")</Tag>
+                        @if (group.Role.Origin == ProjectEvidenceRoleOrigin.Expected) { <Tag Class="psp-badge">Expected</Tag> }
                         <span class="psp-muted" data-testid="psp-role-count">@selectedCount selected</span></legend>
                     @if (group.Items.Count == 0 && _added.GetValueOrDefault(group.Role.RoleKey) is null or { Count: 0 })
                     {
@@ -50,35 +50,34 @@
                     }
                     @if (many)
                     {
-                        <details data-testid="psp-role-packages"><summary>Show packages<span class="visually-hidden"> for @group.Role.Label</span> (@group.Items.Count)</summary>@Items(group)</details>
+                        <Details Quiet="true" data-testid="psp-role-packages"><SummaryContent>Show packages<span class="visually-hidden"> for @group.Role.Label</span> (@group.Items.Count)</SummaryContent><ChildContent>@Items(group)</ChildContent></Details>
                     }
                     else { @Items(group) }
                     @if (group.Addable.Count > 0)
                     {
                         <label class="psp-add">+ Add imported package
-                            <select class="form-select form-select-sm" data-testid="psp-add-package" aria-label="@($"Add an imported package to {group.Role.Label}")" @onchange="e => Add(group, e.Value?.ToString())">
+                            <Select Class="form-select form-select-sm" data-testid="psp-add-package" AriaLabel="@($"Add an imported package to {group.Role.Label}")" OnChange="e => Add(group, e.Value?.ToString())">
                                 <option value="">Choose…</option>
                                 @foreach (var package in group.Addable.Where(p => !(_added.GetValueOrDefault(group.Role.RoleKey)?.Contains(p.ImportId) ?? false)))
                                 { <option value="@package.ImportId">@package.ArchiveFileName · @package.Classification</option> }
-                            </select>
+                            </Select>
                         </label>
                     }
                 </fieldset>
             }
         </div>
 
-        <details class="psp-expected" data-testid="psp-expected">
-            <summary>+ Add expected evidence</summary>
+        <Details Quiet="true" Class="psp-expected" data-testid="psp-expected"><SummaryContent>+ Add expected evidence</SummaryContent><ChildContent>
             <p class="psp-muted">Name evidence @_name needs that is not imported yet (for example “SkoleAdapter source”). It stays Missing until a matching package is imported and bound — no package is created.</p>
-            <label>Expected evidence <input class="form-control form-control-sm" maxlength="80" data-testid="psp-expected-label" @bind="_expectedLabel" @bind:event="oninput" /></label>
+            <label>Expected evidence <TextInput Class="form-control form-control-sm" maxlength="80" data-testid="psp-expected-label" @bind-Value="_expectedLabel" /></label>
             <label>Type
-                <select class="form-select form-select-sm" data-testid="psp-expected-capability" @bind="_expectedCapability">
+                <ValueSelect Class="form-select form-select-sm" data-testid="psp-expected-capability" @bind-Value="_expectedCapability">
                     @foreach (var capability in ExpectedCapabilities) { <option value="@capability">@ProjectEvidencePackages.CapabilityLabel(capability)</option> }
-                </select>
+                </ValueSelect>
             </label>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="psp-expected-add" disabled="@string.IsNullOrWhiteSpace(_expectedLabel)" @onclick="AddExpected">Add expected evidence</button>
+            <Button Size="UiSize.Sm" data-testid="psp-expected-add" Disabled="@string.IsNullOrWhiteSpace(_expectedLabel)" OnClick="AddExpected">Add expected evidence</Button>
             @if (_expected.Count > 0) { <ul data-testid="psp-expected-list">@foreach (var e in _expected) { <li>@e.Label · @ProjectEvidencePackages.CapabilityLabel(e.Capability) · Missing</li> }</ul> }
-        </details>
+        </ChildContent></Details>
 
         <section class="psp-summary" aria-labelledby="psp-summary-h" data-testid="psp-summary">
             <h5 id="psp-summary-h">Project evidence summary · @_name</h5>
@@ -89,8 +88,8 @@
             </ul>
         </section>
         <div class="psp-actions">
-            <button type="button" class="btn btn-primary" data-testid="psp-save" disabled="@_busy" @onclick="SaveAsync">Save Project evidence</button>
-            @if (OnCancel.HasDelegate) { <button type="button" class="btn btn-secondary" data-testid="psp-cancel" @onclick="OnCancel">Cancel</button> }
+            <Button Variant="ButtonVariant.Primary" data-testid="psp-save" Disabled="@_busy" OnClick="SaveAsync">Save Project evidence</Button>
+            @if (OnCancel.HasDelegate) { <Button data-testid="psp-cancel" OnClick="OnCancel">Cancel</Button> }
             <span role="status" class="psp-muted" data-testid="psp-status">@_status</span>
         </div>
     }
@@ -184,9 +183,8 @@
             {
                 var id = $"psp-{EnvironmentId}-{group.Role.RoleKey}-{item.Package.ImportId}";
                 <li class="psp-item" data-testid="psp-item" data-import="@item.Package.ImportId" data-strength="@item.Strength">
-                    <input type="checkbox" id="@id" checked="@IsChecked(group.Role.RoleKey, item.Package.ImportId)" aria-describedby="@($"{id}-why")"
-                           data-testid="psp-check" @onchange="e => Toggle(group, item.Package, e.Value is true)" />
-                    <label for="@id"><strong>@item.Package.ArchiveFileName</strong> <span class="psp-badge psp-badge-@(item.Strength == EvidenceMatchStrength.Strong ? "strong" : "possible")" data-testid="psp-badge">@item.Badge</span></label>
+                    <Checkbox id="@id" Checked="@IsChecked(group.Role.RoleKey, item.Package.ImportId)" aria-describedby="@($"{id}-why")" data-testid="psp-check" OnChange="e => Toggle(group, item.Package, e.Value is true)" />
+                    <label for="@id"><strong>@item.Package.ArchiveFileName</strong> <Tag Color="@UiTone.Color(item.Strength == EvidenceMatchStrength.Strong ? "strong" : "possible")" Class='@($"psp-badge psp-badge-{(item.Strength == EvidenceMatchStrength.Strong ? "strong" : "possible")}")' data-testid="psp-badge">@item.Badge</Tag></label>
                     <span id="@($"{id}-why")" class="psp-why" data-testid="psp-why">@item.Package.Classification · @item.Reason</span>
                 </li>
             }

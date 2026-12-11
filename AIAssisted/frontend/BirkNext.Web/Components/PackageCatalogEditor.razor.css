@@ -10,9 +10,9 @@
 .pce-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin-top: .75rem; }
 .pce-field { display: flex; flex-direction: column; gap: .2rem; font-size: .88rem; min-width: min(14rem, 100%); flex: 1 1 14rem; }
 .pce-field > span { font-weight: 600; }
-.pce-field input, .pce-roles select, .pce-roles input { padding: .3rem .45rem; border: 1px solid var(--clr-border-input); border-radius: 6px; background: var(--clr-surface-white); color: var(--clr-text-body); }
+.pce-field input, ::deep .pce-roles select, ::deep .pce-roles input { padding: .3rem .45rem; border: 1px solid var(--clr-border-input); border-radius: 6px; background: var(--clr-surface-white); color: var(--clr-text-body); }
 .pce-check { font-size: .9rem; }
 .pce-buttons { display: flex; gap: .4rem; }
-.pce-roles { margin-top: .75rem; }
-.pce-roles summary { cursor: pointer; font-weight: 600; }
+::deep .pce-roles { margin-top: .75rem; }
+::deep .pce-roles summary { cursor: pointer; font-weight: 600; }
 .pce-role-list { list-style: none; padding: 0; margin: .4rem 0 0; display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }

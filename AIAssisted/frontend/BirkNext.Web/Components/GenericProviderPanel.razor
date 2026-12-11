@@ -10,8 +10,8 @@
                      FixGroups="ProviderShellPresentation.ThingsToFix(View, Descriptor)" OnFix="FixAsync" Proposals="ProviderShellPresentation.Proposals(View, Descriptor)"
                      Selected="_selected" OnToggle="Toggle" OnApply="ApplySelectedAsync" DetectionLine="@DetectionLine" Notes="View.Notes" Sections="Sections" Advanced="Advanced">
     <HeaderActions>
-        <button type="button" class="btn btn-primary btn-sm" data-testid="ei-detect-one" disabled="@_busy" @onclick="DetectAsync">Detect settings</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ei-delete" disabled="@_busy" @onclick="DeleteAsync">Remove</button>
+        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ei-detect-one" Disabled="@_busy" OnClick="DetectAsync">Detect settings</Button>
+        <Button Size="UiSize.Sm" data-testid="ei-delete" Disabled="@_busy" OnClick="DeleteAsync">Remove</Button>
     </HeaderActions>
     <Banner>
         @if (_error is { } error) { <p class="gp-banner gp-banner-error" role="alert" data-testid="gp-error">@error</p> }
@@ -79,7 +79,7 @@
     {
         <ProviderFieldTable Prefix="gp" Group="@group" Fields="@(View.Fields.Where(field => field.Group == group).ToList())" />
         <ProviderSettingsFields Descriptor="@(Descriptor with { Fields = fields })" Values="_values!" Disabled="_busy" />
-        <button type="button" class="btn btn-primary btn-sm" data-testid="ei-save" disabled="@_busy" @onclick="SaveAsync">Save</button>
+        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ei-save" Disabled="@_busy" OnClick="SaveAsync">Save</Button>
     };
 
     private RenderFragment SecretRow => __builder =>
@@ -89,17 +89,17 @@
             <span>@(secretField?.Label ?? "Secret"): <strong data-testid="gp-secret-state">@(secretField is null ? "Missing" : AltinnEnvironmentPresentation.StateLabel(secretField.State))</strong></span>
             @if (!_secretOpen)
             {
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="gp-secret-reveal" aria-expanded="false" aria-controls="gp-secret-form" @onclick="() => _secretOpen = true">Add secret for this session</button>
+                <Button Size="UiSize.Sm" data-testid="gp-secret-reveal" aria-expanded="false" aria-controls="gp-secret-form" OnClick="() => _secretOpen = true">Add secret for this session</Button>
             }
         </div>
         @if (_secretOpen)
         {
             <div id="gp-secret-form" class="gp-form" data-testid="ei-secret-form">
-                <label>Secret for this session <input type="password" class="form-control" data-testid="ei-secret" @bind="_secret" autocomplete="new-password" aria-describedby="gp-secret-help" /></label>
+                <label>Secret for this session <TextInput Type="password" Class="form-control" data-testid="ei-secret" autocomplete="new-password" aria-describedby="gp-secret-help" @bind-Value="_secret" Immediate="false" /></label>
                 <span id="gp-secret-help" class="gp-muted">Held in backend memory for this session only. Never stored, logged, exported or shown.</span>
                 <div class="gp-actions">
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="ei-add-secret" disabled="@(_busy || string.IsNullOrEmpty(_secret))" @onclick="AddSecretAsync">Add session secret</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="gp-secret-cancel" @onclick="() => { _secret = null; _secretOpen = false; }">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ei-add-secret" Disabled="@(_busy || string.IsNullOrEmpty(_secret))" OnClick="AddSecretAsync">Add session secret</Button>
+                    <Button Size="UiSize.Sm" data-testid="gp-secret-cancel" OnClick="() => { _secret = null; _secretOpen = false; }">Cancel</Button>
                 </div>
             </div>
         }

@@ -37,10 +37,10 @@
 .tep-candidate-facts dt { display: inline; font-weight: 600; }
 .tep-candidate-facts dt::after { content: ": "; }
 .tep-candidate-facts dd { display: inline; margin: 0; }
-.tep-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.tep-tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .tep-badge { font-size: 0.78rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: #e6f0fa; color: #1a365d; overflow-wrap: anywhere; }
 .tep-badge-neutral { background: #edf2f7; color: #2d3748; }
-.tep-add summary { cursor: pointer; font-weight: 600; }
+::deep .tep-add summary { cursor: pointer; font-weight: 600; }
 .tep-add-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin-top: 0.5rem; }
 .tep-add-form label { display: grid; gap: 0.15rem; font-size: 0.85rem; }
 .tep-suggestion { margin: 0; font-size: 0.9rem; }
@@ -61,7 +61,7 @@
 .tep-source-count { font-weight: 600; font-size: 0.82rem; }
 .tep-bound { display: grid; }
 .tep-origin { font-size: 0.75rem; color: var(--text-secondary, #4a5568); }
-.tep-more summary { cursor: pointer; font-size: 0.82rem; }
+::deep .tep-more summary { cursor: pointer; font-size: 0.82rem; }
 .tep-badge-compact { font-size: 0.72rem; }
 .tep-bound-flag, .tep-partial-detail { display: block; font-size: 0.78rem; margin-top: 0.2rem; }
 .tep-partial-detail { color: #744210; }
@@ -70,15 +70,15 @@
 @media (prefers-color-scheme: dark) {
     .tep-problems, .tep-change-preview { background: rgba(217, 119, 6, .12); }
 }
-.tep-sources { margin: .75rem 0; }
+::deep .tep-sources { margin: .75rem 0; }
 .tep-sources-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .tep-sources-head .tep-subtitle { margin: 0; flex: 1 1 auto; }
 .tep-source-search { max-width: 16rem; }
 .tep-source-meta { display: block; font-weight: 400; font-size: .8rem; }
-.tep-advanced { margin-top: 1rem; }
-.tep-advanced > summary { cursor: pointer; font-weight: 600; }
-.tep-excluded { margin-top: .4rem; font-size: .88rem; }
-.tep-excluded summary { cursor: pointer; color: var(--clr-text-muted); }
+::deep .tep-advanced { margin-top: 1rem; }
+::deep .tep-advanced > summary { cursor: pointer; font-weight: 600; }
+::deep .tep-excluded { margin-top: .4rem; font-size: .88rem; }
+::deep .tep-excluded summary { cursor: pointer; color: var(--clr-text-muted); }
 
 .tep-why summary { cursor: pointer; font-size: .82rem; color: var(--clr-link, #1d4ed8); }
 .tep-why summary:focus-visible { outline: 2px solid var(--clr-focus, #2563eb); outline-offset: 2px; }
@@ -104,11 +104,11 @@
 .tep-role-body { display: grid; gap: .25rem; font-size: .88rem; min-width: 0; }
 .tep-role-capabilities { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; color: var(--text-secondary, #4a5568); }
 .tep-role-reason { margin: 0; color: #744210; }
-.tep-reason-more summary, .tep-optional > summary, .tep-sources > summary { cursor: pointer; font-weight: 600; }
-.tep-reason-more summary { font-weight: 400; font-size: .82rem; color: var(--clr-link, #1d4ed8); }
+::deep .tep-reason-more summary, ::deep .tep-optional > summary, ::deep .tep-sources > summary { cursor: pointer; font-weight: 600; }
+::deep .tep-reason-more summary { font-weight: 400; font-size: .82rem; color: var(--clr-link, #1d4ed8); }
 .tep-bound { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; overflow-wrap: anywhere; }
-.tep-optional { margin-top: .25rem; }
-.tep-optional .tep-role-card { opacity: .92; }
+::deep .tep-optional { margin-top: .25rem; }
+::deep .tep-optional .tep-role-card { opacity: .92; }
 
 .tep-tone-info { border-left-color: var(--clr-info); }
 .tep-tone-neutral { border-left-color: var(--clr-border-hover); }

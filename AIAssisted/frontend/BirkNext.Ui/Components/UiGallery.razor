@@ -127,6 +127,11 @@
         <div data-ui-component="EnumSelect" style="margin-top: 1rem;"><EnumSelect TEnum="UiSize" Label="Size" Help="Which size the control uses." Values="_sizes" EmptyText="Not chosen" Value="_size" ValueChanged="v => _size = v" /></div>
         <div data-ui-component="TextInput" style="margin-top: 1rem;"><TextInput Label="Client id" Hint="(from IT)" Help="The app registration's client id." Placeholder="for example 00000000-0000-0000-0000-000000000000" Value="@_text" ValueChanged="v => _text = v" /></div>
         <div data-ui-component="Select" style="margin-top: 1rem;"><Select Label="API area" Help="Which area the credential is for." EmptyText="Choose an area …" Items="_selectItems" Value="@_select" ValueChanged="v => _select = v" /></div>
+        <div data-ui-component="TextArea" style="margin-top: 1rem;"><TextArea Label="Notes" Hint="(optional)" Rows="2" @bind-Value="_notes" /></div>
+        <div data-ui-component="NumberInput" style="margin-top: 1rem;"><NumberInput Label="Timeout" Hint="(seconds)" @bind-Value="_number" min="1" max="600" /></div>
+        <div data-ui-component="ValueSelect" style="margin-top: 1rem;"><ValueSelect Label="Size" @bind-Value="_valueSize"><option value="Sm">Small</option><option value="Md">Medium</option><option value="Lg">Large</option></ValueSelect></div>
+        <div data-ui-component="Checkbox" style="margin-top: 1rem;"><Checkbox Label="Include background calls" Description="Calls the page makes on its own." @bind-Checked="_check" /></div>
+        <div data-ui-component="Radio" style="margin-top: 1rem;" role="radiogroup" aria-label="Sign-in"><Radio Name="gallery-radio" Value="attended" Label="Attended" Checked="@(_radio == "attended")" OnChange="@(() => _radio = "attended")" /> <Radio Name="gallery-radio" Value="unattended" Label="Unattended" Checked="@(_radio == "unattended")" OnChange="@(() => _radio = "unattended")" /></div>
         <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
     </Card>
 
@@ -177,6 +182,10 @@
 
 @code {
     private string _text = "", _select = "";
+    private string _notes = "", _radio = "attended";
+    private int _number = 30;
+    private UiSize _valueSize = UiSize.Md;
+    private bool _check = true;
     private static readonly IReadOnlyList<Select.Item> _selectItems = [new("/api/a", "/api/a — Area A"), new("/api/b", "/api/b — Area B")];
     [Inject] private IServiceProvider Services { get; set; } = default!;
     private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;

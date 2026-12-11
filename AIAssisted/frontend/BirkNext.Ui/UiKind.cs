@@ -9,7 +9,9 @@ public enum UiSize { Sm, Md, Lg }
 
 /// <summary>Button hierarchy (Designsystemet): one primary per view, secondary for the rest, tertiary for quiet actions.</summary>
 /// <summary>Primary (one per view), Secondary, Tertiary (quiet); Link = an action that reads as a link inside text or a dense row.</summary>
-public enum ButtonVariant { Primary, Secondary, Tertiary, Link }
+/// <summary>Plain (2026-12-11): no button chrome — a whole row, card or tab header that its container styles; keeps the kit's focus ring,
+/// disabled and busy handling.</summary>
+public enum ButtonVariant { Primary, Secondary, Tertiary, Link, Plain }
 
 /// <summary>Alert severity: info and success are announced politely (role=status), warning and danger at once (role=alert).</summary>
 public enum AlertSeverity { Info, Success, Warning, Danger }

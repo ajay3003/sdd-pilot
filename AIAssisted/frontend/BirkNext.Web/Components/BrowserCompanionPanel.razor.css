@@ -18,14 +18,14 @@
 .bcp-note { font-size: 0.82rem; color: var(--text-muted, #5b6472); margin: 0.25rem 0; }
 .bcp-warn { font-size: 0.82rem; color: #7a1f1f; background: #fdecec; border: 1px solid #f3b4b4; padding: 0.4rem 0.6rem; border-radius: 4px; margin: 0.25rem 0; }
 .bcp-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
-.bcp-install { margin-top: 0.6rem; font-size: 0.82rem; }
-.bcp-install summary { cursor: pointer; color: var(--link-color, #1d4ed8); }
-.bcp-install ol { margin: 0.4rem 0 0.4rem 1.2rem; padding: 0; }
+::deep .bcp-install { margin-top: 0.6rem; font-size: 0.82rem; }
+::deep .bcp-install summary { cursor: pointer; color: var(--link-color, #1d4ed8); }
+::deep .bcp-install ol { margin: 0.4rem 0 0.4rem 1.2rem; padding: 0; }
 
 /* Secondary details: origins and session facts, out of the primary summary. */
-.bcp-details { margin-top: .5rem; }
-.bcp-details > summary { cursor: pointer; font-size: .8rem; color: var(--clr-text-muted); padding: .2rem 0; }
-.bcp-details > summary:focus-visible { outline: 3px solid var(--clr-primary); outline-offset: 2px; }
+::deep .bcp-details { margin-top: .5rem; }
+::deep .bcp-details > summary { cursor: pointer; font-size: .8rem; color: var(--clr-text-muted); padding: .2rem 0; }
+::deep .bcp-details > summary:focus-visible { outline: 3px solid var(--clr-primary); outline-offset: 2px; }
 
 /* Setup mode renders inside a disclosure that already frames and names it, so the card chrome would be a box
    drawn inside a box. Pairing and connection are two rows; nothing here repeats the session state above. */

@@ -17,8 +17,8 @@
 .pae-badge-possible { color: var(--clr-text-muted, #475569); border-style: dotted; }
 .pae-muted { color: var(--clr-text-muted, #475569); }
 .pae-small { font-size: .8rem; }
-.pae-others { margin-top: .5rem; }
-.pae-others > summary { cursor: pointer; }
+::deep .pae-others { margin-top: .5rem; }
+::deep .pae-others > summary { cursor: pointer; }
 .pae-table { width: 100%; margin: .5rem 0; border-collapse: collapse; font-size: .875rem; }
 .pae-table th, .pae-table td { padding: .35rem .5rem; border-bottom: 1px solid var(--clr-border, #e2e8f0); text-align: left; vertical-align: top; }
 .pae-summary { margin: .5rem 0; padding-left: 1.1rem; }

@@ -322,7 +322,7 @@ public sealed class EndpointDiscoverySemanticsTests : BunitContext
         """);
 
         var cut = Render<Settings>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Endpoint Discovery").Click();
         return cut;
     }

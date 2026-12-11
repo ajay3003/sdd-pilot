@@ -174,10 +174,10 @@
                 Description="Use a dedicated automation test identity that does not require MFA. Unattended login never answers an MFA or interactive challenge; it stops instead.">
             <form class="ba-form" data-testid="ba-editor-form" @onsubmit="Save" @onsubmit:preventDefault>
                 <label class="ba-field"><span>Authentication provider</span>
-                    <select data-testid="ba-form-provider" value="@_provider" @onchange="e => _provider = Enum.TryParse<UnattendedLoginProvider>(e.Value?.ToString(), out var p) ? p : UnattendedLoginProvider.MicrosoftEntraId">
+                    <ValueSelect data-testid="ba-form-provider" Value="@_provider" OnChange="e => _provider = Enum.TryParse<UnattendedLoginProvider>(e.Value?.ToString(), out var p) ? p : UnattendedLoginProvider.MicrosoftEntraId">
                         <option value="@UnattendedLoginProvider.MicrosoftEntraId">@BrowserAuthenticationText.Provider(UnattendedLoginProvider.MicrosoftEntraId)</option>
                         <option value="@UnattendedLoginProvider.Generic">@BrowserAuthenticationText.Provider(UnattendedLoginProvider.Generic)</option>
-                    </select>
+                    </ValueSelect>
                 </label>
                 @if (_formErrors.Count > 0)
                 {
@@ -188,17 +188,17 @@
                 }
                 @if (_provider == UnattendedLoginProvider.MicrosoftEntraId) { @EntraFields() } else {
                 <label class="ba-field"><span>Automation identity</span>
-                    <input data-testid="ba-form-identity" @bind="_identity" maxlength="120" placeholder="e.g. skolenaervaer-unattended-reporter" aria-describedby="ba-identity-help" />
+                    <TextInput data-testid="ba-form-identity" maxlength="120" Placeholder="e.g. skolenaervaer-unattended-reporter" aria-describedby="ba-identity-help" @bind-Value="_identity" Immediate="false" />
                     <small id="ba-identity-help" class="ba-muted">A name for the test identity, shown instead of the login name.</small>
                 </label>
                 <fieldset class="ba-fieldset">
                     <legend>Credential</legend>
                     <p class="ba-muted">@(_view?.CredentialConfigured == true ? "A credential is configured securely. Leave both fields empty to keep it; fill both to replace it." : "Stored encrypted on this backend. It is never shown again or returned by the API.")</p>
-                    <label class="ba-field"><span>Login name</span><input data-testid="ba-form-login" @bind="_loginName" autocomplete="off" spellcheck="false" /></label>
-                    <label class="ba-field"><span>Password</span><input type="password" data-testid="ba-form-password" @bind="_password" autocomplete="new-password" /></label>
+                    <label class="ba-field"><span>Login name</span><TextInput data-testid="ba-form-login" autocomplete="off" spellcheck="false" @bind-Value="_loginName" Immediate="false" /></label>
+                    <label class="ba-field"><span>Password</span><TextInput Type="password" data-testid="ba-form-password" autocomplete="new-password" @bind-Value="_password" Immediate="false" /></label>
                 </fieldset>
                 <label class="ba-field"><span>Login target (URL)</span>
-                    <input type="url" data-testid="ba-form-url" @bind="_loginUrl" maxlength="2000" placeholder="https://…" />
+                    <TextInput Type="url" data-testid="ba-form-url" maxlength="2000" Placeholder="https://…" @bind-Value="_loginUrl" Immediate="false" />
                 </label>
                 @if (TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } activeUrl)
                 {
@@ -207,14 +207,14 @@
                 <fieldset class="ba-fieldset">
                     <legend>Success detection</legend>
                     <p class="ba-muted">How BirkNext confirms the login worked. At least one is required; a page load alone never counts as signed in.</p>
-                    <label class="ba-field"><span>URL after login contains</span><input data-testid="ba-form-success-url" @bind="_successUrl" placeholder="e.g. /dashboard" /></label>
-                    <label class="ba-field"><span>Authenticated page marker (CSS selector)</span><input data-testid="ba-form-success-marker" @bind="_successSelector" placeholder="e.g. #user-menu" /></label>
+                    <label class="ba-field"><span>URL after login contains</span><TextInput data-testid="ba-form-success-url" Placeholder="e.g. /dashboard" @bind-Value="_successUrl" Immediate="false" /></label>
+                    <label class="ba-field"><span>Authenticated page marker (CSS selector)</span><TextInput data-testid="ba-form-success-marker" Placeholder="e.g. #user-menu" @bind-Value="_successSelector" Immediate="false" /></label>
                 </fieldset>
                 <Details Summary="Advanced: login page fields">
                     <p class="ba-muted">Only needed when the login page is not recognised automatically.</p>
-                    <label class="ba-field"><span>Login name field selector</span><input data-testid="ba-form-user-selector" @bind="_usernameSelector" /></label>
-                    <label class="ba-field"><span>Password field selector</span><input data-testid="ba-form-password-selector" @bind="_passwordSelector" /></label>
-                    <label class="ba-field"><span>Submit button selector</span><input data-testid="ba-form-submit-selector" @bind="_submitSelector" /></label>
+                    <label class="ba-field"><span>Login name field selector</span><TextInput data-testid="ba-form-user-selector" @bind-Value="_usernameSelector" Immediate="false" /></label>
+                    <label class="ba-field"><span>Password field selector</span><TextInput data-testid="ba-form-password-selector" @bind-Value="_passwordSelector" Immediate="false" /></label>
+                    <label class="ba-field"><span>Submit button selector</span><TextInput data-testid="ba-form-submit-selector" @bind-Value="_submitSelector" Immediate="false" /></label>
                 </Details>
                 }
                 <Switch @bind-Checked="_enabled" Label="Use unattended login" Description="Test runs may sign in with this test identity." data-testid="ba-form-enabled" />
@@ -230,7 +230,7 @@
     private RenderFragment EntraFields() => __builder =>
     {
         <label class="ba-field"><span>Application URL</span>
-            <input type="url" data-testid="ba-form-url" @bind="_loginUrl" maxlength="2000" placeholder="@BrowserAuthenticationText.EntraDefaultApplicationUrl" aria-describedby="ba-app-help" />
+            <TextInput Type="url" data-testid="ba-form-url" maxlength="2000" Placeholder="@BrowserAuthenticationText.EntraDefaultApplicationUrl" aria-describedby="ba-app-help" @bind-Value="_loginUrl" Immediate="false" />
             <small id="ba-app-help" class="ba-muted">Opened in a fresh browser; it must send the browser to Microsoft Entra ID sign-in (redirect or sign-in window).</small>
         </label>
         @if (TargetEnvironments.ActiveProfile?.TargetUrl is { Length: > 0 } activeEntraUrl && !SameHost(activeEntraUrl, _loginUrl))
@@ -238,7 +238,7 @@
             <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _loginUrl = activeEntraUrl" data-testid="ba-form-use-target">Use the active Target Environment (@activeEntraUrl)</Button>
         }
         <label class="ba-field"><span>Test identity</span>
-            <input type="email" role="combobox" list="ba-test-identities" data-testid="ba-form-login" @bind="_loginName" autocomplete="off" spellcheck="false" aria-describedby="ba-test-identity-help" />
+            <TextInput Type="email" role="combobox" list="ba-test-identities" data-testid="ba-form-login" autocomplete="off" spellcheck="false" aria-describedby="ba-test-identity-help" @bind-Value="_loginName" Immediate="false" />
             <datalist id="ba-test-identities">@foreach (var identity in BrowserAuthenticationText.EntraTestIdentities) { <option value="@identity"></option> }</datalist>
             <small id="ba-test-identity-help" class="ba-muted">A dedicated test account without MFA. Changing it needs that account's password.</small>
         </label>
@@ -251,15 +251,15 @@
             }
             else
             {
-                <input type="password" data-testid="ba-form-password" @bind="_password" autocomplete="new-password" aria-label="Password" />
+                <TextInput Type="password" data-testid="ba-form-password" autocomplete="new-password" AriaLabel="Password" @bind-Value="_password" Immediate="false" />
                 <small class="ba-muted">Stored encrypted on this backend. It is never shown again or returned by the API.</small>
             }
         </div>
         <fieldset class="ba-fieldset">
             <legend>Success verification</legend>
             <p class="ba-muted">Authenticated application session: back on the application, the test identity is confirmed and a protected resource opens. A URL alone never counts.</p>
-            <label class="ba-field"><span>Protected resource (optional)</span><input data-testid="ba-form-protected" @bind="_protectedResource" placeholder="e.g. /admin — default: the application URL" /></label>
-            <label class="ba-field"><span>Authenticated page marker (optional CSS selector)</span><input data-testid="ba-form-success-marker" @bind="_successSelector" placeholder="e.g. #user-menu" /></label>
+            <label class="ba-field"><span>Protected resource (optional)</span><TextInput data-testid="ba-form-protected" Placeholder="e.g. /admin — default: the application URL" @bind-Value="_protectedResource" Immediate="false" /></label>
+            <label class="ba-field"><span>Authenticated page marker (optional CSS selector)</span><TextInput data-testid="ba-form-success-marker" Placeholder="e.g. #user-menu" @bind-Value="_successSelector" Immediate="false" /></label>
         </fieldset>
     };
 

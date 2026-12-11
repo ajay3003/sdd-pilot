@@ -43,13 +43,12 @@
             </div>
             @if (alert.ActionLabel is { Length: > 0 } action && OnPair.HasDelegate)
             {
-                <button type="button" class="btn-secondary" data-testid="bd-companion-alert-action" @onclick="OnPair">@action</button>
+                <Button data-testid="bd-companion-alert-action" OnClick="OnPair">@action</Button>
             }
             else if (!BrowserDiscoveryStates.ShowsPairAction(DiscoveryState))
             {
                 @* The Pair control lives in the setup disclosure. This opens it rather than duplicating it. *@
-                <button type="button" class="btn-secondary fa-btn-sm" data-testid="bd-companion-alert-setup"
-                        @onclick="OpenSetup">Open Browser Companion setup</button>
+                <Button Size="UiSize.Sm" data-testid="bd-companion-alert-setup" OnClick="OpenSetup">Open Browser Companion setup</Button>
             }
         </div>
     }
@@ -111,18 +110,8 @@
         }
     </div>
 
-    <nav class="bd-nav" role="tablist" aria-label="Browser discovery views">
-        @foreach (var (key, label, count) in Views)
-        {
-            <button type="button" class="bd-navbtn @(_view == key ? "bd-navbtn-active" : "")"
-                    id="@($"browser-discovery-tab-{key}")" role="tab"
-                    aria-selected="@((_view == key).ToString().ToLowerInvariant())"
-                    aria-controls="@($"browser-discovery-panel-{key}")"
-                    tabindex="@(_view == key ? 0 : -1)"
-                    data-testid="@($"browser-discovery-nav-{key}")"
-                    @onclick="() => Select(key)" @onkeydown="NavKey">@label@(count is { } c ? $" ({c})" : "")</button>
-        }
-    </nav>
+    <Tabs Class="bd-nav" Label="Browser discovery views" Items="ViewItems" Selected="@_view" SelectedChanged="Select"
+          IdPrefix="browser-discovery-tab-" PanelIdPrefix="browser-discovery-panel-" TestIdPrefix="browser-discovery-nav-" />
     @* 2026-12-11 (user: «Same clear all needed in Browser Discovery»): start over, like Endpoint Discovery's API calls view. *@
     @if (Rows.Count > 0 || _clearMessage is not null)
     {
@@ -175,7 +164,7 @@
                             {
                                 <tr data-testid="browser-discovery-page-row">
                                     <th scope="row" class="bd-mono bd-route">
-                                        <button type="button" class="bd-routelink" data-testid="browser-discovery-open-page" @onclick="() => OpenPage(row.Identity)">@row.Route</button>
+                                        <Button Variant="ButtonVariant.Plain" Class="bd-routelink" data-testid="browser-discovery-open-page" OnClick="() => OpenPage(row.Identity)">@row.Route</Button>
                                     </th>
                                     @* A page with evidence is not a page that is open. *@
                                     <td data-testid="browser-discovery-page-liveness">@LiveLabel(row)</td>
@@ -217,21 +206,19 @@
                 }
                 @foreach (var row in Rows)
                 {
-                    <button type="button" class="bd-pagelink @(SelectedRow?.Identity == row.Identity ? "bd-pagelink-active" : "")"
-                            aria-current="@(SelectedRow?.Identity == row.Identity ? "true" : null)"
-                            data-testid="browser-discovery-page-link" @onclick="() => _selected = row.Identity">
+                    <Button Variant="ButtonVariant.Plain" Class='@($"bd-pagelink {(SelectedRow?.Identity == row.Identity ? "bd-pagelink-active" : "")}")' aria-current="@(SelectedRow?.Identity == row.Identity ? "true" : null)" data-testid="browser-discovery-page-link" OnClick="() => _selected = row.Identity">
                         <span class="bd-pagetitle">@row.Route</span>
                         <span class="bd-pagesub">@(row.LastSeen is { } s ? Time(s) : "—")@if (!row.EvidenceCaptured) { <span data-testid="browser-discovery-page-pending"> · Visited · evidence pending</span> }</span>
                         <span class="bd-pageliveness" data-testid="browser-discovery-page-liveness">@LiveLabel(row)</span>
-                    </button>
+                    </Button>
                 }
                 @foreach (var live in BrowserDiscoveryLive.LiveWithoutEvidence(Status?.Live, Snapshot, Rows))
                 {
-                    <button type="button" class="bd-pagelink" disabled data-testid="browser-discovery-page-link">
+                    <Button Variant="ButtonVariant.Plain" Class="bd-pagelink" Disabled="true" data-testid="browser-discovery-page-link">
                         <span class="bd-pagetitle">@live.Route</span>
                         <span class="bd-pagesub">No evidence yet</span>
                         <span class="bd-pageliveness" data-testid="browser-discovery-page-liveness">@BrowserDiscoveryLive.LivenessLabel(BrowserPageLiveness.LiveWithoutEvidence)</span>
-                    </button>
+                    </Button>
                 }
             </aside>
             @* Keyed on the selected page so its disclosures start collapsed rather than inheriting the previous page's. *@
@@ -320,7 +307,7 @@
                     <ul class="bd-visit-dims" data-testid="browser-discovery-visit-dimensions">
                         @foreach (var (label, captured) in BrowserDiscoveryPresentation.EvidenceDimensions(visited))
                         {
-                            <li data-captured="@(captured ? "true" : "false")"><span aria-hidden="true">@(captured ? "✓" : "○")</span> @label @(captured ? (label == "Page visited" ? "" : "captured") : "pending")</li>
+                            <li data-captured="@(captured ? "true" : "false")"><Icon Name="@(captured ? IconName.Checkmark : IconName.Circle)" /> @label @(captured ? (label == "Page visited" ? "" : "captured") : "pending")</li>
                         }
                     </ul>
                     <dl class="bd-items" data-testid="browser-discovery-visit-facts">
@@ -362,13 +349,7 @@
                 <nav class="bd-nav bd-subnav" role="tablist" aria-label="Evidence types">
                     @foreach (var (key, label, count) in EvidenceTypes)
                     {
-                        <button type="button" class="bd-navbtn @(_evidence == key ? "bd-navbtn-active" : "")"
-                                id="@($"bd-evidence-tab-{key}")" role="tab"
-                                aria-selected="@((_evidence == key).ToString().ToLowerInvariant())"
-                                aria-controls="@($"bd-evidence-panel-{key}")"
-                                tabindex="@(_evidence == key ? 0 : -1)"
-                                data-testid="@($"browser-discovery-evidence-nav-{key}")"
-                                @onclick="() => _evidence = key">@label (@count)</button>
+                        <Button Variant="ButtonVariant.Plain" Class='@($"bd-navbtn {(_evidence == key ? "bd-navbtn-active" : "")}")' id="@($"bd-evidence-tab-{key}")" role="tab" aria-selected="@((_evidence == key).ToString().ToLowerInvariant())" aria-controls="@($"bd-evidence-panel-{key}")" tabindex="@(_evidence == key ? 0 : -1)" data-testid="@($"browser-discovery-evidence-nav-{key}")" OnClick="() => _evidence = key">@label (@count)</Button>
                     }
                 </nav>
 
@@ -461,36 +442,36 @@
                             <div class="bd-filters" data-testid="browser-discovery-evidence-filters">
                                 <label class="bd-filter">
                                     <span>Page</span>
-                                    <select @bind="_filterPage" data-testid="browser-discovery-filter-page">
+                                    <Select data-testid="browser-discovery-filter-page" @bind-Value="_filterPage">
                                         <option value="">All pages</option>
                                         @* Not named 'page': Razor reads a leading @page as the routing directive. *@
                                         @foreach (var observed in Inventory.Accessibility.Select(r => (r.Identity, r.Route)).Distinct().OrderBy(p => p.Route, StringComparer.Ordinal))
                                         {
                                             <option value="@observed.Identity">@observed.Route</option>
                                         }
-                                    </select>
+                                    </Select>
                                 </label>
                                 <label class="bd-filter" title="@BrowserDiscoveryPresentation.AreaDisclaimer" data-testid="browser-discovery-area-disclaimer">
                                     <span>WCAG area</span>
-                                    <select @bind="_filterArea" data-testid="browser-discovery-filter-area">
+                                    <Select data-testid="browser-discovery-filter-area" @bind-Value="_filterArea">
                                         <option value="">All areas</option>
                                         @foreach (var area in Inventory.Areas)
                                         {
                                             <option value="@area">@BrowserDiscoveryPresentation.PrincipleLabel(area)</option>
                                         }
-                                    </select>
+                                    </Select>
                                 </label>
                                 <label class="bd-filter">
                                     <span>Raw outcome</span>
                                     @* The collector's own outcomes. "Needs attention" read as a review obligation, which is
                                        a conclusion Browser Discovery does not draw. *@
-                                    <select @bind="_filterState" data-testid="browser-discovery-filter-state">
+                                    <Select data-testid="browser-discovery-filter-state" @bind-Value="_filterState">
                                         <option value="non-neutral">Source-reported flags and uncertainties</option>
                                         <option value="all">All observations</option>
                                         <option value="flagged">Source-reported flags</option>
                                         <option value="uncertain">Source-reported uncertainties</option>
                                         <option value="evaluated">Other observations</option>
-                                    </select>
+                                    </Select>
                                 </label>
                             </div>
 
@@ -848,8 +829,7 @@
     /// <summary>The page cell doubles as the way into that page's own evidence, which is what Pages is for.</summary>
     private RenderFragment PageLink(string identity, string route) => __builder =>
     {
-        <button type="button" class="bd-routelink" data-testid="browser-discovery-evidence-open-page"
-                @onclick="() => OpenPage(identity)">@route</button>
+        <Button Variant="ButtonVariant.Plain" Class="bd-routelink" data-testid="browser-discovery-evidence-open-page" OnClick="() => OpenPage(identity)">@route</Button>
     };
 
     /// <summary>
@@ -883,7 +863,7 @@
                     {
                         <tr data-testid="@rowTestId">
                             @if (!onePage) { <th scope="row" class="bd-mono bd-route">@PageLink(row.Identity, row.Route)</th> }
-                            <td>@foreach (var area in areas) { <span class="bd-area-badge">@BrowserDiscoveryPresentation.PrincipleLabel(area)</span> }</td>
+                            <td>@foreach (var area in areas) { <Tag Class="bd-area-badge">@BrowserDiscoveryPresentation.PrincipleLabel(area)</Tag> }</td>
                             <td class="bd-mono">@criteria</td>
                             <td>
                                 <span class="bd-evidence-source" data-testid="browser-discovery-a11y-source">@row.Observation.SourceLabel</span>
@@ -901,19 +881,8 @@
     private void Select(string key) { _view = key; }
     private void OpenPage(string identity) { _selected = identity; _view = "pages"; }
 
-    private void NavKey(KeyboardEventArgs e)
-    {
-        if (e.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End")) return;
-        var keys = Views.Select(v => v.Key).ToList();
-        var index = keys.IndexOf(_view);
-        _view = e.Key switch
-        {
-            "Home" => keys[0],
-            "End" => keys[^1],
-            "ArrowRight" => keys[(index + 1) % keys.Count],
-            _ => keys[(index - 1 + keys.Count) % keys.Count]
-        };
-    }
+    private IReadOnlyList<BirkNext.Ui.Tabs.TabItem> ViewItems =>
+        Views.Select(v => new BirkNext.Ui.Tabs.TabItem(v.Key, v.Count is { } c ? $"{v.Label} ({c})" : v.Label)).ToArray();
 
     /// <summary>Every historical timestamp on this surface: time today, date and time otherwise.</summary>
     private static string Time(DateTimeOffset value) => BrowserDiscoveryPresentation.EvidenceTimestamp(value, DateTimeOffset.Now);

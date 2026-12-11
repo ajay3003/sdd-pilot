@@ -30,7 +30,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
     public void NotChecked_DisplaysNotCheckedState_AndAllowsExplicitTargetSelection()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Detection state should be "Not checked"
@@ -61,7 +61,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -89,7 +89,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -120,7 +120,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -148,7 +148,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Run detection
@@ -183,7 +183,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -211,7 +211,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Run detection with HTTPS
@@ -239,7 +239,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
         var cut = Render<TargetSettingsComponent>();
 
         // Select QA but active is still Local
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Active card should show "Local"
@@ -286,7 +286,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Click on Target Application tab to enter edit mode
@@ -312,7 +312,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() =>
@@ -333,7 +333,7 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Run detection
@@ -345,9 +345,9 @@ public sealed class FrontendAnalysisSettingsDetectionStatePhase1Tests : BunitCon
         // Select different profile and back. Detection is now persisted as a safe snapshot, so switching back restores it as a current
         // "previously detected" result (revalidated against the unchanged QA target) rather than reverting to "Not checked". It still must
         // not enable Save/Cancel or persist any draft configuration.
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Production")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Production"));
         cut.Find("#target-tab-target").Click();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         cut.Find(".fa-detection-value").TextContent.Trim().Should().Be("Detection complete");

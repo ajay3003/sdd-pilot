@@ -1,0 +1,35 @@
+@* 2026-12-11 (Target Environments on the kit): a checkbox. With Label it is its own <label> (box, text, optional description); without Label it is
+   the bare box for a page that already wraps it in a label, and extra attributes land on the input. Checked/CheckedChanged (@bind-Checked) and
+   OnChange (the browser's change event). Domain-free. For an on/off setting that applies at once, use Switch. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-checkbox-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+        <input type="checkbox" class="ui-checkbox" checked="@Checked" disabled="@Disabled" @onchange="OnChangeAsync" data-testid="@TestId" />
+        <span class="ui-checkbox-text">@Label@if (Description is { Length: > 0 }) {<span class="ui-checkbox-description">@Description</span>}</span>
+    </label>
+}
+else
+{
+    <input type="checkbox" class="@UiClass.Join("ui-checkbox", Class)" checked="@Checked" disabled="@Disabled" title="@Help" aria-label="@AriaLabel"
+           @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+}
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        await CheckedChanged.InvokeAsync(e.Value is bool b ? b : bool.TryParse(e.Value?.ToString(), out var p) && p);
+        await OnChange.InvokeAsync(e);
+    }
+}

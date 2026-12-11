@@ -58,8 +58,7 @@
         {
             <p class="bcp-note" data-testid="browser-companion-connection">@CompactActionMessage</p>
         }
-        <details class="bcp-details" data-testid="browser-companion-details">
-            <summary>Details</summary>
+        <Details Quiet="true" Class="bcp-details" data-testid="browser-companion-details"><SummaryContent>Details</SummaryContent><ChildContent>
             @* No Session row: the badge beside the title already states it, and repeating it inside the same card
                is the duplication this pass removes. *@
             <dl class="bcp-grid">
@@ -67,7 +66,7 @@
                 <div><dt>Current page</dt><dd class="bcp-mono" data-testid="browser-companion-current-page">@CurrentPage</dd></div>
                 <div><dt>Last evidence</dt><dd data-testid="browser-companion-last-evidence">@(Evidence.Select(p => (DateTimeOffset?)p.CapturedAt).Max() is { } last ? BrowserDiscoveryPresentation.EvidenceTimestamp(last, DateTimeOffset.Now) : "None")</dd></div>
             </dl>
-        </details>
+        </ChildContent></Details>
     }
     else
     {
@@ -120,8 +119,7 @@
     </div>
     @* Not a runtime evidence workflow: loading an unpacked extension is something a developer does once. It sits one
        disclosure further in than the pairing controls so it never competes with them. *@
-    <details class="bcp-install" data-testid="browser-companion-install">
-        <summary>Developer extension setup</summary>
+    <Details Quiet="true" Class="bcp-install" data-testid="browser-companion-install"><SummaryContent>Developer extension setup</SummaryContent><ChildContent>
         <p class="bcp-note">Install the BirkNext Browser Companion extension (DEV).</p>
         <ol>
             <li>In Edge open <code>edge://extensions</code>, enable <em>Developer mode</em>.</li>
@@ -130,7 +128,7 @@
             <li>Sign in to the target application as usual and navigate its pages; evidence appears in Browser Discovery.</li>
         </ol>
         <p>If managed Edge policy blocks unpacked extensions, the state stays "Not paired" and the extension page shows the policy message; BirkNext never falls back to token injection or CDP.</p>
-    </details>
+    </ChildContent></Details>
 </section>
 
 @code {

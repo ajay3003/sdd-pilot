@@ -28,7 +28,7 @@
                 <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only — its values were never kept.
                     @if (CanRefetchWithValues(before) && HasSession)
                     {
-                        <span> </span><button type="button" class="ci-btn ci-btn-primary" disabled="@_sending" @onclick="() => RefetchWithValuesAsync(before)" data-testid="ci-refetch-values">@(_sending ? "Getting values …" : "Get the real values now")</button>
+                        <span> </span><Button Variant="ButtonVariant.Plain" Class="ci-btn ci-btn-primary" Disabled="@_sending" OnClick="() => RefetchWithValuesAsync(before)" data-testid="ci-refetch-values">@(_sending ? "Getting values …" : "Get the real values now")</Button>
                         <span class="ci-muted"> sends the same read-only call again with your sign-in.</span>
                     }
                     else
@@ -40,16 +40,16 @@
             }
         </div>
         <div class="ci-actions">
-            <button type="button" class="ci-btn" data-testid="ci-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</button>
+            <Button Variant="ButtonVariant.Plain" Class="ci-btn" data-testid="ci-refresh" Disabled="@_loading" OnClick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</Button>
             @if (_watchingSince is null)
             {
-                <button type="button" class="ci-btn" data-testid="ci-watch" @onclick="StartWatching" title="Shows every call the app makes from now on, so you can see whether an action called the server at all.">Start watching</button>
+                <Button Variant="ButtonVariant.Plain" Class="ci-btn" data-testid="ci-watch" OnClick="StartWatching" Title="Shows every call the app makes from now on, so you can see whether an action called the server at all.">Start watching</Button>
             }
             else
             {
-                <button type="button" class="ci-btn ci-btn-on" data-testid="ci-watch-stop" @onclick="StopWatching">Stop watching</button>
+                <Button Variant="ButtonVariant.Plain" Class="ci-btn ci-btn-on" data-testid="ci-watch-stop" OnClick="StopWatching">Stop watching</Button>
             }
-            <button type="button" class="ci-btn @(_comparing ? "ci-btn-on" : "")" data-testid="ci-compare" disabled="@(_calls.Count < 2)" @onclick="ToggleCompare">Compare calls</button>
+            <Button Variant="ButtonVariant.Plain" Class='@($"ci-btn {(_comparing ? "ci-btn-on" : "")}")' data-testid="ci-compare" Disabled="@(_calls.Count < 2)" OnClick="ToggleCompare">Compare calls</Button>
         </div>
     </header>
     }
@@ -89,19 +89,19 @@
             {
                 var selected = c.Id == _selectedId;
                 <li>
-                    <button type="button" class="ci-call @(selected ? "ci-call-active" : "")" aria-pressed="@(selected ? "true" : "false")" data-testid="ci-call" @onclick="() => Select(c.Id)">
+                    <Button Variant="ButtonVariant.Plain" Class='@($"ci-call {(selected ? "ci-call-active" : "")}")' aria-pressed="@(selected ? "true" : "false")" data-testid="ci-call" OnClick="() => Select(c.Id)">
                         @StatusPill(c.StatusCode)
                         <span class="ci-mono">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span>
                         <span class="ci-muted">@Ms(c.Timing.TotalMs) · @Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</span>
                         @* 2026-12-07 (noise): the sign-in chip only when the calls were made by different sign-ins; one sign-in is said once, under the request. *@
-                        @if (c.SignedInAs is { } who && _calls.Select(x => x.SignedInAs).Distinct().Skip(1).Any()) { <span class="ci-chip" title="Signed in as: a one-way reference to the user, never a name or token">👤 @who</span> }
-                        @if (c.Resent) { <span class="ci-chip ci-chip-info" data-testid="ci-resent">Resent by you</span> }
-                        @if (c.AnsweredBy is not null) { <span class="ci-chip ci-chip-bad">Not the API</span> }
-                        @if (!c.ValuesShown) { <span class="ci-chip ci-chip-muted">structure</span> }
-                    </button>
+                        @if (c.SignedInAs is { } who && _calls.Select(x => x.SignedInAs).Distinct().Skip(1).Any()) { <Tag Class="ci-chip" Title="Signed in as: a one-way reference to the user, never a name or token" Icon="IconName.Person">@who</Tag> }
+                        @if (c.Resent) { <Tag Color="UiColor.Info" Class="ci-chip ci-chip-info" data-testid="ci-resent">Resent by you</Tag> }
+                        @if (c.AnsweredBy is not null) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">Not the API</Tag> }
+                        @if (!c.ValuesShown) { <Tag Class="ci-chip ci-chip-muted">structure</Tag> }
+                    </Button>
                     @if (_comparing)
                     {
-                        <label class="ci-pick"><input type="checkbox" checked="@_compare.Contains(c.Id)" @onchange="e => PickCompare(c.Id, e.Value is true)" data-testid="ci-compare-pick" /> compare</label>
+                        <label class="ci-pick"><Checkbox Checked="@_compare.Contains(c.Id)" OnChange="e => PickCompare(c.Id, e.Value is true)" data-testid="ci-compare-pick" /> compare</label>
                     }
                 </li>
             }
@@ -121,20 +121,20 @@
             @if (call.AnsweredBy is { } a)
             {
                 <div class="ci-alert ci-alert-bad" data-testid="ci-answered-by" role="alert">
-                    <strong>Who answered: @a.Summary</strong> <span class="ci-chip ci-chip-bad">@a.Who</span>
+                    <strong>Who answered: @a.Summary</strong> <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">@a.Who</Tag>
                     <p>@a.Hint</p>
                     @if (a.References.Count > 0)
                     {
-                        <p class="ci-refs">Reference for the platform team: @foreach (var reference in a.References) { <code class="ci-mono" data-testid="ci-answered-ref">@reference</code> } <button type="button" class="ci-link" @onclick='() => CopyAsync(string.Join(Environment.NewLine, a.References.Prepend($"{call.ObservedAt:u} {call.Method} {call.Url}")), "Reference copied")'>Copy</button></p>
+                        <p class="ci-refs">Reference for the platform team: @foreach (var reference in a.References) { <code class="ci-mono" data-testid="ci-answered-ref">@reference</code> } <Button Variant="ButtonVariant.Link" Class="ci-link" OnClick='() => CopyAsync(string.Join(Environment.NewLine, a.References.Prepend($"{call.ObservedAt:u} {call.Method} {call.Url}")), "Reference copied")'>Copy</Button></p>
                     }
-                    <details><summary>Evidence</summary><ul>@foreach (var ev in a.Evidence) { <li>@ev</li> }</ul></details>
+                    <Details Quiet="true"><SummaryContent>Evidence</SummaryContent><ChildContent><ul>@foreach (var ev in a.Evidence) { <li>@ev</li> }</ul></ChildContent></Details>
                 </div>
             }
 
             <nav class="ci-tabs" role="tablist" aria-label="Call details">
                 @foreach (var (key, label) in DetailTabs)
                 {
-                    <button type="button" role="tab" class="ci-tab @(_tab == key ? "ci-tab-active" : "")" aria-selected="@(_tab == key ? "true" : "false")" data-testid="@($"ci-tab-{key}")" @onclick="() => _tab = key">@label@TabBadge(call, key)</button>
+                    <Button Variant="ButtonVariant.Plain" Class='@($"ci-tab {(_tab == key ? "ci-tab-active" : "")}")' role="tab" aria-selected="@(_tab == key ? "true" : "false")" data-testid="@($"ci-tab-{key}")" OnClick="() => _tab = key">@label@TabBadge(call, key)</Button>
                 }
             </nav>
 
@@ -152,21 +152,21 @@
 
             <footer class="ci-foot">
                 <details class="ci-menu" data-testid="ci-download">
-                    <summary class="ci-btn">Download ▾</summary>
+                    <summary class="ci-btn">Download <Icon Name="IconName.ChevronDown" /></summary>
                     <div class="ci-menu-items">
-                        @if (call.RequestBody?.Text is { } rq) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-request" + BodyExtension(call.RequestBody), rq)'>Request body</button> }
-                        @if (call.ResponseBody?.Text is { } rs) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-response" + BodyExtension(call.ResponseBody), rs)'>Response body</button> }
-                        @if (call.GraphQlQuery is { } q) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + ".graphql", q)'>GraphQL query (.graphql)</button> }
-                        @if (call.GraphQlVariables?.Text is { } v) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-variables.json", v)'>GraphQL variables (.json)</button> }
-                        <button type="button" data-testid="ci-download-har" @onclick='() => DownloadAsync(FileStem(call) + ".har", Har([call]))'>Whole call (.har)</button>
-                        @if (Call is null) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-all.har", Har(_calls))'>All @_calls.Count calls (.har)</button> }
-                        <button type="button" data-testid="ci-copy-curl" @onclick='() => CopyAsync(Curl(call), "cURL copied. Paste your own token in place of •••.")'>Copy as cURL</button>
+                        @if (call.RequestBody?.Text is { } rq) { <Button OnClick='() => DownloadAsync(FileStem(call) + "-request" + BodyExtension(call.RequestBody), rq)'>Request body</Button> }
+                        @if (call.ResponseBody?.Text is { } rs) { <Button OnClick='() => DownloadAsync(FileStem(call) + "-response" + BodyExtension(call.ResponseBody), rs)'>Response body</Button> }
+                        @if (call.GraphQlQuery is { } q) { <Button OnClick='() => DownloadAsync(FileStem(call) + ".graphql", q)'>GraphQL query (.graphql)</Button> }
+                        @if (call.GraphQlVariables?.Text is { } v) { <Button OnClick='() => DownloadAsync(FileStem(call) + "-variables.json", v)'>GraphQL variables (.json)</Button> }
+                        <Button data-testid="ci-download-har" OnClick='() => DownloadAsync(FileStem(call) + ".har", Har([call]))'>Whole call (.har)</Button>
+                        @if (Call is null) { <Button OnClick='() => DownloadAsync(FileStem(call) + "-all.har", Har(_calls))'>All @_calls.Count calls (.har)</Button> }
+                        <Button data-testid="ci-copy-curl" OnClick='() => CopyAsync(Curl(call), "cURL copied. Paste your own token in place of •••.")'>Copy as cURL</Button>
                     </div>
                 </details>
                 @if (Call is not null) { }
                 else if (IsResendable(call))
                 {
-                    <button type="button" class="ci-btn" data-testid="ci-resend-open" @onclick="() => OpenResend(call)">Resend with changes</button>
+                    <Button Variant="ButtonVariant.Plain" Class="ci-btn" data-testid="ci-resend-open" OnClick="() => OpenResend(call)">Resend with changes</Button>
                 }
                 else
                 {
@@ -181,16 +181,16 @@
                 <div class="ci-resend" data-testid="ci-resend">
                     <h6>Resend with changes</h6>
                     <p class="ci-muted">Sent with <strong>your current sign-in</strong> in the proxy browser. Read-only: nothing is changed on the server. The answer is added to the list as <em>Resent by you</em> and is never counted by API Quality Review.</p>
-                    <label class="ci-field">URL <input class="ci-input ci-mono" @bind="r.Url" data-testid="ci-resend-url" /></label>
+                    <label class="ci-field">URL <TextInput Class="ci-input ci-mono" data-testid="ci-resend-url" @bind-Value="r.Url" Immediate="false" /></label>
                     @if (r.IsGraphQl)
                     {
-                        <label class="ci-field">GraphQL query <textarea class="ci-input ci-mono" rows="8" @bind="r.Query" data-testid="ci-resend-query"></textarea></label>
-                        <label class="ci-field">Variables (JSON) <textarea class="ci-input ci-mono" rows="4" @bind="r.Variables" data-testid="ci-resend-variables"></textarea></label>
+                        <label class="ci-field">GraphQL query <TextArea Class="ci-input ci-mono" Rows="8" data-testid="ci-resend-query" @bind-Value="r.Query" Immediate="false" /></label>
+                        <label class="ci-field">Variables (JSON) <TextArea Class="ci-input ci-mono" Rows="4" data-testid="ci-resend-variables" @bind-Value="r.Variables" Immediate="false" /></label>
                         @if (!call.ValuesShown) { <p class="ci-note">This call was captured as structure only, so the query and variables show placeholders. Fill in real values before sending.</p> }
                     }
                     <div class="ci-actions">
-                        <button type="button" class="ci-btn ci-btn-primary" data-testid="ci-resend-send" disabled="@_sending" @onclick="SendResendAsync">@(_sending ? "Sending…" : "Send")</button>
-                        <button type="button" class="ci-btn" @onclick="() => _resend = null">Cancel</button>
+                        <Button Variant="ButtonVariant.Plain" Class="ci-btn ci-btn-primary" data-testid="ci-resend-send" Disabled="@_sending" OnClick="SendResendAsync">@(_sending ? "Sending…" : "Send")</Button>
+                        <Button Variant="ButtonVariant.Plain" Class="ci-btn" OnClick="() => _resend = null">Cancel</Button>
                     </div>
                     @if (r.Message is { } m) { <p class="ci-alert @(r.Sent ? "ci-alert-good" : "ci-alert-warn")" role="status" data-testid="ci-resend-message">@m</p> }
                 </div>
@@ -358,7 +358,7 @@
         var (a, b) = (picked[0], picked[1]);
         var result = Compare(a, b);
         <section class="ci-compare" data-testid="ci-compare-result">
-            <h6>Comparing <span class="ci-chip">A @a.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span> with <span class="ci-chip">B @b.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span></h6>
+            <h6>Comparing <Tag Class="ci-chip">A @a.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</Tag> with <Tag Class="ci-chip">B @b.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</Tag></h6>
             @if (result.Facts.Count > 0)
             {
                 <table class="ci-table"><thead><tr><th>What differs</th><th>A</th><th>B</th></tr></thead><tbody>
@@ -368,12 +368,11 @@
             @if (result.Note is { } note) { <p class="ci-note">@note</p> }
             @foreach (var group in result.Fields.GroupBy(f => f.Kind))
             {
-                <details class="ci-group" open="@(group.Key is DiffKind.OnlyInA or DiffKind.OnlyInB or DiffKind.ProtectionDiffers)">
-                    <summary><span class="ci-chip @DiffTone(group.Key)">@DiffLabel(group.Key)</span> @group.Count()</summary>
+                <Details Quiet="true" Class="ci-group" Open="@(group.Key is DiffKind.OnlyInA or DiffKind.OnlyInB or DiffKind.ProtectionDiffers)"><SummaryContent><Tag Class='@($"ci-chip {(DiffTone(group.Key))}")'>@DiffLabel(group.Key)</Tag> @group.Count()</SummaryContent><ChildContent>
                     <table class="ci-table"><thead><tr><th>Field</th><th>A</th><th>B</th></tr></thead><tbody>
                         @foreach (var d in group.Take(200)) { <tr><td class="ci-mono">@d.Path</td><td class="ci-mono">@(d.A ?? "—")</td><td class="ci-mono">@(d.B ?? "—")</td></tr> }
                     </tbody></table>
-                </details>
+                </ChildContent></Details>
             }
             @if (result.BodiesCompared) { <p class="ci-muted">@result.SameFields identical field@(result.SameFields == 1 ? "" : "s") not shown.</p> }
         </section>
@@ -403,13 +402,13 @@
                 <p class="ci-mono ci-break"><strong>@c.Method</strong> @c.Path@(c.QueryParameters.Count > 0 ? "?…" : "")</p>
                 @if (c.GraphQlOperationType != GraphQlOperationType.None)
                 {
-                    <p><span class="ci-chip ci-chip-info">GraphQL @c.GraphQlOperationType</span> <strong data-testid="ci-both-operation">@(c.GraphQlOperationName ?? "unnamed operation")</strong></p>
+                    <p><Tag Color="UiColor.Info" Class="ci-chip ci-chip-info">GraphQL @c.GraphQlOperationType</Tag> <strong data-testid="ci-both-operation">@(c.GraphQlOperationName ?? "unnamed operation")</strong></p>
                 }
                 @if (c.QueryParameters.Count > 0) { <h6>Query parameters</h6>@Fields(c.QueryParameters) }
                 @if (c.GraphQlVariables is { } vars) { <h6>Variables</h6>@Body(vars) }
                 else if (c.GraphQlQuery is null && c.RequestBody is { } body) { <h6>Body</h6>@Body(body) }
                 else if (c.GraphQlQuery is null) { <p class="ci-muted">No body.</p> }
-                @if (c.GraphQlQuery is { } q) { <details><summary>GraphQL query</summary><pre class="ci-code">@CallInspection.PrettyGraphQl(q)</pre></details> }
+                @if (c.GraphQlQuery is { } q) { <Details Quiet="true"><SummaryContent>GraphQL query</SummaryContent><ChildContent><pre class="ci-code">@CallInspection.PrettyGraphQl(q)</pre></ChildContent></Details> }
                 <p class="ci-muted">Sign-in sent: @(c.BearerSent ? "yes (masked)" : "no")@(c.SignedInAs is { } who ? $" · signed in as {who}" : "")</p>
             </section>
             <section class="ci-card ci-both-side" data-testid="ci-both-response">
@@ -417,7 +416,7 @@
                 <p>@StatusPill(c.StatusCode) <strong>@c.ReasonPhrase</strong> <span class="ci-muted">@StatusMeaning(c.StatusCode, c.ReasonPhrase)</span></p>
                 @if (c.GraphQl is { } g)
                 {
-                    <p data-testid="ci-both-graphql">@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <span class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</span> } else { <span class="ci-chip ci-chip-good">No errors</span> }</p>
+                    <p data-testid="ci-both-graphql">@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</Tag> } else { <Tag Color="UiColor.Success" Class="ci-chip ci-chip-good">No errors</Tag> }</p>
                     @if (g.ErrorMessages.Count > 0) { <ul>@foreach (var m in g.ErrorMessages) { <li>@m</li> }</ul> }
                 }
                 @if (c.ResponseShape is { DeclaredTotals.Count: > 0 } shape)
@@ -477,7 +476,7 @@
         {
             <section class="ci-card" data-testid="ci-graphql-result">
                 <h6>GraphQL result</h6>
-                <p>@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <span class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</span> } else { <span class="ci-chip ci-chip-good">No errors</span> }</p>
+                <p>@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</Tag> } else { <Tag Color="UiColor.Success" Class="ci-chip ci-chip-good">No errors</Tag> }</p>
                 @if (g.ErrorCodes.Count > 0) { <p>Codes: @foreach (var errorCode in g.ErrorCodes) { <code class="ci-mono">@errorCode</code> }</p> }
                 @if (g.ErrorMessages.Count > 0) { <ul>@foreach (var m in g.ErrorMessages) { <li>@m</li> }</ul> }
             </section>
@@ -498,7 +497,7 @@
                         @foreach (var t in shape.DeclaredTotals)
                         {
                             <tr><td class="ci-mono">@t.TotalPath</td><td>@t.Total</td><td class="ci-mono">@t.ListPath</td><td>@t.ListCount</td>
-                                <td>@if (t.Total == t.ListCount) { <span class="ci-chip ci-chip-good">matches</span> } else if (t.Total > t.ListCount) { <span class="ci-chip ci-chip-info">@(t.Total - t.ListCount) more exist</span> } else { <span class="ci-chip ci-chip-bad">more returned than declared</span> }</td></tr>
+                                <td>@if (t.Total == t.ListCount) { <Tag Color="UiColor.Success" Class="ci-chip ci-chip-good">matches</Tag> } else if (t.Total > t.ListCount) { <Tag Color="UiColor.Info" Class="ci-chip ci-chip-info">@(t.Total - t.ListCount) more exist</Tag> } else { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">more returned than declared</Tag> }</td></tr>
                         }
                     </tbody></table>
                 }
@@ -521,7 +520,7 @@
         var total = Math.Max(c.Timing.TotalMs, phases.Sum(p => p.Ms));
         var slow = c.Timing.TotalMs > SingleRequestThresholdMs;
         <section class="ci-card" data-testid="ci-timing">
-            <h6>Where the time went <span class="ci-chip @(slow ? "ci-chip-bad" : "ci-chip-good")">@Ms(c.Timing.TotalMs) total @(slow ? $"· over {SingleRequestThresholdMs} ms" : "")</span></h6>
+            <h6>Where the time went <Tag Class='@($"ci-chip {(slow ? "ci-chip-bad" : "ci-chip-good")}")'>@Ms(c.Timing.TotalMs) total @(slow ? $"· over {SingleRequestThresholdMs} ms" : "")</Tag></h6>
             <div class="ci-waterfall" aria-hidden="true">
                 @foreach (var p in phases) { <span class="ci-seg ci-seg-@p.Key" style="width:@((total > 0 ? p.Ms / total * 100 : 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%" title="@p.Label @Ms(p.Ms)"></span> }
             </div>
@@ -572,8 +571,8 @@
                 <table class="ci-table"><thead><tr><th>What</th><th>Where</th><th>Field</th><th>Count</th></tr></thead><tbody>
                     @foreach (var p in c.PersonalData)
                     {
-                        <tr><td>@PersonalKind(p.Kind) @if (p.SpecialCategory) { <span class="ci-chip ci-chip-bad" title="Special category (GDPR art. 9/10): extra protection required">special</span> }</td>
-                            <td>@p.Location @if (p.Location == "URL") { <span class="ci-chip ci-chip-bad" title="URLs end up in logs and browser history">in URL</span> }</td><td class="ci-mono">@(p.FieldPath ?? "—")</td><td>@p.Count</td></tr>
+                        <tr><td>@PersonalKind(p.Kind) @if (p.SpecialCategory) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad" Title="Special category (GDPR art. 9/10): extra protection required">special</Tag> }</td>
+                            <td>@p.Location @if (p.Location == "URL") { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad" Title="URLs end up in logs and browser history">in URL</Tag> }</td><td class="ci-mono">@(p.FieldPath ?? "—")</td><td>@p.Count</td></tr>
                     }
                 </tbody></table>
             </section>
@@ -584,16 +583,15 @@
                 <h6>How the app protects fields</h6>
                 @foreach (var group in c.FieldProtections.GroupBy(p => p.Location))
                 {
-                    <details class="ci-group" open>
-                        <summary>@group.Key <span class="ci-count">@group.Count()</span></summary>
+                    <Details Quiet="true" Class="ci-group" Open="true"><SummaryContent>@group.Key <span class="ci-count">@group.Count()</span></SummaryContent><ChildContent>
                         <table class="ci-table"><thead><tr><th>Field</th><th>Kind</th><th>Protection</th><th>Count</th></tr></thead><tbody>
                             @foreach (var p in group.OrderBy(p => p.Protection))
                             {
                                 var (label, tone, help) = Protection(p.Protection);
-                                <tr><td class="ci-mono">@p.FieldPath</td><td>@(p.Kind ?? "—")</td><td><span class="ci-chip ci-chip-@tone.ToString().ToLowerInvariant()" title="@help">@label</span></td><td>@p.Count</td></tr>
+                                <tr><td class="ci-mono">@p.FieldPath</td><td>@(p.Kind ?? "—")</td><td><Tag Class='@($"ci-chip ci-chip-{(tone.ToString())}.ToLowerInvariant()")' Title="@help">@label</Tag></td><td>@p.Count</td></tr>
                             }
                         </tbody></table>
-                    </details>
+                    </ChildContent></Details>
                 }
             </section>
         }
@@ -626,11 +624,11 @@
             <h6>Signed in as</h6>
             @if (c.SignedInAs is { } who)
             {
-                <p><span class="ci-chip">👤 @who</span> <small class="ci-muted">A one-way reference to the account: the same user always gets the same reference. Never the name or the token.</small></p>
+                <p><Tag Class="ci-chip" Icon="IconName.Person">@who</Tag> <small class="ci-muted">A one-way reference to the account: the same user always gets the same reference. Never the name or the token.</small></p>
                 <h6>Roles in the sign-in</h6>
-                <p data-testid="ci-roles">@if (c.SignedInRoles.Count == 0) { <span class="ci-muted">No roles in the token.</span> } @foreach (var r in c.SignedInRoles) { <span class="ci-chip ci-chip-info">@r</span> }</p>
+                <p data-testid="ci-roles">@if (c.SignedInRoles.Count == 0) { <span class="ci-muted">No roles in the token.</span> } @foreach (var r in c.SignedInRoles) { <Tag Color="UiColor.Info" Class="ci-chip ci-chip-info">@r</Tag> }</p>
                 <h6>Scopes</h6>
-                <p>@if (c.SignedInScopes.Count == 0) { <span class="ci-muted">No scopes in the token.</span> } @foreach (var s in c.SignedInScopes) { <span class="ci-chip">@s</span> }</p>
+                <p>@if (c.SignedInScopes.Count == 0) { <span class="ci-muted">No scopes in the token.</span> } @foreach (var s in c.SignedInScopes) { <Tag Class="ci-chip">@s</Tag> }</p>
                 <p class="ci-muted">Groups: @c.SignedInGroupCount (ids are never shown).</p>
             }
             else
@@ -648,10 +646,9 @@
             <h6>Headers <span class="ci-count">@headers.Count</span></h6>
             @foreach (var g in GroupHeaders(headers))
             {
-                <details class="ci-group" data-testid="@($"ci-headers-{side}-{g.Key}")" open="@(g.Key is "auth" or "security" or "caching")">
-                    <summary>@g.Title <span class="ci-count">@g.Headers.Count</span> <small class="ci-muted">@g.Help</small></summary>
+                <Details Quiet="true" Class="ci-group" data-testid="@($"ci-headers-{side}-{g.Key}")" Open="@(g.Key is "auth" or "security" or "caching")"><SummaryContent>@g.Title <span class="ci-count">@g.Headers.Count</span> <small class="ci-muted">@g.Help</small></SummaryContent><ChildContent>
                     @Fields(g.Headers)
-                </details>
+                </ChildContent></Details>
             }
         </section>
     };
@@ -689,7 +686,7 @@
 
     private static RenderFragment StatusPill(int status) => __builder =>
     {
-        <span class="ci-pill ci-tone-@StatusTone(status).ToString().ToLowerInvariant()">@(status > 0 ? status : "—")</span>
+        <Tag Class='@($"ci-pill ci-tone-{(StatusTone(status))}.ToString().ToLowerInvariant()")'>@(status > 0 ? status : "—")</Tag>
     };
 
     private static RenderFragment Kpi(string label, string value, bool alert = false) => __builder =>
@@ -705,7 +702,7 @@
             "response" => c.GraphQl?.ErrorCount ?? 0,
             _ => 0,
         };
-        if (n > 0) { <span class="ci-tab-badge">@n</span> }
+        if (n > 0) { <Tag Class="ci-tab-badge">@n</Tag> }
     };
 
     private static string YesNo(bool v) => v ? "Yes" : "No";

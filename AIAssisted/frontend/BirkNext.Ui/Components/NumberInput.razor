@@ -1,0 +1,39 @@
+@typeparam TValue
+@* 2026-12-11 (Target Environments on the kit): a number input for any numeric type (int, long, double, decimal, nullable too). The value
+   is read when the field changes, like @bind on a number input (@bind-Value; @bind-Value:after works); text that is not a number is ignored.
+   With Label it is its own labelled field; without, the bare input (min, max, step, id, data-testid land on it). Domain-free. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-text-field", Class)" title="@Help">
+        <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}</span>
+        <input class="ui-text-input ui-number-input" type="number" value="@Text" disabled="@Disabled" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+    </label>
+}
+else
+{
+    <input class="@UiClass.Join("ui-text-input ui-number-input", Class)" type="number" value="@Text" disabled="@Disabled" title="@Help" aria-label="@AriaLabel"
+           @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+}
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public TValue Value { get; set; } = default!;
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? Text => BindConverter.FormatValue(Value, System.Globalization.CultureInfo.InvariantCulture)?.ToString();
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        if (BindConverter.TryConvertTo<TValue>(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value))
+            await ValueChanged.InvokeAsync(value);
+        await OnChange.InvokeAsync(e);
+    }
+}

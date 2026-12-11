@@ -82,7 +82,7 @@ public sealed class AuthenticatedTestingDensityTests : BunitContext
             ]}
             """);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         cut.FindAll("[role=tab]").Single(t => t.TextContent.Trim() == "Authentication").Click();
         return cut;
     }

@@ -11,7 +11,7 @@
         <h5 id="@_titleId" class="cstd-title">Test Data requirements</h5>
         @if (View is { } v)
         {
-            <span class="ei-pill ei-pill-@ExternalIntegrationPresentation.Tone(v.Readiness.State)" data-testid="cstd-status">@v.StatusLabel</span>
+            <Tag Color="@UiTone.Color(ExternalIntegrationPresentation.Tone(v.Readiness.State))" Class='@($"ei-pill ei-pill-{(ExternalIntegrationPresentation.Tone(v.Readiness.State))}")' data-testid="cstd-status">@v.StatusLabel</Tag>
             <span class="cstd-muted" data-testid="cstd-reason">@v.Readiness.Reason</span>
         }
         else
@@ -38,7 +38,7 @@
                     <div class="cstd-row-head">
                         <strong>@r.Requirement.DisplayName</strong>
                         <span class="cstd-muted">@(r.Requirement.Required ? "Required" : "Optional") · @TestDataSemanticRoles.Label(r.Requirement.SemanticRole) · @TestDataDataTypes.Label(r.Requirement.DataType)</span>
-                        <span class="ei-pill ei-pill-@Tone(r.State)" data-testid="cstd-state">@ConnectedSystemTestDataMatcher.StateLabel(r.State)</span>
+                        <Tag Color="@UiTone.Color(Tone(r.State))" Class='@($"ei-pill ei-pill-{(Tone(r.State))}")' data-testid="cstd-state">@ConnectedSystemTestDataMatcher.StateLabel(r.State)</Tag>
                     </div>
                     <p class="cstd-muted">@r.Requirement.Description</p>
                     @if (r.State is ConnectedSystemTestDataState.Bound or ConnectedSystemTestDataState.NeedsReview)
@@ -49,8 +49,7 @@
                     else if (r.State == ConnectedSystemTestDataState.Suggested && !changing)
                     {
                         <label class="cstd-check" data-testid="cstd-suggestion">
-                            <input type="checkbox" checked="@_checked.Contains(id)" @onchange="e => Toggle(id, r.Suggested!, e.Value is true)" data-testid="cstd-apply-check"
-                                   aria-describedby="@($"{selectId}-why")" />
+                            <Checkbox Checked="@_checked.Contains(id)" OnChange="e => Toggle(id, r.Suggested!, e.Value is true)" data-testid="cstd-apply-check" aria-describedby="@($"{selectId}-why")" />
                             Use suggested <code>@r.Suggested</code> @(_checked.Contains(id) ? "(selected — not saved yet)" : "")
                         </label>
                         <p class="cstd-muted" id="@($"{selectId}-why")">@r.Detail</p>
@@ -61,7 +60,7 @@
                         @if (r.State == ConnectedSystemTestDataState.MissingReference && r.Suggested is { } replacement)
                         {
                             <label class="cstd-check" data-testid="cstd-suggestion">
-                                <input type="checkbox" checked="@_checked.Contains(id)" @onchange="e => Toggle(id, replacement, e.Value is true)" data-testid="cstd-apply-check" />
+                                <Checkbox Checked="@_checked.Contains(id)" OnChange="e => Toggle(id, replacement, e.Value is true)" data-testid="cstd-apply-check" />
                                 Use suggested replacement <code>@replacement</code> (not bound until applied)
                             </label>
                         }
@@ -71,10 +70,10 @@
                         @if (r.Candidates.Count > 0)
                         {
                             <label for="@selectId" class="cstd-select">Choose asset
-                                <select id="@selectId" value="@(_selected.GetValueOrDefault(id) ?? "")" @onchange="e => Choose(id, e.Value?.ToString())" data-testid="cstd-select">
+                                <Select id="@selectId" Value="@(_selected.GetValueOrDefault(id) ?? "")" OnChange="e => Choose(id, e.Value?.ToString())" data-testid="cstd-select">
                                     <option value="">Choose…</option>
                                     @foreach (var c in r.Candidates) { <option value="@c.Alias">@c.Alias@(c.Label is { } l ? $" · {l}" : "") — @(c.Strength == TestDataMatchStrength.Strong ? "strong match" : "possible") · @c.Scope</option> }
-                                </select></label>
+                                </Select></label>
                         }
                         else
                         {
@@ -84,11 +83,11 @@
                     <p class="cstd-actions">
                         @if (r.State is ConnectedSystemTestDataState.Bound or ConnectedSystemTestDataState.NeedsReview or ConnectedSystemTestDataState.Suggested)
                         {
-                            <button type="button" class="btn btn-link btn-sm" aria-expanded="@(changing ? "true" : "false")" @onclick="() => ToggleChange(id)" data-testid="cstd-change">@(changing ? "Cancel change" : "Change")<span class="visually-hidden"> @r.Requirement.DisplayName</span></button>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(changing ? "true" : "false")" OnClick="() => ToggleChange(id)" data-testid="cstd-change">@(changing ? "Cancel change" : "Change")<span class="visually-hidden"> @r.Requirement.DisplayName</span></Button>
                         }
                         @if (r.BoundAlias is not null)
                         {
-                            <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => ClearAsync(id)" data-testid="cstd-clear">Clear binding<span class="visually-hidden"> of @r.Requirement.DisplayName</span></button>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ClearAsync(id)" data-testid="cstd-clear">Clear binding<span class="visually-hidden"> of @r.Requirement.DisplayName</span></Button>
                         }
                         @if (r.State is ConnectedSystemTestDataState.Missing or ConnectedSystemTestDataState.OptionalMissing or ConnectedSystemTestDataState.NeedsSelection or ConnectedSystemTestDataState.MissingReference)
                         {
@@ -100,7 +99,7 @@
             }
         </ul>
         <div class="cstd-apply">
-            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _checked.Count == 0)" @onclick="ApplyAsync" data-testid="cstd-apply">Apply selected (@_checked.Count)</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || _checked.Count == 0)" OnClick="ApplyAsync" data-testid="cstd-apply">Apply selected (@_checked.Count)</Button>
             <span class="cstd-muted">Suggestions are preselected but saved only when you apply, and only applied bindings count as Test Data usage. A binding stores the Test Data asset's stable id — never its value; editing the value or approving a new payload version needs no rebinding. Credentials stay with Authentication.</span>
         </div>
     }

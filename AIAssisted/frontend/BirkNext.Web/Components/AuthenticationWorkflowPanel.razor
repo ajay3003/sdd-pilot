@@ -20,10 +20,8 @@
     </header>
 
     <div class="awf-mode" role="radiogroup" aria-label="Authentication method" data-testid="awf-mode">
-        <label class="@(State.Mode == AuthenticationMode.Attended ? "is-active" : "")"><input type="radio" name="awf-mode" checked="@(State.Mode == AuthenticationMode.Attended)"
-            @onchange="() => OnModeChanged.InvokeAsync(AuthenticationMode.Attended)" data-testid="awf-mode-attended" /> Attended login <span class="awf-muted">a person signs in (MFA)</span></label>
-        <label class="@(State.Mode == AuthenticationMode.Unattended ? "is-active" : "")"><input type="radio" name="awf-mode" checked="@(State.Mode == AuthenticationMode.Unattended)"
-            @onchange="() => OnModeChanged.InvokeAsync(AuthenticationMode.Unattended)" data-testid="awf-mode-unattended" /> Unattended authentication <span class="awf-muted">separately authorized identity</span></label>
+        <label class="@(State.Mode == AuthenticationMode.Attended ? "is-active" : "")"><Radio Name="awf-mode" Checked="@(State.Mode == AuthenticationMode.Attended)" OnChange="() => OnModeChanged.InvokeAsync(AuthenticationMode.Attended)" data-testid="awf-mode-attended" /> Attended login <span class="awf-muted">a person signs in (MFA)</span></label>
+        <label class="@(State.Mode == AuthenticationMode.Unattended ? "is-active" : "")"><Radio Name="awf-mode" Checked="@(State.Mode == AuthenticationMode.Unattended)" OnChange="() => OnModeChanged.InvokeAsync(AuthenticationMode.Unattended)" data-testid="awf-mode-unattended" /> Unattended authentication <span class="awf-muted">separately authorized identity</span></label>
     </div>
 
     <div class="awf-status awf-tone-@Tone" role="status" data-testid="awf-status">
@@ -38,9 +36,9 @@
         </div>
         @if (State.Next is { } next)
         {
-            <button type="button" class="btn-primary" data-testid="awf-next" data-action="@next.ActionId" disabled="@(Busy is not null)" @onclick="() => Run(next.ActionId!)">
+            <Button Variant="ButtonVariant.Primary" data-testid="awf-next" data-action="@next.ActionId" Disabled="@(Busy is not null)" OnClick="() => Run(next.ActionId!)">
                 @(Busy == next.ActionId ? BusyLabel(next) : next.ActionLabel)
-            </button>
+            </Button>
         }
     </div>
     @if (Busy is not null) { <ReviewStageList Stages="@([new ReviewStage(Busy, BusyText, ReviewStageState.Running)])" TestId="awf-busy" /> }
@@ -50,7 +48,7 @@
         @foreach (var (step, index) in State.Steps.Select((s, i) => (s, i + 1)))
         {
             <li class="awf-step awf-step-@step.State.ToString().ToLowerInvariant()" data-testid="awf-step" data-step="@step.Id" data-state="@step.State" aria-current="@(step == State.Next ? "step" : null)">
-                <span class="awf-step-n" aria-hidden="true">@(step.State == AuthWorkflowStepState.Done ? "✓" : index.ToString())</span>
+                <span class="awf-step-n" aria-hidden="true">@if (step.State == AuthWorkflowStepState.Done) { <Icon Name="IconName.Checkmark" /> } else { @index }</span>
                 <div class="awf-step-body">
                     <p class="awf-step-title"><strong>@step.Title</strong> <SemanticStatusBadge Status="@W.StepStatus(step.State)" QualifiedLabel="@step.StatusLabel" TestId="awf-step-status" /></p>
                     <p class="awf-muted">@step.Explanation</p>
@@ -70,8 +68,7 @@
                         var missing = apis.Count(a => a.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn);
                         var signedIn = apis.Count(a => a.State == ApiSignInState.SignedIn);
                         <div class="awf-api-tools">
-                            <input type="search" class="awf-api-search" placeholder="Search APIs or operations…" aria-label="Search APIs" value="@_apiSearch"
-                                   @oninput="OnApiSearch" data-testid="awf-api-search" />
+                            <TextInput Type="search" Class="awf-api-search" Placeholder="Search APIs or operations…" AriaLabel="Search APIs" Value="@_apiSearch" OnInput="OnApiSearch" data-testid="awf-api-search" />
                             <ToggleGroup Label="Show" Value="@_apiFilter" ValueChanged="v => _apiFilter = v" data-testid="awf-api-filter"
                                          Items="@ApiFilterItems(apis.Count, missing, signedIn)" />
                         </div>
@@ -123,7 +120,7 @@
                 @if (step.ActionId is { } action && step != State.Next && step.State is AuthWorkflowStepState.Current or AuthWorkflowStepState.Blocked or AuthWorkflowStepState.Waiting && step.DisabledReason is null
                      && (step.Id == "discovery" ? State.CanContinueToDiscovery || action == W.DiscoveryAction : true))
                 {
-                    <button type="button" class="btn-secondary" data-testid="awf-step-action" data-action="@action" disabled="@(Busy is not null)" @onclick="() => Run(action)">@step.ActionLabel</button>
+                    <Button data-testid="awf-step-action" data-action="@action" Disabled="@(Busy is not null)" OnClick="() => Run(action)">@step.ActionLabel</Button>
                 }
             </li>
         }
@@ -159,18 +156,16 @@
                             </dl>
                             <p class="awf-muted awf-small">@item.Reason</p>
                             <div class="awf-actions">
-                                <button type="button" class="btn-secondary" data-testid="awf-keep-@slug" @onclick='() => Decide(item, "keep", null)'>@(item.Saved is null ? "Don't use" : "Keep existing")</button>
-                                <button type="button" class="btn-secondary" data-testid="awf-use-@slug" @onclick='() => Decide(item, "use", null)'>Use detected value</button>
+                                <Button data-testid='@($"awf-keep-{(slug)}")' OnClick='() => Decide(item, "keep", null)'>@(item.Saved is null ? "Don't use" : "Keep existing")</Button>
+                                <Button data-testid='@($"awf-use-{(slug)}")' OnClick='() => Decide(item, "use", null)'>Use detected value</Button>
                                 @if (item.Setting is not (A.Provider or A.RedirectUrls))
                                 {
-                                    <input class="form-control awf-custom" aria-label="@($"Custom value for {item.Setting}")" data-testid="awf-custom-input-@slug" value="@_custom.GetValueOrDefault(item.Setting)"
-                                           @oninput="e => _custom[item.Setting] = e.Value?.ToString() ?? string.Empty" placeholder="Enter custom value" />
-                                    <button type="button" class="btn-secondary" data-testid="awf-custom-@slug" disabled="@string.IsNullOrWhiteSpace(_custom.GetValueOrDefault(item.Setting))"
-                                            @onclick='() => Decide(item, "custom", _custom.GetValueOrDefault(item.Setting))'>Use custom value</button>
+                                    <TextInput Class="form-control awf-custom" AriaLabel="@($"Custom value for {item.Setting}")" data-testid='@($"awf-custom-input-{(slug)}")' Value="@_custom.GetValueOrDefault(item.Setting)" OnInput="e => _custom[item.Setting] = e.Value?.ToString() ?? string.Empty" Placeholder="Enter custom value" />
+                                    <Button data-testid='@($"awf-custom-{(slug)}")' Disabled="@string.IsNullOrWhiteSpace(_custom.GetValueOrDefault(item.Setting))" OnClick='() => Decide(item, "custom", _custom.GetValueOrDefault(item.Setting))'>Use custom value</Button>
                                 }
                                 @if (History?.Provenance.Any(p => p.Setting == item.Setting && p.Previous is not null) == true)
                                 {
-                                    <button type="button" class="btn-link" data-testid="awf-restore-@slug" @onclick='() => Decide(item, "restore", null)'>Restore previous value</button>
+                                    <Button Variant="ButtonVariant.Link" data-testid='@($"awf-restore-{(slug)}")' OnClick='() => Decide(item, "restore", null)'>Restore previous value</Button>
                                 }
                             </div>
                         </li>
@@ -178,8 +173,7 @@
                 </ul>
             </div>
         }
-        <details class="awf-details" data-testid="awf-config-details">
-            <summary>Configuration details</summary>
+        <Details Quiet="true" Class="awf-details" data-testid="awf-config-details"><SummaryContent>Configuration details</SummaryContent><ChildContent>
             <table class="awf-table">
                 <caption class="visually-hidden">Authentication configuration with its source and validation</caption>
                 <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Source</th><th scope="col">Validation</th></tr></thead>
@@ -198,7 +192,7 @@
                 </tbody>
             </table>
             <p class="awf-muted awf-small">@(LastDetected is { } when ? $"Last detected {when.ToLocalTime():yyyy-MM-dd HH:mm} from the target's public sign-in flow." : "Not detected yet.") Scopes, client secrets and certificates are never discovered or stored.</p>
-        </details>
+        </ChildContent></Details>
     </section>
     }
 </section>

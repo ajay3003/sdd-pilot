@@ -19,11 +19,9 @@
         <div class="brn-actions">
             @if (OnRetry.HasDelegate && error.Retryable)
             {
-                <button type="button" class="brn-retry" disabled="@_retrying" @onclick="RetryAsync"
-                        data-testid="@(TestId is null ? null : $"{TestId}-retry")">@(_retrying ? "Checking…" : "Check again")</button>
+                <Button Variant="ButtonVariant.Plain" Class="brn-retry" Disabled="@_retrying" OnClick="RetryAsync" data-testid="@(TestId is null ? null : $"{TestId}-retry")">@(_retrying ? "Checking…" : "Check again")</Button>
             }
-            <details class="brn-details">
-                <summary>Technical details</summary>
+            <Details Quiet="true" Class="brn-details"><SummaryContent>Technical details</SummaryContent><ChildContent>
                 <dl>
                     <dt>Operation</dt><dd>@error.Operation</dd>
                     @if (error.Endpoint is { Length: > 0 } endpoint) { <dt>Endpoint</dt><dd><code>@endpoint</code></dd> }
@@ -32,7 +30,7 @@
                     <dt>Category</dt><dd>@error.Category</dd>
                     <dt>Time</dt><dd>@error.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</dd>
                 </dl>
-            </details>
+            </ChildContent></Details>
         </div>
     </div>
 }

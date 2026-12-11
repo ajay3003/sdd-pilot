@@ -75,7 +75,7 @@ public sealed partial class AuthenticationApplyDraftTests : BunitContext
     {
         UseStoredAuthentication(persistedAuthenticationJson);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         return cut;
     }
 
@@ -311,7 +311,7 @@ public sealed partial class AuthenticationApplyDraftTests : BunitContext
     public void ProfileSwitch_DoesNotLeakDetectionEvidence()
     {
         var cut = DetectAndApply(Open());
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Local")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Local"));
 
         cut.Markup.Should().NotContain("Detected from target");
         DetectionLabel(cut).Should().Be("Not checked");
@@ -393,7 +393,7 @@ public sealed partial class AuthenticationApplyDraftTests : BunitContext
         var discoveryPending = JSInterop.Setup<string?>("birkNextStorage.getDiscovery");
 
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         discoveryPending.SetResult(null);
 
         cut.WaitForAssertion(() => cut.Find(".fa-detail-name").TextContent.Trim().Should().Be("M2LB DEV", "the tester's choice is kept once loading finishes"));
@@ -411,7 +411,7 @@ public sealed partial class AuthenticationApplyDraftTests : BunitContext
         var discoveryPending = JSInterop.Setup<string?>("birkNextStorage.getDiscovery");
 
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click(); // the list is usable before loading finishes
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV")); // the list is usable before loading finishes
         var detail = cut.Find("[data-testid=fa-profile-detail]");
         detail.GetAttribute("aria-busy").Should().Be("true", "the page's own loads are still running");
         detail.GetAttribute("data-ready").Should().Be("false");

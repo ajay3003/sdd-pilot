@@ -31,14 +31,14 @@
 
 .brn-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 0.8rem; margin-top: 0.5rem; }
 
-.brn-details { font-size: 0.8rem; min-width: 0; }
-.brn-details summary { cursor: pointer; font-weight: 600; color: var(--clr-text-heading); }
-.brn-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.15rem 0.7rem; margin: 0.4rem 0 0; }
-.brn-details dt { font-weight: 600; }
-.brn-details dd { margin: 0; overflow-wrap: anywhere; }
+::deep .brn-details { font-size: 0.8rem; min-width: 0; }
+::deep .brn-details summary { cursor: pointer; font-weight: 600; color: var(--clr-text-heading); }
+::deep .brn-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.15rem 0.7rem; margin: 0.4rem 0 0; }
+::deep .brn-details dt { font-weight: 600; }
+::deep .brn-details dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Own button: the shared faint secondary button does not reach 4.5:1 on the tinted notice backgrounds. */
-.brn-retry {
+::deep .brn-retry {
     padding: 0.3rem 0.75rem;
     border: 1px solid var(--clr-text-heading);
     border-radius: var(--radius-md);
@@ -48,6 +48,6 @@
     font-weight: 600;
     cursor: pointer;
 }
-.brn-retry:hover:not(:disabled) { background: var(--clr-surface); }
-.brn-retry:focus-visible { outline: 2px solid var(--clr-info); outline-offset: 2px; }
-.brn-retry:disabled { cursor: progress; opacity: 0.75; }
+::deep .brn-retry:hover:not(:disabled) { background: var(--clr-surface); }
+::deep .brn-retry:focus-visible { outline: 2px solid var(--clr-info); outline-offset: 2px; }
+::deep .brn-retry:disabled { cursor: progress; opacity: 0.75; }

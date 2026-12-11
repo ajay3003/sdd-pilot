@@ -57,8 +57,8 @@
                             <strong>@item.Package.ArchiveFileName</strong> <span class="tep-state tep-tone-partial">Needs review</span>
                             <span class="tep-muted" data-testid="tep-review-why">Why: @item.Detail</span>
                             <span class="tep-review-actions">
-                                <button type="button" class="btn btn-primary btn-sm" data-testid="tep-review-associate" @onclick="() => ReviewSource(item)">Review roles<span class="visually-hidden"> of @item.Package.ArchiveFileName</span></button>
-                                <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-review-ignore" @onclick="() => IgnoreAsync(importId)">Not used for @_identity.Name<span class="visually-hidden"> (@item.Package.ArchiveFileName)</span></button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="tep-review-associate" OnClick="() => ReviewSource(item)">Review roles<span class="visually-hidden"> of @item.Package.ArchiveFileName</span></Button>
+                                <Button Size="UiSize.Sm" data-testid="tep-review-ignore" OnClick="() => IgnoreAsync(importId)">Not used for @_identity.Name<span class="visually-hidden"> (@item.Package.ArchiveFileName)</span></Button>
                                 @if (item.Package.SnapshotId is { } snapshot) { <a class="btn btn-link btn-sm" data-testid="tep-review-inspect" href="@($"source-analysis?snapshot={snapshot:D}")">Inspect<span class="visually-hidden"> @item.Package.ArchiveFileName</span></a> }
                             </span>
                             @if (_editingSource == importId && SourceRoleAssignments.RolesOf(_view!, importId).Count == 0) { @RoleEditor(item.Package) }
@@ -115,7 +115,7 @@
                 <p class="tep-banner" role="status" data-testid="tep-main-unavailable">The application package of @_view.ProjectName is not imported in this workspace. Consumers fall back to the current project until it is imported again or the Target Application is changed.</p>
             }
             <div class="tep-project-actions">
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-edit-evidence" @onclick="() => OpenSetup(pick: false)">Review evidence</button>
+                <Button Size="UiSize.Sm" data-testid="tep-edit-evidence" OnClick="() => OpenSetup(pick: false)">Review evidence</Button>
                 <a class="btn btn-secondary btn-sm" href="@TargetApplications.TabHref(EnvironmentId)" data-testid="tep-change-application">Change Target Application</a>
                 <a class="btn btn-link btn-sm" href="@TargetApplications.TabHref(EnvironmentId)" data-testid="tep-view-detection">View target detection</a>
             </div>
@@ -133,7 +133,7 @@
                     <ul>@foreach (var problem in _view.Problems) { <li data-testid="tep-problem">@problem</li> }</ul>
                     @if (FirstProblemRole() is { } first)
                     {
-                        <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-review-issues" @onclick="() => ReviewIssue(first)">Review issues</button>
+                        <Button Size="UiSize.Sm" data-testid="tep-review-issues" OnClick="() => ReviewIssue(first)">Review issues</Button>
                     }
                 </section>
             }
@@ -146,30 +146,27 @@
             </ul>
             @if (optional.Count > 0)
             {
-                <details class="tep-optional" data-testid="tep-optional" open="@(optional.Any(r => r.Role.RoleKey == _openRole))">
-                    <summary>Optional supporting evidence (@optional.Count) · @optional.Count(r => r.IsResolved) available</summary>
+                <Details Quiet="true" Class="tep-optional" data-testid="tep-optional" Open="@(optional.Any(r => r.Role.RoleKey == _openRole))"><SummaryContent>Optional supporting evidence (@optional.Count) · @optional.Count(r => r.IsResolved) available</SummaryContent><ChildContent>
                     <p class="tep-muted">Optional evidence enriches reviews and never blocks.</p>
                     <ul class="tep-roles tep-roles-optional" data-testid="tep-optional-roles" aria-label="Optional evidence roles">
                         @foreach (var row in optional) { @RoleCard(row) }
                     </ul>
-                </details>
+                </ChildContent></Details>
             }
 
             @SourcesSection
 
-            <details class="tep-advanced" data-testid="tep-advanced">
-                <summary>Advanced configuration — evidence roles and rules, package catalog, Test Pack roles, diagnostics</summary>
+            <Details Quiet="true" Class="tep-advanced" data-testid="tep-advanced"><SummaryContent>Advanced configuration — evidence roles and rules, package catalog, Test Pack roles, diagnostics</SummaryContent><ChildContent>
             <h4 class="tep-subtitle">Evidence roles and rules</h4>
             <p class="tep-muted">Required roles count toward evidence readiness. Changing a requirement never bypasses checks a review itself requires.</p>
             <ul class="tep-role-rules" data-testid="tep-role-rules">
                 @foreach (var row in _view.Rows)
                 {
                     <li><label>@row.Role.Label
-                        <select class="form-select form-select-sm" aria-label="@($"Requirement of {row.Role.Label}")" data-testid="tep-requirement"
-                                @onchange="e => SetRequirementAsync(row.Role.RoleKey, e.Value?.ToString())">
+                        <Select Class="form-select form-select-sm" AriaLabel="@($"Requirement of {row.Role.Label}")" data-testid="tep-requirement" OnChange="e => SetRequirementAsync(row.Role.RoleKey, e.Value?.ToString())">
                             <option value="Required" selected="@row.IsRequired">Required</option>
                             <option value="Optional" selected="@(!row.IsRequired)">Optional</option>
-                        </select></label></li>
+                        </Select></label></li>
                 }
             </ul>
             @if (CatalogProject is { Length: > 0 } catalogProject)
@@ -186,18 +183,17 @@
                     </div>
                 }
             </div>
-            <details class="tep-add" data-testid="tep-add-evidence">
-                <summary>Add supporting project evidence</summary>
+            <Details Quiet="true" Class="tep-add" data-testid="tep-add-evidence"><SummaryContent>Add supporting project evidence</SummaryContent><ChildContent>
                 <div class="tep-add-form">
                     <label>Evidence type
-                        <select class="form-select form-select-sm" data-testid="tep-add-capability" @bind="_newCapability">
+                        <ValueSelect Class="form-select form-select-sm" data-testid="tep-add-capability" @bind-Value="_newCapability">
                             @foreach (var capability in AddableCapabilities) { <option value="@capability">@ProjectEvidencePackages.CapabilityLabel(capability)</option> }
-                        </select>
+                        </ValueSelect>
                     </label>
-                    <label>Role name <input class="form-control form-control-sm" data-testid="tep-add-label" @bind="_newLabel" placeholder="e.g. Integration partner source" /></label>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-add-submit" @onclick="AddRoleAsync">Add role</button>
+                    <label>Role name <TextInput Class="form-control form-control-sm" data-testid="tep-add-label" Placeholder="e.g. Integration partner source" @bind-Value="_newLabel" Immediate="false" /></label>
+                    <Button Size="UiSize.Sm" data-testid="tep-add-submit" OnClick="AddRoleAsync">Add role</Button>
                 </div>
-            </details>
+            </ChildContent></Details>
 
             @if (_view.TestPackRows.Count > 0 || _view.SuggestedTestPacks.Count > 0)
             {
@@ -206,7 +202,7 @@
                 @foreach (var suggestion in _view.SuggestedTestPacks)
                 {
                     <p class="tep-suggestion" data-testid="tep-testpack-suggestion">Suggested: <strong>@suggestion.PackName</strong> — @suggestion.Reason
-                        <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-testpack-activate" @onclick="() => SetTestPackAsync(suggestion.PackId, true)">Show its roles</button></p>
+                        <Button Size="UiSize.Sm" data-testid="tep-testpack-activate" OnClick="() => SetTestPackAsync(suggestion.PackId, true)">Show its roles</Button></p>
                 }
                 @if (_view.TestPackRows.Count > 0)
                 {
@@ -236,13 +232,13 @@
                     </table>
                     @foreach (var packId in _view.TestPackRows.Select(r => (r.PackId, r.PackName)).Distinct())
                     {
-                        <button type="button" class="btn btn-link btn-sm" data-testid="tep-testpack-deactivate" @onclick="() => SetTestPackAsync(packId.PackId, false)">Hide @packId.PackName roles</button>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="tep-testpack-deactivate" OnClick="() => SetTestPackAsync(packId.PackId, false)">Hide @packId.PackName roles</Button>
                     }
                 }
             }
             <p class="tep-muted">Removing the project evidence keeps every import and Source Analysis snapshot; associations can be re-created.</p>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-clear-project" @onclick="ClearAsync">Remove project evidence</button>
-            </details>
+            <Button Size="UiSize.Sm" data-testid="tep-clear-project" OnClick="ClearAsync">Remove project evidence</Button>
+            </ChildContent></Details>
         }
 
         </details>
@@ -283,8 +279,8 @@
             </ul>
             @if (_identity is not null && !_associating)
             {
-                <button type="button" class="btn btn-primary btn-sm" data-testid="tep-review-suggested" @onclick="OpenAssociationEditor">
-                    @(SuggestionCount > 0 ? "Review suggested sources" : AssociatedCount == 0 && view.Packages.Count > 0 ? "Select sources" : "Add source")</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="tep-review-suggested" OnClick="OpenAssociationEditor">
+                    @(SuggestionCount > 0 ? "Review suggested sources" : AssociatedCount == 0 && view.Packages.Count > 0 ? "Select sources" : "Add source")</Button>
             }
         </div>
     };
@@ -309,17 +305,16 @@
                         var editing = _editingSource == p.ImportId;
                         <tr data-testid="tep-associated-row" data-import="@p.ImportId" data-roles="@string.Join(",", s.Roles.Select(r => r.Row.Role.RoleKey))" class="@(editing ? "tep-row-open" : null)">
                             <th scope="row">@p.DisplayName@if (p.SnapshotId is { } sid) { <span class="tep-muted tep-source-meta" data-testid="tep-row-snapshot">snapshot @sid.ToString("N")[..8]</span> }</th>
-                            <td><ul class="tep-badges" aria-label="@($"Detected capabilities of {p.DisplayName}")">@foreach (var c in s.Detected) { <li class="tep-badge tep-badge-compact" data-testid="tep-row-capability">@ShortCapability(c.Capability)</li> }</ul>
+                            <td><ul class="tep-tag-list" aria-label="@($"Detected capabilities of {p.DisplayName}")">@foreach (var c in s.Detected) { <li><Tag Class="tep-badge tep-badge-compact" data-testid="tep-row-capability">@ShortCapability(c.Capability)</Tag></li> }</ul>
                                 @if (s.Detected.Count == 0) { <span class="tep-muted">None detected</span> }</td>
                             <td data-testid="tep-row-roles">@if (s.Roles.Count == 0) { <span class="tep-muted">No role yet</span> }
-                                else { <ul class="tep-badges" aria-label="@($"Roles of {p.DisplayName} for {_identity.Name}")">@foreach (var r in s.Roles) { <li class="tep-badge tep-badge-role @(r.Primary ? "tep-badge-primary" : null)" data-testid="tep-row-role" data-role="@r.Row.Role.RoleKey">@r.Label</li> }</ul> }</td>
+                                else { <ul class="tep-tag-list" aria-label="@($"Roles of {p.DisplayName} for {_identity.Name}")">@foreach (var r in s.Roles) { <li><Tag Class='@($"tep-badge tep-badge-role {(r.Primary ? "tep-badge-primary" : null)}")' Color="@(r.Primary ? UiColor.Accent : UiColor.Neutral)" data-testid="tep-row-role" data-role="@r.Row.Role.RoleKey">@r.Label</Tag></li> }</ul> }</td>
                             <td><span class="tep-state tep-tone-@s.ReviewTone" data-testid="tep-row-review">@s.ReviewStatus</span></td>
                             <td><span class="tep-state tep-tone-@completeness.Tone" data-testid="tep-row-completeness">@completeness.Label</span></td>
                             <td class="tep-row-actions">
-                                <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-edit-roles" aria-expanded="@(editing ? "true" : "false")" aria-controls="@($"tep-role-editor-{p.ImportId}")"
-                                        @onclick="() => EditRoles(p.ImportId)">Edit roles<span class="visually-hidden"> of @p.DisplayName</span></button>
+                                <Button Size="UiSize.Sm" data-testid="tep-edit-roles" aria-expanded="@(editing ? "true" : "false")" aria-controls="@($"tep-role-editor-{p.ImportId}")" OnClick="() => EditRoles(p.ImportId)">Edit roles<span class="visually-hidden"> of @p.DisplayName</span></Button>
                                 @if (p.SnapshotId is { } snapshot) { <a class="btn btn-link btn-sm" href="@($"source-analysis?snapshot={snapshot:D}")" data-testid="tep-view-evidence">View evidence<span class="visually-hidden"> of @p.DisplayName</span></a> }
-                                @if (s.Association is { } a) { <button type="button" class="btn btn-link btn-sm" data-testid="tep-remove-association" @onclick="() => RemoveAssociationAsync(a)">Remove<span class="visually-hidden"> @p.DisplayName from @_identity.Name</span></button> }
+                                @if (s.Association is { } a) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="tep-remove-association" OnClick="() => RemoveAssociationAsync(a)">Remove<span class="visually-hidden"> @p.DisplayName from @_identity.Name</span></Button> }
                             </td>
                         </tr>
                         @if (editing) { <tr class="tep-editor-row"><td colspan="6">@RoleEditor(p)</td></tr> }
@@ -357,11 +352,10 @@
                 {
                     var key = o.Row.Role.RoleKey;
                     <li data-testid="tep-role-option" data-role="@key" data-supported="@(o.Supported ? "true" : "false")">
-                        <label class="tep-check"><input type="checkbox" checked="@_editRoles.Contains(key)" disabled="@(!o.Supported)" data-testid="tep-role-check"
-                                   @onchange="e => ToggleEditRole(key, e.Value is true)" /> @o.Row.Role.Label <span class="tep-muted tep-small">@o.Row.RequirementLabel</span></label>
+                        <label class="tep-check"><Checkbox Checked="@_editRoles.Contains(key)" Disabled="@(!o.Supported)" data-testid="tep-role-check" OnChange="e => ToggleEditRole(key, e.Value is true)" /> @o.Row.Role.Label <span class="tep-muted tep-small">@o.Row.RequirementLabel</span></label>
                         @if (key == ProjectEvidenceRoles.ApplicationSource && _editRoles.Contains(key))
                         {
-                            <label class="tep-check tep-primary-check"><input type="checkbox" checked="@_editPrimary" data-testid="tep-role-primary" @onchange="e => _editPrimary = e.Value is true" /> Primary application source</label>
+                            <label class="tep-check tep-primary-check"><Checkbox Checked="@_editPrimary" data-testid="tep-role-primary" OnChange="e => _editPrimary = e.Value is true" /> Primary application source</label>
                         }
                         @if (o.Reason is { } reason) { <span class="tep-muted tep-small" data-testid="tep-role-unsupported">@reason</span> }
                     </li>
@@ -370,8 +364,8 @@
             @if (_editProblems.Count > 0) { <ul class="tep-banner tep-banner-error" role="alert" data-testid="tep-role-problems">@foreach (var problem in _editProblems) { <li>@problem</li> }</ul> }
             <p class="tep-muted tep-small" data-testid="tep-role-impact">Saving changes only @_identity?.Name's evidence in @(_view!.EnvironmentName ?? EnvironmentId). The import, its snapshots, Source Analysis and saved test cases are unchanged.</p>
             <div class="tep-row-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-testid="tep-role-save" @onclick="() => SaveRolesAsync(p)">Save roles</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-role-cancel" @onclick="() => _editingSource = null">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="tep-role-save" OnClick="() => SaveRolesAsync(p)">Save roles</Button>
+                <Button Size="UiSize.Sm" data-testid="tep-role-cancel" OnClick="() => _editingSource = null">Cancel</Button>
             </div>
         </fieldset>
     };
@@ -438,13 +432,11 @@
     {
     @* Available Sources: every imported package of this workspace (the authoritative inventory: Project Sources records + their Source
            Analysis snapshots), whether bound or not — imported is not bound, bound is not ready. *@
-        <details class="tep-sources" data-testid="tep-sources" open="@(!_view!.IsConfigured)">
-            <summary class="tep-sources-summary">Available imported sources (<span data-testid="tep-source-total">@_view.Packages.Count</span>)@(_view.Packages.Count > 0 ? $" · latest import {_view.Packages.Max(p => p.ImportedAt).ToLocalTime():d MMM yyyy HH:mm}" : "")</summary>
+        <Details Quiet="true" Class="tep-sources" data-testid="tep-sources" Open="@(!_view!.IsConfigured)" SummaryClass="tep-sources-summary"><SummaryContent>Available imported sources (<span data-testid="tep-source-total">@_view.Packages.Count</span>)@(_view.Packages.Count > 0 ? $" · latest import {_view.Packages.Max(p => p.ImportedAt).ToLocalTime():d MMM yyyy HH:mm}" : "")</SummaryContent><ChildContent>
             <div class="tep-sources-head">
                 <label class="visually-hidden" for="tep-source-search">Search sources</label>
-                <input id="tep-source-search" type="search" class="form-control form-control-sm tep-source-search" data-testid="tep-source-search" placeholder="Search sources…"
-                       value="@_sourceSearch" @oninput="e => _sourceSearch = e.Value?.ToString()" />
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-refresh-sources" disabled="@_refreshing" @onclick="RefreshSourcesAsync">@(_refreshing ? "Refreshing…" : "Refresh sources")</button>
+                <TextInput Type="search" id="tep-source-search" Class="form-control form-control-sm tep-source-search" data-testid="tep-source-search" Placeholder="Search sources…" Value="@_sourceSearch" OnInput="e => _sourceSearch = e.Value?.ToString()" />
+                <Button Size="UiSize.Sm" data-testid="tep-refresh-sources" Disabled="@_refreshing" OnClick="RefreshSourcesAsync">@(_refreshing ? "Refreshing…" : "Refresh sources")</Button>
             </div>
             @if (_view.Packages.Count == 0)
             {
@@ -465,8 +457,8 @@
                                     <td>@if (package.Capabilities.Count == 0) { <span class="tep-muted">None detected</span> }
                                         else
                                         {
-                                            <ul class="tep-badges" aria-label="@($"Capabilities of {package.ArchiveFileName}")">
-                                                @foreach (var c in package.Capabilities) { <li class="tep-badge tep-badge-compact" data-testid="tep-source-capability" data-status="@c.Status">@ShortCapability(c.Capability)@(c.Status == PackageCapabilityStatus.Ready ? "" : $" · {c.Status}")</li> }
+                                            <ul class="tep-tag-list" aria-label="@($"Capabilities of {package.ArchiveFileName}")">
+                                                @foreach (var c in package.Capabilities) { <li><Tag Class="tep-badge tep-badge-compact" Color="@(c.Status == PackageCapabilityStatus.Ready ? UiColor.Neutral : UiColor.Warning)" data-testid="tep-source-capability" data-status="@c.Status">@ShortCapability(c.Capability)@(c.Status == PackageCapabilityStatus.Ready ? "" : $" · {c.Status}")</Tag></li> }
                                             </ul>
                                         }</td>
                                     <td data-testid="tep-source-analysis">@AnalysisBadges(package)</td>
@@ -482,7 +474,7 @@
                     </table>
                 </div>
             }
-        </details>
+        </ChildContent></Details>
     };
 
     private string EvidenceStatus => _view is not { IsConfigured: true } v ? _view?.EvidenceState ?? "Not assessed"
@@ -592,27 +584,24 @@
             <div class="tep-role-head">
                 <span class="tep-state tep-tone-@row.Tone" data-testid="tep-state">@row.StatusLabel</span>
                 <strong class="tep-role-title">@row.Role.Label</strong>
-                <span class="tep-badge" data-testid="tep-requirement-label">@row.RequirementLabel</span>
-                <button type="button" class="btn btn-sm tep-role-btn @(row.IsResolved ? "btn-secondary" : "btn-primary")" data-testid="tep-role-action"
-                        aria-expanded="@(open ? "true" : "false")" aria-controls="@($"tep-picker-{row.Role.RoleKey}")"
-                        @onclick="() => Toggle(row.Role.RoleKey)">@ProjectEvidencePresentation.Action(row)<span class="visually-hidden"> for @row.Role.Label</span></button>
+                <Tag Class="tep-badge" data-testid="tep-requirement-label">@row.RequirementLabel</Tag>
+                <Button Size="UiSize.Sm" Class="tep-role-btn" Variant="@(row.IsResolved ? ButtonVariant.Secondary : ButtonVariant.Primary)" data-testid="tep-role-action" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"tep-picker-{row.Role.RoleKey}")" OnClick="() => Toggle(row.Role.RoleKey)">@ProjectEvidencePresentation.Action(row)<span class="visually-hidden"> for @row.Role.Label</span></Button>
             </div>
             <div class="tep-role-body" data-testid="tep-selected">
                 @if (row.Bound.Count > 1) { <span class="tep-source-count" data-testid="tep-source-count">@row.Bound.Count sources</span> }
                 @foreach (var bound in row.Bound.Take(2)) { @BoundSource(row, bound) }
                 @if (row.Bound.Count > 2)
                 {
-                    <details class="tep-more" data-testid="tep-more-sources">
-                        <summary>+@(row.Bound.Count - 2) more<span class="visually-hidden"> sources for @row.Role.Label</span> · View all</summary>
+                    <Details Quiet="true" Class="tep-more" data-testid="tep-more-sources"><SummaryContent>+@(row.Bound.Count - 2) more<span class="visually-hidden"> sources for @row.Role.Label</span> · View all</SummaryContent><ChildContent>
                         @foreach (var bound in row.Bound.Skip(2)) { @BoundSource(row, bound) }
-                    </details>
+                    </ChildContent></Details>
                 }
                 @foreach (var missing in row.UnavailableSources) { <div class="tep-muted">@missing.ArchiveFileName (not in this workspace)</div> }
                 @if (row.Bound.Count > 0)
                 {
                     <div class="tep-role-capabilities">Capabilities:
-                        <ul class="tep-badges" aria-label="@($"Capabilities of the sources bound to {row.Role.Label}")">
-                            @foreach (var c in row.Bound.SelectMany(b => b.Capabilities).Select(c => c.Capability).Distinct()) { <li class="tep-badge tep-badge-compact" data-testid="tep-role-capability">@ShortCapability(c)</li> }
+                        <ul class="tep-tag-list" aria-label="@($"Capabilities of the sources bound to {row.Role.Label}")">
+                            @foreach (var c in row.Bound.SelectMany(b => b.Capabilities).Select(c => c.Capability).Distinct()) { <li><Tag Class="tep-badge tep-badge-compact" data-testid="tep-role-capability">@ShortCapability(c)</Tag></li> }
                         </ul></div>
                 }
                 @if (row.State != EvidenceRoleState.Ready)
@@ -620,7 +609,7 @@
                     <p class="tep-role-reason" data-testid="tep-role-reason">@ProjectEvidencePresentation.ShortReason(row)</p>
                     @if (ProjectEvidencePresentation.FullReason(row) is { } full)
                     {
-                        <details class="tep-reason-more" data-testid="tep-view-reason"><summary>View reason<span class="visually-hidden"> for @row.Role.Label</span></summary><span class="tep-partial-detail" data-testid="@(row.State == EvidenceRoleState.Conflict ? "tep-conflict-detail" : "tep-partial-detail")">@full</span></details>
+                        <Details Quiet="true" Class="tep-reason-more" data-testid="tep-view-reason"><SummaryContent>View reason<span class="visually-hidden"> for @row.Role.Label</span></SummaryContent><ChildContent><span class="tep-partial-detail" data-testid="@(row.State == EvidenceRoleState.Conflict ? "tep-conflict-detail" : "tep-partial-detail")">@full</span></ChildContent></Details>
                     }
                 }
                 <span class="tep-required-by" data-testid="tep-required-by">Used by: @row.Role.RequiredBy</span>
@@ -711,30 +700,29 @@
                         </div>
                         @if (candidate.Bound)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="tep-unbind" @onclick="() => UnbindAsync(row, p)">Remove</button>
+                            <Button Size="UiSize.Sm" data-testid="tep-unbind" OnClick="() => UnbindAsync(row, p)">Remove</Button>
                         }
                         else
                         {
-                            <button type="button" class="btn btn-primary btn-sm" data-testid="tep-bind" @onclick="() => BindAsync(row, p)">@(row.Role.Cardinality == ProjectEvidenceCardinality.Multiple && row.Bound.Count > 0 ? "Add" : "Use for this role")</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="tep-bind" OnClick="() => BindAsync(row, p)">@(row.Role.Cardinality == ProjectEvidenceCardinality.Multiple && row.Bound.Count > 0 ? "Add" : "Use for this role")</Button>
                         }
                     </li>
                 }
             </ul>
             @if (incompatible > 0)
             {
-                <details class="tep-excluded" data-testid="tep-picker-incompatible">
-                    <summary>@incompatible other imported package@(incompatible == 1 ? " is" : "s are") not offered — why</summary>
+                <Details Quiet="true" Class="tep-excluded" data-testid="tep-picker-incompatible"><SummaryContent>@incompatible other imported package@(incompatible == 1 ? " is" : "s are") not offered — why</SummaryContent><ChildContent>
                     <ul>
                         @foreach (var p in _view!.Packages.Where(p => row.Candidates.All(c => c.Package.ImportId != p.ImportId)))
                         {
                             <li data-testid="tep-picker-excluded" data-import="@p.ImportId"><strong>@p.ArchiveFileName</strong> — @ExclusionReason(row, p)</li>
                         }
                     </ul>
-                </details>
+                </ChildContent></Details>
             }
             @if (row.Role.Origin is ProjectEvidenceRoleOrigin.UserAdded or ProjectEvidenceRoleOrigin.Expected)
             {
-                <button type="button" class="btn btn-link btn-sm" data-testid="tep-remove-role" @onclick="() => RemoveRoleAsync(row)">Remove this role</button>
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="tep-remove-role" OnClick="() => RemoveRoleAsync(row)">Remove this role</Button>
             }
         </div>
     };
@@ -778,7 +766,7 @@
     {
         var dimensions = AnalysisDimensions(p);
         if (dimensions.Count == 0) { <span class="tep-muted">@(p.SnapshotId is null ? "Not analyzed" : "Nothing analyzable detected")</span> return; }
-        <ul class="tep-badges" aria-label="@($"Analysis of {p.ArchiveFileName}")">
+        <ul class="tep-tag-list" aria-label="@($"Analysis of {p.ArchiveFileName}")">
             @foreach (var (label, status) in dimensions)
             {
                 var text = status switch { PackageCapabilityStatus.Ready => "Analyzed", PackageCapabilityStatus.Partial => "Partial", _ => "Failed" };

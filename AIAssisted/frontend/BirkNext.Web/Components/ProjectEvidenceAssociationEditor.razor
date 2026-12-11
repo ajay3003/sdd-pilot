@@ -20,8 +20,7 @@
     @if (_step == 1)
     {
         <label class="visually-hidden" for="pae-search">Search imported sources</label>
-        <input id="pae-search" type="search" class="form-control form-control-sm pae-search" placeholder="Search imported sources…" data-testid="pae-search"
-               value="@_search" @oninput="e => _search = e.Value?.ToString()" />
+        <TextInput Type="search" id="pae-search" Class="form-control form-control-sm pae-search" Placeholder="Search imported sources…" data-testid="pae-search" Value="@_search" OnInput="e => _search = e.Value?.ToString()" />
         @if (Suggested.Count > 0)
         {
             <h5 class="pae-subtitle">Suggested for @Identity.Name</h5>
@@ -31,20 +30,18 @@
         {
             <p class="pae-muted" data-testid="pae-no-suggestions">No source is suggested for @Identity.Name. Choose from the imported sources below.</p>
         }
-        <details class="pae-others" data-testid="pae-others" open="@(Suggested.Count == 0 || !string.IsNullOrWhiteSpace(_search))">
-            <summary>Other imported sources (@Others.Count)</summary>
+        <Details Quiet="true" Class="pae-others" data-testid="pae-others" Open="@(Suggested.Count == 0 || !string.IsNullOrWhiteSpace(_search))"><SummaryContent>Other imported sources (@Others.Count)</SummaryContent><ChildContent>
             <ul class="pae-list">@foreach (var a in Filter(Others)) { @Candidate(a) }</ul>
-        </details>
+        </ChildContent></Details>
         @if (Associated.Count > 0)
         {
-            <details class="pae-others" data-testid="pae-associated" open="@(!string.IsNullOrWhiteSpace(_search))">
-                <summary>Already associated: add a role (@Associated.Count)</summary>
+            <Details Quiet="true" Class="pae-others" data-testid="pae-associated" Open="@(!string.IsNullOrWhiteSpace(_search))"><SummaryContent>Already associated: add a role (@Associated.Count)</SummaryContent><ChildContent>
                 <ul class="pae-list">@foreach (var a in Filter(Associated)) { @Candidate(a) }</ul>
-            </details>
+            </ChildContent></Details>
         }
         <div class="pae-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-testid="pae-next" disabled="@(_selected.Count == 0)" @onclick="() => _step = 2">Next: review roles (@_selected.Count)</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="pae-cancel" @onclick="OnCancel">Cancel</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="pae-next" Disabled="@(_selected.Count == 0)" OnClick="() => _step = 2">Next: review roles (@_selected.Count)</Button>
+            <Button Size="UiSize.Sm" data-testid="pae-cancel" OnClick="OnCancel">Cancel</Button>
         </div>
     }
     else if (_step == 2)
@@ -73,8 +70,7 @@
                                     {
                                         var roleId = $"pae-role-{a.Package.ImportId}-{role}";
                                         <span class="pae-role-option">
-                                            <input id="@roleId" type="checkbox" checked="@chosen.Contains(role)" data-testid="pae-role" data-role="@role"
-                                                   @onchange="e => { if (e.Value is true) chosen.Add(role); else chosen.Remove(role); }" />
+                                            <Checkbox id="@roleId" Checked="@chosen.Contains(role)" data-testid="pae-role" data-role="@role" OnChange="e => { if (e.Value is true) chosen.Add(role); else chosen.Remove(role); }" />
                                             <label for="@roleId">@SourceRoleVocabulary.Label(role)</label>
                                         </span>
                                     }
@@ -88,9 +84,9 @@
             </tbody>
         </table>
         <div class="pae-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-testid="pae-next" disabled="@SelectedAssociations.Any(a => SourceRoleVocabulary.Supported(a.Package).Count == 0 || _roles[a.Package.ImportId].Count == 0)" @onclick="() => _step = 3">Next: review and save</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="pae-back" @onclick="() => _step = 1">Back</button>
-            <button type="button" class="btn btn-link btn-sm" data-testid="pae-cancel" @onclick="OnCancel">Cancel</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="pae-next" Disabled="@SelectedAssociations.Any(a => SourceRoleVocabulary.Supported(a.Package).Count == 0 || _roles[a.Package.ImportId].Count == 0)" OnClick="() => _step = 3">Next: review and save</Button>
+            <Button Size="UiSize.Sm" data-testid="pae-back" OnClick="() => _step = 1">Back</Button>
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pae-cancel" OnClick="OnCancel">Cancel</Button>
         </div>
     }
     else
@@ -108,7 +104,7 @@
         @if (possible.Count > 0)
         {
             <label class="pae-confirm" data-testid="pae-confirm">
-                <input type="checkbox" checked="@_confirmed" @onchange="e => _confirmed = e.Value is true" data-testid="pae-confirm-input" />
+                <Checkbox Checked="@_confirmed" OnChange="e => _confirmed = e.Value is true" data-testid="pae-confirm-input" />
                 I reviewed @(possible.Count == 1 ? possible[0].Package.DisplayName : $"these {possible.Count} sources") and confirm @(possible.Count == 1 ? "it is" : "they are") evidence of @Identity.Name
                 <span class="pae-muted">(@(possible.Count == 1 ? "it is" : "they are") not supported by stronger evidence than the name or your choice)</span>
             </label>
@@ -118,9 +114,9 @@
             <div class="pae-problems" role="alert" data-testid="pae-problems"><p>Nothing was saved:</p><ul>@foreach (var p in _problems) { <li>@p</li> }</ul></div>
         }
         <div class="pae-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-testid="pae-save" disabled="@(_saving || possible.Count > 0 && !_confirmed)" @onclick="SaveAsync">@(_saving ? "Saving…" : $"Save {SelectedAssociations.Count} association{(SelectedAssociations.Count == 1 ? "" : "s")}")</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="pae-back" disabled="@_saving" @onclick="() => _step = 2">Back</button>
-            <button type="button" class="btn btn-link btn-sm" data-testid="pae-cancel" disabled="@_saving" @onclick="OnCancel">Cancel</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="pae-save" Disabled="@(_saving || possible.Count > 0 && !_confirmed)" OnClick="SaveAsync">@(_saving ? "Saving…" : $"Save {SelectedAssociations.Count} association{(SelectedAssociations.Count == 1 ? "" : "s")}")</Button>
+            <Button Size="UiSize.Sm" data-testid="pae-back" Disabled="@_saving" OnClick="() => _step = 2">Back</Button>
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pae-cancel" Disabled="@_saving" OnClick="OnCancel">Cancel</Button>
         </div>
     }
 </section>
@@ -187,9 +183,9 @@
     {
         var id = $"pae-pick-{a.Package.ImportId}";
         <li class="pae-candidate" data-testid="pae-candidate" data-import="@a.Package.ImportId" data-suggestion="@a.Suggestion">
-            <input id="@id" type="checkbox" checked="@_selected.Contains(a.Package.ImportId)" @onchange="e => Select(a, e.Value is true)" data-testid="pae-pick" />
+            <Checkbox id="@id" Checked="@_selected.Contains(a.Package.ImportId)" OnChange="e => Select(a, e.Value is true)" data-testid="pae-pick" />
             <label for="@id"><strong>@a.Package.DisplayName</strong>
-                @if (a.Suggestion != AssociationSuggestion.None) { <span class="pae-badge pae-badge-@a.Suggestion.ToString().ToLowerInvariant()" data-testid="pae-strength">@(a.Suggestion == AssociationSuggestion.Strong ? "Strong suggestion" : "Possible match")</span> }
+                @if (a.Suggestion != AssociationSuggestion.None) { <Tag Class='@($"pae-badge pae-badge-{(a.Suggestion.ToString())}.ToLowerInvariant()")' data-testid="pae-strength">@(a.Suggestion == AssociationSuggestion.Strong ? "Strong suggestion" : "Possible match")</Tag> }
                 <span class="pae-muted pae-small">@Capabilities(a.Package) · @a.Detail</span></label>
             @if (a.Package.SnapshotId is { } snapshot) { <a class="pae-link" href="@($"source-analysis?snapshot={snapshot:D}")" data-testid="pae-inspect">View evidence<span class="visually-hidden"> of @a.Package.DisplayName</span></a> }
         </li>

@@ -147,7 +147,7 @@ public sealed class TargetEnvironmentsUIResponsiveTest_PreStarted : IAsyncLifeti
 
         await TargetEnvironmentSettingsPage.OpenTabAsync(page, tabName);
         // The environment's own tabs (a tab's content may carry its own tab list, e.g. Endpoint Discovery's evidence views).
-        var selected = page.Locator("button.fa-tab[role=tab][aria-selected=true]");
+        var selected = page.Locator(".fa-section-tabs button.ui-tab[role=tab][aria-selected=true]");
         await Assertions.Expect(selected).ToHaveCountAsync(1);
         (await selected.InnerTextAsync()).Trim().Should().Be(tabName, "exactly the clicked tab is selected");
         var pageOverflow = await page.EvaluateAsync<int>("document.documentElement.scrollWidth - document.documentElement.clientWidth");

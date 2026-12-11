@@ -12,13 +12,12 @@
 .bd-ov-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--clr-text-muted, #6b7280); }
 .bd-ov-value { font-weight: 600; color: var(--clr-text-heading); overflow-wrap: anywhere; }
 
-.bd-nav { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border-bottom: 1px solid var(--clr-border-subtle); padding-bottom: 0.5rem; }
-.bd-navbtn {
+::deep .bd-navbtn {
     border: 1px solid transparent; background: transparent; cursor: pointer;
     padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.85rem; color: var(--clr-text-body);
 }
-.bd-navbtn:hover { background: var(--clr-surface-selected); }
-.bd-navbtn-active { background: var(--clr-accent-bg); border-color: var(--clr-accent-border); color: var(--clr-accent); font-weight: 600; }
+::deep .bd-navbtn:hover { background: var(--clr-surface-selected); }
+::deep .bd-navbtn-active { background: var(--clr-accent-bg); border-color: var(--clr-accent-border); color: var(--clr-accent); font-weight: 600; }
 
 .bd-panel { min-height: 3rem; }
 .bd-panel-title { margin: 0 0 0.6rem; font-size: 0.95rem; }
@@ -40,8 +39,8 @@
 }
 .bd-table tbody tr:hover { background: var(--clr-surface-selected); }
 .bd-route { max-width: 24ch; }
-.bd-routelink { background: none; border: none; padding: 0; cursor: pointer; color: var(--clr-primary); font: inherit; text-align: left; }
-.bd-routelink:hover { text-decoration: underline; }
+::deep .bd-routelink { background: none; border: none; padding: 0; cursor: pointer; color: var(--clr-primary); font: inherit; text-align: left; }
+::deep .bd-routelink:hover { text-decoration: underline; }
 
 .bd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; }
 
@@ -76,12 +75,12 @@
 .bd-empty-help { margin: 0; color: var(--clr-text-muted, #6b7280); font-size: 0.82rem; }
 
 .bd-pagelist { display: flex; flex-direction: column; gap: 0.25rem; border-right: 1px solid var(--clr-border-subtle); padding-right: 0.5rem; }
-.bd-pagelink {
+::deep .bd-pagelink {
     display: flex; flex-direction: column; gap: 0.1rem; text-align: left; cursor: pointer;
     border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 0.45rem 0.6rem;
 }
-.bd-pagelink:hover { background: var(--clr-surface-selected); }
-.bd-pagelink-active { background: var(--clr-accent-bg); border-color: var(--clr-accent-border); }
+::deep .bd-pagelink:hover { background: var(--clr-surface-selected); }
+::deep .bd-pagelink-active { background: var(--clr-accent-bg); border-color: var(--clr-accent-border); }
 .bd-pagetitle { font-weight: 600; font-size: 0.88rem; color: var(--clr-text-heading); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .bd-pagesub { font-size: 0.72rem; color: var(--clr-text-muted, #6b7280); }
 
@@ -233,7 +232,7 @@
 }
 
 /* Selected tabs are marked by weight and an underline as well as colour. */
-.bd-navbtn-active { box-shadow: inset 0 -2px 0 currentColor; }
+::deep .bd-navbtn-active { box-shadow: inset 0 -2px 0 currentColor; }
 
 /* Compact disconnected live read-out, and the Pages evidence lines one per count. */
 .bd-overview-compact .bd-ov-item { min-width: 0; }
@@ -250,7 +249,7 @@
 .bd-intro { color: var(--clr-text); }
 
 /* Long routes and evidence lines wrap inside their column instead of widening it. */
-.bd-pagelink, .bd-pagedetail, .bd-pagelist { min-width: 0; }
+::deep .bd-pagelink, .bd-pagedetail, .bd-pagelist { min-width: 0; }
 .bd-pagetitle, .bd-page-title, .bd-route { overflow-wrap: anywhere; }
 .bd-evidencelines dd > * { min-width: 0; }
 

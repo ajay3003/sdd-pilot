@@ -14,24 +14,24 @@
     <p class="ei-muted" data-testid="slp-storage-note">@ExternalIntegrationPresentation.StorageNote</p>
     <div class="slp-filters" role="group" aria-label="Filter the Setup Library">
         <label>Provider
-            <select class="form-select" data-testid="slp-filter-provider" @onchange="e => FilterAsync(provider: e.Value?.ToString())">
+            <Select Class="form-select" data-testid="slp-filter-provider" OnChange="e => FilterAsync(provider: e.Value?.ToString())">
                 <option value="">All</option>
                 @foreach (var type in Enum.GetValues<ExternalProviderType>()) { <option value="@type">@type</option> }
-            </select>
+            </Select>
         </label>
         <label>Setup type
-            <select class="form-select" data-testid="slp-filter-type" @onchange="e => FilterAsync(setupType: e.Value?.ToString())">
+            <Select Class="form-select" data-testid="slp-filter-type" OnChange="e => FilterAsync(setupType: e.Value?.ToString())">
                 <option value="">All</option>
                 @foreach (var scope in Enum.GetValues<SetupScope>()) { <option value="@scope">@ExternalIntegrationPresentation.ScopeLabel(scope)</option> }
-            </select>
+            </Select>
         </label>
         <label>Status
-            <select class="form-select" data-testid="slp-filter-status" @onchange="e => FilterAsync(status: e.Value?.ToString())">
+            <Select Class="form-select" data-testid="slp-filter-status" OnChange="e => FilterAsync(status: e.Value?.ToString())">
                 <option value="">Active</option>
                 @foreach (var status in Enum.GetValues<SetupLibraryStatus>()) { <option value="@status">@status</option> }
-            </select>
+            </Select>
         </label>
-        <label>Test pack <input class="form-control" data-testid="slp-filter-pack" @onchange="e => FilterAsync(testPack: e.Value?.ToString())" placeholder="e.g. skolenaervaer" /></label>
+        <label>Test pack <TextInput Class="form-control" data-testid="slp-filter-pack" OnChange="e => FilterAsync(testPack: e.Value?.ToString())" Placeholder="e.g. skolenaervaer" /></label>
     </div>
     @if (_error is { } error) { <p class="ei-banner ei-banner-error" role="alert" data-testid="slp-error">@error</p> }
     @if (_notice is { } notice) { <p class="ei-banner" role="status" data-testid="slp-notice">@notice</p> }
@@ -55,8 +55,7 @@
                         <td>@item.UpdatedAt.ToString("yyyy-MM-dd")</td>
                         @* Open is the row's primary action: it expands the details (aria-expanded/aria-controls) and focus moves into them; Open again
                            collapses and keeps focus here. *@
-                        <td><button type="button" id="@($"slp-open-{item.Id:N}")" class="btn btn-primary btn-sm" data-testid="slp-open" aria-expanded="@(expanded ? "true" : "false")"
-                                    aria-controls="slp-detail" aria-label="@($"Open {item.Name}")" @onclick="() => Toggle(item)">Open</button></td>
+                        <td><Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" id="@($"slp-open-{item.Id:N}")" data-testid="slp-open" aria-expanded="@(expanded ? "true" : "false")" aria-controls="slp-detail" AriaLabel="@($"Open {item.Name}")" OnClick="() => Toggle(item)">Open</Button></td>
                     </tr>
                 }
             </tbody>
@@ -69,12 +68,12 @@
             <h4 class="ei-h4" id="slp-detail-heading" tabindex="-1">@selected.Name</h4>
             <p class="ei-muted">@(selected.Description ?? "")@(selected.TestPacks.Count > 0 ? $" · Test packs: {string.Join(", ", selected.TestPacks)}" : "")</p>
             <div class="ei-card-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-testid="slp-preflight" disabled="@_busy" @onclick="PreflightAsync">@(_preflight is null ? "Preview & preflight for this environment" : "Rerun preflight")</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-export-yaml" disabled="@_busy" @onclick="() => ExportAsync(SetupPackageFormat.Yaml)">Export YAML</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-export-json" disabled="@_busy" @onclick="() => ExportAsync(SetupPackageFormat.Json)">Export JSON</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-new-version" disabled="@(_busy || selected.Status == SetupLibraryStatus.Archived)" @onclick="NewVersionAsync">New version from this environment</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-duplicate" disabled="@_busy" @onclick="DuplicateAsync">Duplicate</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-archive" disabled="@(_busy || selected.Status == SetupLibraryStatus.Archived)" @onclick="ArchiveAsync">Archive</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="slp-preflight" Disabled="@_busy" OnClick="PreflightAsync">@(_preflight is null ? "Preview & preflight for this environment" : "Rerun preflight")</Button>
+                <Button Size="UiSize.Sm" data-testid="slp-export-yaml" Disabled="@_busy" OnClick="() => ExportAsync(SetupPackageFormat.Yaml)">Export YAML</Button>
+                <Button Size="UiSize.Sm" data-testid="slp-export-json" Disabled="@_busy" OnClick="() => ExportAsync(SetupPackageFormat.Json)">Export JSON</Button>
+                <Button Size="UiSize.Sm" data-testid="slp-new-version" Disabled="@(_busy || selected.Status == SetupLibraryStatus.Archived)" OnClick="NewVersionAsync">New version from this environment</Button>
+                <Button Size="UiSize.Sm" data-testid="slp-duplicate" Disabled="@_busy" OnClick="DuplicateAsync">Duplicate</Button>
+                <Button Size="UiSize.Sm" data-testid="slp-archive" Disabled="@(_busy || selected.Status == SetupLibraryStatus.Archived)" OnClick="ArchiveAsync">Archive</Button>
             </div>
             <h5 class="spv-h5">Versions</h5>
             <ul class="ei-list" data-testid="slp-versions">
@@ -85,7 +84,7 @@
             </ul>
             @if (selected.Versions.Count > 1)
             {
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="slp-compare" disabled="@_busy" @onclick="CompareAsync">Compare v@(selected.Versions[1].VersionNumber) → v@(selected.Versions[0].VersionNumber)</button>
+                <Button Size="UiSize.Sm" data-testid="slp-compare" Disabled="@_busy" OnClick="CompareAsync">Compare v@(selected.Versions[1].VersionNumber) → v@(selected.Versions[0].VersionNumber)</Button>
                 @if (_differences is { } differences)
                 {
                     <ul class="ei-list" data-testid="slp-differences">
@@ -99,7 +98,7 @@
             @if (_preflight is { } preflight)
             {
                 <SetupPreflightView Result="preflight" Decisions="_decisions" DecisionsChanged="StateHasChanged" />
-                <button type="button" class="btn btn-primary btn-sm" data-testid="slp-apply" disabled="@(_busy || !preflight.CanApply || !SetupPreflightView.AllDecided(preflight, _decisions))" @onclick="ApplyAsync">Apply to this environment</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="slp-apply" Disabled="@(_busy || !preflight.CanApply || !SetupPreflightView.AllDecided(preflight, _decisions))" OnClick="ApplyAsync">Apply to this environment</Button>
             }
             @if (_applied is { } applied) { <p role="status" data-testid="slp-apply-result" data-applied="@(applied.Applied ? "true" : "false")">@ExternalIntegrationPresentation.AppliedOutcome(applied, _lastPreflight)</p> }
         </section>

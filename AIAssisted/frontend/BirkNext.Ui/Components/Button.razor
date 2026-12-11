@@ -4,12 +4,12 @@
 @if (Href is { Length: > 0 } && !Disabled)
 {
     <a class="@Classes" href="@Href" target="@Target" rel="@(Target == "_blank" ? "noopener noreferrer" : null)" aria-label="@AriaLabel" title="@Title"
-       data-variant="@Variant" @attributes="AdditionalAttributes">@Content</a>
+       data-variant="@Variant" @ref="_element" @attributes="AdditionalAttributes">@Content</a>
 }
 else
 {
     <button type="@Type" class="@Classes" disabled="@(Disabled || Busy)" aria-busy="@(Busy ? "true" : null)" aria-label="@AriaLabel" title="@Title"
-            aria-pressed="@(Pressed is { } p ? (p ? "true" : "false") : null)" data-variant="@Variant" @onclick="ClickAsync" @attributes="AdditionalAttributes">@Content</button>
+            aria-pressed="@(Pressed is { } p ? (p ? "true" : "false") : null)" data-variant="@Variant" @onclick="ClickAsync" @ref="_element" @attributes="AdditionalAttributes">@Content</button>
 }
 
 @code {
@@ -34,6 +34,15 @@ else
     [Parameter] public string? Class { get; set; }
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private ElementReference _element;
+
+    /// <summary>Moves keyboard focus to the button (e.g. back to the trigger after a form closes).</summary>
+    public async Task FocusAsync(bool preventScroll = false)
+    {
+        try { await _element.FocusAsync(preventScroll); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
 
     private bool IconOnly => ChildContent is null && (Icon is not null || IconAfter is not null);
 

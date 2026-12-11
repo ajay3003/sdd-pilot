@@ -1,11 +1,21 @@
-@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a labelled one-line text input — label, hover text, an example
-   shown as «for example …» placeholder, and the value through Value/ValueChanged on every keystroke. Type "password" for secrets (never
-   autofilled), "search" for search boxes. Domain-free. *@
-<label class="@UiClass.Join("ui-text-field", Class)" title="@Help" @attributes="AdditionalAttributes">
-    @if (Label is { Length: > 0 }) { <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}</span> }
-    <input class="ui-text-input" type="@Type" value="@Value" placeholder="@Placeholder" disabled="@Disabled" aria-label="@(Label is { Length: > 0 } ? null : AriaLabel)"
-           autocomplete="@(Type == "password" ? "new-password" : null)" @oninput="OnInput" data-testid="@TestId" />
-</label>
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a one-line text input — label, hover text, an example
+   shown as «for example …» placeholder, and the value through Value/ValueChanged on every keystroke (@bind-Value works; @bind-Value:after too).
+   Type "password" for secrets (never autofilled), "search" for search boxes. Without Label it renders the bare input (for a page that already
+   wraps it in its own <label> or Field) and every extra attribute (id, data-testid, min …) lands on the input. OnChange passes the browser's
+   change event to a caller that handles ChangeEventArgs. Domain-free. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-text-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+        <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}</span>
+        <input class="ui-text-input" type="@Type" value="@Value" placeholder="@Placeholder" disabled="@Disabled"
+               autocomplete="@(Type == "password" ? "new-password" : null)" @oninput="OnInputAsync" @onchange="OnChangeAsync" @onblur="OnBlur" @ref="_element" data-testid="@TestId" />
+    </label>
+}
+else
+{
+    <input class="@UiClass.Join("ui-text-input", Class)" type="@Type" value="@Value" placeholder="@Placeholder" disabled="@Disabled" aria-label="@AriaLabel" title="@Help"
+           autocomplete="@(Type == "password" ? "new-password" : null)" @oninput="OnInputAsync" @onchange="OnChangeAsync" @onblur="OnBlur" @ref="_element" data-testid="@TestId" @attributes="AdditionalAttributes" />
+}
 
 @code {
     [Parameter] public string? Label { get; set; }
@@ -15,6 +25,11 @@
     [Parameter] public string? Help { get; set; }
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>The browser's change event (focus leaves a changed field), for a caller that handles ChangeEventArgs.</summary>
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    /// <summary>The browser's input event (every keystroke), for a caller that handles ChangeEventArgs.</summary>
+    [Parameter] public EventCallback<ChangeEventArgs> OnInput { get; set; }
+    [Parameter] public EventCallback<FocusEventArgs> OnBlur { get; set; }
     [Parameter] public string? Placeholder { get; set; }
     [Parameter] public string Type { get; set; } = "text";
     [Parameter] public bool Disabled { get; set; }
@@ -24,5 +39,33 @@
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private Task OnInput(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    /// <summary>True (default): the value updates on every keystroke. False: only when the field changes (focus leaves it), like a plain @bind.</summary>
+    [Parameter] public bool Immediate { get; set; } = true;
+
+    private string? _sent;
+    private async Task OnInputAsync(ChangeEventArgs e)
+    {
+        if (Immediate) { _sent = e.Value?.ToString() ?? ""; await ValueChanged.InvokeAsync(_sent); }
+        await OnInput.InvokeAsync(e);
+    }
+
+    private ElementReference _element;
+
+    /// <summary>The underlying element, for a caller that hands it on (e.g. to scroll or focus it later).</summary>
+    public ElementReference Element => _element;
+
+    /// <summary>Moves keyboard focus to the field (e.g. the first field when a form opens).</summary>
+    public async Task FocusAsync(bool preventScroll = false)
+    {
+        try { await _element.FocusAsync(preventScroll); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        if (value != _sent && value != Value) { _sent = value; await ValueChanged.InvokeAsync(value); }
+        await OnChange.InvokeAsync(e);
+    }
 }

@@ -33,9 +33,9 @@
                 <span class="scim-node-title">@node.Title</span>
                 @if (node.Detail is not null) { <span class="scim-mono">@node.Detail</span> }
                 <dl class="scim-node-states">
-                    <div data-testid="scim-node-configuration"><dt>Configuration</dt><dd><span class="scim-badge scim-badge-@node.Configuration.Tone">@node.Configuration.Label</span></dd></div>
-                    <div data-testid="scim-node-source"><dt>Source evidence</dt><dd><span class="scim-badge scim-badge-@node.Source.Tone">@node.Source.Label</span></dd></div>
-                    <div data-testid="scim-node-runtime"><dt>Runtime evidence</dt><dd><span class="scim-badge scim-badge-@node.Runtime.Tone">@node.Runtime.Label</span></dd></div>
+                    <div data-testid="scim-node-configuration"><dt>Configuration</dt><dd><Tag Color="@UiTone.Color(node.Configuration.Tone)" Class='@($"scim-badge scim-badge-{(node.Configuration.Tone)}")'>@node.Configuration.Label</Tag></dd></div>
+                    <div data-testid="scim-node-source"><dt>Source evidence</dt><dd><Tag Color="@UiTone.Color(node.Source.Tone)" Class='@($"scim-badge scim-badge-{(node.Source.Tone)}")'>@node.Source.Label</Tag></dd></div>
+                    <div data-testid="scim-node-runtime"><dt>Runtime evidence</dt><dd><Tag Color="@UiTone.Color(node.Runtime.Tone)" Class='@($"scim-badge scim-badge-{(node.Runtime.Tone)}")'>@node.Runtime.Label</Tag></dd></div>
                 </dl>
             </li>
         }
@@ -47,7 +47,7 @@
         <dl class="scim-rows">
             @foreach (var row in ScimPresentation.Configuration(Platform))
             {
-                <div data-testid="@($"scim-row-{row.Key}")"><dt>@row.Label</dt><dd><span class="scim-badge scim-badge-@row.Status.Tone">@row.Status.Label</span> <span class="scim-value">@row.Value</span></dd></div>
+                <div data-testid="@($"scim-row-{row.Key}")"><dt>@row.Label</dt><dd><Tag Color="@UiTone.Color(row.Status.Tone)" Class='@($"scim-badge scim-badge-{(row.Status.Tone)}")'>@row.Status.Label</Tag> <span class="scim-value">@row.Value</span></dd></div>
             }
         </dl>
         <ReviewDisclosure Text="View configuration details" CollapseText="Hide configuration details" TestId="scim-config-details" Class="disclosure-inline disclosure-small">
@@ -64,7 +64,7 @@
 
     <section class="scim-section" aria-labelledby="@($"{_id}-source")" data-testid="scim-source-section">
         <h4 id="@($"{_id}-source")">Source evidence</h4>
-        <div class="scim-state-row" data-testid="scim-source-state"><span class="scim-state-label">SCIM source analysis</span> <span class="scim-badge scim-badge-@sourceView.Status.Tone">@sourceView.Status.Label</span></div>
+        <div class="scim-state-row" data-testid="scim-source-state"><span class="scim-state-label">SCIM source analysis</span> <Tag Color="@UiTone.Color(sourceView.Status.Tone)" Class='@($"scim-badge scim-badge-{(sourceView.Status.Tone)}")'>@sourceView.Status.Label</Tag></div>
         <p class="scim-muted" data-testid="scim-source-summary">@sourceView.Summary Source shows what the code does — not that it ran.</p>
         @if (_overview?.Source is { } analyzed)
         {
@@ -76,7 +76,7 @@
                     <ul class="scim-facts" data-testid="scim-source-facts">
                         @foreach (var fact in analyzed.Facts)
                         {
-                            <li><span class="scim-badge scim-badge-@ScimPresentation.Tone(fact.State)">@ScimLabels.State(fact.State)</span> <strong>@fact.Title</strong> @fact.Detail @if (fact.Locations.Count > 0) { <span class="scim-muted scim-mono">(@ScimPresentation.Locations(fact.Locations))</span> }</li>
+                            <li><Tag Color="@UiTone.Color(ScimPresentation.Tone(fact.State))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(fact.State))}")'>@ScimLabels.State(fact.State)</Tag> <strong>@fact.Title</strong> @fact.Detail @if (fact.Locations.Count > 0) { <span class="scim-muted scim-mono">(@ScimPresentation.Locations(fact.Locations))</span> }</li>
                         }
                         @foreach (var limitation in analyzed.Limitations) { <li class="scim-muted">@limitation</li> }
                     </ul>
@@ -89,7 +89,7 @@
             <SourceSnapshotSelector @ref="_selector" State="_scope" Prefix="scimsrc" Busy="_busy" Label="Source snapshot of the SCIM adapter" MissingEvidenceLabel="no SCIM evidence" OnPrimaryChanged="_ => ReloadScopeAsync()" />
             <ReviewSourceScopePanel State="_scope" Prefix="scimsrc" Busy="_busy" SupportsRelated="false" EvidenceLabel="SCIM evidence" OnChangeSnapshot="FocusSelectorAsync" />
             <div class="scim-actions">
-                <button type="button" class="btn-secondary" data-testid="scim-use-scope" disabled="@(_busy || !_scope.Resolved)" @onclick="UseScopeAsync">@(_overview?.Source is null ? "Use SCIM evidence from this snapshot" : "Replace SCIM evidence with this snapshot")</button>
+                <Button data-testid="scim-use-scope" Disabled="@(_busy || !_scope.Resolved)" OnClick="UseScopeAsync">@(_overview?.Source is null ? "Use SCIM evidence from this snapshot" : "Replace SCIM evidence with this snapshot")</Button>
             </div>
         </SourceEvidencePrerequisite>
     </section>
@@ -97,7 +97,7 @@
     <section class="scim-section" aria-labelledby="@($"{_id}-runtime")" data-testid="scim-runtime-section">
         <h4 id="@($"{_id}-runtime")">Runtime verification</h4>
         <div class="scim-block" data-testid="scim-safe">
-            <div class="scim-state-row"><span class="scim-state-label">Safe runtime checks</span> <span class="scim-badge scim-badge-@safe.Status.Tone" data-testid="scim-safe-status">@safe.Status.Label</span></div>
+            <div class="scim-state-row"><span class="scim-state-label">Safe runtime checks</span> <Tag Color="@UiTone.Color(safe.Status.Tone)" Class='@($"scim-badge scim-badge-{(safe.Status.Tone)}")' data-testid="scim-safe-status">@safe.Status.Label</Tag></div>
             <dl class="scim-rows" data-testid="scim-safe-detail">
                 @if (safe.Reason is { } reason) { <div><dt>Reason</dt><dd data-testid="scim-safe-reason">@reason</dd></div> }
                 <div><dt>@(safe.CanContactEndpoint ? "What runs" : "Impact")</dt><dd data-testid="scim-safe-impact">@safe.Impact</dd></div>
@@ -107,16 +107,16 @@
                 }
             </dl>
             <div class="scim-actions">
-                <button type="button" class="btn-secondary" data-testid="scim-run" disabled="@_busy" aria-label="@($"Run safe SCIM checks for {Platform.Name} (read-only, GET only)")" @onclick="RunAsync">@(_busy ? "Checking…" : "Run safe SCIM checks")</button>
-                @if (safe.Status.Label == "Limited") { <button type="button" class="scim-link" data-testid="scim-set-base-url" @onclick="BeginEdit">Set public SCIM base URL</button> }
+                <Button data-testid="scim-run" Disabled="@_busy" AriaLabel="@($"Run safe SCIM checks for {Platform.Name} (read-only, GET only)")" OnClick="RunAsync">@(_busy ? "Checking…" : "Run safe SCIM checks")</Button>
+                @if (safe.Status.Label == "Limited") { <Button Variant="ButtonVariant.Link" Class="scim-link" data-testid="scim-set-base-url" OnClick="BeginEdit">Set public SCIM base URL</Button> }
             </div>
             <p class="scim-muted" data-testid="scim-run-scope">@(safe.CanContactEndpoint ? "GET only — never creates, changes, deletes or lists a user, and never publishes a message." : "Runs the SCIM review from source and configuration evidence; no SCIM endpoint is called.")</p>
         </div>
         <div class="scim-block" data-testid="scim-synthetic">
-            <div class="scim-state-row"><span class="scim-state-label">Synthetic mutation test</span> <span class="scim-badge scim-badge-@mutation.Status.Tone" data-testid="scim-mutation-status">@mutation.Status.Label</span></div>
+            <div class="scim-state-row"><span class="scim-state-label">Synthetic mutation test</span> <Tag Color="@UiTone.Color(mutation.Status.Tone)" Class='@($"scim-badge scim-badge-{(mutation.Status.Tone)}")' data-testid="scim-mutation-status">@mutation.Status.Label</Tag></div>
             <p class="scim-muted" data-testid="scim-mutation-purpose">@mutation.Purpose</p>
             <div class="scim-actions">
-                <button type="button" class="scim-link" data-testid="scim-configure" aria-expanded="@(_editing ? "true" : "false")" @onclick="BeginEdit">Configure synthetic test context</button>
+                <Button Variant="ButtonVariant.Link" Class="scim-link" data-testid="scim-configure" aria-expanded="@(_editing ? "true" : "false")" OnClick="BeginEdit">Configure synthetic test context</Button>
             </div>
         </div>
     </section>
@@ -128,25 +128,25 @@
         <fieldset class="scim-form" data-testid="scim-form">
             <legend>SCIM settings</legend>
             <label class="scim-field">Public SCIM base URL (tenant URL Entra calls)
-                <input class="form-control scim-mono" @ref="_focus" @bind="_draftBaseUrl" placeholder="https://…" data-testid="scim-base-url" aria-describedby="scim-base-url-help" />
+                <TextInput Class="form-control scim-mono" @ref="_focus" Placeholder="https://…" data-testid="scim-base-url" aria-describedby="scim-base-url-help" @bind-Value="_draftBaseUrl" Immediate="false" />
             </label>
             <p class="scim-muted" id="scim-base-url-help">Scheme and host only are used; never a token, key or query string. Unknown for M2LB DEV: the public gateway URL is not in the audited source.</p>
             <p class="scim-muted"><strong>Synthetic mutation test</strong> — creates, activates and deactivates a synthetic user. Requires DEV or QA, a @ScimSyntheticTestContext.RequiredPrefix identity, test-lead approval and a cleanup plan. Configuring it does not run anything: executing the lifecycle is not part of this version.</p>
             <label class="scim-field">Environment
-                <select class="form-control" @bind="_draft.Environment" data-testid="scim-synthetic-environment">
+                <Select Class="form-control" data-testid="scim-synthetic-environment" @bind-Value="_draft.Environment">
                     <option value="">Not configured</option>
                     <option value="DEV">DEV</option>
                     <option value="QA">QA</option>
-                </select>
+                </Select>
             </label>
-            <label class="scim-field">Synthetic identity prefix <input class="form-control scim-mono" @bind="_draft.TestUserPrefix" placeholder="@ScimSyntheticTestContext.RequiredPrefix" data-testid="scim-synthetic-prefix" /></label>
-            <label class="scim-field">Cleanup plan <input class="form-control" @bind="_draft.CleanupPlan" data-testid="scim-synthetic-cleanup" /></label>
-            <label class="scim-check"><input type="checkbox" @bind="_draft.ApprovedByTestLead" data-testid="scim-synthetic-approved" /> Approved by the test lead</label>
-            <label class="scim-check"><input type="checkbox" @bind="_draft.Enabled" data-testid="scim-synthetic-enabled" /> Enable the synthetic test context</label>
+            <label class="scim-field">Synthetic identity prefix <TextInput Class="form-control scim-mono" Placeholder="@ScimSyntheticTestContext.RequiredPrefix" data-testid="scim-synthetic-prefix" @bind-Value="_draft.TestUserPrefix" Immediate="false" /></label>
+            <label class="scim-field">Cleanup plan <TextInput Class="form-control" data-testid="scim-synthetic-cleanup" @bind-Value="_draft.CleanupPlan" Immediate="false" /></label>
+            <label class="scim-check"><Checkbox data-testid="scim-synthetic-approved" @bind-Checked="_draft.ApprovedByTestLead" /> Approved by the test lead</label>
+            <label class="scim-check"><Checkbox data-testid="scim-synthetic-enabled" @bind-Checked="_draft.Enabled" /> Enable the synthetic test context</label>
             @if (_formError is { } formError) { <p class="scim-error" role="alert" data-testid="scim-form-error">@formError</p> }
             <div class="scim-actions">
-                <button type="button" class="btn-primary" data-testid="scim-save" disabled="@_busy" @onclick="SaveAsync">Save SCIM settings</button>
-                <button type="button" class="btn-secondary" @onclick="() => _editing = false">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="scim-save" Disabled="@_busy" OnClick="SaveAsync">Save SCIM settings</Button>
+                <Button OnClick="() => _editing = false">Cancel</Button>
             </div>
         </fieldset>
     }
@@ -154,8 +154,8 @@
     @if (_check is { } check)
     {
         <section class="scim-result" aria-labelledby="scim-result-heading" data-testid="scim-result" tabindex="-1" @ref="_resultRef">
-            <h4 id="scim-result-heading">SCIM provisioning review <span class="scim-badge scim-badge-@ScimPresentation.Tone(check.OverallState)" data-testid="scim-overall">@ScimLabels.Overall(check.OverallState)</span>
-                <button type="button" class="scim-link" data-testid="scim-export" @onclick="ExportAsync">Export HTML</button></h4>
+            <h4 id="scim-result-heading">SCIM provisioning review <Tag Color="@UiTone.Color(ScimPresentation.Tone(check.OverallState))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(check.OverallState))}")' data-testid="scim-overall">@ScimLabels.Overall(check.OverallState)</Tag>
+                <Button Variant="ButtonVariant.Link" Class="scim-link" data-testid="scim-export" OnClick="ExportAsync">Export HTML</Button></h4>
             <p class="scim-muted" data-testid="scim-headline">@ScimPresentation.Headline(check) · checked @check.CompletedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</p>
 
             <div class="scim-highlights">
@@ -166,7 +166,7 @@
                         <ul>
                             @foreach (var (established, text) in ScimPresentation.Highlights(check, area))
                             {
-                                <li class="@(established ? "scim-yes" : "scim-no")"><span aria-hidden="true">@(established ? "✓" : "–")</span> <span class="scim-sr">@(established ? "Established:" : "Not established:")</span> @text</li>
+                                <li class="@(established ? "scim-yes" : "scim-no")"><Icon Name="@(established ? IconName.Checkmark : IconName.Minus)" /> <span class="scim-sr">@(established ? "Established:" : "Not established:")</span> @text</li>
                             }
                         </ul>
                     </div>
@@ -176,7 +176,7 @@
             @if (check.Checks.FirstOrDefault(c => c.CheckId == "scim-deactivation-propagation") is { } deactivation)
             {
                 <div class="scim-callout scim-callout-@ScimPresentation.Tone(deactivation.State)" data-testid="scim-deactivation">
-                    <strong>Deactivation propagation (security-critical)</strong> <span class="scim-badge scim-badge-@ScimPresentation.Tone(deactivation.State)">@ScimLabels.State(deactivation.State)</span>
+                    <strong>Deactivation propagation (security-critical)</strong> <Tag Color="@UiTone.Color(ScimPresentation.Tone(deactivation.State))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(deactivation.State))}")'>@ScimLabels.State(deactivation.State)</Tag>
                     <p>@deactivation.Detail</p>
                 </div>
             }
@@ -193,8 +193,8 @@
                             {
                                 <tr data-stage="@stage.Stage">
                                     <th scope="row">@stage.Title</th>
-                                    <td><span class="scim-badge scim-badge-@ScimPresentation.Tone(stage.Source)">@ScimLabels.State(stage.Source)</span> <span class="scim-cell">@stage.SourceDetail</span></td>
-                                    <td><span class="scim-badge scim-badge-@ScimPresentation.Tone(stage.Runtime)">@ScimLabels.State(stage.Runtime)</span> <span class="scim-cell">@stage.RuntimeDetail</span></td>
+                                    <td><Tag Color="@UiTone.Color(ScimPresentation.Tone(stage.Source))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(stage.Source))}")'>@ScimLabels.State(stage.Source)</Tag> <span class="scim-cell">@stage.SourceDetail</span></td>
+                                    <td><Tag Color="@UiTone.Color(ScimPresentation.Tone(stage.Runtime))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(stage.Runtime))}")'>@ScimLabels.State(stage.Runtime)</Tag> <span class="scim-cell">@stage.RuntimeDetail</span></td>
                                 </tr>
                             }
                         </tbody>
@@ -209,7 +209,7 @@
                         @foreach (var finding in check.Findings)
                         {
                             <li data-testid="scim-finding" data-rule="@finding.RuleId">
-                                <span class="scim-badge scim-badge-@ScimPresentation.Tone(finding.Severity)">@ScimPresentation.Severity(finding.Severity)</span> <strong>@finding.Title</strong> <span class="scim-muted">(@ScimLabels.Area(finding.Area))</span>
+                                <Tag Color="@UiTone.Color(ScimPresentation.Tone(finding.Severity))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(finding.Severity))}")'>@ScimPresentation.Severity(finding.Severity)</Tag> <strong>@finding.Title</strong> <span class="scim-muted">(@ScimLabels.Area(finding.Area))</span>
                                 <p>@finding.Detail</p>
                                 @if (finding.Evidence.Count > 0) { <p class="scim-muted scim-mono">@string.Join(" · ", finding.Evidence)</p> }
                                 <p class="scim-muted">Recommendation: @finding.Recommendation</p>
@@ -226,7 +226,7 @@
                     <ul class="scim-facts" data-testid="scim-area" data-area="@area">
                         @foreach (var item in checks)
                         {
-                            <li><span class="scim-badge scim-badge-@ScimPresentation.Tone(item.State)">@ScimLabels.State(item.State)</span> <strong>@item.Title</strong> @item.Detail
+                            <li><Tag Color="@UiTone.Color(ScimPresentation.Tone(item.State))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(item.State))}")'>@ScimLabels.State(item.State)</Tag> <strong>@item.Title</strong> @item.Detail
                                 <span class="scim-muted">· @IntegrationReviewLabels.Source(item.Provenance)@(item.Locations.Count > 0 ? $" · {ScimPresentation.Locations(item.Locations)}" : "")</span></li>
                         }
                     </ul>
@@ -245,7 +245,7 @@
                                 {
                                     <tr data-requirement="@requirement.Id">
                                         <th scope="row"><span class="scim-mono">@requirement.Id</span> <span class="scim-cell">@requirement.Text</span></th>
-                                        <td><span class="scim-badge scim-badge-@ScimPresentation.Tone(requirement.Status)">@ScimLabels.Requirement(requirement.Status)</span></td>
+                                        <td><Tag Color="@UiTone.Color(ScimPresentation.Tone(requirement.Status))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(requirement.Status))}")'>@ScimLabels.Requirement(requirement.Status)</Tag></td>
                                         <td class="scim-cell">@requirement.Evidence @if (requirement.Locations.Count > 0) { <span class="scim-muted scim-mono">(@ScimPresentation.Locations(requirement.Locations))</span> }</td>
                                     </tr>
                                 }
@@ -261,7 +261,7 @@
                     <ul class="scim-facts" data-testid="scim-test-coverage">
                         @foreach (var coverage in check.TestCoverage)
                         {
-                            <li><span class="scim-badge scim-badge-@ScimPresentation.Tone(coverage.State)">@ScimLabels.Coverage(coverage.State)</span> @coverage.Scenario
+                            <li><Tag Color="@UiTone.Color(ScimPresentation.Tone(coverage.State))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(coverage.State))}")'>@ScimLabels.Coverage(coverage.State)</Tag> @coverage.Scenario
                                 @if (coverage.Tests.Count > 0) { <span class="scim-muted scim-mono">· @string.Join(", ", coverage.Tests.Take(2))</span> }
                                 @if (coverage.Note.Length > 0) { <span class="scim-muted">· @coverage.Note</span> }</li>
                         }
@@ -276,9 +276,9 @@
                 <ul class="scim-facts" data-testid="scim-event-list">@foreach (var e in check.Events) { <li><strong>@e.EventType</strong> → <span class="scim-mono">@e.Topic</span> · body @string.Join(", ", e.BodyFields) · @e.IdentifierRelation</li> }</ul>
                 <h5>Safe runtime checks (GET only)</h5>
                 <p class="scim-muted" data-testid="scim-runtime-state">@IntegrationReviewLabels.EvidenceState(check.Runtime.State): @check.Runtime.Reason</p>
-                <ul class="scim-facts" data-testid="scim-observations">@foreach (var o in check.Runtime.Observations) { <li><span class="scim-badge scim-badge-@ScimPresentation.Tone(o.State)">@ScimLabels.State(o.State)</span> GET <span class="scim-mono">@o.Path</span> — expected @o.Expected, observed @(o.StatusCode?.ToString() ?? "no response"). @o.Detail</li> }</ul>
+                <ul class="scim-facts" data-testid="scim-observations">@foreach (var o in check.Runtime.Observations) { <li><Tag Color="@UiTone.Color(ScimPresentation.Tone(o.State))" Class='@($"scim-badge scim-badge-{(ScimPresentation.Tone(o.State))}")'>@ScimLabels.State(o.State)</Tag> GET <span class="scim-mono">@o.Path</span> — expected @o.Expected, observed @(o.StatusCode?.ToString() ?? "no response"). @o.Detail</li> }</ul>
                 <h5>Synthetic mutation test</h5>
-                <p data-testid="scim-mutation"><span class="scim-badge scim-badge-muted">@ScimLabels.Mutation(check.SyntheticMutation.State)</span> @string.Join(" ", check.SyntheticMutation.Reasons)</p>
+                <p data-testid="scim-mutation"><Tag Class="scim-badge scim-badge-muted">@ScimLabels.Mutation(check.SyntheticMutation.State)</Tag> @string.Join(" ", check.SyntheticMutation.Reasons)</p>
             </ReviewDisclosure>
         </section>
     }
@@ -299,9 +299,9 @@
     @if (_overview is { History.Count: > 1 } overview)
     {
         <label class="scim-field scim-history">Previous SCIM checks
-            <select class="form-control" data-testid="scim-history" value="@(_check?.RunId.ToString() ?? "")" @onchange="OpenAsync" disabled="@_busy">
+            <Select Class="form-control" data-testid="scim-history" Value="@(_check?.RunId.ToString() ?? "")" OnChange="OpenAsync" Disabled="@_busy">
                 @foreach (var run in overview.History) { <option value="@run.RunId">@run.CompletedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC · @ScimLabels.Overall(run.OverallState) · @run.Findings finding(s)</option> }
-            </select>
+            </Select>
         </label>
     }
 </div>
@@ -323,7 +323,7 @@
     private string? _draftBaseUrl;
     private SyntheticDraft _draft = new();
     private string? _formError;
-    private ElementReference _focus;
+    private TextInput? _focus;
     private ElementReference _resultRef;
     private bool _focusForm;
     private bool _focusResult;
@@ -354,7 +354,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusForm) { _focusForm = false; await _focus.FocusAsync(); }
+        if (_focusForm) { _focusForm = false; if (_focus is not null) await _focus.FocusAsync(); }
         if (_focusResult) { _focusResult = false; await _resultRef.FocusAsync(); }
     }
 

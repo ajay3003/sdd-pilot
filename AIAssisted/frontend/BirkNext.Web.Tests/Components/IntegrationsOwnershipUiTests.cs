@@ -115,8 +115,8 @@ public sealed class IntegrationsOwnershipUiTests : BunitContext
         cut.Find("[data-testid=ip-empty-add]").TextContent.Should().Be("Add manually");
         cut.FindAll("button").Count(b => b.TextContent.Trim() == "Show technical relationships").Should().Be(1, "exactly one review CTA");
         cut.FindAll("button").Should().NotContain(b => b.TextContent.Contains("Review suggestions"));
-        cut.Find("[data-testid=ip-empty-review]").ClassList.Should().Contain("btn-secondary", "technical evidence is secondary; without proposals manual add is the primary action");
-        cut.Find("[data-testid=ip-empty-add]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=ip-empty-review]").ClassList.Should().Contain("ui-btn-secondary", "technical evidence is secondary; without proposals manual add is the primary action");
+        cut.Find("[data-testid=ip-empty-add]").ClassList.Should().Contain("ui-btn-primary");
         cut.FindAll("[data-testid=ip-add], [data-testid=ip-review-suggestions]").Should().BeEmpty("the empty state owns the actions; nothing is duplicated above it");
         cut.Find("[data-testid=ip-empty-review]").Click();
         cut.FindAll("[data-testid=ip-suggestion]").Should().NotBeEmpty();

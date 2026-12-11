@@ -30,8 +30,8 @@
 .ps-fix-impact { margin: 0; font-size: .85rem; }
 .ps-fix-owner { margin: 0; font-size: .78rem; }
 .ps-fix-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.ps-fix-details summary { cursor: pointer; font-size: .82rem; }
-.ps-fix-details p { margin: .3rem 0 0; font-size: .82rem; overflow-wrap: anywhere; }
+::deep .ps-fix-details summary { cursor: pointer; font-size: .82rem; }
+::deep .ps-fix-details p { margin: .3rem 0 0; font-size: .82rem; overflow-wrap: anywhere; }
 .ps-fix-none { border-left: 4px solid var(--clr-success, #16a34a); }
 .ps-fix-none .ps-h4 { margin: 0; }
 .ps-fix-group .btn { justify-self: start; }

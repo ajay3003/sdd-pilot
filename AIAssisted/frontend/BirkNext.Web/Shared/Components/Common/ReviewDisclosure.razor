@@ -4,19 +4,14 @@
    Usage: <ReviewDisclosure Text="View checks" CollapseText="Hide checks" TestId="checks">…</ReviewDisclosure> *@
 
 <div class="disclosure @(Expanded ? "is-open" : "is-closed") @Class" data-testid="@TestId">
-    <button type="button"
-            class="disclosure-toggle"
-            aria-expanded="@(Expanded ? "true" : "false")"
-            aria-controls="@_bodyId"
-            data-testid="@ToggleTestId"
-            @onclick="Toggle">
+    <Button Class="disclosure-toggle" aria-expanded="@(Expanded ? "true" : "false")" aria-controls="@_bodyId" data-testid="@ToggleTestId" OnClick="Toggle">
         <span class="disclosure-chevron" aria-hidden="true"><Icon Name="@(Expanded ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
         <span class="disclosure-text">@(Expanded && !string.IsNullOrWhiteSpace(CollapseText) ? CollapseText : Text)</span>
         @if (!string.IsNullOrWhiteSpace(Hint))
         {
             <span class="disclosure-hint">@Hint</span>
         }
-    </button>
+    </Button>
     <div id="@_bodyId" class="disclosure-body" hidden="@(!Expanded)" data-testid="@BodyTestId">
         @ChildContent
     </div>

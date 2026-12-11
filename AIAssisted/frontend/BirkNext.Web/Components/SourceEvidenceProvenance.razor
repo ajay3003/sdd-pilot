@@ -1,5 +1,5 @@
 @* One exact source snapshot as provenance: repository, short fingerprint (full on hover), archive and analysis time. Metadata only. *@
-<span class="rse-prov" data-testid="@TestId">@if (Role is not null) { <span class="rse-badge rse-badge-info">@Role</span> } <strong>@Entry.Repository</strong> · <code title="@Entry.Fingerprint">@ReviewSourceScopes.Short(Entry.Fingerprint)</code>@if (ShowArchive) { <span> · <span class="rse-wrap">@Entry.ArchiveName</span></span> }@if (ShowAnalyzed) { <span class="rse-muted"> · analyzed @ReviewSourceScopeState.Utc(Entry.AnalyzedAt)</span> }</span>
+<span class="rse-prov" data-testid="@TestId">@if (Role is not null) { <Tag Color="UiColor.Info" Class="rse-badge rse-badge-info">@Role</Tag> } <strong>@Entry.Repository</strong> · <code title="@Entry.Fingerprint">@ReviewSourceScopes.Short(Entry.Fingerprint)</code>@if (ShowArchive) { <span> · <span class="rse-wrap">@Entry.ArchiveName</span></span> }@if (ShowAnalyzed) { <span class="rse-muted"> · analyzed @ReviewSourceScopeState.Utc(Entry.AnalyzedAt)</span> }</span>
 
 @code {
     [Parameter, EditorRequired] public SourceScopeEntry Entry { get; set; } = new();

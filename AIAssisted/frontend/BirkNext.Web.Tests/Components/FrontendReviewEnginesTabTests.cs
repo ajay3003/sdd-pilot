@@ -36,7 +36,7 @@ public sealed class FrontendReviewEnginesTabTests : BunitContext
         ]}
         """);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Dev")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Dev"));
         OpenEngines(cut);
         return cut;
     }
@@ -356,7 +356,7 @@ public sealed class FrontendReviewEnginesTabTests : BunitContext
         ]}
         """);
         var cut = Render<Component>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Dev")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Dev"));
         OpenEngines(cut);
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Restore recommended defaults").Click();
         cut.Find("[data-testid=engines-restore-confirm] button").Click();

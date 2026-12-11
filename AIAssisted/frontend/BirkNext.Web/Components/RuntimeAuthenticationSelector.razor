@@ -31,17 +31,16 @@
                 {
                     <div class="rta-option rta-readonly @(supported ? "" : "rta-off")" role="listitem" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
                         <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)</span>
-                        <span class="rta-badge rta-@Tone(option.State)" data-testid="rta-option-state">@SupportLabel(option)</span>
+                        <Tag Color="@UiTone.Color(Tone(option.State))" Class='@($"rta-badge rta-{(Tone(option.State))}")' data-testid="rta-option-state">@SupportLabel(option)</Tag>
                         <span class="rta-muted rta-detail">@option.Detail</span>
                     </div>
                 }
                 else
                 {
                     <label class="rta-option @(supported ? "" : "rta-off") @(selected ? "rta-selected" : "")" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
-                        <input type="radio" name="@($"rta-{_id}")" value="@option.Mode" checked="@selected" disabled="@(!supported)"
-                               data-testid="@($"rta-mode-{option.Mode.ToString().ToLowerInvariant()}")" @onchange="() => SelectAsync(option.Mode)" />
+                        <Radio Name="@($"rta-{_id}")" Value="@option.Mode.ToString()" Checked="@selected" Disabled="@(!supported)" data-testid="@($"rta-mode-{option.Mode.ToString().ToLowerInvariant()}")" OnChange="() => SelectAsync(option.Mode)" />
                         <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)@if (isDefault) { <span class="rta-default" data-testid="rta-default"> · Default</span> }</span>
-                        <span class="rta-badge rta-@Tone(option.State)" data-testid="rta-option-state">@SupportLabel(option)</span>
+                        <Tag Color="@UiTone.Color(Tone(option.State))" Class='@($"rta-badge rta-{(Tone(option.State))}")' data-testid="rta-option-state">@SupportLabel(option)</Tag>
                         <span class="rta-muted rta-detail">@option.Detail</span>
                     </label>
                 }
@@ -58,14 +57,14 @@
                 {
                     <p class="rta-line" data-testid="rta-effective" data-effective="@r.Effective" data-state="@r.State">
                         <strong>Uses: @RuntimeAuthenticationPolicy.ModeLabel(r.Effective)</strong>
-                        <span class="rta-badge rta-@Tone(r.State)">@RuntimeAuthenticationPolicy.StateLabel(r.State)</span>
+                        <Tag Color="@UiTone.Color(Tone(r.State))" Class='@($"rta-badge rta-{(Tone(r.State))}")'>@RuntimeAuthenticationPolicy.StateLabel(r.State)</Tag>
                         @if (r.Identity is { } who) { <span class="rta-muted" data-testid="rta-identity"> · as @who</span> }
                     </p>
                     @if (r.AutoReason is { } auto) { <p class="rta-muted" data-testid="rta-auto-reason">Default: @auto</p> }
                     else if (_mode != RuntimeAuthenticationMode.Auto)
                     {
                         <p class="rta-muted" data-testid="rta-own-choice">Your choice for this tool and environment.
-                            <button type="button" class="rta-link" @onclick="() => SelectAsync(RuntimeAuthenticationMode.Auto)" data-testid="rta-use-default">Use the default</button></p>
+                            <Button Variant="ButtonVariant.Link" Class="rta-link" OnClick="() => SelectAsync(RuntimeAuthenticationMode.Auto)" data-testid="rta-use-default">Use the default</Button></p>
                     }
                     <p class="rta-muted" data-testid="rta-reason">@r.Reason</p>
                     @if (!r.CanStart && r.Effective != RuntimeAuthenticationMode.None)

@@ -9,7 +9,7 @@
 {
     <div class="sd-suggest" data-testid="@TestId" data-state="@c.State" role="group" aria-label="@($"Source evidence for {Field}")">
         <p class="sd-suggest-head">
-            <span class="sd-pill sd-pill-@Tone(c.State)" data-testid="@($"{TestId}-state")">@SourceInfrastructureComparer.Label(c.State)</span>
+            <Tag Color="@UiTone.Color(Tone(c.State))" Class='@($"sd-pill sd-pill-{(Tone(c.State))}")' data-testid="@($"{TestId}-state")">@SourceInfrastructureComparer.Label(c.State)</Tag>
             <span class="sd-muted">Declared in source<span class="visually-hidden"> — @SourceInfrastructureComparer.HelpText</span></span>
         </p>
         @if (c.State != SourceComparisonState.Matches)
@@ -22,7 +22,7 @@
                         <span class="sd-context">@(candidate.Environment is { } env ? $"{SourceDomainText.Label(env)} · " : "")@candidate.NameBasis · @SourceEvidenceDomainsPresentation.Location(candidate.File, candidate.Line)</span>
                         @if (OnUse.HasDelegate && candidate.EvidenceState != BirkNext.SourceArchitecture.ArchitectureEvidenceState.Unresolved)
                         {
-                            <button type="button" class="sd-link" data-testid="@($"{TestId}-use")" @onclick="() => OnUse.InvokeAsync(candidate)">Use detected value<span class="visually-hidden"> @candidate.Name for @Field</span></button>
+                            <Button Variant="ButtonVariant.Link" Class="sd-link" data-testid="@($"{TestId}-use")" OnClick="() => OnUse.InvokeAsync(candidate)">Use detected value<span class="visually-hidden"> @candidate.Name for @Field</span></Button>
                         }
                     </li>
                 }

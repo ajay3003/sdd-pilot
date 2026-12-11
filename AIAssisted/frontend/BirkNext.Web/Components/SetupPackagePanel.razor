@@ -11,25 +11,25 @@
     <h4 class="spp-title">@(Import ? "Import setup" : "Export setup")</h4>
     <div class="spp-selectors">
         <label>Setup scope
-            <select class="form-select" data-testid="spp-scope" value="@_scope" @onchange="e => { _scope = Enum.Parse<SetupScope>(e.Value!.ToString()!); Reset(); }">
+            <ValueSelect Class="form-select" data-testid="spp-scope" Value="@_scope" OnChange="e => { _scope = Enum.Parse<SetupScope>(e.Value!.ToString()!); Reset(); }">
                 @foreach (var scope in Enum.GetValues<SetupScope>()) { <option value="@scope">@ExternalIntegrationPresentation.ScopeLabel(scope)</option> }
-            </select>
+            </ValueSelect>
         </label>
         @if (_scope != SetupScope.Environment)
         {
             <label>External integration type
-                <select class="form-select" data-testid="spp-provider" value="@_provider" @onchange="e => { _provider = Enum.Parse<ExternalProviderType>(e.Value!.ToString()!); _integrationId = null; Reset(); }">
+                <ValueSelect Class="form-select" data-testid="spp-provider" Value="@_provider" OnChange="e => { _provider = Enum.Parse<ExternalProviderType>(e.Value!.ToString()!); _integrationId = null; Reset(); }">
                     @foreach (var provider in Providers) { <option value="@provider.Type">@provider.DisplayName</option> }
-                </select>
+                </ValueSelect>
             </label>
         }
         @if (_scope == SetupScope.Integration)
         {
             <label>Integration
-                <select class="form-select" data-testid="spp-integration" value="@(_integrationId ?? "")" @onchange="e => { _integrationId = e.Value?.ToString() is { Length: > 0 } v ? v : null; Reset(); }">
+                <Select Class="form-select" data-testid="spp-integration" Value="@(_integrationId ?? "")" OnChange="e => { _integrationId = e.Value?.ToString() is { Length: > 0 } v ? v : null; Reset(); }">
                     <option value="">—</option>
                     @foreach (var integration in Integrations.Where(i => i.ProviderType == _provider)) { <option value="@integration.Id">@integration.Name</option> }
-                </select>
+                </Select>
             </label>
         }
     </div>
@@ -38,14 +38,14 @@
     {
         <p class="spp-muted" data-testid="spp-storage-note">@ExternalIntegrationPresentation.StorageNote</p>
         <div class="spp-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-testid="spp-export-yaml" disabled="@(_busy || !Selectable)" @onclick="() => ExportAsync(SetupPackageFormat.Yaml)">Export YAML</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="spp-export-json" disabled="@(_busy || !Selectable)" @onclick="() => ExportAsync(SetupPackageFormat.Json)">Export JSON</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="spp-export-yaml" Disabled="@(_busy || !Selectable)" OnClick="() => ExportAsync(SetupPackageFormat.Yaml)">Export YAML</Button>
+            <Button Size="UiSize.Sm" data-testid="spp-export-json" Disabled="@(_busy || !Selectable)" OnClick="() => ExportAsync(SetupPackageFormat.Json)">Export JSON</Button>
         </div>
         @* A form so Enter in the name saves (when Save is available); the name is followed directly by Save in the tab order. *@
         <form class="spp-save" data-testid="spp-save-form" @onsubmit="SaveToLibraryAsync" @onsubmit:preventDefault="true">
             <label for="spp-library-name">Save to Setup Library as</label>
-            <input id="spp-library-name" class="form-control" data-testid="spp-library-name" @bind="_libraryName" @bind:event="oninput" @bind:after="NameChanged" placeholder="e.g. Skolenærvær TT02" />
-            <button type="submit" id="spp-save-library" class="btn btn-secondary btn-sm" data-testid="spp-save-library" disabled="@(!CanSave)">@(_saving ? "Saving…" : _saved is not null ? "Saved" : "Save to Setup Library")</button>
+            <TextInput id="spp-library-name" Class="form-control" data-testid="spp-library-name" Placeholder="e.g. Skolenærvær TT02" @bind-Value="_libraryName" @bind-Value:after="NameChanged" />
+            <Button Size="UiSize.Sm" Type="submit" id="spp-save-library" data-testid="spp-save-library" Disabled="@(!CanSave)">@(_saving ? "Saving…" : _saved is not null ? "Saved" : "Save to Setup Library")</Button>
         </form>
         @if (_saved is { } saved)
         {
@@ -73,27 +73,27 @@
             @if (_library.Count > 0)
             {
                 <label>or a Setup Library package
-                    <select class="form-select" data-testid="spp-library" @onchange="e => ChooseLibrary(e.Value?.ToString())">
+                    <Select Class="form-select" data-testid="spp-library" OnChange="e => ChooseLibrary(e.Value?.ToString())">
                         <option value="">—</option>
                         @foreach (var item in _library) { <option value="@item.Id">@item.Name · v@(item.Versions.FirstOrDefault()?.VersionNumber)</option> }
-                    </select>
+                    </Select>
                 </label>
             }
         </div>
         @if (_content is not null || _libraryId is not null)
         {
             <div class="spp-actions">
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="spp-preflight" disabled="@_busy" @onclick="PreflightAsync">@(_preflight is null ? "Run preflight" : "Rerun preflight")</button>
+                <Button Size="UiSize.Sm" data-testid="spp-preflight" Disabled="@_busy" OnClick="PreflightAsync">@(_preflight is null ? "Run preflight" : "Rerun preflight")</Button>
                 @if (_content is not null)
                 {
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="spp-save-imported" disabled="@(_busy || _preflight is not { Valid: true })" @onclick="SaveImportedAsync">Save to Setup Library</button>
+                    <Button Size="UiSize.Sm" data-testid="spp-save-imported" Disabled="@(_busy || _preflight is not { Valid: true })" OnClick="SaveImportedAsync">Save to Setup Library</Button>
                 }
             </div>
         }
         @if (_preflight is { } preflight)
         {
             <SetupPreflightView Result="preflight" Decisions="_decisions" DecisionsChanged="StateHasChanged" />
-            <button type="button" class="btn btn-primary btn-sm" data-testid="spp-apply" disabled="@(_busy || !preflight.CanApply || !SetupPreflightView.AllDecided(preflight, _decisions))" @onclick="ApplyAsync">Apply</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="spp-apply" Disabled="@(_busy || !preflight.CanApply || !SetupPreflightView.AllDecided(preflight, _decisions))" OnClick="ApplyAsync">Apply</Button>
         }
         @if (_applied is { } applied)
         {

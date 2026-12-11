@@ -51,7 +51,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
         var cut = Render<TargetSettingsComponent>();
 
         // Select QA profile which has persisted failed detection
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // CRITICAL: Initial status should show historical context, not active failure
@@ -74,7 +74,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
     public void InitialLoad_WithPersistedFailedDetection_OffersRetry()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // The Target Application tab owns the check, so the retry lives there.
@@ -93,7 +93,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
     public void InitialLoad_WithPersistedFailedDetection_AllowsTargetSelectionWithoutChangingHistoricalStatus()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // A historical failure does not prevent explicit target selection
@@ -137,7 +137,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
         JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult(settingsWithSuccess);
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Should show historical complete, not active complete
@@ -155,19 +155,19 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
         var cut = Render<TargetSettingsComponent>();
 
         // QA has failed, switch to it
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
         var qaLabel = cut.Find(".fa-detection-value").TextContent.Trim();
         qaLabel.Should().Contain("Last detection failed");
 
         // Switch to Production (no history)
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("Production")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("Production"));
         cut.Find("#target-tab-target").Click();
         var prodLabel = cut.Find(".fa-detection-value").TextContent.Trim();
         prodLabel.Should().Be("Not checked");
 
         // Switch back to QA - should still show historical failure, not production state
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
         var qaLabelAgain = cut.Find(".fa-detection-value").TextContent.Trim();
         qaLabelAgain.Should().Contain("Last detection failed");
@@ -188,7 +188,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Before detection: historical failure
@@ -237,7 +237,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
         JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult(settingsWithHistory);
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Should show stale state, not historical success
@@ -253,7 +253,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
     public void InitialLoad_DoesNotMarkProfileDirty()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Save button should be disabled (no changes made)
@@ -271,7 +271,7 @@ public sealed class FrontendAnalysisSettingsInitialStateTests : BunitContext
     public void HistoricalDetectionData_IsPreserved_NotDeleted()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         // Access the underlying profile through reflection to verify persisted state

@@ -22,14 +22,13 @@
 }
 @* Compact: one selection step — the current candidate's one-click choice, and this list as the way to choose another or change it. *@
 <label class="rse-field rse-primary-field">@(Compact ? State.PrimaryId is null ? State.Current is null ? Label : "Or choose another snapshot" : "Change snapshot" : Label)
-    <select @ref="_select" id="@SelectId" class="form-control" data-testid="@($"{Prefix}-primary")" value="@(State.PrimaryId?.ToString() ?? "")" disabled="@Busy"
-            @onchange="e => PickAsync(Guid.TryParse(e.Value?.ToString(), out var id) ? id : null)">
+    <Select @ref="_select" id="@SelectId" Class="form-control" data-testid="@($"{Prefix}-primary")" Value="@(State.PrimaryId?.ToString() ?? "")" Disabled="@Busy" OnChange="e => PickAsync(Guid.TryParse(e.Value?.ToString(), out var id) ? id : null)">
         <option value="">Choose source snapshot (none selected)</option>
         @foreach (var group in State.Snapshots.GroupBy(s => s.Repository))
         {
             <optgroup label="@group.Key">@foreach (var s in group) { <option value="@s.SnapshotId">@ReviewSourceScopeState.Option(s, MissingEvidenceLabel)</option> }</optgroup>
         }
-    </select>
+    </Select>
 </label>
 
 @code {
@@ -56,9 +55,9 @@
 
     private bool IsBound(ReviewSourceSnapshot snapshot) => State.ProjectBound.Contains(snapshot.SnapshotId);
 
-    private ElementReference _select;
+    private Select? _select;
     /// <summary>The snapshot select, for pages that move focus to it (e.g. a "next step" action).</summary>
-    public ElementReference SelectElement => _select;
+    public ElementReference SelectElement => _select?.Element ?? default;
 
     private async Task PickAsync(Guid? id)
     {
@@ -68,6 +67,6 @@
 
     public async Task FocusAsync()
     {
-        try { await _select.FocusAsync(); } catch (Exception ex) when (ex is Microsoft.JSInterop.JSException or InvalidOperationException) { }
+        if (_select is not null) await _select.FocusAsync();
     }
 }

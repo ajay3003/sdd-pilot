@@ -46,8 +46,8 @@
 .am-table th:first-child { width:34%; }
 .am-table th { font-weight:600; }
 .am-selected { background:#eff6ff; box-shadow:inset 3px 0 #2563eb; }
-.am-select { color:var(--clr-link,#1e40af); font:inherit; text-align:left; border:0; background:transparent; cursor:pointer; padding:0; overflow-wrap:break-word; }
-.am-select:focus-visible, ::deep button:focus-visible, ::deep a:focus-visible, ::deep .am-scroll:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+::deep .am-select { color:var(--clr-link,#1e40af); font:inherit; text-align:left; border:0; background:transparent; cursor:pointer; padding:0; overflow-wrap:break-word; }
+::deep .am-select:focus-visible, ::deep button:focus-visible, ::deep a:focus-visible, ::deep .am-scroll:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 .am-mobile { display:none; }
 .am-detail { border-top:1px solid var(--clr-border); padding-top:.75rem; display:grid; gap:.7rem; min-width:0; }
 .am-detail h4 { margin:0; font-size:1rem; overflow-wrap:break-word; }

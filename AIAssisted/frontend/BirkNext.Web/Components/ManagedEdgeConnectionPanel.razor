@@ -4,14 +4,14 @@
 
 <section class="fa-detection-summary fa-state-@RuntimeState" data-testid="managed-edge-panel" aria-label="Managed Edge authentication">
     <div class="fa-card-heading"><h3>Managed Edge / CDP</h3><span class="fa-card-status" role="status">Runtime: @RuntimeLabel</span></div>
-    <details><summary>Sign-in instructions</summary>
+    <Details Quiet="true"><SummaryContent>Sign-in instructions</SummaryContent><ChildContent>
         <p>Start a separate Edge instance, open @SafeOrigin and sign in manually. Complete MFA, PIN, passkeys and Conditional Access yourself, then re-check the target application. BirkNext never reads cookies, tokens or browser storage.</p>
-    </details>
+    </ChildContent></Details>
     <div class="fa-auth-steps">
     <div class="fa-auth-step">
     <h4>Step 1 — Edge</h4>
     <p role="status">@(Preflight is null ? "Not checked" : Preflight.EdgeStarted ? "Running" : Preflight.CanLaunchTestEdge || Preflight.CanConnect ? "Ready" : "Unavailable")</p>
-    <details><summary>Compatibility details</summary>
+    <Details Quiet="true"><SummaryContent>Compatibility details</SummaryContent><ChildContent>
     <dl class="fa-detail-list" data-testid="edge-compatibility">
         <div class="fa-dl-row"><dt>Local browser integration</dt><dd>@(Preflight is null ? "Not checked" : Preflight.LocalBrowserIntegrationAvailable ? "Available" : "Unavailable in this deployment mode")</dd></div>
         <div class="fa-dl-row"><dt>Edge installed</dt><dd>@(Preflight is null ? "Not checked" : Preflight.EdgeInstalled ? "Yes" : "No")</dd></div>
@@ -23,13 +23,13 @@
         <div class="fa-dl-row"><dt>Target application</dt><dd>@(Preflight is null ? "Not checked" : Preflight.TargetTabFound ? $"Found ({Preflight.TargetTabCount} tab{(Preflight.TargetTabCount == 1 ? "" : "s")})" : "Not opened yet")</dd></div>
         <div class="fa-dl-row"><dt>Edge started by BirkNext</dt><dd>@(Preflight is null ? "—" : Preflight.EdgeStarted ? "Yes" : "No")</dd></div>
     </dl>
-    </details>
+    </ChildContent></Details>
     @if (Preflight?.FailureReason is { } reason)
     {
         <p role="status" data-testid="edge-preflight-reason">@reason</p>
     }
-    <button type="button" class="btn-secondary" disabled="@(Runtime is null || Runtime.PreflightBusy || Profile is null)" @onclick="Check">Check Edge compatibility</button>
-    <button type="button" class="btn-secondary" disabled="@(Runtime is null || Runtime.PreflightBusy || Runtime.Busy || Profile is null || Preflight?.CanLaunchTestEdge != true)" @onclick="Launch">Start Edge for authenticated testing</button>
+    <Button Disabled="@(Runtime is null || Runtime.PreflightBusy || Profile is null)" OnClick="Check">Check Edge compatibility</Button>
+    <Button Disabled="@(Runtime is null || Runtime.PreflightBusy || Runtime.Busy || Profile is null || Preflight?.CanLaunchTestEdge != true)" OnClick="Launch">Start Edge for authenticated testing</Button>
 
     </div>
     <div class="fa-auth-step">
@@ -44,11 +44,11 @@
         <div class="fa-dl-row"><dt>Target tab</dt><dd>@TargetTabLabel</dd></div>
         <div class="fa-dl-row"><dt>Target</dt><dd>@Profile?.Name</dd></div>
     </dl>
-    <button type="button" class="btn-secondary" disabled="@(Runtime is null || Runtime.Busy || Profile is null || Preflight?.LocalBrowserIntegrationAvailable == false)" @onclick="Connect">@(Preflight?.EdgeStarted == true || Status.SessionId is not null ? "Re-check target application" : "Connect to existing Edge")</button>
-    <button type="button" class="btn-secondary" disabled="@(Runtime is null || Runtime.Busy || Status.State is not (ManagedEdgeState.ConnectedUnproven or ManagedEdgeState.ConnectedAuthenticated))" @onclick="Verify">Verify authenticated access</button>
-    <button type="button" class="btn-secondary" disabled="@(Runtime is null || Status.SessionId is null)" @onclick="Disconnect">Disconnect BirkNext from Edge</button>
+    <Button Disabled="@(Runtime is null || Runtime.Busy || Profile is null || Preflight?.LocalBrowserIntegrationAvailable == false)" OnClick="Connect">@(Preflight?.EdgeStarted == true || Status.SessionId is not null ? "Re-check target application" : "Connect to existing Edge")</Button>
+    <Button Disabled="@(Runtime is null || Runtime.Busy || Status.State is not (ManagedEdgeState.ConnectedUnproven or ManagedEdgeState.ConnectedAuthenticated))" OnClick="Verify">Verify authenticated access</Button>
+    <Button Disabled="@(Runtime is null || Status.SessionId is null)" OnClick="Disconnect">Disconnect BirkNext from Edge</Button>
 
-    <details><summary>Browser delivery details</summary>
+    <Details Quiet="true"><SummaryContent>Browser delivery details</SummaryContent><ChildContent>
     <dl class="fa-detail-list" data-testid="edge-browser-delivery">
         <div class="fa-dl-row"><dt>Configured target</dt><dd>@(Status.TargetOrigin ?? SafeOrigin)</dd></div>
         <div class="fa-dl-row"><dt>Configured trust</dt><dd data-testid="edge-configured-trust">@ConfiguredTrustLabel</dd></div>
@@ -58,7 +58,7 @@
         <div class="fa-dl-row"><dt>Correlation evidence</dt><dd data-testid="edge-correlation">@(Status.CorrelationEvidence ?? "—")</dd></div>
     </dl>
 
-    </details>
+    </ChildContent></Details>
     </div>
     <div class="fa-auth-step">
     <h4>Step 4 — Authenticated access</h4>
@@ -67,7 +67,7 @@
         <p role="status" data-testid="edge-enterprise-protection"><strong>Authenticated browser automation: Blocked</strong><br />Enterprise browser protection prevents debugger attachment to this target.</p>
     }
     <p role="status"><strong>@(Status.AuthenticatedBrowserAvailable ? "Verified" : "Not verified")</strong></p>
-    <details><summary>Access evidence</summary>@Status.Evidence</details>
+    <Details Quiet="true"><SummaryContent>Access evidence</SummaryContent><ChildContent>@Status.Evidence</ChildContent></Details>
     @if (Status.Probe is { } probe)
     {
         <p>Safe request: HTTP @probe.StatusCode · @probe.ContentType · @probe.ElapsedMs ms. Response bodies are not captured.</p>

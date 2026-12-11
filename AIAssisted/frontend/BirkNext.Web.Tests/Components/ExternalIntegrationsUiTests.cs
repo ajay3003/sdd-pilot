@@ -111,9 +111,9 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
         cut.Find("[data-testid=ei-detect]").Click();
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=ei-accept]").Should().HaveCount(2));
-        cut.FindAll("[data-testid=ei-accept]").Should().OnlyContain(b => b.ClassList.Contains("btn-primary"), "accepting a detected system is the next safe action");
-        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("btn-secondary", "while candidates are pending, Accept is the one primary action");
-        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("btn-secondary", "manual add stays the fallback");
+        cut.FindAll("[data-testid=ei-accept]").Should().OnlyContain(b => b.ClassList.Contains("ui-btn-primary"), "accepting a detected system is the next safe action");
+        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("ui-btn-secondary", "while candidates are pending, Accept is the one primary action");
+        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("ui-btn-secondary", "manual add stays the fallback");
         cut.FindAll("[data-testid=ei-proposal-provenance]").Select(p => p.TextContent).Should().OnlyContain(t => t.Contains("Detected from: Integration Quality Review"));
         JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("ei-proposals-heading", "the result region takes focus; the next Tab reaches the first Accept");
         cut.Find("#ei-proposals-heading").GetAttribute("tabindex").Should().Be("-1");
@@ -184,8 +184,8 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=ei-empty]"));
         cut.FindAll("[data-testid=ei-empty-detect], [data-testid=ei-empty-add], [data-testid=ei-empty-import]").Should().BeEmpty("no second set of the same actions");
         cut.FindAll("[data-testid=ei-detect], [data-testid=ei-add], [data-testid=ei-import]").Should().HaveCount(3);
-        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("btn-primary", "Detect is the next step");
-        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("ui-btn-primary", "Detect is the next step");
+        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("ui-btn-secondary");
         cut.Find("[data-testid=ei-steps] [data-step=detect]").GetAttribute("aria-current").Should().Be("step");
         cut.Find("[data-testid=ei-add]").Click();
         cut.Find("[data-testid=ei-add-form]").Should().NotBeNull();
@@ -209,8 +209,8 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
         StepState(cut, "configure").Should().Be("Current");
         StepState(cut, "validate").Should().Be("Waiting");
         cut.Find("[data-testid=ei-summary-detected]").TextContent.Should().Be("0", "no system is invented from catalog proposals");
-        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("btn-primary");
-        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("ui-btn-primary");
+        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("ui-btn-secondary");
         _api.Saved.Should().BeEmpty();
     }
 
@@ -426,7 +426,7 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
         cut.Find("[data-testid=slp-status]").TextContent.Should().Be("Package ready");
         cut.Find("[data-testid=slp-status]").GetAttribute("title").Should().Be("Package is valid. Destination readiness is checked during preflight.");
         var open = cut.Find("[data-testid=slp-open]");
-        open.ClassList.Should().Contain("btn-primary");
+        open.ClassList.Should().Contain("ui-btn-primary");
         open.GetAttribute("aria-expanded").Should().Be("false");
         open.GetAttribute("aria-controls").Should().Be("slp-detail");
 
@@ -475,9 +475,9 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
         var cut = Render<ExternalIntegrationsPane>(p => p.Add(c => c.EnvironmentId, Env));
         cut.WaitForAssertion(() => cut.Find("[data-testid=ei-detect]").HasAttribute("disabled").Should().BeFalse());
 
-        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("btn-primary", "discover first");
-        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("btn-secondary").And.NotContain("btn-primary", "manual creation is the fallback");
-        cut.FindAll(".ei-actions .btn-primary").Should().ContainSingle();
+        cut.Find("[data-testid=ei-detect]").ClassList.Should().Contain("ui-btn-primary", "discover first");
+        cut.Find("[data-testid=ei-add]").ClassList.Should().Contain("ui-btn-secondary").And.NotContain("ui-btn-primary", "manual creation is the fallback");
+        cut.FindAll(".ei-actions .ui-btn-primary").Should().ContainSingle();
         cut.FindAll(".ei-actions > *").Select(e => e.GetAttribute("data-testid")).Should().Equal("ei-detect", "ei-add", "ei-import", "ei-export", "ei-library");
         if (empty)
             cut.Find("[data-testid=ei-empty]").TextContent.Should().Contain("No connected systems are configured for this environment.").And.Contain("nothing is registered until you accept it");

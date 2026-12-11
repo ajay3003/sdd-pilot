@@ -242,7 +242,7 @@ public sealed class DetectionVerificationCopyTests : BunitContext
     private IRenderedComponent<BirkNext.Web.Components.FrontendAnalysisSettings> Detect()
     {
         var cut = Render<BirkNext.Web.Components.FrontendAnalysisSettings>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("M2LB DEV")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Detected from target"));
         return cut;

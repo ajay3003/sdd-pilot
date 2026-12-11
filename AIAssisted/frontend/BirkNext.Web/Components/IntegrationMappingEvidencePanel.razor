@@ -2,10 +2,10 @@
 @* Result of a read-only mapping evidence check. Evidence strength and mapping provenance are shown side by side and never merged:
    Strong evidence leaves a Suggested mapping Suggested until a person presses Confirm. *@
 <section class="mapping-evidence" tabindex="-1" @ref="_panel" aria-labelledby="@_headingId" data-testid="mapping-evidence" data-state="@Result.OverallState">
-    <h4 id="@_headingId">Mapping evidence <span class="mapping-badge" data-testid="mapping-state">@IntegrationMappingEvidenceCheck.Label(Result.OverallState)</span></h4>
+    <h4 id="@_headingId">Mapping evidence <Tag Class="mapping-badge" data-testid="mapping-state">@IntegrationMappingEvidenceCheck.Label(Result.OverallState)</Tag></h4>
     <p>
         <span class="mapping-subject">@(Result.Topic ?? "Topic not configured") → @(Result.SuggestedConsumer ?? "Consumer not assigned")</span>
-        @if (ConsumerState is ConsumerMappingState.Suggested or ConsumerMappingState.Confirmed) { <span class="mapping-badge" data-testid="mapping-provenance">@ConsumerState</span> }
+        @if (ConsumerState is ConsumerMappingState.Suggested or ConsumerMappingState.Confirmed) { <Tag Class="mapping-badge" data-testid="mapping-provenance">@ConsumerState</Tag> }
     </p>
     <p class="mapping-muted" data-testid="mapping-meaning">@Meaning(Result.OverallState)</p>
     <dl class="mapping-groups" data-testid="mapping-groups">
@@ -35,9 +35,9 @@
     <ul data-testid="mapping-follow-up">@foreach (var item in Result.ManualFollowUp) { <li>@item</li> }</ul>
 
     <div class="mapping-actions">
-        @if (CanConfirm) { <button type="button" class="btn-secondary" data-testid="mapping-confirm" @onclick="OnConfirm">Confirm mapping</button> }
+        @if (CanConfirm) { <Button data-testid="mapping-confirm" OnClick="OnConfirm">Confirm mapping</Button> }
         @if (CanConfigure && Result.OverallState is not IntegrationMappingEvidenceState.StrongEvidence)
-        { <button type="button" class="btn-secondary" data-testid="mapping-configure" @onclick="OnConfigure">Configure runtime evidence</button> }
+        { <Button data-testid="mapping-configure" OnClick="OnConfigure">Configure runtime evidence</Button> }
     </div>
     @if (CanConfigure && Result.OverallState == IntegrationMappingEvidenceState.NotTestable) { <p class="mapping-muted">Configure runtime evidence and run the check again.</p> }
 

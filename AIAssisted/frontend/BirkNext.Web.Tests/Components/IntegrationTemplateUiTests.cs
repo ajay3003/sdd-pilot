@@ -482,7 +482,7 @@ public sealed class IntegrationTemplateUiTests : BunitContext
         proposal.QuerySelectorAll("[data-testid=ip-pack-proposal-evidence-items] li").Select(li => li.TextContent).Should().Contain(i => i.Contains("MU (Meldingsutveksleren) source: Tiltak 2.zip"));
         proposal.QuerySelector("[data-testid=ip-pack-proposal-why]")!.TextContent.Should().Contain("Required by the Demo pack Test Pack");
         proposal.QuerySelector("[data-testid=ip-pack-proposal-ready-note]")!.TextContent.Should().Contain("No unresolved discovery decision").And.Contain("is not configured");
-        proposal.QuerySelector("[data-testid=ip-pack-proposal-review]")!.ClassList.Should().Contain("btn-primary", "Review & add is the next action; the badge only states the state");
+        proposal.QuerySelector("[data-testid=ip-pack-proposal-review]")!.ClassList.Should().Contain("ui-btn-primary", "Review & add is the next action; the badge only states the state");
         cut.Find("[data-testid=ip-summary-proposals]").TextContent.Should().Be("1", "an evidence-backed Test Pack proposal is a relevant proposal");
         cut.Find("[data-testid=ip-summary-ready]").TextContent.Should().Be("1");
         cut.Find("[data-testid=ip-summary-decisions]").TextContent.Should().Be("0");

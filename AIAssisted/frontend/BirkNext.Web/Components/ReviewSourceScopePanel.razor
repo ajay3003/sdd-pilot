@@ -48,7 +48,7 @@
                     var choices = c.MatchingSnapshotIds.Select(id => State.Snapshots.FirstOrDefault(s => s.SnapshotId == id)).OfType<ReviewSourceSnapshot>().ToList();
                     var pick = State.Related.TryGetValue(c.RepositoryKey, out var inc) ? inc : State.RelatedChoice.TryGetValue(c.RepositoryKey, out var ch) ? ch : choices.FirstOrDefault()?.SnapshotId;
                     <li class="rse-related-item" data-testid="@($"{Prefix}-related-candidate")" data-repository="@c.Repository" data-state="@c.State">
-                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <Tag Color="UiColor.Neutral">@c.Confidence</Tag> <span class="rse-badge rse-badge-@(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</span>@if (included) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" data-testid="@($"{Prefix}-related-included")"><Icon Name="IconName.Checkmark" /> Included</Tag> }</p>
+                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <Tag Color="UiColor.Neutral">@c.Confidence</Tag> <Tag Color="@UiTone.Color(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" Class='@($"rse-badge rse-badge-{(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")}")' data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</Tag>@if (included) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" data-testid="@($"{Prefix}-related-included")"><Icon Name="IconName.Checkmark" /> Included</Tag> }</p>
                         <p class="rse-muted" data-testid="@($"{Prefix}-related-reason")">@c.Reason</p>
                         <ul class="rse-list" data-testid="@($"{Prefix}-related-evidence")">@foreach (var e in c.Evidence) { <li><strong>@e.Kind</strong> — @e.Detail@(e.Projects > 0 ? $" ({e.Projects} project(s))" : "")@if (e.Examples.Count > 0) { <br /><span class="rse-muted rse-mono">@string.Join(" · ", e.Examples.Take(3))</span> }</li> }</ul>
                         @if (choices.Count == 0)
@@ -60,7 +60,7 @@
                             <div class="rse-actions">
                                 @if (choices.Count > 1)
                                 {
-                                    <label class="rse-field">Snapshot of @c.Repository <select class="form-control" data-testid="@($"{Prefix}-related-snapshot")" value="@pick" disabled="@(Busy || included)" @onchange="e => { if (Guid.TryParse(e.Value?.ToString(), out var id)) State.RelatedChoice[c.RepositoryKey] = id; }">@foreach (var s in choices) { <option value="@s.SnapshotId">@ReviewSourceScopeState.Option(s)</option> }</select></label>
+                                    <label class="rse-field">Snapshot of @c.Repository <ValueSelect Class="form-control" data-testid="@($"{Prefix}-related-snapshot")" Value="@pick" Disabled="@(Busy || included)" OnChange="e => { if (Guid.TryParse(e.Value?.ToString(), out var id)) State.RelatedChoice[c.RepositoryKey] = id; }">@foreach (var s in choices) { <option value="@s.SnapshotId">@ReviewSourceScopeState.Option(s)</option> }</ValueSelect></label>
                                 }
                                 else { <span class="rse-muted">Available snapshot: <span class="rse-wrap">@choices[0].ArchiveName</span> · <code>@ReviewSourceScopes.Short(choices[0].Fingerprint)</code></span> }
                                 @if (included) { <Button data-testid="@($"{Prefix}-related-remove")" Disabled="@Busy" OnClick="() => ChangedAsync(() => State.Remove(c.RepositoryKey))">Remove<span class="visually-hidden"> @c.Repository</span></Button> }
@@ -76,19 +76,19 @@
                 @if (manual.Count > 0)
                 {
                     <label class="rse-field">Add another source snapshot (not detected)
-                        <select class="form-control" data-testid="@($"{Prefix}-add-related")" value="" disabled="@Busy" @onchange="AddManualAsync">
+                        <Select Class="form-control" data-testid="@($"{Prefix}-add-related")" Value="" Disabled="@Busy" OnChange="AddManualAsync">
                             <option value="">Choose a related source snapshot</option>
                             @foreach (var s in manual) { <option value="@s.SnapshotId">@s.Repository · @ReviewSourceScopeState.Option(s, MissingEvidenceLabel)</option> }
-                        </select>
+                        </Select>
                     </label>
                 }
                 @if (State.Related.Count > 0)
                 {
-                    <ul class="rse-chips" data-testid="@($"{Prefix}-related-included-list")">
+                    <ul class="rse-included-list" data-testid="@($"{Prefix}-related-included-list")">
                         @foreach (var (key, id) in State.Related.OrderBy(r => r.Key, StringComparer.Ordinal))
                         {
                             var s = State.Snapshots.FirstOrDefault(x => x.SnapshotId == id);
-                            <li data-testid="@($"{Prefix}-related-chip")"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span>@(s?.Repository ?? key) · <code>@ReviewSourceScopes.Short(s?.Fingerprint ?? "")</code>@if (s is { HasConsumerEvidence: false }) { <span class="rse-muted"> · @(MissingEvidenceLabel ?? "no evidence for this review")</span> } <button type="button" class="rse-link" @onclick="() => ChangedAsync(() => State.Remove(key))">Remove<span class="visually-hidden"> @(s?.Repository ?? key)</span></button></li>
+                            <li data-testid="@($"{Prefix}-related-chip")"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span>@(s?.Repository ?? key) · <code>@ReviewSourceScopes.Short(s?.Fingerprint ?? "")</code>@if (s is { HasConsumerEvidence: false }) { <span class="rse-muted"> · @(MissingEvidenceLabel ?? "no evidence for this review")</span> } <Button Variant="ButtonVariant.Link" Class="rse-link" OnClick="() => ChangedAsync(() => State.Remove(key))">Remove<span class="visually-hidden"> @(s?.Repository ?? key)</span></Button></li>
                         }
                     </ul>
                 }

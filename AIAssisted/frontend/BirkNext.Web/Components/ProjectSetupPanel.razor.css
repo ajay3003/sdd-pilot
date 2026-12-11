@@ -21,8 +21,8 @@
 .psp-badge-strong { border-color: var(--clr-success-border, #4ac26b); }
 .psp-badge-possible { border-style: dashed; }
 .psp-add { display: grid; gap: .2rem; font-size: .85rem; margin-top: .3rem; }
-.psp-expected { border-top: 1px solid var(--clr-border, #d0d7de); padding-top: .5rem; display: grid; gap: .35rem; }
-.psp-expected[open] { gap: .5rem; }
+::deep .psp-expected { border-top: 1px solid var(--clr-border, #d0d7de); padding-top: .5rem; display: grid; gap: .35rem; }
+::deep .psp-expected[open] { gap: .5rem; }
 .psp-summary h5 { margin: 0 0 .25rem; font-size: .9rem; }
 .psp-summary ul { margin: 0; padding-left: 1.1rem; font-size: .875rem; }
 .psp-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

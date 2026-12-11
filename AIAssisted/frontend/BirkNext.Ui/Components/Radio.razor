@@ -1,0 +1,30 @@
+@* 2026-12-11 (Target Environments on the kit): one radio button of a group (same Name). With Label it is its own <label>; without, the bare
+   input for a page that already labels it (extra attributes land on the input). OnChange fires when this radio is chosen. Domain-free. For a
+   short set of view choices use ToggleGroup. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-radio-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+        <input type="radio" class="ui-radio" name="@Name" value="@Value" checked="@Checked" disabled="@Disabled" @onchange="OnChange" data-testid="@TestId" />
+        <span class="ui-radio-text">@Label@if (Description is { Length: > 0 }) {<span class="ui-radio-description">@Description</span>}</span>
+    </label>
+}
+else
+{
+    <input type="radio" class="@UiClass.Join("ui-radio", Class)" name="@Name" value="@Value" checked="@Checked" disabled="@Disabled" title="@Help" aria-label="@AriaLabel"
+           @onchange="OnChange" data-testid="@TestId" @attributes="AdditionalAttributes" />
+}
+
+@code {
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

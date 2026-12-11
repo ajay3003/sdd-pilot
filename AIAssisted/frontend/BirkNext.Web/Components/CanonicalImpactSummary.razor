@@ -44,8 +44,7 @@
         }
         @if (Impact.Entities.Count > 0)
         {
-            <details class="cis-entities">
-                <summary>Impacted items and why (@Impact.Entities.Count)</summary>
+            <Details Quiet="true" Class="cis-entities"><SummaryContent>Impacted items and why (@Impact.Entities.Count)</SummaryContent><ChildContent>
                 <ul class="cis-list" data-testid="@($"{TestId}-entities")">
                     @foreach (var e in Impact.Entities.Take(MaxRows))
                     {
@@ -56,7 +55,7 @@
                     }
                 </ul>
                 @if (Impact.Entities.Count > MaxRows) { <p class="cis-muted cis-small">Showing the first @MaxRows (direct first).</p> }
-            </details>
+            </ChildContent></Details>
         }
         else { <p class="cis-muted" data-testid="@($"{TestId}-none")">No established or candidate relation makes anything depend on this.</p> }
         @foreach (var l in Impact.Limitations) { <p class="cis-muted cis-small" data-testid="@($"{TestId}-limitation")">@l</p> }

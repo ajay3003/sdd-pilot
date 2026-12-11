@@ -7,6 +7,6 @@
 .had-readiness { font-weight: 700; }
 .had-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .had-result { border-top: 1px solid var(--border-color, #d8dee8); margin-top: 1rem; padding-top: 1rem; }
-.had-details { margin-top: 1rem; }
-.had-details summary { cursor: pointer; font-weight: 600; }
-.had-details li { margin-block: .6rem; overflow-wrap: anywhere; }
+::deep .had-details { margin-top: 1rem; }
+::deep .had-details summary { cursor: pointer; font-weight: 600; }
+::deep .had-details li { margin-block: .6rem; overflow-wrap: anywhere; }

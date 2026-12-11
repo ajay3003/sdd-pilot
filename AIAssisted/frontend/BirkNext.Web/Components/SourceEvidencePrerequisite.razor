@@ -4,7 +4,7 @@
 <div class="rse-gate rse-@Requirement" data-testid="@($"{Prefix}-source-gate")" data-state="@StateName">
     @if (ShowStatusLine)
     {
-        <p class="rse-line"><strong>@Title</strong> <span class="rse-badge rse-badge-@Tone" data-testid="@($"{Prefix}-source-state")">@StateLabel</span>
+        <p class="rse-line"><strong>@Title</strong> <Tag Color="@UiTone.Color(Tone)" Class='@($"rse-badge rse-badge-{(Tone)}")' data-testid="@($"{Prefix}-source-state")">@StateLabel</Tag>
             <span class="rse-muted">@(RequirementText ?? (Requirement == ReviewSourceRequirement.RequiredForSourceChecks ? "Required for source checks" : "Optional — the review runs without it"))</span></p>
     }
     @if (!SourceAnalysisEnabled)

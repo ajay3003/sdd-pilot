@@ -1,0 +1,51 @@
+@typeparam TValue
+@* 2026-12-11 (Target Environments on the kit): a select whose value is any type Blazor can bind (an enum, a Guid, a number, nullable too). The
+   page supplies the <option> elements (their value is the text form of TValue, e.g. the enum name; "" = null). @bind-Value and
+   @bind-Value:after work; OnChange passes the browser's change event. Without Label it is the bare select. Domain-free; for a string choice
+   from (value, text) pairs use Select, for every value of an enum EnumSelect. *@
+@if (Label is { Length: > 0 })
+{
+    <label class="@UiClass.Join("ui-select-field", Class)" title="@Help">
+        <span class="ui-select-label">@Label</span>
+        <select class="ui-select" disabled="@Disabled" value="@Text" @onchange="OnChangeAsync" @ref="_element" data-testid="@TestId" @attributes="AdditionalAttributes">@ChildContent</select></label>
+}
+else
+{
+    <select class="@UiClass.Join("ui-select", Class)" disabled="@Disabled" value="@Text" @onchange="OnChangeAsync" @ref="_element" data-testid="@TestId" title="@Help" aria-label="@AriaLabel"
+            @attributes="AdditionalAttributes">@ChildContent</select>
+}
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public TValue Value { get; set; } = default!;
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? Text => BindConverter.FormatValue(Value, System.Globalization.CultureInfo.InvariantCulture)?.ToString();
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        if (BindConverter.TryConvertTo<TValue>(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var value))
+            await ValueChanged.InvokeAsync(value);
+        await OnChange.InvokeAsync(e);
+    }
+
+    private ElementReference _element;
+
+    /// <summary>The underlying element, for a caller that hands it on (e.g. to scroll or focus it later).</summary>
+    public ElementReference Element => _element;
+
+    /// <summary>Moves keyboard focus to the field (e.g. the first field when a form opens).</summary>
+    public async Task FocusAsync(bool preventScroll = false)
+    {
+        try { await _element.FocusAsync(preventScroll); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+}

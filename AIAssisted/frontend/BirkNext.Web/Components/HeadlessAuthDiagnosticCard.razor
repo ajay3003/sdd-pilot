@@ -21,9 +21,9 @@
     }
     @if (_proof is { Available: false }) { <p role="status">@_proof.Reason</p> }
     <div class="had-actions">
-        <button type="button" class="btn-secondary" data-testid="had-check" disabled="@(_running || !Eligible)" @onclick="CheckAsync">Check browser automation status</button>
-        <button type="button" class="btn-primary" data-testid="had-run" disabled="@(_running || !Eligible)" @onclick="RunAsync">@(_running ? "Running headless diagnostic…" : _report is null ? "Run headless authentication diagnostic" : "Run again")</button>
-        @if (_running) { <button type="button" class="btn-secondary" data-testid="had-cancel" @onclick="Cancel">Cancel diagnostic</button> }
+        <Button data-testid="had-check" Disabled="@(_running || !Eligible)" OnClick="CheckAsync">Check browser automation status</Button>
+        <Button Variant="ButtonVariant.Primary" data-testid="had-run" Disabled="@(_running || !Eligible)" OnClick="RunAsync">@(_running ? "Running headless diagnostic…" : _report is null ? "Run headless authentication diagnostic" : "Run again")</Button>
+        @if (_running) { <Button data-testid="had-cancel" OnClick="Cancel">Cancel diagnostic</Button> }
     </div>
     @if (_running) { <p role="status" aria-live="polite">Observing a dedicated headless Edge session. No credential entry or human approval is performed.</p> }
     @if (_cancelled) { <p role="status" data-testid="had-cancelled">Cancelled. Diagnostic-owned resources are being cleaned up by the runtime.</p> }
@@ -58,9 +58,8 @@
             @foreach (var observation in r.Observations) { <p>Additional observation: @observation</p> }
             <p>Identity context: @r.IdentityContext. Dedicated QA automation identity: @r.AutomationIdentity. Automation authentication strategy: Not configured.</p>
             <p>A dedicated QA automation identity with an approved non-interactive authentication design may behave differently.</p>
-            <button type="button" class="btn-secondary" data-testid="had-copy" @onclick="CopyAsync">@(_copied ? "IT report copied" : "Copy IT report")</button>
-            <details class="had-details" data-testid="had-details">
-                <summary>Technical details</summary>
+            <Button data-testid="had-copy" OnClick="CopyAsync">@(_copied ? "IT report copied" : "Copy IT report")</Button>
+            <Details Quiet="true" Class="had-details" data-testid="had-details"><SummaryContent>Technical details</SummaryContent><ChildContent>
                 <dl class="had-summary">
                     <div><dt>Diagnostic ID</dt><dd>@r.DiagnosticId</dd></div>
                     <div><dt>Browser prerequisite ID</dt><dd>@r.PrerequisiteDiagnosticId</dd></div>
@@ -79,7 +78,7 @@
                 <h5>Sanitized navigation trace</h5>
                 @if (r.Navigation.Count == 0) { <p>No navigation evidence collected.</p> }
                 <ol>@foreach (var nav in r.Navigation) { <li>@nav.Timestamp.ToString("HH:mm:ss.fff 'UTC'") — <code>@nav.Url</code>@(nav.SecondaryPage ? " (sign-in popup)" : "")</li> }</ol>
-            </details>
+            </ChildContent></Details>
         </div>
     }
 </section>

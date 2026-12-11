@@ -47,7 +47,7 @@
 .fa-advanced-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding-top: .75rem; }
 .fa-form-row-compact { display: flex; gap: 1rem; align-items: end; grid-column: 1 / -1; flex-wrap: wrap; }
 .fa-form-row-compact .form-control { max-width: 7rem; }
-.fa-tab:focus-visible, .fa-profile-chip:focus-visible, .fa-advanced summary:focus-visible { outline: 3px solid var(--clr-primary); outline-offset: 2px; }
+::deep .fa-profile-chip:focus-visible, .fa-advanced summary:focus-visible { outline: 3px solid var(--clr-primary); outline-offset: 2px; }
 
 
 /* ── Profile chips row ──────────────────────────────────────────────────────── */
@@ -68,7 +68,7 @@
     min-width: 0;
 }
 
-.fa-profile-chip {
+::deep .fa-profile-chip {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -84,12 +84,12 @@
     white-space: nowrap;
 }
 
-.fa-profile-chip:hover {
+::deep .fa-profile-chip:hover {
     border-color: var(--clr-border-hover);
     background: var(--clr-surface);
 }
 
-.fa-profile-chip-selected {
+::deep .fa-profile-chip-selected {
     border-color: var(--clr-primary);
     background: var(--clr-surface-selected);
     color: var(--clr-primary);
@@ -201,36 +201,7 @@
 
 /* ── Section tabs ────────────────────────────────────────────────────────────── */
 
-.fa-section-tabs {
-    display: flex;
-    gap: 0;
-    border-bottom: 1px solid var(--clr-border);
-    background: var(--clr-surface-white);
-    flex-wrap: wrap;
-}
-
-.fa-tab {
-    padding: 0.6rem 0.9rem;
-    font-size: 0.825rem;
-    font-weight: 500;
-    color: var(--clr-text-subtle);
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: color var(--transition), border-color var(--transition);
-}
-
-.fa-tab:hover {
-    color: var(--clr-text-body);
-}
-
-.fa-tab-active {
-    color: var(--clr-primary);
-    border-bottom-color: var(--clr-primary);
-    font-weight: 600;
-}
+::deep .fa-section-tabs { background: var(--clr-surface-white); margin: 0; padding-top: .25rem; }
 
 
 /* ── Tab content area ────────────────────────────────────────────────────────── */
@@ -1144,7 +1115,7 @@
 .fa-stat-warn { color: var(--clr-warning); font-weight: 600; }
 .fa-stat-err { color: var(--clr-danger);  font-weight: 600; }
 
-.fa-apply-suggestion,
+::deep .fa-apply-suggestion,
 ::deep .fa-endpoint-proposal .fa-apply-suggestion {
     margin-left: 0.5rem;
     padding: 0.2rem 0.45rem;
@@ -1157,8 +1128,8 @@
     cursor: pointer;
 }
 
-.fa-apply-suggestion:hover,
-.fa-apply-suggestion:focus-visible,
+::deep .fa-apply-suggestion:hover,
+::deep .fa-apply-suggestion:focus-visible,
 ::deep .fa-endpoint-proposal .fa-apply-suggestion:hover,
 ::deep .fa-endpoint-proposal .fa-apply-suggestion:focus-visible {
     background: var(--clr-primary-bg, #eff6ff);
@@ -1306,8 +1277,7 @@
 @media (max-width: 480px) {
     .fa-result-grid, .fa-advanced-grid, .fa-form-grid { grid-template-columns: 1fr; }
     .fa-result { margin: .75rem; }
-    .fa-section-tabs { gap: .125rem; }
-    .fa-tab { flex: 1 1 auto; min-height: 44px; padding: .6rem; }
+    ::deep .fa-section-tabs .ui-tab { flex: 1 1 auto; min-height: 44px; }
     .fa-browser-detection-waiting {
         padding: 0.75rem;
     }
@@ -1369,7 +1339,7 @@
 .fa-engine-requires { font-size: .78rem; color: var(--clr-text-muted); }
 
 .fa-engines-note { margin: .35rem 0 0; font-size: .78rem; color: var(--clr-text-muted); }
-.fa-engines-link { color: var(--clr-primary); }
+::deep .fa-engines-link { color: var(--clr-primary); }
 
 /* The per-row meaning is for assistive technology; the labelled help above the table shows it once visually. */
 .fa-engine-policy-help { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -1380,11 +1350,11 @@
 .fa-engines-help dd { margin: .1rem 0 0; color: var(--clr-text-muted); }
 .fa-engines-tablewrap:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; }
 .fa-engines-links { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .82rem; }
-.fa-engines-link:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; border-radius: 2px; }
+::deep .fa-engines-link:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; border-radius: 2px; }
 .fa-engines-confirm { display: grid; gap: .3rem; padding: .5rem .7rem; border: 1px solid var(--clr-border); border-radius: 10px; font-size: .82rem; max-width: 42rem; }
 .fa-engines-confirm p { margin: 0; }
 .fa-engines-confirm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
-.fa-engines-cancel { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+::deep .fa-engines-cancel { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
 
 /* The section's own width decides (the settings content is narrow even on wide screens): rows stack with their labels. */
 @container (max-width: 640px) {
@@ -1479,8 +1449,8 @@
 .fa-cwv-confirm { display: grid; gap: .3rem; padding: .5rem .7rem; border: 1px solid var(--clr-border); border-radius: 10px; font-size: .82rem; max-width: 42rem; }
 .fa-cwv-confirm p { margin: 0; }
 .fa-cwv-confirm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
-.fa-cwv-cancel { background: none; border: 0; padding: 0; font: inherit; color: var(--clr-primary); text-decoration: underline; cursor: pointer; }
-.fa-cwv-cancel:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; }
+::deep .fa-cwv-cancel { background: none; border: 0; padding: 0; font: inherit; color: var(--clr-primary); text-decoration: underline; cursor: pointer; }
+::deep .fa-cwv-cancel:focus-visible { outline: 2px solid var(--clr-primary); outline-offset: 2px; }
 @container (max-width: 520px) {
     .fa-cwv-table thead { display: none; }
     .fa-cwv-table tbody tr { display: block; padding: .4rem 0; border-bottom: 1px solid var(--clr-border-subtle); }
@@ -1489,18 +1459,10 @@
     .fa-cwv-band { white-space: normal; }
 }
 
-/* Grouped section tabs (General · Discovery · Quality settings · Integrations): captions are plain text, only tabs are interactive. */
-.fa-section-tab-groups { gap: .25rem 1.25rem; align-items: flex-end; padding-top: .25rem; }
-.fa-tab-group { display: grid; gap: .1rem; min-width: 0; }
-.fa-tab-group-caption { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #475467; padding: 0 .9rem; cursor: default; user-select: none; }
-.fa-tab-group-tabs { display: flex; flex-wrap: wrap; }
-@media (max-width: 760px) {
-    .fa-section-tab-groups { display: grid; gap: .4rem; }
-    .fa-tab-group-caption { padding: 0 .25rem; }
 }
 
 /* A long environment name wraps inside its chip instead of widening the page. */
-.fa-profile-chip { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+::deep .fa-profile-chip { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 
 /* Authentication-specific limitation inside the detection result, with a link-styled action to the Authentication tab. */
 
@@ -1517,13 +1479,13 @@
 .fa-target-summary h3 { margin: 0; font-size: 1.05rem; }
 .fa-target-url { margin: .125rem 0 0; font-family: var(--font-mono, monospace); font-size: .875rem; overflow-wrap: anywhere; }
 .fa-target-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
-.fa-target-badges { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; }
+.fa-target-tag-list { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; }
 .fa-target-next, .fa-target-alt { margin: 0; font-size: .875rem; color: var(--clr-text-muted); }
 .fa-target-evidence { margin: .5rem 0 1rem; }
 .fa-target-evidence > summary { cursor: pointer; font-weight: 600; margin-bottom: .5rem; }
 
 /* Disabled environment types (Local, Production; 2026-11-23): listed, never selectable. */
-.fa-profile-chip-disabled { opacity: .55; cursor: not-allowed; }
+::deep .fa-profile-chip-disabled { opacity: .55; cursor: not-allowed; }
 .fa-disabled-badge { font-size: 0.7rem; font-weight: 600; color: var(--clr-text-muted); text-transform: uppercase; }
 
 /* 2026-12-10: the unattended login card under «Unattended authentication» — joined to the mode choice above it. */

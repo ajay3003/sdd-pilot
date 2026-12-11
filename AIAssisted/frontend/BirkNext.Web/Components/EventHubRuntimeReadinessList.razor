@@ -4,7 +4,7 @@
     {
         <li data-testid="@($"ip-runtime-row-{row.Key}")" data-status="@row.Status">
             <span class="ehr-label">@row.Label</span>
-            <span class="ehr-badge ehr-badge-@EventHubRuntimeEvidencePresentation.Tone(row.Status)">@EventHubRuntimeEvidencePresentation.StatusLabel(row.Status)</span>
+            <Tag Color="@UiTone.Color(EventHubRuntimeEvidencePresentation.Tone(row.Status))" Class='@($"ehr-badge ehr-badge-{(EventHubRuntimeEvidencePresentation.Tone(row.Status))}")'>@EventHubRuntimeEvidencePresentation.StatusLabel(row.Status)</Tag>
             <span class="ehr-value ip-mono">@row.Value</span>
             <span class="ehr-detail">@row.Detail</span>
         </li>

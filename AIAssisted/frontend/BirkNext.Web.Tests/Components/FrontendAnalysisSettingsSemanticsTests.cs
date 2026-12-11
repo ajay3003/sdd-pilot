@@ -103,7 +103,7 @@ public sealed class FrontendAnalysisSettingsSemanticsTests : BunitContext
             });
 
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Trim() == "QA").Click();
+        cut.SelectProfileChip(b => b.TextContent.Trim() == "QA");
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Detected from target"));
 
@@ -121,7 +121,7 @@ public sealed class FrontendAnalysisSettingsSemanticsTests : BunitContext
     public void ActiveAndSelectedProfiles_AreDistinctAndSelectionDoesNotActivate()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
 
         cut.Find(".fa-active-card-name").TextContent.Trim().Should().Be("Local");
         cut.Find(".fa-detail-name").TextContent.Trim().Should().Be("QA");
@@ -135,7 +135,7 @@ public sealed class FrontendAnalysisSettingsSemanticsTests : BunitContext
     public void UndetectedSelectedProfile_AllowsTargetSelectionAndShowsDetectionReadiness()
     {
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click();
 
         cut.Find(".fa-detection-value").TextContent.Trim().Should().Be("Not checked");
@@ -151,7 +151,7 @@ public sealed class FrontendAnalysisSettingsSemanticsTests : BunitContext
         _detection.Setup(x => x.DetectFromUrlAsync("https://application-qa.example.test", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TargetEnvironmentDetectionResult { Success = true, State = DetectionState.Complete, IsActivationReady = true, Reachability = TargetReachability.Reachable });
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() => cut.Find(".fa-detection-value").TextContent.Trim().Should().Be("Detection complete"));
@@ -165,7 +165,7 @@ public sealed class FrontendAnalysisSettingsSemanticsTests : BunitContext
         _detection.Setup(x => x.DetectFromUrlAsync("https://application-qa.example.test", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TargetEnvironmentDetectionResult { Success = false, Message = "Target could not be reached safely." });
         var cut = Render<TargetSettingsComponent>();
-        cut.FindAll(".fa-profile-chip").Single(b => b.TextContent.Contains("QA")).Click();
+        cut.SelectProfileChip(b => b.TextContent.Contains("QA"));
         cut.Find("#target-tab-target").Click(); cut.FindAll("button").Single(b => b.TextContent.Trim() == "Check target application").Click();
 
         cut.WaitForAssertion(() => cut.Find(".fa-detection-value").TextContent.Trim().Should().Be("Detection failed"));
