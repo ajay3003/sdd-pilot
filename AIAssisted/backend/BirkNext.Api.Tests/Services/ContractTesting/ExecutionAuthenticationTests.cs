@@ -39,6 +39,7 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-auth-" + Guid.NewGuid().ToString("N"));
     private ApiServiceCredentialStore _credentials = null!;
     private TransientAuthenticatedApiContextStore _attended = null!;
+    private ApiAreaStore _areas = null!;
 
     public Task InitializeAsync()
     {
@@ -47,6 +48,7 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
         _server.Start();
         _credentials = new ApiServiceCredentialStore(Path.Combine(_dir, "credentials"));
         _attended = new TransientAuthenticatedApiContextStore();
+        _areas = new ApiAreaStore(Path.Combine(_dir, "areas"));
         var authored = new AuthoredTestDataStore(Path.Combine(_dir, "td"));
         var registry = new TestDataRegistryStore(Path.Combine(_dir, "td"), NullLogger<TestDataRegistryStore>.Instance);
         var services = new ServiceCollection();
@@ -60,6 +62,7 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
         services.AddSingleton<IApiEnvironmentSafetyPolicy>(ApiEnvironmentSafetyPolicy.Default);
         services.AddSingleton(_credentials);
         services.AddSingleton(_attended);
+        services.AddSingleton(_areas);
         services.AddSingleton<ExecutionCredentialResolver>();
         services.AddSingleton<ExecutionRunService>();
         services.AddSingleton<IContractSourceFetcher>(new ContractSourceFetcher(new HttpClient(ContractSourcePolicy.CreateHandler())));
@@ -312,6 +315,38 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
         Auth().Should().Contain("Unattended: OAuth2 client credentials (api-credential:local-synthetic:ClientCredentials:v1)");
         (await tests.GetAsync(created[0].Id, env, default))!.Readiness.State.Should().Be(ContractTestReadinessState.Ready);
         (await tests.SaveBindingAsync("synthetic-children-api", new("local-synthetic", "//evil.example.test", null, ExecutionAuthenticationKind.None), default)).Error.Should().Contain("path inside");
+    }
+
+    /// <summary>2026-12-11 (user: «Contract Testing runs don't check the API areas yet … Implement this»): the API area of a contract test's call is
+    /// on its readiness, as in testplan runs — not supported = blocked with the reason; an area only an application may call needs client
+    /// credentials or an API key bound for the contract.</summary>
+    [Fact]
+    public async Task Readiness_names_the_API_area_blocks_an_unsupported_one_and_asks_for_an_application_credential()
+    {
+        using var scope = _services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<ContractRegistryService>();
+        var tests = scope.ServiceProvider.GetRequiredService<ContractTestService>();
+        (await registry.ImportAsync(new() { FileName = "children.yaml", Content = ContractTestingTests.V1Yaml }, default)).Imported.Should().BeTrue();
+        var (created, _) = await tests.GenerateAsync("synthetic-children-api", null, ["GET /admin/reports", "GET /children/{id}"], default);
+        var env = new ContractTestEnvironment { EnvironmentId = "local-synthetic", TargetUrl = _server.Url("/"), EnvironmentType = "Local" };
+        _areas.Save("local-synthetic", new ApiAreaDefinition { Area = "/api/admin", Name = "Admin", SignIn = ApiAreaSignIn.Person, Supported = false, NotSupportedReason = "Only writes." })
+            .Error.Should().BeNull();
+        _areas.Save("local-synthetic", new ApiAreaDefinition { Area = "/api/children", Name = "Children (machine)", SignIn = ApiAreaSignIn.ClientCredentials, Role = "Children.Read" })
+            .Error.Should().BeNull();
+        (await tests.SaveBindingAsync("synthetic-children-api", new("local-synthetic", "/api", null, ExecutionAuthenticationKind.AttendedSession), default)).Error.Should().BeNull();
+        ContractReadinessItem Area(string operation) => tests.GetAsync(created.Single(t => t.Operation == operation).Id, env, default).Result!.Readiness.Items.Single(i => i.Area == "API area");
+
+        var admin = await tests.GetAsync(created.Single(t => t.Operation == "GET /admin/reports").Id, env, default);
+        admin!.Readiness.State.Should().Be(ContractTestReadinessState.Blocked);
+        Area("GET /admin/reports").Text.Should().Be("Not supported: Admin (/api/admin). Only writes.");
+
+        Area("GET /children/{id}").State.Should().Be(ReadinessItemState.Missing);
+        Area("GET /children/{id}").Text.Should().Contain("Children.Read").And.Contain("choose Client credentials");
+
+        (await tests.SaveBindingAsync("synthetic-children-api", new("local-synthetic", "/api", null, ExecutionAuthenticationKind.ClientCredentials), default)).Error.Should().BeNull();
+        Area("GET /children/{id}").State.Should().Be(ReadinessItemState.Ok);
+        ContractTestService.CallPath("/api/x?y=1", "https://h/m2lb/").Should().Be("/m2lb/api/x");
+        ContractTestService.CallPath("/m2lb/api/x", "https://h/m2lb").Should().Be("/m2lb/api/x");
     }
 
     [Fact]

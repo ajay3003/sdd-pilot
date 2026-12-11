@@ -62,7 +62,8 @@
             unless the case's «Pålogging for kallet» is <em>Egen</em>, which sends it with your own sign-in to show the 403.</li>
         <li><strong>Ready</strong>: a credential for the area is saved; BirkNext calls it as the application.</li>
         <li><strong>Not supported</strong>: BirkNext cannot test it, with the reason — for example it only accepts writes (BirkNext sends read calls only), its lookups are
-            POST calls, or only Microsoft Entra ID may call it. A case that calls it stops with «Not supported: …» and the reason, and is never sent.</li>
+            POST calls, or only Microsoft Entra ID may call it. A testplan case that calls it stops with «Not supported: …» and the reason, and is never sent; in Contract Testing the test's readiness is
+            <em>Blocked</em> with the same message (an app-only area there needs Client credentials or API key chosen as the contract's authentication).</li>
     </ul>
     <p>M2LB's areas: the five GraphQL APIs and <code>/api/autorisasjon</code> (your sign-in); <code>/api/versions</code> (no sign-in); <code>/api/skole/v1/utdanning</code>
         (client credentials, <code>Utdanning.Write</code>) and <code>/v1/internal/tiltak</code> (client credentials, the HendelseAdapter role) — neither is routed by the

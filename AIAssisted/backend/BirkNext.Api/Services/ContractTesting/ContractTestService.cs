@@ -20,7 +20,8 @@ namespace BirkNext.Api.Services.ContractTesting;
 /// mutating-call confirmation and evidence capture as every execution run. Results are read back from Execution Evidence by definition reference.
 /// </summary>
 public sealed class ContractTestService(AppDbContext db, ContractRegistryService registry, ExecutionEvidenceStore evidence, ExecutionRunService runs,
-    IApiEnvironmentSafetyPolicy safety, AuthoredTestDataStore authored, TestDataCatalog catalog, TimeProvider? clock = null, ExecutionCredentialResolver? credentials = null)
+    IApiEnvironmentSafetyPolicy safety, AuthoredTestDataStore authored, TestDataCatalog catalog, TimeProvider? clock = null, ExecutionCredentialResolver? credentials = null,
+    ApiAreaStore? areas = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private static readonly string[] DatasetKinds = [nameof(TestDataResourceKind.Dataset), nameof(TestDataResourceKind.KeyValue)];
@@ -288,6 +289,7 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
                 if (call is null) { notRun.Add($"{label}: missing {string.Join(", ", missing)}."); continue; }
                 if (calls.Count >= limit) { notRun.Add($"{label}: over the run's limit of {limit} executions; not run."); continue; }
                 var path = call.Protocol == ExecutionProtocol.GraphQl && (request.GraphQlPath ?? binding?.GraphQlPath) is { Length: > 0 } endpoint ? endpoint.Trim() : basePath + call.Path;
+                if (UnsupportedArea(request.Environment.EnvironmentId, path, request.Environment.TargetUrl) is { } unsupported) { notRun.Add($"{label}: {ApiAreaRules.NotSupportedMessage(unsupported)}"); continue; }
                 var source = test.Binding is { } bound ? $"{bound.Alias}@v{bound.Version}" : "";
                 calls.Add(call with
                 {
@@ -413,9 +415,23 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
             items.Add(decision.ActiveTestingAllowed ? new("Target Environment", ReadinessItemState.Ok, $"{decision.EnvironmentType ?? environment.EnvironmentType}: active testing allowed.")
                 : new("Target Environment", ReadinessItemState.Blocked, decision.Reason));
         }
+        // 2026-12-11 (user: «Contract Testing runs don't check the API areas yet … Implement this»): the API area of the call, as in testplan runs.
+        // Not supported = blocked with the reason, never sent. An area only an application may call needs client credentials or an API key bound
+        // for this contract (a missing-authentication test is sent without one on purpose and is kept).
+        if (environment is { EnvironmentId: { Length: > 0 } areaEnvironment } && areas is not null
+            && ApiAreaRules.Match(areas.Areas(areaEnvironment), CallPath(BoundPath(test, binding), environment.TargetUrl)) is { } area)
+        {
+            var bound = binding?.Authentication ?? ExecutionAuthenticationKind.None;
+            if (!area.Supported) items.Add(new("API area", ReadinessItemState.Blocked, ApiAreaRules.NotSupportedMessage(area)));
+            else if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && !test.WithoutAuthentication
+                     && bound is not (ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.ApiKey))
+                items.Add(new("API area", ReadinessItemState.Missing, ApiAreaRules.NeedsCredentialMessage(area)
+                    + $" In Contract Testing, also choose {ApiAreaRules.KindText(area.SignIn)} as this contract's authentication for the environment."));
+            else items.Add(new("API area", ReadinessItemState.Ok, $"{area.Name} ({area.Area}): {ApiAreaRules.KindText(area.SignIn).ToLowerInvariant()}."));
+        }
         if (test.WithoutAuthentication)
             items.Add(new("Authentication", ReadinessItemState.Ok, "Sent without any credential on purpose (a missing-authentication test); run it separately from authenticated tests."));
-        else items.Add(AuthenticationItem(test, op, environment, binding?.Authentication ?? ExecutionAuthenticationKind.None));
+        else items.Add(AuthenticationItem(test, op, environment, binding?.Authentication ?? ExecutionAuthenticationKind.None, binding));
         if (test.Template.Assertions.Count == 0)
             items.Add(new("Expected outcome", ReadinessItemState.Missing, $"{test.Template.ExpectedOutcome ?? "No assertion is configured."} Edit the test and add the expected status or assertions; without them the result would be Not assessed."));
         if (ExecutionRunService.Mutating(test.Template))
@@ -431,7 +447,8 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
     /// authentication bound for this contract in this environment, then whether that credential is usable now. GraphQL schemas declare no
     /// security, so the bound authentication is used as configured.
     /// </summary>
-    private ContractReadinessItem AuthenticationItem(ContractTestDefinition test, ContractOperation? op, ContractTestEnvironment? environment, ExecutionAuthenticationKind kind)
+    private ContractReadinessItem AuthenticationItem(ContractTestDefinition test, ContractOperation? op, ContractTestEnvironment? environment, ExecutionAuthenticationKind kind,
+        ContractEndpointBinding? binding = null)
     {
         if (AuthenticationFitProblem(op, kind) is { } misfit) return new("Authentication", ReadinessItemState.Blocked, misfit);
         if (kind == ExecutionAuthenticationKind.None)
@@ -444,10 +461,28 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
         {
             EnvironmentId = environment.EnvironmentId, EnvironmentType = environment.EnvironmentType, TargetUrl = environment.TargetUrl, ProfileId = environment.ProfileId,
             ContextFingerprint = environment.ContextFingerprint, Authentication = kind,
-        }, new Uri(target.GetLeftPart(UriPartial.Authority)));
+        }, Uri.TryCreate(target, CallPath(BoundPath(test, binding), environment.TargetUrl), out var call) ? call : new Uri(target.GetLeftPart(UriPartial.Authority)));
         return prepared is null ? new("Authentication", ReadinessItemState.Blocked, "Authenticated execution is not available in this BirkNext instance.")
             : prepared.Problem is { } problem ? new("Authentication", ReadinessItemState.Blocked, $"{prepared.Mode}: {problem}")
             : new("Authentication", ReadinessItemState.Ok, $"{prepared.Mode} ({prepared.Reference}).");
+    }
+
+    /// <summary>The path a test's call goes to: the template's path, below the Target Environment's own path when that has one («/m2lb» + «/api/x»).
+    /// Placeholders and the query stay as they are; an area matches whole path segments.</summary>
+    /// <summary>The path a run sends the test to with the stored binding: the GraphQL path for GraphQL, else base path + the template's path.</summary>
+    internal static string BoundPath(ContractTestDefinition test, ContractEndpointBinding? binding) =>
+        test.Template.Protocol == ExecutionProtocol.GraphQl && binding?.GraphQlPath is { Length: > 0 } graphQl ? graphQl.Trim()
+            : (binding?.BasePath ?? "").Trim().TrimEnd('/') + "/" + test.Template.Path.TrimStart('/');
+
+    /// <summary>The unsupported API area a call's actual path is in (null = none): checked again in the run, after a run's own base path.</summary>
+    private ApiAreaDefinition? UnsupportedArea(string environmentId, string path, string? targetUrl) =>
+        areas is null ? null : ApiAreaRules.Match(areas.Areas(environmentId), CallPath(path, targetUrl)) is { Supported: false } area ? area : null;
+
+    internal static string CallPath(string? templatePath, string? targetUrl)
+    {
+        var path = "/" + (templatePath ?? "").Split('?')[0].TrimStart('/');
+        var basePath = Uri.TryCreate(targetUrl, UriKind.Absolute, out var t) ? t.AbsolutePath.TrimEnd('/') : "";
+        return basePath.Length == 0 || path.StartsWith(basePath + "/", StringComparison.OrdinalIgnoreCase) ? path : basePath + path;
     }
 
     /// <summary>
@@ -1000,6 +1035,8 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
             if (!test.WithoutAuthentication) kinds.Add(binding?.Authentication ?? ExecutionAuthenticationKind.None);
             var basePath = (request.BasePath ?? binding?.BasePath ?? "").Trim().TrimEnd('/');
             var path = call.Protocol == ExecutionProtocol.GraphQl && (request.GraphQlPath ?? binding?.GraphQlPath) is { Length: > 0 } endpoint ? endpoint.Trim() : basePath + call.Path;
+            if (UnsupportedArea(request.Environment.EnvironmentId, path, request.Environment.TargetUrl) is { } unsupported)
+            { notRun.Add($"{step.StepId} ({test.Name}): {ApiAreaRules.NotSupportedMessage(unsupported)}"); continue; }
             var source = test.Binding is { } bound ? $"{bound.Alias}@v{bound.Version}" : "";
             calls.Add(call with
             {
