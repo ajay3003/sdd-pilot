@@ -412,9 +412,11 @@ public sealed partial class TestPlanSuggestionService
     }
 
     /// <summary>A case's stable definition id («MT-01»), from its template values or (a case added but not yet filled) its hand-written title.</summary>
+    /// 2026-12-11 (DEF-D1): every id shape a definition uses («MT-01», «R52-01», «K67-API-11», «US52881-UT01») — before, only «LETTERS-digits», so a
+    /// seeding interrupted after adding «US52881-UT01…» added those cases a second time on resume.
     internal static string? StableId(TestCaseDraft c) =>
         c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey)
-        ?? (c.Source.Kind == ScenarioSourceKind.Manual && System.Text.RegularExpressions.Regex.Match(c.Generated.Title ?? "", @"^([A-ZÆØÅ]+-\d+) ") is { Success: true } m ? m.Groups[1].Value : null);
+        ?? (c.Source.Kind == ScenarioSourceKind.Manual && System.Text.RegularExpressions.Regex.Match(c.Generated.Title ?? "", @"^([A-ZÆØÅ][A-ZÆØÅ0-9]*(?:-[A-ZÆØÅ0-9]+)+) ") is { Success: true } m ? m.Groups[1].Value : null);
 
     private async Task<TestPlanDraft> MarkAppliedAsync(TestPlanDraft plan, IEnumerable<string> applied, CancellationToken ct)
     {

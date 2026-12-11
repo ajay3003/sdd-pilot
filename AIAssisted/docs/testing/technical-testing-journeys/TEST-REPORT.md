@@ -28,11 +28,11 @@ Catalog of pages → journeys: [README.md](README.md).
 
 | Part | Class | Result | Notes |
 |---|---|---|---|
-| A | TechnicalTestingRealM2lbJourneyTests | Steps 1–4 PASS (import, Teknisk testoversikt, Finn og forstå, Planlegg og klargjør); step 5 (Kjør → Testrapport → rounds) re-run **not finished** | 3 earlier failures were wrong test expectations (fixed): chip not preselected after an earlier import; multi-module overview needs a module choice; Renovate plan on the hidden «Vis 7 flere» part of the list |
+| A | TechnicalTestingRealM2lbJourneyTests | **PASSED** (run 4, 9 m 29 s, 0 page errors): import M2LB + M2LB.Common → Teknisk testoversikt (18 modules) → Finn og forstå (4 areas, SkoleService 198 scenarios) → Planlegg og klargjør (new technical plan, case approved, readiness per area) → Kjør (seeded plan case Feilet; new plan case Bestått) → Testrapport 100 % bestått + JSON → round 2 | 3 earlier failures were wrong test expectations (fixed): chip not preselected after an earlier import; multi-module overview needs a module choice; Renovate plan on the hidden «Vis 7 flere» part of the list |
 | B | SeededTestplansInToolsRealM2lbTests | Run 2: **10 of 13 steps PASS, 3 FAIL** | PASS: Pipeline Review Security + «Record in testplans» (3 passed, 2 failed recorded, Testrapport shows them), Dependency Review automation for the Skolenærvær Renovate plan, AQR automated testplans US 52881 / US 51990, AQR «checked by API review», PTR testplans, Testrapport. FAIL: DR-1 (below); IQR Skolenærvær record wait (test fixed); Execution Results needs the workspace switch (test fixed) — re-run **not finished** |
-| C | DependencyAndPipelineReviewRealM2lbTests | **PASSED** | Dependency Review: 12 sections, KPIs (1 repo, 617 declarations, 94 NuGet, 51 Renovate rules, 3 need review); Pipeline Review: 8 sections + Testplans |
-| C | IntegrationQualityReviewRealM2lbTests | Run 1: every functional step PASS, **failed only at 390 px** → fixed (CSS), run 2 **not finished** | Review / Setup & evidence / Skolenærvær tabs, 17 subjects, legacy `?view=` (7/7), `/extensions/skolenaervaer` redirect, read-only review «Completed with limitations», HTML export |
-| C | LoggingAndCommonPagesWorkflowTests | Run 1: functional steps PASS, **failed only at 390 px** (Log levels select 473 px) → fixed (kit CSS), run 2 **not finished** | |
+| C | DependencyAndPipelineReviewRealM2lbTests | Run 1 **PASSED**; run 2 FAILED on DR-2 (fixed after, not re-run) | Dependency Review: 12 sections, KPIs (1 repo, 617 declarations, 94 NuGet, 51 Renovate rules, 3 need review); Pipeline Review: 8 sections + Testplans |
+| C | IntegrationQualityReviewRealM2lbTests | Run 1: every functional step PASS, **failed only at 390 px** → fixed (CSS); run 2 **PASSED** | Review / Setup & evidence / Skolenærvær tabs, 17 subjects, legacy `?view=` (7/7), `/extensions/skolenaervaer` redirect, read-only review «Completed with limitations», HTML export |
+| C | LoggingAndCommonPagesWorkflowTests | Run 1: functional steps PASS, **failed only at 390 px** (Log levels select 473 px) → fixed (kit CSS); run 2 **PASSED** | sidebar order, Log levels change persisted and restored, Live log, Unattended login trace |
 | D | 19 existing classes | 14 classes / 22 tests ran: **15 passed, 7 failed**; 5 classes **not run** by the deadline (PipelineReviewSecurity, SkolenaervaerChain, SkolenaervaerQuickRun, TechnicalTesting, TestData) | Passed: ApiQualityReview, AqrRealCalls ×7, AutomatedTestplanTool (Renovate), ContractTesting (incl. new canonical-address checks), CoreTesterJourney (technical), IntegrationCatalogSeed, IntegrationTesting, Navigation ×2. Failed: 3 (likely 4) from DEF-D1; 4 stale tests fixed but not re-run (AqrUs52881 UUID test data, CoreTesterJourney manual re-render race, FQR kit-table selector, Kode 6/7 test imported nothing) |
 | E | TechnicalTestingViewsWorkflowTests | **PASSED** 17/17 steps | area filters frontend/performance, `?area=e2e`, `?work=`, Discover tabs, Testplaner tabs utviklertester/kildesjekk-graphql/archived/transfer, developer-review redirect, plan panels versions/changes, assess/verify redirects |
 | E | ToolViewsWorkflowTests | **PASSED** 14/14 steps | FQR views + testplans, PTR list/real-calls/testplans, Contract checks modes + chains/coverage/lifecycle |
@@ -46,19 +46,26 @@ Catalog of pages → journeys: [README.md](README.md).
 3. **390 px**: ReviewDisclosure toggles wrap instead of widening the page (IQR Setup & evidence was 613 px); kit `Select`/text inputs are never
    wider than their container (Logging was 473 px). Token-only CSS; desktop unchanged.
 
+4. **DEF-D1 fixed**: seeding resume recognises every seeded id shape (`MT-01`, `R52-01`, `K67-API-11`, `US52881-UT01`; all 193 ids in
+   `PermanentPlans/*.json` checked) — an interrupted seeding no longer adds duplicate cases. Backend seeding tests: 161 passed, 1 skipped.
+   Browser re-run of ApiReviewChecked / AutomatedTestplanTool / AqrUs52881 still to do (on a fresh database; plans already duplicated stay so).
+5. **DR-2 fixed**: Dependency Review → Rule check: the Renovate log file input had no button wrapper, so its invisible full-size input covered
+   the section tabs (clicks on «Usage» opened the file picker). Now in its «Choose log file» button like the other file pickers. Not re-run.
+
 ## Open defects
 
 | Id | Where | Defect | Evidence |
 |---|---|---|---|
-| DEF-D1 | Seeding (`TestPlanSuggestionService.Permanent.cs` ~414, `StableId`) | An interrupted seeding of the US 52881 plan is not recognised on resume: the id regex `^([A-ZÆØÅ]+-\d+) ` does not match `US52881-UT01`, so the plan gets 20 cases (7 empty duplicates without technical values). Breaks ApiReviewChecked, AutomatedTestplanTool (API), likely PerformanceTestplans | plan revision history in the isolated DB (part D) |
+| ~~DEF-D1~~ (fixed, see above) | Seeding (`TestPlanSuggestionService.Permanent.cs` ~414, `StableId`) | An interrupted seeding of the US 52881 plan is not recognised on resume: the id regex `^([A-ZÆØÅ]+-\d+) ` does not match `US52881-UT01`, so the plan gets 20 cases (7 empty duplicates without technical values). Breaks ApiReviewChecked, AutomatedTestplanTool (API), likely PerformanceTestplans | plan revision history in the isolated DB (part D) |
 | DR-1 | Dependency Review | `?section=automation&plan=…` opens on Summary when a stored review already exists (second Renovate plan) | part B step 3b-2, screenshot |
+| A-1 | Technical Testing | after a seeded plan's case is set to Feilet, its row on Testplaner shows no «Kjørt x av y» chip; Finn og forstå with SkoleService says «Ingenting funnet i kilden» for api/integration/performance although contracts were found | part A (observations, not asserted) |
 | SS-1 | System Settings → Configuration Health | horizontal scroll at 390 px (scrollWidth 392) | part E |
 | B-3e | IQR Skolenærvær «Registrer i testplaner» | after a dry run with 0 of 5 ready scenarios, no result by Integration Quality Review appeared on the plan — to confirm with the fixed wait (may be correct: nothing ran) | part B step 3e |
 | — | Runner | `-M2lbArchive` always adds RealM2lbManualTestingTests, which failed in every run here (not investigated) | parts A, B |
 
 ## Not covered / not finished
 
-- Re-runs after the last fixes (A step 5, B run 4, C run 2, D's 4 test fixes and 5 classes not started, E's Logging 390 px) did not finish before the restart.
+- Re-runs after the last fixes (B run 4, C DependencyAndPipeline after DR-2, D's 4 test fixes and 5 classes not started, the DEF-D1 classes, E's Logging 390 px) did not finish before the restart.
 - AQR result tabs rest / graphql / errors; PTR `pt-real-calls-no-target` (a Target Environment is always active in the isolated stack).
 - The overview figure → `?work=` click (the address itself is verified).
 

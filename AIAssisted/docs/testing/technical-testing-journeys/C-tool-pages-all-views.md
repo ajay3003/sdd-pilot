@@ -128,4 +128,36 @@ No behaviour changed, so the user guide is unchanged.
 
 Command: as run 1 without `-NoPublish` (product CSS changed). Started 19:08.
 
-RUN2_RESULT_PENDING
+Run 2: 19:08–19:49 (publish 22 min, tests 13 min). trx: **2 passed, 1 failed**.
+
+| Class | Result | Notes |
+|---|---|---|
+| IntegrationQualityReviewRealM2lbTests | **PASSED** (4 min 10 s) | all steps as in run 1; the 390 px check of Setup & evidence now passes (fix 1 verified) |
+| LoggingAndCommonPagesWorkflowTests | **PASSED** (1 min 22 s) | all steps as in run 1; the 390 px check of Log levels now passes (fix 2 verified) |
+| DependencyAndPipelineReviewRealM2lbTests | **FAILED** (6 min 52 s) at DR4, section «usage» | see defect 3 — not caused by the CSS fixes (run 1 passed the same steps) |
+
+Run 2 DR observations up to the failure: Project Sources import 307 s (M2LB + M2LB.Common Imported); landing «Not reviewed yet»; review in 4 s with
+the same KPIs (1 repository, 617 declarations, 94 NuGet packages, 51 Renovate rules, 3 need review); KPI clicks PASS; sections summary,
+automation, rules, findings, mapping, simulation opened (simulation now 80 552 characters vs 77 207 in run 1); the click on «Usage» timed out
+(30 s). Screenshot: c-drpr-failure.png.
+
+### Defect 3 (open, not fixed — reported)
+
+**Dependency Review: after opening «Rule check» (section `simulation`), an invisible file input covers the section tabs.** Playwright:
+`<input type="file" class="dr-file-input" data-testid="rc-log-file" aria-label="Choose a Renovate log file"> from <section data-testid="dr-policy-simulation"> subtree intercepts pointer events`
+on `[data-testid=dr-section][data-section=usage]`. `DependencyReview.razor.css` line 12: `::deep .dr-file-input { position: absolute; inset: 0; opacity: 0; width: 100% }`
+— the new Renovate-log input (`rc-log-file`) has no positioned (`position: relative`) wrapper of its own, so the transparent input stretches
+over the nearest positioned ancestor and swallows clicks on the section nav (a user cannot switch sections by clicking either). Run 1
+(publish at 18:09) passed the same step; the input appeared in the run 2 publish (19:08) from a concurrent change in the working tree that is
+not mine. Suggested fix (owner of the Renovate-log upload): wrap the input in an element with `position: relative` (like the other
+`dr-file-input` pickers) or use the kit file picker. Not fixed here: outside this journey's files and found at 19:50, after which no further
+publish fitted before the deadline.
+
+### Final status
+
+- IQR (all views, run, report, export, legacy routes): PASSED in run 2.
+- Logging + All Modules + System Settings from the Technical Testing sidebar: PASSED in run 2.
+- Dependency Review + Pipeline Review: PASSED in run 1 (all 12 DR sections, all 8 Pipeline Review tabs, Testplans view, exports); FAILED in run 2
+  on defect 3 (Dependency Review section tabs blocked by the `rc-log-file` input). Pipeline Review steps were not reached in run 2.
+- Results: `%TEMP%\birknext-wf-C\results-run1.trx` (run 1), `%TEMP%\birknext-wf-C\results\selected.trx` (run 2); screenshots
+  `%TEMP%\birknext-wf-C\shots-run1\` (run 1, 43 files) and `%TEMP%\birknext-wf-C\shots\` (run 2).

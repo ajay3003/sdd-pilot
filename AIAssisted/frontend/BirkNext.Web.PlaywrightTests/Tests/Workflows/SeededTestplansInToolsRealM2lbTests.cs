@@ -168,6 +168,8 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                 // The import leaves Manual Testing selected; the tools (Verktøy) belong to the Technical Testing workspace.
                 await page.GetByTestId("nav-workspace-view").SelectOptionAsync(new SelectOptionValue { Label = "Technical Testing" });
                 await Assertions.Expect(page.Locator("a[href$='pipeline-review']").First).ToBeVisibleAsync(new() { Timeout = 120000 });
+                // Switching the workspace opens its overview (/technical-testing): back to Testplaner.
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.GetByTestId("mt-plan").First).ToBeVisibleAsync(new() { Timeout = 120000 });
                 for (var i = 0; i < 20 && await page.GetByTestId("mt-plans-more").CountAsync() > 0 && await page.GetByTestId("mt-plans-more").IsEnabledAsync(); i++)
                 {

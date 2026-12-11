@@ -2046,7 +2046,11 @@
                     <div class="rc-log" data-testid="rc-log">
                         <h5>Renovate log <span class="rc-hint" tabindex="0" title="@RenovateRuleCheck.EvidenceOnly">ⓘ</span></h5>
                         <p class="dr-muted rc-small">Choose the run's log file (for example renovate-output.log, or the run log downloaded from the pipeline) to see what Renovate did in that run. The file stays on this PC until you attach facts to a case.</p>
-                        <InputFile class="dr-file-input" accept=".log,.txt,.json,.ndjson" OnChange="PickRenovateLog" aria-label="Choose a Renovate log file" data-testid="rc-log-file" />
+                        @* 2026-12-11 (journey C): in its button like the other file pickers — bare, the invisible full-size input covered the section tabs. *@
+                        <label class="dr-file-button">
+                            <InputFile class="dr-file-input" accept=".log,.txt,.json,.ndjson" OnChange="PickRenovateLog" aria-label="Choose a Renovate log file" data-testid="rc-log-file" />
+                            <span aria-hidden="true">Choose log file</span>
+                        </label>
                         @if (_rcLogError is { } logError) { <p class="dr-error" role="alert" data-testid="rc-log-error">@logError</p> }
                         @if (_rcLog is { } log)
                         {
