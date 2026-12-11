@@ -96,7 +96,11 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.GetByTestId("pi-header-folder").ClickAsync();
             await Assertions.Expect(page.GetByTestId("psi-tabs")).ToBeVisibleAsync(new() { Timeout = 60000 });
             if (await page.GetByTestId("psi-project").CountAsync() > 0) await page.GetByTestId("psi-project").SelectOptionAsync("m2lb");
-            await Assertions.Expect(page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']")).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
+            // M2LB is preselected on a fresh database; when M2LB is already the current import (an earlier test), the tester chooses it.
+            var projectChip = page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']");
+            await Assertions.Expect(projectChip).ToHaveAttributeAsync("data-found", "true", new() { Timeout = 30000 });
+            if (await projectChip.GetAttributeAsync("aria-pressed") != "true") { Log("M2LB.zip was not preselected: chosen by the tester."); await projectChip.ClickAsync(); }
+            await Assertions.Expect(projectChip).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
             await page.Locator("[data-testid=psi-tabs] [data-key=Component]").ClickAsync();
             foreach (var n in componentNames)
             {

@@ -135,7 +135,12 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             await page.GetByTestId("pi-header-folder").ClickAsync();
             await Assertions.Expect(page.GetByTestId("psi-tabs")).ToBeVisibleAsync(new() { Timeout = 60000 });
             if (await page.GetByTestId("psi-project").CountAsync() > 0) await page.GetByTestId("psi-project").SelectOptionAsync("m2lb");
-            await Assertions.Expect(page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']")).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
+            // The runner's real-m2lb class runs first in the same database: M2LB may already be imported, and then it is not preselected — choose it.
+            var m2lbChip = page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']");
+            await Assertions.Expect(m2lbChip).ToHaveAttributeAsync("data-found", "true", new() { Timeout = 30000 });
+            await page.WaitForTimeoutAsync(1000);
+            if (await m2lbChip.GetAttributeAsync("aria-pressed") != "true") await m2lbChip.ClickAsync();
+            await Assertions.Expect(m2lbChip).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
             await page.Locator("[data-testid=psi-tabs] [data-key=Component]").ClickAsync();
             foreach (var n in componentNames)
             {

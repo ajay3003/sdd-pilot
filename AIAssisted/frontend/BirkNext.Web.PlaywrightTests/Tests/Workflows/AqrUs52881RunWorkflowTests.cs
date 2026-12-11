@@ -105,7 +105,8 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
             foreach (var r in view["content"]!["rows"]!.AsArray())
             {
                 var id = r!["id"]!.GetValue<string>();
-                var child = $"PW-52881-{id.ToUpperInvariant()}";
+                // 2026-12-10: barnRegistreringId is an M2LB id field (a UUID, validated on save); one distinct synthetic UUID per row.
+                var child = new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"PW-52881-{id.ToUpperInvariant()}"))).ToString("D");
                 var values = r["values"]!.AsArray();
                 values.First(v => v!["name"]!.GetValue<string>() == "barnRegistreringId")!["value"] = child;
                 var expected = values.First(v => v!["name"]!.GetValue<string>() == "expectedToReport")!["value"]!.GetValue<string>() == "true";
