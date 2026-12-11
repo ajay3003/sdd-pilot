@@ -1,0 +1,28 @@
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a labelled one-line text input — label, hover text, an example
+   shown as «for example …» placeholder, and the value through Value/ValueChanged on every keystroke. Type "password" for secrets (never
+   autofilled), "search" for search boxes. Domain-free. *@
+<label class="@UiClass.Join("ui-text-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+    @if (Label is { Length: > 0 }) { <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}</span> }
+    <input class="ui-text-input" type="@Type" value="@Value" placeholder="@Placeholder" disabled="@Disabled" aria-label="@(Label is { Length: > 0 } ? null : AriaLabel)"
+           autocomplete="@(Type == "password" ? "new-password" : null)" @oninput="OnInput" data-testid="@TestId" />
+</label>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    /// <summary>Small text after the label («(path; empty = every API)»).</summary>
+    [Parameter] public string? Hint { get; set; }
+    /// <summary>The hover text: what the field is for.</summary>
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>The accessible name when there is no visible label (a search box).</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task OnInput(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

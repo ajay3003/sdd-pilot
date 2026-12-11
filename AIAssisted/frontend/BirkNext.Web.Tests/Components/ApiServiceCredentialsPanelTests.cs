@@ -82,12 +82,47 @@ public sealed class ApiServiceCredentialsPanelTests : BunitContext
         rows["/scim/v2"].TextContent.Should().Contain("Not supported").And.Contain("Only Microsoft Entra ID's provisioning service");
         rows["/scim/v2"].QuerySelector("[data-testid=asc-area-add]").Should().BeNull("an unsupported area gets no credential");
         cut.FindAll("[data-testid=asc-areas-seeded]").Should().ContainSingle("«Seeded» is said once, not on every row");
+        cut.Find("[data-testid=asc-attention]").TextContent.Should().Contain("Needs attention").And.Contain("/api/skole/v1/utdanning").And.NotContain("/scim/v2");
+        cut.Find("[data-testid=asc-group-attention]").TextContent.Should().Be("1 needs attention");
+        cut.Find("[data-group=person] [data-testid=asc-group-ok]").TextContent.Should().Be("Ready · uses your sign-in", "a person area needs nothing: green");
+        cut.FindAll("[data-group=not-supported] [data-testid=asc-group-ok]").Should().BeEmpty();
+        rows["/api/skole/v1/utdanning"].ClassList.Should().Contain("asc-row-attention");
 
         rows["/api/skole/v1/utdanning"].QuerySelector("[data-testid=asc-area-add]")!.Click();
-        cut.Find("[data-testid=asc-area]").GetAttribute("value").Should().Be("/api/skole/v1/utdanning");
+        cut.Find("[data-testid=asc-area-pick]").GetAttribute("value").Should().Be("/api/skole/v1/utdanning", "the row's area is chosen in the area list");
         cut.Find("[data-testid=asc-token-url]").GetAttribute("value").Should().Be("https://login.microsoftonline.com/t/oauth2/v2.0/token");
         cut.Find("[data-testid=asc-scope]").GetAttribute("value").Should().BeNullOrEmpty("a «<…>» hint is a placeholder, never a value");
         cut.Find("[data-testid=asc-scope]").GetAttribute("placeholder").Should().Contain("SkoleService API client id");
+    }
+
+    /// <summary>2026-12-11 (user: «How will Add API credential work after grouping... will it follow some group rule?»): the general «Add API
+    /// credential» offers only the Application sign-in areas, fills in what BirkNext knows, and refuses a path inside an area that uses your sign-in.</summary>
+    [Fact]
+    public void Add_API_credential_follows_the_groups_it_offers_application_areas_and_refuses_a_person_area()
+    {
+        ApiAreaStatus Status(string area, ApiAreaSignIn kind, ApiAreaState state, bool supported = true) =>
+            new(new ApiAreaDefinition { Area = area, Name = area, SignIn = kind, Supported = supported, TokenUrl = "https://login.microsoftonline.com/t/oauth2/v2.0/token" }, state, "msg", null);
+        _api.Setup(a => a.AreasAsync("qa", It.IsAny<CancellationToken>())).ReturnsAsync(((IReadOnlyList<ApiAreaStatus>)
+        [
+            Status("/api/skole/graphql", ApiAreaSignIn.Person, ApiAreaState.UsesYourSignIn),
+            Status("/api/skole/v1/utdanning", ApiAreaSignIn.ClientCredentials, ApiAreaState.NeedsCredential),
+            Status("/scim/v2", ApiAreaSignIn.ClientCredentials, ApiAreaState.NotSupported, false),
+        ], (string?)null));
+        var cut = Render<ApiServiceCredentialsPanel>(p => p.Add(x => x.EnvironmentId, "qa"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=asc-area-row]").Should().HaveCount(3));
+
+        cut.Find("[data-testid=asc-add]").Click();
+        var options = cut.FindAll("[data-testid=asc-area-pick] option").Select(o => o.GetAttribute("value")).ToList();
+        options.Should().Contain("/api/skole/v1/utdanning").And.NotContain("/api/skole/graphql").And.NotContain("/scim/v2");
+        cut.Find("[data-testid=asc-save]").HasAttribute("disabled").Should().BeTrue("an area is chosen first");
+
+        cut.Find("[data-testid=asc-area-pick]").Change("/api/skole/v1/utdanning");
+        cut.Find("[data-testid=asc-token-url]").GetAttribute("value").Should().Be("https://login.microsoftonline.com/t/oauth2/v2.0/token", "filled in like «Add credential» on the row");
+
+        cut.Find("[data-testid=asc-area-pick]").Change(cut.FindAll("[data-testid=asc-area-pick] option").First(o => o.TextContent.StartsWith("Another path")).GetAttribute("value"));
+        cut.Find("[data-testid=asc-area]").Input("/api/skole/graphql/x");
+        cut.Find("[data-testid=asc-area-problem]").TextContent.Should().Contain("uses your sign-in");
+        cut.Find("[data-testid=asc-save]").HasAttribute("disabled").Should().BeTrue();
     }
 
     [Fact]

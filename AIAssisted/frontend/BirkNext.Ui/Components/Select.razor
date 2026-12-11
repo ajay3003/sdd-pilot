@@ -1,0 +1,27 @@
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»): a labelled choice of string values (EnumSelect is for enums).
+   Items are (value, text) pairs; an optional empty choice first. Domain-free: the page supplies the items. *@
+<label class="@UiClass.Join("ui-select-field", Class)" title="@Help" @attributes="AdditionalAttributes">
+    @if (Label is { Length: > 0 }) { <span class="ui-select-label">@Label</span> }
+    <select class="ui-select" disabled="@Disabled" value="@(Value ?? "")" @onchange="OnChange" data-testid="@TestId" aria-label="@(Label is { Length: > 0 } ? null : AriaLabel)">
+        @if (EmptyText is { } empty) { <option value="" selected="@(string.IsNullOrEmpty(Value))">@empty</option> }
+        @foreach (var item in Items) { <option value="@item.Value" selected="@(item.Value == Value)">@item.Text</option> }
+    </select></label>
+
+@code {
+    public sealed record Item(string Value, string Text);
+
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+    /// <summary>The first, empty choice («Choose …»); null = none.</summary>
+    [Parameter] public string? EmptyText { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task OnChange(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

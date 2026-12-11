@@ -122,8 +122,11 @@
                 <input id="gallery-name" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" aria-describedby="@Field.DescribedBy("gallery-name", true, _name.Length == 0)" />
             </Field>
         </div>
+        <div data-ui-component="SearchInput" style="margin-top: 1rem;"><SearchInput Label="Search testplans" Placeholder="Search testplans or cases" Value="@_search" ValueChanged="v => _search = v" /></div>
         <div data-ui-component="Pagination"><Pagination Total="34" PageSize="10" Page="_galleryPage" PageChanged="p => _galleryPage = p" Label="Example pages" TestIdPrefix="gallery" /></div>
         <div data-ui-component="EnumSelect" style="margin-top: 1rem;"><EnumSelect TEnum="UiSize" Label="Size" Help="Which size the control uses." Values="_sizes" EmptyText="Not chosen" Value="_size" ValueChanged="v => _size = v" /></div>
+        <div data-ui-component="TextInput" style="margin-top: 1rem;"><TextInput Label="Client id" Hint="(from IT)" Help="The app registration's client id." Placeholder="for example 00000000-0000-0000-0000-000000000000" Value="@_text" ValueChanged="v => _text = v" /></div>
+        <div data-ui-component="Select" style="margin-top: 1rem;"><Select Label="API area" Help="Which area the credential is for." EmptyText="Choose an area …" Items="_selectItems" Value="@_select" ValueChanged="v => _select = v" /></div>
         <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
     </Card>
 
@@ -173,6 +176,8 @@
 </div>
 
 @code {
+    private string _text = "", _select = "";
+    private static readonly IReadOnlyList<Select.Item> _selectItems = [new("/api/a", "/api/a — Area A"), new("/api/b", "/api/b — Area B")];
     [Inject] private IServiceProvider Services { get; set; } = default!;
     private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;
 
@@ -180,6 +185,7 @@
     private static readonly IReadOnlyList<UiSize> _sizes = Enum.GetValues<UiSize>();
     private UiSize? _size;
     private int _galleryPage;
+    private string _search = "";
     private bool? _answer;
     private string _name = "Iterasjon 14";
     private string? _tab = "overview";

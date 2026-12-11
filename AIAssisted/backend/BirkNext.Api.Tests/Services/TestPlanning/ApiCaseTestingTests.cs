@@ -624,7 +624,7 @@ public sealed class ApiCaseTestingTests
             // 2026-12-10: the ids are derived from the BirkId as M2LB's PersonAdapter does (SHA-256, first 16 bytes), so they resolve everywhere.
             var resolved = ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null);
             resolved.Problem.Should().BeNull();
-            resolved.Changes.Should().ContainAny("04cc7cef-923b-39a9-c5cc-e9b681bef83a", "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5");
+            resolved.Changes.Should().ContainAny("04cc7cef-923b-39a9-c5cc-e9b681bef83a", "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5", "72386de9-a127-b606-488b-004e5b573b9e");
         }
 
         var monthHasReport = "{\n  \"data\": {\n    \"reportMonth\": {\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": true,\n      \"reports\": [\n        { \"receivedAt\": \"2026-11-05T10:00:00Z\" }\n      ]\n    }\n  }\n}";

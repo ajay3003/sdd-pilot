@@ -81,6 +81,9 @@
   "cases": [
     {
       "id": "SI-01",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "Plasseringer for en periode: 401 uten token, 403 uten rolle eller uten kalleridentitet",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -126,6 +129,9 @@
     },
     {
       "id": "SI-02",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "Proxy avviser uautentiserte kall før de når en tjeneste",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -158,6 +164,9 @@
     },
     {
       "id": "SI-03",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "TjenesteService avviser uautoriserte kall på alle endepunkter",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -190,6 +199,9 @@
     },
     {
       "id": "SI-04",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "SCIM-synkronisering avviser feil token og publiserer ingen hendelse",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -223,6 +235,9 @@
     },
     {
       "id": "SI-05",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "Gamle operasjonsnavn gir ikke tilgang",
       "priority": "P2",
       "estimateMinutes": 45,
@@ -255,6 +270,9 @@
     },
     {
       "id": "SI-06",
+      "technical": {
+        "tools": "Manuell; Kode 6/7"
+      },
       "title": "Søk viser eller teller aldri et barn med kode 6/7 uten ViewGradertBarn",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -291,6 +309,9 @@
     },
     {
       "id": "SI-07",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "Søk feiler lukket når autorisasjonstjenesten er utilgjengelig",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -328,6 +349,9 @@
     },
     {
       "id": "SI-08",
+      "technical": {
+        "tools": "API Quality Review; Kode 6/7"
+      },
       "title": "Personprofil for et barn med kode 7 avslører ikke at barnet finnes",
       "priority": "P1",
       "estimateMinutes": 30,
@@ -360,6 +384,9 @@
     },
     {
       "id": "SI-09",
+      "technical": {
+        "tools": "API Quality Review"
+      },
       "title": "PersonService svarer 503 når autorisasjon feiler, og bufrer ingen beslutning",
       "priority": "P1",
       "estimateMinutes": 30,
@@ -392,6 +419,9 @@
     },
     {
       "id": "SI-10",
+      "technical": {
+        "tools": "API Quality Review; Kode 6/7"
+      },
       "title": "SkoleService viser eller teller aldri et gradert barn uten tilgang, og Bufdata får ingen rader for dem",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -428,6 +458,9 @@
     },
     {
       "id": "SI-11",
+      "technical": {
+        "tools": "API Quality Review; Kode 6/7"
+      },
       "title": "Lese-API-et for skolerapporter: ingen lekkasje i noen kombinasjon av tilganger",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -465,6 +498,9 @@
     },
     {
       "id": "SI-12",
+      "technical": {
+        "tools": "Manuell; Kode 6/7"
+      },
       "title": "Delsøk på BirkId lekker ikke graderte barn",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -493,6 +529,9 @@
     },
     {
       "id": "SI-13",
+      "technical": {
+        "tools": "Skolenærvær"
+      },
       "title": "Mottaket stopper ugyldige og ikke-støttede meldinger",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -529,6 +568,9 @@
     },
     {
       "id": "SI-14",
+      "technical": {
+        "tools": "Skolenærvær"
+      },
       "title": "Dekrypteringsfeil og manglende nøkkel håndteres uten tap",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -565,6 +607,9 @@
     },
     {
       "id": "SI-15",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Ingen lagrede hemmeligheter: bare plattformstyrt identitet",
       "priority": "P2",
       "estimateMinutes": 45,
@@ -597,6 +642,9 @@
     },
     {
       "id": "SI-16",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: tilgang på felt- og radnivå og graderte barn",
       "priority": "P1",
       "estimateMinutes": 90,
@@ -643,6 +691,9 @@
     },
     {
       "id": "SI-17",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: kryptering finnes i løsningen, ikke bare som krav",
       "priority": "P1",
       "estimateMinutes": 60,

@@ -64,6 +64,9 @@
   "cases": [
     {
       "id": "UU-01",
+      "technical": {
+        "tools": "Frontend Quality Review"
+      },
       "title": "Forsiden består automatisert WCAG 2.1 AA-revisjon",
       "priority": "P1",
       "estimateMinutes": 30,
@@ -102,6 +105,9 @@
     },
     {
       "id": "UU-04",
+      "technical": {
+        "tools": "Frontend Quality Review"
+      },
       "title": "Ingen nye tilgjengelighetsfeil etter designendringene",
       "priority": "P3",
       "estimateMinutes": 30,
@@ -135,6 +141,9 @@
     },
     {
       "id": "UU-02",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Barnesøk og profil: kontrast, tastatur og skjermleser",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -172,6 +181,9 @@
     },
     {
       "id": "UU-03",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Hopp-til-innhold-lenken: synlig ved fokus, lest opp riktig, hovedinnhold innen to tastetrykk",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -224,6 +236,9 @@
     },
     {
       "id": "UU-05",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Admin: fokus flyttes inn i dialoger og tilbake når de lukkes",
       "priority": "P3",
       "estimateMinutes": 20,
@@ -257,6 +272,9 @@
     },
     {
       "id": "UU-06",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Et barns skolerapporter: fraværsnivå vises aldri bare med farge",
       "priority": "P2",
       "estimateMinutes": 20,
@@ -295,6 +313,9 @@
     },
     {
       "id": "UU-07",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Et barns skolerapporter: tastatur, skjermleser og 400 px bredde",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -333,6 +354,9 @@
     },
     {
       "id": "UU-08",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Oversikten: antall-linjen leses opp når den endres",
       "priority": "P3",
       "estimateMinutes": 20,
@@ -366,6 +390,9 @@
     },
     {
       "id": "UU-09",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Oversikten: status og fraværsnivå kan skilles uten farge",
       "priority": "P3",
       "estimateMinutes": 15,
@@ -395,6 +422,9 @@
     },
     {
       "id": "UU-10",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Oversikten: tastatur, synlig fokus og 400 px bredde",
       "priority": "P2",
       "estimateMinutes": 30,

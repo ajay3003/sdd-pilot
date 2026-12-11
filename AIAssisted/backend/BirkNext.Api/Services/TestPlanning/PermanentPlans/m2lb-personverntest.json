@@ -80,6 +80,9 @@
   "cases": [
     {
       "id": "PV-01",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Mottaket skriver ingen identifikatorer eller kontaktopplysninger i logger, sporing eller kvitteringer",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -117,6 +120,9 @@
     },
     {
       "id": "PV-02",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "M2LB lagrer ikke rått meldingsinnhold",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -145,6 +151,9 @@
     },
     {
       "id": "PV-03",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "SkoleService lagrer ikke barns fødselsnummer eller DUF-nummer",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -177,6 +186,9 @@
     },
     {
       "id": "PV-06",
+      "technical": {
+        "tools": "API Quality Review; Manuell"
+      },
       "title": "Plasseringer: ingen personidentifikator i svar, revisjonsposter eller logger",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -214,6 +226,9 @@
     },
     {
       "id": "PV-07",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Proxy: én strukturert loggpost per kall, uten sensitive data",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -246,6 +261,9 @@
     },
     {
       "id": "PV-08",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "SCIM-hemmeligheten vises aldri i logger, metrikker eller helsesjekk",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -278,6 +296,9 @@
     },
     {
       "id": "PV-04",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Holdte identifikatorer slettes når perioden låses",
       "priority": "P1",
       "estimateMinutes": 30,
@@ -315,6 +336,9 @@
     },
     {
       "id": "PV-05",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Oppbevaring kan settes per datakategori",
       "priority": "P2",
       "estimateMinutes": 60,
@@ -352,6 +376,9 @@
     },
     {
       "id": "PV-12",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Sletting av et barn i BiRK fjerner barnet fra alle tjenester",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -398,6 +425,9 @@
     },
     {
       "id": "PV-13",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Hendelsesdata oppbevares i minst 10 år og slettes bare med lovhjemmel",
       "priority": "P2",
       "estimateMinutes": 30,
@@ -430,6 +460,9 @@
     },
     {
       "id": "PV-14",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "PersonAdapter: feilposter beholdes 30 dager og blir synlige for manuell vurdering",
       "priority": "P3",
       "estimateMinutes": 45,
@@ -467,6 +500,9 @@
     },
     {
       "id": "PV-09",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Lesing av skolerapporter gir nøyaktig én leselogg per barn, uten innhold",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -509,6 +545,9 @@
     },
     {
       "id": "PV-10",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Alle endringer i PersonService revideres, og revisjonsposter kan ikke endres",
       "priority": "P1",
       "estimateMinutes": 45,
@@ -550,6 +589,9 @@
     },
     {
       "id": "PV-11",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Revisjonstjenesten: hver hendelse lagres én gang og kan ikke overskrives",
       "priority": "P1",
       "estimateMinutes": 60,
@@ -596,6 +638,9 @@
     },
     {
       "id": "PV-15",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: innmelders identitet og fritekst i fraværskoden",
       "priority": "P2",
       "estimateMinutes": 45,
@@ -637,6 +682,9 @@
     },
     {
       "id": "PV-16",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: datafelter og lagringssteder stemmer med dataregisteret",
       "priority": "P2",
       "estimateMinutes": 90,
@@ -678,6 +726,9 @@
     },
     {
       "id": "PV-17",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: de registrertes rettigheter i praksis",
       "priority": "P2",
       "estimateMinutes": 90,
@@ -714,6 +765,9 @@
     },
     {
       "id": "PV-18",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "DPIA: særlige kategorier (art. 9) er beskyttet i datamodellen",
       "priority": "P2",
       "estimateMinutes": 60,

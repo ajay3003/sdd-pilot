@@ -99,8 +99,8 @@
               },
               {
                 "name": "fullstendigFoedselsnummer",
-                "type": "Boolean",
-                "value": "",
+                "type": "Null",
+                "value": null,
                 "required": false
               }
             ]
@@ -189,8 +189,8 @@
               },
               {
                 "name": "fullstendigFoedselsnummer",
-                "type": "Boolean",
-                "value": "",
+                "type": "Null",
+                "value": null,
                 "required": false
               }
             ]
@@ -279,8 +279,8 @@
               },
               {
                 "name": "fullstendigFoedselsnummer",
-                "type": "Boolean",
-                "value": "",
+                "type": "Null",
+                "value": null,
                 "required": false
               }
             ]
@@ -369,8 +369,8 @@
               },
               {
                 "name": "fullstendigFoedselsnummer",
-                "type": "Boolean",
-                "value": "",
+                "type": "Null",
+                "value": null,
                 "required": false
               },
               {
