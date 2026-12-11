@@ -130,6 +130,14 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             if (await navLink.CountAsync() > 0) { await navLink.First.ClickAsync(); Log("Opened Teknisk testoversikt from the sidebar."); }
             else { await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded }); Log("No sidebar link «technical-testing»: opened by address."); }
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing$"), new() { Timeout = 60000 });
+            // A multi-module project: the overview asks for a module first («Velg modul»), as a tester would choose one.
+            var overviewModule = page.GetByTestId("ssp-module");
+            await overviewModule.WaitForAsync(new() { Timeout = 240000 });
+            var overviewOptions = await overviewModule.Locator("option").EvaluateAllAsync<string[][]>("os => os.map(o => [o.value, o.textContent.trim()])");
+            Log($"Overview «Modul» ({overviewOptions.Length} options): " + string.Join(" | ", overviewOptions.Select(o => o[1])));
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "tt-a-2-overview-choose-module.png"), FullPage = true });
+            await overviewModule.SelectOptionAsync(overviewOptions.First(o => o[1].Contains("SkoleService"))[0]);
+            await SyntheticProjects.ChooseSpecificationAsync(page);
             await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("ttd-next-action")).ToBeVisibleAsync(new() { Timeout = 240000 });
             Log("Next action: " + (await page.GetByTestId("ttd-next-action").InnerTextAsync()).Replace('\n', ' '));

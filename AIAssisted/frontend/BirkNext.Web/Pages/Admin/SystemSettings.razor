@@ -1722,7 +1722,9 @@ else if (_settings is not null)
                             return;
                         }
                         // An unknown section opened an empty page with no menu item active: it opens General.
-                        if (_activeSection != LegacyGeneratedDocumentationHealthSection && DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).All(i => i.Id != _activeSection))
+                        // 2026-12-11: so does a developer-only section outside Development (before: a blank page with no menu item active).
+                        if (_activeSection != LegacyGeneratedDocumentationHealthSection && DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items)
+                                .All(i => i.Id != _activeSection || (i.DeveloperOnly && !IsDeveloperDiagnosticsVisible)))
                             _activeSection = "general";
                         // Generated Documentation Health moved to project analysis: old links and bookmarks open its canonical page.
                         if (_activeSection == LegacyGeneratedDocumentationHealthSection)

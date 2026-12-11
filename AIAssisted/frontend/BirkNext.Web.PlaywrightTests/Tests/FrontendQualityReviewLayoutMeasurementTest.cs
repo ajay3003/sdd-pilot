@@ -451,7 +451,7 @@ public sealed class FrontendQualityReviewLayoutMeasurementTest : IAsyncLifetime
             typography.Body!.FontSize.Should().Be("16px", "result text must retain the application typography baseline");
             domGeometry.CategoryCard!.Width.Should().BeGreaterThanOrEqualTo(160,
                 "desktop category cards must remain usable");
-            (await page.Locator("table.fqr-engine-matrix").IsVisibleAsync()).Should().BeTrue();
+            (await page.Locator(".fqr-engine-matrix table").IsVisibleAsync()).Should().BeTrue();
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Assessment domains", Exact = true })).ToBeVisibleAsync();
 
             await FrontendQualityReviewPage.OpenResultTabAsync(page, "issues");

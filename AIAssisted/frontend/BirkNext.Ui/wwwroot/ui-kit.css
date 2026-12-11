@@ -262,7 +262,7 @@
 .ui-seed-set-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin-left: auto; }
 
 /* EnumSelect: a labelled choice (label above the select). */
-.ui-select-field { display: inline-flex; flex-direction: column; gap: .25rem; }
+.ui-select-field { display: inline-flex; flex-direction: column; gap: .25rem; max-width: 100%; }
 .ui-select-label { font-weight: 600; }
 
 /* Pager: Previous / where you are / Next. */
@@ -281,7 +281,7 @@
 .ui-text-field { display: inline-flex; flex-direction: column; gap: .25rem; }
 .ui-text-label { font-weight: 600; }
 .ui-text-hint { font-weight: 400; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle, inherit); }
-.ui-text-input, .ui-select { font: inherit; padding: .35rem .55rem; border: 1px solid var(--ui-color-neutral-border-default); border-radius: 6px; background: var(--ui-color-neutral-surface-default); color: inherit; max-width: 40rem; }
+.ui-text-input, .ui-select { font: inherit; padding: .35rem .55rem; border: 1px solid var(--ui-color-neutral-border-default); border-radius: 6px; background: var(--ui-color-neutral-surface-default); color: inherit; max-width: min(40rem, 100%); }
 .ui-text-input:focus-visible, .ui-select:focus-visible { outline: 2px solid var(--ui-color-accent-border-default); outline-offset: 1px; }
 .ui-textarea { font: inherit; padding: .35rem .55rem; border: 1px solid var(--ui-color-neutral-border-default); border-radius: 6px; background: var(--ui-color-neutral-surface-default); color: inherit; width: 100%; max-width: 40rem; resize: vertical; }
 .ui-textarea:focus-visible { outline: 2px solid var(--ui-color-accent-border-default); outline-offset: 1px; }

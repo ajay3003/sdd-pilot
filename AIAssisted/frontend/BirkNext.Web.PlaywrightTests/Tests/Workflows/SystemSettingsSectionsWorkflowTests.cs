@@ -27,6 +27,15 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
 
     private static string Url(string query) => $"{BrowserTestServers.FrontendUrl}/admin/system-settings?{query}";
 
+    /// <summary>The heading a section's content shows: its menu label, except where the section opens on its own first tab.</summary>
+    private static string HeadingOf(string id, string label) => id switch
+    {
+        "logging" => "Log levels",                                // Logging opens on its «Log levels» tab
+        "manual-testing" => "Testoversikt default layout",        // Test Planning opens on «Manual Testing — Testoversikt default layout»
+        "platform" => "Azure DevOps",
+        _ => label,
+    };
+
     private static async Task<string> ActiveNavAsync(IPage page)
     {
         var active = page.Locator(".ss-nav-item[aria-current=page]");
@@ -64,23 +73,17 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                 {
                     await page.GotoAsync(Url($"section={item.Id}"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     await page.Locator(".ss-content").WaitForAsync(new() { Timeout = 120000 });
-                    string nav;
-                    if (item.DeveloperOnly && await page.Locator(".ss-nav-item[aria-current=page]").CountAsync() == 0)
-                    {
-                        // Developer-only: the menu item is hidden outside developer diagnostics; the address must still not break the page.
-                        await page.WaitForTimeoutAsync(1500);
-                        nav = "(developer-only, no menu item shown)";
-                    }
-                    else
-                    {
-                        nav = await ActiveNavAsync(page);
-                        nav.Should().StartWith(item.Label, "the menu marks the opened section");
-                    }
+                    var nav = await ActiveNavAsync(page);
+                    // A developer-only section is shown only on a Development host (the test servers are not one): elsewhere its address
+                    // opens General, like an unknown section (2026-12-11: before, a blank page with no menu item active).
+                    var developerOnlyHidden = item.DeveloperOnly && nav == "General";
+                    nav.Should().StartWith(developerOnlyHidden ? "General" : item.Label, "the menu marks the opened section");
                     page.Url.Should().Contain($"section={item.Id}");
                     var content = page.Locator(".ss-content");
-                    await Assertions.Expect(content).ToContainTextAsync(item.Label.Replace(" (Change Traceability)", ""), new() { IgnoreCase = true, Timeout = 60000 });
+                    var heading = developerOnlyHidden ? "General" : HeadingOf(item.Id, item.Label);
+                    await Assertions.Expect(content).ToContainTextAsync(heading, new() { IgnoreCase = true, Timeout = 60000 });
                     var widths = await NoHorizontalScrollBothWidthsAsync(page, steps);
-                    return $"menu «{nav}»; content names «{item.Label}»; {widths}";
+                    return $"menu «{nav}»; content shows «{heading}»{(developerOnlyHidden ? " (developer-only section outside Development → General)" : "")}; {widths}";
                 });
             }
 

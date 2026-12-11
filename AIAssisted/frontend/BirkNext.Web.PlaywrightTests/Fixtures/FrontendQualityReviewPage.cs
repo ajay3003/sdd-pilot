@@ -30,7 +30,7 @@ public static class FrontendQualityReviewPage
         var diagnostics = page.GetByTestId("fqr-engine-coverage-toggle");
         if (await diagnostics.GetAttributeAsync("aria-expanded") != "true") await diagnostics.ClickAsync();
         await Assertions.Expect(diagnostics).ToHaveAttributeAsync("aria-expanded", "true");
-        var matrix = page.Locator("table.fqr-engine-matrix");
+        var matrix = page.Locator(".fqr-engine-matrix table"); // 2026-12-11: the kit Table puts Class on its wrapper
         await matrix.WaitForAsync(new() { Timeout = 30000 });
         return matrix;
     }

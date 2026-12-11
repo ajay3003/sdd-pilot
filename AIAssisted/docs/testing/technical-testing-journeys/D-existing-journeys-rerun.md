@@ -8,7 +8,45 @@ Every test is a `[BrowserFact]` (`Fixtures/BrowserTestServers.cs`): it skips whe
 variables (FQR `BIRKNEXT_FQR_TARGET_URL`, PTR `BIRKNEXT_PERFORMANCE_TARGET_URL`, AQR US 52881 `BIRKNEXT_AQR_STANDIN_PORT` +
 `BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT`) skip when the runner did not set them. No test uses `Skip.If`.
 
-<!-- RESULTS -->
+## Runs
+
+| Run | Command | Result |
+|---|---|---|
+| 1 (18:09–18:44) | `powershell -NoProfile -File C:\Users\ajaan\source\sdd-repos\BirkNext\scripts\run-workflow-tests.ps1 -OutDir "$env:TEMP\birknext-wf-D" -Performance -FrontendQuality -Classes TechnicalTestingWorkflowTests,ApiQualityReviewWorkflowTests,…` | Published (25 min on a loaded machine), then stopped with «Unknown workflow test class: TechnicalTestingWorkflowTests,ApiQualityReviewWorkflowTests,…»: with `powershell -File` the comma list reaches `-Classes` as **one string**. No test ran. |
+| 2 (18:44–) | `powershell -NoProfile -Command "& 'C:\Users\ajaan\source\sdd-repos\BirkNext\scripts\run-workflow-tests.ps1' -OutDir \"$env:TEMP\birknext-wf-D\" -NoPublish -Performance -FrontendQuality -Classes TechnicalTestingWorkflowTests,ApiQualityReviewWorkflowTests,ApiReviewCheckedWorkflowTests,AqrRealCallsWorkflowTests,AqrUs52881RunWorkflowTests,AutomatedTestplanToolWorkflowTests,ContractTestingWorkflowTests,Kode67InApiQualityReviewWorkflowTests,FrontendQualityReviewWorkflowTests,PerformanceTestReviewWorkflowTests,PerformanceTestplansWorkflowTests,PipelineReviewSecurityWorkflowTests,IntegrationTestingWorkflowTests,IntegrationCatalogSeedWorkflowTests,SkolenaervaerQuickRunWorkflowTests,SkolenaervaerChainWorkflowTests,NavigationWorkflowTests,CoreTesterJourneyWorkflowTests,TestDataWorkflowTests"` (log `%TEMP%\birknext-wf-D-run2.log`) | See the table below. The runner orders the classes alphabetically; one process per class. |
+
+Logs: `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-D\logs\tests-<Class>.log`; trx: `C:\Users\ajaan\AppData\Local\Temp\birknext-wf-D\results\<Class>.trx`.
+
+Tip for the runner: call it with `-Command "& '…\run-workflow-tests.ps1' … -Classes A,B"` (or from a PowerShell prompt), not `-File`, when passing several classes.
+
+## Outcomes (run 2)
+
+<!-- OUTCOMES -->
+
+## Defects and root causes
+
+### DEF-D1 (product, open): an interrupted seeding of the US 52881 plan is not recognised, so the plan gets duplicate cases without their technical values
+Evidence (isolated database `birknext_wf_20261211_184445`, table `test_plan_draft_revisions`, plan «US 52881 – kodemappinger…»): revisions 4–10
+(17:56:17 UTC) add 7 cases (UT01–UT07), then the pass stops; revisions 11–23 (17:56:22) add all 13 again; revision 25 marks the 13 as applied.
+The stored plan has **20 cases**: the first 7 (`manual-4813…` UT01 … UT07) have **no template values** (no `Fast test-ID`, no `tech.tools`,
+`tech.operation`, `tech.api-changes`, `tech.api-expect`); the next 13 are complete.
+
+Root cause: `TestPlanSuggestionService.EnsurePermanentPlanAsync` (backend/BirkNext.Api/Services/TestPlanning/TestPlanSuggestionService.Permanent.cs:309–311)
+continues an interrupted run by reading each case's stable id with `StableId` (same file, ~line 414). For a case that was added but not yet filled,
+the fallback reads the id from the title with `^([A-ZÆØÅ]+-\d+) ` — this matches `MT-01 …` but **not** `US52881-UT01 …` (`DisplayTitle`, line 124),
+so the 7 half-added cases are not «present» and are added a second time. The first pass most likely stopped because it ran on a request whose
+`CancellationToken` was cancelled when the page navigated away (both passes are by «BirkNext (fast testplan)» 5 s apart).
+
+Effect on the journeys: `ApiReviewCheckedWorkflowTests` edits `cases[0]` — one of the empty duplicates — so the case is not «also in Automated
+testplans»; `AutomatedTestplanToolWorkflowTests.Automated_API_testplan…` finds no US 52881 plan in AQR «Automated testplans» («No testplan in this
+project has a case with the tool API Quality Review»). The plan is shared by every import of the Skole archive (one plan per definition in the
+installation), so the first test that imports decides what later tests see.
+
+Proposed fix (not made: backend logic, needs a publish + backend tests to verify, and no time before 20:00): make the title fallback accept the
+definition's ids (for example compare the title with `"{definitionCase.Id} "` for the definition's cases, or widen the pattern to
+`^([A-ZÆØÅ][A-ZÆØÅ0-9]*(?:-[A-ZÆØÅ0-9]+)+) `), and run the seeding with a token that a navigating browser cannot cancel. Add a backend test:
+seed interrupted after N cases → second pass adds only the rest. Then rerun ApiReviewCheckedWorkflowTests and AutomatedTestplanToolWorkflowTests.
+The tests were **not** changed to pick another case: that would hide this defect.
 
 ## What each journey covers (step by step)
 

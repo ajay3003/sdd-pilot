@@ -1369,7 +1369,9 @@
 /* 2026-12-11 (user: «see bottom page screenshot»): since the toggle became a kit Button, the kit's centred, chromed button won over this rule and
    every disclosure rendered as a centred bar. The kit class is matched too, so the toggle reads left to right like a disclosure again. */
 .ui-btn.disclosure-toggle { justify-content: flex-start; text-align: left; min-height: 0; background: transparent; border: 1px solid var(--clr-border-input);
-    color: var(--clr-text-muted); font-size: 0.86rem; font-weight: 600; padding: 0.45rem 0.75rem; }
+    color: var(--clr-text-muted); font-size: 0.86rem; font-weight: 600; padding: 0.45rem 0.75rem;
+    /* 2026-12-11 (journey C, 390 px): a long text + hint wraps inside the column instead of widening the page (the kit button is nowrap). */
+    white-space: normal; max-width: 100%; }
 .ui-btn.disclosure-toggle > .ui-btn-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; text-align: left; }
 .disclosure-small .ui-btn.disclosure-toggle { padding: 0.2rem 0.5rem; font-size: 0.78rem; border-color: transparent; }
 .disclosure-toggle:hover { background: var(--clr-surface); border-color: var(--clr-border-hover); }

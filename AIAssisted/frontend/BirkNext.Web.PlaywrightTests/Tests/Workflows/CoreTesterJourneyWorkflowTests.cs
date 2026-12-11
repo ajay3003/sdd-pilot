@@ -112,9 +112,15 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             await Assertions.Expect(page.GetByTestId("asp-notice")).ToContainTextAsync("lagt til", new() { Timeout = 60000 });
             output.WriteLine(await page.GetByTestId("asp-notice").InnerTextAsync());
             await page.GetByTestId("asp-close").ClickAsync();
+            // 2026-12-11: wait until the dialog has closed and the page has re-rendered the selection; unchecking while it re-renders raced
+            // («Clicking the checkbox did not change its state»).
+            await Assertions.Expect(page.GetByTestId("asp-dialog")).ToBeHiddenAsync(new() { Timeout = 30000 });
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
             // 5. Another scenario into a NEW testplan made from the selection.
-            await page.Locator("[data-testid=mtd-scenario] [data-testid=mtd-select]:checked").First.UncheckAsync();
+            var stillSelected = page.Locator("[data-testid=mtd-scenario] [data-testid=mtd-select]:checked");
+            if (await stillSelected.CountAsync() > 0) await stillSelected.First.UncheckAsync();
+            await Assertions.Expect(stillSelected).ToHaveCountAsync(0, new() { Timeout = 30000 });
             var second = page.Locator("[data-testid=mtd-scenario]", new() { HasText = "without a school" }).First;
             await second.GetByTestId("mtd-select").CheckAsync();
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plans?create=suggested", new() { WaitUntil = WaitUntilState.DOMContentLoaded });

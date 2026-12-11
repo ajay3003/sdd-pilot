@@ -165,6 +165,10 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.GetByTestId("mt-plan").First).ToBeVisibleAsync(new() { Timeout = 300000 });
+                // The import leaves Manual Testing selected; the tools (Verktøy) belong to the Technical Testing workspace.
+                await page.GetByTestId("nav-workspace-view").SelectOptionAsync(new SelectOptionValue { Label = "Technical Testing" });
+                await Assertions.Expect(page.Locator("a[href$='pipeline-review']").First).ToBeVisibleAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("mt-plan").First).ToBeVisibleAsync(new() { Timeout = 120000 });
                 for (var i = 0; i < 20 && await page.GetByTestId("mt-plans-more").CountAsync() > 0 && await page.GetByTestId("mt-plans-more").IsEnabledAsync(); i++)
                 {
                     await page.GetByTestId("mt-plans-more").ClickAsync();
@@ -235,14 +239,20 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     await page.WaitForURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
                     await WaitAnyAsync(page, "[data-testid=dr-landing-run], [data-testid=dr-automation]");
                     if (await page.GetByTestId("dr-landing-run").CountAsync() > 0 && await page.GetByTestId("dr-landing-run").IsVisibleAsync()) await page.GetByTestId("dr-landing-run").ClickAsync();
+                    // The link asks for Automation: the page must land there (a stored review is shown at once when one exists).
+                    await WaitAnyAsync(page, "[data-testid=dr-section][aria-current=true]", 300000);
+                    var landed = await page.Locator("[data-testid=dr-section][aria-current=true]").First.GetAttributeAsync("data-section");
+                    if (landed != "automation") await page.Locator("[data-testid=dr-section][data-section=automation]").ClickAsync();
                     var automation = page.GetByTestId("dr-automation");
                     await Assertions.Expect(automation).ToBeVisibleAsync(new() { Timeout = 300000 });
                     await Assertions.Expect(automation.GetByTestId("rc-case").First).ToBeVisibleAsync(new() { Timeout = 60000 });
                     var answered = await automation.GetByTestId("rc-case").EvaluateAllAsync<string[]>("cs => cs.map(c => c.dataset.case + ': ' + (c.querySelector('.rc-case-answer')?.textContent || '').trim().slice(0, 90))");
                     var open = await automation.GetByTestId("dr-automation-open-case").CountAsync();
-                    answered.Should().NotBeEmpty();
                     var recorded = await RecordedAsync(p.Id);
-                    return $"answered from files: {answered.Length} [{string.Join(" | ", answered)}]; not answered by files: {open}; execution latest results on the plan: {recorded.Count} (by: {string.Join(", ", recorded.Select(r => r.By).Distinct())}) — Dependency Review shows evidence, it writes no result";
+                    var observedDr = $"landed on section «{landed}»; answered from files: {answered.Length} [{string.Join(" | ", answered)}]; not answered by files: {open}; execution latest results on the plan: {recorded.Count} (by: {string.Join(", ", recorded.Select(r => r.By).Distinct())}) — Dependency Review shows evidence, it writes no result";
+                    answered.Should().NotBeEmpty($"the files answer some cases ({observedDr})");
+                    landed.Should().Be("automation", $"«Kjør i Dependency Review» links ?section=automation ({observedDr})");
+                    return observedDr;
                 });
             }
 
@@ -329,8 +339,10 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     if (await record.IsEnabledAsync())
                     {
                         await record.ClickAsync();
-                        await Assertions.Expect(page.Locator("[data-testid=snt-quickrun-message], [data-testid=snt-dry-run] [data-testid=snt-record][disabled]").First).ToBeVisibleAsync(new() { Timeout = 60000 });
-                        recordOutcome = "clicked; " + (await page.GetByTestId("snt-quickrun-message").CountAsync() > 0 ? "«" + (await page.GetByTestId("snt-quickrun-message").InnerTextAsync()).Trim() + "»" : "button now: " + await record.GetAttributeAsync("title"));
+                        // Done when the record notice is there (it lives in Historikk) or the button says it is already recorded.
+                        await page.WaitForFunctionAsync("() => !!document.querySelector('[data-testid=snt-record-notice]') || ((document.querySelector('[data-testid=snt-dry-run] [data-testid=snt-record]')?.getAttribute('title') || '').startsWith('Allerede'))", null, new() { Timeout = 60000 });
+                        var recordNotice = await page.GetByTestId("snt-record-notice").CountAsync() > 0 ? (await page.GetByTestId("snt-record-notice").First.TextContentAsync() ?? "").Trim() : "(no notice)";
+                        recordOutcome = $"clicked; notice «{recordNotice}»; button now «{await record.GetAttributeAsync("title")}»";
                         var byPlan = new List<string>();
                         foreach (var p in iqrPlans)
                         {
@@ -338,8 +350,8 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                             byPlan.Add($"{p.Name}: {string.Join(", ", byTool.Select(r => $"{r.Case}={r.Status}"))}");
                             if (byTool.Count > 0) { toolPlans.TryAdd("Integration Quality Review", []); toolPlans["Integration Quality Review"].Add(p.Id); }
                         }
-                        toolPlans.ContainsKey("Integration Quality Review").Should().BeTrue("a recorded dry run writes results by Integration Quality Review on the cases that name it");
                         recordOutcome += " | execution: " + string.Join(" || ", byPlan);
+                        toolPlans.ContainsKey("Integration Quality Review").Should().BeTrue($"a recorded dry run writes results by Integration Quality Review on the cases that name it (dry run «{summary}»; {recordOutcome})");
                     }
                     else
                     {
@@ -416,7 +428,10 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/execution-results", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await page.Locator("main").First.WaitForAsync(new() { Timeout = 120000 });
-                await page.WaitForTimeoutAsync(5000);
+                await page.WaitForTimeoutAsync(3000);
+                // Execution Results is not in the Technical Testing workspace: the page offers «Bytt til alle moduler».
+                var allModules = page.GetByText("Bytt til alle moduler");
+                if (await allModules.CountAsync() > 0) { await allModules.First.ClickAsync(); await page.WaitForTimeoutAsync(5000); }
                 var text = await page.Locator("main").First.InnerTextAsync();
                 if (iqrPlans.Count > 0) text.Should().Contain("Skolenærvær", "dry runs are also in Execution Results (user guide)");
                 return "excerpt: «" + Regex.Replace(text, @"\s+", " ")[..Math.Min(600, Regex.Replace(text, @"\s+", " ").Length)] + "»";
