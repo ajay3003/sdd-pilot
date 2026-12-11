@@ -452,10 +452,9 @@
                     @if (HasOpenDraft) { <p><Button Variant="ButtonVariant.Link" OnClick="ContinueDraft" data-testid="pt-home-continue">Continue the unsaved load test «@_draft.Name»</Button></p> }
                     <p class="ptc-empty-actions">@NewButtons("pt-empty-new", "pt-empty-new-graphql")</p>
                     <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A load test is one or the other — choose GraphQL when the API is GraphQL.</p>
-                    <section class="pt-empty-saved" aria-labelledby="pt-empty-saved-title" data-testid="pt-empty-saved">
-                        <h3 id="pt-empty-saved-title">Or start from a real call you saved</h3>
-                        <BirkNext.Web.Components.PerformanceSavedCallsSource ProfileId="@_profile.Id" Steps="@([])" OnAdd="StartFromSavedAsync" />
-                    </section>
+                    @* 2026-12-11 (user: «looks like forgot to cleanup this»): no second copy of the saved-calls list here — the Real calls tab is the one
+                       place to start from calls you used the application with, the same pointer as on the load-test list. *@
+                    <p class="ptc-small pt-empty-saved" data-testid="pt-empty-saved">Or start from calls you used the application with: <a href="/performance-test-review?view=@RealCallsView" data-testid="pt-empty-real-calls-link" title="Calls saved in API Quality Review → Real calls; select them there and press «New load test from selected»">Real calls</a> — select them and press «New load test from selected».</p>
                 </div>
             </div>
         }
@@ -1105,25 +1104,6 @@
         _message = null;
         await ReloadAsync(id);
         SetUrl(id);
-    }
-
-    /// <summary>2026-12-11: «Add» on a saved real call on the landing page — a new unsaved definition (GraphQL when the call is GraphQL) whose
-    /// first step is the call. Nothing runs and nothing is saved until the tester saves.</summary>
-    private Task StartFromSavedAsync((BirkNext.LocalHttpsProxy.SavedCall Call, SavedCallSteps.Conversion Conversion) added)
-    {
-        if (_profile is null) return Task.CompletedTask;
-        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be added to a load test: {added.Conversion.Refused}."; return Task.CompletedTask; }
-        if (!string.IsNullOrEmpty(step.GraphQlQuery)) NewGraphQlDefinition(null); else NewDefinition();
-        var steps = new List<HttpPerformanceStep> { step };
-        _draft = _draft with
-        {
-            Name = $"{added.Call.Name} baseline",
-            TargetType = PerformanceScenarioRuntime.TargetFor(_draft, steps),
-            Scenario = _draft.Scenario with { Steps = steps, SourceKind = BirkNext.Web.Components.PerformanceScenarioBuilder.SavedKey },
-        };
-        _message = $"New definition (unsaved) from the saved call {added.Call.Name}"
-            + (added.Conversion.Placeholders.Count > 0 ? $" — map {string.Join(", ", added.Conversion.Placeholders.Select(p => $"{{{p}}}"))} to Test Data on the step" : "") + ". Nothing has run.";
-        return Task.CompletedTask;
     }
 
     private void NewDefinition()

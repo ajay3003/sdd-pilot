@@ -1869,7 +1869,9 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         Register(definitions: []);
         var cut = Page(home: true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-no-definition]"));
-        cut.Find("[data-testid=pt-empty-saved]");
+        cut.Find("[data-testid=pt-empty-real-calls-link]").GetAttribute("href").Should().Be("/performance-test-review?view=real-calls",
+            "the empty state points to the Real calls tab instead of showing a second copy of the saved-calls list");
+        cut.FindAll("[data-testid=psc]").Should().BeEmpty();
         cut.Find("[data-testid=pt-empty-new-graphql]");
         cut.FindAll("[data-testid=pt-home-list]").Should().BeEmpty();
     }
