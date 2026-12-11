@@ -112,6 +112,7 @@
 
     <Card Title="Tabs and ToggleGroup" Icon="IconName.MenuHamburger" data-ui-component="Tabs">
         <Tabs Label="Example tabs" Items="_tabs" Selected="@_tab" SelectedChanged="v => _tab = v" />
+        <Tabs Label="Grouped tabs with notes" Items="_groupedTabs" Selected="@_groupedTab" SelectedChanged="v => _groupedTab = v" GroupTestId="ui-gallery-tab-group" />
         <div data-ui-component="ToggleGroup"><ToggleGroup Label="Density" Items="_toggles" Value="@_toggle" ValueChanged="v => _toggle = v" /></div>
     </Card>
 
@@ -122,6 +123,7 @@
                 <input id="gallery-name" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" aria-describedby="@Field.DescribedBy("gallery-name", true, _name.Length == 0)" />
             </Field>
         </div>
+        <div data-ui-component="Metric" style="margin-top: 1rem;"><MetricGroup Label="Example counts" data-ui-component="MetricGroup"><Metric Label="Pipelines" Value="30" Help="Pipeline definitions found in the source." /><Metric Label="Findings" Value="44" Help="Source-based conditions that may need review." /></MetricGroup></div>
         <div data-ui-component="SearchInput" style="margin-top: 1rem;"><SearchInput Label="Search testplans" Placeholder="Search testplans or cases" Value="@_search" ValueChanged="v => _search = v" /></div>
         <div data-ui-component="Pagination"><Pagination Total="34" PageSize="10" Page="_galleryPage" PageChanged="p => _galleryPage = p" Label="Example pages" TestIdPrefix="gallery" /></div>
         <div data-ui-component="EnumSelect" style="margin-top: 1rem;"><EnumSelect TEnum="UiSize" Label="Size" Help="Which size the control uses." Values="_sizes" EmptyText="Not chosen" Value="_size" ValueChanged="v => _size = v" /></div>
@@ -200,6 +202,16 @@
     private string? _tab = "overview";
     private string? _toggle = "comfortable";
 
+    // Grouped tabs: an ungrouped first tab, captions per group, and a short status note per tab (2026-12-11, Performance Test Review editor).
+    private string _groupedTab = "overview";
+    private readonly IReadOnlyList<Tabs.TabItem> _groupedTabs =
+    [
+        new("overview", "Overview"),
+        new("scenario", "Scenario", Group: "Define", Note: "3", NoteColor: UiColor.Success, NoteLabel: "3 steps"),
+        new("thresholds", "Thresholds", Group: "Define", Note: "1", NoteColor: UiColor.Warning, NoteLabel: "1 invalid"),
+        new("run", "Run", Group: "Execute"),
+        new("history", "History", Group: "Analyze", Note: "4", NoteLabel: "4 runs"),
+    ];
     private readonly IReadOnlyList<Tabs.TabItem> _tabs =
     [
         new("overview", "Overview", IconName.House),

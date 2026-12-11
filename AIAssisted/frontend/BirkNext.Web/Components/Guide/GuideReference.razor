@@ -150,6 +150,16 @@
             <li>The launcher sets the profile; it cannot be changed from the browser while BirkNext runs, and BirkNext never switches databases or falls back to another profile when something is unavailable. The two profiles keep separate databases.</li>
             <li>The card shows the database server version reported by the server itself and whether the k6 runner is available. Performance tests never run automatically.</li>
         </ul></article>
+    <article class="ug-card" id="settings-logging" data-testid="guide-settings-logging"><h3>Logging: log levels, the stored log and the unattended login trace</h3>
+        <ul>
+            <li><strong>Where.</strong> <a href="/logging">Logging</a> is in the settings group of every workspace (Manual and Technical Testing: <em>Felles</em>) and in <a href="/admin/system-settings?section=logging">System Settings → Logging</a>. It is on in Feature Visibility by default.</li>
+            <li><strong>Log levels.</strong> One default level and one level per area — Unattended login, Attended sign-in &amp; proxy, Discovery, API Quality Review / testplan runs, Git sources &amp; imports, Database, ASP.NET Core / framework. Trace and Debug show the most, None nothing. <em>Save</em> applies them at once: no restart.</li>
+            <li><strong>Seeded.</strong> Information by default, Debug for Unattended login, Warning for ASP.NET Core / framework, logs kept 2 days. Edit them freely; <em>Restore missing</em> and <em>Reset to default</em> bring BirkNext's values back.</li>
+            <li><strong>Stored log.</strong> Every entry is saved in BirkNext's database, so the log survives a restart. Entries older than the retention period (1–90 days) are deleted when BirkNext starts and every hour, or now with <em>Delete entries older than … now</em>. <em>Delete all logs</em> asks first. The page shows how many entries are stored and the oldest.</li>
+            <li><strong>Live log.</strong> Newest first, refreshed every 2 seconds while the switch is on; filter by level, area and text; copy the entries or download them as a .txt file.</li>
+            <li><strong>Unattended login trace.</strong> The steps and screenshots of the last unattended login run — the first place to look when an unattended run stops. Empty until <em>Validate unattended login</em> has run once.</li>
+            <li>Log entries hold what BirkNext wrote; passwords, tokens and cookies are never logged.</li>
+        </ul></article>
 </section>
 
 <section id="versioning" class="ug-section ug-topic" data-topic="versioning" aria-labelledby="versioning-title">
@@ -235,7 +245,7 @@
             <tr><th scope="row">Test identities, values and fixtures</th><td><a href="/test-data">Test Data</a></td></tr>
             <tr><th scope="row">XSD inspection and validation</th><td><a href="/schema-studio">Schema Studio</a></td></tr>
             <tr><th scope="row">Performance engine capability and TLS trust</th><td><a href="/admin/system-settings?section=performance-test-engines">System Settings → Performance Test Engines</a></td></tr>
-            <tr><th scope="row">Reset local data</th><td><a href="/admin/system-settings?section=maintenance">System Settings → Maintenance</a> — off by default: switch it on in <a href="/admin/system-settings?section=feature-visibility">Feature Visibility</a> (Edit Settings → the Maintenance card → type MAINTENANCE). It switches itself off after a reset or after 60 minutes.</td></tr>
+            <tr><th scope="row">Reset local data</th><td><a href="/admin/system-settings?section=maintenance">System Settings → Maintenance</a> — off by default: switch it on in <a href="/admin/system-settings?section=feature-visibility">Feature Visibility</a> (Edit Settings → the Maintenance card → type MAINTENANCE). It switches itself off after a reset or after 60 minutes. <em>Reset everything</em> keeps the stored logs unless you tick <em>Also delete all logs</em> (off by default); the logging settings are always kept.</td></tr>
         </tbody>
     </table></div>
 </section>

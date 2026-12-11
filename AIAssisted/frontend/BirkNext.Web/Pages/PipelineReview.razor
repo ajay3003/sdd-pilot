@@ -5,6 +5,7 @@
 @using P = BirkNext.Web.Services.PipelineReviewPresentation
 @using D = BirkNext.Web.Services.PipelineReviewDashboard
 @using G = BirkNext.Web.Services.PipelineReviewGrouping
+@using F = BirkNext.Web.Services.PipelineReviewEnvironmentFocus
 @using BirkNext.Web.Services
 @using BirkNext.Web.Shared.Components.Common
 @inject IPipelineReviewApiService Api
@@ -26,6 +27,10 @@
             var headerStatus = D.PageStatus(_result, Selected);
             <div class="prv-header-status">
                 <span data-testid="pr-status">@Pill(headerStatus, "Pipeline Review")</span>
+                @if (FocusLabel is { } focusEnv)
+                {
+                    <Tag Color="UiColor.Info" Icon="IconName.Globe" Title="Your selected Target Environment. Pipeline Review shows its stage of the pipelines first." data-testid="pr-environment">@focusEnv</Tag>
+                }
                 @if (_result is { State: D.Reviewed } reviewed)
                 {
                     @foreach (var provider in D.Providers(reviewed)) { <span class="prv-provider" data-testid="pr-provider"><span class="visually-hidden">Pipeline provider: </span>@provider</span> }
@@ -79,27 +84,26 @@
                 <div><dt>Source coverage</dt><dd data-testid="pr-source-coverage">@Pill(D.SourceStatus(source?.Status), "Source Analysis coverage")</dd></div>
                 <div><dt>Runtime metadata</dt><dd data-testid="pr-runtime-metadata">@Pill(D.MetadataStatus(_metadata, _result?.Metadata), "Azure DevOps runtime metadata")</dd></div>
             </dl>
-            <p class="prv-muted" data-testid="pr-ready-meaning">Source analysis complete means the source contains enough pipeline evidence to analyze the definitions. It does not mean the pipelines passed, deployments succeeded, or all gaps are resolved. Source coverage can be Partial at the same time.</p>
-            @* 2026-12-11 (user: «Why … change source ??»): this is not a source to change — it picks WHICH analyzed snapshot (an imported
-               ZIP in Source Analysis) is reviewed. Labelled and explained as that; the actions are kit buttons and the metadata option a switch. *@
+            @* 2026-12-11 (user: «Pipeline Review … full overhaul -- use AQR as example»): one compact header card — the facts, the snapshot
+               and the metadata switch on one line; every explanation sits behind «About this review» instead of three paragraphs. *@
             <div class="prv-evidence-actions" data-testid="pr-scope">
                 <Field For="pr-snapshot-select" Label="Reviewed snapshot" Class="prv-snapshot-field"
                        title="Pipeline Review reads the pipeline YAML of one Source Analysis snapshot (one imported ZIP or repository). The newest snapshot of the application is chosen for you; pick an older one to review it, or use Changes to compare two.">
-                    <select id="pr-snapshot-select" class="prv-snapshot-select" value="@_snapshotId" @onchange="SelectSnapshot" data-testid="pr-snapshot" aria-describedby="pr-snapshot-help">
-                        @foreach (var s in _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt))
-                        {
-                            <option value="@s.Id">@D.OptionText(s, s.Id == NewestId)</option>
-                        }
-                    </select>
+                    <Select TestId="pr-snapshot" Class="prv-snapshot-select" Value="@(_snapshotId?.ToString())" ValueChanged="SelectSnapshotAsync"
+                            Items="SnapshotItems" id="pr-snapshot-select" aria-describedby="pr-snapshot-help"
+                            Help="The imported source this review reads: name · when it was analyzed · how complete Source Analysis found it." />
                 </Field>
                 <Button Href="source-analysis" Size="UiSize.Sm" Icon="IconName.ArrowRight" Title="Import or analyze another repository; it then appears in Reviewed snapshot">Open Source Analysis</Button>
                 <Switch Checked="@_metadata" CheckedChanged="SetMetadata" Label="Add Azure DevOps metadata (optional, read-only)" Class="prv-metadata-switch"
+                        title="Reads approvals, checks and run history from Azure DevOps (read-only). Pipeline Review works without it."
                         data-testid="pr-metadata" aria-describedby="pr-metadata-help" />
             </div>
-            <p class="prv-muted prv-small" id="pr-snapshot-help">The snapshot is the imported source Pipeline Review reads (name · when it was analyzed · how complete Source Analysis found it). It changes nothing in the source.</p>
-            <p class="prv-muted" id="pr-metadata-help">Azure DevOps approvals, checks and run history are not part of this source-only review. Pipeline Review works without them; runtime metadata is enrichment, not a prerequisite.</p>
-            <details class="prv-more" data-testid="pr-evidence-details">
-                <summary>Source &amp; evidence details</summary>
+            <Details Summary="About this review" Quiet="true" Class="prv-about" data-testid="pr-about">
+                <p class="prv-muted" data-testid="pr-ready-meaning">Source analysis complete means the source contains enough pipeline evidence to analyze the definitions. It does not mean the pipelines passed, deployments succeeded, or all gaps are resolved. Source coverage can be Partial at the same time.</p>
+                <p class="prv-muted prv-small" id="pr-snapshot-help">The snapshot is the imported source Pipeline Review reads (name · when it was analyzed · how complete Source Analysis found it). It changes nothing in the source.</p>
+                <p class="prv-muted" id="pr-metadata-help">Azure DevOps approvals, checks and run history are not part of this source-only review. Pipeline Review works without them; runtime metadata is enrichment, not a prerequisite.</p>
+            </Details>
+            <Details Summary="Source &amp; evidence details" Quiet="true" data-testid="pr-evidence-details">
                 <ul class="prv-checklist" data-testid="pr-readiness">
                     @foreach (var item in D.Readiness(_result, source, _metadata))
                     {
@@ -107,7 +111,7 @@
                     }
                 </ul>
                 @if (source is not null) { <p class="prv-muted">CI/CD evidence: @Pill(D.EvidenceStatus(source), "CI/CD evidence") · @D.EvidenceLabel(source)</p> }
-            </details>
+            </Details>
         </section>
 
         @if (_result is { State: D.NeedsRefresh } stale && source is not null)
@@ -149,9 +153,17 @@
         @if (_error is not null) { <p class="sd-reason" role="alert" data-testid="pr-error">@_error</p> }
         @if (_result is { State: D.Reviewed })
         {
-            <section class="prv-scope-banner" data-testid="pr-boundary" aria-label="Evidence scope">
+            <section class="prv-scope-note" data-testid="pr-boundary" aria-label="Evidence scope">
                 <p><strong>Source evidence only.</strong> This review shows intended pipeline behavior from YAML/source definitions. It does not prove that a pipeline ran, a stage succeeded, a deployment completed, an approval/check was satisfied or an artifact was published. Azure DevOps runtime metadata can enrich those facts.</p>
             </section>
+            @if (_focus is { } focus)
+            {
+                @* 2026-12-11 (user, QA selected: «why dev in qa environment ??»): say which stage leads and why. *@
+                <p class="prv-focus-note" data-testid="pr-env-focus" data-present="@(focus.Present ? "true" : "false")">
+                    <Tag Color="@(focus.Present ? UiColor.Info : UiColor.Warning)" Title="@(focus.Present ? "Shown first because it is your selected Target Environment" : "Your selected Target Environment does not appear in the pipeline source")">@focus.Environment</Tag>
+                    <span>@focus.Explanation</span>
+                </p>
+            }
         }
 
         <div class="prv-tabbar">
@@ -176,8 +188,7 @@
                 case "changes": @RenderChanges(r) break;
                 default: @RenderOverview(r) break;
             }
-            <details class="pr-details" data-testid="pr-limitations">
-                <summary>Limitations and what this review cannot see (@r.Limitations.Count)</summary>
+            <Details Summary="@($"Limitations and what this review cannot see ({r.Limitations.Count})")" Class="pr-details" data-testid="pr-limitations">
                 <ul class="sd-list" data-testid="pr-limitation-groups">
                     <li>Runtime execution not assessed</li>
                     <li>Azure DevOps approvals/checks @(r.Metadata.State == "Available" ? "included from metadata" : "not included")</li>
@@ -186,11 +197,11 @@
                     <li>Deployment completion not verified</li>
                     <li>External post-deployment checks may exist</li>
                 </ul>
-                <details class="prv-more"><summary>Analyzer limitations (@r.Limitations.Count)</summary>
+                <Details Quiet="true" Summary="@($"Analyzer limitations ({r.Limitations.Count})")">
                     <ul class="sd-list">@foreach (var l in r.Limitations) { <li>@l</li> }</ul>
-                </details>
+                </Details>
                 <p class="sd-muted">@r.Metadata.Detail</p>
-            </details>
+            </Details>
         }
         else
         {
@@ -220,11 +231,10 @@
             </dl>
             @if (_result is { } files)
             {
-                <details class="prv-more" data-testid="pr-tech-files">
-                    <summary>View pipeline files (@files.Pipelines.Count)</summary>
-                    <label class="prv-select">Search files <input type="search" @bind="_fileSearch" @bind:event="oninput" data-testid="pr-tech-file-search" /></label>
+                <Details Quiet="true" Class="prv-more" data-testid="pr-tech-files"><SummaryContent>View pipeline files (@files.Pipelines.Count)</SummaryContent><ChildContent>
+                    <SearchInput Label="Search files" ShowLabel="true" Value="@_fileSearch" ValueChanged="v => _fileSearch = v" data-testid="pr-tech-file-search" />
                     <div class="sd-scroll" tabindex="0" role="region" aria-label="Pipeline files">
-                        <table data-testid="pr-tech-file-table">
+                        <Table Compact="true" data-testid="pr-tech-file-table">
                             <thead><tr><th scope="col">File</th><th scope="col">Kind</th><th scope="col">Provider</th><th scope="col">Pipeline</th><th scope="col">Environments</th></tr></thead>
                             <tbody>
                                 @foreach (var p in files.Pipelines.Where(p => _fileSearch.Trim() is not { Length: > 0 } term || p.File.Contains(term, StringComparison.OrdinalIgnoreCase) || p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
@@ -232,9 +242,9 @@
                                     <tr data-testid="pr-tech-pipeline"><td><code class="sd-path">@p.File</code></td><td>@(p.IsTemplate ? "Template" : "Pipeline")</td><td>@BirkNext.SourceDomains.SourceDomainText.Label(p.Platform)</td><td>@p.Name</td><td>@string.Join(", ", p.Environments)</td></tr>
                                 }
                             </tbody>
-                        </table>
+                        </Table>
                     </div>
-                </details>
+                </ChildContent></Details>
             }
         </ReviewDisclosure>
     }
@@ -253,7 +263,7 @@
     /// <summary>Status pill: decorative glyph + text; <paramref name="subject"/> prefixes the spoken text ("Pipeline Review status: Needs refresh").</summary>
     private static RenderFragment Pill(CapabilityStatus status, string? subject) => __builder =>
     {
-        <span class="sd-pill @status.PillClass prv-pill" data-status="@status.Label">@if (subject is not null) {<span class="visually-hidden">@subject status: </span>}<span class="prv-glyph" aria-hidden="true">@status.Glyph</span> @status.Label</span>
+        <Tag Color="@PillColor(status.PillClass)" Class="@($"sd-pill {status.PillClass} prv-pill")" data-status="@status.Label" Title="@PillTip(subject, status.Label)">@if (subject is not null) {<span class="visually-hidden">@subject status: </span>}<span class="prv-glyph" aria-hidden="true">@status.Glyph</span> @status.Label</Tag>
     };
 
     /// <summary>What each view shows once evidence exists — never invented content.</summary>
@@ -291,6 +301,46 @@
     private PipelineReviewResult? _result;
     private string? _error;
     private string _tab = "overview";
+    /// <summary>2026-12-11: the selected Target Environment as the pipelines name it (QA, DEV, …); null for Local / none.</summary>
+    private string? FocusLabel => F.Label(_profile);
+    private F.Focus? _focus;
+    private bool _allEnvironments;
+
+    private IReadOnlyList<Select.Item> SnapshotItems =>
+        [.. _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => new Select.Item(s.Id.ToString(), D.OptionText(s, s.Id == NewestId)))];
+
+    private async Task SelectSnapshotAsync(string value) { if (Guid.TryParse(value, out var id)) { _snapshotId = id; await Load(); } }
+
+    /// <summary>The environment value the findings use for the focused stage (their own spelling), or "" when none mentions it.</summary>
+    private string GapFocusValue(PipelineReviewResult r) =>
+        _focus is { Present: true } f ? r.Findings.Select(x => x.Environment).OfType<string>().FirstOrDefault(e => F.Same(e, f.Environment)) ?? "" : "";
+
+    /// <summary>2026-12-11: the kit colour for an old sd-pill class (kept as Class so tests and styles still find it).</summary>
+    private static UiColor PillColor(string? css) => css switch
+    {
+        { } c when c.Contains("attention") => UiColor.Danger,
+        { } c when c.Contains("partial") => UiColor.Warning,
+        { } c when c.Contains("complete") => UiColor.Success,
+        _ => UiColor.Neutral,
+    };
+
+    private static string SeverityTip(PipelineFindingSeverity severity) => severity switch
+    {
+        PipelineFindingSeverity.High => "High: worth reviewing first — for example tests that exist but do not stop a deployment. Not proof of a runtime failure.",
+        PipelineFindingSeverity.Medium => "Medium: a gap that weakens validation; review when you can.",
+        PipelineFindingSeverity.Low => "Low: a minor gap or a missing convention.",
+        _ => "Information only: nothing to fix.",
+    };
+
+    private static string? PillTip(string? subject, string label) => (subject, label) switch
+    {
+        ("Source Analysis coverage", "Partial") => "Source Analysis read the pipelines, but some files or templates could not be resolved. The review still runs on what was read.",
+        ("Source Analysis coverage", _) => "How completely Source Analysis read the imported source.",
+        ("Azure DevOps runtime metadata", "Not included") => "Azure DevOps approvals, checks and run history are not read. Switch on «Add Azure DevOps metadata» to include them.",
+        ("Azure DevOps runtime metadata", _) => "Whether approvals, checks and run history from Azure DevOps are included.",
+        ("Review readiness", _) => "Whether the source has enough pipeline evidence to review. It does not mean the pipelines passed.",
+        _ => null,
+    };
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
     private PipelineFindingCategory? _category;
     private string _probePath = "";
@@ -322,6 +372,10 @@
         if (_snapshotId is null) return;
         (_result, _error) = await Api.ReviewAsync(EnvironmentId, _snapshotId, _metadata);
         _probe = null; _comparison = null; _open.Clear();
+        // 2026-12-11: lead with the selected environment; its findings are the default filter (cleared with «Show all environments»).
+        _focus = _result is { State: D.Reviewed } focusResult ? F.For(focusResult, FocusLabel) : null;
+        _allEnvironments = false;
+        _gapEnvironment = _result is { State: D.Reviewed } gapResult ? GapFocusValue(gapResult) : "";
         _previousId = _sources.Snapshots.Where(s => s.Id != _snapshotId && s.AnalyzedAt <= (_sources.Snapshots.FirstOrDefault(x => x.Id == _snapshotId)?.AnalyzedAt ?? DateTimeOffset.MaxValue))
             .OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
     }
@@ -381,7 +435,7 @@
     {
         <div class="sd-scroll pr-evidence" tabindex="0" role="region" aria-label="Evidence" data-testid="pr-evidence">
             @if (detail is not null) { <p class="sd-muted">@Code(detail)</p> }
-            <table>
+            <Table Compact="true">
                 <thead><tr><th scope="col">File</th><th scope="col">Stage / job / step</th><th scope="col">Condition</th><th scope="col">Template origin</th><th scope="col">Note</th></tr></thead>
                 <tbody>
                     @foreach (var e in evidence)
@@ -390,7 +444,7 @@
                             <td>@(e.Condition is { } c ? (MarkupString)$"<code>{System.Net.WebUtility.HtmlEncode(c)}</code>" : (MarkupString)"—")</td><td>@(e.TemplateOrigin ?? "—")</td><td>@(e.Note ?? "")</td></tr>
                     }
                 </tbody>
-            </table>
+            </Table>
         </div>
     };
 
@@ -398,7 +452,7 @@
     {
         <article class="pr-finding" data-testid="pr-finding" data-category="@f.Category" data-severity="@f.Severity">
             <h5>@Code(f.Title)</h5>
-            <p class="pr-pills"><span class="@P.SeverityCss(f.Severity)">Severity: @f.Severity</span> <span class="@P.StateCss(f.EvidenceState)">Evidence: @PipelineReviewText.Label(f.EvidenceState)</span>@if (f.Environment is { } env) { <span class="sd-pill sd-pill-muted">@env</span> }@foreach (var p in f.Pipelines) { <span class="sd-pill sd-pill-muted">@PipelineName(p)</span> }</p>
+            <p class="pr-pills"><Tag Color="@PillColor(P.SeverityCss(f.Severity))" Class="@P.SeverityCss(f.Severity)" Title="@SeverityTip(f.Severity)">Severity: @f.Severity</Tag> <Tag Color="@PillColor(P.StateCss(f.EvidenceState))" Class="@P.StateCss(f.EvidenceState)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">Evidence: @PipelineReviewText.Label(f.EvidenceState)</Tag>@if (f.Environment is { } env) { <Tag Class="sd-pill sd-pill-muted" Title="The stage this is about.">@env</Tag> }@foreach (var p in f.Pipelines) { <Tag Class="sd-pill sd-pill-muted" Title="The pipeline this finding is in.">@PipelineName(p)</Tag> }</p>
             <p class="sd-reason">@Code(f.Explanation)</p>
             @if (f.Evidence.Count > 0)
             {
@@ -423,23 +477,35 @@
                 }
             </ul>
             <p class="sd-muted" data-testid="pr-gaps-grouping">@r.Findings.Count findings in @allGroups.Count groups. Findings from the same rule are grouped; why it matters and the suggested review are shown once per group. Severity says how much a gap matters; evidence says how sure the reading is. These are review suggestions, not automatic fixes.</p>
+            @if (_focus is { Present: true } gf)
+            {
+                <p class="prv-env-filter" data-testid="pr-gap-env-chip">
+                    @if (F.Same(_gapEnvironment, gf.Environment))
+                    {
+                        <Tag Color="UiColor.Info" Title="Findings are filtered to your selected environment">@gf.Environment</Tag>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => _gapEnvironment = "")" data-testid="pr-gap-show-all" Title="Show the findings of every stage">Show all environments</Button>
+                    }
+                    else
+                    {
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => _gapEnvironment = GapFocusValue(r))" data-testid="pr-gap-show-focus" Title="Show only the findings about your selected environment">Only @gf.Environment</Button>
+                    }
+                </p>
+            }
             <div class="sd-filterbar" data-testid="pr-gap-filters">
-                <label>Severity
-                    <select @bind="_gapSeverity" data-testid="pr-gap-severity"><option value="">All severities</option>@foreach (var s in r.Findings.Select(f => f.Severity).Distinct().Order()) { <option value="@s">@s</option> }</select>
-                </label>
-                <label>Category
-                    <select @onchange="e => _category = Enum.TryParse<PipelineFindingCategory>(e.Value?.ToString(), out var c) ? c : null" data-testid="pr-gap-category">
-                        <option value="">All categories</option>
-                        @foreach (var c in r.Findings.Select(f => f.Category).Distinct().Order()) { <option value="@c">@PipelineReviewText.Label(c)</option> }
-                    </select>
-                </label>
-                <label>Environment
-                    <select @bind="_gapEnvironment" data-testid="pr-gap-environment"><option value="">All environments</option>@foreach (var e in r.Findings.Select(f => f.Environment).OfType<string>().Distinct().Order()) { <option value="@e">@e</option> }</select>
-                </label>
-                <label>Pipeline
-                    <select @bind="_gapPipeline" data-testid="pr-gap-pipeline"><option value="">All pipelines</option>@foreach (var p in r.Findings.SelectMany(f => f.Pipelines).Distinct().OrderBy(PipelineName)) { <option value="@p">@PipelineName(p)</option> }</select>
-                </label>
-                <label>Search <input type="search" @bind="_gapSearch" @bind:event="oninput" data-testid="pr-gap-search" /></label>
+                <Select Label="Severity" TestId="pr-gap-severity" Value="@_gapSeverity" ValueChanged="v => _gapSeverity = v" EmptyText="All severities"
+                        Items="@([.. r.Findings.Select(f => f.Severity).Distinct().Order().Select(x => new Select.Item(x.ToString(), x.ToString()))])"
+                        Help="How much a finding matters for review — not proof that anything failed at runtime." />
+                <Select Label="Category" TestId="pr-gap-category" Value="@(_category?.ToString() ?? "")" EmptyText="All categories"
+                        ValueChanged="v => _category = Enum.TryParse<PipelineFindingCategory>(v, out var c) ? c : null"
+                        Items="@([.. r.Findings.Select(f => f.Category).Distinct().Order().Select(x => new Select.Item(x.ToString(), PipelineReviewText.Label(x)))])"
+                        Help="The kind of review rule that produced the finding." />
+                <Select Label="Environment" TestId="pr-gap-environment" Value="@_gapEnvironment" ValueChanged="v => _gapEnvironment = v" EmptyText="All environments"
+                        Items="@([.. r.Findings.Select(f => f.Environment).OfType<string>().Distinct().Order().Select(x => new Select.Item(x, x))])"
+                        Help="The stage the finding is about. Findings without a stage apply to every stage." />
+                <Select Label="Pipeline" TestId="pr-gap-pipeline" Value="@_gapPipeline" ValueChanged="v => _gapPipeline = v" EmptyText="All pipelines"
+                        Items="@([.. r.Findings.SelectMany(f => f.Pipelines).Distinct().OrderBy(PipelineName).Select(x => new Select.Item(x, PipelineName(x)))])"
+                        Help="The pipeline definition the finding is in." />
+                <SearchInput Label="Search findings" ShowLabel="true" Value="@_gapSearch" ValueChanged="v => _gapSearch = v" data-testid="pr-gap-search" />
             </div>
             @if (filtered.Count != r.Findings.Count) { <p class="sd-muted" role="status" data-testid="pr-gaps-filtered">Showing @filtered.Count of @r.Findings.Count findings.</p> }
             @foreach (var (severity, findings) in P.BySeverity(filtered, null))
@@ -447,12 +513,11 @@
                 <h3 data-testid="@($"pr-gaps-{severity}")">@severity <span class="sd-count">@findings.Count</span></h3>
                 @foreach (var g in G.Group(findings))
                 {
-                    <details class="prv-gap-group" data-testid="pr-gap-group" data-category="@g.Category" data-severity="@g.Severity" data-count="@g.Findings.Count">
-                        <summary>
+                    <Details Class="prv-gap-group" data-testid="pr-gap-group" data-category="@g.Category" data-severity="@g.Severity" data-count="@g.Findings.Count"><SummaryContent>
                             <span class="prv-gap-title">@Code(g.Title)</span>
-                            <span class="prv-gap-meta"><span class="@P.SeverityCss(g.Severity)">@g.Severity</span> <span class="sd-pill sd-pill-muted">@PipelineReviewText.Label(g.Category)</span>@if (g.Environment is { } env) { <span class="sd-pill sd-pill-muted">@env</span> }
+                            <span class="prv-gap-meta"><Tag Color="@PillColor(P.SeverityCss(g.Severity))" Class="@P.SeverityCss(g.Severity)" Title="@SeverityTip(g.Severity)">@g.Severity</Tag> <Tag Class="sd-pill sd-pill-muted" Title="The kind of review rule that produced these findings.">@PipelineReviewText.Label(g.Category)</Tag>@if (g.Environment is { } env) { <Tag Class="sd-pill sd-pill-muted" Title="The stage this is about.">@env</Tag> }
                                 <span class="prv-group-count">Affected: @g.Findings.Count</span></span>
-                        </summary>
+                        </SummaryContent><ChildContent>
                         <div class="prv-gap-body">
                             <p><strong>Why it matters:</strong> @g.WhyItMatters</p>
                             @if (g.SuggestedAction is { } action) { <p><strong>Suggested review:</strong> @Code(action)</p> }
@@ -463,7 +528,7 @@
                                 @if (g.SuggestedAction is null) { <p class="pr-finding-action"><strong>Suggested review:</strong> @Code(f.SuggestedAction)</p> }
                             }
                         </div>
-                    </details>
+                    </ChildContent></Details>
                 }
             }
             @if (r.Findings.Count(f => f.EvidenceState == ArchitectureEvidenceState.Unresolved) is var unresolved && unresolved > 0)
@@ -484,20 +549,11 @@
 
     private string PipelineName(string id) => _result?.Pipelines.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
-    private RenderFragment RenderOverview(PipelineReviewResult r) => __builder =>
+    /// <summary>2026-12-11: the release-path steps (shown, earlier or later stages) in one list.</summary>
+    private RenderFragment ReleaseSteps(IReadOnlyList<G.ReleaseStep> steps) => __builder =>
     {
-        var runnable = r.Pipelines.Where(p => !p.IsTemplate).ToList();
-        var groups = G.Group(r.Findings.Where(f => f.Severity != PipelineFindingSeverity.Info));
-        var artifacts = G.ArtifactSummary(r);
-        var release = G.ReleasePath(r);
-        <section class="sd-panel" aria-labelledby="pr-overview-h" data-testid="pr-overview">
-            <h2 id="pr-overview-h" class="visually-hidden">Overview</h2>
-
-            <section class="prv-release" aria-labelledby="pr-release-h" data-testid="pr-release-path">
-                <h3 id="pr-release-h">Release path</h3>
-                @if (release.Count == 0) { <p class="sd-muted" data-testid="pr-no-environments">No deployment to an environment was detected in these definitions, so no release path can be drawn. Tests still run as defined.</p> }
                 <ol class="prv-release-steps" aria-label="Apparent release path, in order" data-testid="pr-path">
-                    @foreach (var (step, index) in release.Select((s, i) => (s, i)))
+                    @foreach (var (step, index) in steps.Select((s, i) => (s, i)))
                     {
                         var link = step.Label.Contains('→');
                         @* 2026-12-11 (UI audit): the step between two environments is a connector, not a box: an arrow, «DEV → QA» and one short
@@ -506,41 +562,84 @@
                         {
                             var unlinked = step.Detail.StartsWith("No source relationship", StringComparison.OrdinalIgnoreCase);
                             <li class="prv-release-link" data-testid="pr-release-step" data-linked="@(unlinked ? "false" : "true")" title="@step.Detail">
-                                <span class="visually-hidden">Step @(index + 1) of @release.Count: </span>
+                                <span class="visually-hidden">Step @(index + 1) of @steps.Count: </span>
                                 <Icon Name="IconName.ArrowDown" Class="prv-release-arrow" />
                                 <strong>@step.Label</strong>
-                                <Tag Color="@(unlinked ? UiColor.Warning : UiColor.Success)" Variant="TagVariant.Outline">@(unlinked ? "No link found in the pipeline source" : "Linked in source")</Tag>
+                                <Tag Color="@(unlinked ? UiColor.Warning : UiColor.Success)" Variant="TagVariant.Outline" Title="@(unlinked ? "No trigger, dependency, artifact or promotion in the pipeline files connects these two stages. Promotion may still happen outside the source." : "The pipeline files connect these two stages (trigger, dependency, artifact or promotion).")">@(unlinked ? "No link found in the pipeline source" : "Linked in source")</Tag>
                                 <span class="prv-release-detail">@step.Detail</span>
                             </li>
                         }
                         else
                         {
                             <li class="prv-release-step" data-testid="pr-release-step">
-                                <span class="visually-hidden">Step @(index + 1) of @release.Count: </span><strong>@step.Label</strong>
+                                <span class="visually-hidden">Step @(index + 1) of @steps.Count: </span><strong>@step.Label</strong>
                                 <span class="prv-release-detail">@step.Detail</span>
                             </li>
                         }
                     }
                 </ol>
+    };
+
+    private RenderFragment RenderOverview(PipelineReviewResult r) => __builder =>
+    {
+        var runnable = r.Pipelines.Where(p => !p.IsTemplate).ToList();
+        var focused = !_allEnvironments && _focus is { Present: true };
+        var groups = G.Group(r.Findings.Where(f => f.Severity != PipelineFindingSeverity.Info && (!focused || F.Concerns(f, _focus))));
+        var artifacts = G.ArtifactSummary(r);
+        var split = F.Split(r, _focus);
+        var release = split.Shown;
+        <section class="sd-panel" aria-labelledby="pr-overview-h" data-testid="pr-overview">
+            <h2 id="pr-overview-h" class="visually-hidden">Overview</h2>
+
+            <section class="prv-release" aria-labelledby="pr-release-h" data-testid="pr-release-path">
+                <h3 id="pr-release-h">Release path</h3>
+                @if (release.Count == 0) { <p class="sd-muted" data-testid="pr-no-environments">No deployment to an environment was detected in these definitions, so no release path can be drawn. Tests still run as defined.</p> }
+                @if (split.Before.Count > 0)
+                {
+                    <Details Quiet="true" Summary="@($"Comes from: {_focus!.Previous ?? "earlier stages"} (previous stage)")" SummaryTitle="Earlier stages of the same pipelines; open to see them" data-testid="pr-path-before">
+                        @ReleaseSteps(split.Before)
+                    </Details>
+                }
+                @ReleaseSteps(release)
+                @if (split.After.Count > 0)
+                {
+                    <Details Quiet="true" Summary="@($"Goes to: {_focus!.Next ?? "later stages"} (next stage)")" SummaryTitle="Later stages of the same pipelines; open to see them" data-testid="pr-path-after">
+                        @ReleaseSteps(split.After)
+                    </Details>
+                }
                 <p class="sd-muted" data-testid="pr-path-note">Source-derived from pipeline definitions — not deployment history; no runtime execution evidence. "No source relationship detected" does not prove that promotion never happens outside source.</p>
                 @if (r.DeliveryPath.Count > 0)
                 {
-                    <details class="prv-more" data-testid="pr-pipeline-path"><summary>View pipeline-level path</summary>
+                    <Details Quiet="true" Class="prv-more" data-testid="pr-pipeline-path"><SummaryContent>View pipeline-level path</SummaryContent><ChildContent>
                         <ol class="pr-path" aria-label="Apparent delivery path by pipeline" data-testid="pr-delivery-path">
                             @foreach (var step in r.DeliveryPath) { <li class="@(step == "⋯" ? "pr-path-gap" : "")">@(step == "⋯" ? "no detected link" : step)</li> }
                         </ol>
-                    </details>
+                    </ChildContent></Details>
                 }
             </section>
 
             <section class="prv-attention" aria-labelledby="pr-attention-h" data-testid="pr-attention">
                 <h3 id="pr-attention-h">Top review findings <span class="sd-count" data-testid="pr-counts">@P.Counts(r)</span></h3>
                 <p class="sd-muted">Source-based conditions that may need review — not pipeline failures. Severity is review importance, not proof of a runtime failure.</p>
+                @if (_focus is { Present: true } fx)
+                {
+                    <p class="prv-env-filter" data-testid="pr-top-env-filter">
+                        @if (focused)
+                        {
+                            <Tag Color="UiColor.Info" Title="@($"Only findings about {fx.Environment} and findings that apply to every stage")">@fx.Environment</Tag>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _allEnvironments = true" data-testid="pr-top-show-all" Title="Show the findings of every stage the pipelines deploy to">Show all environments</Button>
+                        }
+                        else
+                        {
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _allEnvironments = false" data-testid="pr-top-show-focus" Title="Show only the findings about your selected environment">Only @fx.Environment</Button>
+                        }
+                    </p>
+                }
                 @if (groups.Count == 0) { <p class="sd-muted">No high, medium or low finding detected.</p> }
                 <ul class="prv-groups" data-testid="pr-top-findings">
                     @foreach (var g in groups.Take(4))
                     {
-                        <li data-testid="pr-top-group"><span class="@P.SeverityCss(g.Severity)">@g.Severity · @g.Findings.Count</span> @Code(g.Title)@if (g.Environment is { } env) { <span class="prv-group-count">· @env</span> }</li>
+                        <li data-testid="pr-top-group"><Tag Color="@PillColor(P.SeverityCss(g.Severity))" Class="@P.SeverityCss(g.Severity)" Title="@SeverityTip(g.Severity)">@g.Severity · @g.Findings.Count</Tag> @Code(g.Title)@if (g.Environment is { } env) { <span class="prv-group-count">· @env</span> }</li>
                     }
                 </ul>
                 @if (r.Findings.Count > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => ShowTab("gaps"))" data-testid="pr-all-gaps">View all @r.Findings.Count findings in @G.Group(r.Findings).Count groups</Button> }
@@ -549,17 +648,18 @@
             <section aria-labelledby="pr-validation-h" data-testid="pr-gating-summary">
                 <h3 id="pr-validation-h">Validation by environment</h3>
                 <ul class="prv-env-cards">
-                    @foreach (var v in G.Validation(r))
+                    @foreach (var v in F.OrderedValidation(r, _focus))
                     {
-                        <li class="prv-env-card" data-testid="pr-validation-card" data-environment="@v.Environment">
-                            <h4>@v.Environment</h4>
+                        var mine = _focus is { Present: true } && F.Same(v.Environment, _focus.Environment);
+                        <li class="prv-env-card@(mine ? " is-focus" : "")" data-testid="pr-validation-card" data-environment="@v.Environment">
+                            <h4>@v.Environment @if (mine) { <Tag Color="UiColor.Info" Title="Your selected Target Environment">Your environment</Tag> }</h4>
                             <dl class="prv-counts">
-                                <div><dt>Deployments</dt><dd>@v.Deployments</dd></div>
-                                <div><dt>Test-gated</dt><dd>@v.TestGated</dd></div>
-                                @if (v.MayNotBlock > 0) { <div><dt>Tests may not block</dt><dd>@v.MayNotBlock</dd></div> }
-                                <div><dt>No gating detected</dt><dd>@v.NoGating</dd></div>
-                                @if (v.NotAssessable > 0) { <div><dt>Not assessable</dt><dd>@v.NotAssessable</dd></div> }
-                                <div><dt>Post-deployment validation</dt><dd>@(v.PostDeployment == 0 ? "0 detected" : $"{v.PostDeployment} detected")</dd></div>
+                                <div title="Deployment jobs to this environment in the pipeline files"><dt>Deployments</dt><dd>@v.Deployments</dd></div>
+                                <div title="Deployments that only run after tests have passed (the tests block a failing build)"><dt>Test-gated</dt><dd>@v.TestGated</dd></div>
+                                @if (v.MayNotBlock > 0) { <div title="Tests run before the deployment, but a failing test may not stop it (for example continueOnError)"><dt>Tests may not block</dt><dd>@v.MayNotBlock</dd></div> }
+                                <div title="Deployments with no test before them in the pipeline files"><dt>No gating detected</dt><dd>@v.NoGating</dd></div>
+                                @if (v.NotAssessable > 0) { <div title="The pipeline files do not say enough to tell whether tests gate these deployments"><dt>Not assessable</dt><dd>@v.NotAssessable</dd></div> }
+                                <div title="Checks that run after the deployment (smoke tests, health checks) found in the pipeline files"><dt>Post-deployment validation</dt><dd>@(v.PostDeployment == 0 ? "0 detected" : $"{v.PostDeployment} detected")</dd></div>
                             </dl>
                         </li>
                     }
@@ -567,14 +667,14 @@
                 @if (r.Environments.Count > 0) { <p class="sd-muted">Approval/check evidence: @(r.Metadata.State == "Available" ? "from Azure DevOps metadata (see Environments)" : "not included in this source-only review").</p> }
             </section>
 
-            <dl class="sd-summary prv-kpis" data-testid="pr-summary-cards">
-                <div data-testid="pr-summary-card" data-key="pipelines"><dt>Pipelines</dt><dd data-testid="pr-pipeline-count">@runnable.Count</dd></div>
-                <div data-testid="pr-summary-card" data-key="deployments"><dt>Deployments</dt><dd>@r.Deployments.Count</dd></div>
-                <div data-testid="pr-summary-card" data-key="tests"><dt>Tests/checks</dt><dd>@r.Tests.Count</dd></div>
-                <div data-testid="pr-summary-card" data-key="environments"><dt>Environments</dt><dd>@r.Environments.Count</dd></div>
-                <div data-testid="pr-summary-card" data-key="findings"><dt>Review findings</dt><dd>@r.Findings.Count</dd></div>
-                <div data-testid="pr-summary-card" data-key="artifacts"><dt>Artifacts</dt><dd>@artifacts.Named</dd></div>
-            </dl>
+            <MetricGroup Label="Pipeline Review counts" Class="prv-kpis" data-testid="pr-summary-cards">
+                <Metric Label="Pipelines" Value="@runnable.Count.ToString()" ValueTestId="pr-pipeline-count" Help="Pipeline definitions found in the source (templates not counted)." data-testid="pr-summary-card" data-key="pipelines" />
+                <Metric Label="Deployments" Value="@r.Deployments.Count.ToString()" Help="Deployment jobs to an environment in the pipeline files." data-testid="pr-summary-card" data-key="deployments" />
+                <Metric Label="Tests/checks" Value="@r.Tests.Count.ToString()" Help="Test and check steps found in the pipeline files." data-testid="pr-summary-card" data-key="tests" />
+                <Metric Label="Environments" Value="@r.Environments.Count.ToString()" Help="Environments the pipelines deploy to (for example DEV and QA)." data-testid="pr-summary-card" data-key="environments" />
+                <Metric Label="Review findings" Value="@r.Findings.Count.ToString()" Help="Source-based conditions that may need review — not pipeline failures." data-testid="pr-summary-card" data-key="findings" />
+                <Metric Label="Artifacts" Value="@artifacts.Named.ToString()" Help="Build outputs the pipelines publish or download, as named in the source." data-testid="pr-summary-card" data-key="artifacts" />
+            </MetricGroup>
 
             <div class="prv-overview-grid">
                 <div>
@@ -585,13 +685,13 @@
                         <div><dt>Deployment producer unresolved</dt><dd>@artifacts.Unresolved</dd></div>
                         <div><dt>Actual publication</dt><dd>Not verified</dd></div>
                     </dl>
-                    <details class="prv-more"><summary>View artifacts</summary>
+                    <Details Quiet="true" Summary="View artifacts">
                         <ul class="prv-chips" data-testid="pr-artifacts">
                             @foreach (var a in runnable.SelectMany(p => p.Artifacts).Distinct(StringComparer.Ordinal)) { <li class="prv-chip prv-chip-artifact"><code>@a</code></li> }
                             @if (!runnable.Any(p => p.Artifacts.Count > 0)) { <li class="prv-chip prv-chip-muted">None detected</li> }
                         </ul>
                         <p class="sd-muted">Defined in the pipeline source; whether they were published in a run needs run evidence.</p>
-                    </details>
+                    </Details>
                 </div>
                 <div>
                     <h3>Triggers</h3>
@@ -599,9 +699,9 @@
                         @foreach (var (label, count) in G.TriggerSummary(r)) { <li><span>@label</span> <strong>@count</strong></li> }
                     </ul>
                     <p class="sd-muted">Pipelines per start mode; a pipeline with several triggers counts in each.</p>
-                    <details class="prv-more"><summary>View trigger details</summary>
+                    <Details Quiet="true" Summary="View trigger details">
                         <div class="sd-scroll" tabindex="0" role="region" aria-label="Trigger details">
-                            <table data-testid="pr-triggers">
+                            <Table Compact="true" data-testid="pr-triggers">
                                 <thead><tr><th scope="col">Pipeline</th><th scope="col">Starts on</th><th scope="col">PR trigger</th><th scope="col">Path scope</th></tr></thead>
                                 <tbody>
                                     @foreach (var p in runnable)
@@ -611,22 +711,23 @@
                                             <td>@reading.PathScope
                                                 @if (reading.Paths.Count > 2)
                                                 {
-                                                    <details class="prv-more"><summary>View paths<span class="visually-hidden"> for @p.Name</span></summary><ul class="sd-list">@foreach (var path in reading.Paths) { <li><code class="sd-path">@path</code></li> }</ul></details>
+                                                    <Details Quiet="true" Class="prv-more"><SummaryContent>View paths<span class="visually-hidden"> for @p.Name</span></SummaryContent><ChildContent><ul class="sd-list">@foreach (var path in reading.Paths) { <li><code class="sd-path">@path</code></li> }</ul></ChildContent></Details>
                                                 }
                                             </td></tr>
                                     }
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
-                    </details>
+                    </Details>
                 </div>
             </div>
         </section>
         <section class="sd-panel" aria-labelledby="pr-probe-h" data-testid="pr-probe">
             <h2 id="pr-probe-h">Will a change to this path be validated?</h2>
             <div class="sd-filterbar">
-                <label>Repository path <input type="search" @bind="_probePath" @bind:event="oninput" placeholder="src/Shop.Common/Money.cs" data-testid="pr-probe-path" /></label>
-                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="Probe" Disabled="@(string.IsNullOrWhiteSpace(_probePath))" Busy="_probing" data-testid="pr-probe-run" Title="Show which pipelines a change to this file or folder starts, and what validates it before each environment">@(_probing ? "Checking…" : "Check")</Button>
+                <TextInput Label="Repository path" TestId="pr-probe-path" Value="@_probePath" ValueChanged="v => _probePath = v" Placeholder="src/Shop.Common/Money.cs"
+                           Help="A file or folder in the repository. BirkNext shows which pipelines a change to it starts and what validates it before each environment." />
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="Probe" Disabled="@(string.IsNullOrWhiteSpace(_probePath))" Busy="_probing" data-testid="pr-probe-run" Title="@(string.IsNullOrWhiteSpace(_probePath) ? "Enter a repository path first" : "Show which pipelines a change to this file or folder starts, and what validates it before each environment")">@(_probing ? "Checking…" : "Check")</Button>
             </div>
             @if (_probe is { } probe)
             {
@@ -635,7 +736,7 @@
                     <p data-testid="pr-probe-none"><strong>No source-defined validation path found for this repository path.</strong> No matching pipeline trigger/path relationship was detected in the selected source definitions. This does not prove the change is never validated.</p>
                 }
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="Pipelines started by a change" data-testid="pr-probe-result">
-                    <table>
+                    <Table Compact="true">
                         <caption class="visually-hidden">Pipelines and validations for a change to @probe.Path</caption>
                         <thead><tr><th scope="col">Pipeline</th><th scope="col">A change to <code>@probe.Path</code></th><th scope="col">Then, before each environment</th></tr></thead>
                         <tbody>
@@ -646,7 +747,7 @@
                                         else { <ul class="sd-list">@foreach (var d in p.Deployments) { <li><strong>@d.Environment</strong>: @(d.Before.Where(g => g.State is GateState.Gates or GateState.Inherited && g.Category is not (ValidationCategory.Build or ValidationCategory.InfrastructurePlan)).Select(g => PipelineReviewText.Label(g.Category)).Distinct() is var list && list.Any() ? string.Join(", ", list) : "no gating test")</li> }</ul> }</td></tr>
                             }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
                 <ul class="sd-list">@foreach (var n in probe.Notes) { <li>@n</li> }</ul>
                 <p class="sd-muted">Matched from trigger and path definitions — not a claim that a run happened.</p>
@@ -662,9 +763,9 @@
             <h2 id="pr-map-h">Delivery flow by pipeline</h2>
             <p class="sd-muted">How a change moves through trigger → build → test → artifact → deploy, one pipeline at a time. Open a pipeline for its stages in execution order. Read from definitions: it shows intended behaviour, not runs.</p>
             <div class="sd-filterbar" data-testid="pr-flow-filters">
-                <label>Search pipelines <input type="search" @bind="_flowSearch" @bind:event="oninput" data-testid="pr-flow-search" /></label>
-                <label>Environment <select @bind="_flowEnvironment" data-testid="pr-flow-environment"><option value="">All</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</select></label>
-                <label>Trigger <select @bind="_flowTrigger" data-testid="pr-flow-trigger"><option value="">All</option>@foreach (var (label, _) in G.TriggerSummary(r)) { <option value="@label">@label</option> }</select></label>
+                <SearchInput Label="Search pipelines" ShowLabel="true" Value="@_flowSearch" ValueChanged="v => _flowSearch = v" data-testid="pr-flow-search" />
+                <Select Label="Environment" TestId="pr-flow-environment" Value="@_flowEnvironment" ValueChanged="v => _flowEnvironment = v" Help="Only pipelines that deploy to this environment."><option value="">All</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Trigger" TestId="pr-flow-trigger" Value="@_flowTrigger" ValueChanged="v => _flowTrigger = v" Help="Only pipelines that start this way (push, pull request, schedule, manual)."><option value="">All</option>@foreach (var (label, _) in G.TriggerSummary(r)) { <option value="@label">@label</option> }</Select>
             </div>
             <p class="sd-muted" role="status" data-testid="pr-flow-count">Showing @shown.Count of @runnable.Count pipelines.</p>
             <ul class="prv-legend" aria-label="Stage types">
@@ -675,8 +776,7 @@
                 var stages = r.Nodes.Where(n => n.Kind == PipelineNodeKind.Stage && n.PipelineId == p.Id).ToList();
                 var tests = r.Tests.Count(t => t.Pipeline == p.Id);
                 var gaps = r.Findings.Count(f => f.Pipelines.Contains(p.Id) && f.Severity is PipelineFindingSeverity.High or PipelineFindingSeverity.Medium);
-                <details class="prv-pipeline" data-testid="pr-flow-pipeline" data-pipeline="@p.Id" open="@(_openPipeline == p.Id)" @ontoggle="e => OnPipelineToggle(p.Id)">
-                    <summary>
+                <Details Class="prv-pipeline" data-testid="pr-flow-pipeline" data-pipeline="@p.Id" Open="@(_openPipeline == p.Id)" OpenChanged="@((bool _) => OnPipelineToggle(p.Id))"><SummaryContent>
                         <span class="prv-pipeline-name">@p.Name</span>
                         <span class="prv-pipeline-facts">
                             <span><span class="prv-fact-label">Trigger</span> @string.Join(", ", G.TriggerLabels(p))</span>
@@ -689,7 +789,7 @@
                             <span><span class="prv-fact-label">Status</span> @(gaps == 0 ? "No high/medium finding" : $"Needs review ({gaps})")</span>
                             <span class="prv-open-flow" aria-hidden="true">@(_openPipeline == p.Id ? "Close flow" : "Open flow")</span>
                         </span>
-                    </summary>
+                    </SummaryContent><ChildContent>
                     <div role="group" aria-label="@($"Flow map for {p.Name}")" class="pr-map-group prv-map-group">
                         <p class="sd-context">@p.Role · <code>@p.File</code></p>
                         @if (stages.Count == 0)
@@ -728,29 +828,28 @@
                                 </li>
                             }
                         </ol>
-                        <details class="prv-more"><summary>Technical details<span class="visually-hidden"> for @p.Name</span></summary>
+                        <Details Quiet="true" Class="prv-more"><SummaryContent>Technical details<span class="visually-hidden"> for @p.Name</span></SummaryContent><ChildContent>
                             <ul class="sd-list">@foreach (var t in p.Triggers) { <li>@t.Kind: @Code(t.Text)</li> }</ul>
-                        </details>
+                        </ChildContent></Details>
                     </div>
-                </details>
+                </ChildContent></Details>
             }
         </section>
         <section class="sd-panel" aria-labelledby="pr-flow-h" data-testid="pr-flow">
-            <details class="prv-more" data-testid="pr-story-details">
-                <summary><span id="pr-flow-h">Delivery story — every statement with its evidence (@r.Story.Count)</span></summary>
+            <Details Quiet="true" Class="prv-more" data-testid="pr-story-details"><SummaryContent><span id="pr-flow-h">Delivery story — every statement with its evidence (@r.Story.Count)</span></SummaryContent><ChildContent>
                 <p class="sd-muted">Generated from the pipeline definitions. Each statement shows how sure it is; open the evidence to see where it comes from.</p>
                 <ol class="pr-story" data-testid="pr-story">
                     @foreach (var s in r.Story)
                     {
                         <li data-testid="pr-story-step" data-section="@s.Section">
-                            <span class="sd-pill sd-pill-muted">@P.Section(s.Section)</span> @Code(s.Text)
-                            <span class="@P.StateCss(s.State)">@PipelineReviewText.Label(s.State)</span>
+                            <Tag Class="sd-pill sd-pill-muted" Title="The part of the pipeline this statement comes from.">@P.Section(s.Section)</Tag> @Code(s.Text)
+                            <Tag Color="@PillColor(P.StateCss(s.State))" Class="@P.StateCss(s.State)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">@PipelineReviewText.Label(s.State)</Tag>
                             @EvidenceButton($"s:{s.Number}", $"step {s.Number}")
                             @if (Open($"s:{s.Number}")) { @EvidenceTable(s.Evidence, s.Detail) }
                         </li>
                     }
                 </ol>
-            </details>
+            </ChildContent></Details>
         </section>
     };
 
@@ -791,7 +890,7 @@
         <section class="sd-panel" aria-labelledby="pr-matrix-h" data-testid="pr-tests">
             <h2 id="pr-matrix-h">Test gating matrix</h2>
             <p class="sd-muted">Validation by environment. Each cell states its gate in words.</p>
-            <details class="prv-more" data-testid="pr-gating-help"><summary>How gating is determined</summary>
+            <Details Quiet="true" Class="prv-more" data-testid="pr-gating-help"><SummaryContent>How gating is determined</SummaryContent><ChildContent>
                 <dl class="sd-facts">
                     <div><dt>Gates</dt><dd>A failure can block the path according to source dependencies and conditions.</dd></div>
                     <div><dt>Conditional</dt><dd>May gate, depending on a source condition.</dd></div>
@@ -800,9 +899,9 @@
                     <div><dt>Not assessable</dt><dd>The source definitions are insufficient.</dd></div>
                     <div><dt>PR</dt><dd>Whether a PR check blocks merging can depend on Azure DevOps branch policies, which are not visible in YAML-only analysis.</dd></div>
                 </dl>
-            </details>
+            </ChildContent></Details>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Test gating matrix">
-                <table data-testid="pr-matrix">
+                <Table Compact="true" data-testid="pr-matrix">
                     <caption class="visually-hidden">Validations by environment</caption>
                     <thead><tr><th scope="col">Validation</th>@foreach (var c in m.Columns) { <th scope="col">@c</th> }</tr></thead>
                     <tbody>
@@ -817,21 +916,21 @@
                             </tr>
                         }
                     </tbody>
-                </table>
+                </Table>
             </div>
             <ul class="sd-list">@foreach (var n in m.Notes) { <li>@n</li> }</ul>
             <h2>Tests and checks in pipelines</h2>
-            <p class="sd-muted" data-testid="pr-tests-defined">Status of every row: <span class="sd-pill sd-pill-muted">Defined</span> — the pipeline intends to run it. Sorted with what may let a deployment through first.</p>
+            <p class="sd-muted" data-testid="pr-tests-defined">Status of every row: <Tag Class="sd-pill sd-pill-muted" Title="The pipeline source defines this test; whether it ran needs run evidence.">Defined</Tag> — the pipeline intends to run it. Sorted with what may let a deployment through first.</p>
             <div class="sd-filterbar" data-testid="pr-test-filters">
-                <label>Pipeline <select @bind="_testPipeline" data-testid="pr-test-pipeline"><option value="">All pipelines</option>@foreach (var p in r.Tests.Select(t => t.Pipeline).Distinct().OrderBy(PipelineName)) { <option value="@p">@PipelineName(p)</option> }</select></label>
-                <label>Environment <select @bind="_testEnvironment" data-testid="pr-test-environment"><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</select></label>
-                <label>Gate state <select @bind="_testGate" data-testid="pr-test-gate"><option value="">All</option><option value="review">Needs review</option>@foreach (var gate in Enum.GetValues<TestGateSummary>()) { <option value="@gate">@G.Label(gate)</option> }</select></label>
-                <label>Test type <select @bind="_testType" data-testid="pr-test-type"><option value="">All types</option>@foreach (var c in r.Tests.Select(t => t.Category).Distinct().Order()) { <option value="@c">@PipelineReviewText.Label(c)</option> }</select></label>
-                <label>Search <input type="search" @bind="_testSearch" @bind:event="oninput" data-testid="pr-test-search" /></label>
+                <Select Label="Pipeline" TestId="pr-test-pipeline" Value="@_testPipeline" ValueChanged="v => _testPipeline = v" Help="Only tests in this pipeline."><option value="">All pipelines</option>@foreach (var p in r.Tests.Select(t => t.Pipeline).Distinct().OrderBy(PipelineName)) { <option value="@p">@PipelineName(p)</option> }</Select>
+                <Select Label="Environment" TestId="pr-test-environment" Value="@_testEnvironment" ValueChanged="v => _testEnvironment = v" Help="Only tests before deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Gate state" TestId="pr-test-gate" Value="@_testGate" ValueChanged="v => _testGate = v" Help="Whether the test stops a deployment when it fails."><option value="">All</option><option value="review">Needs review</option>@foreach (var gate in Enum.GetValues<TestGateSummary>()) { <option value="@gate">@G.Label(gate)</option> }</Select>
+                <Select Label="Test type" TestId="pr-test-type" Value="@_testType" ValueChanged="v => _testType = v" Help="The kind of test or check (unit, integration, security scan …)."><option value="">All types</option>@foreach (var c in r.Tests.Select(t => t.Category).Distinct().Order()) { <option value="@c">@PipelineReviewText.Label(c)</option> }</Select>
+                <SearchInput Label="Search" ShowLabel="true" Value="@_testSearch" ValueChanged="v => _testSearch = v" data-testid="pr-test-search" />
             </div>
             <p class="sd-muted" role="status" data-testid="pr-test-count">Showing @shown.Count of @r.Tests.Count tests and checks.</p>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Tests in pipelines">
-                <table data-testid="pr-test-table">
+                <Table Compact="true" data-testid="pr-test-table">
                     <thead><tr><th scope="col">Test / check</th><th scope="col">Pipeline / stage</th><th scope="col">Gate state</th><th scope="col">Environment</th><th scope="col">Evidence</th></tr></thead>
                     <tbody>
                         @foreach (var (t, gate) in shown)
@@ -843,7 +942,7 @@
                                         <span class="sd-context" data-testid="pr-test-infra">Runs <code>@script</code> · @t.ScriptPurpose@(t.InfrastructureChecks.Count > 0 ? $" · checks: {string.Join(", ", t.InfrastructureChecks)}" : "") · @t.ScriptGate · not executed by analysis</span>
                                     }</th>
                                 <td>@t.PipelineName<span class="sd-context">@(t.Stage ?? t.Job)</span></td>
-                                <td><span class="sd-pill @(gate == TestGateSummary.GatesDeployment ? "sd-pill-complete" : gate is TestGateSummary.MayNotBlock or TestGateSummary.Conditional ? "sd-pill-partial" : "sd-pill-muted")">@G.Label(gate)</span>@if (t.ContinueOnError) { <span class="sd-pill sd-pill-partial">continueOnError</span> }</td>
+                                <td><Tag Color="@PillColor(gate == TestGateSummary.GatesDeployment ? "sd-pill-complete" : gate is TestGateSummary.MayNotBlock or TestGateSummary.Conditional ? "sd-pill-partial" : "sd-pill-muted")" Class="@("sd-pill " + (gate == TestGateSummary.GatesDeployment ? "sd-pill-complete" : gate is TestGateSummary.MayNotBlock or TestGateSummary.Conditional ? "sd-pill-partial" : "sd-pill-muted"))" Title="Whether a failing test stops the deployment, as the pipeline source defines it.">@G.Label(gate)</Tag>@if (t.ContinueOnError) { <span class="sd-pill sd-pill-partial">continueOnError</span> }</td>
                                 <td>@(t.Gates.Count == 0 ? t.RunsAfter.Count > 0 ? $"Runs after {string.Join(", ", t.RunsAfter.Select(id => EnvName(r, id)).Distinct())}" : "Does not gate a deployment" : string.Join(", ", t.Gates.Select(id => EnvName(r, id)).Distinct()))</td>
                                 <td>@EvidenceButton(key, t.Name)</td></tr>
                             @if (Open(key))
@@ -855,7 +954,7 @@
                             }
                         }
                     </tbody>
-                </table>
+                </Table>
             </div>
         </section>
         @if (r.DependencyAutomation.Count > 0)
@@ -872,10 +971,10 @@
                 </ul>
                 <ReviewDisclosure Text="@($"View all {r.DependencyAutomation.Count} steps")" CollapseText="Hide steps" TestId="pr-dependency-steps" Class="disclosure-inline">
                     <div class="sd-scroll" tabindex="0" role="region" aria-label="Dependency automation steps">
-                        <table>
+                        <Table Compact="true">
                             <thead><tr><th scope="col">Capability</th><th scope="col">Pipeline / step</th><th scope="col">State</th><th scope="col">Detail</th></tr></thead>
-                            <tbody>@foreach (var d in r.DependencyAutomation) { <tr data-testid="pr-dependency-item"><th scope="row">@d.Kind</th><td>@d.Pipeline<span class="sd-context">@(d.Stage is { } st ? $"{st} · " : "")@d.Step</span></td><td><span class="sd-pill sd-pill-muted">@d.State</span></td><td>@d.Detail</td></tr> }</tbody>
-                        </table>
+                            <tbody>@foreach (var d in r.DependencyAutomation) { <tr data-testid="pr-dependency-item"><th scope="row">@d.Kind</th><td>@d.Pipeline<span class="sd-context">@(d.Stage is { } st ? $"{st} · " : "")@d.Step</span></td><td><Tag Class="sd-pill sd-pill-muted" Title="What the source says about this automated dependency update.">@d.State</Tag></td><td>@d.Detail</td></tr> }</tbody>
+                        </Table>
                     </div>
                 </ReviewDisclosure>
             </section>
@@ -931,15 +1030,15 @@
             <h3>Environment progression</h3>
             @if (r.Progression.Count == 0) { <p class="sd-muted" data-testid="pr-no-progression"><strong>No source relationship detected between environments.</strong> No dependency, pipeline trigger, promoted artifact or other supported source relationship connects the environments in this snapshot. This does not prove promotion does not occur outside source.</p> }
             <ul class="sd-list" data-testid="pr-progression">
-                @foreach (var s in r.Progression) { <li>@s.From → @s.To <span class="@P.StateCss(s.State)">@PipelineReviewText.Label(s.State)</span> <span class="sd-context">@Code(s.Basis)</span></li> }
+                @foreach (var s in r.Progression) { <li>@s.From → @s.To <Tag Color="@PillColor(P.StateCss(s.State))" Class="@P.StateCss(s.State)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">@PipelineReviewText.Label(s.State)</Tag> <span class="sd-context">@Code(s.Basis)</span></li> }
             </ul>
             <h3>Deployments <span class="sd-count">@r.Deployments.Count</span></h3>
             <div class="sd-filterbar" data-testid="pr-env-filters">
-                <label>Environment <select @bind="_envFilter" data-testid="pr-env-filter"><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</select></label>
-                <label>Status <select @bind="_envStatus" data-testid="pr-env-status"><option value="">All</option>@foreach (var g in Enum.GetValues<DeploymentGating>()) { <option value="@g">@G.Label(g)</option> }</select></label>
+                <Select Label="Environment" TestId="pr-env-filter" Value="@_envFilter" ValueChanged="v => _envFilter = v" Help="Only deployments to this environment."><option value="">All environments</option>@foreach (var env in r.Environments) { <option value="@env.Environment">@env.Environment</option> }</Select>
+                <Select Label="Status" TestId="pr-env-status" Value="@_envStatus" ValueChanged="v => _envStatus = v" Help="Whether tests gate the deployment."><option value="">All</option>@foreach (var g in Enum.GetValues<DeploymentGating>()) { <option value="@g">@G.Label(g)</option> }</Select>
             </div>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Deployments">
-                <table class="prv-deployments" data-testid="pr-deployment-table">
+                <Table Compact="true" Class="prv-deployments" data-testid="pr-deployment-table">
                     <thead><tr><th scope="col">Deployment</th><th scope="col">Environment</th><th scope="col">Validation before</th><th scope="col">Validation after</th><th scope="col">Artifact</th><th scope="col">Approval/check evidence</th><th scope="col">Rollback</th><th scope="col">Status</th></tr></thead>
                     @foreach (var d in deployments)
                     {
@@ -954,29 +1053,29 @@
                                 <td>@(d.Artifacts.Count == 0 ? "—" : $"{d.Artifacts.Count} ({d.Artifacts.Count(a => a.State == ArchitectureEvidenceState.Unresolved)} unresolved)")</td>
                                 <td>@(G.ApprovalLabel(d.Approval) is var approval && approval == "Runtime metadata required" ? "Not included" : approval)</td>
                                 <td>@(G.RollbackLabel(d.Rollback) is var rollback && rollback == "Not detected in source" ? "Rollback not detected in source" : rollback)</td>
-                                <td><span class="sd-pill @(gating == DeploymentGating.Gated ? "sd-pill-complete" : gating == DeploymentGating.NotAssessable ? "sd-pill-muted" : "sd-pill-partial")">@G.Label(gating)</span></td>
+                                <td><Tag Color="@PillColor(gating == DeploymentGating.Gated ? "sd-pill-complete" : gating == DeploymentGating.NotAssessable ? "sd-pill-muted" : "sd-pill-partial")" Class="@("sd-pill " + (gating == DeploymentGating.Gated ? "sd-pill-complete" : gating == DeploymentGating.NotAssessable ? "sd-pill-muted" : "sd-pill-partial"))" Title="Whether tests run and must pass before this deployment, as the pipeline source defines it.">@G.Label(gating)</Tag></td>
                             </tr>
                             <tr class="prv-deployment-details">
                                 <td colspan="8">
-                                    <details><summary>Details<span class="visually-hidden"> for @d.PipelineName @env</span></summary>
+                                    <Details Quiet="true"><SummaryContent>Details<span class="visually-hidden"> for @d.PipelineName @env</span></SummaryContent><ChildContent>
                                         <dl class="sd-facts">
                                             <div><dt>Deploys</dt><dd>@string.Join(", ", d.DeploysWhat) to <code>@d.Environment</code> (@d.EnvironmentBasis)</dd></div>
                                             <div><dt>How reached</dt><dd>@Code(d.HowReached)</dd></div>
-                                            <div><dt>Before deployment</dt><dd>@if (d.Before.Count == 0) { <span>No validation detected</span> } @foreach (var g in d.Before.DistinctBy(g => (g.Category, g.State))) { <span class="@P.GateCss(g.State)">@PipelineReviewText.Label(g.Category): @PipelineReviewText.Label(g.State)</span> }</dd></div>
+                                            <div><dt>Before deployment</dt><dd>@if (d.Before.Count == 0) { <span>No validation detected</span> } @foreach (var g in d.Before.DistinctBy(g => (g.Category, g.State))) { <Tag Color="@PillColor(P.GateCss(g.State))" Class="@P.GateCss(g.State)" Title="Whether this check stops the deployment when it fails, as the pipeline source defines it.">@PipelineReviewText.Label(g.Category): @PipelineReviewText.Label(g.State)</Tag> }</dd></div>
                                             <div><dt>After deployment</dt><dd>@(d.After.Count == 0 ? "No post-deployment validation detected" : string.Join(", ", d.After.Select(g => PipelineReviewText.Label(g.Category)).Distinct()))</dd></div>
-                                            <div><dt>Artifact</dt><dd>@foreach (var a in d.Artifacts) { <span>@Code($"`{a.Artifact}` from {a.Source}") <span class="@P.StateCss(a.State)">@PipelineReviewText.Label(a.State)</span> <span class="sd-context">@Code(a.Basis)</span></span> }</dd></div>
+                                            <div><dt>Artifact</dt><dd>@foreach (var a in d.Artifacts) { <span>@Code($"`{a.Artifact}` from {a.Source}") <Tag Color="@PillColor(P.StateCss(a.State))" Class="@P.StateCss(a.State)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">@PipelineReviewText.Label(a.State)</Tag> <span class="sd-context">@Code(a.Basis)</span></span> }</dd></div>
                                             <div><dt>Approval</dt><dd>@Code(d.Approval)</dd></div>
                                             <div><dt>Rollback</dt><dd>@Code(d.Rollback)</dd></div>
                                             @if (d.Unresolved.Count > 0) { <div><dt>Unresolved</dt><dd><ul class="sd-list">@foreach (var u in d.Unresolved) { <li>@Code(u)</li> }</ul></dd></div> }
                                         </dl>
                                         @EvidenceButton($"d:{d.Id}", $"{d.PipelineName} {d.Environment}")
                                         @if (Open($"d:{d.Id}")) { @EvidenceTable([d.Evidence, .. d.Before.Select(g => g.Evidence), .. d.After.Select(g => g.Evidence)]) }
-                                    </details>
+                                    </ChildContent></Details>
                                 </td>
                             </tr>
                         </tbody>
                     }
-                </table>
+                </Table>
             </div>
         </section>
     };
@@ -992,7 +1091,7 @@
             <h2 id="pr-dep-h">Pipelines</h2>
             <p class="sd-muted">How each pipeline starts. "Manual" means no push, pull-request, schedule or pipeline trigger is active. Exact trigger syntax is under each pipeline's details.</p>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Pipelines">
-                <table data-testid="pr-pipelines">
+                <Table Compact="true" data-testid="pr-pipelines">
                     <thead><tr><th scope="col">Pipeline</th><th scope="col">Role</th><th scope="col">Starts on</th><th scope="col">Environments</th></tr></thead>
                     <tbody>
                         @foreach (var p in r.Pipelines.OrderBy(p => p.IsTemplate))
@@ -1001,35 +1100,35 @@
                                 <td>@if (p.IsTemplate) { <span>—</span> }
                                     else
                                     {
-                                        <ul class="prv-trigger-labels">@foreach (var label in G.TriggerLabels(p)) { <li class="sd-pill sd-pill-muted">@label</li> }</ul>
-                                        <details class="prv-more"><summary>Trigger details<span class="visually-hidden"> for @p.Name</span></summary>
+                                        <ul class="prv-trigger-labels">@foreach (var label in G.TriggerLabels(p)) { <li><Tag Class="sd-pill sd-pill-muted" Title="How this pipeline starts (push, pull request, schedule, manual or another pipeline).">@label</Tag></li> }</ul>
+                                        <Details Quiet="true" Class="prv-more"><SummaryContent>Trigger details<span class="visually-hidden"> for @p.Name</span></SummaryContent><ChildContent>
                                             <ul class="sd-list">@foreach (var t in p.Triggers) { <li>@Code(t.Text)</li> }</ul>
                                             <p class="sd-context"><code>@p.File</code></p>
-                                        </details>
+                                        </ChildContent></Details>
                                     }</td>
                                 <td>@string.Join(", ", p.Environments)</td></tr>
                         }
                     </tbody>
-                </table>
+                </Table>
             </div>
         </section>
         <section class="sd-panel" aria-labelledby="pr-rel-h" data-testid="pr-relationship-section">
             <h2 id="pr-rel-h">Relationships between pipelines <span class="sd-count">@r.Dependencies.Count</span></h2>
             <p class="sd-muted">Triggers, artifact consumption, template inclusion and "likely follows" are kept apart: consuming another pipeline's artifact does not mean that pipeline starts this one.</p>
             <div class="sd-filterbar" data-testid="pr-dep-filters">
-                <label>Relationship <select @bind="_depKind" data-testid="pr-dep-kind"><option value="">All relationships</option>@foreach (var k in r.Dependencies.Select(d => d.Kind).Distinct().Order()) { <option value="@k">@PipelineReviewText.Label(k)</option> }</select></label>
-                <label>Pipeline <select @bind="_depPipeline" data-testid="pr-dep-pipeline"><option value="">All pipelines</option>@foreach (var id in r.Dependencies.SelectMany(d => new[] { d.FromPipeline, d.ToPipeline }).Distinct().OrderBy(Name)) { <option value="@id">@Name(id)</option> }</select></label>
+                <Select Label="Relationship" TestId="pr-dep-kind" Value="@_depKind" ValueChanged="v => _depKind = v" Help="How two pipelines are connected (trigger, artifact, template …)."><option value="">All relationships</option>@foreach (var k in r.Dependencies.Select(d => d.Kind).Distinct().Order()) { <option value="@k">@PipelineReviewText.Label(k)</option> }</Select>
+                <Select Label="Pipeline" TestId="pr-dep-pipeline" Value="@_depPipeline" ValueChanged="v => _depPipeline = v" Help="Only relationships to or from this pipeline."><option value="">All pipelines</option>@foreach (var id in r.Dependencies.SelectMany(d => new[] { d.FromPipeline, d.ToPipeline }).Distinct().OrderBy(Name)) { <option value="@id">@Name(id)</option> }</Select>
             </div>
             <div class="sd-scroll" tabindex="0" role="region" aria-label="Pipeline relationships">
-                <table data-testid="pr-relationships">
+                <Table Compact="true" data-testid="pr-relationships">
                     <thead><tr><th scope="col">From</th><th scope="col">Relationship</th><th scope="col">To</th><th scope="col">Evidence</th></tr></thead>
                     <tbody>
                         @foreach (var d in relationships)
                         {
-                            <tr data-testid="pr-relationship" data-kind="@d.Kind"><th scope="row">@Name(d.FromPipeline)</th><td>@PipelineReviewText.Label(d.Kind)<span class="sd-context">@Code(d.Basis)</span></td><td>@Name(d.ToPipeline)</td><td><span class="@P.StateCss(d.State)">@PipelineReviewText.Label(d.State)</span></td></tr>
+                            <tr data-testid="pr-relationship" data-kind="@d.Kind"><th scope="row">@Name(d.FromPipeline)</th><td>@PipelineReviewText.Label(d.Kind)<span class="sd-context">@Code(d.Basis)</span></td><td>@Name(d.ToPipeline)</td><td><Tag Color="@PillColor(P.StateCss(d.State))" Class="@P.StateCss(d.State)" Title="How sure the reading of the pipeline source is: confirmed, inferred or unresolved.">@PipelineReviewText.Label(d.State)</Tag></td></tr>
                         }
                     </tbody>
-                </table>
+                </Table>
             </div>
             @if (r.UnresolvedTemplates.Count > 0)
             {
@@ -1038,10 +1137,9 @@
             }
         </section>
         <section class="sd-panel" aria-labelledby="pr-cov-h">
-            <details class="prv-more" data-testid="pr-coverage-details">
-                <summary><span id="pr-cov-h">Source areas and the pipelines they start (@r.PathCoverage.Count)</span></summary>
+            <Details Quiet="true" Class="prv-more" data-testid="pr-coverage-details"><SummaryContent><span id="pr-cov-h">Source areas and the pipelines they start (@r.PathCoverage.Count)</span></SummaryContent><ChildContent>
                 <div class="sd-scroll" tabindex="0" role="region" aria-label="Path coverage">
-                    <table data-testid="pr-coverage">
+                    <Table Compact="true" data-testid="pr-coverage">
                         <thead><tr><th scope="col">Source area</th><th scope="col">Pipelines (does a change start it?)</th></tr></thead>
                         <tbody>
                             @foreach (var row in r.PathCoverage)
@@ -1050,9 +1148,9 @@
                                     <td>@if (row.Pipelines.Count == 0) { <span>@row.Basis</span> } else { <ul class="sd-list">@foreach (var c in row.Pipelines) { <li><strong>@Name(c.Pipeline)</strong>: @P.Coverage(c.Triggers)@(c.Validations.Count > 0 ? $" · tests: {string.Join(", ", c.Validations.Select(PipelineReviewText.Label))}" : "")<span class="sd-context">@Code(c.Basis)</span></li> }</ul> }</td></tr>
                             }
                         </tbody>
-                    </table>
+                    </Table>
                 </div>
-            </details>
+            </ChildContent></Details>
         </section>
     };
 
@@ -1069,13 +1167,12 @@
             {
                 <div class="sd-filterbar">
                     <span class="prv-current" data-testid="pr-compare-current">Current: <strong>@(Selected is { } current ? D.SourceName(current) : "—")</strong></span>
-                    <label>Compare with
-                        <select value="@(_previousId?.ToString() ?? "")" @onchange="e => _previousId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null" data-testid="pr-compare-previous">
+                    <Select Label="Compare with" TestId="pr-compare-previous" Value="@(_previousId?.ToString() ?? "")" ValueChanged="v => _previousId = Guid.TryParse(v, out var id) ? id : null"
+                            Help="An earlier snapshot of the same source; Compare shows what changed in the pipelines.">
                             @* Without an earlier snapshot nothing is preselected: show that, instead of an option that looks selected but is not. *@
                             @if (_previousId is null) { <option value="">Choose a snapshot</option> }
                             @foreach (var s in _sources.Snapshots.Where(s => s.Id != _snapshotId).OrderByDescending(s => s.AnalyzedAt)) { <option value="@s.Id">@s.ArchiveName · @P.Utc(s.AnalyzedAt)</option> }
-                        </select>
-                    </label>
+                    </Select>
                     <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="Compare" Disabled="@(_previousId is null)" Busy="_comparing" data-testid="pr-compare" Title="Compare the pipeline definitions of the two snapshots">@(_comparing ? "Comparing…" : "Compare")</Button>
                 </div>
                 @if (_previousId is { } previous && _sources.Snapshots.FirstOrDefault(s => s.Id == previous) is { } other && Selected is { } currentSource && D.SourceName(other) != D.SourceName(currentSource))
@@ -1096,16 +1193,16 @@
                             }
                         </ul>
                         <div class="sd-scroll" tabindex="0" role="region" aria-label="Pipeline changes">
-                            <table data-testid="pr-change-table">
+                            <Table Compact="true" data-testid="pr-change-table">
                                 <thead><tr><th scope="col">Change</th><th scope="col">Pipeline</th><th scope="col">Detail</th><th scope="col">What it may mean</th></tr></thead>
                                 <tbody>
                                     @foreach (var ch in c.Changes.OrderBy(ch => G.ChangeGroups.ToList().IndexOf(G.ChangeGroup(ch.Kind))).ThenBy(ch => ch.Severity ?? PipelineFindingSeverity.Info))
                                     {
                                         <tr data-testid="pr-change" data-kind="@ch.Kind"><th scope="row">@G.ChangeKind(ch.Kind)</th><td>@ch.Pipeline</td><td>@Code(ch.Detail)</td>
-                                            <td>@if (ch.Severity is { } sev) { <span class="@P.SeverityCss(sev)">@sev</span> } @(ch.Interpretation ?? "")</td></tr>
+                                            <td>@if (ch.Severity is { } sev) { <Tag Color="@PillColor(P.SeverityCss(sev))" Class="@P.SeverityCss(sev)" Title="@SeverityTip(sev)">@sev</Tag> } @(ch.Interpretation ?? "")</td></tr>
                                     }
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                     }
                 }

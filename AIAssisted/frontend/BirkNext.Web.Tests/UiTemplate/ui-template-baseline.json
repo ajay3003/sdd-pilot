@@ -27,7 +27,6 @@
     "Pages/ImplementationReview.razor": 2,
     "Pages/IntegrationQualityReview.razor": 2,
     "Pages/PerformanceTestReview.razor": 2,
-    "Pages/PipelineReview.razor": 11,
     "Pages/SourceAnalysis.razor": 1
   },
   "glyph-icon": {
@@ -286,7 +285,7 @@
     "Pages/ObservedJourneyPanel.razor": 4,
     "Pages/ParquetViewer.razor": 18,
     "Pages/PerformanceTestReview.razor": 6,
-    "Pages/PipelineReview.razor": 17,
+    "Pages/PipelineReview.razor": 5,
     "Pages/ProjectImport.razor": 8,
     "Pages/QualityReview.razor": 14,
     "Pages/SampleProjects.razor": 2,

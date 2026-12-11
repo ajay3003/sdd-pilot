@@ -42,6 +42,20 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, relo
 builder.Configuration.AddJsonFile(BirkNext.Api.Services.AppDataLocation.Override is null ? BirkNext.Api.Services.AdminService.SignInSettingsFile
     : BirkNext.Api.Services.AppDataLocation.SignInSettingsPath(builder.Environment.ContentRootPath), optional: true, reloadOnChange: true);
 
+// 2026-12-11 (System Settings → Logging): the log levels change while BirkNext runs (default + one per area) and the last entries are kept in
+// memory for the Live log. Both exist before the host is built, because Serilog is configured then.
+var liveLogLevels = new BirkNext.Api.Services.LiveLogging.LogLevelControl();
+var liveLogBuffer = new BirkNext.Api.Services.LiveLogging.LogRingBuffer();
+builder.Services.AddSingleton(liveLogLevels);
+builder.Services.AddSingleton(liveLogBuffer);
+// 2026-12-11 (user: «Logging should be saved in database … retention period»): every entry is also queued and written to the database in batches
+// (schema app_log) by LogDatabaseWriter, which also deletes entries older than the retention period.
+var liveLogQueue = new BirkNext.Api.Services.LiveLogging.LogWriteQueue();
+liveLogBuffer.Persist = liveLogQueue;
+builder.Services.AddSingleton(liveLogQueue);
+builder.Services.AddSingleton<BirkNext.Api.Services.LiveLogging.LogDatabaseWriter>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BirkNext.Api.Services.LiveLogging.LogDatabaseWriter>());
+
 builder.Host.UseSerilog((ctx, lc) =>
 {
     var logPath = ctx.Configuration["LoggingSettings:LogPath"] ?? "./logs";
@@ -57,7 +71,8 @@ builder.Host.UseSerilog((ctx, lc) =>
 
     Directory.CreateDirectory(absoluteLogPath);
 
-    lc.MinimumLevel.Is(level)
+    liveLogLevels.Default.MinimumLevel = level;
+    liveLogLevels.Configure(lc)
       // Altinn testing: request URIs of the Altinn client carry instance/party ids, and the ID-porten TEST callback's query can carry an
       // authorization code — neither is ever written to a log.
       .MinimumLevel.Override("System.Net.Http.HttpClient." + BirkNext.Api.Services.AltinnTesting.AltinnTestingRequestGuard.ClientName, LogEventLevel.Warning)
@@ -66,6 +81,7 @@ builder.Host.UseSerilog((ctx, lc) =>
           && (e.Properties.ContainsKey("QueryString") || e.Properties.ContainsKey("Path")))
       .Enrich.FromLogContext()
       .WriteTo.Console(new JsonFormatter())
+      .WriteTo.Sink(liveLogBuffer)
       .WriteTo.File(
           path: System.IO.Path.Combine(absoluteLogPath, "backend-serilog-.log"),
           rollingInterval: RollingInterval.Day,
@@ -195,6 +211,9 @@ builder.Services.AddScoped<BirkNext.Api.Services.CanonicalInterpretation.Canonic
 // Shared Scope Registry: its own schema (scope_registry); project-scoped scopes with immutable revisions of typed member references.
 builder.Services.AddDbContext<BirkNext.Api.Data.ScopeRegistry.ScopeRegistryDbContext>(options =>
     BirkNext.Api.Data.ScopeRegistry.ScopeRegistryDbContext.Configure(options, databaseConnectionString));
+// 2026-12-11: BirkNext's own stored log (schema app_log; System Settings → Logging). Its EF Core logging is off (no log of the log writes).
+builder.Services.AddDbContext<BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext>(options =>
+    BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext.Configure(options, databaseConnectionString));
 builder.Services.AddScoped<BirkNext.Api.Services.ScopeRegistry.ScopeMemberCatalogService>();
 builder.Services.AddScoped<BirkNext.Api.Services.ScopeRegistry.IScopeMemberResolver>(sp => sp.GetRequiredService<BirkNext.Api.Services.ScopeRegistry.ScopeMemberCatalogService>());
 builder.Services.AddScoped<BirkNext.Api.Services.ScopeRegistry.SystemsOverviewService>();
@@ -865,6 +884,10 @@ builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.A
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.SystemGuideSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.UnattendedLoginSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.ApiAreaSeedSource>();
+// 2026-12-11: System Settings → Logging — saved log levels (App_Data/logging) and their seed (Information; Debug for the unattended login).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.LiveLogging.LoggingSettingsStore(
+    BirkNext.Api.Services.LiveLogging.LoggingSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.LoggingSeedSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.SeedEngine>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(
@@ -1200,6 +1223,15 @@ builder.Services
     .ConfigureSchema(b => b.ModifyOptions(o => o.UseXmlDocumentation = true));
 
 var app = builder.Build();
+// The saved log levels are in force from the start (the seed is applied once, never over saved levels).
+try
+{
+    new BirkNext.Api.Services.Seeding.LoggingSeedSource(app.Services.GetRequiredService<BirkNext.Api.Services.LiveLogging.LoggingSettingsStore>(), liveLogLevels).Ensure();
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+{
+    app.Logger.LogWarning("Log levels: the saved levels could not be read; the default applies. {Reason}", ex.Message);
+}
 // 2026-12-06: built-in Test Data seeds that were never added are added now; edits and deletions are kept. 2026-12-09: only seeds without an
 // application — an application's seeds (Kode 6/7, US 52881 for M2LB) are added when its import is recognised, with its testplans.
 try { app.Services.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>().EnsureSeeded(); }
@@ -1262,6 +1294,7 @@ try
         await DatabaseMigrationLock.MigrateAsync(scope.ServiceProvider.GetRequiredService<BirkNext.Api.Data.ScopeRegistry.ScopeRegistryDbContext>());
         await DatabaseMigrationLock.MigrateAsync(scope.ServiceProvider.GetRequiredService<BirkNext.Api.Data.TaskAlignment.TaskAlignmentDbContext>());
         await DatabaseMigrationLock.MigrateAsync(scope.ServiceProvider.GetRequiredService<BirkNext.Api.Data.IntegrationJourneys.IntegrationJourneysDbContext>());
+        await DatabaseMigrationLock.MigrateAsync(scope.ServiceProvider.GetRequiredService<BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext>());
         // Declared Integration Journeys: idempotent import of the earlier JSON file (read only; conflicts reported, never overwritten). Never fails startup.
         await scope.ServiceProvider.GetRequiredService<BirkNext.Api.Services.IntegrationJourneys.DeclaredIntegrationJourneyLegacyImport>().ImportAtStartupAsync(
             BirkNext.Api.Services.IntegrationJourneys.DeclaredIntegrationJourneyLegacyImport.DefaultPath(app.Environment), DateTimeOffset.UtcNow);

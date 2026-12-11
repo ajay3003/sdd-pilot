@@ -134,6 +134,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
         while (true)
         {
             ct.ThrowIfCancellationRequested();
+            if (UnattendedLoginTrace.Current is { } trace && !login.IsClosed)
+                await trace.ScreenAsync(login, await ScreenNameAsync(login), submitted ? "after password" : "before password");
             // A sign-in window (popup) is done when it closes or is back on the application: the application page takes over.
             var url = login != page && login.IsClosed ? page.Url : login.Url;
             if (Uri.TryCreate(url, UriKind.Absolute, out var current) && string.Equals(current.Authority, appAuthority, StringComparison.OrdinalIgnoreCase) && !IsEntraHost(url))
@@ -169,6 +171,18 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     + (screen is null ? "" : $" The screen said: «{screen}».")
                     + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».")
                     + (EntraDetails(await FullTextAsync(login)) is { Length: > 0 } details ? $" Details from Entra: {details}." : "");
+                if (UnattendedLoginTrace.Current is { } blocked)
+                {
+                    // Entra keeps the identifiers IT needs behind «More details»; opening it only shows information (no sign-in step is taken).
+                    try
+                    {
+                        var more = login.Locator("#idBtn_Error_Details, #idA_MoreDetails, a:has-text('More details'), a:has-text('Flere detaljer'), button:has-text('More details'), button:has-text('Flere detaljer')").First;
+                        if (await more.CountAsync() > 0 && await more.IsVisibleAsync()) { await more.ClickAsync(new LocatorClickOptions { Timeout = 2_000, NoWaitAfter = true }); await Task.Delay(500, ct); }
+                    }
+                    catch (PlaywrightException) { }
+                    blocked.Note($"stopped: {challenge}; Entra details (for IT, incl. IP): {TraceDetails(await FullTextAsync(login))}");
+                    await blocked.ScreenAsync(login, "blocked — details opened", "after password");
+                }
                 steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", message);
                 return new(challenge, message);
             }
@@ -207,6 +221,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     return new(UnattendedLoginOutcome.IdentityMismatch, message);
                 }
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Password screen with the test identity already selected.");
+                UnattendedLoginTrace.Current?.Note("action: password typed (hidden) and submitted once");
                 await login.Locator(PasswordField).First.FillAsync(credential.Password, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
                 await ClickPrimaryAsync(login, PasswordField);
                 submitted = true;
@@ -218,6 +233,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             {
                 if (steps.Has("login-form") && screenDeadline.ElapsedMilliseconds < 1_000) { await Task.Delay(150, ct); continue; }
                 steps.Pass("login-form", "Microsoft Entra ID username and password screens.");
+                UnattendedLoginTrace.Current?.Note("action: username typed and Next pressed");
                 await login.Locator(UsernameField).First.FillAsync(credential.LoginName, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
                 await ClickPrimaryAsync(login, UsernameField);
                 screenDeadline.Restart();
@@ -233,6 +249,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             if (await AnyVisibleAsync(login, KmsiScreen) && await UnattendedLoginRunner.VisibleAsync(login, KmsiNo))
             {
                 // "Stay signed in?" → No: nothing persists beyond this isolated context anyway.
+                UnattendedLoginTrace.Current?.Note("action: «Stay signed in?» → No");
                 await login.Locator(KmsiNo).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
                 await Task.Delay(300, ct);
                 continue;
@@ -242,6 +259,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 var tile = login.Locator($"[data-test-id='{credential.LoginName.Replace("'", "")}'], #tilesHolder [role='button']:has-text('{credential.LoginName.Replace("'", "")}')").First;
                 if (await tile.CountAsync() > 0 && await tile.IsVisibleAsync()) await tile.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
                 else if (await AnyVisibleAsync(login, OtherAccountTile)) await login.Locator(OtherAccountTile).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
+                UnattendedLoginTrace.Current?.Note("action: account picker → test identity (or «Use another account»)");
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Account picker: the test identity was chosen.");
                 await Task.Delay(300, ct);
                 continue;
@@ -249,6 +267,14 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             if (screenDeadline.ElapsedMilliseconds > timeouts.FieldWaitMs * 2L)
             {
                 var screen = await ScreenNameAsync(login);
+                if (UnattendedLoginTrace.Current is { } stuck)
+                {
+                    var full = await FullTextAsync(login);
+                    stuck.Note($"stuck on an unrecognised screen; username field on screen: {await OnScreenAsync(login, UsernameField)}, password field on screen: {await OnScreenAsync(login, PasswordField)}");
+                    stuck.Note($"Entra details (for IT, incl. IP): {TraceDetails(full)}");
+                    var masked = System.Text.RegularExpressions.Regex.Replace(full, @"[^\s@]+@[^\s@]+", "…@…");
+                    stuck.Note($"visible text (identities masked): {masked[..Math.Min(masked.Length, 1500)]}");
+                }
                 if (screen is not null && IsSecurityInfoRegistration(screen))
                 {
                     const string proofUp = "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup) before it may sign in. BirkNext does not skip or answer it.";
@@ -458,6 +484,18 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             && System.Text.RegularExpressions.Regex.Match(text, @"\bAADSTS(\d{5,6})\b") is { Success: true } code)
             parts.Insert(0, $"Error Code: {code.Groups[1].Value}");
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>2026-12-11: for the local trace only (never shown in the UI): <see cref="EntraDetails"/> plus the IP address, device and
+    /// browser Entra shows, which tell IT whether the sign-in came from intern sone.</summary>
+    internal static string TraceDetails(string text)
+    {
+        var details = EntraDetails(text);
+        foreach (var label in new[] { "IP address", "Device platform", "Device state", "Browser" })
+            if (System.Text.RegularExpressions.Regex.Match(text, $@"\b{label}\s*:\s*([^\r\n]{{1,80}}?)\s*(?=IP address|Device|Error Code|Request Id|Correlation Id|Timestamp|App |Browser|\r|\n|$)",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m && !details.Contains(label + ":", StringComparison.OrdinalIgnoreCase))
+                details += $" · {label}: {m.Groups[1].Value.Trim()}";
+        return details.Length == 0 ? "(none on screen)" : details.TrimStart(' ', '·');
     }
 
     private static async Task<string?> ScreenNameAsync(IPage page)

@@ -369,4 +369,41 @@ public sealed class DataResetPanelTests : BunitContext
         down.Status.Should().Be("Failed");
         down.Message.Should().Contain("could not be reached").And.NotContain("secret-detail");
     }
+
+    /// <summary>2026-12-11 (user: «delete all logs can be part of reset everything … with checkbox..like we did for testplans»): «Also delete all
+    /// logs» is offered by Reset everything only, off by default (the logs are kept), and ticking it sends RemoveLogs without touching test plans.</summary>
+    [Fact]
+    public void Also_delete_all_logs_is_off_by_default_and_ticking_it_sends_RemoveLogs()
+    {
+        _api.Setup(a => a.GetDataResetPlanAsync(DataResetMode.FullIncludingProtected)).ReturnsAsync(Plan(DataResetMode.FullIncludingProtected) with { CanRemoveLogs = true, StoredLogCount = 1234 });
+        DataResetRequest? sent = null;
+        _api.Setup(a => a.ResetDataAsync(It.IsAny<DataResetRequest>())).Callback<DataResetRequest>(r => sent = r)
+            .ReturnsAsync(new DataResetResult { Mode = DataResetMode.FullIncludingProtected, Status = "Completed", ResetEpoch = 4, LogsRemoved = 1234 });
+        var cut = RenderPanel();
+        cut.Find("[data-testid=reset-open]").Click();
+        cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
+
+        cut.WaitForAssertion(() => cut.Find("input[data-testid=reset-remove-logs]").HasAttribute("checked").Should().BeFalse("logs are kept unless ticked"));
+        cut.Find("input[data-testid=reset-remove-logs]").Closest("label")!.TextContent.Should().Contain("Also delete all logs").And.Contain(1234.ToString("N0"))
+            .And.Contain("levels and retention — are always kept");
+        cut.Find("input[data-testid=reset-remove-logs]").Change(true);
+        cut.Find("[data-testid=reset-confirm-text]").Input("RESET EVERYTHING");
+        cut.Find("[data-testid=reset-run]").Click();
+
+        cut.WaitForAssertion(() => sent.Should().Be(new DataResetRequest(DataResetMode.FullIncludingProtected, "RESET EVERYTHING") { RemoveLogs = true }));
+        _api.Verify(a => a.ResetDataAsync(DataResetMode.FullIncludingProtected, "RESET EVERYTHING"), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(DataResetMode.FullPreserveProtected)]
+    [InlineData(DataResetMode.ProjectDataKeepSettings)]
+    [InlineData(DataResetMode.DeliveryManagement)]
+    public void Only_Reset_everything_offers_to_delete_the_logs(DataResetMode mode)
+    {
+        var cut = RenderPanel();
+        cut.Find("[data-testid=reset-open]").Click();
+        cut.Find($"[data-testid=reset-scope-{mode}] input").Change(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-plan]"));
+        cut.FindAll("[data-testid=reset-remove-logs]").Should().BeEmpty();
+    }
 }

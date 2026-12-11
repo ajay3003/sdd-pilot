@@ -18,6 +18,9 @@ public sealed record UnattendedLoginTimeouts(int LoginTimeoutMs = 60_000, int Na
 public interface IUnattendedLoginBrowserLauncher
 {
     Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(CancellationToken ct);
+
+    /// <summary>2026-12-11: the configured automation browser, then the fallback. Test launchers keep the one-argument form.</summary>
+    Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, CancellationToken ct) => LaunchAsync(ct);
 }
 
 /// <summary>
@@ -28,10 +31,43 @@ public interface IUnattendedLoginBrowserLauncher
 /// </summary>
 public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightUnattendedLoginBrowserLauncher>? logger = null) : IUnattendedLoginBrowserLauncher
 {
-    internal static readonly (string? Channel, string Name)[] Engines = [(null, "bundled Chromium"), ("msedge", "Microsoft Edge"), ("chrome", "Google Chrome")];
+    /// <summary>2026-12-11 (user: «cant we use edge instead of chromium»; then «settings instead of hardcoded»): the engines come from the
+    /// unattended login settings — the automation browser, then the fallback (seeded: Microsoft Edge, then bundled Chromium). Edge is skipped
+    /// at once where the policy RemoteDebuggingAllowed = 0 forbids automation (outside intern sone).</summary>
 
-    public async Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(CancellationToken ct)
+    internal const float LaunchTimeoutMs = 20_000;
+
+    /// <summary>The machine or user Edge policy <c>RemoteDebuggingAllowed = 0</c> (Bufdir PCs outside intern sone): Edge cannot be automated.</summary>
+    internal static bool EdgeAutomationBlockedByPolicy()
     {
+        if (!OperatingSystem.IsWindows()) return false;
+        foreach (var hive in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+        {
+            try
+            {
+                using var key = hive.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge");
+                if (key?.GetValue("RemoteDebuggingAllowed") is int value && value == 0) return true;
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        }
+        return false;
+    }
+
+    public Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(CancellationToken ct) =>
+        LaunchAsync(UnattendedLoginBrowsers.DefaultAutomation, UnattendedLoginBrowsers.DefaultFallback, ct);
+
+    internal static (string? Channel, string Name)? Engine(UnattendedLoginBrowser browser) => browser switch
+    {
+        UnattendedLoginBrowser.Edge => ("msedge", "Microsoft Edge"),
+        UnattendedLoginBrowser.Chromium => (null, "bundled Chromium"),
+        UnattendedLoginBrowser.Chrome => ("chrome", "Google Chrome"),
+        _ => null,
+    };
+
+    public async Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, CancellationToken ct)
+    {
+        var engines = new[] { Engine(automation), automation == fallback ? null : Engine(fallback) }.OfType<(string? Channel, string Name)>().ToList();
+        UnattendedLoginTrace.Current?.Note($"browser settings: automation {UnattendedLoginBrowsers.Text(automation)}, fallback {UnattendedLoginBrowsers.Text(fallback)}");
         IPlaywright playwright;
         try { playwright = await Playwright.CreateAsync(); }
         catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
@@ -39,18 +75,30 @@ public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightU
             throw new InvalidOperationException($"The Playwright driver could not start: {UnattendedLoginRunner.FirstLine(ex.Message)}", ex);
         }
         var problems = new List<string>();
-        foreach (var (channel, name) in Engines)
+        foreach (var (channel, name) in engines)
         {
             ct.ThrowIfCancellationRequested();
+            // 2026-12-11 (QA: the validation timed out after 196 s): Edge with RemoteDebuggingAllowed = 0 never answers the automation
+            // handshake, and Playwright waits 180 s by default. Skip it when the policy says so, and never wait more than 20 s for it.
+            if (channel == "msedge" && EdgeAutomationBlockedByPolicy())
+            {
+                problems.Add($"{name}: blocked by the Edge policy RemoteDebuggingAllowed = 0");
+                UnattendedLoginTrace.Current?.Note($"browser engine: {name} skipped — the Edge policy RemoteDebuggingAllowed = 0 forbids automation on this PC");
+                continue;
+            }
+            UnattendedLoginTrace.Current?.Note($"browser engine: starting {name} …");
             try
             {
-                var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = true, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
+                var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = true, Timeout = LaunchTimeoutMs, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
                 if (problems.Count > 0) logger?.LogWarning("Unattended login browser: {Engine} started after {Failures}", name, string.Join(" | ", problems));
+                else logger?.LogInformation("Unattended login browser: {Engine}", name);
+                UnattendedLoginTrace.Current?.Note($"browser engine: {name} started");
                 return (playwright, browser);
             }
-            catch (Exception ex) when (ex is PlaywrightException or System.ComponentModel.Win32Exception or IOException)
+            catch (Exception ex) when (ex is PlaywrightException or System.ComponentModel.Win32Exception or IOException or TimeoutException)
             {
                 problems.Add($"{name}: {UnattendedLoginRunner.FirstLine(ex.Message)}");
+                UnattendedLoginTrace.Current?.Note($"browser engine: {name} did not start — {UnattendedLoginRunner.FirstLine(ex.Message)}");
             }
         }
         playwright.Dispose();
@@ -98,12 +146,14 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             Directory.CreateDirectory(diagnosticsDirectory);
             foreach (var old in Directory.GetFiles(diagnosticsDirectory, "last-failure-*")) File.Delete(old);
             var lines = new List<string> { $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}  outcome {outcome}" };
+            lines.Add($"browser {context.Browser?.BrowserType.Name} {context.Browser?.Version}");
             var index = 0;
             foreach (var window in context.Pages.Where(p => !p.IsClosed))
             {
                 index++;
                 var address = Uri.TryCreate(window.Url, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Host}{u.AbsolutePath}" : "(no address)";
                 lines.Add($"window {index}: {address}  title «{await window.TitleAsync()}»");
+                if (index == 1) lines.Add($"user agent {await window.EvaluateAsync<string>("() => navigator.userAgent")}");
                 await window.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(diagnosticsDirectory, $"last-failure-{index}.png"), FullPage = true, Timeout = 5_000 });
             }
             await File.WriteAllLinesAsync(System.IO.Path.Combine(diagnosticsDirectory, "last-failure-windows.txt"), lines);
@@ -122,25 +172,43 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         var clock = Stopwatch.StartNew();
         var origin = SafeOrigin(settings.LoginUrl);
         IPlaywright? playwright = null; IBrowser? browser = null; IBrowserContext? context = null;
+        var trace = UnattendedLoginTrace.Start(diagnosticsDirectory, origin);
+        var traceOutcome = "not finished"; var traceMessage = "";
         try
         {
-            try { (playwright, browser) = await launcher.LaunchAsync(ct); }
+            try { (playwright, browser) = await launcher.LaunchAsync(settings.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation, settings.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback, ct); }
             catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
             {
                 // 2026-12-10: the reason was discarded, so «Browser engine unavailable» could not be acted on. It is logged and shown (no secret is
                 // involved yet: nothing has been typed or sent).
                 logger.LogWarning("Unattended login: the automation browser could not start for {Origin}: {Reason}", origin, ex.Message);
+                (traceOutcome, traceMessage) = (nameof(UnattendedLoginOutcome.BrowserUnavailable), ex.Message);
                 return (Done(UnattendedLoginOutcome.BrowserUnavailable, $"The automation browser could not start. {Shorten(FirstLine(ex.Message))}", clock, origin), default);
             }
             // A new context is empty: nothing from an attended session, profile or earlier run is visible to it.
             context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = false, AcceptDownloads = false });
             var page = await context.NewPageAsync();
+            if (trace is not null)
+            {
+                trace.Note($"browser {browser.BrowserType.Name} {browser.Version}; fresh empty context (no profile, cookies or storage)");
+                try { trace.Note($"user agent {await page.EvaluateAsync<string>("() => navigator.userAgent")}"); } catch (PlaywrightException) { }
+                page.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) trace.Note($"navigated {UnattendedLoginTrace.Address(frame.Url)}"); };
+                context.Page += (_, popup) => trace.Note($"new window opened {UnattendedLoginTrace.Address(popup.Url)}");
+                page.Response += (_, response) =>
+                {
+                    if (response.Status >= 400 && response.Request.ResourceType is "document" or "xhr" or "fetch")
+                        trace.Note($"HTTP {response.Status} {response.Request.Method} {UnattendedLoginTrace.Address(response.Url)}");
+                };
+            }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(_timeouts.LoginTimeoutMs);
             UnattendedLoginAttempt attempt;
             try { attempt = await LoginAsync(page, settings, credential, clock, deadline.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { attempt = Done(UnattendedLoginOutcome.Timeout, "The login did not finish within the time limit.", clock, origin); }
             catch (TimeoutException) { attempt = Done(UnattendedLoginOutcome.Timeout, "The login did not finish within the time limit.", clock, origin); }
+            (traceOutcome, traceMessage) = (attempt.Outcome.ToString(), attempt.Message);
+            if (trace is not null)
+                foreach (var step in attempt.Steps ?? []) trace.Note($"step {step.Key}: {step.Status} — {step.Detail}");
             if (attempt.Outcome != UnattendedLoginOutcome.Succeeded)
             {
                 await ClearSensitiveInputsAsync(page, settings);
@@ -150,8 +218,14 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             var result = consumer is null ? default : await consumer(page, ct);
             return (attempt, result);
         }
+        catch (Exception ex) when (trace is not null && traceOutcome == "not finished")
+        {
+            (traceOutcome, traceMessage) = ("stopped", $"{ex.GetType().Name}: {FirstLine(ex.Message)}{(ct.IsCancellationRequested ? " (the request was cancelled — the page stopped waiting)" : "")}");
+            throw;
+        }
         finally
         {
+            if (trace is not null) await trace.SaveAsync(traceOutcome, traceMessage);
             try { if (context is not null) await context.CloseAsync(); } catch (PlaywrightException) { }
             try { if (browser is not null) await browser.CloseAsync(); } catch (PlaywrightException) { }
             playwright?.Dispose();

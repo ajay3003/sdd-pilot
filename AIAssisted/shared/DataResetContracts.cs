@@ -41,6 +41,12 @@ public sealed record DataResetPlan
     public int NormalTestPlanCount { get; init; }
     public int SharedTestPlanCount { get; init; }
     public int ProtectedTestPlanCount { get; init; }
+    /// <summary>2026-12-11 (user: «delete all logs can be part of reset everything … with checkbox..like we did for testplans»): only «Reset
+    /// everything» may also delete the stored log entries (System Settings → Logging), and only when the request ticks it; off by default.
+    /// The logging settings (levels, retention) are always kept.</summary>
+    public bool CanRemoveLogs { get; init; }
+    /// <summary>Stored log entries now (-1 when the count is unavailable).</summary>
+    public long StoredLogCount { get; init; }
 }
 
 /// <param name="RemoveTestPlans">Older clients: remove ordinary and shared test plans (protected plans are kept). Allowed only with
@@ -60,6 +66,8 @@ public sealed record DataResetRequest(DataResetMode Mode, string? Confirmation, 
     public bool RemovesNormal => RemoveTestPlans || RemoveNormalTestPlans;
     public bool RemovesShared => RemoveTestPlans || RemoveSharedTestPlans;
     public bool RemovesAnyTestPlans => RemovesNormal || RemovesShared || RemoveProtectedTestPlans;
+    /// <summary>2026-12-11: also delete every stored log entry («Also delete all logs»). Allowed only with <see cref="DataResetMode.FullIncludingProtected"/>.</summary>
+    public bool RemoveLogs { get; init; }
 }
 
 /// <summary>One domain's outcome: removed, failed (with a safe reason), or skipped.</summary>
@@ -86,4 +94,6 @@ public sealed record DataResetResult
     public int TestPlansRemoved { get; init; }
     /// <summary>The backup written before test plans were removed (file name only; it lives in the backend's App_Data/reset-backups).</summary>
     public string? TestPlanBackup { get; init; }
+    /// <summary>Stored log entries deleted (only with an explicit <see cref="DataResetRequest.RemoveLogs"/>).</summary>
+    public long LogsRemoved { get; init; }
 }

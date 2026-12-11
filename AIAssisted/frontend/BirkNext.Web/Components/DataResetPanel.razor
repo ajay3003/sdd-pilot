@@ -142,6 +142,13 @@
                                         }
                                     </fieldset>
                                 }
+                                @* 2026-12-11 (user: «delete all logs can be part of reset everything … with checkbox..like we did for testplans»): off by default,
+                                   logs kept; the logging settings (levels, retention) are always kept. *@
+                                @if (plan.CanRemoveLogs)
+                                {
+                                    <Checkbox Label="Also delete all logs" Checked="_removeLogs" CheckedChanged="v => _removeLogs = v" Disabled="_busy" TestId="reset-remove-logs"
+                                              Description="@LogsDescription(plan.StoredLogCount)" />
+                                }
                             }
                         </div>
 
@@ -194,7 +201,7 @@
         new(DataResetMode.DeliveryManagement, "Reset Delivery Management only", "Delivery Overview and Delivery Reports data, including saved report history.", "moderate"),
     ];
 
-    private bool _open, _busy, _loadingPlan, _acknowledged, _removeNormal, _removeShared, _removeProtected;
+    private bool _open, _busy, _loadingPlan, _acknowledged, _removeNormal, _removeShared, _removeProtected, _removeLogs;
     private DataResetMode? _mode;
     private DataResetPlan? _plan;
     private string _typed = "";
@@ -245,10 +252,14 @@
         _ => "Reset failed",
     };
 
+    private static string LogsDescription(long stored) =>
+        (stored >= 0 ? $"{stored:N0} stored log entr{(stored == 1 ? "y" : "ies")} (System Settings → Logging). " : "The stored log entries (System Settings → Logging). ")
+        + "Off: the logs are kept. The logging settings — levels and retention — are always kept.";
+
     private void Open()
     {
         (_open, _mode, _plan, _typed, _acknowledged, _result, _lastDelivery) = (true, null, null, "", false, null, null);
-        (_removeNormal, _removeShared, _removeProtected) = (false, false, false);
+        (_removeNormal, _removeShared, _removeProtected, _removeLogs) = (false, false, false, false);
     }
 
     private void Close()
@@ -262,7 +273,7 @@
         // 2026-12-04 (decided): every test plan option starts OFF — ordinary, shared and protected plans are removed only when the tester ticks them
         // (2026-11-26 had «Reset everything» tick plan removal by default). The server writes a backup first and checks the reviewed count.
         (_mode, _plan, _typed, _acknowledged, _loadingPlan) = (mode, null, "", false, true);
-        (_removeNormal, _removeShared, _removeProtected) = (false, false, false);
+        (_removeNormal, _removeShared, _removeProtected, _removeLogs) = (false, false, false, false);
         try
         {
             var plan = await AdminApi.GetDataResetPlanAsync(mode);
@@ -280,9 +291,10 @@
         if (full && runtime is not null) await runtime.PauseAutoSaveForResetAsync();
         try
         {
-            var result = RemovesPlans
-                ? await AdminApi.ResetDataAsync(new DataResetRequest(mode, plan.ConfirmationPhrase ?? "CONFIRM", ExpectedTestPlans: plan.TestPlanCount)
-                    { RemoveNormalTestPlans = _removeNormal, RemoveSharedTestPlans = _removeShared, RemoveProtectedTestPlans = _removeProtected })
+            var removeLogs = _removeLogs && plan.CanRemoveLogs;
+            var result = RemovesPlans || removeLogs
+                ? await AdminApi.ResetDataAsync(new DataResetRequest(mode, plan.ConfirmationPhrase ?? "CONFIRM", ExpectedTestPlans: RemovesPlans ? plan.TestPlanCount : null)
+                    { RemoveNormalTestPlans = _removeNormal, RemoveSharedTestPlans = _removeShared, RemoveProtectedTestPlans = _removeProtected, RemoveLogs = removeLogs })
                 : await AdminApi.ResetDataAsync(mode, plan.ConfirmationPhrase ?? "CONFIRM");
             if (full && result.Status is "Completed" or "PartiallyCompleted")
             {

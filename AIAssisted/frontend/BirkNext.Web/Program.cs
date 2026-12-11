@@ -327,6 +327,8 @@ builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectImpor
 });
 // 2026-12-09: the shared seed engine (api/seeds): every seeded set and its «Restore missing» / «Reset to default».
 builder.Services.AddHttpClient<BirkNext.Web.Services.ISeedsApiService, BirkNext.Web.Services.SeedsApiService>(client => client.BaseAddress = backendBase);
+// 2026-12-11: System Settings → Logging (levels, stored log, unattended login trace).
+builder.Services.AddHttpClient<BirkNext.Web.Services.ILoggingApiService, BirkNext.Web.Services.LoggingApiService>(client => client.BaseAddress = backendBase);
 // 2026-12-09: Project Sources — the seeded project/components/infrastructure and the ZIP files of their folder (read by the backend).
 builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectSourcesApiService, BirkNext.Web.Services.ProjectImport.ProjectSourcesApiService>(client =>
 {

@@ -288,7 +288,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
     [InlineData("tools", new[] { "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review" })]
     [InlineData("extensions", new[] { "security-classification-review", "extensions/skolenaervaer" })]
-    [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]
+    [InlineData("admin", new[] { "user-guide", "admin/system-settings", "logging", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
     {
         var cut = Render<NavMenu>();

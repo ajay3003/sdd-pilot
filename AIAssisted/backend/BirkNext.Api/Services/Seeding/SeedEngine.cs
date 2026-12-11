@@ -337,6 +337,10 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
     public const string Key = "m2lb-qa-test-identity";
     public const string ApplicationUrl = "https://m2lbqa.bufetat.no";
     public static string TestIdentity => BirkNext.BrowserAuthentication.BrowserAuthenticationText.EntraTestIdentities[0];
+    /// <summary>2026-12-11 (user: «seed everything possible»): from M2LB's source — <c>/person</c> (Barnesøk) is <c>[Authorize]</c> without a
+    /// role, and <c>.header-user</c> (the user button in MainLayout) renders only inside <c>&lt;Authorized&gt;</c>.</summary>
+    public const string ProtectedResource = "/person";
+    public const string SignedInMarker = ".header-user";
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
@@ -347,6 +351,10 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
         LoginUrl = ApplicationUrl,
         TestIdentity = TestIdentity,
         IdentityAlias = TestIdentity,
+        ProtectedResourceUrl = ProtectedResource,
+        SuccessSelector = SignedInMarker,
+        AutomationBrowser = BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultAutomation,
+        FallbackBrowser = BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultFallback,
         CreatedAt = now,
         UpdatedAt = now,
         SeededAt = now,
@@ -358,7 +366,11 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
         s.Provider != BirkNext.BrowserAuthentication.UnattendedLoginProvider.MicrosoftEntraId
         || !string.Equals(s.LoginUrl?.TrimEnd('/'), ApplicationUrl, StringComparison.OrdinalIgnoreCase)
         || !string.Equals(s.TestIdentity, TestIdentity, StringComparison.OrdinalIgnoreCase)
-        || s.ProtectedResourceUrl is not null || s.SuccessSelector is not null || s.SuccessUrlContains is not null;
+        || !string.Equals(s.ProtectedResourceUrl, ProtectedResource, StringComparison.Ordinal)
+        || !string.Equals(s.SuccessSelector, SignedInMarker, StringComparison.Ordinal)
+        || s.SuccessUrlContains is not null
+        || (s.AutomationBrowser ?? BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultAutomation) != BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultAutomation
+        || (s.FallbackBrowser ?? BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultFallback) != BirkNext.BrowserAuthentication.UnattendedLoginBrowsers.DefaultFallback;
 
     /// <summary>Applies the seed once: only when it was never applied and nothing is configured. Returns the items added.</summary>
     public int Ensure()
@@ -405,9 +417,11 @@ public sealed class UnattendedLoginSeedSource(BirkNext.Api.Services.BrowserAuthe
         {
             Provider = seed.Provider,
             LoginUrl = seed.LoginUrl,
-            ProtectedResourceUrl = null,
-            SuccessSelector = null,
+            ProtectedResourceUrl = seed.ProtectedResourceUrl,
+            SuccessSelector = seed.SuccessSelector,
             SuccessUrlContains = null,
+            AutomationBrowser = seed.AutomationBrowser,
+            FallbackBrowser = seed.FallbackBrowser,
             UsernameSelector = null,
             PasswordSelector = null,
             SubmitSelector = null,

@@ -18,6 +18,7 @@ else
         {
             @foreach (var group in Items.GroupBy(i => i.Group ?? ""))
             {
+                @if (group.Key.Length == 0) { foreach (var item in group) { @TabButton(item) } continue; }
                 <div class="ui-tab-group" role="presentation" data-testid="@GroupTestId" data-group="@group.Key">
                     <span class="ui-tab-group-caption" aria-hidden="true">@group.Key</span>
                     <div class="ui-tab-group-tabs" role="presentation">
@@ -35,7 +36,10 @@ else
 
 @code {
     /// <summary>One tab: its key, label, optional icon, count, link and group caption.</summary>
-    public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null, string? Group = null);
+    /// <summary>Items without a Group sit outside the captions (e.g. an «Overview» before the groups). Note is a short status after the text (a
+    /// tinted tag in NoteColor, e.g. «!» or «3 runs»), NoteLabel what a screen reader hears for it.</summary>
+    public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null, string? Group = null,
+        string? Note = null, UiColor NoteColor = UiColor.Neutral, string? NoteLabel = null);
 
     [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = [];
     [Parameter] public string? Selected { get; set; }
@@ -93,5 +97,9 @@ else
         if (item.Icon is { } icon) { <Icon Name="icon" /> }
         <span>@item.Text</span>
         if (item.Count is { } count) { <Badge Count="count" Tinted="true" Color="UiColor.Neutral" /> }
+        if (item.Note is { Length: > 0 } note)
+        {
+            <span class="@UiClass.Join("ui-tab-note", $"ui-tab-note-{item.NoteColor.ToString().ToLowerInvariant()}")" data-testid="ui-tab-note"><span aria-hidden="@(item.NoteLabel is null ? null : "true")">@note</span>@if (item.NoteLabel is { } spoken) { <span class="ui-visually-hidden">, @spoken</span> }</span>
+        }
     };
 }

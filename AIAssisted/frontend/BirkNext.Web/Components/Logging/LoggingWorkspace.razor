@@ -1,0 +1,439 @@
+@* 2026-12-11 (user: «Add new menu for logging in BirkNext where I can set info, warning, debug etc» · «This new menu item page should be used to
+   watch unattended problem and other issues in birknext» · «Logging should be saved in database … retention period» · «Use BirkNext.ui»):
+   System Settings → Logging, also its own page (/logging) in every workspace. Three views: Log levels (and how long logs are kept), Live log
+   (stored entries, newest first, refreshed every 2 s) and Unattended login trace (the last run's steps and screenshots). English (System Settings). *@
+@using BirkNext.Logging
+@using BirkNext.Seeding
+@implements IAsyncDisposable
+@inject ILoggingApiService Api
+@inject ISeedsApiService Seeds
+@inject IJSRuntime JS
+
+<div class="lg-workspace" data-testid="logging-workspace">
+    <Tabs Items="Views" Selected="@_view" SelectedChanged="SelectViewAsync" Label="Logging views" TestIdPrefix="lg-tab-" />
+
+    @if (_view == LevelsView)
+    {
+        <section class="lg-section" aria-label="Log levels" data-testid="lg-levels">
+            <Card Title="Log levels" Description="How much BirkNext writes to its log. Changes apply at once — no restart. An area without its own level follows the default.">
+                @if (_levelsError is { } levelsError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="lg-levels-error">@levelsError</Alert> }
+                @if (_levelsSaved is { } saved) { <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="lg-levels-saved">@saved</Alert> }
+                @if (_draft is null)
+                {
+                    <Spinner Label="Loading log levels…" />
+                }
+                else
+                {
+                    <div class="lg-default">
+                        <Select Label="Default level" Items="LevelItems" Value="@_draft.DefaultLevel" ValueChanged="v => _draft = _draft with { DefaultLevel = v }"
+                                Help="Every area that has no level of its own." TestId="lg-default-level" />
+                    </div>
+                    <Table Caption="Level per area" Compact="true" data-testid="lg-area-table">
+                        <thead><tr><th scope="col">Area</th><th scope="col">What it covers</th><th scope="col">Level</th></tr></thead>
+                        <tbody>
+                            @foreach (var area in LogAreas.All)
+                            {
+                                var own = _draft.AreaLevels.TryGetValue(area.Id, out var level) ? level : "";
+                                <tr data-testid="lg-area-row" data-area="@area.Id">
+                                    <th scope="row">@area.Name</th>
+                                    <td class="lg-muted">@area.Description</td>
+                                    <td>
+                                        <Select Items="AreaLevelItems" Value="@own" ValueChanged="v => SetAreaLevel(area.Id, v)" AriaLabel="@($"Level for {area.Name}")"
+                                                TestId="@($"lg-area-{area.Id}")" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                    <div class="lg-retention">
+                        <NumberInput TValue="int" Label="Keep stored logs for (days)" Hint="@($"{LoggingRetention.MinDays}–{LoggingRetention.MaxDays}")" Value="_draft.RetentionDays"
+                                     ValueChanged="v => _draft = _draft with { RetentionDays = v }" TestId="lg-retention"
+                                     Help="Stored log entries older than this are deleted every hour and when BirkNext starts." min="@LoggingRetention.MinDays" max="@LoggingRetention.MaxDays" />
+                    </div>
+                    <div class="lg-actions">
+                        <Button Variant="ButtonVariant.Primary" Busy="_saving" Disabled="@(!Dirty)" OnClick="SaveAsync" data-testid="lg-save">Save</Button>
+                        <Button Variant="ButtonVariant.Tertiary" Disabled="@(!Dirty || _saving)" OnClick="Undo" data-testid="lg-undo">Undo changes</Button>
+                    </div>
+                }
+            </Card>
+
+            @if (_seed is { } seed)
+            {
+                <SeedSetPanel Trigger="@seed.Trigger" Name="@seed.Name" Items="seed.Items" Missing="seed.Missing" Edited="seed.Edited" KeptOnReset="@seed.KeptOnReset"
+                              Note="@seed.Note" Busy="_seedBusy" CanRestoreMissing="@(!Dirty)" CanResetToDefault="@(!Dirty)"
+                              OnRestoreMissing="() => RunSeedAsync(SeedAction.RestoreMissing)" OnResetToDefault="() => RunSeedAsync(SeedAction.ResetToDefault)"
+                              TestId="lg-seed" />
+                @if (_seedMessage is { } seedMessage) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="lg-seed-message">@seedMessage</Alert> }
+            }
+
+            <Card Title="Stored logs" Description="Log entries are saved in BirkNext's database, so they survive a restart." data-testid="lg-store">
+                @if (_stats is { } stats)
+                {
+                    <dl class="lg-facts">
+                        <div><dt>Stored entries</dt><dd data-testid="lg-stored">@stats.Stored.ToString("N0")</dd></div>
+                        <div><dt>Oldest entry</dt><dd data-testid="lg-oldest">@(stats.Oldest is { } oldest ? oldest.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—")</dd></div>
+                        <div><dt>Kept for</dt><dd data-testid="lg-retention-shown">@stats.RetentionDays @(stats.RetentionDays == 1 ? "day" : "days")</dd></div>
+                        @if (stats.Dropped > 0) { <div><dt>Not stored</dt><dd data-testid="lg-dropped">@stats.Dropped.ToString("N0") (the database could not keep up or was unreachable)</dd></div> }
+                    </dl>
+                    @if (stats.Problem is { } problem) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="lg-store-problem">@problem</Alert> }
+                }
+                @if (_storeMessage is { } storeMessage) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="lg-store-message">@storeMessage</Alert> }
+                <div class="lg-actions">
+                    <Button Variant="ButtonVariant.Secondary" Busy="_deleting" OnClick="DeleteExpiredAsync" data-testid="lg-delete-expired">
+                        Delete entries older than @(_stats?.RetentionDays ?? LoggingRetention.SeededDays) days now
+                    </Button>
+                    @if (!_confirmDeleteAll)
+                    {
+                        <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Icon="IconName.Trash" OnClick="() => _confirmDeleteAll = true" data-testid="lg-delete-all">Delete all logs</Button>
+                    }
+                    else
+                    {
+                        <span class="lg-confirm" role="group" aria-label="Confirm delete all logs" data-testid="lg-delete-all-confirm-row">
+                            <span>Delete every stored log entry? This cannot be undone. The log files on disk are not touched.</span>
+                            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Busy="_deleting" OnClick="DeleteAllAsync" data-testid="lg-delete-all-confirm">Delete all logs</Button>
+                            <Button Variant="ButtonVariant.Tertiary" OnClick="() => _confirmDeleteAll = false" data-testid="lg-delete-all-cancel">Cancel</Button>
+                        </span>
+                    }
+                </div>
+            </Card>
+        </section>
+    }
+    else if (_view == LiveView)
+    {
+        <section class="lg-section" aria-label="Live log" data-testid="lg-live">
+            <div class="lg-filters">
+                <Select Label="At least" Items="MinLevelItems" Value="@_minLevel" ValueChanged="SetMinLevelAsync" TestId="lg-min-level" />
+                <Select Label="Area" Items="AreaFilterItems" Value="@_areaFilter" ValueChanged="SetAreaFilterAsync" TestId="lg-area-filter" />
+                <SearchInput Label="Search the log" Value="@_search" ValueChanged="SetSearchAsync" Placeholder="Text, category or error" data-testid="lg-search" />
+                <Switch Label="Refresh every 2 s" Checked="_auto" CheckedChanged="SetAutoAsync" data-testid="lg-auto" />
+            </div>
+            <div class="lg-actions">
+                <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" OnClick="() => ReloadEntriesAsync()" data-testid="lg-refresh">Refresh</Button>
+                <Button Variant="ButtonVariant.Tertiary" Icon="IconName.Clipboard" Disabled="@(_entries.Count == 0)" OnClick="CopyAsync" data-testid="lg-copy">Copy</Button>
+                <Button Variant="ButtonVariant.Tertiary" Icon="IconName.Download" Disabled="@(_entries.Count == 0)" OnClick="DownloadAsync" data-testid="lg-download">Download .txt</Button>
+                @if (_copied) { <Tag Color="UiColor.Success" Size="UiSize.Sm" data-testid="lg-copied">Copied</Tag> }
+                <span class="lg-muted" data-testid="lg-source">@SourceText</span>
+            </div>
+            @if (_entries.Count == 0)
+            {
+                <EmptyState Icon="IconName.FileText" Title="No log entries" Message="@(_filtered ? "No entry matches the filters." : "Nothing has been logged at these levels yet.")" Compact="true" data-testid="lg-empty" />
+            }
+            else
+            {
+                <Table Caption="Log entries, newest first" Compact="true" Zebra="true" StickyHeader="true" data-testid="lg-entries">
+                    <thead><tr><th scope="col">Time</th><th scope="col">Level</th><th scope="col">Area</th><th scope="col">Message</th></tr></thead>
+                    <tbody>
+                        @foreach (var entry in _entries.Take(_shown))
+                        {
+                            <tr data-testid="lg-entry" data-level="@entry.Level">
+                                <td class="lg-time">@entry.Time.ToLocalTime().ToString("HH:mm:ss.fff")</td>
+                                <td><Tag Color="LevelColor(entry.Level)" Size="UiSize.Sm">@entry.Level</Tag></td>
+                                <td class="lg-muted" title="@entry.Category">@(LogAreas.Find(entry.Area)?.Name ?? "Other")</td>
+                                <td class="lg-message">@entry.Message@if (entry.Exception is { } ex) { <div class="lg-exception">@ex</div> }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
+                @if (_entries.Count > _shown)
+                {
+                    <Button Variant="ButtonVariant.Tertiary" OnClick="() => _shown += PageSize" data-testid="lg-more">Show @Math.Min(PageSize, _entries.Count - _shown) more</Button>
+                }
+            }
+        </section>
+    }
+    else
+    {
+        <section class="lg-section" aria-label="Unattended login trace" data-testid="lg-trace">
+            <div class="lg-actions">
+                <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" Busy="_traceLoading" OnClick="LoadTraceAsync" data-testid="lg-trace-refresh">Refresh</Button>
+                @if (_trace?.WrittenAt is { } written) { <span class="lg-muted" data-testid="lg-trace-time">Last run: @written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span> }
+            </div>
+            @if (_trace is not { Exists: true } trace)
+            {
+                <EmptyState Icon="IconName.Robot" Title="No unattended login run recorded yet" Message="No unattended login run recorded yet — press Validate unattended login."
+                            data-testid="lg-trace-empty" />
+            }
+            else
+            {
+                @if (trace.Lines.Count > 0)
+                {
+                    <Card Title="Steps of the last run" Description="Every screen the hidden browser landed on, what BirkNext did, and the details Microsoft Entra ID showed (for IT)." Compact="true">
+                        <pre class="lg-trace-lines" data-testid="lg-trace-lines">@string.Join("\n", trace.Lines)</pre>
+                    </Card>
+                }
+                @if (trace.FailureLines.Count > 0)
+                {
+                    <Details Summary="Windows open when it stopped" data-testid="lg-trace-failure">
+                        <pre class="lg-trace-lines">@string.Join("\n", trace.FailureLines)</pre>
+                    </Details>
+                }
+                @if (trace.Images.Count > 0)
+                {
+                    <div class="lg-thumbs" data-testid="lg-trace-images">
+                        @foreach (var name in trace.Images)
+                        {
+                            <Button Variant="ButtonVariant.Plain" Class="lg-thumb" AriaLabel="@($"Open screenshot {name}")" OnClick="() => _openImage = name" data-testid="lg-trace-image">
+                                @if (_images.TryGetValue(name, out var src) && src is not null) { <img src="@src" alt="@name" /> } else { <span class="lg-muted">@name</span> }
+                                <span class="lg-thumb-name">@name</span>
+                            </Button>
+                        }
+                    </div>
+                }
+            }
+            @if (_openImage is { } open)
+            {
+                <Dialog Title="@open" Size="UiSize.Lg" OnClose="() => _openImage = null" data-testid="lg-trace-dialog">
+                    @if (_images.TryGetValue(open, out var big) && big is not null) { <img class="lg-big" src="@big" alt="@open" /> } else { <p>The screenshot could not be loaded.</p> }
+                </Dialog>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    public const string LevelsView = "levels";
+    public const string LiveView = "live";
+    public const string TraceView = "trace";
+    private const int PageSize = 200;
+    private const int MaxHeld = 2_000;
+
+    /// <summary>The view to open first (levels, live, trace).</summary>
+    [Parameter] public string? View { get; set; }
+
+    private static readonly IReadOnlyList<Tabs.TabItem> Views =
+        [new(LevelsView, "Log levels", IconName.Cog), new(LiveView, "Live log", IconName.FileText), new(TraceView, "Unattended login trace", IconName.Robot)];
+    private static readonly IReadOnlyList<Select.Item> LevelItems = [.. LogLevelNames.All.Select(l => new Select.Item(l, $"{l} — {LogLevelNames.Describe(l)}"))];
+    private static readonly IReadOnlyList<Select.Item> AreaLevelItems = [new("", "Follow the default"), .. LogLevelNames.All.Select(l => new Select.Item(l, l))];
+    private static readonly IReadOnlyList<Select.Item> MinLevelItems = [.. LogLevelNames.All.Where(l => l != LogLevelNames.None).Select(l => new Select.Item(l, l))];
+    private static readonly IReadOnlyList<Select.Item> AreaFilterItems = [new("", "All areas"), .. LogAreas.All.Select(a => new Select.Item(a.Id, a.Name)), new("other", "Other")];
+
+    private string _view = LevelsView;
+    private LoggingSettings? _saved, _draft;
+    private string? _levelsError, _levelsSaved, _seedMessage, _storeMessage;
+    private bool _saving, _seedBusy, _deleting, _confirmDeleteAll, _traceLoading, _copied;
+    private SeedSet? _seed;
+    private LogStoreStats? _stats;
+
+    private readonly List<LogEntryView> _entries = [];
+    private long _lastId;
+    private string _minLevel = LogLevelNames.Trace, _areaFilter = "", _search = "", _source = "";
+    private bool _auto = true;
+    private int _shown = PageSize;
+    private CancellationTokenSource? _poll;
+
+    private UnattendedLoginTraceView? _trace;
+    private readonly Dictionary<string, string?> _images = new(StringComparer.Ordinal);
+    private string? _openImage;
+
+    private bool Dirty => _draft is not null && _saved is not null && !Same(_draft, _saved);
+    private bool _filtered => _minLevel != LogLevelNames.Trace || _areaFilter.Length > 0 || _search.Length > 0;
+    private string SourceText => _source switch
+    {
+        "database" => "Stored entries (database)",
+        "memory" => "The database could not be read — showing the last entries in memory",
+        _ => "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _view = View is LiveView or TraceView ? View : LevelsView;
+        await LoadLevelsAsync();
+        await EnterViewAsync();
+    }
+
+    private async Task SelectViewAsync(string view)
+    {
+        _view = view;
+        await EnterViewAsync();
+    }
+
+    private async Task EnterViewAsync()
+    {
+        StopPolling();
+        if (_view == LiveView)
+        {
+            await ReloadEntriesAsync();
+            if (_auto) StartPolling();
+        }
+        else if (_view == TraceView) await LoadTraceAsync();
+        else await LoadStatsAsync();
+    }
+
+    // ── Log levels ──
+    private async Task LoadLevelsAsync()
+    {
+        var settings = await Api.SettingsAsync();
+        if (settings is null) { _levelsError = "BirkNext did not answer. The log levels could not be read."; return; }
+        _saved = settings;
+        _draft = Copy(settings);
+        await LoadSeedAsync();
+    }
+
+    private async Task LoadSeedAsync() =>
+        _seed = (await Seeds.SetsAsync(new SeedScope())).FirstOrDefault(s => s.Source == "logging");
+
+    private async Task LoadStatsAsync() => _stats = await Api.StatsAsync();
+
+    private void SetAreaLevel(string area, string level)
+    {
+        if (_draft is null) return;
+        var levels = new Dictionary<string, string>(_draft.AreaLevels, StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(level)) levels.Remove(area); else levels[area] = level;
+        _draft = _draft with { AreaLevels = levels };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_draft is null) return;
+        _saving = true;
+        (_levelsError, _levelsSaved) = (null, null);
+        var (settings, error) = await Api.SaveAsync(_draft);
+        _saving = false;
+        if (settings is null) { _levelsError = error; return; }
+        _saved = settings;
+        _draft = Copy(settings);
+        _levelsSaved = "Saved. The new levels apply now.";
+        await LoadSeedAsync();
+        await LoadStatsAsync();
+    }
+
+    private void Undo()
+    {
+        if (_saved is not null) _draft = Copy(_saved);
+        (_levelsError, _levelsSaved) = (null, null);
+    }
+
+    private async Task RunSeedAsync(SeedAction action)
+    {
+        _seedBusy = true;
+        var (result, error) = await Seeds.RunAsync("logging", "log-levels", action, new SeedScope());
+        _seedBusy = false;
+        _seedMessage = result?.Message ?? error;
+        await LoadLevelsAsync();
+        await LoadStatsAsync();
+    }
+
+    private async Task DeleteExpiredAsync()
+    {
+        _deleting = true;
+        var deleted = await Api.DeleteExpiredAsync();
+        _deleting = false;
+        _storeMessage = deleted is null ? "BirkNext did not answer. Nothing was deleted." : $"{deleted} entr{(deleted == 1 ? "y" : "ies")} older than the retention period deleted.";
+        await LoadStatsAsync();
+    }
+
+    private async Task DeleteAllAsync()
+    {
+        _deleting = true;
+        var (deleted, message) = await Api.DeleteAllAsync();
+        _deleting = false;
+        _confirmDeleteAll = false;
+        _storeMessage = message ?? $"All logs deleted ({deleted} stored entr{(deleted == 1 ? "y" : "ies")}).";
+        _entries.Clear();
+        await LoadStatsAsync();
+    }
+
+    // ── Live log ──
+    private async Task ReloadEntriesAsync()
+    {
+        _entries.Clear();
+        _lastId = 0;
+        _shown = PageSize;
+        await FetchAsync();
+    }
+
+    private async Task FetchAsync()
+    {
+        var page = await Api.EntriesAsync(NullIfEmpty(_minLevel == LogLevelNames.Trace ? null : _minLevel), NullIfEmpty(_areaFilter), NullIfEmpty(_search), _lastId);
+        if (page is null) { _source = ""; return; }
+        _source = page.Source;
+        if (page.Entries.Count > 0)
+        {
+            _entries.InsertRange(0, page.Entries.Where(e => e.Id > _lastId));
+            if (_entries.Count > MaxHeld) _entries.RemoveRange(MaxHeld, _entries.Count - MaxHeld);
+        }
+        _lastId = Math.Max(_lastId, page.LastId);
+    }
+
+    private async Task SetMinLevelAsync(string level) { _minLevel = level; await ReloadEntriesAsync(); }
+    private async Task SetAreaFilterAsync(string area) { _areaFilter = area; await ReloadEntriesAsync(); }
+    private async Task SetSearchAsync(string search) { _search = search; await ReloadEntriesAsync(); }
+
+    private async Task SetAutoAsync(bool on)
+    {
+        _auto = on;
+        StopPolling();
+        if (on) { await FetchAsync(); StartPolling(); }
+    }
+
+    private void StartPolling()
+    {
+        _poll = new CancellationTokenSource();
+        var token = _poll.Token;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token))
+                    await InvokeAsync(async () => { await FetchAsync(); StateHasChanged(); });
+            }
+            catch (OperationCanceledException) { }
+        }, token);
+    }
+
+    private void StopPolling()
+    {
+        _poll?.Cancel();
+        _poll?.Dispose();
+        _poll = null;
+    }
+
+    private string EntriesText() => string.Join("\n", _entries.Select(e =>
+        $"{e.Time.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff} {e.Level,-11} [{e.Category}] {e.Message}{(e.Exception is { } ex ? " | " + ex : "")}"));
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", EntriesText()); _copied = true; }
+        catch (JSException) { _copied = false; }
+    }
+
+    private async Task DownloadAsync()
+    {
+        try { await JS.InvokeVoidAsync("downloadTextFile", $"birknext-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt", EntriesText(), "text/plain"); }
+        catch (JSException) { }
+    }
+
+    // ── Unattended login trace ──
+    private async Task LoadTraceAsync()
+    {
+        _traceLoading = true;
+        _trace = await Api.UnattendedTraceAsync();
+        _images.Clear();
+        foreach (var name in _trace?.Images ?? []) _images[name] = await Api.ImageAsync(name);
+        _traceLoading = false;
+    }
+
+    public static UiColor LevelColor(string level) => LogLevelNames.Normalize(level) switch
+    {
+        LogLevelNames.Information => UiColor.Info,
+        LogLevelNames.Warning => UiColor.Warning,
+        LogLevelNames.Error or LogLevelNames.Critical => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private static LoggingSettings Copy(LoggingSettings s) => s with { AreaLevels = new(s.AreaLevels, StringComparer.OrdinalIgnoreCase) };
+
+    private static bool Same(LoggingSettings a, LoggingSettings b) =>
+        string.Equals(a.DefaultLevel, b.DefaultLevel, StringComparison.OrdinalIgnoreCase) && a.RetentionDays == b.RetentionDays
+        && a.AreaLevels.Count == b.AreaLevels.Count
+        && a.AreaLevels.All(kv => b.AreaLevels.TryGetValue(kv.Key, out var v) && string.Equals(v, kv.Value, StringComparison.OrdinalIgnoreCase));
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
+    public ValueTask DisposeAsync()
+    {
+        StopPolling();
+        return ValueTask.CompletedTask;
+    }
+}

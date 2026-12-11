@@ -23,6 +23,9 @@ public sealed record UnattendedLoginSettings
     /// the login name only inside the encrypted credential.</summary>
     public string? TestIdentity { get; init; }
     public string? ProtectedResourceUrl { get; init; }
+    /// <summary>2026-12-11: null in files written before the setting existed = the defaults (Edge, then Chromium).</summary>
+    public UnattendedLoginBrowser? AutomationBrowser { get; init; }
+    public UnattendedLoginBrowser? FallbackBrowser { get; init; }
     /// <summary>2026-12-10: set when BirkNext seeded this configuration (shared seed engine). Never a password.</summary>
     public DateTimeOffset? SeededAt { get; init; }
     /// <summary>Increases whenever the login name or password changes, so a previous validation no longer counts.</summary>

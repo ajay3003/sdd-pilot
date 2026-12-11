@@ -266,6 +266,7 @@
     <Compile Include="../../shared/M2lbChildIds.cs" Link="Models/M2lbChildIds.cs" />
     <Compile Include="../../shared/ExecutionEvidenceContracts.cs" Link="Models/ExecutionEvidenceContracts.cs" />
     <Compile Include="../../shared/ApiAreaContracts.cs" Link="Models/ApiAreaContracts.cs" />
+    <Compile Include="../../shared/LoggingContracts.cs" Link="Models/LoggingContracts.cs" />
     <Compile Include="../../shared/ContractTestingContracts.cs" Link="Models/ContractTestingContracts.cs" />
     <Compile Include="../../shared/SecurityClassificationAssessmentContracts.cs" Link="Models/SecurityClassificationAssessmentContracts.cs" />
     <Compile Include="../../shared/ScimProvisioningContracts.cs" Link="Models/ScimProvisioningContracts.cs" />

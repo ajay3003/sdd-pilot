@@ -170,6 +170,8 @@ public class FeatureVisibilityInfo
     public bool EnableExtractionReview { get; set; } = false;
     public bool EnableArchitectureView { get; set; } = false;
     public bool AdminSystemSettings { get; set; } = true;
+    /// <summary>2026-12-11: System Settings → Logging (log levels, live log, unattended login trace); on by default, in every workspace.</summary>
+    public bool Logging { get; set; } = true;
     /// <summary>2026-12-04: System Settings → Maintenance is usable now (off by default; it switches itself off after a time and after a reset).</summary>
     public bool Maintenance { get; set; }
     /// <summary>When Maintenance switches itself off (null = not on, or no time limit).</summary>

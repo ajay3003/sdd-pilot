@@ -58,6 +58,15 @@ public static class PipelineReviewTestplansPresentation
         _ => "Nothing to judge",
     };
 
+    /// <summary>2026-12-11 (user: «Remember to add tooltips when needed»): what each «now» tag means, in one sentence.</summary>
+    public static string NowTip(ReviewCaseVerdictKind kind) => kind switch
+    {
+        ReviewCaseVerdictKind.Passed => "Configured: every check the case names is set up as required in the shown pipeline source.",
+        ReviewCaseVerdictKind.Failed => "Fails: a check the case names is missing or set up wrongly in the shown pipeline source.",
+        ReviewCaseVerdictKind.PartlyChecked => "Partly checked: some named checks could be judged from the source, others could not.",
+        _ => "Nothing to judge: the shown snapshot has nothing the named checks apply to (for example no QA or production stage).",
+    };
+
     public static UiColor NowColor(ReviewCaseVerdictKind kind) => kind switch
     {
         ReviewCaseVerdictKind.Passed => UiColor.Success,

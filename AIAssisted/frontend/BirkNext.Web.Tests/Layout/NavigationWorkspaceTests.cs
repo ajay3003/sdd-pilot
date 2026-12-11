@@ -155,8 +155,8 @@ public sealed class NavigationWorkspaceTests : BunitContext
 
     [Theory]
     [InlineData(WorkspaceView.TestLead, new[] { "artifact-traceability", "test-data", "manual-testing/plan", "system-understanding", "specification-explorer", "test-coverage-review", "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review", "ui-test-automation", "execution-results" })]
-    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "all-modules", "admin/system-settings" })]
-    [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "admin/system-settings" })]
+    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "all-modules", "admin/system-settings", "logging" })]
+    [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "admin/system-settings", "logging" })]
     [InlineData(WorkspaceView.ScrumMaster, new[] { "delivery-reporting", "delivery-overview", "task-alignment" })]
     [InlineData(WorkspaceView.ProjectLeader, new[] { "dashboard", "delivery-overview", "delivery-reporting", "ui-test-automation", "snapshots", "correlation-review" })]
     [InlineData(WorkspaceView.Developer, new[] { "source-analysis", "specification-explorer", "schema-studio", "api-quality-review", "technology-coverage", "dependency-review", "pipeline-review" })]
@@ -271,6 +271,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
         cut.FindAll("a[href='api-quality-review']").Should().ContainSingle();
         cut.FindAll("a[href='source-analysis']").Should().BeEmpty("outside the Test Lead view: hidden from the sidebar, not removed");
         cut.FindAll("a[href='admin/system-settings']").Should().ContainSingle("settings are in every view");
+        cut.FindAll("a[href='logging']").Should().ContainSingle("2026-12-11: Logging is in every view");
         cut.Find("#nav-section-tl-overview").HasAttribute("hidden").Should().BeFalse("the view's first group starts open");
         cut.Find("a.nav-link[href='all-modules']").Closest(".nav-group")!.HasAttribute("hidden").Should().BeFalse("the way to every module stays visible");
         cut.FindAll(".nav-group:not([hidden])").Should().HaveCountLessThanOrEqualTo(2, "every other group starts closed, so the sidebar stays short");

@@ -184,8 +184,15 @@ public sealed class UnattendedLoginConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void Unattended_login_falls_back_from_bundled_Chromium_to_the_installed_Edge_then_Chrome() =>
-        PlaywrightUnattendedLoginBrowserLauncher.Engines.Select(e => e.Channel).Should().Equal([null, "msedge", "chrome"]);
+    public void Each_automation_browser_maps_to_its_engine_and_None_to_no_engine()
+    {
+        PlaywrightUnattendedLoginBrowserLauncher.Engine(UnattendedLoginBrowser.Edge)!.Value.Channel.Should().Be("msedge");
+        PlaywrightUnattendedLoginBrowserLauncher.Engine(UnattendedLoginBrowser.Chromium)!.Value.Channel.Should().BeNull("bundled Chromium has no channel");
+        PlaywrightUnattendedLoginBrowserLauncher.Engine(UnattendedLoginBrowser.Chrome)!.Value.Channel.Should().Be("chrome");
+        PlaywrightUnattendedLoginBrowserLauncher.Engine(UnattendedLoginBrowser.None).Should().BeNull();
+        UnattendedLoginBrowsers.DefaultAutomation.Should().Be(UnattendedLoginBrowser.Edge);
+        UnattendedLoginBrowsers.DefaultFallback.Should().Be(UnattendedLoginBrowser.Chromium);
+    }
 
     [Fact]
     public void Save_Validation_RequiresIdentityTargetSuccessDetectionAndBothCredentialParts()

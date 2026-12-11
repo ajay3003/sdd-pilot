@@ -17,6 +17,7 @@ public static class CodeMigrations
     [
         typeof(AppDbContext), typeof(DeliveryReportingDbContext), typeof(CanonicalInterpretationDbContext), typeof(SnapshotRegistryDbContext),
         typeof(ScopeRegistryDbContext), typeof(TaskAlignmentDbContext), typeof(IntegrationJourneysDbContext),
+        typeof(BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Read(IServiceScopeFactory scopes)
@@ -33,6 +34,9 @@ public static class CodeMigrations
             [$"{ScopeRegistryDbContext.Schema}.{ScopeRegistryDbContext.HistoryTable}"] = sp.GetRequiredService<ScopeRegistryDbContext>().Database.GetMigrations().ToList(),
             [$"{TaskAlignmentDbContext.Schema}.{TaskAlignmentDbContext.HistoryTable}"] = sp.GetRequiredService<TaskAlignmentDbContext>().Database.GetMigrations().ToList(),
             [$"{IntegrationJourneysDbContext.Schema}.{IntegrationJourneysDbContext.HistoryTable}"] = sp.GetRequiredService<IntegrationJourneysDbContext>().Database.GetMigrations().ToList(),
+            // 2026-12-11: BirkNext's stored log (System Settings → Logging).
+            [$"{BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext.Schema}.{BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext.HistoryTable}"] =
+                sp.GetRequiredService<BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext>().Database.GetMigrations().ToList(),
         };
     }
 }

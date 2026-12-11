@@ -35,7 +35,7 @@
     <div class="prt-toolbar">
         @if (_view is { Plans.Count: > 0 } toolView)
         {
-            <input type="search" class="prt-input" placeholder="Search testplans or cases" aria-label="Search testplans checked by Pipeline Review" value="@_query" @oninput="OnSearch" data-testid="prt-search" />
+            <SearchInput Label="Search testplans checked by Pipeline Review" Placeholder="Search testplans or cases" Value="@_query" ValueChanged="SearchChanged" data-testid="prt-search" />
             <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="prt-filter"
                          title="Fails now: a named check fails in the shown snapshot. Not recorded: no result in the testplan's current round. Archived: archived in Testplaner."
                          Items="@([new("all", $"All ({toolView.Plans.Count})"), new("failed", $"Fails now ({P.Filter(toolView.Plans, "", "failed").Count})"), new("open", $"Not recorded ({P.Filter(toolView.Plans, "", "open").Count})"), new("archived", $"Archived ({toolView.Plans.Count(p => p.Archived)})")])" />
@@ -82,13 +82,13 @@
                         </span>
                     </SummaryContent>
                     <ChildContent>
-                        <p class="prt-plan-open"><a href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="prt-plan-open">Open the testplan</a></p>
+                        <p class="prt-plan-open"><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@P.PlanHref(plan)" Title="Open the testplan in Planlegg og klargjør" data-testid="prt-plan-open">Open the testplan</Button></p>
                         <ul class="prt-cases">
                             @foreach (var c in plan.Cases)
                             {
                                 <li class="prt-case" data-testid="prt-case" data-case="@c.CaseId" data-now="@P.NowKey(c)" data-recorded="@P.RecordedKey(c)">
                                     <div class="prt-row">
-                                        @if (c.Now is { } nowTag) { <Tag Color="@P.NowColor(nowTag.Kind)" Class="prt-now-tag" Title="What the shown snapshot says">@P.NowText(nowTag.Kind)</Tag> }
+                                        @if (c.Now is { } nowTag) { <Tag Color="@P.NowColor(nowTag.Kind)" Class="prt-now-tag" Title="@P.NowTip(nowTag.Kind)">@P.NowText(nowTag.Kind)</Tag> }
                                         else { <Tag Color="UiColor.Neutral" Class="prt-now-tag" Title="No check named: a run or a tester gives the result">Manual</Tag> }
                                         @if (c.StableId.Length > 0) { <span class="prt-id">@c.StableId</span> }
                                         <a class="prt-case-title" href="@P.PlanHref(plan, c.CaseId)" title="Open the case in its testplan">@c.Title</a>
@@ -106,7 +106,7 @@
                                         <p class="prt-small prt-muted" data-testid="prt-case-manual">Uses Pipeline Review, but names no check: its result comes from a run or a tester.</p>
                                     }
                                     @if (c.UnknownChecks.Count > 0) { <p class="prt-warn" data-testid="prt-case-unknown">Not a Pipeline Review check: @string.Join(", ", c.UnknownChecks)</p> }
-                                    @if (c.Now is { } now)
+                                    @if (c.Now is { Summary.Length: > 0 } now)
                                     {
                                         @if (now.Summary.Length <= ShortSummary)
                                         {
@@ -114,7 +114,7 @@
                                         }
                                         else
                                         {
-                                            <Details Summary="Why" Class="prt-why" data-testid="prt-case-now"><span class="visually-hidden">@P.NowText(now.Kind): </span><p class="prt-small">@now.Summary</p></Details>
+                                            <Details Summary="Why" Quiet="true" SummaryTitle="Why the shown snapshot says this" Class="prt-why" data-testid="prt-case-now"><span class="visually-hidden">@P.NowText(now.Kind): </span><p class="prt-small">@now.Summary</p></Details>
                                         }
                                     }
                                 </li>
@@ -154,7 +154,8 @@
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private void ClearFilter() { _query = string.Empty; _filter = "all"; _page = 0; }
-    private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
+    private void OnSearch(ChangeEventArgs e) => SearchChanged(e.Value?.ToString() ?? "");
+    private void SearchChanged(string value) { _query = value; _page = 0; }
 
     private async Task LoadAsync()
     {

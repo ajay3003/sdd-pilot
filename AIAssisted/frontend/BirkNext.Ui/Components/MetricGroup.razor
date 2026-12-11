@@ -1,0 +1,10 @@
+@* 2026-12-11: a row of Metric stat tiles (a <dl> that wraps onto as many lines as the width needs). Label names the group for screen
+   readers. Domain-free. *@
+<dl class="@UiClass.Join("ui-metrics", Class)" aria-label="@Label" @attributes="AdditionalAttributes">@ChildContent</dl>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

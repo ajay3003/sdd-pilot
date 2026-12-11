@@ -271,6 +271,9 @@ public static class NavigationCatalog
         [
             new("user-guide", "User Guide", "nav-icon-user-guide", f => f.UserGuide, Aliases: ["Help"]),
             new("admin/system-settings", "System Settings", "nav-icon-settings", f => f.AdminSystemSettings, Aliases: ["Admin", "Feature Visibility", "Authentication"]),
+            // 2026-12-11 (user: «Add new menu for logging … visible to all workspaces … on in feature visibility»): in every workspace view.
+            new("logging", "Logging", "nav-icon-settings", f => f.Logging,
+                Hint: "log levels without a restart, the stored log, and the last unattended login run", Aliases: ["Log", "Log levels", "Unattended login trace", "Debug"]),
             new("workspace-transfer", "Backup & Transfer", "nav-icon-import", f => f.AdminSystemSettings,
                 Hint: "full backup and isolated restore; export and import projects and integrations (no credentials travel)", Aliases: ["Backup", "Export", "Import package", "Restore"]),
         ], "nav-icon-settings"),
@@ -454,7 +457,7 @@ public static class WorkspaceViews
 {
     /// <summary>Rows every view keeps: the project overview, the catalog of every module, help and settings. "All modules" in every view means no
     /// module is ever out of reach because of the selected workspace.</summary>
-    public static IReadOnlyList<string> EveryView { get; } = ["dashboard", NavigationCatalog.AllModulesRoute, "user-guide", "admin/system-settings"];
+    public static IReadOnlyList<string> EveryView { get; } = ["dashboard", NavigationCatalog.AllModulesRoute, "user-guide", "admin/system-settings", "logging"];
 
     /// <summary>The selector order: the three testing workspaces first (Manual Testing is the default), the other workspaces, All Modules always
     /// last. Only the order changes — the stored ids (<see cref="WorkspaceView"/> numbers) stay, so remembered choices keep their meaning.</summary>
@@ -542,7 +545,7 @@ public static class WorkspaceViews
             // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
             // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
             new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
-            new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),
+            new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings", "logging"]),
         ], focused: true),
         Groups(WorkspaceView.Developer, "Developer", "Review implementation, source changes and code quality.", "source-analysis",
         [
@@ -589,7 +592,7 @@ public static class WorkspaceViews
                     new(ManualTestingPresentation.PlansRoute, ManualTestingPresentation.HomeRoute, "Testplaner", "the project's test plans: create, open, execute, transfer to Azure DevOps"),
                 ]),
             // Final sidebar (2026-11-30, approved): All Modules and System Settings at the bottom of both testing workspaces.
-            new("manual-settings", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),
+            new("manual-settings", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings", "logging"]),
         ], focused: true);
 
     private static WorkspaceViewDefinition Groups(WorkspaceView view, string label, string description, string landing, IReadOnlyList<WorkspaceViewGroup> groups,

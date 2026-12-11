@@ -51,12 +51,12 @@ public sealed class ManualTestingViewTests : BunitContext
     }
 
     [Fact]
-    public void V02_The_sidebar_shows_exactly_the_four_destinations_and_System_Settings()
+    public void V02_The_sidebar_shows_exactly_the_four_destinations_System_Settings_and_Logging()
     {
         var cut = Render<NavMenu>();
 
         cut.FindAll("#nav-groups a").Select(a => (a.GetAttribute("href"), a.TextContent.Trim()))
-            .Should().Equal([.. Destinations.Select(d => ((string?)d.Href, d.Label)), ("all-modules", "All modules"), ("admin/system-settings", "System Settings")]);
+            .Should().Equal([.. Destinations.Select(d => ((string?)d.Href, d.Label)), ("all-modules", "All modules"), ("admin/system-settings", "System Settings"), ("logging", "Logging")]);
         cut.FindAll("[data-testid^=nav-section-]").Select(b => b.TextContent.Trim()).Should().Equal(["Manual Testing", "Felles"], "no other group header, none empty");
         foreach (var hidden in HiddenGroups) cut.Markup.Should().NotContain($">{hidden}</button>", $"{hidden} is not a group of the Manual Testing sidebar");
         cut.FindAll("a[href='all-modules']").Should().ContainSingle("final sidebar 2026-11-30: one All Modules row at the bottom, no extra hint");
@@ -94,7 +94,7 @@ public sealed class ManualTestingViewTests : BunitContext
         Nav.NavigateTo("specification-explorer");
 
         cut.WaitForAssertion(() => cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal(
-            [.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings"], "the open page outside the view gets no row"));
+            [.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings", "logging"], "the open page outside the view gets no row"));
         cut.FindAll("#nav-groups a[aria-current=page]").Should().BeEmpty("no Manual Testing page is falsely highlighted");
         State.View.Should().Be(WorkspaceView.ManualTesting, "following a link never switches the workspace");
 
@@ -132,7 +132,7 @@ public sealed class ManualTestingViewTests : BunitContext
         Nav.ToBaseRelativePath(Nav.Uri).Should().Be("dashboard", "switching opens Test Management's start page (2026-12-01)");
 
         cut.Find("[data-testid=nav-workspace-view]").Change(WorkspaceView.ManualTesting.ToString());
-        cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal([.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings"]);
+        cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal([.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings", "logging"]);
         cut.Find("#nav-groups a[href='manual-testing']").GetAttribute("aria-current").Should().Be("page", "back in Manual Testing on its start page, Testoversikt (the sidebar row, not the brand link)");
         _repository.ProjectName.Should().Be("M2LB", "a workspace switch never changes the project");
         Nav.ToBaseRelativePath(Nav.Uri).Should().Be("manual-testing");
@@ -179,6 +179,6 @@ public sealed class ManualTestingViewTests : BunitContext
         var cut = Render<NavMenu>();
         cut.Find("[data-testid=nav-drawer-toggle]").Click();
         cut.Find("[data-testid=nav-panel]").GetAttribute("role").Should().Be("dialog");
-        cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal([.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings"]);
+        cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal([.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings", "logging"]);
     }
 }

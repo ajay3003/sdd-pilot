@@ -64,7 +64,9 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("SourceAnalysis",             "Source Analysis"),
         ("AzureEnvironmentAnalysis",   "Azure Environment Analysis"),
         ("GeneratedDocumentationHealth", "Generated Documentation Health"),
-        ("GeneratedDocumentationExplorer", "Generated Documentation Explorer")
+        ("GeneratedDocumentationExplorer", "Generated Documentation Explorer"),
+        // 2026-12-11: System Settings → Logging — on by default (a person may hide it).
+        ("Logging",                    "Logging")
     ];
 
     /// <summary>
@@ -357,6 +359,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             EnableExtractionReview = s.GetValue("EnableExtractionReview", false),
             EnableArchitectureView = s.GetValue("EnableArchitectureView", false),
             AdminSystemSettings  = s.GetValue("AdminSystemSettings",  true),
+            Logging              = s.GetValue("Logging",              true),
             Maintenance = MaintenanceOn,
             MaintenanceOpenUntil = _maintenance?.Current() is { On: true } open ? open.OpenUntil : null,
             MaintenanceReason = _maintenance?.Current().Reason,

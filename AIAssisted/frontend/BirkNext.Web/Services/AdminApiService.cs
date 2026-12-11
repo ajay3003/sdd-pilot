@@ -521,6 +521,7 @@ public class FeatureVisibilityDto
     [JsonPropertyName("planExplorer")]              public bool PlanExplorer             { get; set; } = true;
     [JsonPropertyName("artifactTraceability")]        public bool ArtifactTraceability       { get; set; } = true;
     [JsonPropertyName("adminSystemSettings")]         public bool AdminSystemSettings        { get; set; } = true;
+    [JsonPropertyName("logging")]                     public bool Logging                    { get; set; } = true;
     /// <summary>2026-12-04: System Settings → Maintenance is usable now (off by default; switches itself off after a time and after a reset).</summary>
     [JsonPropertyName("maintenance")]                 public bool Maintenance                { get; set; }
     [JsonPropertyName("maintenanceOpenUntil")]        public DateTimeOffset? MaintenanceOpenUntil { get; set; }

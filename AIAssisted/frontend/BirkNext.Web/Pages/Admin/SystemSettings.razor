@@ -901,6 +901,12 @@ else if (_settings is not null)
                 <BirkNext.Web.Components.Seeding.SeededContentCard />
             }
 
+            @if (_activeSection == "logging")
+            {
+                @* 2026-12-11: log levels (no restart), the stored log and the last unattended login trace; also its own page /logging. *@
+                <BirkNext.Web.Components.Logging.LoggingWorkspace />
+            }
+
             @if (_activeSection == "maintenance" && !MaintenanceOn)
             {
                 @* 2026-12-04: opened by its address while Maintenance is off — say why and where to switch it on (the backend refuses resets anyway). *@

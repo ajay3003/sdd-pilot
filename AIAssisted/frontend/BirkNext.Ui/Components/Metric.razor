@@ -1,0 +1,20 @@
+@* 2026-12-11 (user: «If any component is missing in BirkNext.ui, create that»; Pipeline Review overhaul): one stat tile — a label and a
+   value, with an optional one-sentence Help that is the tile's tooltip and its accessible description. Renders a <div><dt><dd> pair, so it
+   belongs inside a MetricGroup (a <dl>). Extra attributes (data-testid, data-key) go on the tile. Domain-free. *@
+<div class="@UiClass.Join("ui-metric", Class)" title="@Help" @attributes="AdditionalAttributes">
+    <dt class="ui-metric-label">@Label</dt>
+    <dd class="ui-metric-value" data-testid="@ValueTestId">@if (ChildContent is not null) { @ChildContent } else { @Value }</dd>
+    @if (Help is { Length: > 0 }) { <span class="ui-visually-hidden">@Help</span> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    /// <summary>Rich value content instead of <see cref="Value"/>.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>What the number means, in one plain sentence (tooltip and screen-reader text).</summary>
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? ValueTestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

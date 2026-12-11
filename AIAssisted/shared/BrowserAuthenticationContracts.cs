@@ -109,6 +109,9 @@ public sealed record UnattendedLoginView
     public string? TestIdentity { get; init; }
     /// <summary>Microsoft Entra ID only: the application resource that must be accessible after sign-in (defaults to the application URL).</summary>
     public string? ProtectedResourceUrl { get; init; }
+    /// <summary>2026-12-11: the browser unattended login runs in, and the one used when it cannot start.</summary>
+    public UnattendedLoginBrowser AutomationBrowser { get; init; } = UnattendedLoginBrowsers.DefaultAutomation;
+    public UnattendedLoginBrowser FallbackBrowser { get; init; } = UnattendedLoginBrowsers.DefaultFallback;
     public UnattendedConnectionStatus ConnectionStatus { get; init; }
     /// <summary>2026-12-10: when BirkNext seeded this configuration (the shared seed engine, «unattended-login»); null = set up by a person.</summary>
     public DateTimeOffset? SeededAt { get; init; }
@@ -138,9 +141,30 @@ public sealed record SaveUnattendedLoginRequest
     public bool Enabled { get; init; } = true;
     public UnattendedLoginProvider Provider { get; init; }
     public string? ProtectedResourceUrl { get; init; }
+    public UnattendedLoginBrowser AutomationBrowser { get; init; } = UnattendedLoginBrowsers.DefaultAutomation;
+    public UnattendedLoginBrowser FallbackBrowser { get; init; } = UnattendedLoginBrowsers.DefaultFallback;
 }
 
 public sealed record SetUnattendedLoginEnabledRequest(bool Enabled);
+
+/// <summary>2026-12-11 (user: «settings instead of hardcoded: browser (combobox)..edge.. fallback browser chromium.. seed everything possible»):
+/// the browser unattended login runs in. <see cref="None"/> is only a fallback choice: no second browser.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum UnattendedLoginBrowser { Edge, Chromium, Chrome, None }
+
+public static class UnattendedLoginBrowsers
+{
+    public const UnattendedLoginBrowser DefaultAutomation = UnattendedLoginBrowser.Edge;
+    public const UnattendedLoginBrowser DefaultFallback = UnattendedLoginBrowser.Chromium;
+
+    public static string Text(UnattendedLoginBrowser browser) => browser switch
+    {
+        UnattendedLoginBrowser.Edge => "Microsoft Edge (installed)",
+        UnattendedLoginBrowser.Chromium => "Chromium (bundled with BirkNext)",
+        UnattendedLoginBrowser.Chrome => "Google Chrome (installed)",
+        _ => "None",
+    };
+}
 
 public sealed record UnattendedLoginValidationResult(UnattendedLoginOutcome Outcome, string Message, string? Recommendation, long DurationMs, UnattendedLoginView View)
 {

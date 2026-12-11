@@ -68,6 +68,8 @@ public class FeatureVisibilityService
     public bool EnableExtractionReview => _flags.EnableExtractionReview;
     public bool EnableArchitectureView => _flags.EnableArchitectureView;
     public bool AdminSystemSettings  => _flags.AdminSystemSettings;
+    /// <summary>2026-12-11: System Settings → Logging (on unless switched off in Feature Visibility).</summary>
+    public bool Logging              => _flags.Logging;
     public bool QualityReview        => _flags.QualityReview;
 
     /// <summary>Raised when the flags change (a System Settings save), so navigation and workspace tabs follow without a page change.</summary>

@@ -54,6 +54,8 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
             TestIdentity = settings.Provider == UnattendedLoginProvider.MicrosoftEntraId && (hasCredential || settings.SeededAt is not null) ? settings.TestIdentity : null,
             SeededAt = settings.SeededAt,
             ProtectedResourceUrl = settings.ProtectedResourceUrl,
+            AutomationBrowser = settings.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation,
+            FallbackBrowser = settings.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback,
             ConnectionStatus = Connection(state, settings),
             ConnectionStatusLabel = BrowserAuthenticationText.Connection(Connection(state, settings)),
             LastValidation = settings.LastValidation is { } v && Enum.TryParse<UnattendedLoginOutcome>(v.Outcome, out var outcome)
@@ -112,6 +114,8 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
             SubmitSelector = Clean(request.SubmitSelector, 500),
             Provider = request.Provider,
             ProtectedResourceUrl = protectedResource,
+            AutomationBrowser = request.AutomationBrowser == UnattendedLoginBrowser.None ? UnattendedLoginBrowsers.DefaultAutomation : request.AutomationBrowser,
+            FallbackBrowser = request.FallbackBrowser == request.AutomationBrowser ? UnattendedLoginBrowser.None : request.FallbackBrowser,
             TestIdentity = entra ? (newCredential ? loginName : storedIdentity) : null,
             UpdatedAt = now,
         };

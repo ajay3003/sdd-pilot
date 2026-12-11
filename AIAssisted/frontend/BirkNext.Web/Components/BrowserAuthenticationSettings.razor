@@ -69,6 +69,7 @@
                             <div><dt>Sign-in</dt><dd data-testid="ba-provider">@BrowserAuthenticationText.Provider(view.Provider)</dd></div>
                             <div><dt>Test identity</dt><dd data-testid="ba-identity">@(view.TestIdentity ?? view.IdentityAlias)</dd></div>
                             <div><dt>Password</dt><dd data-testid="ba-credential">@(view.CredentialConfigured ? "Securely configured" : "Missing")</dd></div>
+                            <div><dt>Automation browser</dt><dd data-testid="ba-browser">@UnattendedLoginBrowsers.Text(view.AutomationBrowser)@(view.FallbackBrowser == UnattendedLoginBrowser.None ? "" : $" · fallback {UnattendedLoginBrowsers.Text(view.FallbackBrowser)}")</dd></div>
                             <div><dt>Success check</dt><dd>Signed-in application session@(view.ProtectedResourceUrl is { } r ? $" · protected resource {r}" : "")@(view.SuccessSelector is { } m ? $" · marker {m}" : "")</dd></div>
                         }
                         else
@@ -122,6 +123,8 @@
                                     </li>
                                 }
                             </ol>
+                            @* 2026-12-11: every run leaves a step-by-step trace with screenshots; the Logging page shows it. *@
+                            <Button Variant="ButtonVariant.Link" Href="/logging?view=trace" data-testid="ba-open-trace">See the step-by-step trace with screenshots</Button>
                         </Details>
                     }
                     @* Embedded: the validation steps and the facts above already say it; only a requirement they do not cover is listed. *@
@@ -261,6 +264,24 @@
             <label class="ba-field"><span>Protected resource (optional)</span><TextInput data-testid="ba-form-protected" Placeholder="e.g. /admin — default: the application URL" @bind-Value="_protectedResource" Immediate="false" /></label>
             <label class="ba-field"><span>Authenticated page marker (optional CSS selector)</span><TextInput data-testid="ba-form-success-marker" Placeholder="e.g. #user-menu" @bind-Value="_successSelector" Immediate="false" /></label>
         </fieldset>
+        @* 2026-12-11 (user: «settings instead of hardcoded: browser (combobox)..edge.. fallback browser chromium»). Not called just «Browser»:
+           the dedicated Edge for attended sign-in is a different browser. *@
+        <fieldset class="ba-fieldset" data-testid="ba-form-browsers">
+            <legend>Automation browser</legend>
+            <p class="ba-muted">The browser unattended login runs in, hidden and with an empty profile. Microsoft Edge is the browser conditional access usually expects; where the Edge policy forbids automation (outside intern sone) the fallback is used.</p>
+            <ValueSelect TValue="UnattendedLoginBrowser" Label="Automation browser" TestId="ba-form-browser" @bind-Value="_automationBrowser">
+                @foreach (var b in new[] { UnattendedLoginBrowser.Edge, UnattendedLoginBrowser.Chromium, UnattendedLoginBrowser.Chrome })
+                {
+                    <option value="@b">@UnattendedLoginBrowsers.Text(b)</option>
+                }
+            </ValueSelect>
+            <ValueSelect TValue="UnattendedLoginBrowser" Label="Fallback if it cannot start" TestId="ba-form-fallback-browser" @bind-Value="_fallbackBrowser">
+                @foreach (var b in new[] { UnattendedLoginBrowser.Chromium, UnattendedLoginBrowser.Edge, UnattendedLoginBrowser.Chrome, UnattendedLoginBrowser.None }.Where(b => b != _automationBrowser))
+                {
+                    <option value="@b">@(b == UnattendedLoginBrowser.None ? "None — stop if the automation browser cannot start" : UnattendedLoginBrowsers.Text(b))</option>
+                }
+            </ValueSelect>
+        </fieldset>
     };
 
     private RenderFragment RemoveDialog() => __builder =>
@@ -302,6 +323,7 @@
     private AutomatedBrowserExecutionReadiness? _automated;
     private UnattendedLoginValidationResult? _result;
     private List<string> _formErrors = [];
+    private UnattendedLoginBrowser _automationBrowser = UnattendedLoginBrowsers.DefaultAutomation, _fallbackBrowser = UnattendedLoginBrowsers.DefaultFallback;
     private string? _identity, _loginName, _password, _loginUrl, _successUrl, _successSelector, _usernameSelector, _passwordSelector, _submitSelector, _protectedResource;
     private bool _enabled = true, _replacePassword;
     private UnattendedLoginProvider _provider = UnattendedLoginProvider.MicrosoftEntraId;
@@ -397,6 +419,8 @@
         _enabled = _view is not { Configured: true } || _view.Enabled;
         _provider = _view is { Configured: true } v ? v.Provider : UnattendedLoginProvider.MicrosoftEntraId;
         _protectedResource = _view?.ProtectedResourceUrl;
+        _automationBrowser = _view?.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation;
+        _fallbackBrowser = _view?.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback;
         _password = null;
         _replacePassword = false;
         // Entra ID: Edit keeps the selected test identity; a new configuration starts with the known test identity and application URL.
@@ -426,6 +450,7 @@
                 SuccessUrlContains = _provider == UnattendedLoginProvider.MicrosoftEntraId ? null : _successUrl,
                 SuccessSelector = _successSelector, UsernameSelector = _usernameSelector, PasswordSelector = _passwordSelector, SubmitSelector = _submitSelector, Enabled = _enabled,
                 Provider = _provider, ProtectedResourceUrl = _provider == UnattendedLoginProvider.MicrosoftEntraId ? _protectedResource : null,
+                AutomationBrowser = _automationBrowser, FallbackBrowser = _fallbackBrowser == _automationBrowser ? UnattendedLoginBrowser.None : _fallbackBrowser,
             });
             if (view is null)
             {

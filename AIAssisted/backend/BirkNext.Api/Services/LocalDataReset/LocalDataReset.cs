@@ -138,6 +138,8 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
     [
         typeof(AppDbContext), typeof(BirkNext.Api.Data.DeliveryReporting.DeliveryReportingDbContext),
         typeof(BirkNext.Api.Data.CanonicalInterpretation.CanonicalInterpretationDbContext), typeof(BirkNext.Api.Data.SnapshotRegistry.SnapshotRegistryDbContext),
+        // 2026-12-11: the stored log — its own step in DataResetService («Reset everything» with «Also delete all logs» ticked; kept otherwise).
+        typeof(BirkNext.Api.Data.ApplicationLog.ApplicationLogDbContext),
     ];
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
