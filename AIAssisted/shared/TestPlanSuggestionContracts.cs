@@ -770,6 +770,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public int? AutomatedCases { get; init; }
     /// <summary>2026-12-10: at least one active case names checks of Run API Quality Review (Testplaner badge «Sjekkes av API review»).</summary>
     public bool ApiReviewChecked { get; init; }
+    /// <summary>2026-12-11: at least one active case names checks of Pipeline Review (Testplaner badge «Sjekkes av Pipeline Review»).</summary>
+    public bool PipelineReviewChecked { get; init; }
 }
 
 /// <summary>

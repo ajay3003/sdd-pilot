@@ -1737,7 +1737,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         ApplicationKey = p.ApplicationKey, ProjectName = p.ProjectName, Permanent = p.PermanentKey is not null, Seeded = p.SeedKey is not null, SeedKey = p.SeedKey, Automation = p.Automation,
         SharedBy = p.SharedFrom?.Owner, Published = p.Published is not null,
         Readiness = TestPlanReadiness.Of(p.Cases),
-        AutomatedCases = p.Cases.Count(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && c.EffectiveExecutionMethod == TestExecutionMethod.Automated), ApiReviewChecked = ApiReviewCaseChecks.PlanIsReviewChecked(p),
+        AutomatedCases = p.Cases.Count(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && c.EffectiveExecutionMethod == TestExecutionMethod.Automated), ApiReviewChecked = ApiReviewCaseChecks.PlanIsReviewChecked(p), PipelineReviewChecked = PipelineReviewCaseChecks.PlanIsReviewChecked(p),
     };
 
     private static TestPlanSnapshotSummary SnapshotSummary(TestPlanSnapshotRecord s) => new(s.Id, s.DraftId, s.GuideKey, s.Sequence, s.PlanName, s.DeliveryLabel, s.DraftRevision,

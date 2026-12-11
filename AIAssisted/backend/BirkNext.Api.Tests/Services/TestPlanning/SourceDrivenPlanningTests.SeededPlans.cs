@@ -23,7 +23,9 @@ public sealed partial class SourceDrivenPlanningTests
         // 2026-12-09: US 52881 code mappings, run automatically in API Quality Review.
         "m2lb-us52881-kodemappinger",
         // 2026-12-10: US 51990 Skoletjeneste, run automatically in API Quality Review for QA children Ajay Barn Anand and Barn fire Anand.
-        "m2lb-us51990-skoletjeneste"];
+        "m2lb-us51990-skoletjeneste",
+        // 2026-12-11: security scanning in the pipelines (MSDO, Trivy before push, nightly rescan), judged by Pipeline Review.
+        "m2lb-pipeline-sikkerhetsskanning"];
 
     private static JsonElement PlanFile(string key, [CallerFilePath] string here = "")
     {
@@ -203,7 +205,8 @@ public sealed partial class SourceDrivenPlanningTests
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
         after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende",
-            "US 52854 – GraphQL-eksponering utenfor Local", "US 52881 – kodemappinger via API Quality Review", "US 51990 – Skoletjeneste via API Quality Review"],
+            "US 52854 – GraphQL-eksponering utenfor Local", "US 52881 – kodemappinger via API Quality Review", "US 51990 – Skoletjeneste via API Quality Review",
+            "M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)"],
             "an archived or deleted seeded plan is not brought back");
         (await SeededPlansAsync(db)).Should().HaveCount(SeededKeys.Length, "nothing is created again");
     }

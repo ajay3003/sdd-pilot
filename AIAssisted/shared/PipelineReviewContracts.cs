@@ -251,6 +251,9 @@ public sealed record PipelineReviewResult
     public List<PipelineDependency> Dependencies { get; init; } = [];
     public List<PathCoverageRow> PathCoverage { get; init; } = [];
     public List<PipelineReviewFinding> Findings { get; init; } = [];
+    /// <summary>2026-12-11: security scanning as configured — placeholder scans, code scan, every pipeline scans, image scan before push and
+    /// blocking per environment, nightly rescan (<see cref="PipelineSecurityCheckIds"/>). Configuration only, never a run.</summary>
+    public List<PipelineSecurityCheck> SecurityChecks { get; init; } = [];
     public List<UnresolvedTemplate> UnresolvedTemplates { get; init; } = [];
     public List<string> Limitations { get; init; } = [];
     public PipelineMetadataSummary Metadata { get; init; } = new();

@@ -94,3 +94,27 @@ public static class ToolTestPlans
         return string.IsNullOrWhiteSpace(expected) ? null : expected.Trim().Length > 160 ? expected.Trim()[..159] + "…" : expected.Trim();
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 2026-12-11 (user: «We should have common rules engine»): a review's verdict on a testplan case that names its checks — the shape every
+// «checked by» tool shares (Pipeline Review; API Quality Review keeps its own richer type). Only Passed and Failed are recorded in the testplan.
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+public enum ReviewCaseVerdictKind { Passed, Failed, PartlyChecked, NotChecked }
+
+/// <summary>What one target (an API, a pipeline) showed for one check the case names.</summary>
+public sealed record ReviewCaseLine(string Target, string Check, string Result, string Detail);
+
+public sealed record ReviewCaseVerdict(ReviewCaseVerdictKind Kind, string Summary, IReadOnlyList<ReviewCaseLine> Lines)
+{
+    public ScenarioExecutionStatus? Recorded => Kind switch
+    {
+        ReviewCaseVerdictKind.Passed => ScenarioExecutionStatus.Passed,
+        ReviewCaseVerdictKind.Failed => ScenarioExecutionStatus.Failed,
+        _ => null,
+    };
+}
+
+/// <summary>What a write-back did for one case.</summary>
+public sealed record ReviewCaseWrite(Guid PlanId, string PlanName, string CaseId, string CaseTitle, ReviewCaseVerdictKind Verdict, bool Recorded, string Note);

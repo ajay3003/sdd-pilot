@@ -1,0 +1,52 @@
+# Pipeline Review: security checks, Testplans view, seeded plan, Verktøy (2026-12-11)
+
+Requests:
+- «Pipeline security checks: … Maybe we can have similar functionality as we did in AQR and PTR in Pipeline review .. new tab etc.. create seeded testplan like iteration14... all....»
+- «And this should be moved to verktøy + userguide»
+- «Journey tests for PTR and pipeline review are also important»
+- «Also ui tests - with screenshots»
+
+This builds the five items queued in §6 of `birknext-ptr-real-calls-reuse-delivery-2026-12-10.md`.
+
+## 1. What was built
+
+| Area | What |
+|---|---|
+| Rules (backend) | `PipelineSecurityRules` adds six checks over the expanded pipelines (local templates included): **No placeholder scans**, **Code scan (SAST/MSDO) runs**, **Every delivery pipeline scans**, **Image scan before push** (same job, lower order; a scan after the push fails), **Image scan blocks (QA/prod)** (continueOnError / `enforce`-like template parameter; report-only allowed in dev/test/sandbox), **Nightly rescan of deployed images** (scheduled image scans per deployed environment; prod Not required while nothing deploys there). |
+| Analyzer | Template parameters of the narrow form `${{ eq/ne(parameters.x, 'literal') }}` are kept and evaluated per pipeline (M2LB's `enforce: ${{ eq(parameters.environment, 'qa') }}`). `EffectivePipeline.Expansions` records every template expansion and its parameters. **Snapshots analyzed before this change need re-analysis to get the per-environment `enforce`.** |
+| Shared rule | `PipelineReviewCaseChecks` (shared/PipelineSecurityChecks.cs) parses the case field «Sjekk i Pipeline Review» (`tech.pipeline-review-checks`, English labels plus Norwegian aliases) and judges a case: Passed / Failed / Partly checked / Not checked. `ReviewCaseVerdict` and `ReviewCaseWrite` are in ToolTestPlans.cs and shared with API review. |
+| Common write-back | `RecordReviewVerdictsAsync` records Bestått/Feilet by the tool on active plans, current round, once per marker. Run API Quality Review now uses it too (refactored, same behaviour). Pipeline Review records with the marker `pipeline-review-snapshot:{id}:r{rules}`, so each snapshot is recorded once. |
+| API | `GET api/pipeline-review/testplans`, `POST api/pipeline-review/testplans/record`. |
+| Pipeline Review page | **Review \| Testplans** page views, as in AQR and PTR. A new **Security** tab (also `?view=security`) lists each check with its per-pipeline lines and their file:line (passing lines hidden until asked). **Testplans** (`?view=testplans`) lists cases naming checks, with «now» against the snapshot, the recorded result, search, filters, pagination and **Record in testplans**. Archived plans are disabled with the standard tip; deleted plans are not listed. |
+| Testplaner | Badge «Sjekkes av Pipeline Review» (`TestPlanSummary.PipelineReviewChecked`). |
+| Seeded plan | `m2lb-pipeline-sikkerhetsskanning` (Technical, editable, markers .pipeline/Frontend/PersonService): 11 SEC cases in 4 groups. SEC-01, SEC-11, SEC-06/07 and SEC-08 are checked by Pipeline Review. The negative test, run logs, frontend scan and the prod decision stay manual. |
+| Menu | Pipeline Review moved from Source & Architecture to **Verktøy** (main menu) and to the Technical Testing sidebar's Verktøy group. Documentation catalog section = Verktøy. Feature Visibility follows the catalog. |
+| User guide | Pipeline Review: location, `#pipeline-review-security` (the six checks, «configured is not ran»), `#pipeline-review-testplans` (record rules, archived), the seeded plan. Search keywords added. |
+
+## 2. Result on the real M2LB source (testdata/M2LB.zip, regression test)
+
+| Check | Result |
+|---|---|
+| No placeholder scans | **Fails**: 26 pipelines use `security-devops-scan.yml`, which runs no scanner |
+| Code scan (SAST/MSDO) runs | **Fails**: 26 of 26 delivery pipelines (only a placeholder) |
+| Every delivery pipeline scans | Configured (the frontend runs «Check for vulnerable packages») |
+| Image scan before push | Configured (24 pipelines) |
+| Image scan blocks (QA/prod) | Configured: blocks in QA; report-only in dev (allowed) |
+| Nightly rescan | Configured for dev and qa (`30 3 * * *`); prod Not required |
+
+This matches the story's own verdict: Trivy is implemented, and MSDO and the frontend SAST are a disabled placeholder.
+
+## 3. Verification
+
+PLAYWRIGHT_RESULTS
+
+- Backend: `PipelineSecurityRulesTests` (7, including the M2LB regression test), Pipeline Review, analyzer, API review, seeded plans and ToolTestPlans. The seeded-plan pins now include the new plan.
+- Web: the full suite passed (11,104 passed, 2 skipped). New: `PipelineReviewTestplansPanelTests` (4). Updated pins: nav sections, feature taxonomy, TT workspace, Pipeline Review tabs, workflow lanes («Verktøy» lane for PTR and Pipeline Review).
+
+## 4. Gaps and limitations
+
+- «Configured» is configuration only. That Trivy really stops a vulnerable image needs the negative test (SEC-03) and run logs (SEC-04/05). These stay manual by design.
+- Template expressions other than `eq/ne(parameters.x, 'literal')` are still not evaluated. A blocking switch set that way shows «Not known whether it blocks».
+- The environment of a nightly rescan comes from the template's `environment` parameter, or else from the job name.
+- Old snapshots: re-analyze in Source Analysis to get the per-environment `enforce`.
+- A source-only project no longer lists Pipeline Review among the Source path links. Pipeline Review is now a tool (Verktøy); the reviews list still shows it, in the Verktøy lane.

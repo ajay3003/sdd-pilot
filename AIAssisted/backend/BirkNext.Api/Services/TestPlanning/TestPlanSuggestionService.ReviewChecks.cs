@@ -1,0 +1,97 @@
+using System.Text.Json;
+using BirkNext.PipelineReview;
+using BirkNext.TestPlanning;
+using E = BirkNext.Api.Services.TestPlanning.TestPlanSuggestionEngine;
+
+namespace BirkNext.Api.Services.TestPlanning;
+
+/// <summary>
+/// 2026-12-11 (user: «We should have common rules engine»; «similar functionality as we did in AQR and PTR in Pipeline review … seeded testplan»):
+/// ONE write-back for every tool whose checks prove testplan cases (API Quality Review after a stored run, Pipeline Review for a source
+/// snapshot). Per active plan of the project and case the tool judges: Bestått or Feilet by the tool, in the plan's current round, once per
+/// marker (run or snapshot); partly checked and not checked are never written; archived and deleted plans are never written to.
+/// </summary>
+public sealed partial class TestPlanSuggestionService
+{
+    /// <summary>What a tool's write-back needs: who writes, the marker that makes it idempotent, where the evidence opens, the environment text,
+    /// which cases it judges, and its verdict for a case.</summary>
+    public sealed record ReviewWriteBack(string By, string Marker, string EvidenceHref, string? Environment, Func<TestCaseDraft, bool> Judges,
+        Func<TestCaseDraft, ReviewCaseVerdict> Judge, Func<TestCaseDraft, string?> Expected);
+
+    public async Task<List<ReviewCaseWrite>> RecordReviewVerdictsAsync(string? projectKey, ReviewWriteBack w, CancellationToken ct)
+    {
+        var writes = new List<ReviewCaseWrite>();
+        if (string.IsNullOrWhiteSpace(projectKey)) return writes;
+        foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
+        {
+            var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && w.Judges(c)).ToList();
+            if (cases.Count == 0) continue;
+            var occurrences = Occurrences(plan);
+            var round = CurrentRound(await RoundsAsync(plan.Id, ct));
+            var events = InRound(await EventsAsync(plan.Id, ct), round);
+            var added = false;
+            foreach (var c in cases)
+            {
+                var caseId = c.Source.ScenarioId;
+                var verdict = w.Judge(c);
+                ReviewCaseWrite Write(bool recorded, string note) => new(plan.Id, plan.PlanName, caseId, c.EffectiveTitle, verdict.Kind, recorded, note);
+                if (verdict.Recorded is not { } status) { writes.Add(Write(false, verdict.Summary)); continue; }
+                if (occurrences.FirstOrDefault(o => o.CaseIds.Contains(caseId, StringComparer.Ordinal)) is not { } occurrence)
+                { writes.Add(Write(false, "The case is not planned in a scenario of the plan.")); continue; }
+                var latest = ScenarioExecutionRollup.LatestForCase(events.GetValueOrDefault(occurrence.Key) ?? [], caseId);
+                if (latest?.Evidence?.Contains(w.Marker, StringComparer.Ordinal) == true) { writes.Add(Write(false, "Already recorded from this run.")); continue; }
+                var evidence = new List<string> { w.Marker, w.EvidenceHref };
+                evidence.AddRange(verdict.Lines.Take(18).Select(l => CutText($"{l.Check} · {l.Target}: {l.Result} — {l.Detail}", 500)!));
+                var e = new ScenarioExecutionEvent(Guid.NewGuid(), status, CutText(verdict.Summary, 2000), null, w.By, Now, caseId,
+                    CutText(w.Environment, 200), row.Revision, CutText(w.Expected(c) ?? c.Edits.ExpectedResult, 4000), CutText(verdict.Summary, 4000), evidence, round);
+                db.ManualTestRuns.Add(new BirkNext.Api.Models.ManualTestRunRecord
+                {
+                    Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = plan.Id, CaseId = OccurrencePrefix + occurrence.Key,
+                    State = nameof(ManualRunState.Completed), Outcome = e.Status.ToString(), Revision = 1, ContentJson = JsonSerializer.Serialize(e, E.Json),
+                    Tester = w.By, StartedAt = e.At, CompletedAt = e.At, UpdatedAt = e.At,
+                });
+                added = true;
+                writes.Add(Write(true, verdict.Summary));
+            }
+            if (added) await db.SaveChangesAsync(ct);
+        }
+        return writes;
+    }
+
+    /// <summary>Pipeline Review → «Record in testplans»: the security checks of one reviewed snapshot onto the cases that name them. Once per case,
+    /// snapshot and rules version.</summary>
+    public Task<List<ReviewCaseWrite>> RecordPipelineReviewAsync(string? projectKey, PipelineReviewResult review, CancellationToken ct) =>
+        RecordReviewVerdictsAsync(projectKey, new ReviewWriteBack(PipelineReviewCaseChecks.By,
+            $"{PipelineReviewCaseChecks.SnapshotMarker}{review.SourceSnapshotId}:r{review.RulesVersion}", $"/pipeline-review?snapshot={review.SourceSnapshotId}&view=security",
+            $"Pipeline source ({review.ArchiveName})", c => PipelineReviewCaseChecks.IsReviewChecked(c.Edits),
+            c => PipelineReviewCaseChecks.Judge([.. PipelineReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], review.SecurityChecks, review.ArchiveName),
+            c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))), ct);
+
+    /// <summary>Pipeline Review → Testplans: the project's plans with cases naming Pipeline Review checks or using the tool (archived flagged, deleted
+    /// left out); each case with its latest result by Pipeline Review and what <paramref name="review"/> says now.</summary>
+    public async Task<List<PipelineReviewCheckedPlanView>> PipelineReviewCheckedPlansAsync(string? projectKey, PipelineReviewResult? review, CancellationToken ct)
+    {
+        var list = new List<PipelineReviewCheckedPlanView>();
+        foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct))
+        {
+            var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && (PipelineReviewCaseChecks.IsReviewChecked(c.Edits) || ToolTestPlans.UsesTool(c, CaseTools.PipelineReview))).ToList();
+            if (cases.Count == 0) continue;
+            var occurrences = Occurrences(plan);
+            var events = InRound(await EventsAsync(plan.Id, ct), CurrentRound(await RoundsAsync(plan.Id, ct)));
+            var views = cases.Select(c =>
+            {
+                var caseId = c.Source.ScenarioId;
+                var (checks, unknown) = PipelineReviewCaseChecks.Parse(TechnicalCaseTemplates.Value(c.Edits, PipelineReviewCaseChecks.Key));
+                var occurrence = occurrences.FirstOrDefault(o => o.CaseIds.Contains(caseId, StringComparer.Ordinal));
+                var recorded = occurrence is null ? null : (events.GetValueOrDefault(occurrence.Key) ?? []).Where(e => e.CaseId == caseId).MaxBy(e => e.At);
+                return new PipelineReviewCheckedCaseView(caseId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle, [.. checks.Select(k => k.Label)], unknown)
+                {
+                    Recorded = recorded,
+                    Now = review is null || checks.Count == 0 ? null : PipelineReviewCaseChecks.Judge([.. checks.Select(k => k.Id)], review.SecurityChecks, review.ArchiveName),
+                };
+            }).ToList();
+            list.Add(new(plan.Id, plan.PlanName, plan.SeedKey, row.Lifecycle == ArchivedState, plan.Kind?.ToString(), views));
+        }
+        return list;
+    }
+}

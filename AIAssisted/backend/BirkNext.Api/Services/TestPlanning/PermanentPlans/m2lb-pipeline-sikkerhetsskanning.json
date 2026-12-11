@@ -1,0 +1,434 @@
+{
+  "key": "m2lb-pipeline-sikkerhetsskanning",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "kind": "Technical",
+  "sourceMarkers": [
+    ".pipeline",
+    "Frontend",
+    "PersonService"
+  ],
+  "planName": "M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)",
+  "deliveryLabel": "Sikkerhetsskanning i pipelines · MSDO/SAST · Trivy før push · nattlig rescan",
+  "description": [
+    "Teknisk testplan for brukerhistorien om sikkerhetsskanning i M2LB-pipelinene: MSDO/SAST kjører, Trivy skanner imaget før push og stopper ved alvorlige funn i QA, nattlig rescan er aktiv, og frontend skannes.",
+    "",
+    "Dette er først og fremst en pipeline- og sikkerhetstest. Hvert akseptansekriterium verifiseres for seg. Testtilfeller med «Sjekk i Pipeline Review» får resultatet fra Pipeline Review → Testplans («Record in testplans»): konfigurasjonen i pipeline-kilden, ikke en kjøring. Kjøringene (negativ test, skannerfeil, Dev, prod) er manuelle.",
+    "",
+    "Kildene (M2LB (11)): security-devops-scan.yml er en deaktivert plassholder, både backend (build-image.yml) og frontend (Frontend/.pipeline/templates/build.yml) kaller den; image-scan-gate.yml (Trivy) står før «Push image to ACR» med enforce: eq(environment, 'qa'); security-rescan.yml kjører hver natt for QA (blokkerende) og Dev (bare rapport), prod er kommentert ut.",
+    "",
+    "Forventet med dagens kilde: SEC-06 og SEC-07 feiler (MSDO er deaktivert), SEC-10 er utsatt til prod finnes."
+  ],
+  "groups": [
+    {
+      "id": "suite:r:sec-g1",
+      "name": "1. Trivy før push og blokkering i QA",
+      "cases": [
+        "SEC-01",
+        "SEC-11",
+        "SEC-02",
+        "SEC-03",
+        "SEC-04"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:sec-g2",
+      "name": "2. Dev rapporterer",
+      "cases": [
+        "SEC-05"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:sec-g3",
+      "name": "3. Kodeskanning (MSDO/SAST) og frontend",
+      "cases": [
+        "SEC-06",
+        "SEC-07"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:sec-g4",
+      "name": "4. Nattlig rescan",
+      "cases": [
+        "SEC-08",
+        "SEC-09",
+        "SEC-10"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "SEC-01",
+      "title": "Trivy skanner imaget etter bygg og før push i QA",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at imaget skannes etter at det er bygget, men før det pushes til ACR, i alle backend-pipelines i QA.",
+      "preconditions": [
+        "QA-pipelinen for en containerbasert M2LB-tjeneste kan kjøres."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Pipeline Review → Security for siste kildesnapshot.",
+          "expected": "«Image scan before push» er bestått for alle pipelines som pusher et image."
+        },
+        {
+          "action": "Start QA-pipelinen for én tjeneste (for eksempel person-qa) og åpne jobben «Docker build + push image to ACR».",
+          "expected": "Stegene står i rekkefølgen Docker build image → Image vulnerability gate (Trivy) → Push image to ACR."
+        },
+        {
+          "action": "Kontroller tidspunktene i loggen.",
+          "expected": "Trivy er ferdig før «Push image to ACR» starter."
+        }
+      ],
+      "expectedResult": "Trivy kjører etter bygg og før push i QA. Pipeline Review fører resultatet for konfigurasjonen; kjøringen bekreftes i loggen.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "technical": {
+        "tools": "Pipeline Review",
+        "pipeline-review-checks": "Image scan before push"
+      },
+      "sourceNote": "M2LB (11): .pipeline/templates/stages/build-image.yml – Docker build image → image-scan-gate.yml (Trivy, enforce: eq(environment, 'qa')) → Push image to ACR → image-scan-evidence.yml."
+    },
+    {
+      "id": "SEC-11",
+      "title": "Trivy er satt til å blokkere i QA og bare rapportere i Dev",
+      "priority": "P1",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere konfigurasjonen bak TC03: i QA stopper funn (og en feil i skanningen) bygget, i Dev rapporteres funn uten å stoppe.",
+      "preconditions": [
+        "Siste kildesnapshot er analysert i Source Analysis."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Pipeline Review → Security og se «Image scan blocks (QA/prod)».",
+          "expected": "Alle QA-pipelines: «Blocks: enforce: true». Dev-pipelines: «Reports only … allowed in dev»."
+        },
+        {
+          "action": "Se at ingen QA-pipeline har continueOnError på skannesteget.",
+          "expected": "Ingen QA-linje sier «Does not block»."
+        }
+      ],
+      "expectedResult": "QA blokkerer på funn, Dev rapporterer bare. Pipeline Review fører resultatet.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "Pipeline-kilden (QA og Dev)",
+      "evidence": "Pipeline Review → Security, linjene per pipeline.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "technical": {
+        "tools": "Pipeline Review",
+        "pipeline-review-checks": "Image scan blocks (QA/prod)"
+      },
+      "sourceNote": "M2LB (11): .pipeline/templates/stages/build-image.yml – Docker build image → image-scan-gate.yml (Trivy, enforce: eq(environment, 'qa')) → Push image to ACR → image-scan-evidence.yml."
+    },
+    {
+      "id": "SEC-02",
+      "title": "QA-bygg uten alvorlige sårbarheter pushes",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at en vanlig QA-kjøring uten HIGH/CRITICAL-funn går videre og pusher imaget.",
+      "preconditions": [
+        "QA-pipelinen kan kjøres på main."
+      ],
+      "steps": [
+        {
+          "action": "Kjør QA-pipelinen for én tjeneste.",
+          "expected": "Trivy-steget er grønt."
+        },
+        {
+          "action": "Se på «Push image to ACR».",
+          "expected": "Imaget pushes, og deploy starter."
+        }
+      ],
+      "expectedResult": "Trivy passerer og imaget pushes til ACR.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      }
+    },
+    {
+      "id": "SEC-03",
+      "title": "QA-bygg med kontrollert alvorlig sårbarhet stopper før push",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Den negative testen: et image med kjent HIGH/CRITICAL-sårbarhet skal ikke nå registeret i QA.",
+      "preconditions": [
+        "En testgren med et image eller en avhengighet som sikkerhetsteamet vet gir et HIGH/CRITICAL-funn med tilgjengelig rettelse.",
+        "Grenen deployes ikke videre enn QA-bygget."
+      ],
+      "steps": [
+        {
+          "action": "Kjør QA-pipelinen på testgrenen.",
+          "expected": "«Image vulnerability gate (Trivy)» feiler og viser funnet."
+        },
+        {
+          "action": "Se på stegene etter Trivy.",
+          "expected": "«Push image to ACR» og deploy kjøres ikke."
+        },
+        {
+          "action": "Slett testgrenen etterpå.",
+          "expected": "Ingenting fra testen ligger igjen i ACR."
+        }
+      ],
+      "expectedResult": "Pipelinen stopper på Trivy; imaget pushes ikke og deployes ikke.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      },
+      "knownDeviation": "Konfigurasjonen er kontrollert i SEC-11; denne testen viser at den virker i en kjøring."
+    },
+    {
+      "id": "SEC-04",
+      "title": "En feil i skanningen stopper QA-bygget",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at QA behandler en skanning som ikke kan gjennomføres som blokkerende (ikke bare funn).",
+      "preconditions": [
+        "En kontrollert måte å få Trivy til å feile på, for eksempel en ugyldig image-referanse på en testgren."
+      ],
+      "steps": [
+        {
+          "action": "Kjør QA-pipelinen med feilen.",
+          "expected": "Trivy-steget feiler med en skannerfeil."
+        },
+        {
+          "action": "Se på stegene etter Trivy.",
+          "expected": "«Push image to ACR» kjøres ikke."
+        }
+      ],
+      "expectedResult": "En skannerfeil stopper push og deploy i QA.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      }
+    },
+    {
+      "id": "SEC-05",
+      "title": "Dev-bygg med funn rapporterer uten å stoppe",
+      "priority": "P3",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at Dev bare rapporterer funn (enforce: false), slik at prøving av base-image ikke blokkeres.",
+      "preconditions": [
+        "Samme testgren som i SEC-03, kjørt i Dev."
+      ],
+      "steps": [
+        {
+          "action": "Kjør Dev-pipelinen på testgrenen (manuell kjøring).",
+          "expected": "Trivy viser funnet som en advarsel."
+        },
+        {
+          "action": "Se på resten av kjøringen.",
+          "expected": "Kjøringen går videre; resultatet er «Succeeded with issues»."
+        }
+      ],
+      "expectedResult": "Funn rapporteres i Dev, men Dev blokkeres ikke.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "Dev (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      }
+    },
+    {
+      "id": "SEC-06",
+      "title": "MSDO/SAST kjører i backend-pipelinene",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at en faktisk kodeskanning (Microsoft Security DevOps eller annen SAST) kjører – ikke bare et steg med MSDO-navn.",
+      "preconditions": [
+        "Siste kildesnapshot er analysert i Source Analysis."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Pipeline Review → Security og se «Code scan (SAST/MSDO) runs» og «No placeholder scans».",
+          "expected": "Begge er bestått."
+        },
+        {
+          "action": "Kjør en backend QA-pipeline og åpne steget «Microsoft Security DevOps».",
+          "expected": "Steget kjører en skanning og viser et resultat (ikke bare «disabled»)."
+        }
+      ],
+      "expectedResult": "En reell SAST/MSDO-skanning kjører i backend-pipelinene.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "technical": {
+        "tools": "Pipeline Review",
+        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans"
+      },
+      "sourceNote": "M2LB (11): .pipeline/templates/security-devops-scan.yml er en deaktivert plassholder («Microsoft Security DevOps (disabled)», bare echo).",
+      "knownDeviation": "Forventet Feilet med dagens kilde: malen er deaktivert."
+    },
+    {
+      "id": "SEC-07",
+      "title": "Frontend sikkerhetsskannes",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at frontend-koden faktisk sikkerhetsskannes; i dag kaller frontend-bygget den samme deaktiverte malen.",
+      "preconditions": [
+        "Siste kildesnapshot er analysert i Source Analysis."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Pipeline Review → Security og se linjene for frontend-dev og frontend-qa under «Code scan (SAST/MSDO) runs» og «No placeholder scans».",
+          "expected": "Begge frontend-pipelines har en reell skanning."
+        },
+        {
+          "action": "Kjør Frontend QA og åpne Build-steget «Microsoft Security DevOps».",
+          "expected": "Steget viser et skanneresultat."
+        }
+      ],
+      "expectedResult": "Frontend skannes av en reell sikkerhetsskanning.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "technical": {
+        "tools": "Pipeline Review",
+        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans"
+      },
+      "sourceNote": "M2LB (11): Frontend/.pipeline/templates/build.yml bruker security-devops-scan.yml (deaktivert). NuGet-sjekken for sårbare pakker kjører, men er ikke en kodeskanning.",
+      "knownDeviation": "Forventet Feilet med dagens kilde, med mindre teamet har besluttet at frontend-skanning ikke er med."
+    },
+    {
+      "id": "SEC-08",
+      "title": "Nattlig rescan dekker de deployede imagene i QA og Dev",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at deployede images skannes på nytt hver natt mot dagens sårbarhetsdatabase.",
+      "preconditions": [
+        "Pipelinen «M2LB — deployed image re-scan» (.pipeline/security-rescan.yml) er registrert i Azure DevOps."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Pipeline Review → Security og se «Nightly rescan of deployed images».",
+          "expected": "QA og Dev er dekket; tidsplanen er 30 3 * * *."
+        },
+        {
+          "action": "Åpne pipelinen i Azure DevOps og se siste nattlige kjøring.",
+          "expected": "QA-jobben har funnet de deployede imagene, trukket hvert image og skannet det, og publisert rapporten."
+        }
+      ],
+      "expectedResult": "QA og Dev skannes på nytt hver natt; QA blir rød ved funn, Dev rapporterer.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "testType": "Security",
+      "technical": {
+        "tools": "Pipeline Review",
+        "pipeline-review-checks": "Nightly rescan of deployed images"
+      },
+      "sourceNote": "M2LB (11): .pipeline/security-rescan.yml (schedule 30 3 * * *, jobs qa enforce: true og dev enforce: false) → deployed-image-rescan.yml."
+    },
+    {
+      "id": "SEC-09",
+      "title": "Nattlig rescan som finner en alvorlig sårbarhet blir rød",
+      "priority": "P3",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at et nytt HIGH/CRITICAL-funn i et deployet QA-image gir en rød kjøring som teamet ser.",
+      "preconditions": [
+        "En nattlig kjøring der et deployet QA-image har et kjent funn (eller en kjøring på et kjent sårbart testimage)."
+      ],
+      "steps": [
+        {
+          "action": "Åpne kjøringen.",
+          "expected": "QA-jobben er rød og viser funnet."
+        },
+        {
+          "action": "Se på rapporten.",
+          "expected": "Funnet er med i den publiserte rapporten."
+        }
+      ],
+      "expectedResult": "QA-rescan blir rød og funnet rapporteres.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "QA (Azure DevOps-pipelines)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      }
+    },
+    {
+      "id": "SEC-10",
+      "title": "Nattlig rescan av prod",
+      "priority": "P3",
+      "estimateMinutes": 10,
+      "purpose": "Prod-delen av rescan aktiveres når produksjon finnes.",
+      "preconditions": [
+        "Produksjonsmiljøet er provisjonert."
+      ],
+      "steps": [
+        {
+          "action": "Se i .pipeline/security-rescan.yml at prod-jobben er lagt inn (ikke kommentert ut).",
+          "expected": "Jobben «prod (blocking)» finnes med enforce: true."
+        },
+        {
+          "action": "Se på første nattlige kjøring etterpå.",
+          "expected": "Prod-imagene skannes."
+        }
+      ],
+      "expectedResult": "Prod skannes hver natt når produksjon finnes.",
+      "testData": "Ingen testdata; pipeline-kjøringer i Azure DevOps.",
+      "roles": "Utvikler eller tester med tilgang til å starte og lese pipelines i M2LB-prosjektet.",
+      "environment": "Prod (når den finnes)",
+      "evidence": "Lenke til pipeline-kjøringen og skjermbilde av stegrekkefølgen.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "testType": "Security",
+      "technical": {
+        "tools": "Manuell"
+      },
+      "knownDeviation": "Utsatt: produksjon er ikke provisjonert; prod-jobben er kommentert ut i kilden."
+    }
+  ]
+}

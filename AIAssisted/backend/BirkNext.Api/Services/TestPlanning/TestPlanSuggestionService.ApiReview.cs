@@ -37,45 +37,18 @@ public sealed partial class TestPlanSuggestionService
     /// is skipped. Returns what happened per case.</summary>
     public async Task<List<ApiReviewCaseWrite>> RecordApiReviewRunAsync(Guid runId, string? projectKey, ApiReviewReport report, CancellationToken ct)
     {
-        var writes = new List<ApiReviewCaseWrite>();
-        if (string.IsNullOrWhiteSpace(projectKey)) return writes;
-        var marker = ApiReviewCaseChecks.RunMarker + runId;
-        foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
-        {
-            var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && ApiReviewCaseChecks.IsReviewChecked(c.Edits)).ToList();
-            if (cases.Count == 0) continue;
-            var occurrences = Occurrences(plan);
-            var round = CurrentRound(await RoundsAsync(plan.Id, ct));
-            var events = InRound(await EventsAsync(plan.Id, ct), round);
-            var added = false;
-            foreach (var c in cases)
-            {
-                var caseId = c.Source.ScenarioId;
-                var verdict = ApiReviewCaseChecks.Judge([.. ApiReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], report);
-                ApiReviewCaseWrite Write(bool recorded, string note) => new(plan.Id, plan.PlanName, caseId, c.EffectiveTitle, verdict.Kind, recorded, note);
-                if (verdict.Recorded is not { } status) { writes.Add(Write(false, verdict.Summary)); continue; }
-                if (occurrences.FirstOrDefault(o => o.CaseIds.Contains(caseId, StringComparer.Ordinal)) is not { } occurrence)
-                { writes.Add(Write(false, "The case is not planned in a scenario of the plan.")); continue; }
-                var latest = ScenarioExecutionRollup.LatestForCase(events.GetValueOrDefault(occurrence.Key) ?? [], caseId);
-                if (latest?.Evidence?.Contains(marker, StringComparer.Ordinal) == true) { writes.Add(Write(false, "Already recorded from this run.")); continue; }
-                var evidence = new List<string> { marker, $"/api-quality-review?run={runId}" };
-                evidence.AddRange(verdict.Lines.Take(18).Select(l => CutText($"{l.Check} · {l.Target}: {l.Result} — {l.Detail}", 500)!));
-                var e = new ScenarioExecutionEvent(Guid.NewGuid(), status, CutText(verdict.Summary, 2000), null, ApiReviewCaseChecks.By, Now, caseId,
-                    CutText(report.Environment.Name, 200), row.Revision, CutText(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.ExpectKey) ?? c.Edits.ExpectedResult, 4000),
-                    CutText(verdict.Summary, 4000), evidence, round);
-                db.ManualTestRuns.Add(new BirkNext.Api.Models.ManualTestRunRecord
-                {
-                    Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = plan.Id, CaseId = OccurrencePrefix + occurrence.Key,
-                    State = nameof(ManualRunState.Completed), Outcome = e.Status.ToString(), Revision = 1, ContentJson = JsonSerializer.Serialize(e, E.Json),
-                    Tester = ApiReviewCaseChecks.By, StartedAt = e.At, CompletedAt = e.At, UpdatedAt = e.At,
-                });
-                added = true;
-                writes.Add(Write(true, verdict.Summary));
-            }
-            if (added) await db.SaveChangesAsync(ct);
-        }
-        return writes;
+        // 2026-12-11 (user: «We should have common rules engine»): the shared write-back (RecordReviewVerdictsAsync) with API Quality Review's verdict.
+        var verdicts = new Dictionary<TestCaseDraft, ApiReviewCaseVerdict>(ReferenceEqualityComparer.Instance);
+        ApiReviewCaseVerdict VerdictOf(TestCaseDraft c) => verdicts.TryGetValue(c, out var v) ? v
+            : verdicts[c] = ApiReviewCaseChecks.Judge([.. ApiReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], report);
+        var writes = await RecordReviewVerdictsAsync(projectKey, new ReviewWriteBack(ApiReviewCaseChecks.By, ApiReviewCaseChecks.RunMarker + runId, $"/api-quality-review?run={runId}",
+            report.Environment.Name, c => ApiReviewCaseChecks.IsReviewChecked(c.Edits), c => Generic(VerdictOf(c)),
+            c => TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.ExpectKey)), ct);
+        return [.. writes.Select(w => new ApiReviewCaseWrite(w.PlanId, w.PlanName, w.CaseId, w.CaseTitle, (ApiReviewCaseVerdictKind)(int)w.Verdict, w.Recorded, w.Note))];
     }
+
+    private static ReviewCaseVerdict Generic(ApiReviewCaseVerdict v) => new((ReviewCaseVerdictKind)(int)v.Kind, v.Summary,
+        [.. v.Lines.Select(l => new ReviewCaseLine(l.Target, l.Check, l.Result.ToString(), l.Detail))]);
 
     /// <summary>«Testplans checked by API review»: the project's plans with such cases (archived ones flagged, deleted ones left out), each case with
     /// its latest recorded review result and what <paramref name="lastRun"/> showed for it.</summary>

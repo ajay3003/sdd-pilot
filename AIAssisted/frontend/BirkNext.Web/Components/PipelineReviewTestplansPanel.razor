@@ -1,0 +1,153 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using BirkNext.Ui
+@using P = BirkNext.Web.Services.PipelineReviewTestplansPresentation
+@inject IPipelineReviewApiService Api
+@inject IServiceProvider Services
+
+@*
+    2026-12-11 (user: «Maybe we can have similar functionality as we did in AQR and PTR in Pipeline review .. new tab etc.. create seeded
+    testplan like iteration14»; «We should have common rules engine»): Pipeline Review → Testplans. The project's testplan cases that name
+    Pipeline Review's security checks («Sjekk i Pipeline Review»), what the shown snapshot says for each, the result the testplan holds, and
+    «Record in testplans» (the shared write-back: Bestått / Feilet by «Pipeline Review», once per case and snapshot). Archived plans are shown
+    disabled; deleted plans are not listed. English (Pipeline Review); the testplan content stays as written.
+*@
+<section class="prt" aria-labelledby="prt-heading" data-testid="pr-testplans">
+    <div class="prt-head">
+        <div>
+            <h2 id="prt-heading">Testplans checked by Pipeline Review
+                <PageInfoTip Label="About testplans checked by Pipeline Review" TestId="prt-info" GuideTopic="pipeline-review-testplans">
+                    A case that names checks in «Sjekk i Pipeline Review» (for example «Image scan before push») gets its result from the pipeline definitions.
+                    Configured as required → Bestått; not configured → Feilet. Partly checked or nothing to judge is not recorded. Cases that need a run stay manual.
+                </PageInfoTip>
+            </h2>
+            <p class="prt-muted" data-testid="prt-source">
+                @if (_view?.Source is { Length: > 0 } source) { <text>Judged against the pipeline source in <strong>@source</strong>. Choose another snapshot under Review.</text> }
+                else { <text>No reviewed snapshot with pipelines yet: analyze the repository with its pipelines in Source Analysis.</text> }
+            </p>
+        </div>
+        <div class="prt-actions">
+            <Button Variant="ButtonVariant.Primary" Disabled="@(!CanRecord)" Busy="_recording" OnClick="RecordAsync" data-testid="prt-record"
+                    Title="@(CanRecord ? "Write Bestått / Feilet on the cases whose checks are configured or not — once per case and snapshot" : RecordReason)">Record in testplans</Button>
+            <Button Disabled="@_loading" OnClick="LoadAsync" data-testid="prt-refresh" Title="Read the testplans again">Refresh</Button>
+        </div>
+    </div>
+
+    @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="prt-notice">@notice</Alert> }
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="prt-error">@error</Alert>
+    }
+    else if (_view is { } view)
+    {
+        @if (view.Plans.Count == 0)
+        {
+            <p class="prt-muted" data-testid="prt-none">No testplan in this project names a Pipeline Review check. In a technical case, write the checks in «Sjekk i Pipeline Review» (for example «Image scan before push; Image scan blocks (QA/prod)»), or use the seeded testplan «M2LB – Sikkerhetsskanning i pipelines».</p>
+        }
+        else
+        {
+            var shown = P.Filter(view.Plans, _query, _filter);
+            var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
+            if (_page >= pages) _page = pages - 1;
+            <div class="prt-tools">
+                <input type="search" class="prt-input" placeholder="Search testplans or cases" aria-label="Search testplans checked by Pipeline Review" value="@_query" @oninput="OnSearch" data-testid="prt-search" />
+                <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="prt-filter"
+                             title="Fails now: a named check fails in the shown snapshot. Not recorded: no result in the testplan's current round. Archived: archived in Testplaner."
+                             Items="@([new("all", $"All ({view.Plans.Count})"), new("failed", $"Fails now ({P.Filter(view.Plans, "", "failed").Count})"), new("open", $"Not recorded ({P.Filter(view.Plans, "", "open").Count})"), new("archived", $"Archived ({view.Plans.Count(p => p.Archived)})")])" />
+            </div>
+            @foreach (var plan in shown.Skip(_page * P.PageSize).Take(P.PageSize))
+            {
+                <article class="prt-plan @(plan.Archived ? "is-archived" : "")" data-testid="prt-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
+                         title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
+                    <h3 class="prt-plan-name">
+                        <a href="@P.PlanHref(plan)" title="Open the testplan in Planlegg og klargjør" data-testid="prt-plan-open">@plan.PlanName</a>
+                        @if (plan.Archived) { <Tag Color="UiColor.Neutral" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="prt-plan-archived">Archived</Tag> }
+                        <span class="prt-muted prt-small">@plan.Cases.Count @(plan.Cases.Count == 1 ? "case" : "cases") · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed) passed · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed) failed</span>
+                    </h3>
+                    <ul class="prt-cases">
+                        @foreach (var c in plan.Cases)
+                        {
+                            <li class="prt-case" data-testid="prt-case" data-case="@c.CaseId" data-now="@P.NowKey(c)" data-recorded="@P.RecordedKey(c)">
+                                <div class="prt-case-head">
+                                    @if (c.StableId.Length > 0) { <span class="prt-id">@c.StableId</span> }
+                                    <a class="prt-case-title" href="@P.PlanHref(plan, c.CaseId)" title="Open the case in its testplan">@c.Title</a>
+                                    <Tag Color="@P.RecordedColor(c)" title="@P.RecordedTip(c)" data-testid="prt-case-recorded">@P.RecordedText(c)</Tag>
+                                </div>
+                                @if (c.Checks.Count > 0)
+                                {
+                                    <div class="prt-checks" data-testid="prt-case-checks">
+                                        @foreach (var check in c.Checks) { <Tag Variant="TagVariant.Outline" title="@PipelineReviewCaseChecks.Describe(check)" data-testid="prt-check">@check</Tag> }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="prt-small prt-muted" data-testid="prt-case-manual">Uses Pipeline Review, but names no check: its result comes from a run or a tester.</p>
+                                }
+                                @if (c.UnknownChecks.Count > 0) { <p class="prt-warn" data-testid="prt-case-unknown">Not a Pipeline Review check: @string.Join(", ", c.UnknownChecks)</p> }
+                                @if (c.Now is { } now)
+                                {
+                                    <p class="prt-small" data-testid="prt-case-now"><Tag Color="@P.NowColor(now.Kind)">@P.NowText(now.Kind)</Tag> @now.Summary</p>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </article>
+            }
+            <Pagination Total="shown.Count" PageSize="P.PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" TestIdPrefix="prt" />
+        }
+    }
+    else if (_loading)
+    {
+        <Spinner Label="Reading the testplans …" data-testid="prt-loading" />
+    }
+</section>
+
+@code {
+    [Parameter] public string EnvironmentId { get; set; } = "";
+    [Parameter] public Guid? SnapshotId { get; set; }
+    /// <summary>The project whose testplans are listed; null = the selected project.</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private PipelineReviewCheckedView? _view;
+    private string? _error, _notice, _project;
+    private bool _loading, _recording, _noticeOk;
+    private string _query = "", _filter = "all";
+    private int _page;
+
+    private bool CanRecord => !_recording && _project is { Length: > 0 } && _view?.SnapshotId is not null && _view.Plans.Any(p => !p.Archived && p.Cases.Any(c => c.Now is not null));
+    private string RecordReason => _project is not { Length: > 0 } ? "Choose a project first." : _view?.SnapshotId is null ? "No reviewed snapshot with pipelines."
+        : "No active testplan has a case that names a Pipeline Review check.";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            _project = ProjectKey;
+            if (_project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { _project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (view, error) = await Api.TestplansAsync(EnvironmentId, SnapshotId, _project);
+            if (view is null) { _error = error ?? "The testplans could not be read."; return; }
+            _view = view;
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (_view?.SnapshotId is not { } snapshot || _project is not { Length: > 0 } project) return;
+        _recording = true; _notice = null;
+        try
+        {
+            var (writes, error) = await Api.RecordAsync(EnvironmentId, snapshot, project);
+            if (writes is null) { _noticeOk = false; _notice = error ?? "Nothing was recorded."; return; }
+            (_noticeOk, _notice) = (true, P.RecordSummary(writes));
+            await LoadAsync();
+        }
+        finally { _recording = false; }
+    }
+}

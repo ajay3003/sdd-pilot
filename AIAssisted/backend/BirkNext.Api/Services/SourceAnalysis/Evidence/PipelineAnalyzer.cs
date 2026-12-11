@@ -121,6 +121,9 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         /// <summary>Per-step metadata of the YAML step node being read (applies to every step derived from it).</summary>
         public StepMeta Meta { get; set; } = StepMeta.None;
 
+        private static readonly System.Text.RegularExpressions.Regex ParameterComparison =
+            new(@"^\$\{\{\s*(eq|ne)\(\s*parameters\.[A-Za-z0-9_]+\s*,\s*'[A-Za-z0-9_.-]{0,40}'\s*\)\s*\}\}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         public void Use(string template, string level, string? stage, string? job, YamlNode node, int order)
         {
             var path = template.Split('@')[0].Trim();
@@ -132,6 +135,10 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 foreach (var (key, value) in p.Entries.Take(40))
                     if (value.Kind == YamlKind.Scalar && !SourceEvidenceRedaction.SensitiveKey(key) && SourceEvidenceRedaction.SafeLiteral(key, value.Value) is { } safe)
                         parameters[SourceEvidenceRedaction.SafePath(key)] = safe;
+                    // 2026-12-11 (Pipeline Review security checks): a comparison of a parameter with a literal — «enforce: ${{ eq(parameters.environment,
+                    // 'qa') }}» — is kept as written, so the review can tell per environment whether a scan blocks. Nothing else that is an expression.
+                    else if (value.Kind == YamlKind.Scalar && !SourceEvidenceRedaction.SensitiveKey(key) && ParameterComparison.IsMatch(value.Value ?? ""))
+                        parameters[SourceEvidenceRedaction.SafePath(key)] = value.Value!.Trim();
             TemplateUses.Add(new PipelineTemplateUse
             {
                 Template = SourceEvidenceRedaction.SafePath(template), ResolvedPath = resolved is null ? null : SourceEvidenceRedaction.SafePath(resolved),

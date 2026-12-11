@@ -34,7 +34,15 @@
         }
     </header>
 
-    @if (!_loaded)
+    @* 2026-12-11 (user: «similar functionality as we did in AQR and PTR in Pipeline review .. new tab»): Review | Testplans, as in API Quality
+       Review and Performance Test Review. Testplans lists the cases that name Pipeline Review's security checks and records their results. *@
+    <Tabs Items="PageViews" Selected="@PageView" Label="Pipeline Review views" Class="aqr-page-views" data-testid="pr-page-views" />
+    @if (PageView == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId)
+    {
+        @if (!_loaded) { <div class="prv-skeleton" role="status" aria-label="Loading Pipeline Review"><span></span><span></span><span></span></div> }
+        else { <BirkNext.Web.Components.PipelineReviewTestplansPanel EnvironmentId="@EnvironmentId" SnapshotId="@_snapshotId" /> }
+    }
+    else if (!_loaded)
     {
         <div class="prv-skeleton" role="status" aria-label="Loading Pipeline Review">
             <span></span><span></span><span></span>
@@ -161,6 +169,7 @@
                 case "flow": @RenderFlow(r) break;
                 case "gaps": @RenderGaps(r) break;
                 case "tests": @RenderTests(r) break;
+                case "security": <BirkNext.Web.Components.PipelineSecurityChecksPanel Checks="r.SecurityChecks" /> break;
                 case "environments": @RenderEnvironments(r) break;
                 case "dependencies": @RenderDependencies(r) break;
                 case "changes": @RenderChanges(r) break;
@@ -232,7 +241,7 @@
 
 @code {
     private static readonly (string Key, string Label)[] Tabs =
-        [("overview", "Overview"), ("flow", "Flow"), ("gaps", "Findings"), ("tests", "Tests"), ("environments", "Environments"), ("dependencies", "Dependencies"), ("changes", "Changes")];
+        [("overview", "Overview"), ("flow", "Flow"), ("gaps", "Findings"), ("tests", "Tests"), ("security", "Security"), ("environments", "Environments"), ("dependencies", "Dependencies"), ("changes", "Changes")];
 
     private PipelineReviewSourceOption? Selected => _sources.Snapshots.FirstOrDefault(s => s.Id == _snapshotId);
     private Guid? NewestId => _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
@@ -253,12 +262,21 @@
             "flow" => "Refresh the CI/CD evidence in Source Analysis to build the pipeline flow.",
             "gaps" => "Refresh the CI/CD evidence to evaluate pipeline gaps.",
             "tests" => "Refresh the CI/CD evidence to inspect test gates.",
+            "security" => "Refresh the CI/CD evidence to check security scanning (placeholder scans, image scan before push, blocking, nightly rescan).",
             "environments" => "Refresh the CI/CD evidence to see deployments and environment progression.",
             "dependencies" => "Refresh the CI/CD evidence to see pipeline relationships, templates and path coverage.",
             "changes" => "Refresh the CI/CD evidence to compare pipeline definitions between snapshots.",
             _ => "Refresh the CI/CD evidence in Source Analysis to populate the overview: provider, stages, gates, artifacts and environments.",
         };
     }
+
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+    [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
+    /// <summary>2026-12-11: «review» (default) or «testplans»; «?view=security» opens the review on its Security tab.</summary>
+    private string PageView => ViewParam == BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId ? ViewParam : "review";
+    private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
+        [new("review", "Review", IconName.Branching, Href: "/pipeline-review"),
+         new(BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId, "Testplans", IconName.ClipboardCheckmark, Href: $"/pipeline-review?view={BirkNext.Web.Services.PipelineReviewTestplansPresentation.ViewId}")];
 
     private FrontendAnalysisProfile? _profile;
     /// <summary>The runtime context sent with requests; blank without a Target Environment (source snapshots are not scoped by it).</summary>
@@ -288,7 +306,8 @@
         Guid? main = null;
         try { main = Services.GetService<BirkNext.Web.Services.ProjectEvidence.IProjectEvidenceService>()?.Peek(_profile?.Id).Main?.SnapshotId; }
         catch (InvalidOperationException) { main = null; }
-        _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == main && s.Pipelines > 0)?.Id
+        if (ViewParam == "security") _tab = "security";
+        _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.Snapshots.FirstOrDefault(s => s.Id == main && s.Pipelines > 0)?.Id
             ?? _sources.DefaultSnapshotId ?? _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
         if (_snapshotId is not null) await Load();
         _loaded = true;

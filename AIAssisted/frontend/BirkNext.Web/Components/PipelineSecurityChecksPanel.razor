@@ -1,0 +1,98 @@
+@using BirkNext.PipelineReview
+@using BirkNext.TestPlanning
+@using BirkNext.Ui
+
+@*
+    2026-12-11 (user, about an M2LB security story: «Sjekke vi det i BirkNext?» — MSDO/SAST, Trivy before push and blocking, nightly rescan,
+    frontend scanned): Pipeline Review → Security. Each check over all pipelines of the snapshot, with the line per pipeline and where it is
+    written. Configuration in the pipeline source — never a run. English (Pipeline Review).
+*@
+<section class="psc" aria-labelledby="psc-heading" data-testid="pr-security">
+    <h2 id="psc-heading">Security scanning <span class="sd-count">@Checks.Count</span></h2>
+    <p class="psc-muted" data-testid="pr-security-boundary">What the pipeline definitions configure (local templates included): which scans run, where they run, and whether they stop
+        the pipeline. <strong>Configured is not ran:</strong> a negative test (a known vulnerable image) and the logs of a real run show that it works.
+        Testplan cases that name these checks get their result in <a href="pipeline-review?view=testplans">Testplans</a>.</p>
+    @if (Checks.Count == 0)
+    {
+        <p class="psc-muted" data-testid="pr-security-none">No security check was evaluated for this snapshot.</p>
+    }
+    <ul class="psc-list">
+        @foreach (var c in Checks)
+        {
+            var open = _open.Contains(c.Id);
+            var shown = c.Lines.Where(l => _all.Contains(c.Id) || l.Result != PipelineCheckResult.Pass).ToList();
+            <li class="psc-check" data-testid="pr-security-check" data-check="@c.Id" data-result="@c.Result">
+                <div class="psc-head">
+                    <Tag Color="@Color(c.Result)" title="@ResultTip(c.Result)" data-testid="pr-security-result">@ResultText(c.Result)</Tag>
+                    <strong class="psc-label">@c.Label</strong>
+                    <PageInfoTip Label="@($"About {c.Label}")" TestId="@($"pr-security-info-{c.Id}")">@PipelineReviewCaseChecks.Describe(c.Label)</PageInfoTip>
+                </div>
+                <p class="psc-summary" data-testid="pr-security-summary">@c.Summary</p>
+                @if (c.Lines.Count > 0)
+                {
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(open ? "true" : "false")" OnClick="() => Flip(_open, c.Id)" data-testid="pr-security-toggle">
+                        @(open ? "Hide pipelines" : $"Show pipelines ({c.Lines.Count})")
+                    </Button>
+                }
+                @if (open)
+                {
+                    @if (c.Lines.Any(l => l.Result == PipelineCheckResult.Pass))
+                    {
+                        <Switch Class="psc-all" Label="Show the pipelines that pass too" Checked="@_all.Contains(c.Id)" CheckedChanged="_ => Flip(_all, c.Id)" data-testid="pr-security-all" />
+                    }
+                    <div class="sd-scroll" tabindex="0" role="region" aria-label="@($"{c.Label} per pipeline")">
+                        <table class="ui-table psc-table" data-testid="pr-security-lines">
+                            <thead><tr><th scope="col">Pipeline</th><th scope="col">Environment</th><th scope="col">Result</th><th scope="col">What the source shows</th><th scope="col">Where</th></tr></thead>
+                            <tbody>
+                                @foreach (var l in shown)
+                                {
+                                    <tr data-testid="pr-security-line" data-result="@l.Result">
+                                        <td>@l.Pipeline</td><td>@(l.Environment is { Length: > 0 } e ? e : "—")</td>
+                                        <td><Tag Color="@Color(l.Result)" Size="UiSize.Sm">@ResultText(l.Result)</Tag></td>
+                                        <td>@l.Detail</td>
+                                        <td>@if (l.File is { Length: > 0 } f) { <code class="sd-path">@(f.StartsWith("repo/", StringComparison.Ordinal) ? f[5..] : f)@(l.Line > 0 ? $":{l.Line}" : "")</code> }</td>
+                                    </tr>
+                                }
+                                @if (shown.Count == 0)
+                                {
+                                    <tr><td colspan="5" class="psc-muted">Every pipeline passes. Tick «Show the pipelines that pass too» to list them.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PipelineSecurityCheck> Checks { get; set; } = [];
+
+    private readonly HashSet<string> _open = new(StringComparer.Ordinal), _all = new(StringComparer.Ordinal);
+
+    private static void Flip(HashSet<string> set, string id) { if (!set.Remove(id)) set.Add(id); }
+
+    public static string ResultText(PipelineCheckResult r) => r switch
+    {
+        PipelineCheckResult.Pass => "Configured",
+        PipelineCheckResult.Fail => "Fails",
+        PipelineCheckResult.NotApplicable => "Not required",
+        _ => "Nothing to judge",
+    };
+
+    public static string ResultTip(PipelineCheckResult r) => r switch
+    {
+        PipelineCheckResult.Pass => "The pipeline definitions configure this as required. A run is not assessed.",
+        PipelineCheckResult.Fail => "The pipeline definitions do not configure this as required.",
+        PipelineCheckResult.NotApplicable => "Not required in this snapshot.",
+        _ => "No pipeline in this snapshot has what the check needs (for example no pipeline pushes an image).",
+    };
+
+    public static UiColor Color(PipelineCheckResult r) => r switch
+    {
+        PipelineCheckResult.Pass => UiColor.Success,
+        PipelineCheckResult.Fail => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+}

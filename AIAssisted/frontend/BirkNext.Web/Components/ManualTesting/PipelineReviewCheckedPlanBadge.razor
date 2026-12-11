@@ -1,0 +1,15 @@
+@using BirkNext.Ui
+@* 2026-12-11 (user: «similar functionality as we did in AQR and PTR in Pipeline review»): a testplan with cases proved by Pipeline Review's
+   security checks (PipelineReviewCaseChecks, the shared rule). Shown next to «Sjekkes av API review». Their results come from the pipeline
+   definitions (Pipeline Review → Testplans → Record in testplans), not from a run. *@
+@if (Show)
+{
+    <Tag Color="UiColor.Info" Icon="IconName.ShieldCheckmark" Class="mpp-badge is-pipeline-review" role="note" title="@Explanation"
+         aria-label="@($"Sjekkes av Pipeline Review. {Explanation}")" data-testid="@TestId">Sjekkes av Pipeline Review</Tag>
+}
+
+@code {
+    public const string Explanation = "Resultatene kommer fra Pipeline Review (pipeline-kilden), ikke fra en kjøring. Se «Testplans» i Pipeline Review.";
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string TestId { get; set; } = "plan-pipeline-review";
+}

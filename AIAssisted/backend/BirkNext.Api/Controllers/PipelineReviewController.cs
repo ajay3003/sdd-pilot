@@ -33,6 +33,34 @@ public sealed class PipelineReviewController(IPipelineReviewService service) : C
         return await service.ProbeAsync(environmentId ?? "", snapshotId, path, ct) is { } result ? Ok(result) : NotFound();
     }
 
+    /// <summary>2026-12-11: Pipeline Review → Testplans — the project's testplan cases that name Pipeline Review's security checks, judged against
+    /// the snapshot's review (read-only). With no snapshot the latest one is used.</summary>
+    [HttpGet("testplans")]
+    public async Task<ActionResult<BirkNext.TestPlanning.PipelineReviewCheckedView>> Testplans([FromQuery] string? environmentId, [FromQuery] Guid? snapshotId,
+        [FromQuery] string? projectKey, CancellationToken ct)
+    {
+        var review = await service.ReviewAsync(environmentId ?? "", snapshotId, false, ct);
+        if (Plans() is not { } plans) return Ok(new BirkNext.TestPlanning.PipelineReviewCheckedView([], review?.SourceSnapshotId, review?.ArchiveName, review?.SecurityChecks ?? []));
+        var reviewed = review is { State: "Reviewed" } ? review : null;
+        return Ok(new BirkNext.TestPlanning.PipelineReviewCheckedView(await plans.PipelineReviewCheckedPlansAsync(projectKey, reviewed, ct),
+            reviewed?.SourceSnapshotId, reviewed?.ArchiveName, reviewed?.SecurityChecks ?? []));
+    }
+
+    /// <summary>2026-12-11: «Record in testplans» — Bestått / Feilet on the active plans' cases that name the checks, once per case and snapshot.
+    /// Archived plans are never written to; partly checked and not checked are not recorded.</summary>
+    [HttpPost("testplans/record")]
+    public async Task<ActionResult<List<BirkNext.TestPlanning.ReviewCaseWrite>>> Record([FromBody] BirkNext.TestPlanning.PipelineReviewRecordRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.ProjectKey)) return BadRequest("Choose a project first.");
+        if (await service.ReviewAsync(request.EnvironmentId ?? "", request.SnapshotId, false, ct) is not { State: "Reviewed" } review)
+            return NotFound(new { message = "The source snapshot is unavailable or has no reviewable pipelines; nothing is recorded." });
+        if (Plans() is not { } plans) return Ok(new List<BirkNext.TestPlanning.ReviewCaseWrite>());
+        return Ok(await plans.RecordPipelineReviewAsync(request.ProjectKey, review, ct));
+    }
+
+    private BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService? Plans() =>
+        HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService)) as BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService;
+
     [HttpGet("compare")]
     public async Task<ActionResult<PipelineReviewComparison>> Compare([FromQuery] string? environmentId, [FromQuery] Guid previous, [FromQuery] Guid current, CancellationToken ct) =>
         await service.CompareAsync(environmentId ?? "", previous, current, ct) is { } result ? Ok(result) : NotFound();

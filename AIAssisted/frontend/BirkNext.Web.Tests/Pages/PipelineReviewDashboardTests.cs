@@ -73,7 +73,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         page.Find("[data-testid=pr-evidence-versions]").TextContent.Should().Contain("v1").And.Contain("v2");
         page.Find("[data-testid=pr-reanalyze]").GetAttribute("href").Should().Be("source-analysis");
 
-        page.FindAll("[data-testid^=pr-tab-]").Select(t => t.TextContent).Should().Equal("Overview", "Flow", "Findings", "Tests", "Environments", "Dependencies", "Changes");
+        page.FindAll("[data-testid^=pr-tab-]").Select(t => t.TextContent).Should().Equal("Overview", "Flow", "Findings", "Tests", "Security", "Environments", "Dependencies", "Changes");
         foreach (var tab in new[] { "flow", "gaps", "tests", "environments", "dependencies", "changes" })
         {
             page.Find($"[data-testid=pr-tab-{tab}]").Click();

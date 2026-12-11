@@ -9,6 +9,10 @@ internal sealed record EStage(string Name, string? Display, List<string> Depends
 internal sealed record EJob(string Key, string? Stage, string Name, string? Display, List<string> DependsOn, bool DependsOnDeclared, string? Condition, bool Deployment,
     string? Environment, string? Strategy, bool ContinueOnError, double Order, string File, int Line, string? Origin);
 
+/// <summary>A local template expanded into a pipeline: the template file, the level, the including stage and job (steps templates), its position and
+/// the parameters it sees. <paramref name="IncludedFrom"/> is the file that includes it.</summary>
+internal sealed record TemplateExpansion(string File, string Level, string? Stage, string? JobKey, double Order, IReadOnlyDictionary<string, string> Parameters, string IncludedFrom);
+
 internal sealed record EStep(PipelineStep Step, string? Stage, string JobKey, double Order, string File, string? Origin);
 
 /// <summary>
@@ -20,6 +24,8 @@ internal sealed class EffectivePipeline
 {
     private const int MaxDepth = 6;
     private static readonly Regex ParameterReference = new(@"\$\{\{\s*parameters\.([A-Za-z0-9_]+)\s*\}\}", RegexOptions.Compiled);
+    /// <summary>2026-12-11: «${{ eq(parameters.environment, 'qa') }}» — evaluated when the parameter is known (Azure compares case-insensitively).</summary>
+    private static readonly Regex ParameterComparison = new(@"\$\{\{\s*(eq|ne)\(\s*parameters\.([A-Za-z0-9_]+)\s*,\s*'([^']*)'\s*\)\s*\}\}", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public PipelineDefinition Definition { get; }
     public List<EStage> Stages { get; } = [];
@@ -32,6 +38,9 @@ internal sealed class EffectivePipeline
     public bool OpaqueRoot { get; private set; }
     public HashSet<string> TemplatesUsed { get; } = new(StringComparer.Ordinal);
     public bool UnresolvedExpressions { get; private set; }
+    /// <summary>2026-12-11: every local template this pipeline expands, where (job), and the parameters it sees (declared defaults overridden by
+    /// what the use passes, comparisons evaluated) — so a rule can read, for example, whether a scan template's «enforce» is true here.</summary>
+    public List<TemplateExpansion> Expansions { get; } = [];
 
     public string Id => Definition.Id;
     public string Name => Definition.Name;
@@ -48,7 +57,10 @@ internal sealed class EffectivePipeline
     private string Sub(string? value, Dictionary<string, string> parameters)
     {
         if (value is null) return "";
-        var result = ParameterReference.Replace(value, m => parameters.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value);
+        var result = ParameterComparison.Replace(value, m => parameters.TryGetValue(m.Groups[2].Value, out var p)
+            ? (string.Equals(p, m.Groups[3].Value, StringComparison.OrdinalIgnoreCase) == m.Groups[1].Value.Equals("eq", StringComparison.OrdinalIgnoreCase) ? "True" : "False")
+            : m.Value);
+        result = ParameterReference.Replace(result, m => parameters.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value);
         if (result.Contains("${{", StringComparison.Ordinal) || result.Contains("$(", StringComparison.Ordinal)) UnresolvedExpressions = true;
         return result;
     }
@@ -110,6 +122,7 @@ internal sealed class EffectivePipeline
             }
             TemplatesUsed.Add(key);
             var order = depth == 0 ? use.Order : O(use.Order);
+            Expansions.Add(new TemplateExpansion(template.File, use.Level, stage, use.Level == "steps" ? JobKey(stage, job ?? "(job)") : null, order, merged, def.File));
             Add(template, use.Level is "jobs" or "steps" ? stage : null, use.Level == "steps" ? job ?? "(job)" : null, merged, template.File, order, depth + 1, templates);
         }
     }

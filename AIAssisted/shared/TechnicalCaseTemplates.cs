@@ -47,6 +47,8 @@ public static partial class TechnicalCaseTemplates
         new("graphql-variables", "GraphQL-variabler (JSON)", "Variablene som sendes, for eksempel {\"period\": \"2026-12\"}. «Endringer i kallet» legges oppå."),
         // 2026-12-10: the checks of «Run API Quality Review» that prove the case (ApiReviewCaseChecks) — the case gets its result from the review run.
         new("api-review-checks", "Sjekk i API review", "Sjekkene i «Run API Quality Review» som beviser testtilfellet, skilt med «;»: Introspection policy, Nitro, Schema download, Sign-in required. Da får testtilfellet resultatet fra review-kjøringen (vises under «Testplans checked by API review»)."),
+        // 2026-12-11: the security checks of Pipeline Review that prove the case (PipelineReviewCaseChecks) — read from the pipeline definitions.
+        new("pipeline-review-checks", "Sjekk i Pipeline Review", "Sjekkene i Pipeline Review som beviser testtilfellet, skilt med «;»: No placeholder scans, Code scan (SAST/MSDO) runs, Every delivery pipeline scans, Image scan before push, Image scan blocks (QA/prod), Nightly rescan of deployed images. Resultatet føres fra Pipeline Review → Testplans (konfigurasjon i pipeline-kilden, ikke en kjøring)."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
@@ -57,7 +59,7 @@ public static partial class TechnicalCaseTemplates
         [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],
-        [TestWorkCategory.TechnicalOther] = ["objective", "system", "environment", "response"],
+        [TestWorkCategory.TechnicalOther] = ["objective", "system", "environment", "response", "pipeline-review-checks"],
     };
 
     public static IReadOnlyList<Field> For(TestWorkCategory type)

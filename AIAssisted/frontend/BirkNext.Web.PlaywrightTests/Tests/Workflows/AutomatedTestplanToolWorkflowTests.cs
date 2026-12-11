@@ -192,7 +192,7 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
         return Zip(files);
     }
 
-    private static byte[] Zip(Dictionary<string, string> files)
+    internal static byte[] Zip(Dictionary<string, string> files)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))

@@ -135,6 +135,7 @@ public static class PipelineReviewBuilder
             Pipelines = pipelines, Deployments = ctx.Deployments, Tests = tests, TestMatrix = matrix, Environments = environments, Progression = progression,
             Dependencies = dependencies, PathCoverage = coverage, Findings = findings, UnresolvedTemplates = unresolved, DeliveryPath = path, Nodes = nodes, Edges = edges,
             Limitations = Limitations(ctx, cicd, unresolved), DependencyAutomation = DependencyAutomation(ctx),
+            SecurityChecks = PipelineSecurityRules.Evaluate(ctx),
         };
         return result with { Story = PipelineStoryWriter.Write(ctx, result) };
     }

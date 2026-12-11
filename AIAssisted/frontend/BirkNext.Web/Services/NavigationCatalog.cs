@@ -184,7 +184,6 @@ public static class NavigationCatalog
             new("technology-coverage", "Technology Coverage", "nav-icon-source-analysis", Always,
                 Hint: "what the source contains and what BirkNext can assess"),
             new("dependency-review", "Dependency Review", "nav-icon-constitution-compliance", Always, ReviewId: "dependency-review"),
-            new("pipeline-review", "Pipeline Review", "nav-icon-task-alignment", Always, ReviewId: "pipeline-review"),
             // The page is the Azure provider of environment analysis; the menu stays generic and names the provider in the status.
             new("azure-environment", "Environment Analysis", "nav-icon-source-analysis", f => f.AzureEnvironmentAnalysis,
                 ReviewId: "azure-environment", Hint: "read-only cloud environment inventory (provider: Azure)", ProviderWhenApplicable: "Azure", FeatureId: "environment-analysis",
@@ -227,6 +226,9 @@ public static class NavigationCatalog
         new("tools", "Verktøy",
         [
             new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6", "Ytelse", "Automated testplans"]),
+            // 2026-12-11 (user: «And this should be moved to verktøy»): Pipeline Review — delivery flow and security scanning of the pipeline
+            // definitions, with the testplans its checks prove (?view=testplans).
+            new("pipeline-review", "Pipeline Review", "nav-icon-task-alignment", Always, ReviewId: "pipeline-review", Aliases: ["Pipelines", "Trivy", "MSDO", "Security scanning", "Sikkerhetsskanning"]),
         ], "nav-icon-constitution-compliance"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
         // is the prerequisite of the runs that need test identities/assets (Performance, Critical E2E; readiness shown in API/Integration);
@@ -526,7 +528,7 @@ public static class WorkspaceViews
             // Review was almost hidden).
             new("tt-tools", "Verktøy", "nav-icon-constitution-compliance",
                 // 2026-12-08 (user): Dependency Review is one of the tools too (last; still in Developer and Architect).
-                ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "dependency-review"]),
+                ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"]),
             // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
             // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
             new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),

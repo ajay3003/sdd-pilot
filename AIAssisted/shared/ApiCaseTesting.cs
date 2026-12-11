@@ -24,7 +24,9 @@ public static class CaseTools
     public const string ContractTesting = "Contract Testing";
     public const string Performance = "Performance";
     public const string Accessibility = "Accessibility";
-    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility];
+    /// <summary>2026-12-11: pipeline configuration checks (security scanning) — cases naming «Sjekk i Pipeline Review».</summary>
+    public const string PipelineReview = "Pipeline Review";
+    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility, PipelineReview];
 
     /// <summary>The tools written on the case (tech.tools, separated by «;» or «,»), in the catalogue's spelling; unknown names are kept as written.</summary>
     public static IReadOnlyList<string> Explicit(TestCaseEdits edits) => Parse(TechnicalCaseTemplates.Value(edits, Key));

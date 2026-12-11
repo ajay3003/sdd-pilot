@@ -98,7 +98,7 @@ User: «create same type of Automated testplan tab as you did in AQR … All tes
 
 Open in this part: the other tools (AQR, Contract Testing, IQR, FQR) are still under *Quality & Testing* in the main menu (only PTR was asked to move). The three plan-list filters (AQR automated, AQR review-checked, PTR) are still three small presentation helpers over different view records. No Playwright journey was written for the new tab.
 
-## 6. Queued: pipeline security checks (from the M2LB security story, 2026-12-11)
+## 6. Pipeline security checks (from the M2LB security story, 2026-12-11) — built, see birknext-pipeline-review-security-testplans-2026-12-11.md
 
 User question: «Sjekke vi det i BirkNext?». Partly. Pipeline Review finds Trivy and MSDO steps, reports «failure tolerated» and scans that don't gate deployment, and marks scheduled-only pipelines. What it does **not** do yet:
 

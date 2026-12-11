@@ -316,7 +316,7 @@ public static class DocumentationCatalog
             ("technology-coverage","Technology Coverage","/technology-coverage","technology-coverage","Source Review",null,null),
             ("generated-documentation-health","Generated Documentation Health","/generated-documentation-health","generated-documentation","Source Review",null,null),
             ("dependency-review","Dependency Review","/dependency-review","quality-reviews","Source Review",null,null),
-            ("pipeline-review","Pipeline Review","/pipeline-review","pipeline","Source Review",null,null),
+            ("pipeline-review","Pipeline Review","/pipeline-review","pipeline","Verktøy",null,null),
             ("environment-analysis","Environment Analysis","/azure-environment","environment-analysis","Source Review","Azure",null),
             ("quality/document","Document Quality Review","/quality/document","quality-reviews","Document Review",null,null),
             ("frontend-quality-review","Frontend Quality Review","/frontend-quality-review","quality-reviews","Quality & Testing",null,null),

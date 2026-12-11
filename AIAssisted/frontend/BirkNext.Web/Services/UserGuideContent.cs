@@ -95,7 +95,8 @@ public static class UserGuideContent
             "dom-verification", "companion-pairing", "automate-from-test-plan"),
         new("execution-results", "Test Execution & Evidence", Testing, "execution evidence results runs outcome passed failed not assessed partial run call attempt request response assertion graphql retry redacted export timeline traceability compare report retention journey performance parquet static assessment"),
         new("parquet-viewer", "Parquet Quality Review", Reviews, "parquet dataset data file bufdata validation rules profile compare baseline schema"),
-        new("pipeline", "Pipeline Review", Reviews, "pipeline ci cd definitions needs refresh"),
+        new("pipeline", "Pipeline Review", Reviews, "pipeline ci cd definitions needs refresh security scanning trivy msdo sast image scan push blocks nightly rescan placeholder verktøy testplans record sjekkes av pipeline review sikkerhetsskanning",
+            "pipeline-review-security", "pipeline-review-testplans"),
 
         new("documentation-drift", "Documentation Drift", Governance, "drift compare changes overview authored generated lineage consistent difference conflict", "drift-statuses"),
         new("readiness", "Readiness and review decisions", Governance, "readiness blockers ownership next action review decision"),

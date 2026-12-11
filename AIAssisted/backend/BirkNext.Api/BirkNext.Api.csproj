@@ -229,6 +229,7 @@
     <Compile Include="../../shared/CaseTypeSections.cs" Link="Models/CaseTypeSections.cs" />
     <Compile Include="../../shared/ApiCaseTesting.cs" Link="Models/ApiCaseTesting.cs" />
     <Compile Include="../../shared/ToolTestPlans.cs" Link="Models/ToolTestPlans.cs" />
+    <Compile Include="../../shared/PipelineSecurityChecks.cs" Link="Models/PipelineSecurityChecks.cs" />
     <Compile Include="../../shared/ContractTestDataContracts.cs" Link="Models/ContractTestDataContracts.cs" />
     <Compile Include="../../shared/PerformanceLocalExecutionContracts.cs" Link="Models/PerformanceLocalExecutionContracts.cs" />
     <Compile Include="../../shared/PerformanceResourceContracts.cs" Link="Models/PerformanceResourceContracts.cs" />

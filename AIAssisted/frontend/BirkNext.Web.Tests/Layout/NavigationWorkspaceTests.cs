@@ -222,7 +222,9 @@ public sealed class NavigationWorkspaceTests : BunitContext
         var (tech, dev, manual, lead) = (Of(WorkspaceView.TechnicalTester), Of(WorkspaceView.Developer), Of(WorkspaceView.ManualTesting), Of(WorkspaceView.TestLead));
         tech.SetEquals(dev).Should().BeFalse(); tech.SetEquals(manual).Should().BeFalse();
         // Final sidebar 2026-11-30: Technical Testing lists its six pages; the specialist modules are reached through All Modules.
-        tech.Should().Contain(["technical-testing", "technical-testing/plans"]).And.NotContain(["technical-testing/integrations", "integration-suites", "ui-test-automation", "plan-explorer", "task-alignment", "pipeline-review"]);
+        tech.Should().Contain(["technical-testing", "technical-testing/plans"]).And.NotContain(["technical-testing/integrations", "integration-suites", "ui-test-automation", "plan-explorer", "task-alignment"]);
+        // 2026-12-11 (user: «this should be moved to verktøy»): Pipeline Review is one of the technical tester's tools.
+        tech.Should().Contain("pipeline-review");
         dev.Should().Contain(["pipeline-review", "task-explorer", "source-analysis"]).And.NotContain(["integration-suites", "ui-test-automation", "manual-testing/plan"]);
         manual.Should().NotContain(["source-analysis", "api-quality-review", "pipeline-review", "code-risk-review"], "no developer diagnostics as manual tasks");
         lead.Should().Contain(["manual-testing/plan", "test-data"], "Test Lead covers functional preparation")

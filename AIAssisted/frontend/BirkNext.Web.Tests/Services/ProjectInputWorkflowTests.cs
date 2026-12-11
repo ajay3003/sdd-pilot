@@ -176,11 +176,11 @@ public sealed class ProjectInputWorkflowTests
         // No documents to review: the user chooses a path. Source is ready now; documents need an import; runtime needs setup.
         r.NextRecommendedAction!.Key.Should().Be(WorkflowPaths.ChoosePathKey);
         r.PathOf(WorkflowPathKind.Source)!.State.Should().Be(WorkflowPathState.Ready);
-        r.PathOf(WorkflowPathKind.Source)!.Links.Select(l => l.Route).Should().Contain(["dependency-review", "pipeline-review"]);
+        r.PathOf(WorkflowPathKind.Source)!.Links.Select(l => l.Route).Should().Contain(["dependency-review"]);
         r.PathOf(WorkflowPathKind.Documents)!.State.Should().Be(WorkflowPathState.Unavailable);
         r.PathOf(WorkflowPathKind.Documents)!.PrimaryLabel.Should().Be("Import project documents");
         r.PathOf(WorkflowPathKind.Runtime)!.State.Should().Be(WorkflowPathState.NeedsSetup);
-        r.ApplicableReviews.Select(x => (x.ReviewId, x.Lane)).Should().Contain([("dependency-review", "Source & Architecture"), ("pipeline-review", "Source & Architecture")]);
+        r.ApplicableReviews.Select(x => (x.ReviewId, x.Lane)).Should().Contain([("dependency-review", "Source & Architecture"), ("pipeline-review", "Verktøy")], "2026-12-11: Pipeline Review is a tool (Verktøy)");
         r.AlternativeActions.Should().BeEmpty();
         VerifyNoDocumentSteps();
     }
@@ -198,7 +198,7 @@ public sealed class ProjectInputWorkflowTests
         r.Inputs.Source.Status.Should().Be(ProjectInputStatus.Absent);
         r.Inputs.Documents.Status.Should().Be(ProjectInputStatus.Absent);
         r.NextRecommendedAction!.Key.Should().StartWith(WorkflowReadinessService.OpenReviewKeyPrefix);
-        r.ApplicableReviews.Should().NotBeEmpty().And.OnlyContain(x => x.Lane == "Quality & Testing");
+        r.ApplicableReviews.Should().NotBeEmpty().And.OnlyContain(x => x.Lane == "Quality & Testing" || x.Lane == "Verktøy", "2026-12-11: Performance Test Review is under Verktøy");
         r.ApplicableReviews.Select(x => x.ReviewId).Should().Contain("api-quality-review");
         VerifyNoDocumentSteps();
     }
@@ -227,7 +227,7 @@ public sealed class ProjectInputWorkflowTests
 
         var r = await ReadinessAsync();
 
-        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Specifications & Planning", "Quality & Testing"]);
+        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Specifications & Planning", "Quality & Testing", "Verktøy"]);
         r.ApplicableReviews.Select(x => x.ReviewId).Should().Contain(["quality-review", "api-quality-review"]);
         r.NextRecommendedAction!.Key.Should().Be(WorkflowReadinessService.OpenReviewKeyPrefix + "quality-review", "Document Review appears before runtime reviews in the sidebar");
     }
@@ -388,7 +388,7 @@ public sealed class ProjectInputWorkflowTests
 
         var r = await ReadinessAsync();
 
-        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Source & Architecture", "Quality & Testing"]);
+        r.ApplicableReviews.Select(x => x.Lane).Distinct().Should().BeEquivalentTo(["Source & Architecture", "Quality & Testing", "Verktøy"]);
         r.ApplicableReviews.Should().NotContain(x => x.ReviewId == "quality-review", "no documents: no requirements to review");
         r.NextRecommendedAction!.Key.Should().Be(WorkflowPaths.ChoosePathKey, "source and runtime are both open paths; neither is forced");
         r.PathOf(WorkflowPathKind.Source)!.State.Should().Be(WorkflowPathState.Ready);
