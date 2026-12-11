@@ -1,0 +1,25 @@
+@page "/extensions/skolenaervaer"
+@attribute [BirkNext.Web.Services.RedirectOnlyPage]
+@using BirkNext.Web.Services
+@inject NavigationManager Navigation
+
+@* 2026-12-11: the former Skolenærvær Testing page is the Skolenærvær tab of Integration Quality Review. Old links (bookmarks, testplans, the
+   Altinn sign-in return) keep their ?tab=, ?setup= and other query values and their #fragment. *@
+<PageTitle>Integration Quality Review</PageTitle>
+<p class="visually-hidden" role="status">Opening Integration Quality Review → Skolenærvær…</p>
+
+@code {
+    protected override void OnInitialized() => Navigation.NavigateTo(Target(Navigation.Uri), replace: true);
+
+    /// <summary>The IQR Skolenærvær tab with every query value and the fragment of <paramref name="uri"/> kept (a ?view= is replaced).</summary>
+    public static string Target(string uri)
+    {
+        var fragmentAt = uri.IndexOf('#');
+        var fragment = fragmentAt >= 0 ? uri[fragmentAt..] : "";
+        var withoutFragment = fragmentAt >= 0 ? uri[..fragmentAt] : uri;
+        var queryAt = withoutFragment.IndexOf('?');
+        var query = queryAt >= 0 ? withoutFragment[(queryAt + 1)..] : "";
+        var kept = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Where(part => !part.StartsWith("view=", StringComparison.OrdinalIgnoreCase));
+        return string.Join("&", new[] { ProjectExtensionState.SkolenaervaerRoute }.Concat(kept)) + fragment;
+    }
+}

@@ -113,6 +113,10 @@
     <Card Title="Tabs and ToggleGroup" Icon="IconName.MenuHamburger" data-ui-component="Tabs">
         <Tabs Label="Example tabs" Items="_tabs" Selected="@_tab" SelectedChanged="v => _tab = v" />
         <Tabs Label="Grouped tabs with notes" Items="_groupedTabs" Selected="@_groupedTab" SelectedChanged="v => _groupedTab = v" GroupTestId="ui-gallery-tab-group" />
+        @* Link mode: each tab is a link (the URL keeps the view), TestIdPrefix + key is each link's data-testid, and OnLinkClick lets the page
+           move focus to the new view's heading once it renders. *@
+        <Tabs Label="Link tabs" Items="_linkTabs" Selected="history" TestIdPrefix="ui-gallery-link-tab-" OnLinkClick="v => _linkClicked = v" data-testid="ui-gallery-link-tabs" />
+        @if (_linkClicked is { } clicked) { <p role="status">Link tab clicked: @clicked</p> }
         <div data-ui-component="ToggleGroup"><ToggleGroup Label="Density" Items="_toggles" Value="@_toggle" ValueChanged="v => _toggle = v" /></div>
     </Card>
 
@@ -211,6 +215,13 @@
         new("thresholds", "Thresholds", Group: "Define", Note: "1", NoteColor: UiColor.Warning, NoteLabel: "1 invalid"),
         new("run", "Run", Group: "Execute"),
         new("history", "History", Group: "Analyze", Note: "4", NoteLabel: "4 runs"),
+    ];
+    // Link tabs (2026-12-11, Integration Quality Review → Skolenærvær): Href per item; the gallery links stay on the gallery page.
+    private string? _linkClicked;
+    private readonly IReadOnlyList<Tabs.TabItem> _linkTabs =
+    [
+        new("overview", "Overview", Href: "ui-kit?tab=overview", Tip: "Readiness for the whole pack"),
+        new("history", "History", Href: "ui-kit?tab=history", Tip: "Every run, newest first"),
     ];
     private readonly IReadOnlyList<Tabs.TabItem> _tabs =
     [

@@ -1,0 +1,13 @@
+@page "/api-quality-review/contracts"
+@attribute [BirkNext.Web.Services.RedirectOnlyPage]
+@inject NavigationManager Nav
+@* 2026-12-11 (user: «build it as AQR tab and remove it»): the old Contract Testing page is API Quality Review's «Contract checks» tab.
+   Old links and bookmarks land there with every parameter kept (the old view= becomes cview=). *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        var query = new Uri(Nav.Uri).Query;
+        Nav.NavigateTo(BirkNext.Web.Services.ContractChecks.Redirect(query), replace: true);
+    }
+}

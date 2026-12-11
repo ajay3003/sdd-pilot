@@ -228,6 +228,7 @@ public sealed class TechnologyIndependenceTests : IDisposable
         var review = ReviewCatalog.Find("security-classification-review")!;
         review.DisplayName.Should().Be("M01 – Gradert tilgang (Kode 6/7)", "named for its M01 domain, not as a generic security review");
         review.Purpose.Should().Contain("M01 / M2LB").And.Contain("Not a generic security review");
+        review.Route.Should().Be("api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende", "2026-12-11: the page moved to API Quality Review");
         ReviewCatalog.All.Where(r => r.DomainExtensionId is null).Select(r => r.DisplayName + r.Purpose).Should()
             .NotContain(t => t.Contains("BirkId") || t.Contains("Kode 6") || t.Contains("BarnRegistreringId") || t.Contains("BiRK"), "generic reviews do not require M2LB concepts");
     }

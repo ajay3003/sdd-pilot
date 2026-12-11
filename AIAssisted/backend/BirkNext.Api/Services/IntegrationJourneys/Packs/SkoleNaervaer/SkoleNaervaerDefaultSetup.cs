@@ -8,7 +8,9 @@ namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 /// <summary>
 /// 2026-12-06 (user: «a default setup for skolenærvær … based on All terraform file + m2lb files + tiltak 2 files»; «Anything needed for settings
 /// should be auto-seeded»; «Make sure that we can change all seeded things»): the Skolenærvær default setup for one DEV/QA/Local Target
-/// Environment, applied when the Skolenærvær page is opened. Values were taken once from the Meldingsutveksler Terraform variables (samhandling
+/// Environment, applied by the shared seed engine (2026-12-11: no longer on page open — the page is now Integration Quality Review → Skolenærvær).
+/// Altinn values go to Target Environment → Connected Systems → Altinn and the webhook to the report-intake Integration Catalog record — each
+/// value has one owner (2026-12-11). Values were taken once from the Meldingsutveksler Terraform variables (samhandling
 /// dev and qa; nothing is parsed here): Altinn TT02, app buf/skolenaervaer, the app host under the central TT02 apps domain
 /// (<see cref="BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentEndpointOptions.Tt02AppsDomain"/>) and the Meldingsutveksler webhook of that environment; the
 /// report-intake integration is created from the pack's own template (Origin = Seed).
@@ -40,18 +42,14 @@ public sealed class SkoleNaervaerDefaultSetup
         _statePath = Path.Combine(directory, "skolenaervaer-default-setup.json");
     }
 
-    /// <summary>The configuration values for this environment type (keys of <see cref="SkoleNaervaerJourneyPack.ApplyConfigurationAsync"/>).</summary>
-    public static IReadOnlyDictionary<string, string> Values(string? environmentType)
+    /// <summary>The Connected Systems → Altinn values for this environment type (keys of <see cref="SkoleNaervaerJourneyPack.ApplyConfigurationAsync"/>).
+    /// 2026-12-11: the webhook is no longer one of them — it lives only on the report-intake Integration Catalog record (<see cref="Webhook"/>).</summary>
+    public static IReadOnlyDictionary<string, string> Values(string? environmentType) => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["altinn-environment"] = nameof(ExternalTestEnvironment.Test),
-            ["altinn-app-route"] = AppRoute,
-            ["altinn-base-url"] = AppHost,
-        };
-        if (environmentType is not null && Webhook.TryGetValue(environmentType.Trim(), out var webhook)) values["altinn-event-webhook"] = webhook;
-        return values;
-    }
+        ["altinn-environment"] = nameof(ExternalTestEnvironment.Test),
+        ["altinn-app-route"] = AppRoute,
+        ["altinn-base-url"] = AppHost,
+    };
 
     public async Task<SkoleNaervaerDefaultSetupResult> EnsureAsync(string environmentId, string? environmentType, IIntegrationJourneyPack pack,
         IIntegrationCatalogService catalog, CancellationToken ct)
@@ -134,7 +132,7 @@ public sealed class SkoleNaervaerDefaultSetup
     }
 
     /// <summary>2026-12-09 (one seeding rule: a reset is a fresh installation): a reset that removed the Target Environment settings forgets what
-    /// was applied, so the default setup is applied again the next time the Skolenærvær page is opened.</summary>
+    /// was applied, so the seed engine applies the default setup again.</summary>
     public void ForgetAll()
     {
         try { if (File.Exists(_statePath)) File.Delete(_statePath); }

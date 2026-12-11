@@ -10,7 +10,7 @@ using BirkNext.TestData;
 namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 
 /// <summary>
-/// Skolenærvær Testing journey pack. Three journeys from the approved architecture diagram:
+/// Skolenærvær journey pack (shown in Integration Quality Review → Skolenærvær). Three journeys from the approved architecture diagram:
 /// <list type="bullet">
 /// <item>Utdanningsdata — BiRK → Debezium → Event Hub → SkoleAdapter → Utdanning. Executed by the existing Active Event provider
 /// (<see cref="SkoleNaervaerScenarioProvider"/>); this pack only summarizes it.</item>
@@ -22,7 +22,8 @@ namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 /// Altinn source, contract or read surface exists in the evidence BirkNext has, so those journeys are modeled truthfully as not ready.
 /// </summary>
 public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messageFlows, AltinnTestingPolicy altinnPolicy, AltinnAppContractService altinnContracts,
-    SkoleNaervaerMessageEvidence? messageEvidence = null, BirkNext.Api.Services.TestData.TestDataCatalog? testDataCatalog = null) : IIntegrationJourneyPack
+    SkoleNaervaerMessageEvidence? messageEvidence = null, BirkNext.Api.Services.TestData.TestDataCatalog? testDataCatalog = null,
+    AltinnEnvironmentSettingsStore? altinnSettings = null) : IIntegrationJourneyPack
 {
     public const string Id = "skolenaervaer";
     public const string UtdanningsdataId = "utdanningsdata";
@@ -72,7 +73,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
 
     public string PackId => Id;
     public string PackVersion => "1";
-    public string DisplayName => "Skolenærvær Testing";
+    public string DisplayName => "Skolenærvær";
     public string Description => "Three Skolenærvær journeys: Utdanningsdata (CDC), Rapportmottak (Altinn → MU → MM → Skolenærværsrapport) and Periodeavslutning (Service Bus → Bufdata).";
 
     /// <summary>Message Verification: the read-only Rapportmottak scenario, offered as the pack's verification view (nothing is sent).</summary>
@@ -240,20 +241,20 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
     public IReadOnlyList<BirkNext.SourceDomains.SourceConfigurationRequirement> RequiredConfiguration { get; } =
     [
         new("altinn-environment", "Altinn environment", BirkNext.SourceDomains.SourceConfigurationKeys.ApplicationEnvironment, AltinnAppSource, AppReference,
-            "Which Altinn platform the app is tested on (only Test is ever applied).", "Integration Quality Review → Extensions → Altinn")
+            "Which Altinn platform the app is tested on (only Test is ever applied).", AltinnTestingPolicy.TargetEnvironmentAltinn)
             {
                 PrerequisiteKey = "altinn-environment", ConsumerField = "Environment", ScopeHint = AppScope, SourceRoles = [MuSource, AltinnAppSourceRole], AutoApply = true,
                 // TT02 is Altinn's test platform and the only one Skolenærvær runs against; production is never a default.
                 DefaultValue = "Test", OwnerAction = AltinnOwnerAction,
             },
         new("altinn-app-route", "Altinn app (org/app)", BirkNext.SourceDomains.SourceConfigurationKeys.ApplicationRoute, AltinnAppSource, AppReference,
-            "Which app Rapportmottak submits to.", "Integration Quality Review → Extensions → Altinn")
+            "Which app Rapportmottak submits to.", AltinnTestingPolicy.TargetEnvironmentAltinn)
             { PrerequisiteKey = "altinn-app", ConsumerField = "App identifier", ScopeHint = AppScope, SourceRoles = [MuSource, AltinnAppSourceRole], AutoApply = true, OwnerAction = AltinnOwnerAction },
         new("altinn-base-url", "Altinn app base URL", BirkNext.SourceDomains.SourceConfigurationKeys.ApplicationBaseUrl, AltinnAppSource, AppReference,
-            "The app's address on the test platform (a safe reference; BirkNext builds its calls from the backend endpoints).", "Integration Quality Review → Extensions → Altinn")
+            "The app's address on the test platform (a safe reference; BirkNext builds its calls from the backend endpoints).", AltinnTestingPolicy.TargetEnvironmentAltinn)
             { PrerequisiteKey = "altinn-app", ConsumerField = "Safe base URL reference", ScopeHint = AppScope, SourceRoles = [MuSource, AltinnAppSourceRole], AutoApply = true, OwnerAction = AltinnOwnerAction },
         new("altinn-event-webhook", "Report intake webhook", BirkNext.SourceDomains.SourceConfigurationKeys.EndpointEventWebhook, "Report intake receiver (MU)",
-            "Application configuration (Altinn event subscription)", "Where Altinn delivers the app's completed instances.", "Integration Quality Review → Extensions → Altinn")
+            "Application configuration (Altinn event subscription)", "Where Altinn delivers the app's completed instances.", "Target Environment → Integration Catalog")
             {
                 PrerequisiteKey = "integration:report-intake", ConsumerField = "Endpoint reference", ScopeHint = AppScope, SourceRoles = [MuSource, AltinnAppSourceRole], AutoApply = true,
                 // The report-intake integration record owns the webhook: IQR and this pack read it there instead of keeping a second copy.
@@ -293,10 +294,12 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
         },
     ];
 
-    private const string AltinnOwnerAction = "Integration Quality Review → Extensions → Altinn test configuration";
+    private const string AltinnOwnerAction = AltinnTestingPolicy.TargetEnvironmentAltinn;
     private const string MessagingEvidence = "Messaging configuration or Infrastructure as Code";
 
-    /// <summary>What is stored for the requirements: the app identifier (IQR → Extensions → Altinn) and the backend's test host for that app.</summary>
+    /// <summary>What is stored for the requirements: the Altinn values of Target Environment → Connected Systems → Altinn (the one owner; an older
+    /// message-flow copy is only a fallback until it is migrated), the report-intake webhook from its Integration Catalog record (the one owner),
+    /// and the backend's test host for that app.</summary>
     public async Task<IReadOnlyDictionary<string, string?>> ConfiguredValuesAsync(JourneyPackContext context, CancellationToken ct)
     {
         var config = altinnPolicy.Effective((await messageFlows.GetAsync(context.EnvironmentId, ct)).AltinnConfiguration ?? new AltinnTestConfiguration(), context.EnvironmentId);
@@ -304,7 +307,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
         string? Stored(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
         var values = new Dictionary<string, string?>
         {
-            ["altinn-app-route"] = Stored(appIdentifier), ["altinn-base-url"] = Stored(config.BaseUrlReference), ["altinn-event-webhook"] = Stored(config.EndpointReference),
+            ["altinn-app-route"] = Stored(appIdentifier), ["altinn-base-url"] = Stored(config.BaseUrlReference), ["altinn-event-webhook"] = null, // 2026-12-11: owned by the report-intake catalog record (resolved from it); the message-flow copy is migrated and never read
             ["altinn-environment"] = config.Environment == ExternalTestEnvironment.Unknown ? null : config.Environment.ToString(),
         };
         if (altinnPolicy.ApprovedApp(appIdentifier, out _) is { } app)
@@ -323,7 +326,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
 
     public async Task<IReadOnlyDictionary<string, string?>> CurrentRunValuesAsync(JourneyPackContext context, CancellationToken ct)
     {
-        var config = (await messageFlows.GetAsync(context.EnvironmentId, ct)).AltinnConfiguration ?? new AltinnTestConfiguration();
+        var config = altinnPolicy.Effective((await messageFlows.GetAsync(context.EnvironmentId, ct)).AltinnConfiguration ?? new AltinnTestConfiguration(), context.EnvironmentId);
         return new Dictionary<string, string?>
         {
             ["altinn-environment"] = config.Environment == ExternalTestEnvironment.Unknown ? null : config.Environment.ToString(),
@@ -331,37 +334,44 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
         };
     }
 
-    public async Task<IReadOnlyList<string>> ApplyConfigurationAsync(JourneyPackContext context, IReadOnlyDictionary<string, string> values, CancellationToken ct)
+    /// <summary>2026-12-11 (one owner per value): stores safe source-derived values into EMPTY fields of Target Environment → Connected Systems →
+    /// Altinn (environment, app, base URL). Environment is only ever set to Test. The report-intake webhook is owned by its Integration Catalog
+    /// record and is never copied here. Without the Connected Systems store (tests, older hosts) nothing is written.</summary>
+    public async Task<IReadOnlyList<string>> ApplyConfigurationAsync(JourneyPackContext context, IReadOnlyDictionary<string, string> values, CancellationToken ct) =>
+        await WriteAltinnSettingsAsync(context.EnvironmentId, values, overwrite: false, ct);
+
+    /// <summary>2026-12-09 (seed engine «Reset to default»): the default setup's values are written again into Connected Systems → Altinn,
+    /// overwriting these fields only (other Altinn settings, trust, secrets and identities are untouched). Returns the keys written.</summary>
+    public Task<IReadOnlyList<string>> ResetConfigurationAsync(string environmentId, IReadOnlyDictionary<string, string> values, CancellationToken ct) =>
+        WriteAltinnSettingsAsync(environmentId, values, overwrite: true, ct);
+
+    /// <summary>The Altinn keys this pack writes, all owned by Connected Systems → Altinn.</summary>
+    public static readonly IReadOnlyList<string> AltinnSettingKeys = ["altinn-environment", "altinn-app-route", "altinn-base-url"];
+
+    private async Task<IReadOnlyList<string>> WriteAltinnSettingsAsync(string environmentId, IReadOnlyDictionary<string, string> values, bool overwrite, CancellationToken ct)
     {
-        var package = await messageFlows.GetAsync(context.EnvironmentId, ct);
-        var config = package.AltinnConfiguration ?? new AltinnTestConfiguration();
+        if (altinnSettings is null) return [];
+        await altinnSettings.GetAsync(environmentId, ct); // refreshes the cache the effective view reads
+        // «Empty» is what a run reads: Connected Systems → Altinn, else the older message-flow copy (until migrated) — a value in either is kept.
+        var current = altinnPolicy.Effective((await messageFlows.GetAsync(environmentId, ct)).AltinnConfiguration ?? new AltinnTestConfiguration(), environmentId);
+        var update = new AltinnEnvironmentSettingsUpdate();
         var applied = new List<string>();
-        if (values.TryGetValue("altinn-environment", out var environment) && environment == nameof(ExternalTestEnvironment.Test) && config.Environment == ExternalTestEnvironment.Unknown)
-        { config = config with { Environment = ExternalTestEnvironment.Test }; applied.Add("altinn-environment"); }
-        if (values.TryGetValue("altinn-app-route", out var route) && string.IsNullOrWhiteSpace(config.AppIdentifier))
-        { config = config with { AppIdentifier = route }; applied.Add("altinn-app-route"); }
-        if (values.TryGetValue("altinn-base-url", out var baseUrl) && string.IsNullOrWhiteSpace(config.BaseUrlReference))
-        { config = config with { BaseUrlReference = baseUrl }; applied.Add("altinn-base-url"); }
-        if (values.TryGetValue("altinn-event-webhook", out var webhook) && string.IsNullOrWhiteSpace(config.EndpointReference))
-        { config = config with { EndpointReference = webhook }; applied.Add("altinn-event-webhook"); }
+        if (values.TryGetValue("altinn-environment", out var environment) && environment == nameof(ExternalTestEnvironment.Test) && (overwrite || current.Environment == ExternalTestEnvironment.Unknown))
+        { update = update with { Environment = nameof(ExternalTestEnvironment.Test) }; applied.Add("altinn-environment"); }
+        if (values.TryGetValue("altinn-app-route", out var route) && (overwrite || string.IsNullOrWhiteSpace(current.AppIdentifier)))
+        { update = update with { AppIdentifier = route }; applied.Add("altinn-app-route"); }
+        if (values.TryGetValue("altinn-base-url", out var baseUrl) && (overwrite || string.IsNullOrWhiteSpace(current.BaseUrlReference)))
+        { update = update with { AppBaseUrl = baseUrl }; applied.Add("altinn-base-url"); }
         if (applied.Count == 0) return [];
-        var (saved, _) = await messageFlows.SaveAsync(context.EnvironmentId, package with { AltinnConfiguration = config }, ct);
+        var (saved, _) = await altinnSettings.UpdateAsync(environmentId, update, ct);
         return saved is null ? [] : applied;
     }
 
-    /// <summary>2026-12-09 (seed engine «Reset to default»): the default setup's values are written again, overwriting what is stored for these
-    /// fields only (other Altinn settings, trust, secrets and identities are untouched). Returns the keys written.</summary>
-    public async Task<IReadOnlyList<string>> ResetConfigurationAsync(string environmentId, IReadOnlyDictionary<string, string> values, CancellationToken ct)
-    {
-        var package = await messageFlows.GetAsync(environmentId, ct);
-        var config = package.AltinnConfiguration ?? new AltinnTestConfiguration();
-        if (values.ContainsKey("altinn-environment")) config = config with { Environment = ExternalTestEnvironment.Test };
-        if (values.TryGetValue("altinn-app-route", out var route)) config = config with { AppIdentifier = route };
-        if (values.TryGetValue("altinn-base-url", out var baseUrl)) config = config with { BaseUrlReference = baseUrl };
-        if (values.TryGetValue("altinn-event-webhook", out var webhook)) config = config with { EndpointReference = webhook };
-        var (saved, _) = await messageFlows.SaveAsync(environmentId, package with { AltinnConfiguration = config }, ct);
-        return saved is null ? [] : [.. values.Keys];
-    }
+    /// <summary>The report-intake webhook as its Integration Catalog record states it (the one owner), or null.</summary>
+    public string? ReportIntakeEndpoint(IntegrationCatalog catalog) =>
+        Journeys.SelectMany(journey => journey.Integrations).Where(requirement => requirement.Key == ReportIntake)
+            .SelectMany(requirement => catalog.Integrations.Where(integration => Matches(requirement, integration)))
+            .Select(integration => integration.EndpointOrTopic).FirstOrDefault(endpoint => !string.IsNullOrWhiteSpace(endpoint));
 
     /// <summary>Whether the Altinn app's reference metadata is available (Test Pack reference). Never mandatory and never a runtime fact.</summary>
     private JourneyPrerequisite AppReferenceRow(JourneyPackContext context)
@@ -378,7 +388,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
     /// consumer has not stored it; runs use stored values only, so the person applies it once (no re-entry). Empty otherwise.</summary>
     private static string KnownNotStored(JourneyPackContext context, string requirementKey, bool missing) =>
         missing && context.Resolved(requirementKey) is { ResolvedValue: { } value, ResolvedFrom: var origin, ReviewRequired: false } && origin != BirkNext.SourceDomains.ConfigurationValueOrigin.Configured
-            ? $" Known: {value} ({BirkNext.SourceDomains.SourceConfigurationPrecedence.Label(origin)}) — not stored for runs yet. Use \"Apply safe configuration\" on Skolenærvær Testing or save it in {AltinnOwnerAction}."
+            ? $" Known: {value} ({BirkNext.SourceDomains.SourceConfigurationPrecedence.Label(origin)}) — not stored for runs yet. Use \"Apply safe configuration\" in Integration Quality Review → Skolenærvær or save it in {AltinnOwnerAction}."
             : "";
 
     /// <summary>The canonical source-evidence binding of the configured integration that fulfils this journey's report-intake requirement.</summary>

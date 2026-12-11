@@ -495,6 +495,8 @@ builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunSe
 // 2026-12-10: API cases sent from the case itself (no captured call); their request/response kept in memory only.
 builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.ApiCaseExchangeStore>();
 builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.ApiCaseDirectRunService>();
+// 2026-12-11 (Kode 6/7 → API Quality Review): a case run's Passed/Failed is written back to its testplan case.
+builder.Services.AddSingleton<BirkNext.Api.Services.ApiQuality.IApiCaseResultRecorder, BirkNext.Api.Services.ApiQuality.ApiCaseResultRecorder>();
 builder.Services.AddSingleton<IAuthenticatedReviewGateway, AuthenticatedReviewGateway>();
 builder.Services.AddSingleton<BirkNext.Api.Services.FrontendQualityEngines.IFrontendAuthenticatedApiSurfaceService, BirkNext.Api.Services.FrontendQualityEngines.FrontendAuthenticatedApiSurfaceService>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -1089,6 +1091,8 @@ builder.Services.AddSingleton(sp => sp.GetRequiredService<BirkNext.Api.Services.
 builder.Services.AddSingleton<BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsCache>();
 builder.Services.AddSingleton<BirkNext.Api.Services.AltinnTesting.AltinnSessionStore>();
 builder.Services.AddScoped<BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsStore>();
+// 2026-12-11: one owner for the Altinn values (Connected Systems → Altinn); copies older message-flow values into empty fields at startup.
+builder.Services.AddScoped<BirkNext.Api.Services.AltinnTesting.AltinnSettingsOwnerMigration>();
 builder.Services.AddScoped<BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentService>();
 // Target Environment → Connected Systems: provider handlers (Altinn dedicated, every other provider generic), the generic setup package
 // pipeline (export → preflight → apply) and the Setup Library.
@@ -1301,6 +1305,9 @@ try
     }
     // Saved Target Environment Altinn settings are read synchronously by the execution policy: load them once at startup.
     await scope.ServiceProvider.GetRequiredService<BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsStore>().WarmAsync();
+    // 2026-12-11: Altinn values saved by older builds in the message-flow test configuration move to Connected Systems → Altinn (empty fields only).
+    try { await scope.ServiceProvider.GetRequiredService<BirkNext.Api.Services.AltinnTesting.AltinnSettingsOwnerMigration>().RunAsync(); }
+    catch (Exception ex) when (ex is not OutOfMemoryException) { app.Logger.LogWarning(ex, "The Altinn settings owner migration did not run; the older values stay readable."); }
 }
 catch (PostgresException ex) when (ex.SqlState == "28P01")
 {

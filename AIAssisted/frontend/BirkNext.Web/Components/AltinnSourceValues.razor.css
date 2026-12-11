@@ -1,0 +1,7 @@
+/* Source-value guidance inside Connected Systems → Altinn → Application. Tokens only. */
+.asv { display: grid; gap: var(--space-2, .5rem); margin-top: var(--space-3, .75rem); padding-top: var(--space-3, .75rem); border-top: 1px solid var(--clr-border, #d0d7de); }
+.asv-h5 { margin: 0; font-size: var(--font-size-sm, .82rem); font-weight: 600; }
+.asv-muted { color: var(--clr-text-muted, #5f6368); font-size: var(--font-size-sm, .82rem); }
+.asv-list { margin: 0; padding-left: var(--space-4, 1.2rem); overflow-wrap: anywhere; }
+.asv-form { display: grid; gap: var(--space-2, .45rem); max-width: 36rem; }
+.asv-actions { display: flex; flex-wrap: wrap; gap: var(--space-2, .4rem); }

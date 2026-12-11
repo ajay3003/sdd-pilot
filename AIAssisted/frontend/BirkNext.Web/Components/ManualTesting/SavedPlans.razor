@@ -152,7 +152,7 @@
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
                                 <AutomatedPlanBadge Automation="p.Automation" TestId="mt-plan-automated" />
-                                <ApiReviewCheckedPlanBadge Show="p.ApiReviewChecked" TestId="mt-plan-api-review" /> <PipelineReviewCheckedPlanBadge Show="p.PipelineReviewChecked" TestId="mt-plan-pipeline-review" />
+                                <ApiReviewCheckedPlanBadge Show="p.ApiReviewChecked" TestId="mt-plan-api-review" /> <PipelineReviewCheckedPlanBadge Show="p.PipelineReviewChecked" TestId="mt-plan-pipeline-review" /> <IntegrationReviewCheckedPlanBadge Show="p.IntegrationReviewChecked" TestId="mt-plan-integration-review" />
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
                                 else if (p.Published) { <SharedPlanBadge TestId="mt-plan-shared" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }

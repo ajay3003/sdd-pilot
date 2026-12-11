@@ -192,6 +192,11 @@
                                             { <Button Variant="ButtonVariant.Link" Class="ip-link" data-testid="ip-row-runtime-configure" AriaLabel="@($"Configure runtime evidence for {src.Entity}")" OnClick="() => BeginRuntime(rowPlatform)">Configure</Button> }</td>
                                         <td class="ip-actions">
                                             <a class="ip-link" href="@($"/integration-quality-review?view=review&integration={Uri.EscapeDataString(row.Definition.Id)}")" data-testid="ip-row-iqr" aria-label="@($"Review {src.Entity} in Integration Quality Review")">Review</a>
+                                            @if (IntegrationContractOwners.For(row.Definition, Profile.Id) is { } contractOwner)
+                                            {
+                                                @* 2026-12-11 (one owner per value): a contract owned outside the catalog is only linked here; the owner comes from its registration. *@
+                                                <Button Variant="ButtonVariant.Link" Class="ip-link" Href="@contractOwner.Href" data-testid="ip-row-owned-contract" Title="@contractOwner.Tip">@contractOwner.Text</Button>
+                                            }
                                             @if (row.Configuration == IntegrationConfigurationState.NeedsConfirmation)
                                             {
                                                 <Button Variant="ButtonVariant.Link" Class="ip-link ip-test" data-testid="ip-test-mapping" AriaLabel="@(row.MappingState == ConsumerMappingState.Suggested ? $"Test suggested mapping for {src.Entity} and {row.Consumer}" : $"Test mapping for {src.Entity} (consumer not assigned)")" Disabled="@_mappingBusy.Contains(row.Definition.Id)" OnClick="() => TestMappingAsync(row.Definition)">Test mapping</Button>

@@ -61,6 +61,9 @@ public sealed class SkoleNaervaerDryRunner(string directory)
             trust is null ? null : "Ekte innsending til TT02 krever at målmiljøet er godkjent for aktiv kjøring i backend-konfigurasjonen. Tørrkjøringen påvirkes ikke.");
     }
 
+    /// <summary>Every stored dry run, newest first (2026-12-11: Execution Results lists them).</summary>
+    public IReadOnlyList<SkoleNaervaerDryRun> All() => [.. Read().OrderByDescending(r => r.At).Select(r => r.ToContract())];
+
     public IReadOnlyList<SkoleNaervaerDryRun> History(string environmentId) =>
         [.. Read().Where(r => r.EnvironmentId == environmentId).OrderByDescending(r => r.At).Select(r => r.ToContract())];
 

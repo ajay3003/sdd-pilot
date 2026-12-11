@@ -13,6 +13,7 @@ public static class IntegrationReviewPrerunPresentation
 
     public const string ReviewView = "review";
     public const string SetupView = "setup-evidence";
+    /// <summary>The former Test &amp; Verify view (2026-12-11): its active tests and providers are part of Setup &amp; evidence; the name redirects there.</summary>
     public const string TestView = "test-verify";
     public const string LegacyExtensionsView = "extensions";
     /// <summary>The former Overview view: its run landing is now the top of Review, so ?view=overview opens Review.</summary>
@@ -21,16 +22,31 @@ public static class IntegrationReviewPrerunPresentation
     /// <summary>The default view: Review (the run landing before a run, the review areas below it).</summary>
     public const string DefaultView = ReviewView;
 
-    /// <summary>The three top-level views, in order: Review first.</summary>
-    public static readonly (string Key, string Label)[] Views =
-        [(ReviewView, "Review"), (SetupView, "Setup & Evidence"), (TestView, "Test & Verify")];
+    /// <summary>The top-level views, in order: Review first, then each registered pack tab (<see cref="IntegrationReviewPackTabs"/>), shown only when
+    /// its pack applies to the project (<see cref="ViewsFor"/>).</summary>
+    public static IReadOnlyList<(string Key, string Label)> Views =>
+        [(ReviewView, "Review"), (SetupView, "Setup & evidence"), .. IntegrationReviewPackTabs.All.Select(tab => (tab.Key, tab.Label))];
 
-    /// <summary>A requested ?view= as one of the three views. Older names keep working: overview, setup and coverage → Review; integrations and
-    /// evidence → Setup &amp; Evidence; active-tests, extensions and test-configuration → Test &amp; Verify. Anything else is Review.</summary>
+    /// <summary>The views shown: a pack tab only when its pack applies to the project or it is the open view.</summary>
+    public static IReadOnlyList<(string Key, string Label)> ViewsFor(Func<IntegrationReviewPackTab, bool> applies, string currentView) =>
+        [.. Views.Where(v => IntegrationReviewPackTabs.Find(v.Key) is not { } tab || v.Key == currentView || applies(tab))];
+
+    /// <summary>One-line tooltips of the views.</summary>
+    public static string ViewTip(string key) => key switch
+    {
+        ReviewView => "Run the read-only review and read what each review area can assess.",
+        SetupView => "What the review uses, from its owners (Integration Catalog, Connected Systems), and the active tests and providers. Nothing is edited here.",
+        _ => IntegrationReviewPackTabs.Find(key)?.Tip ?? "",
+    };
+
+    /// <summary>A requested ?view= as one of the views. Older names keep working: overview, setup and coverage → Review; integrations, evidence
+    /// and the former Test &amp; Verify (test-verify, active-tests, extensions, test-configuration) → Setup &amp; evidence; a pack tab's key or
+    /// older name → that tab. Anything else is Review.</summary>
     public static string ResolveView(string? requested) => requested?.Trim().ToLowerInvariant() switch
     {
         SetupView or "integrations" or "evidence" => SetupView,
-        TestView or "active-tests" or LegacyExtensionsView or "test-configuration" => TestView,
+        TestView or "active-tests" or LegacyExtensionsView or "test-configuration" => SetupView,
+        var other when IntegrationReviewPackTabs.Find(other) is { } tab => tab.Key,
         _ => ReviewView,
     };
 

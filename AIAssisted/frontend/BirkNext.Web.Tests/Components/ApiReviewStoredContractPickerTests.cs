@@ -60,7 +60,7 @@ public sealed class ApiReviewStoredContractPickerTests : BunitContext
         cut.Find("[data-target-id=rest-1] [data-testid=aqr-stored-value] strong").TextContent.Should().Be("Children API");
         cut.Find("[data-target-id=rest-1] [data-testid=aqr-stored-version]").TextContent.Should().Be("v2");
         cut.Find("[data-target-id=gql-1] [data-testid=aqr-stored-value]").TextContent.Trim().Should().Be("Runtime introspection / fallback schema");
-        cut.Find("[data-testid=aqr-stored-choose]").GetAttribute("href").Should().Be(ApiReviewStoredContractSummary.ChooseHref).And.Be("api-quality-review/contracts?mode=review");
+        cut.Find("[data-testid=aqr-stored-choose]").GetAttribute("href").Should().Be(ApiReviewStoredContractSummary.ChooseHref).And.Be("api-quality-review?view=contracts&mode=review");
 
         _choices.Choose("rest-1", null); // cleared in Contract Testing
         cut.WaitForAssertion(() => cut.Find("[data-target-id=rest-1] [data-testid=aqr-stored-value]").TextContent.Trim().Should().Be("Published OpenAPI URL"));

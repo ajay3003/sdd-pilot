@@ -12,7 +12,7 @@ public sealed class SkoleNaervaerTestDataConsumers : ITestDataConsumerDeclaratio
 {
     public static readonly TestDataConsumer ReportIntake = new()
     {
-        ConsumerType = "Test Pack integration", ConsumerId = "skolenaervaer-report-intake", DisplayName = "Skolenærvær – Altinn report intake", Parent = "Skolenærvær Testing",
+        ConsumerType = "Test Pack integration", ConsumerId = "skolenaervaer-report-intake", DisplayName = "Skolenærvær – Altinn report intake", Parent = "Skolenærvær",
     };
 
     public static readonly TestDataRequirement ReportPayload = new()

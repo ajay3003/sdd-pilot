@@ -115,7 +115,7 @@ public static class TechnicalTestingPresentation
             "Åpne API Quality Review", ApiQualityReviewRoute, Primary: true),
         new("endpoint-discovery", "Endpoint Discovery", "Se kallene appen sendte (REST og GraphQL): forespørsel og svar side om side, sammenlign kall og send et lesekall på nytt.",
             "Se API-kallene", EndpointDiscoveryRoute),
-        new("contract-testing", "Contract Testing", "Sammenlign API-kontraktene (OpenAPI og GraphQL) med det API-ene faktisk gjør.", "Åpne Contract Testing", "api-quality-review/contracts"),
+        new("contract-testing", "Contract checks", "Sammenlign API-kontraktene (OpenAPI og GraphQL) med det API-ene faktisk gjør.", "Åpne Contract checks", "api-quality-review?view=contracts"),
         new("integrations", "Integration Quality Review", "Integrasjoner, integrasjonsreiser og testsett mellom tjenestene.", "Åpne Integration Quality Review", "integration-quality-review"),
         new("frontend-quality-review", "Frontend Quality Review", "Tilgjengelighet, ytelse og sikkerhet i nettleseren for sidene i appen.", "Åpne Frontend Quality Review", "frontend-quality-review"),
         new("performance", "Ytelsestesting", "Last- og ytelsestester og resultatene av dem.", "Åpne ytelsestesting", "performance-test-review"),
@@ -177,8 +177,9 @@ public static class TechnicalTestingPresentation
     /// (Kode 6/7, access control) with APIs &amp; contracts. Only those that apply (<see cref="ProjectExtensionState"/>).</summary>
     public static IReadOnlyList<(string Label, string Href)> ExtensionLinks(TechnicalArea a, IReadOnlySet<string>? applicable) => applicable is null ? [] : a switch
     {
-        TechnicalArea.Integration when applicable.Contains(ProjectExtensionState.SkolenaervaerRoute) => [("Skolenærvær Testing", ProjectExtensionState.SkolenaervaerRoute)],
-        TechnicalArea.Api when applicable.Contains(ProjectExtensionState.M01Route) => [("M01 – Gradert tilgang (Kode 6/7)", ProjectExtensionState.M01Route)],
+        TechnicalArea.Integration when applicable.Contains(ProjectExtensionState.SkolenaervaerRoute) => [("Integration Quality Review → Skolenærvær", ProjectExtensionState.SkolenaervaerRoute)],
+        // 2026-12-11: Kode 6/7 is the Kode 6/7 API testplan in API Quality Review → Automated testplans (the M01 page is gone).
+        TechnicalArea.Api when applicable.Contains(ProjectExtensionState.M01Route) => [("API Quality Review → Kode 6/7-testplan", ApiTestPlansPresentation.Kode67Href.TrimStart('/'))],
         _ => [],
     };
 
@@ -199,14 +200,14 @@ public static class TechnicalTestingPresentation
             ("Technology coverage", "technology-coverage")],
         (TechnicalArea.Frontend, "configure") => [("Target application", TargetEnvironmentsRoute), ("Frontend Quality Review setup", "frontend-quality-review")],
         (TechnicalArea.Frontend, _) => [("Frontend Quality Review", "frontend-quality-review"), ("Previous runs", "frontend-quality-review?tab=History")],
-        (TechnicalArea.Api, "assess") => [("API Quality Review", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts"),
+        (TechnicalArea.Api, "assess") => [("API Quality Review", "api-quality-review"), ("Contract checks", "api-quality-review?view=contracts"),
             ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
-        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts?mode=configure")],
-        (TechnicalArea.Api, _) => [("API Quality Review findings", "api-quality-review?tab=Findings"), ("Contract coverage", "api-quality-review/contracts?mode=coverage")],
+        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract checks", "api-quality-review?view=contracts&mode=configure")],
+        (TechnicalArea.Api, _) => [("API Quality Review findings", "api-quality-review?tab=Findings"), ("Contract coverage", "api-quality-review?view=contracts&mode=coverage")],
         (TechnicalArea.Integration, "assess") => [("Integration Quality Review", "integration-quality-review"), ("Integration Journeys", "integration-journeys"),
             ("Integration topology", "integration-topology")],
         (TechnicalArea.Integration, "configure") => [("Integration setup", "integration-quality-review?view=setup-evidence"), ("Integration Test Suites", "integration-suites")],
-        (TechnicalArea.Integration, _) => [("Integration review", "integration-quality-review?view=review"), ("Test & verify", "integration-quality-review?view=test-verify")],
+        (TechnicalArea.Integration, _) => [("Integration review", "integration-quality-review?view=review"), ("Active tests", "integration-quality-review?view=setup-evidence")],
         (TechnicalArea.Performance, "assess") => [("Performance Test Review", "performance-test-review")],
         (TechnicalArea.Performance, "configure") => [("Performance scenarios and readiness", "performance-test-review")],
         (TechnicalArea.Performance, _) => [("Performance runs", "performance-test-review")],

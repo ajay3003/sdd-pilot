@@ -49,7 +49,8 @@
     {
         @* ── Pre-run ── Three views (?view=): Review (default: the run landing — run decision, steps, the integration under review and its
            separate states, what needs attention, Run review — then what can be reviewed now, capability-aware domains, and previous runs),
-           Setup & Evidence (integration, mappings, source / contract-reference / runtime evidence; advanced detail collapsed) and Test & Verify
+           Setup & evidence (integration, mappings, source / contract-reference / runtime evidence; advanced detail collapsed; active tests and
+           providers — the former Test & Verify), and Skolenærvær (2026-12-11, the former Skolenærvær Testing page)
            (active execution, one line per test pack linking to its own page, active tests, provider configuration). Review readiness and
            active-test readiness are separate; older ?view= links (overview, setup, coverage, …) are mapped to these views. Known values are read
            from their owners (integration, binding, Test Pack reference) and never re-entered here. *@
@@ -64,12 +65,9 @@
                 </select>
             </label>
         }
-        <nav class="iqr-views" aria-label="Integration Quality Review views" data-testid="iqr-views">
-            @foreach (var (key, label) in IntegrationReviewPrerunPresentation.Views)
-            {
-                <a href="@ViewHref(key)" class="iqr-view @(CurrentView == key ? "iqr-view-active" : "")" aria-current="@(CurrentView == key ? "page" : null)" data-testid="@($"iqr-view-{key}")">@label</a>
-            }
-        </nav>
+        @* 2026-12-11: Review | Setup & evidence | Skolenærvær (the former Skolenærvær Testing page, only when the project has the pack). *@
+        <Tabs Label="Integration Quality Review views" Selected="@CurrentView" TestIdPrefix="iqr-view-" Class="iqr-views" data-testid="iqr-views"
+              Items="@([.. IntegrationReviewPrerunPresentation.ViewsFor(PackApplies, CurrentView).Select(v => new Tabs.TabItem(v.Key, v.Label, Href: ViewHref(v.Key), Tip: IntegrationReviewPrerunPresentation.ViewTip(v.Key)))])" />
         @if (_readiness is null && _error is null)
         {
             <InlineLoading Text="Loading configured integrations…" Class="iqr-muted" TestId="iqr-integrations-loading" />
@@ -141,7 +139,7 @@
                         <dl class="iqr-readiness-pair" data-testid="iqr-readiness-pair">
                             <div><dt>Review</dt><dd><span class="iqr-pill iqr-pill-@(IntegrationReviewPrerunPresentation.ReadinessTone(readiness) switch { "ready" => "ready", "limited" => "attention", _ => "fail" })" data-testid="iqr-review-readiness">@IntegrationReviewPrerunPresentation.ReadinessLabel(readiness)</span></dd></div>
                             <div><dt>Active tests</dt><dd><span class="iqr-pill iqr-pill-@(_journeySummary is { Ready: > 0 } ? "ready" : "muted")" data-testid="iqr-active-tests-readiness">@ActiveTestsLabel</span>
-                                <a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.TestView)" data-testid="iqr-open-test-verify">Test &amp; Verify</a></dd></div>
+                                <a class="iqr-link" href="@(ViewHref(IntegrationReviewPrerunPresentation.SetupView) + "#iqr-group-tests-heading")" data-testid="iqr-open-test-verify" title="Active tests and providers, under Setup &amp; evidence">Active tests</a></dd></div>
                         </dl>
                         @if (!readiness.CanRun)
                         {
@@ -307,7 +305,7 @@
                                     var packId = _journeyPacks.GetValueOrDefault(used.Journey.JourneyId) ?? "";
                                     var setup = JourneySetupModel.Build(packId, used);
                                     <li data-testid="iqr-journey-setup-item" data-journey="@used.Journey.JourneyId">Used by @used.Journey.DisplayName · setup @setup.RequiredReady of @setup.RequiredSteps ready
-                                        @if (TestPackPresentation.PageHref(packId) is { } page) { <a class="iqr-link" href="@($"{page}?tab={used.Journey.JourneyId}&setup=continue")" data-testid="iqr-journey-setup-continue">Continue journey setup</a> }</li>
+                                        @if (TestPackPresentation.ViewHref(packId, used.Journey.JourneyId, setup: true) is { } setupHref) { <a class="iqr-link" href="@setupHref" data-testid="iqr-journey-setup-continue">Continue journey setup</a> }</li>
                                 }
                             </ul>
                         </div>
@@ -470,13 +468,21 @@
             }
         </section>
 
-        @* ── Test & Verify ── *@
-        @if (CurrentView == IntegrationReviewPrerunPresentation.TestView)
+        @* ── Skolenærvær ── 2026-12-11: the former Skolenærvær Testing page (Norwegian inside this English frame); old links redirect here. *@
+        @if (IntegrationReviewPackTabs.Find(CurrentView) is { } packTab)
+        {
+            <section class="iqr-group" aria-label="@packTab.Label" data-testid="@($"iqr-group-{packTab.Key}")">
+                <DynamicComponent Type="packTab.Component" />
+            </section>
+        }
+
+        @* ── Active tests and providers (part of Setup & evidence; the former Test & Verify view redirects here) ── *@
+        @if (CurrentView == IntegrationReviewPrerunPresentation.SetupView)
         {
             @* Active-test readiness is separate from review readiness: a review that can run says nothing about a scenario that can execute.
                Test packs (journeys, verification) are listed here as test packs, never as "extensions". *@
             <section class="iqr-group" aria-labelledby="iqr-group-tests-heading" data-testid="iqr-group-active-tests-view">
-                <h2 class="iqr-group-heading" id="iqr-group-tests-heading">Test &amp; Verify</h2>
+                <h2 class="iqr-group-heading" id="iqr-group-tests-heading" tabindex="-1">Active tests and providers</h2>
                 <section class="iqr-card iqr-execution" aria-labelledby="iqr-execution-heading" data-testid="iqr-active-execution" data-allowed="@(_executionAllowed switch { true => "true", false => "false", _ => "unknown" })">
                     <h3 id="iqr-execution-heading">Active execution <span class="iqr-pill iqr-pill-@(_executionAllowed == true ? "ready" : "muted")" data-testid="iqr-active-execution-state">@(_executionAllowed switch { true => "Allowed", false => "Not allowed", _ => "Not known" })</span></h3>
                     <p class="iqr-muted">@(_executionAllowed == true ? "This environment is enabled for active execution; each scenario still needs its own prerequisites and confirmation." : "This environment has not been enabled for active execution. Reviews, source evidence and reference metadata never enable it.")
@@ -816,7 +822,7 @@
                     <section class="iqr-card" aria-labelledby="iqr-result-classification-heading" data-testid="iqr-result-classification">
                         <h3 id="iqr-result-classification-heading">Security classification</h3>
                         <p data-testid="iqr-result-classification-summary">@ClassificationLabels.Overall(classification.Overall) · @string.Join(" · ", classification.Pipeline.Select(p => $"{p.Title}: {ClassificationLabels.State(p.Source)}"))</p>
-                        <p class="iqr-muted">Source and configuration evidence only; live authorization checks belong to the <a href="security-classification-review">M01 – Gradert tilgang (Kode 6/7) review</a>.</p>
+                        <p class="iqr-muted">Source and configuration evidence only (the newest Source Analysis snapshot); the live Kode 6/7 checks run as testplan cases in <a href="@ApiTestPlansPresentation.Kode67Href" title="The Kode 6/7 API testplan in API Quality Review → Automated testplans: each case runs as a case handler from Test Data">API Quality Review → Automated testplans</a>.</p>
                     </section>
                 }
                 @if (result.ScimSnapshot.Count > 0)
@@ -1129,7 +1135,7 @@
     private bool _running;
     private string _tab = "Overview";
 
-    /// <summary>The pre-run view (?view=): Review (default), Setup &amp; Evidence or Test &amp; Verify; older view names are mapped to them.</summary>
+    /// <summary>The pre-run view (?view=): Review (default), Setup &amp; evidence or Skolenærvær; older view names are mapped to them.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private string CurrentView => IntegrationReviewPrerunPresentation.ResolveView(View);
     private string ViewHref(string key) => Navigation.GetUriWithQueryParameter("view", key == IntegrationReviewPrerunPresentation.DefaultView ? null : key);
@@ -1221,18 +1227,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        // An old Extensions link opens Test & Verify with the provider configuration it pointed at.
+        // An old Extensions link opens Setup & evidence with the provider configuration it pointed at.
         if (string.Equals(View, IntegrationReviewPrerunPresentation.LegacyExtensionsView, StringComparison.Ordinal)) _providerOpen = true;
-        // Every view reads the journey summary: Review (steps, active-test readiness), Setup & Evidence (journey setup), Test & Verify.
+        // Every view reads the journey summary: Review (steps, active-test readiness), Setup & evidence (journey setup, active tests).
         await LoadTestSummariesAsync();
-        if (CurrentView == IntegrationReviewPrerunPresentation.TestView) await LoadTestPacksAsync();
+        if (CurrentView == IntegrationReviewPrerunPresentation.SetupView) await LoadTestPacksAsync();
     }
 
     private IReadOnlyList<TestPackDescriptor>? _testPacks;
     private string? _testPacksError;
     /// <summary>The integrations each pack's journeys match in this environment (pack id → integration ids), from the journeys' readiness.</summary>
     private Dictionary<string, HashSet<string>> _packIntegrations = [];
-    /// <summary>The packs Test &amp; Verify lists: all of them, or with an integration selected only the packs whose journeys use it.</summary>
+    /// <summary>The packs Setup &amp; evidence lists: all of them, or with an integration selected only the packs whose journeys use it.</summary>
     private IReadOnlyList<TestPackDescriptor> ShownTestPacks => _testPacks is null ? []
         : ScopeId is { } id ? [.. _testPacks.Where(pack => _packIntegrations.TryGetValue(pack.PackId, out var ids) && ids.Contains(id))] : _testPacks;
     /// <summary>"3 journeys" — the short count of one pack line; with an integration selected also how many of them use it.</summary>
@@ -1299,8 +1305,16 @@
         }
     }
 
+    /// <summary>2026-12-11: whether the project has the Skolenærvær pack (ProjectExtensionState) — the Skolenærvær tab shows only then.</summary>
+    private bool PackApplies(IntegrationReviewPackTab tab) => Services.GetService<ProjectExtensionState>()?.Applies(tab.ExtensionRoute) == true;
+
     protected override async Task OnInitializedAsync()
     {
+        if (Services.GetService<ProjectExtensionState>() is { } extensions)
+        {
+            try { await extensions.EnsureLoadedAsync(); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException) { }
+        }
         var context = await ContextFactory.GetActiveContextAsync();
         if (context.ActiveTargetError is { } targetError) { _error = targetError; return; }
         _context = context;

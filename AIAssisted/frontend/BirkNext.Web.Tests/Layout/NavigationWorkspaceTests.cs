@@ -154,7 +154,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
     }
 
     [Theory]
-    [InlineData(WorkspaceView.TestLead, new[] { "artifact-traceability", "test-data", "manual-testing/plan", "system-understanding", "specification-explorer", "test-coverage-review", "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review", "ui-test-automation", "execution-results" })]
+    [InlineData(WorkspaceView.TestLead, new[] { "artifact-traceability", "test-data", "manual-testing/plan", "system-understanding", "specification-explorer", "test-coverage-review", "api-quality-review", "integration-quality-review", "performance-test-review", "ui-test-automation", "execution-results" })]
     [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "all-modules", "admin/system-settings", "logging" })]
     [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "admin/system-settings", "logging" })]
     [InlineData(WorkspaceView.ScrumMaster, new[] { "delivery-reporting", "delivery-overview", "task-alignment" })]
@@ -528,7 +528,8 @@ public sealed class NavigationWorkspaceTests : BunitContext
     [InlineData("Schema Studio", "schema-studio")]
     [InlineData("Implementation Review", "task-alignment")]
     [InlineData("Spec Drift", "documentation-drift")]
-    [InlineData("Security Classification", "security-classification-review")]
+    [InlineData("Security Classification", "api-quality-review")]
+    [InlineData("Kode 6/7", "api-quality-review")]
     [InlineData("Sample Projects", "demo-projects")]
     [InlineData("Delivery Reporting", "delivery-reporting")]
     [InlineData("QA Auditor", "quality/document")]
@@ -600,7 +601,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=nav-outside-badge]").Should().BeEmpty();
         cut.FindAll("[data-outside=true]").Should().BeEmpty();
         foreach (var route in new[] { NavigationCatalog.DeliveryOverviewRoute, "delivery-reporting", "constitution-explorer", "data-model-explorer", "plan-explorer",
-                     "task-explorer", "correlation-review", "snapshots", "source-analysis", "schema-studio", "api-quality-review/contracts",
+                     "task-explorer", "correlation-review", "snapshots", "source-analysis", "schema-studio",
                      "integration-suites", "api-quality-review", "integration-quality-review" })
             cut.FindAll($"#nav-groups a[href='{route}']").Should().BeEmpty($"{route} is outside Manual Tester (the modules from the defect report)");
     }

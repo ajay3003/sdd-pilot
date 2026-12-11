@@ -21,7 +21,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
     BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null,
-    ApiAreaStore? areas = null)
+    ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>
@@ -89,6 +89,20 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         if ((testDataProblem ?? expectProblem ?? variablesProblem) is { } problem) return Result(ApiCaseOutcome.Refused, problem) with { Cause = ApiCaseCause.CaseIncomplete };
         var spec = ApiCaseSpec.Parse(request.Operation, changes, expect);
         if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL reportMonth» or «GET /api/path/{id}».") with { Cause = ApiCaseCause.CaseIncomplete };
+        // 2026-12-11 (Kode 6/7 → API Quality Review): «Kjør som» — the person from Test Data. Locally (development login) the brukerId is the token;
+        // elsewhere the run's own sign-in is used and must be that person, else nothing is sent. Never a pasted or stored password or token.
+        Guid? runAsId = null;
+        string? runAsName = null;
+        if (!string.IsNullOrWhiteSpace(request.RunAs))
+        {
+            if (ApiCaseRunAs.Parse(request.RunAs) is not { } who)
+                return Result(ApiCaseOutcome.Refused, $"«Kjør som» «{request.RunAs}» is not a Test Data row. Write it as «alias/row», for example «kode67-saksbehandlere/saksbehandler-b».") with { Cause = ApiCaseCause.CaseIncomplete };
+            var (userId, name, runAsProblem) = who.Resolve(Find);
+            if (runAsProblem is not null) return Result(ApiCaseOutcome.Refused, runAsProblem) with { Cause = ApiCaseCause.CaseIncomplete, RunAs = name };
+            (runAsId, runAsName) = (userId, name);
+        }
+        var localRunAs = runAsId is not null && ApiCaseRunAs.LocalDevelopmentLogin(request.TargetUrl, request.EnvironmentType);
+        if (runAsId is not null) request = request with { OwnSignIn = true }; // a person, never an application's API credential
         // 2026-12-11 (user: «add areas that are not supported, user should get message not supported»): a case whose call is in an API area BirkNext
         // cannot test says so, with the reason, before anything else.
         if (spec.Path is { Length: > 0 } casePath && areas is not null && ApiAreaRules.Match(areas.Areas(request.ProfileId), casePath.Split('?')[0]) is { Supported: false } unsupported)
@@ -101,6 +115,9 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
 
         string url, method = spec.Method ?? "GET";
         string? body = null;
+        (string Url, string? Body) BuildWith(IReadOnlyList<ApiCaseChange> with) => spec.Kind == ApiCallKind.GraphQl
+            ? (url, JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables = JsonNode.Parse(ApiCaseRunner.ApplyVariables(graphQlVariables, with)), operationName = OperationName(request.GraphQlQuery!) }))
+            : (ApiCaseRunner.ApplyRest(Resolve(request.RestBaseUrl ?? request.TargetUrl, spec.Path ?? "/"), spec.Path ?? "/", with), null);
         try
         {
             if (spec.Kind == ApiCallKind.GraphQl)
@@ -135,7 +152,10 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && !request.OwnSignIn && serviceCredentials?.For(request.ProfileId, url) is null)
                 return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NeedsCredentialMessage(area)) with { Cause = ApiCaseCause.NeedsApiCredential, Api = area.Area });
         }
-        var (kind, label, notPossible) = SignInFor(request, url);
+        var (kind, label, notPossible) = localRunAs ? (ExecutionAuthenticationKind.None, $"{runAsName} (local development login)", (string?)null) : SignInFor(request, url);
+        if (runAsId is not null && !localRunAs && kind == ExecutionAuthenticationKind.None)
+            return store.Add(Result(ApiCaseOutcome.Refused, $"«Kjør som» {runAsName}: there is no sign-in for this person. {RunAsSignInAdvice}", signIn: label)
+                with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url), RunAs = runAsName });
         if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
         var run = new ExecutionRunRequest
         {
@@ -143,11 +163,27 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             EnvironmentType = request.EnvironmentType, TargetUrl = request.TargetUrl,
         };
         string? signInProblem = null, signedInAs = null;
+        var wrongIdentity = false;
         async Task<IReadOnlyCollection<string>> SignIn(HttpRequestMessage message, CancellationToken token)
         {
+            if (localRunAs)
+            {
+                // M2LB's local development login: the user's brukerId is its Bearer token (loopback and Local/Development only).
+                message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", runAsId!.Value.ToString());
+                signedInAs = runAsName;
+                return ["Authorization"];
+            }
             if (kind == ExecutionAuthenticationKind.None || credentials is null) return [];
             var applied = await credentials.ApplyAsync(run, message, token);
             if (applied.Problem is { } problem) { signInProblem = problem; throw new InvalidOperationException(problem); }
+            // «Kjør som»: the sign-in must be the person's own (compared in memory; the token is never logged or stored).
+            if (runAsId is { } expected && (message.Headers.Authorization?.Parameter is not { } bearer || !BearerTokenInspector.IsFor(bearer, expected)))
+            {
+                message.Headers.Authorization = null;
+                wrongIdentity = true;
+                signInProblem = $"«Kjør som» {runAsName}: the sign-in ({label}) is another person, so nothing was sent. {RunAsSignInAdvice}";
+                throw new InvalidOperationException(signInProblem);
+            }
             signedInAs = applied.Identity;
             return applied.Headers;
         }
@@ -175,6 +211,8 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             // Values are always shown for a run from the case; an answer without a body is an empty body, not hidden values.
             var checks = ApiCaseRunner.Evaluate(spec.Expectations, sent.StatusCode, call.ResponseBody?.Text ?? "", true,
                 call.GraphQl?.ErrorMessages ?? [], sent.TotalMs, sent.ResponseHeaders);
+            if (spec.Expectations.Any(x => x.Kind == ApiExpectationKind.SameAsNonexistent))
+                checks = [.. checks, await AntiDisclosureAsync(scope, method, spec, call, sent.StatusCode, BuildWith, SignIn, label, ct)];
             var outcome = ApiCaseRunner.Outcome(checks, sent.StatusCode, spec.Expectations);
             var signInHint = sent.StatusCode is 401 or 403
                 ? $" The API refused the sign-in ({label}). {(kind == ExecutionAuthenticationKind.None ? "Set up and validate unattended login, configure an API credential for the environment, or start the Local HTTPS proxy and sign in." : "Check that this identity has access in the environment.")}"
@@ -191,12 +229,66 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 : signInHint + (sent.StatusCode is 401 ? areaNote ?? "" : ""));
             var cause = PermissionNote(sent.StatusCode, call.GraphQl?.ErrorMessages ?? [], null) is not null ? ApiCaseCause.NotPermitted
                 : sent.StatusCode == 401 ? ApiCaseCause.SignInRefused : ApiCaseCause.None;
-            return store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs) with { Cause = cause, Api = ApiOf(url) });
+            var stored = store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs) with { Cause = cause, Api = ApiOf(url), RunAs = runAsName });
+            return recorder is not null && Guid.TryParse(request.PlanId, out var planId) && await recorder.RecordAsync(planId, stored, ct)
+                ? stored with { RecordedInPlan = true } : stored;
         }
+        catch (InvalidOperationException) when (wrongIdentity) { return store.Add(Result(ApiCaseOutcome.Refused, signInProblem!, signIn: label) with { Cause = ApiCaseCause.WrongIdentity, Api = ApiOf(url), RunAs = runAsName }); }
         catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) }); }
         catch (ArgumentException e) { return store.Add(Result(ApiCaseOutcome.Refused, e.Message.StartsWith("Only", StringComparison.Ordinal) ? e.Message : "The address must be an HTTPS address on one of this environment's approved hosts.", signIn: label)); }
         catch (HttpRequestException) { return store.Add(Result(ApiCaseOutcome.Refused, "The server could not be reached.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return store.Add(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
+    }
+
+    internal const string RunAsSignInAdvice = "Sign in as this person in Target Environments → Authentication (the dedicated browser, or unattended login for that user), then run again. BirkNext never stores a password or token for a person.";
+
+    /// <summary>
+    /// 2026-12-11 (anti-disclosure, ported from the Kode 6/7 probe): the same call with the case's id replaced by a random one that does not exist,
+    /// same sign-in. The answers must not differ by status, data or error codes.
+    /// </summary>
+    private async Task<ApiCaseCheck> AntiDisclosureAsync(ApprovedHostSet scope, string method, ApiCaseSpec spec, ObservedCall first, int firstStatus,
+        Func<IReadOnlyList<ApiCaseChange>, (string Url, string? Body)> build, Func<HttpRequestMessage, CancellationToken, Task<IReadOnlyCollection<string>>> signIn, string label, CancellationToken ct)
+    {
+        if (ApiCaseAntiDisclosure.IdChange(spec.Changes) is not { } id)
+            return new(ApiCaseAntiDisclosure.Label, null, "Not assessed: the case has no id among «Endringer i kallet» to replace with a nonexistent one.");
+        var swapped = spec.Changes.Select(c => ReferenceEquals(c, id) ? c with { Value = Guid.NewGuid().ToString() } : c).ToList();
+        try
+        {
+            var (otherUrl, otherBody) = build(swapped);
+            var other = await execution.SendReadOnlyAsync(scope, method, otherUrl, otherBody, signIn, $"({label}, nonexistent id, applied by BirkNext)", ct);
+            var otherCall = ObservedCallBuilder.FromInspection(other, showValues: true, bearerSent: true, _clock.GetUtcNow(), Guid.NewGuid().ToString("N"));
+            var field = spec.Kind == ApiCallKind.GraphQl ? spec.Operation : null;
+            return ApiCaseAntiDisclosure.Check(ApiCaseAntiDisclosure.Signature(firstStatus, first.ResponseBody?.Text, field),
+                ApiCaseAntiDisclosure.Signature(other.StatusCode, otherCall.ResponseBody?.Text, field));
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException)
+        {
+            return new(ApiCaseAntiDisclosure.Label, null, "Not assessed: the call with a nonexistent id could not be sent.");
+        }
+    }
+
+    /// <summary>
+    /// 2026-12-11: «Kjør som» per person — Ready when a run as that person can sign in now: locally by the development login; else when the
+    /// dedicated browser's or the unattended login's held sign-in is that person. Otherwise the reason names the person. Never a token out.
+    /// </summary>
+    public IReadOnlyList<ApiCaseRunAsStatus> RunAsStatus(ApiCaseRunAsStatusRequest request)
+    {
+        global::BirkNext.TestData.TestDataResourceContent? Find(string alias) => testData?.Find(alias)?.Current.Content;
+        var local = ApiCaseRunAs.LocalDevelopmentLogin(request.TargetUrl, request.EnvironmentType);
+        var list = new List<ApiCaseRunAsStatus>();
+        foreach (var reference in request.RunAs.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (ApiCaseRunAs.Parse(reference) is not { } who) { list.Add(new(reference, reference, false, $"«Kjør som» «{reference}» is not a Test Data row (alias/row).")); continue; }
+            var (id, name, problem) = who.Resolve(Find);
+            if (problem is not null) { list.Add(new(reference, name, false, problem)); continue; }
+            if (local) { list.Add(new(reference, name, true, "Local development login: the person's brukerId is sent as the token.")); continue; }
+            var browser = attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.SignedInAs(request.ProfileId, fp, id);
+            var unattended = unattendedTokens?.SignedInAs(id);
+            list.Add(browser ? new(reference, name, true, "The dedicated browser is signed in as this person.")
+                : unattended == true ? new(reference, name, true, "The unattended login is this person.")
+                : new(reference, name, false, $"No sign-in as {name}. {RunAsSignInAdvice}"));
+        }
+        return list;
     }
 
     /// <summary>The environment's unattended API credential when one is configured; else the tester's proxy session when it is signed in; else none.</summary>

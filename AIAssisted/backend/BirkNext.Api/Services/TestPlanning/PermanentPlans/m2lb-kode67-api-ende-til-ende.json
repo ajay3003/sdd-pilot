@@ -17,7 +17,7 @@
   "description": [
     "Alle REST- og GraphQL-kall som inngår i Kode 6/7-flyten, i rekkefølgen flyten bruker dem: søk, profiloppslag, revisjonslogg, tilgangsstyring og skolerapporter.",
     "Hvert tilfelle navngir operasjonen (fra M2LB-kildekoden: Person GraphQL-skjemaet, AutorisasjonController og Skole GraphQL) og kravet det verifiserer.",
-    "Testdataene er seedet i BirkNext Test Data (kode67-barn, kode67-saksbehandlere og GraphQL-variabler) og kan endres der. Tilfellene K67-API-01 til -05 kjøres automatisk med «Kjør alle tester» på Kode 6/7-siden.",
+    "Testdataene er seedet i BirkNext Test Data (kode67-barn, kode67-saksbehandlere og GraphQL-variabler) og kan endres der. Tilfellene kjøres i API Quality Review → Automatiserte testplaner: hvert tilfelle sendes som personen i «Kjør som» (saksbehandler A, B eller tilgangsforvalter C fra Test Data «kode67-saksbehandlere»), og Bestått eller Feilet skrives tilbake på tilfellet i testplanen. Personen logges inn under Målmiljøer → Authentication; BirkNext lagrer aldri passord eller token.",
     "Ekte kall som i Iterasjon 14: logg inn i M2LB gjennom proxyen, finn kallene i Endpoint Discovery → «API calls», sammenlign A og B eller send et lesekall på nytt med endringer, og få vurderingen i API Quality Review → «Seen in real use».",
     "Overlapp: M2LB – Iterasjon 14 (I14-06, I14-08, I14-09) og M2LB – Sikkerhetstest (SI-06, SI-08, SI-10, SI-12, SI-16) tester deler av det samme fra UI og sikkerhetssiden; denne testplanen dekker API-kjeden.",
     "Før du starter: Testbarna i Test Data «kode67-barn» må finnes i målmiljøet med det sikkerhetsnivået raden sier (barnRegistreringId regnes ut fra BirkId), og saksbehandler A, B og C må ha tilgangene og brukerId-en som står i «kode67-saksbehandlere»."
@@ -51,7 +51,8 @@
         "K67-API-06",
         "K67-API-07",
         "K67-API-08",
-        "K67-API-09"
+        "K67-API-09",
+        "K67-API-11"
       ],
       "testLevel": "Integration",
       "scenarioType": "Functional"
@@ -96,8 +97,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A – gradert tilgang.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -115,10 +116,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.name = {testdata:kode67-sok/testbarn/navn}",
         "api-expect": "ingen feil; inneholder: {testdata:kode67-barn/kode6/birkId}; inneholder: {testdata:kode67-barn/kode7/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-a",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -155,8 +157,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler B – uten gradert tilgang.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -179,10 +181,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql searchBarn",
         "api-changes": "criteria.name = {testdata:kode67-sok/testbarn/navn}",
         "api-expect": "ingen feil; inneholder ikke: {testdata:kode67-barn/kode6/birkId}; inneholder ikke: {testdata:kode67-barn/kode7/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-b",
         "graphql-query": "query SearchBarn($criteria: BarnSearchCriteriaInput!) {\n  searchBarn(criteria: $criteria) {\n    results {\n      barnRegistreringId\n      birkId\n      name\n      birthDate\n      age\n      isAdressebeskyttet\n      sikkerhetsnivaaCode\n      detail\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -215,8 +218,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -235,10 +238,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql getBarn",
         "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode7/barnRegistreringId}",
         "api-expect": "ingen feil; inneholder: {testdata:kode67-barn/kode7/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-a",
         "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
@@ -275,8 +279,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler B.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -295,10 +299,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql getBarn",
         "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
-        "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
+        "api-expect": "samme svar som et barn som ikke finnes; inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-b",
         "graphql-query": "query GetBarn($barnRegistreringId: UUID!) {\n  getBarn(barnRegistreringId: $barnRegistreringId) {\n    barnRegistreringId\n    birkId\n    name\n    birthDate\n    barnStatusTypeId\n    barnTypeId\n    kommuneNr\n    sikkerhetsnivaaCode\n    personId\n  }\n}"
       }
     },
@@ -331,8 +336,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og B.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -350,10 +355,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql getAuditLog",
         "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
-        "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
+        "api-expect": "samme svar som et barn som ikke finnes; inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-b",
         "graphql-query": "query GetAuditLog($barnRegistreringId: UUID!) {\n  getAuditLog(barnRegistreringId: $barnRegistreringId) {\n    results {\n      auditEntryId\n      timestamp\n      performedBy\n      action\n      entityId\n      source\n    }\n    totalCount\n    hasMore\n  }\n}"
       }
     },
@@ -382,8 +388,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Tilgangsforvalter C.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -397,10 +403,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/person/graphql getGradertBarntilgang",
         "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode7/barnRegistreringId}",
         "api-expect": "ingen feil; inneholder: {testdata:kode67-saksbehandlere/saksbehandler-a/brukerId}",
+        "run-as": "kode67-saksbehandlere/tilgangsforvalter-c",
         "graphql-query": "query GetGradertBarntilgang($barnRegistreringId: UUID!) {\n  getGradertBarntilgang(barnRegistreringId: $barnRegistreringId) {\n    userId\n    userName\n    validFrom\n    validTo\n    assignedBy\n    assignedByName\n    assignedAt\n  }\n}"
       }
     },
@@ -441,8 +448,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre. validTo settes ved kjøringen.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre. validTo settes ved kjøringen.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Tilgangsforvalter C og saksbehandler B.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -462,7 +469,7 @@
       ],
       "sourceNote": "Det finnes ingen mutasjon for å trekke tilbake tilgang i Person-skjemaet; tidsbegrensningen er oppryddingen.",
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7; Manuell",
+        "tools": "API Quality Review; Endpoint Discovery; Manuell",
         "operation": "GraphQL assignGradertBarntilgang",
         "api-expect": "ingen feil"
       }
@@ -496,8 +503,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og tilgangsforvalter C.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -510,7 +517,7 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7; Manuell",
+        "tools": "API Quality Review; Endpoint Discovery; Manuell",
         "operation": "GraphQL assignGradertBarntilgang",
         "api-expect": "feil: not authorized"
       }
@@ -549,8 +556,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler A og B.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -563,10 +570,11 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "GET /api/autorisasjon/v1/users/{id}/barn",
         "api-changes": "{id} = {testdata:kode67-saksbehandlere/saksbehandler-b/brukerId}",
-        "api-expect": "status: 200; inneholder ikke: {testdata:kode67-barn/kode6/barnRegistreringId}"
+        "api-expect": "status: 200; inneholder ikke: {testdata:kode67-barn/kode6/barnRegistreringId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-b"
       }
     },
     {
@@ -603,8 +611,8 @@
           "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
         }
       ],
-      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
-      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "testData": "Test Data «kode67-barn» (radene kode6, kode7, skjult-adresse og ugradert), «kode67-sok» (navnet «Anand») og «kode67-saksbehandlere» (A, B, C; «Kjør som» velger raden). Ingen fødselsnumre.",
+      "evidence": "Resultatet på tilfellet fra API Quality Review → Automatiserte testplaner (forespørsel og svar under «Request & response», kjøringen i Execution Results) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
       "roles": "Saksbehandler med og uten gradert tilgang.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
@@ -622,12 +630,46 @@
         }
       ],
       "technical": {
-        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "tools": "API Quality Review; Endpoint Discovery",
         "operation": "POST /api/skole/graphql reportMonth",
         "api-changes": "barnRegistreringId = {testdata:kode67-barn/kode6/barnRegistreringId}",
         "api-expect": "inneholder ikke: {testdata:kode67-barn/kode6/birkId}",
+        "run-as": "kode67-saksbehandlere/saksbehandler-b",
         "graphql-query": "query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {\n  reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {\n    barnRegistreringId\n    readable\n    period\n    periodState\n    expectedToReport\n    reports {\n      period\n      fromDate\n      toDate\n      reporterType\n      plannedHours\n      actualNaervaerHours\n      receivedAt\n      provisional\n    }\n  }\n}",
         "graphql-variables": "{\"period\": \"2026-12\"}"
+      }
+    },
+    {
+      "id": "K67-API-11",
+      "title": "Person- og Autorisasjon-API avviser kall uten innlogging",
+      "priority": "P1",
+      "estimateMinutes": 10,
+      "purpose": "Ingen Kode 6/7-data uten innlogging: et kall uten token avvises (401/403) før noe svar om barn gis.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og API Quality Review har API-ene i målmiljøet som mål."
+      ],
+      "steps": [
+        {
+          "action": "Kjør API Quality Review («Run API Quality Review») for målmiljøet.",
+          "expected": "Sjekken «Sign-in required» er bestått for Person- og Autorisasjon-API-et: kall uten innlogging avvises med 401 eller 403."
+        }
+      ],
+      "testData": "Ingen testdata: kallet sendes uten innlogging.",
+      "evidence": "Kjøringen av API Quality Review; resultatet skrives på tilfellet («Sjekkes av API review»).",
+      "roles": "Ingen (uten innlogging).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-003",
+          "strength": "supporting"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review",
+        "api-review-checks": "Sign-in required"
       }
     }
   ]

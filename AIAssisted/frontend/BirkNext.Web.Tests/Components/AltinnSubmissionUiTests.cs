@@ -466,7 +466,7 @@ public sealed class AltinnSubmissionUiTests : BunitContext
     [Fact]
     public void ReturningFromIdPortenTest_ReportsTheOutcome()
     {
-        Services.GetRequiredService<BunitNavigationManager>().NavigateTo("/extensions/skolenaervaer?altinn-sign-in=failed");
+        Services.GetRequiredService<BunitNavigationManager>().NavigateTo("/integration-quality-review?view=skolenaervaer&altinn-sign-in=failed");
         var cut = Render<AltinnTestSetupPanel>(p => p.Add(c => c.EnvironmentId, "dev-env"));
         cut.Find("[data-testid=atp-sign-in-outcome]").TextContent.Should().Contain("did not complete");
     }
@@ -483,13 +483,13 @@ public sealed class AltinnSubmissionUiTests : BunitContext
         catalog.SetupSourceSnapshots([]);
         Services.AddSingleton(catalog.Object);
 
-        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("extensions/skolenaervaer?tab=rapportmottak");
-        var without = Render<SkoleNaervaerTesting>();
-        without.Find("#snt-rapport [data-testid=snt-not-ready]").TextContent.Should().StartWith("Not assessed", "absent context is not a failure");
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("integration-quality-review?view=skolenaervaer&tab=rapportmottak");
+        var without = Render<SkoleNaervaerPack>();
+        without.Find("#snt-rapport [data-testid=snt-not-ready]").TextContent.Should().StartWith("Ikke vurdert", "absent context is not a failure");
         without.FindAll("[data-testid=atp-panel]").Should().BeEmpty();
 
         context = new FrontendAnalysisContext { ActiveProfile = Profile };
-        var with = Render<SkoleNaervaerTesting>();
+        var with = Render<SkoleNaervaerPack>();
         with.WaitForAssertion(() => with.FindAll("[data-testid=ijp-panel]").Should().ContainSingle("one shared journey panel runs the submission"));
         // The App contract is no longer a second editor here: a read-only summary links to the Altinn system's contract evidence.
         with.FindAll("[data-testid=atp-panel]").Should().BeEmpty("contract evidence is reviewed on the Altinn system under External Integrations");

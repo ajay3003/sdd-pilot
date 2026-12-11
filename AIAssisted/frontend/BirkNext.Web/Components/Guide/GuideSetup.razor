@@ -50,7 +50,7 @@
         path, else the environment's own credential (empty area), else the sign-in above (unattended login or your proxy session), so every other API keeps your sign-in.
         The run says which one it used («API credential for /api/skole/v1/utdanning (client credentials)»). The app registration and its role come from IT (an access
         request, not an exception); the secret is stored encrypted on your BirkNext backend, never shown again, never seeded and never in a backup. API runs from testplans and
-        Contract Testing use it.</p>
+        Contract checks (API Quality Review) use it.</p>
     <p data-testid="guide-api-areas"><strong>API areas.</strong> Above the credentials, <em>API areas</em> lists every part of the application's API and how it is signed in.
         BirkNext fills it from the application's source when the project is imported and the environment is active (M2LB: the proxy routes, each service's access rule and
         the app roles in Terraform). It never holds a secret. Each area shows its <em>Sign-in</em> — <em>Your sign-in</em> (a person: the Attended or Unattended switch),
@@ -168,6 +168,12 @@
         </ul></article>
     </div>
     <p>Configured is not observed, and observed is not verified. Listed integration types have unequal support — check Technology Coverage.</p>
+    <h3 id="setup-ownership" class="ug-subtitle">Who owns what</h3>
+    <ul data-testid="guide-setup-ownership">
+        <li><strong>Connected Systems owns the systems</strong>, including <strong>Altinn</strong>: environment (TT02), app, address, form contract, the ID-porten TEST client and the report contract (XSD). Edit them only there. Its Application section also shows the test pack's source values for them, with where each comes from; <em>Use source values</em> fills only empty fields and nothing is saved until <em>Save values</em>. The Skolenærvær default setup and «Se over og lagre» on Integration Quality Review → Skolenærvær save their Altinn values there. The message-flow Altinn fields in Integration Quality Review are read-only with <em>Edit in Connected Systems</em>; values saved there before 11.12.2026 were copied to Connected Systems once (empty fields only).</li>
+        <li><strong>The Integration Catalog owns the integrations</strong>: producers and consumers, mappings, contracts, runtime evidence and the platforms (Service Bus, Event Hub). The Meldingsutveksler webhook lives on the catalog's report-intake integration. Service Bus and Event Hub systems in Connected Systems show the catalog's namespace, hub or queue/topic and consumer group read-only with <em>Edit in Integration Catalog</em>; their authentication and other references stay editable there. An older webhook saved in the message-flow test configuration is moved once into the report-intake integration when its endpoint is empty (never for Production) and is no longer read.</li>
+        <li><strong>Integration Quality Review → Setup &amp; evidence shows both</strong> with where each value comes from and links to its owner (<em>View Altinn setup</em>, <em>Review contract</em>, the catalog). It never edits a value.</li>
+    </ul>
 </section>
 
 <section id="test-data" class="ug-section ug-topic" data-topic="test-data" aria-labelledby="test-data-title">

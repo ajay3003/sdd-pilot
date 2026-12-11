@@ -18,7 +18,7 @@ public sealed class SkoleNaervaerSecurityConsumer : ISecurityClassificationConsu
         SecurityRequirementKind.IdentityReferences, SecurityRequirementKind.TestContext,
     ],
     [
-        new("protected-downstream-handling", "Protected downstream handling", "Skolenærværsrapport must keep a Kode 6/7 child's data protected after the Person lookup.", "Skolenærvær Testing"),
-        new("bufdata-exclusion", "Bufdata exclusion rule", "The Bufdata dataset must not contain fødselsnummer or DUF.", "Skolenærvær Testing"),
+        new("protected-downstream-handling", "Protected downstream handling", "Skolenærværsrapport must keep a Kode 6/7 child's data protected after the Person lookup.", "Skolenærvær"),
+        new("bufdata-exclusion", "Bufdata exclusion rule", "The Bufdata dataset must not contain fødselsnummer or DUF.", "Skolenærvær"),
     ]);
 }

@@ -98,10 +98,13 @@ public sealed class SourceAnalysisLandingTests : BunitContext
     public void AReviewCanAskToBeReturnedToButOnlyAnAllowListedInternalRoute()
     {
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
-        nav.NavigateTo("source-analysis?returnTo=security-classification-review");
+        // 2026-12-11: the Kode 6/7 page is gone, so it is no longer a return target; Dependency Review still is.
+        nav.NavigateTo("source-analysis?returnTo=dependency-review");
         var cut = Render<SourceAnalysis>();
-        cut.Find("[data-testid=sa-return-link]").GetAttribute("href").Should().Be("security-classification-review");
-        cut.Find("[data-testid=sa-return-link]").TextContent.Should().Be("Back to M01 – Gradert tilgang (Kode 6/7)");
+        cut.Find("[data-testid=sa-return-link]").GetAttribute("href").Should().Be("dependency-review");
+        cut.Find("[data-testid=sa-return-link]").TextContent.Should().Be("Back to Dependency Review");
+        nav.NavigateTo("source-analysis?returnTo=security-classification-review");
+        Render<SourceAnalysis>().FindAll("[data-testid=sa-return-link]").Should().BeEmpty();
 
         nav.NavigateTo("source-analysis?returnTo=https%3A%2F%2Fevil.example.test");
         Render<SourceAnalysis>().FindAll("[data-testid=sa-return]").Should().BeEmpty("an arbitrary URL is never followed");

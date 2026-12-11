@@ -36,11 +36,8 @@
             <Button OnClick="RunReview" Disabled="@(!Eligibility.Enabled || _running)" data-testid="aqr-run">@(_running ? "Reviewing…" : "Run review again")</Button>
             <ExportMenu Options="ExportOptions" TestId="aqr-export" />
         }
-        @* Contract-driven tests live beside the review: import a contract, generate tests, bind Test Data, run with evidence. *@
-        <a class="btn-secondary" href="api-quality-review/contracts" data-testid="aqr-contract-testing">Contract tests</a>
         </ChildContent>
     </PageHeader>
-    <p class="page-lead" data-testid="aqr-which-page">Testing your real calls and testplans? Stay here. To test that an API matches its contract, use <a href="api-quality-review/contracts">Contract Testing</a>.</p>
 
     @{
         var access = ApiReviewPresentation.AccessPanel(_context, _capabilities, _targets, _selected);
@@ -58,7 +55,12 @@
     @* 2026-12-09 (user: «maybe we can have a separate tab for automation in AQR and Dependency Review»): Review | Automation. Automation holds the
        testplans that run on real calls; a testplan's «Kjør automatisk i API Quality Review» opens it (?view=testplaner). *@
     <Tabs Items="PageViews" Selected="@_pageView" Label="API Quality Review views" Class="aqr-page-views" data-testid="aqr-page-views" />
-    @if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
+    @if (_pageView == ContractChecks.ViewId)
+    {
+        @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing lives here; its own sub-view is ?cview=. *@
+        <BirkNext.Web.Pages.ContractTesting />
+    }
+    else if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
     {
         <BirkNext.Web.Components.ApiReviewCheckedPanel ProfileId="@(_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId)" ProjectKey="@_projectKey" />
     }
@@ -1017,10 +1019,12 @@
     private string _pageView = "review";
     private string? _pageViewFrom;
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
-        [new("review", "Review real calls", IconName.MagnifyingGlass, Href: "/api-quality-review"),
-         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}"),
+        [new("review", "Review real calls", IconName.MagnifyingGlass, Href: "/api-quality-review", Tip: "Judges the calls the app really made in the selected Target Environment: security, errors and response times."),
+         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}", Tip: "Runs testplan API cases automatically by resending captured calls."),
          // 2026-12-10 (user: «Testplans checked by API review»): cases proved by the review's own checks (US 52854); results recorded per run.
-         new(BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId, "Testplans checked by API review", IconName.ShieldCheckmark, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId}")];
+         new(BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId, "Testplans checked by API review", IconName.ShieldCheckmark, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId}", Tip: "Testplan cases that the review's own checks prove, with the result of each run."),
+         // 2026-12-11 (user: «build it as AQR tab»): Contract Testing became this tab; /api-quality-review/contracts redirects here.
+         new(ContractChecks.ViewId, "Contract checks", IconName.Code, Href: "/" + ContractChecks.Base, Tip: ContractChecks.TabTooltip)];
     /// <summary>A captured call opened from Endpoint Discovery ("Check this call in API Quality Review").</summary>
     [SupplyParameterFromQuery(Name = "call")] public string? CallParam { get; set; }
     private string? _seenFocusCall => CallParam;
@@ -1082,7 +1086,7 @@
 
     protected override void OnParametersSet()
     {
-        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId ? ViewParam : "review"; }
+        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId || ViewParam == ContractChecks.ViewId ? ViewParam : "review"; }
         var fromUrl = Tabs.FirstOrDefault(t => string.Equals(t, TabParam, StringComparison.OrdinalIgnoreCase)) ?? "Overview";
         if (_urlTab != fromUrl) { _tab = fromUrl; _urlTab = fromUrl; }
     }

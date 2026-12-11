@@ -1,5 +1,5 @@
-@page "/extensions/skolenaervaer"
 @using BirkNext.Integrations
+@using BirkNext.TestPlanning
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
@@ -11,60 +11,24 @@
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 
-<PageTitle>Skolenærvær Testing</PageTitle>
-
-@* The Skolenærvær test pack's page in four areas (Overview, Journeys, Verify, History), rendered from its generic descriptor (journeys, verification views, rules,
-   history). One navigation only (?tab=). Readiness, blockers and evidence are the shared engines' own (Integration Journey, Active Event,
-   Message Verification, Integration Topology, Test Data); this page summarizes them and hands off to their owners — it embeds no other
-   feature's navigation. Source evidence is the canonical Integration Quality Review binding; nothing is selected, run or assessed here. *@
-<div class="snt-page">
-    <PageHeader Title="Skolenærvær Testing"
-                Description="Review readiness, run Skolenærvær test journeys, and verify evidence across the integration flow." />
-    <ProjectContextStrip />
-
-    @* Four areas from the pack's navigation groups (Overview, Journeys, Verify, History). An area with several views has its own secondary
-       navigation; every view keeps its ?tab= id, so older deep links still open the same view. *@
-    <nav class="snt-nav" aria-label="Skolenærvær Testing areas" data-testid="snt-nav">
-        @foreach (var group in Navigation_)
-        {
-            var active = CurrentGroup == group;
-            var first = group.Views[0].ViewId;
-            <a href="@TabHref(first)" class="snt-tab @(active ? "snt-tab-active" : "")" aria-current="@(active ? "page" : null)"
-               data-testid="snt-area" data-area="@group.Label" data-tab="@first" @onclick="() => SelectTabAsync(first)" @onclick:preventDefault>@group.Label</a>
-        }
-    </nav>
+@* 2026-12-11 (user: «Do we really need 2 separate pages?»): the Skolenærvær tab of Integration Quality Review — the former Skolenærvær Testing
+   page (/extensions/skolenaervaer redirects here). Norwegian inside the English page frame. Rendered from the pack's generic descriptor
+   (journeys, verification views, rules, history); one navigation (?tab= inside ?view=skolenaervaer). Readiness, blockers and evidence are the
+   shared engines' own (Integration Journey, Active Event, Message Verification, Integration Topology, Test Data). Values have one owner:
+   Altinn in Connected Systems → Altinn, integrations / webhook / mappings in the Integration Catalog — shown and linked here, never edited. *@
+<div class="snt-page" data-testid="snt-pack">
+    <Tabs Label="Skolenærvær-områder" Selected="@CurrentGroup?.Label" TestIdPrefix="snt-area-" Class="snt-nav" data-testid="snt-nav" OnLinkClick="@(group => FocusOnArrival(Navigation_.FirstOrDefault(g => g.Label == group)?.Views[0].ViewId))"
+          Items="@([.. Navigation_.Select(group => new Tabs.TabItem(group.Label, AreaLabel(group.Label), Href: TabHref(group.Views[0].ViewId), Tip: AreaTip(group.Label)))])" />
     @if (CurrentGroup is { Views.Count: > 1 } area)
     {
-        <nav class="snt-subnav" aria-label="@($"{area.Label} views")" data-testid="snt-subnav">
-            @foreach (var (caption, views) in SubnavSections(area))
-            {
-                <span class="snt-subnav-section" role="group" aria-label="@(caption ?? area.Label)" data-testid="snt-subnav-section">
-                    @if (caption is not null) { <span class="snt-subnav-caption" aria-hidden="true">@caption</span> }
-                    @foreach (var view in views)
-                    {
-                        <a href="@TabHref(view.ViewId)" class="snt-subtab @(_tab == view.ViewId || CurrentView == view ? "snt-subtab-active" : "")" aria-current="@(CurrentView == view ? "page" : null)"
-                           data-testid="snt-subtab" data-tab="@view.ViewId" @onclick="() => SelectTabAsync(view.ViewId)" @onclick:preventDefault>@view.DisplayName</a>
-                    }
-                </span>
-            }
-        </nav>
+        <Tabs Label="@($"{AreaLabel(area.Label)}: visninger")" Selected="@CurrentView?.ViewId" TestIdPrefix="snt-subtab-" Class="snt-subnav" data-testid="snt-subnav" OnLinkClick="FocusOnArrival"
+              Items="@([.. area.Views.Select(view => new Tabs.TabItem(view.ViewId, view.DisplayName, Href: TabHref(view.ViewId), Tip: ViewTip(view)))])" />
     }
 
-    @* Shared Target Environment context: read from Target Environments (the owner), stated once for every tab. *@
-    @if (_initialized)
+    @if (_initialized && _profile is null)
     {
-        <div class="snt-env-context" role="status" data-testid="snt-env-context" data-selected="@(_profile is null ? "false" : "true")">
-            @if (_profile is null)
-            {
-                <p><strong>Target environment not selected.</strong> Readiness and verification cannot be assessed.</p>
-                <a class="btn-primary" href="/admin/system-settings?section=target-environments" data-testid="snt-select-environment">Select target environment</a>
-            }
-            else
-            {
-                <p><span class="snt-dimension-label">Target environment</span> <strong data-testid="snt-env-name">@(string.IsNullOrWhiteSpace(_profile.Name) ? _profile.Id : _profile.Name)</strong>
-                    <a class="snt-inline-link" href="/admin/system-settings?section=target-environments" data-testid="snt-change-environment">Change</a></p>
-            }
-        </div>
+        <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="snt-env-context">Velg et målmiljø for å se klarhet og kjøre Skolenærvær-testene.
+            <Button Variant="ButtonVariant.Link" Href="/admin/system-settings?section=target-environments" data-testid="snt-select-environment">Velg målmiljø</Button></Alert>
     }
 
     @* 2026-12-06 Skolenærvær med ett klikk (Norwegian): stored dry run of every scenario, local period lock (local M2LB only) and cleanup. *@
@@ -77,29 +41,31 @@
                     <p class="snt-muted">Tørrkjøring – ingen innsending til TT02. Alle scenarioer kontrolleres, XML lages fra XSD-en for hver kjøring, og resultatet lagres. Du kan kjøre så ofte du vil.</p>
                 </div>
                 <div class="snt-quickrun-actions">
-                    <button type="button" class="btn-primary" data-testid="snt-run-all" disabled="@_quickBusy" @onclick="RunAllAsync">@(_quickBusy ? "Kjører …" : "Kjør alle tester")</button>
-                    <button type="button" class="btn-secondary" data-testid="snt-cleanup" disabled="@_quickBusy" @onclick="CleanupAsync">Rydd opp etter kjøring</button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="_quickBusy" OnClick="RunAllAsync" data-testid="snt-run-all"
+                            Title="Kontrollerer alle scenarioer og lager XML fra XSD-en. Ingenting sendes til TT02.">Kjør alle tester</Button>
+                    <Button Icon="IconName.Trash" Disabled="_quickBusy" OnClick="CleanupAsync" data-testid="snt-cleanup"
+                            Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Fjerner BirkNexts egne tørrkjøringer og periodelåsforsøk for dette målmiljøet. En låst periode forblir låst.")">Rydd opp etter kjøring</Button>
                 </div>
             </div>
-            @if (_defaultSetup is { Applied.Count: > 0 } setup)
+            @if (_profile is { } seedProfile && seedProfile.EnvironmentType != FrontendEnvironmentType.Production)
             {
-                <p class="snt-quickrun-note" role="status" data-testid="snt-default-setup">Standardoppsett lagt inn for dette målmiljøet: @string.Join(", ", setup.Applied.Select(SkoleNaervaerQuickRun.DefaultSetupLabel)). Alt kan endres.</p>
-            }
-            @if (_profile is { } seedProfile && _defaultSetup is { Refused: null })
-            {
-                @* 2026-12-09 (shared seed engine): the default setup is seeded content like every other — the seed mark, Restore missing, Reset to default. *@
+                @* 2026-12-09 (shared seed engine): the default setup is seeded content like every other — the seed mark, Restore missing, Reset to default.
+                   2026-12-11: applied only by the seed engine (never when this tab opens); Altinn values land in Connected Systems → Altinn. *@
+                <p class="snt-muted" data-testid="snt-default-setup">Standardoppsettet (Altinn-verdiene i Connected Systems → Altinn og rapportmottaket i Integration Catalog) legges inn av BirkNext og kan endres der.</p>
                 <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.SkoleNaervaerSetup" Scope="@SeedsApiService.For(null, seedProfile)" Norwegian="true" TestId="snt-seed" />
             }
             @if (_quickMessage is { } message) { <p class="snt-quickrun-note" role="status" data-testid="snt-quickrun-message">@message</p> }
             @if (_dryRuns.FirstOrDefault() is { } latest)
             {
+                var latestRow = HistoryRows.FirstOrDefault(r => r.RunId == $"dry-{latest.Id:N}");
                 <div class="snt-quickrun-result" data-testid="snt-dry-run" data-ready="@latest.ReadyCount" data-blocked="@latest.BlockedCount">
-                    <p><strong>@SkoleNaervaerQuickRun.Summary(latest)</strong> <span class="snt-muted">@latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></p>
+                    <p><strong>@SkoleNaervaerQuickRun.Summary(latest)</strong> <span class="snt-muted">@latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                        @if (latestRow is not null) { @RecordButton(latestRow) }</p>
                     <ul class="snt-quickrun-list">
                         @foreach (var scenario in latest.Scenarios)
                         {
                             <li data-testid="snt-dry-run-scenario" data-ready="@(scenario.Ready ? "true" : "false")">
-                                <span class="snt-pill @(scenario.Ready ? "snt-pill-ok" : "snt-pill-warn")">@(scenario.Ready ? "Klar" : "Mangler")</span>
+                                <Tag Color="@(scenario.Ready ? UiColor.Success : UiColor.Warning)">@(scenario.Ready ? "Klar" : "Mangler")</Tag>
                                 @scenario.JourneyName – @scenario.ScenarioName@if (scenario.PayloadGenerated) { <span class="snt-muted"> · XML laget</span> }
                                 @if (scenario.Blockers.Count > 0) { <span class="snt-muted snt-quickrun-why">@string.Join(" ", scenario.Blockers)</span> }
                             </li>
@@ -112,7 +78,8 @@
             <div class="snt-quickrun-real" data-testid="snt-real-calls">
                 <h3>Ekte kall mot M2LB</h3>
                 <p class="snt-muted">Logg inn i M2LB gjennom proxyen og bruk skolesidene. Testplanen «Skolenærvær – API-kall ende til ende» kjøres på de ekte kallene i API Quality Review.</p>
-                <p><a class="snt-inline-link" href="@ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende")" data-testid="snt-real-calls-aqr">Test med ekte kall i API Quality Review</a></p>
+                <p><Button Variant="ButtonVariant.Link" Href="@ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende")" data-testid="snt-real-calls-aqr"
+                           Title="SN-API-09 og SN-API-11 kjøres på ekte kall i API Quality Review; resten av testplanen får resultat fra kjøringene her.">Test med ekte kall i API Quality Review</Button></p>
                 @if (_trust is { } trust)
                 {
                     <p class="snt-muted" data-testid="snt-trust" data-trusted="@(trust.Trusted ? "true" : "false")">@(trust.Trusted ? "Ekte innsending fra BirkNext er tillatt for dette målmiljøet (Local Tester trust)." : "Ekte innsending fra BirkNext er ikke tillatt for dette målmiljøet: " + trust.Detail)
@@ -125,16 +92,17 @@
                     <h3>Lås testperiode lokalt</h3>
                     <p class="snt-muted">Bare mot lokal M2LB. Låsing kan ikke angres for en periode; låser du samme periode igjen, vises «Allerede låst», som ikke er en feil.</p>
                     <div class="snt-quickrun-fields">
-                        <label>SkoleService-adresse <input type="url" data-testid="snt-lock-url" @bind="_lockUrl" /></label>
-                        <label>Periode (åååå-mm) <input type="text" data-testid="snt-lock-period" @bind="_lockPeriod" /></label>
-                        <button type="button" class="btn-secondary" data-testid="snt-lock-run" disabled="@_quickBusy" @onclick="LockPeriodAsync">Lås perioden</button>
+                        <TextInput Label="SkoleService-adresse" Type="url" Value="@_lockUrl" ValueChanged="v => _lockUrl = v" TestId="snt-lock-url" Hint="Må være på denne maskinen (lokal M2LB)." />
+                        <TextInput Label="Periode (åååå-mm)" Value="@_lockPeriod" ValueChanged="v => _lockPeriod = v" TestId="snt-lock-period" />
+                        <Button Icon="IconName.PadlockLocked" Disabled="_quickBusy" OnClick="LockPeriodAsync" data-testid="snt-lock-run"
+                                Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Låser perioden i lokal SkoleService. Kan ikke angres for perioden.")">Lås perioden</Button>
                     </div>
                     @if (_locks.Count > 0)
                     {
                         <ul class="snt-quickrun-list" data-testid="snt-lock-history">
                             @foreach (var run in _locks.Take(5))
                             {
-                                <li data-testid="snt-lock-entry" data-outcome="@run.Outcome"><span class="snt-pill @(SkoleNaervaerQuickRun.LockOk(run.Outcome) ? "snt-pill-ok" : "snt-pill-warn")">@SkoleNaervaerQuickRun.LockLabel(run.Outcome)</span>
+                                <li data-testid="snt-lock-entry" data-outcome="@run.Outcome"><Tag Color="@(SkoleNaervaerQuickRun.LockOk(run.Outcome) ? UiColor.Success : UiColor.Warning)">@SkoleNaervaerQuickRun.LockLabel(run.Outcome)</Tag>
                                     @run.Message <span class="snt-muted">@run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></li>
                             }
                         </ul>
@@ -147,17 +115,17 @@
     @if (CurrentView is { Kind: TestPackViewKind.Overview })
     {
         <section id="snt-overview" class="snt-panel" aria-labelledby="snt-overview-heading">
-            <h2 id="snt-overview-heading" tabindex="-1">Overview</h2>
+            <h2 id="snt-overview-heading" tabindex="-1">Oversikt</h2>
             <dl class="snt-context" data-testid="snt-context">
-                <div><dt>Target environment</dt><dd data-testid="snt-target">@(_profile is null ? "Not selected" : string.IsNullOrWhiteSpace(_profile.Name) ? _profile.Id : _profile.Name)</dd></div>
-                @if (Workspace.ProjectName is { } project) { <div><dt>Project workspace</dt><dd data-testid="snt-workspace">@project</dd></div> }
-                <div><dt>Source evidence</dt><dd data-testid="snt-source">Provided by Integration Quality Review bindings · @_sourceSummary@if (_profile is not null) { <text> · </text><a href="integration-quality-review?view=setup-evidence" class="snt-inline-link">Open evidence</a> }</dd></div>
-                <div><dt>Functional scope</dt><dd>User stories, scenarios and acceptance criteria on the Skolenærvær flow ·
-                    <a href="@FunctionalQualityScopePresentation.Href(FunctionalQualityScopePresentation.SkolenaervaerScope)" class="snt-inline-link" data-testid="snt-functional-scope">Open Functional Quality Scope</a></dd></div>
+                <div><dt>Målmiljø</dt><dd data-testid="snt-target">@(_profile is null ? "Ikke valgt" : string.IsNullOrWhiteSpace(_profile.Name) ? _profile.Id : _profile.Name)</dd></div>
+                @if (Workspace.ProjectName is { } project) { <div><dt>Prosjekt</dt><dd data-testid="snt-workspace">@project</dd></div> }
+                <div><dt>Kildebevis</dt><dd data-testid="snt-source">Fra bindingene under Setup &amp; evidence · @_sourceSummary@if (_profile is not null) { <text> · </text><a href="integration-quality-review?view=setup-evidence" class="snt-inline-link">Åpne Setup &amp; evidence</a> }</dd></div>
+                <div><dt>Funksjonelt omfang</dt><dd>Brukerhistorier, scenarioer og akseptansekriterier for Skolenærvær ·
+                    <a href="@FunctionalQualityScopePresentation.Href(FunctionalQualityScopePresentation.SkolenaervaerScope)" class="snt-inline-link" data-testid="snt-functional-scope">Åpne Functional Quality Scope</a></dd></div>
                 @if (_profile is not null && _pack is not null)
                 {
-                    <div><dt>Active execution</dt><dd data-testid="snt-active-execution">@TestPackPresentation.ActiveExecution(_pack)
-                        @if (!_pack.EnvironmentTrusted) { <a href="@TestPackPresentation.ExecutionSettingsHref" class="snt-inline-link" data-testid="snt-execution-settings">Manage active execution</a> }</dd></div>
+                    <div><dt>Aktiv kjøring</dt><dd data-testid="snt-active-execution">@TestPackPresentation.ActiveExecution(_pack)
+                        @if (!_pack.EnvironmentTrusted) { <a href="@TestPackPresentation.ExecutionSettingsHref" class="snt-inline-link" data-testid="snt-execution-settings">Administrer aktiv kjøring</a> }</dd></div>
                 }
             </dl>
 
@@ -169,30 +137,30 @@
             @if (_guidance is { } guidance && guidance.Sources.Count > 0)
             {
                 <section class="snt-summary-card" aria-labelledby="snt-source-requirements-heading" data-testid="snt-source-requirements">
-                    <h3 class="snt-subheading" id="snt-source-requirements-heading">Source evidence</h3>
+                    <h3 class="snt-subheading" id="snt-source-requirements-heading">Kildebevis</h3>
                     <ul class="snt-source-summary" data-testid="snt-source-summary-list">
                         @foreach (var source in guidance.Sources.OrderBy(BirkNext.Web.Services.ProjectImport.SourceSetupPresentation.Order))
                         {
                             var optional = source.Role.Provider == TestPackSourceProvider.ImportedSource && source.Role.Requirement != TestPackSourceRequirement.Required;
                             <li class="snt-source-summary-item @(optional ? "is-optional" : "")" data-testid="snt-source-summary" data-role="@source.Role.Key">
-                                <span class="snt-source-name">@(source.Role.Label)@if (optional) { <span class="snt-muted"> · optional</span> }</span>
-                                <span class="snt-pill snt-pill-@SourceGuidancePresentation.SourceStateTone(source.State)" data-testid="snt-source-summary-state">@SourceSummaryLabel(source)</span>
+                                <span class="snt-source-name">@(source.Role.Label)@if (optional) { <span class="snt-muted"> · valgfri</span> }</span>
+                                <Tag Color="@ToneColor(SourceGuidancePresentation.SourceStateTone(source.State))" data-testid="snt-source-summary-state">@SourceSummaryLabel(source)</Tag>
                             </li>
                         }
                     </ul>
-                    <ReviewDisclosure Text="View source setup" CollapseText="Hide source setup" TestId="snt-source-setup-details" Class="disclosure-inline">
-                        <ul class="snt-source-cards" data-testid="snt-source-setup" aria-label="Logical sources">
+                    <ReviewDisclosure Text="Vis kildeoppsett" CollapseText="Skjul kildeoppsett" TestId="snt-source-setup-details" Class="disclosure-inline">
+                        <ul class="snt-source-cards" data-testid="snt-source-setup" aria-label="Logiske kilder">
                             @foreach (var source in guidance.Sources)
                             {
                                 var href = SourceGuidancePresentation.ActionHref(source.NextActionTarget);
                                 <li class="snt-source-card" data-testid="snt-source-card" data-role="@source.Role.Key" data-state="@source.State">
                                     <div class="snt-source-card-head"><strong>@source.Role.Label</strong>
-                                        <span class="snt-pill snt-pill-@SourceGuidancePresentation.SourceStateTone(source.State)" data-testid="snt-source-state">@SourceGuidancePresentation.SourceStateLabel(source)</span></div>
+                                        <Tag Color="@ToneColor(SourceGuidancePresentation.SourceStateTone(source.State))" data-testid="snt-source-state">@SourceGuidancePresentation.SourceStateLabel(source)</Tag></div>
                                     <p class="snt-source-line" data-testid="snt-source-archive">@(source.Role.Provider == TestPackSourceProvider.TestPackReference
-                                        ? source.State == TestPackSourceState.ReferenceAvailable ? $"Built-in {source.Reference?.Kind ?? "reference"} reference · no separate import required" : "Reference could not be loaded"
-                                        : source.BoundArchives.Count > 0 ? $"Source: {string.Join(", ", source.BoundArchives)}"
-                                        : source.AvailableArchives.Count > 0 ? $"Available: {string.Join(", ", source.AvailableArchives)}" : $"Expected: {source.Role.ExpectedArtifact}")</p>
-                                    <p class="snt-source-line snt-muted">Used for: @string.Join(", ", source.Role.Capabilities)</p>
+                                        ? source.State == TestPackSourceState.ReferenceAvailable ? $"Innebygd referanse ({source.Reference?.Kind ?? "referanse"}) · ingen egen import nødvendig" : "Referansen kunne ikke lastes"
+                                        : source.BoundArchives.Count > 0 ? $"Kilde: {string.Join(", ", source.BoundArchives)}"
+                                        : source.AvailableArchives.Count > 0 ? $"Tilgjengelig: {string.Join(", ", source.AvailableArchives)}" : $"Forventet: {source.Role.ExpectedArtifact}")</p>
+                                    <p class="snt-source-line snt-muted">Brukes til: @string.Join(", ", source.Role.Capabilities)</p>
                                     @if (source.State != TestPackSourceState.Bound && href is not null)
                                     {
                                         <a class="snt-inline-link" href="@href" data-testid="snt-source-action">@source.NextAction</a>
@@ -207,25 +175,26 @@
             {
                 var known = configuration.Suggestions.Count(item => item.ResolvedValue is not null);
                 <section class="snt-summary-card" aria-labelledby="snt-configuration-heading" data-testid="snt-configuration">
-                    <h3 class="snt-subheading" id="snt-configuration-heading">Configuration</h3>
+                    <h3 class="snt-subheading" id="snt-configuration-heading">Konfigurasjon</h3>
                     @* Known values are one fact; integration coverage and execution are separate — "9/9 known" never reads as ready. *@
                     <dl class="snt-config-facts" data-testid="snt-config-facts">
-                        <div><dt>Configuration values</dt><dd data-testid="snt-config-known">@($"{known} of {configuration.Suggestions.Count} known")@if (configuration.Suggestions.Count - known > 0) { <span data-testid="snt-config-attention"> · @(configuration.Suggestions.Count - known) need attention</span> }</dd></div>
-                        <div><dt>Integration coverage</dt><dd data-testid="snt-config-integrations">@IntegrationCoverage</dd></div>
-                        <div><dt>Execution configuration</dt><dd data-testid="snt-config-execution">@ExecutionConfiguration</dd></div>
+                        <div><dt>Konfigurasjonsverdier</dt><dd data-testid="snt-config-known">@($"{known} av {configuration.Suggestions.Count} kjent")@if (configuration.Suggestions.Count - known > 0) { <span data-testid="snt-config-attention"> · @(configuration.Suggestions.Count - known) trenger oppfølging</span> }</dd></div>
+                        <div><dt>Integrasjonsdekning</dt><dd data-testid="snt-config-integrations">@IntegrationCoverage</dd></div>
+                        <div><dt>Kjørekonfigurasjon</dt><dd data-testid="snt-config-execution">@ExecutionConfiguration</dd></div>
                     </dl>
-                    <ReviewDisclosure Text="View provenance" CollapseText="Hide provenance" TestId="snt-config-provenance" Class="disclosure-inline">
-                        <p class="snt-muted" data-testid="snt-source-requirements-summary">@GuidanceSummary(configuration) Runtime verification is separate.</p>
+                    <ReviewDisclosure Text="Vis opphav" CollapseText="Skjul opphav" TestId="snt-config-provenance" Class="disclosure-inline">
+                        <p class="snt-muted" data-testid="snt-source-requirements-summary">@GuidanceSummary(configuration) Kjøretidsverifisering er noe annet.</p>
                     </ReviewDisclosure>
-                    <ReviewDisclosure Text="@($"View {configuration.Suggestions.Count} source requirements")" CollapseText="Hide source requirements" TestId="snt-source-values" Class="disclosure-inline">
-                        <SourceGuidanceList Suggestions="configuration.Suggestions" TestId="snt-source-guidance" Label="Source requirements" />
+                    <ReviewDisclosure Text="@($"Vis {configuration.Suggestions.Count} kildekrav")" CollapseText="Skjul kildekrav" TestId="snt-source-values" Class="disclosure-inline">
+                        <SourceGuidanceList Suggestions="configuration.Suggestions" TestId="snt-source-guidance" Label="Kildekrav" />
                     </ReviewDisclosure>
                 </section>
             }
 
             @* Test Data readiness: the shared Test Data rule and component (owner: Test Data); read-only here, no second definition. *@
             <section class="snt-summary-card" data-testid="snt-test-data">
-                <BirkNext.Web.Components.TestDataTesterReadiness Heading="Test Data" ShowOwnerLink="true" TestId="snt-test-data-readiness" OnStatus="OnTestDataStatus" />
+                @* One Test Data summary component on the tab (the shared Test Data rule; owner: Test Data). *@
+                <BirkNext.Web.Components.TestDataTesterReadiness Heading="Testdata" ShowOwnerLink="true" TestId="snt-test-data-readiness" OnStatus="OnTestDataStatus" />
             </section>
 
             @if (_pack is not null && Journeys.Select(j => View(j.JourneyId)).OfType<IntegrationJourneyView>().ToList() is { Count: > 0 } setupViews)
@@ -234,7 +203,7 @@
                 var setups = setupViews.Select(v => JourneySetupModel.Build(PackId, v)).ToList();
                 var firstOpen = setups.FirstOrDefault(s => !s.SetupComplete);
                 <section class="snt-summary-card" aria-labelledby="snt-setup-heading" data-testid="snt-journey-setup">
-                    <h3 class="snt-subheading" id="snt-setup-heading">Journey setup</h3>
+                    <h3 class="snt-subheading" id="snt-setup-heading">Oppsett per flyt</h3>
                     <ul class="snt-plain" data-testid="snt-setup-progress">
                         @foreach (var setup in setups)
                         {
@@ -243,9 +212,9 @@
                         }
                     </ul>
                     <div class="snt-actions">
-                        @if (firstOpen is not null) { <a class="btn-primary" href="@SetupHref(firstOpen.JourneyId)" data-testid="snt-setup-continue">Continue setup</a> }
-                        <button type="button" class="btn-secondary" data-testid="snt-setup-import" @onclick="() => _profilePanel = SetupProfileMode.Import">Import setup profile</button>
-                        <button type="button" class="btn-secondary" data-testid="snt-setup-export" @onclick="() => _profilePanel = SetupProfileMode.Export">Export safe setup</button>
+                        @if (firstOpen is not null) { <Button Variant="ButtonVariant.Primary" Href="@SetupHref(firstOpen.JourneyId)" data-testid="snt-setup-continue" Title="Fortsetter ved første steg som ikke er klart">Fortsett oppsettet</Button> }
+                        <Button OnClick="() => _profilePanel = SetupProfileMode.Import" data-testid="snt-setup-import" Title="Importer en lagret oppsettprofil (uten hemmeligheter)">Importer oppsettprofil</Button>
+                        <Button OnClick="() => _profilePanel = SetupProfileMode.Export" data-testid="snt-setup-export" Title="Eksporter oppsettet uten hemmeligheter, identiteter eller godkjenninger">Eksporter trygt oppsett</Button>
                     </div>
                     @if (_profilePanel is { } mode && _profile is not null)
                     {
@@ -254,7 +223,7 @@
                 </section>
             }
 
-            <h3 class="snt-subheading" id="snt-journeys-heading">Journeys</h3>
+            <h3 class="snt-subheading" id="snt-journeys-heading">Flyter</h3>
             @if (_pack is not null && JourneyReadinessPresentation.Attention(Journeys.Select(j => View(j.JourneyId)).OfType<IntegrationJourneyView>()) is var attention)
             {
                 <div class="snt-attention-categories" data-testid="snt-attention-categories">
@@ -277,11 +246,11 @@
             }
             @if (_initialized && _profile is null)
             {
-                <p role="status" data-testid="snt-journeys-not-ready">Not assessed — no target environment selected. Nothing has failed; nothing has been run.</p>
+                <p role="status" data-testid="snt-journeys-not-ready">Ikke vurdert — ingen målmiljø valgt. Ingenting har feilet; ingenting er kjørt.</p>
             }
             <div class="snt-scroll" role="region" aria-labelledby="snt-journeys-heading">
                 <table class="snt-table snt-stack" role="table" data-testid="snt-journeys">
-                    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Journey</th><th role="columnheader" scope="col">Integration</th><th role="columnheader" scope="col">Contract</th><th role="columnheader" scope="col">Test Data</th><th role="columnheader" scope="col">Execution</th><th role="columnheader" scope="col">Verification</th><th role="columnheader" scope="col">Attention</th><th role="columnheader" scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Flyt</th><th role="columnheader" scope="col">Integrasjon</th><th role="columnheader" scope="col">Kontrakt</th><th role="columnheader" scope="col">Testdata</th><th role="columnheader" scope="col">Kjøring</th><th role="columnheader" scope="col">Verifisering</th><th role="columnheader" scope="col">Trenger oppfølging</th><th role="columnheader" scope="col"><span class="visually-hidden">Handling</span></th></tr></thead>
                     <tbody role="rowgroup">
                         @foreach (var journey in Journeys)
                         {
@@ -309,9 +278,9 @@
                                     @if (view is not null) { <span class="snt-journey-sources" data-testid="snt-matrix-assessment">Last run: @JourneyReadinessPresentation.AssessmentLabel(view.Assessment)</span> }</td>
                                 <td role="cell" data-label="Attention" data-testid="snt-journey-blockers">@if (view is null)
                                     {
-                                        @if (_initialized && _profile is null) { <a href="/admin/system-settings?section=target-environments" data-testid="snt-attention-select-environment">Select environment</a> } else { <span>Not assessed</span> }
+                                        @if (_initialized && _profile is null) { <a href="/admin/system-settings?section=target-environments" data-testid="snt-attention-select-environment">Velg målmiljø</a> } else { <span>Not assessed</span> }
                                     }
-                                    else if (actions == 0) { <span>None</span> }
+                                    else if (actions == 0) { <span>Ingen</span> }
                                     else
                                     {
                                         var first = AttentionGroups(journey.JourneyId).OrderBy(PrerequisiteOrder).First();
@@ -319,8 +288,7 @@
                                         @* An explicit separator: Blazor drops whitespace-only text, which ran "4 issues" into the action ("4 issuesConfigure integration"). *@
                                         @if (first.ActionHref is { } firstHref) { <text> · </text><a class="snt-attention-action" href="@firstHref" data-testid="snt-attention-action" aria-label="@($"{first.ActionLabel} ({journey.DisplayName}) — owner: {first.Owner}")">@first.ActionLabel</a> }
                                     }</td>
-                                <td role="cell"><a class="btn-secondary snt-open" href="@TabHref(journey.JourneyId)" @onclick="() => SelectTabAsync(journey.JourneyId)" @onclick:preventDefault
-                                       aria-label="@($"Open {journey.DisplayName}")" data-testid="snt-journey-open">Open</a></td>
+                                <td role="cell"><Button Size="UiSize.Sm" Class="snt-open" OnClick="() => SelectTabAsync(journey.JourneyId)" AriaLabel="@($"Åpne {journey.DisplayName}")" data-testid="snt-journey-open">Åpne</Button></td>
                             </tr>
                         }
                     </tbody>
@@ -332,16 +300,16 @@
                     @foreach (var verification in verifications)
                     {
                         <li data-testid="snt-verify-item" data-view="@verification.ViewId"><span class="snt-dimension-label">@verification.DisplayName</span> @Dimension("Availability", VerificationAvailability(verification))
-                            <a href="@TabHref(verification.ViewId)" @onclick="() => SelectTabAsync(verification.ViewId)" @onclick:preventDefault data-testid="snt-open-verify">Open Verify</a></li>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => SelectTabAsync(verification.ViewId)" data-testid="snt-open-verify">Åpne verifisering</Button></li>
                     }
                 </ul>
             }
 
             @if (_profile is not null)
             {
-                <ReviewDisclosure Text="Expected topology" CollapseText="Hide expected topology" Hint="connections and what evidence each needs" TestId="snt-topology-details" Class="disclosure-inline">
-                    <section class="snt-topology" aria-label="Expected topology" data-testid="snt-topology">
-                        <TopologyPathsPanel EnvironmentId="@_profile.Id" ProfileId="skolenaervaer" Title="Expected topology" Compact="true"
+                <ReviewDisclosure Text="Forventet topologi" CollapseText="Skjul forventet topologi" Hint="koblinger og hvilket bevis hver trenger" TestId="snt-topology-details" Class="disclosure-inline">
+                    <section class="snt-topology" aria-label="Forventet topologi" data-testid="snt-topology">
+                        <TopologyPathsPanel EnvironmentId="@_profile.Id" ProfileId="skolenaervaer" Title="Forventet topologi" Compact="true"
                                             SourceHint="(from, to) => SourceGuidancePresentation.ConnectionHint(SourceGuidancePresentation.ForComponents(_guidance, from, to))" />
                     </section>
                 </ReviewDisclosure>
@@ -354,15 +322,15 @@
         var view = View(journeyId);
         <section id="@SectionId(journeyId)" class="snt-panel" aria-labelledby="@($"{SectionId(journeyId)}-heading")" data-testid="snt-journey-view" data-journey="@journeyId">
             <h2 id="@($"{SectionId(journeyId)}-heading")" tabindex="-1">@(journey?.DisplayName ?? journeyId)</h2>
-            <p class="snt-flow" data-testid="snt-flow"><span class="snt-dimension-label">Flow</span> @(journey?.Flow ?? "")</p>
+            <p class="snt-flow" data-testid="snt-flow"><span class="snt-dimension-label">Flyt</span> @(journey?.Flow ?? "")</p>
             @if (_profile is null)
             {
-                <p role="status" data-testid="snt-not-ready">Not assessed — no target environment selected. Nothing has been run.</p>
+                <p role="status" data-testid="snt-not-ready">Ikke vurdert — ingen målmiljø valgt. Ingenting er kjørt.</p>
             }
             else if (view is null)
             {
-                @if (!_initialized) { <InlineLoading Text="Loading readiness…" Class="snt-muted" /> }
-                else { <p class="snt-muted" role="status">Readiness is not available for this journey.</p> }
+                @if (!_initialized) { <InlineLoading Text="Laster klarhet…" Class="snt-muted" /> }
+                else { <p class="snt-muted" role="status">Klarhet er ikke tilgjengelig for denne flyten.</p> }
             }
             else
             {
@@ -370,17 +338,17 @@
                 @if (journeyId == PeriodeavslutningId)
                 {
                     <div class="snt-operator" data-testid="snt-period-operator">
-                        <p>Period closure is operator-controlled. BirkNext does not lock periods or publish the closure event.</p>
-                        <ReviewDisclosure Text="Why?" CollapseText="Hide explanation" TestId="snt-period-why" Class="disclosure-inline">
-                            <p>Skolenærværsrapport locks a period on its own schedule; its drift endpoint only postpones the lock, and an immediate trigger exists for local development only. BirkNext never locks a period or publishes the event.</p>
+                        <p>Periodeavslutning styres av driften. BirkNext låser ikke perioder og publiserer ikke avslutningshendelsen.</p>
+                        <ReviewDisclosure Text="Hvorfor?" CollapseText="Skjul forklaring" TestId="snt-period-why" Class="disclosure-inline">
+                            <p>Skolenærværsrapport låser en periode etter sin egen plan; drift-endepunktet utsetter bare låsingen, og en umiddelbar utløser finnes bare for lokal utvikling. BirkNext låser aldri en periode og publiserer aldri hendelsen.</p>
                         </ReviewDisclosure>
-                        <p class="snt-muted" data-testid="snt-period-semantics">Service Bus accepted is not the same as Bufdata processed.</p>
+                        <p class="snt-muted" data-testid="snt-period-semantics">Godtatt av Service Bus er ikke det samme som behandlet av Bufdata.</p>
                     </div>
                 }
                 @if (journeyId == RapportmottakId) { @RapportmottakHeader(view) }
                 @if (view is not null)
                 {
-                    <ReviewDisclosure Text="@($"Prepare {journey?.DisplayName ?? journeyId}")" CollapseText="Hide setup" TestId="snt-prepare" Class="disclosure-inline" Expanded="@(SetupParam is not null)">
+                    <ReviewDisclosure Text="@($"Klargjør {journey?.DisplayName ?? journeyId}")" CollapseText="Skjul oppsett" TestId="snt-prepare" Class="disclosure-inline" Expanded="@(SetupParam is not null)">
                         <JourneySetupPanel PackId="@PackId" View="view" ProfileId="@_profile?.Id" FocusNext="@(SetupParam == "continue")" />
                     </ReviewDisclosure>
                 }
@@ -390,11 +358,19 @@
                     @* Hand-off: the shared Active Event tests own this journey's scenarios, safety checks, runs and history. *@
                     var blocked = TestPackPresentation.ExecutionReadiness(view) != "Ready";
                     <dl class="snt-handoff" data-testid="snt-handoff">
-                        <div><dt>Execution provider</dt><dd data-testid="snt-provider">Shared Active Event Tests <span class="snt-muted">(@view.Journey.DelegatedProviderId)</span></dd></div>
-                        <div><dt>Execution</dt><dd data-testid="snt-handoff-readiness">@(blocked ? "Blocked" : "Executable after confirmation")</dd></div>
+                        <div><dt>Kjøres av</dt><dd data-testid="snt-provider">Felles Active Event-tester <span class="snt-muted">(@view.Journey.DelegatedProviderId)</span></dd></div>
+                        <div><dt>Kjøring</dt><dd data-testid="snt-handoff-readiness">@(blocked ? "Blokkert" : "Kan kjøres etter bekreftelse")</dd></div>
                     </dl>
-                    <p><a class="btn-secondary" href="/integration-quality-review?view=test-verify" data-testid="snt-open-active-tests">@(blocked ? "Review Active Event Tests setup" : "Open Active Event Tests")</a></p>
-                    <p class="snt-muted">Scenarios run from Active Event Tests in Integration Quality Review; Event Hub configuration and safety checks are shared. Nothing runs from this page.</p>
+                    @* 2026-12-11: the Utdanningsdata active events run here (moved from the former Test & Verify view); the engine, safety checks and Event
+                       Hub configuration (owned by the Integration Catalog's platforms) are shared. Every send needs confirmation. *@
+                    <section class="snt-summary-card" aria-label="Utdanningsdata-kjøring" data-testid="snt-education-run" data-blocked="@(blocked ? "true" : "false")">
+                        @if (_profile is { } educationProfile)
+                        {
+                            <ActiveEventTestingPanel SummaryFirst="true" Profile="educationProfile" Integrations="@_catalogIntegrations"
+                                                     SelectedIntegrationId="@EducationIntegrationId(view)" SelectedIntegrationName="Utdanningsdata" />
+                        }
+                    </section>
+                    <p class="snt-muted">Hver kjøring må bekreftes, og backenden sjekker alle sikkerhetsporter på nytt. Kjøringene vises i Historikk og kan registreres i testplaner.</p>
                     @PrerequisiteDetails(view)
                 }
                 else
@@ -403,13 +379,13 @@
                     <div id="@($"{SectionId(journeyId)}-run")" class="snt-focus-target" tabindex="-1">
                         @if (journeyId == RapportmottakId)
                         {
-                            <ReviewDisclosure Text="Rapportmottak run and steps" CollapseText="Hide Rapportmottak run" TestId="snt-rapport-run" @bind-Expanded="_runOpen">
+                            <ReviewDisclosure Text="Rapportmottak-kjøring og steg" CollapseText="Skjul Rapportmottak-kjøringen" TestId="snt-rapport-run" @bind-Expanded="_runOpen">
                                 <IntegrationJourneyPanel @ref="_journeys" Profile="_profile" PackId="@PackId" Embedded="true" ShowPrerequisites="false" InitialJourneyId="@journeyId" />
                             </ReviewDisclosure>
                         }
                         else
                         {
-                            <ReviewDisclosure Text="Steps and expected outcomes" CollapseText="Hide steps" TestId="snt-steps" Class="disclosure-inline">
+                            <ReviewDisclosure Text="Steg og forventet resultat" CollapseText="Skjul steg" TestId="snt-steps" Class="disclosure-inline">
                                 <IntegrationJourneyPanel Profile="_profile" PackId="@PackId" Embedded="true" ShowPrerequisites="false" InitialJourneyId="@journeyId" />
                             </ReviewDisclosure>
                         }
@@ -423,11 +399,11 @@
     {
         <section id="snt-verification" class="snt-panel" aria-labelledby="snt-verification-heading">
             <h2 id="snt-verification-heading" tabindex="-1">@verificationView.DisplayName</h2>
-            <p class="snt-muted"><span class="snt-dimension-label">Runtime verification</span> What actually happened to one message, from evidence that already exists: BirkNext's run history and, where approved, MM's and Skoletjenesten's telemetry. Read-only: nothing is sent.</p>
-            <p class="snt-muted" data-testid="snt-verification-scope">One verified message is evidence for that message only: it does not make a journey ready, and an executed step that was not observed downstream stays Executed, not verified.</p>
+            <p class="snt-muted"><span class="snt-dimension-label">Kjøretidsverifisering</span> Hva som faktisk skjedde med én melding, fra bevis som allerede finnes: BirkNexts kjørehistorikk og, der det er godkjent, telemetri fra MM og Skoletjenesten. Bare lesing: ingenting sendes.</p>
+            <p class="snt-muted" data-testid="snt-verification-scope">Én verifisert melding er bevis bare for den meldingen: den gjør ikke flyten klar, og et kjørt steg som ikke er observert videre, forblir «Executed, not verified».</p>
             @if (_profile is null)
             {
-                <p class="snt-empty" role="status" data-testid="snt-verification-not-ready">Not assessed — no target environment selected. Nothing has been read.</p>
+                <p class="snt-empty" role="status" data-testid="snt-verification-not-ready">Ikke vurdert — ingen målmiljø valgt. Ingenting er lest.</p>
             }
             else
             {
@@ -438,11 +414,11 @@
     else if (CurrentView is { Kind: TestPackViewKind.Rules })
     {
         <section id="snt-rules" class="snt-panel" aria-labelledby="snt-rules-heading">
-            <h2 id="snt-rules-heading" tabindex="-1">Source / Architecture Checks</h2>
-            <p class="snt-muted"><span class="snt-dimension-label">Source-based checks</span> Each rule is assessed only on Source Analysis dependency evidence from the logical source it needs, bound in Integration Quality Review. No evidence is Not assessed, never a pass.</p>
+            <h2 id="snt-rules-heading" tabindex="-1">Kilde- og arkitektursjekker</h2>
+            <p class="snt-muted"><span class="snt-dimension-label">Kildebaserte sjekker</span> Hver regel vurderes bare mot avhengighetsbevis fra Source Analysis for den logiske kilden den trenger, bundet i Integration Quality Review. Uten bevis er den «Not assessed», aldri bestått.</p>
             @if (_profile is null)
             {
-                <p role="status" data-testid="snt-rules-not-ready">Not assessed — no target environment selected, so no source evidence is bound.</p>
+                <p role="status" data-testid="snt-rules-not-ready">Ikke vurdert — ingen målmiljø valgt, så ingen kildebevis er bundet.</p>
             }
             else if (_rules is { } report)
             {
@@ -453,16 +429,16 @@
                         <p><strong data-testid="snt-rules-summary-count">@cause.Count rule@(cause.Count == 1 ? "" : "s") cannot be assessed</strong></p>
                         <p data-testid="snt-rules-summary-reason">Reason: @cause.Reason</p>
                         @if (cause.Matches.Count > 0) { <p class="snt-muted" data-testid="snt-rules-summary-matches">Matching sources: @string.Join(", ", cause.Matches)</p> }
-                        <p><a class="btn-primary" href="@cause.ActionHref" data-testid="snt-rules-summary-action">@cause.ActionLabel</a></p>
+                        <p><Button Variant="ButtonVariant.Primary" Href="@cause.ActionHref" data-testid="snt-rules-summary-action">@cause.ActionLabel</Button></p>
                     </div>
                 }
                 <p class="snt-muted" data-testid="snt-rules-provenance">Evidence source: @(report.SourceArchive is { } archive ? $"Source Analysis snapshot {archive}"
                     : report.RuleSources.Count > 0 ? "per rule — the bound snapshot of the source each rule needs" : "none — no Source Analysis snapshot is bound in Integration Quality Review → Evidence")</p>
                 @if (report.Limitations.Count > 0) { <ul class="snt-notes" data-testid="snt-rules-limitations">@foreach (var item in report.Limitations) { <li>@item</li> }</ul> }
-                <ReviewDisclosure Text="@($"View {(root is null ? "" : "affected ")}rules ({report.Findings.Count})")" CollapseText="Hide rules" TestId="snt-rules-details" Class="disclosure-inline" Expanded="@(root is null)">
-                    <div class="snt-scroll" role="region" tabindex="0" aria-label="Architecture rule results">
+                <ReviewDisclosure Text="@($"Vis {(root is null ? "" : "berørte ")}regler ({report.Findings.Count})")" CollapseText="Skjul regler" TestId="snt-rules-details" Class="disclosure-inline" Expanded="@(root is null)">
+                    <div class="snt-scroll" role="region" tabindex="0" aria-label="Resultater for arkitekturregler">
                         <table class="snt-table snt-stack" role="table" data-testid="snt-rule-results">
-                            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Rule</th><th role="columnheader" scope="col">Required source</th><th role="columnheader" scope="col">Evidence</th><th role="columnheader" scope="col">Assessment</th><th role="columnheader" scope="col">Reason</th></tr></thead>
+                            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Regel</th><th role="columnheader" scope="col">Kilde som trengs</th><th role="columnheader" scope="col">Bevis</th><th role="columnheader" scope="col">Vurdering</th><th role="columnheader" scope="col">Begrunnelse</th></tr></thead>
                             <tbody role="rowgroup">
                                 @foreach (var finding in report.Findings)
                                 {
@@ -470,7 +446,7 @@
                                         <th role="rowheader" scope="row">@finding.Title</th>
                                         <td role="cell" data-label="Required source" data-testid="snt-rule-source">@RuleSource(report, finding)</td>
                                         <td role="cell" data-label="Evidence" data-testid="snt-rule-evidence">@RuleEvidence(report, finding)</td>
-                                        <td role="cell" data-label="Assessment"><span class="snt-pill snt-pill-@IntegrationJourneyPresentation.RuleTone(finding.Outcome)" data-testid="snt-rule-assessment">@IntegrationJourneyPresentation.Rule(finding.Outcome)</span></td>
+                                        <td role="cell" data-label="Assessment"><Tag Color="@ToneColor(IntegrationJourneyPresentation.RuleTone(finding.Outcome))" data-testid="snt-rule-assessment">@IntegrationJourneyPresentation.Rule(finding.Outcome)</Tag></td>
                                         <td role="cell" data-label="Reason" data-testid="snt-rule-reason">@finding.Detail</td>
                                     </tr>
                                 }
@@ -482,7 +458,7 @@
             else
             {
                 @if (_rulesError is { } rulesError) { <p class="snt-muted" role="alert">@rulesError</p> }
-                else { <InlineLoading Text="Loading rule results…" Class="snt-muted" /> }
+                else { <InlineLoading Text="Laster regelresultater…" Class="snt-muted" /> }
             }
         </section>
     }
@@ -491,14 +467,14 @@
         <section id="snt-security" class="snt-panel" aria-labelledby="snt-security-heading" data-testid="snt-security">
             <h2 id="snt-security-heading" tabindex="-1">@securityView.DisplayName</h2>
             <p class="snt-muted" data-testid="snt-security-purpose">Checks whether security classification and graded-access expectations are preserved through Skolenærvær journeys. Evidence comes from the shared Security Classification review; nothing is configured or run here.</p>
-            <ul class="snt-muted snt-legend" data-testid="snt-security-legend" aria-label="How to read the security status">
-                <li><strong>Shared evidence</strong> is static (source) evidence — it is not runtime verification.</li>
+            <ul class="snt-muted snt-legend" data-testid="snt-security-legend" aria-label="Slik leser du sikkerhetsstatusen">
+                <li><strong>Felles bevis</strong> er statisk bevis (kilde) — ikke kjøretidsverifisering.</li>
                 <li><strong>Runtime test</strong> runs only from the M01 review, behind its live-probe gate; it never runs from this tab.</li>
                 <li>A recorded manual decision is shown beside a control but never makes it Passed; Not assessed is not zero.</li>
             </ul>
             @if (_profile is null)
             {
-                <p role="status" data-testid="snt-security-not-ready">Not assessed — no target environment selected.</p>
+                <p role="status" data-testid="snt-security-not-ready">Ikke vurdert — ingen målmiljø valgt.</p>
             }
             else
             {
@@ -508,17 +484,43 @@
     }
     else if (CurrentView is { Kind: TestPackViewKind.History })
     {
-        <section id="snt-history" class="snt-panel" aria-labelledby="snt-history-heading">
-            <h2 id="snt-history-heading" tabindex="-1">History</h2>
+        @* 2026-12-11: ONE history — dry runs, Rapportmottak and other journey runs, Utdanningsdata runs and period locks, newest first (SkoleNaervaerHistory).
+           Each row can be registered in testplaner (the cases that name the run in «Sjekk i Integration review»). Dry runs are also listed in
+           Execution Results. *@
+        <section id="snt-history" class="snt-panel" aria-labelledby="snt-history-heading" data-testid="snt-history">
+            <h2 id="snt-history-heading" tabindex="-1">Historikk</h2>
             @if (_profile is null)
             {
-                <p role="status" data-testid="snt-history-not-ready">No test or verification history: no target environment selected.</p>
+                <p role="status" data-testid="snt-history-not-ready">Ingen historikk: ingen målmiljø valgt.</p>
+            }
+            else if (HistoryRows.Count == 0)
+            {
+                <p class="snt-muted" role="status" data-testid="snt-history-empty">Ingen kjøringer ennå for dette målmiljøet. Start med «Kjør alle tester» øverst.</p>
             }
             else
             {
-                <p class="snt-muted">Runs of this pack's journeys from the shared journey history. Utdanningsdata runs are kept by the Active Event tests.</p>
-                <IntegrationJourneyPanel Profile="_profile" PackId="@PackId" Embedded="true" InitialJourneyId="history" />
+                <p class="snt-muted">Alle kjøringer av Skolenærvær-pakken for dette målmiljøet. «Registrer i testplaner» skriver Bestått eller Feilet på testtilfellene som navngir kjøringen, én gang per kjøring.</p>
+                <Table Caption="Skolenærvær-historikk" Compact="true" Zebra="true" data-testid="snt-history-table">
+                    <thead><tr><th scope="col">Tid</th><th scope="col">Type</th><th scope="col">Kjøring</th><th scope="col">Resultat</th><th scope="col">Detaljer</th><th scope="col"><span class="visually-hidden">Handling</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var row in HistoryRows.Take(50))
+                        {
+                            <tr data-testid="snt-history-row" data-kind="@row.Kind" data-run="@row.RunId">
+                                <td>@row.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>@row.Kind</td>
+                                <td>@if (row.Href is { } runHref) { <a href="@runHref" title="Åpne kjøringen i Execution Results">@row.Title</a> } else { @row.Title }</td>
+                                <td><Tag Color="@row.Tone">@row.Result</Tag></td>
+                                <td class="snt-muted">@row.Detail</td>
+                                <td>@RecordButton(row)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
+                <Details Summary="Steg og detaljer per flytkjøring" data-testid="snt-history-journeys">
+                    <IntegrationJourneyPanel Profile="_profile" PackId="@PackId" Embedded="true" InitialJourneyId="history" />
+                </Details>
             }
+            @if (_recordNotice is { } recordNotice) { <Alert Severity="@(_recordOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="snt-record-notice">@recordNotice</Alert> }
         </section>
     }
 </div>
@@ -647,7 +649,40 @@
     private TestPackView? CurrentView => Navigation_.SelectMany(group => group.Views).FirstOrDefault(view => view.ViewId == _tab)
         ?? Navigation_.SelectMany(group => group.Views).FirstOrDefault();
 
-    private string TabHref(string key) => key == TestPackOverview ? "extensions/skolenaervaer" : $"extensions/skolenaervaer?tab={key}";
+    /// <summary>2026-12-11: the tab lives at integration-quality-review?view=skolenaervaer; its own views are ?tab= on top.</summary>
+    public static string TabHref(string key) => key == TestPackOverview ? ProjectExtensionState.SkolenaervaerRoute : $"{ProjectExtensionState.SkolenaervaerRoute}&tab={Uri.EscapeDataString(key)}";
+
+    /// <summary>The pack's area names (from its descriptor, English) in the tab's Norwegian.</summary>
+    public static string AreaLabel(string area) => area switch
+    {
+        "Overview" => "Oversikt", "Journeys" => "Flyter", "Security" => "Sikkerhet", "Verify" => "Verifisering", "History" => "Historikk", _ => area,
+    };
+
+    private static string AreaTip(string area) => area switch
+    {
+        "Overview" => "Klarhet for hele pakken: kildebevis, konfigurasjon, testdata og flytene.",
+        "Journeys" => "Utdanningsdata, Rapportmottak og Periodeavslutning: forbered og kjør hver flyt.",
+        "Security" => "Gradert tilgang (Kode 6/7) gjennom Skolenærvær-flytene, fra den felles sikkerhetsgjennomgangen.",
+        "Verify" => "Kjøretidsverifisering av én melding og kildebaserte arkitektursjekker.",
+        "History" => "Alle kjøringer: tørrkjøringer, flytkjøringer, Utdanningsdata og periodelåser.",
+        _ => "",
+    };
+
+    private static string? ViewTip(TestPackView view) => view.Kind switch
+    {
+        TestPackViewKind.Verification => "Kjøretidsverifisering: hva som faktisk skjedde med én melding. Bare lesing.",
+        TestPackViewKind.Rules => "Kildebaserte sjekker: arkitekturregler mot kildebevis — ikke kjøretidsverifisering.",
+        _ => null,
+    };
+
+    /// <summary>A shared tone word as a kit colour.</summary>
+    private static UiColor ToneColor(string? tone) => tone switch
+    {
+        "ready" or "ok" or "success" or "pass" or "passed" => UiColor.Success,
+        "attention" or "warn" or "warning" or "partial" => UiColor.Warning,
+        "fail" or "failed" or "danger" or "blocked" or "error" => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
     private static string SectionId(string key) => key switch
     {
         "utdanningsdata" => "snt-education", RapportmottakId => "snt-rapport", PeriodeavslutningId => "snt-period", _ => $"snt-{key}",
@@ -668,7 +703,7 @@
     /// <summary>A status always names its dimension, so "Not ready" never stands alone.</summary>
     private static RenderFragment Dimension(string dimension, string value) => __builder =>
     {
-        <span class="snt-status" data-dimension="@dimension"><span class="visually-hidden">@dimension: </span><span class="snt-pill snt-pill-@Tone(value)">@value</span></span>
+        <span class="snt-status" data-dimension="@dimension"><span class="visually-hidden">@dimension: </span><Tag Color="@ToneColor(Tone(value))">@value</Tag></span>
     };
 
     private static string Tone(string value) => value switch
@@ -753,7 +788,7 @@
     /// <summary>Group titles in this pack's own terms; the grouping itself is the shared, generic one.</summary>
     private static readonly IReadOnlyDictionary<string, string> GroupTitles = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["authentication"] = "ID-porten test setup", ["run-configuration"] = "Altinn run configuration", ["verification"] = "Bufdata / downstream verification",
+        ["authentication"] = "ID-porten-testoppsett", ["run-configuration"] = "Altinn-kjøreoppsett", ["verification"] = "Bufdata / verifisering videre",
     };
 
     /// <summary>What a journey needs from the tester, as owner-aware action groups (never a wall of raw checks).</summary>
@@ -769,13 +804,13 @@
         var safeConfigPrimary = journeyId == RapportmottakId && ApplicableSourceValues.Count > 0 && _applyResult is null;
         var primaryGroup = safeConfigPrimary ? null : TestPackPresentation.PrimaryGroup(groups);
         <section class="snt-attention" aria-labelledby="@($"{SectionId(journeyId)}-attention")" data-testid="snt-needs-attention" data-count="@groups.Count">
-            <h3 class="snt-subheading" id="@($"{SectionId(journeyId)}-attention")">@(groups.Count == 0 ? "Nothing needs attention" : $"{groups.Count} thing{(groups.Count == 1 ? "" : "s")} need{(groups.Count == 1 ? "s" : "")} attention")</h3>
-            @if (groups.Count == 0) { <p class="snt-muted" data-testid="snt-nothing-unresolved">Nothing is blocking execution. Executable is not passed.</p> }
+            <h3 class="snt-subheading" id="@($"{SectionId(journeyId)}-attention")">@(groups.Count == 0 ? "Ingenting trenger oppfølging" : $"{groups.Count} {(groups.Count == 1 ? "ting trenger" : "ting trenger")} oppfølging")</h3>
+            @if (groups.Count == 0) { <p class="snt-muted" data-testid="snt-nothing-unresolved">Ingenting blokkerer kjøringen. Kjørbar betyr ikke bestått.</p> }
             else
             {
                 @if (journeyId == RapportmottakId && SkoleNaervaerReadinessPresentation.InteractiveFallbackOnly(view.Prerequisites))
                 {
-                    <p class="snt-muted" data-testid="snt-fallback-note">The unattended setup is incomplete. The interactive TestID sign-in fallback can still run it, but the first TT02 run is unattended.</p>
+                    <p class="snt-muted" data-testid="snt-fallback-note">Det ubetjente oppsettet er ikke komplett. Den interaktive TestID-innloggingen kan fortsatt kjøre det, men den første TT02-kjøringen er ubetjent.</p>
                 }
                 <ol class="snt-group-cards" data-testid="snt-rapport-blockers">
                     @for (var i = 0; i < groups.Count; i++)
@@ -783,12 +818,12 @@
                         var group = groups[i];
                         var primary = group == primaryGroup;
                         <li class="snt-group-card" data-testid="snt-blocker-group" data-group="@group.Key">
-                            <div class="snt-group-card-head"><strong>@group.Title</strong> <span class="snt-pill snt-pill-attention" data-testid="snt-blocker-state">@group.State</span></div>
+                            <div class="snt-group-card-head"><strong>@group.Title</strong> <Tag Color="UiColor.Warning" data-testid="snt-blocker-state">@group.State</Tag></div>
                             <p class="snt-group-card-text">@group.Explanation</p>
                             @if (group.KnownValues.Count > 0) { <p class="snt-muted" data-testid="snt-blocker-known">Known: @string.Join("; ", group.KnownValues)</p> }
                             <p class="snt-muted snt-group-card-meta"><span data-testid="snt-blocker-owner">Owner: @group.Owner</span> · <span data-testid="snt-blocker-checks">@group.Items.Count check@(group.Items.Count == 1 ? "" : "s")</span></p>
-                            @if (group.ActionHref is { } href) { <a class="@(primary ? "btn-primary" : "btn-secondary") snt-group-action" href="@href" data-testid="snt-blocker-action" aria-label="@($"{group.ActionLabel}: {group.Title}")">@group.ActionLabel</a> }
-                            else if (group.ActionGroup is { } detail) { <button type="button" class="@(primary ? "btn-primary" : "btn-secondary") snt-group-action" data-testid="snt-blocker-action" aria-label="@($"{group.ActionLabel}: {group.Title}")" @onclick="() => OpenGroupAsync(detail)">@group.ActionLabel</button> }
+                            @if (group.ActionHref is { } href) { <Button Variant="@(primary ? ButtonVariant.Primary : ButtonVariant.Secondary)" Class="snt-group-action" Href="@href" data-testid="snt-blocker-action" AriaLabel="@($"{group.ActionLabel}: {group.Title}")">@group.ActionLabel</Button> }
+                            else if (group.ActionGroup is { } detail) { <Button Variant="@(primary ? ButtonVariant.Primary : ButtonVariant.Secondary)" Class="snt-group-action" data-testid="snt-blocker-action" AriaLabel="@($"{group.ActionLabel}: {group.Title}")" OnClick="() => OpenGroupAsync(detail)">@group.ActionLabel</Button> }
                         </li>
                     }
                 </ol>
@@ -802,20 +837,20 @@
     {
         var blockers = Blockers(view.Journey.JourneyId);
         var resolved = view.Prerequisites.Where(item => item.State == JourneyReadinessState.Ready).ToList();
-        <ReviewDisclosure Text="@($"Show {blockers.Count + resolved.Count} prerequisite check{(blockers.Count + resolved.Count == 1 ? "" : "s")}")" CollapseText="Hide prerequisite checks"
+        <ReviewDisclosure Text="@($"Vis {blockers.Count + resolved.Count} forutsetningssjekk{(blockers.Count + resolved.Count == 1 ? "" : "er")}")" CollapseText="Skjul forutsetningssjekkene"
                           Hint="@($"{blockers.Count} open")" TestId="snt-blocker-details" Class="disclosure-inline" @bind-Expanded="_detailsOpen">
             <p class="snt-muted">@view.ReadinessSummary</p>
             @CheckList(blockers)
             @if (resolved.Count > 0)
             {
-                <section class="snt-resolved-section" aria-label="Resolved automatically" data-testid="snt-resolved" data-count="@resolved.Count">
+                <section class="snt-resolved-section" aria-label="Funnet automatisk" data-testid="snt-resolved" data-count="@resolved.Count">
                     <h4 class="snt-group-heading">Resolved automatically (@resolved.Count)</h4>
                     @foreach (var (group, items) in TestPackPresentation.Grouped(resolved))
                     {
                         <ul class="snt-resolved-list" aria-label="@group">
                             @foreach (var item in items)
                             {
-                                <li data-testid="snt-resolved-item" data-key="@item.Key"><span class="snt-mark snt-mark-ok" aria-hidden="true">✓</span>
+                                <li data-testid="snt-resolved-item" data-key="@item.Key"><span class="snt-mark snt-mark-ok" aria-hidden="true"><Icon Name="IconName.Checkmark" /></span>
                                     <span class="snt-row-text"><strong>@item.Label</strong> <span class="snt-source" data-testid="snt-source-badge">@TestPackPresentation.Source(item)</span>
                                         @if (item.Detail.StartsWith("Resolved:", StringComparison.Ordinal)) { <span class="snt-muted snt-row-detail" data-testid="snt-resolved-choice">@item.Detail</span> }</span></li>
                             }
@@ -839,26 +874,26 @@
                         {
                             var action = SkoleNaervaerReadinessPresentation.ActionFor(item, _profile?.Id);
                             var guidance = SourceGuidancePresentation.For(_guidance, item.Key);
-                            <li data-key="@item.Key" data-category="@item.Category" data-testid="snt-attention-item"><span class="snt-mark snt-mark-open" aria-hidden="true">○</span>
-                                <span class="snt-row-text"><strong>@item.Label</strong> <span class="snt-source" data-testid="snt-source-badge"><span class="visually-hidden">Source: </span>@TestPackPresentation.Source(item)</span>
-                                    <span class="snt-kind" data-testid="snt-kind"><span class="visually-hidden">Needs: </span>@SourceGuidancePresentation.RequirementKind(item, guidance.Count > 0)</span>
+                            <li data-key="@item.Key" data-category="@item.Category" data-testid="snt-attention-item"><span class="snt-mark snt-mark-open" aria-hidden="true"><Icon Name="IconName.Circle" /></span>
+                                <span class="snt-row-text"><strong>@item.Label</strong> <span class="snt-source" data-testid="snt-source-badge"><span class="visually-hidden">Kilde: </span>@TestPackPresentation.Source(item)</span>
+                                    <span class="snt-kind" data-testid="snt-kind"><span class="visually-hidden">Trenger: </span>@SourceGuidancePresentation.RequirementKind(item, guidance.Count > 0)</span>
                                     <span class="snt-muted snt-row-detail">@item.Detail</span>
                                     @if (item.Diagnostics.Count > 0)
                                     {
                                         @* Diagnostic facts behind the state (identities compared, candidates, exact reason) — a real disclosure, never a dead button. *@
-                                        <ReviewDisclosure Text="View details" CollapseText="Hide details" TestId="snt-item-diagnostics" Class="disclosure-inline">
+                                        <ReviewDisclosure Text="Vis detaljer" CollapseText="Skjul detaljer" TestId="snt-item-diagnostics" Class="disclosure-inline">
                                             <ul class="snt-diagnostics" data-testid="snt-item-diagnostics-list" aria-label="@($"Details for {item.Label}")">@foreach (var line in item.Diagnostics) { <li>@line</li> }</ul>
                                         </ReviewDisclosure>
                                     }
                                     @if (guidance.Count > 0)
                                     {
-                                        <ReviewDisclosure Text="Why is this blocked?" CollapseText="Hide technical details" TestId="snt-blocker-guidance" Class="disclosure-inline">
+                                        <ReviewDisclosure Text="Hvorfor er dette blokkert?" CollapseText="Skjul tekniske detaljer" TestId="snt-blocker-guidance" Class="disclosure-inline">
                                             <SourceGuidanceList Suggestions="guidance" TestId="snt-blocker-guidance-list" Label="@($"Source guidance for {item.Label}")" />
                                         </ReviewDisclosure>
                                     }
                                     @if (action.Href is { } href) { <a class="snt-blocker-action" href="@href">@action.Label</a> }
                                     @* Inside the open check list a generic "View details" would only re-open this list: it is never offered here. *@
-                                    else if (action.Group is { } detailGroup && detailGroup != "advanced") { <button type="button" class="snt-link-button" @onclick="() => OpenGroupAsync(detailGroup)">@action.Label</button> }</span></li>
+                                    else if (action.Group is { } detailGroup && detailGroup != "advanced") { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => OpenGroupAsync(detailGroup)">@action.Label</Button> }</span></li>
                         }
                     </ul>
                 </section>
@@ -873,13 +908,13 @@
             @foreach (var dimension in TestPackPresentation.Dimensions(_guidance, journeyId, _pack))
             {
                 <span data-testid="snt-readiness-dimension" data-key="@dimension.Key"><span class="snt-dimension-label">@dimension.Label</span>
-                    <span class="snt-status"><span class="visually-hidden">@dimension.Label: </span><span class="snt-pill snt-pill-@dimension.Tone">@dimension.Value</span></span></span>
+                    <span class="snt-status"><span class="visually-hidden">@dimension.Label: </span><Tag Color="@ToneColor(dimension.Tone)">@dimension.Value</Tag></span></span>
             }
         </div>
         @if (_pack is { EnvironmentTrusted: false })
         {
             <p class="snt-muted" data-testid="snt-execution-note">Active execution is this environment's execution setting, not its health; source evidence and reference metadata never change it.
-                <a href="@TestPackPresentation.ExecutionSettingsHref" class="snt-inline-link">Manage active execution</a></p>
+                <a href="@TestPackPresentation.ExecutionSettingsHref" class="snt-inline-link">Administrer aktiv kjøring</a></p>
         }
     };
 
@@ -899,7 +934,7 @@
             {
                 <div data-testid="snt-light-row" data-key="@row.Key" data-state="@row.State">
                     <dt>@row.Label</dt>
-                    <dd><span class="snt-pill snt-pill-@(row.Tone == "ok" ? "ready" : row.Tone == "warn" ? "attention" : "neutral")">@row.State</span> <span class="snt-muted">@row.Source</span>
+                    <dd><Tag Color="@ToneColor(row.Tone)">@row.State</Tag> <span class="snt-muted">@row.Source</span>
                         @if (row.OwnerHref is { } href) { <a href="@href" data-testid="snt-light-owner" title="@row.Detail">@row.OwnerLabel</a> }</dd>
                 </div>
             }
@@ -910,20 +945,20 @@
         @if (ApplicableSourceValues.Count > 0 && _applyResult is null)
         {
             <section id="safe-configuration" class="snt-summary-card snt-safe-config" aria-labelledby="snt-safe-config-heading" data-testid="snt-safe-config" tabindex="-1">
-                <h3 class="snt-subheading" id="snt-safe-config-heading">Safe configuration available</h3>
-                <p>@ApplicableSourceValues.Count known value@(ApplicableSourceValues.Count == 1 ? "" : "s") can be saved for the active run.</p>
+                <h3 class="snt-subheading" id="snt-safe-config-heading">Trygge verdier tilgjengelig</h3>
+                <p>@ApplicableSourceValues.Count kjent@(ApplicableSourceValues.Count == 1 ? "" : "e") verdi@(ApplicableSourceValues.Count == 1 ? "" : "er") kan lagres i Connected Systems → Altinn.</p>
                 @if (!_reviewingApply)
                 {
-                    <button type="button" class="btn-primary" data-testid="snt-review-apply" @onclick="() => _reviewingApply = true">Review &amp; apply @ApplicableSourceValues.Count value@(ApplicableSourceValues.Count == 1 ? "" : "s")</button>
+                    <Button Variant="ButtonVariant.Primary" OnClick="() => _reviewingApply = true" data-testid="snt-review-apply" Title="Vis verdiene før de lagres">Se over og lagre @ApplicableSourceValues.Count verdi@(ApplicableSourceValues.Count == 1 ? "" : "er")</Button>
                 }
                 else
                 {
-                    <p><strong>These values will be saved for the active run</strong> (empty fields only — an explicit value is never overwritten):</p>
+                    <p><strong>Disse verdiene lagres i Connected Systems → Altinn</strong> (bare tomme felt — en verdi du har satt, overskrives aldri):</p>
                     <ul data-testid="snt-apply-preview">@foreach (var item in ApplicableSourceValues) { <li data-testid="snt-apply-preview-item" data-key="@item.Requirement.Key">@item.Requirement.Label: <code>@item.ResolvedValue</code> <span class="snt-muted">· @SourceGuidancePresentation.Origin(item)</span></li> }</ul>
-                    <p class="snt-muted">Never secrets, reporters, identities, execution permission or runtime state.</p>
+                    <p class="snt-muted">Aldri hemmeligheter, rapportører, identiteter, kjøretillatelse eller kjøretilstand.</p>
                     <div class="snt-actions">
-                        <button type="button" class="btn-primary" data-testid="snt-apply-source" disabled="@_applying" @onclick="ApplySourceValuesAsync">Apply @ApplicableSourceValues.Count value@(ApplicableSourceValues.Count == 1 ? "" : "s")</button>
-                        <button type="button" class="btn-secondary" data-testid="snt-apply-cancel" @onclick="() => _reviewingApply = false">Cancel</button>
+                        <Button Variant="ButtonVariant.Primary" Busy="_applying" OnClick="ApplySourceValuesAsync" data-testid="snt-apply-source">Lagre @ApplicableSourceValues.Count verdi@(ApplicableSourceValues.Count == 1 ? "" : "er")</Button>
+                        <Button OnClick="() => _reviewingApply = false" data-testid="snt-apply-cancel">Avbryt</Button>
                     </div>
                 }
             </section>
@@ -931,23 +966,25 @@
         @if (_applyResult is { } applied)
         {
             <div class="snt-apply-result" role="status" data-testid="snt-apply-result">
-                <p><strong>@(applied.Applied.Count == 0 ? "Nothing was applied." : $"Saved {applied.Applied.Count} value{(applied.Applied.Count == 1 ? "" : "s")} for the active run (configuration; not runtime verified):")</strong></p>
+                <p><strong>@(applied.Applied.Count == 0 ? "Ingenting ble lagret." : $"Lagret {applied.Applied.Count} verdi{(applied.Applied.Count == 1 ? "" : "er")} i Connected Systems → Altinn (konfigurasjon; ikke verifisert under kjøring):")</strong>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-applied-owner">Åpne i Connected Systems</Button></p>
                 @if (applied.Applied.Count > 0) { <ul>@foreach (var item in applied.Applied) { <li data-testid="snt-applied-item" data-key="@item.Key">@item.Label: <code>@item.Value</code> <span class="snt-muted">· @item.Provenance</span></li> }</ul> }
                 @if (applied.NotApplied.Count > 0) { <ul class="snt-muted">@foreach (var item in applied.NotApplied) { <li data-testid="snt-not-applied-item" data-key="@item.Key">@item.Label — @item.Reason</li> }</ul> }
             </div>
         }
         @if (_applyError is not null) { <p role="alert" data-testid="snt-apply-error">@_applyError</p> }
         <div class="snt-actions" data-testid="snt-rapport-actions">
-            <button type="button" class="@(executable ? "btn-primary" : "btn-secondary")" data-testid="snt-open-run" @onclick="() => OpenRapportmottakAsync(null)">@(executable ? "Start Rapportmottak run" : "Prepare Rapportmottak run")</button>
-            <a class="snt-inline-link" href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-configure-altinn">View Altinn setup</a>
+            <Button Variant="@(executable ? ButtonVariant.Primary : ButtonVariant.Secondary)" OnClick="() => OpenRapportmottakAsync(null)" data-testid="snt-open-run"
+                    Title="Åpner kjøringen uten å sende noe. En ekte innsending til TT02 starter først når du bekrefter den.">@(executable ? "Start Rapportmottak-kjøring" : "Forbered Rapportmottak-kjøring")</Button>
+            <Button Variant="ButtonVariant.Link" Href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-configure-altinn" Title="Altinn-verdiene eies av Connected Systems → Altinn">Se Altinn-oppsett</Button>
         </div>
-        <p class="snt-muted">Opening the run sends nothing. A real TT02 submission starts only after you confirm it there, and the backend re-checks every gate.</p>
+        <p class="snt-muted">Å åpne kjøringen sender ingenting. En ekte innsending til TT02 starter først når du bekrefter den, og backenden sjekker alle porter på nytt.</p>
     };
 
     /// <summary>Rapportmottak's technical details (provider configuration and every prerequisite), collapsed by default.</summary>
     private RenderFragment RapportmottakDetails(IntegrationJourneyView view) => __builder =>
     {
-        <h3 class="snt-subheading">Technical details</h3>
+        <h3 class="snt-subheading">Tekniske detaljer</h3>
         <div class="snt-groups" data-testid="snt-rapport-details">
             @foreach (var group in DetailGroups(view))
             {
@@ -957,24 +994,24 @@
                         @if (group.Key == "local")
                         {
                             <div class="snt-local-setup" data-testid="snt-local-setup">
-                                <p>The run page stores nothing: it reads each value from its owner when the readiness is loaded.</p>
+                                <p>Kjøringen lagrer ingenting selv: hver verdi leses fra eieren når klarheten lastes.</p>
                                 <ul>
-                                    <li><strong>Target Environment → Connected Systems → Altinn:</strong> Altinn environment, app, base URL, form contract, the unattended ID-porten TEST client (client id, registered redirect URI, scopes, enabled) and the client secret for this session. <a href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-local-altinn">View Altinn setup</a></li>
-                                    <li><strong>Test Data → Session test identities:</strong> the approved synthetic reporter (with its TT02 profile confirmation) and the synthetic child. <a href="/test-data">Open Test Data</a></li>
-                                    <li><strong>Target Environment → Integration Catalog:</strong> the report-intake integration and its Integration Quality Review binding. <a href="/admin/system-settings?section=target-environments">Open Target Environment</a></li>
-                                    <li><strong>Backend configuration (administrator):</strong> the trusted execution environment and the app-policy confirmation. They are never set from the UI or by setup.</li>
-                                    <li><strong>Live Altinn metadata:</strong> task, data type and process contract, read anonymously with "Read public TT02 metadata" under App contract.</li>
+                                    <li><strong>Target Environment → Connected Systems → Altinn:</strong> Altinn-miljø, app, base-URL, skjemakontrakt, den ubetjente ID-porten TEST-klienten (klient-id, registrert redirect-URI, scopes, påslått) og klienthemmeligheten for denne økten. <a href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-local-altinn">Se Altinn-oppsett</a></li>
+                                    <li><strong>Test Data → testidentiteter for økten:</strong> den godkjente syntetiske rapportøren (med bekreftet TT02-profil) og det syntetiske barnet. <a href="/test-data">Åpne Test Data</a></li>
+                                    <li><strong>Target Environment → Integration Catalog:</strong> rapportmottak-integrasjonen, webhooken til Meldingsutveksleren og bindingen i Integration Quality Review. <a href="/admin/system-settings?section=target-environments">Åpne Target Environment</a></li>
+                                    <li><strong>Backend-konfigurasjon (administrator):</strong> det godkjente kjøremiljøet og bekreftelsen av app-policyen. De settes aldri fra brukergrensesnittet eller av oppsettet.</li>
+                                    <li><strong>Altinn-metadata:</strong> oppgave, datatype og prosesskontrakt, lest anonymt med «Read public TT02 metadata» under App-kontrakt.</li>
                                 </ul>
-                                <p class="snt-muted">Resolving is not verifying: configured scopes are not a verified client registration, a configured reporter is not authenticated, and a declared child is not verified.</p>
+                                <p class="snt-muted">Å finne en verdi er ikke å verifisere den: konfigurerte scopes er ikke en verifisert klientregistrering, en konfigurert rapportør er ikke autentisert, og et oppgitt barn er ikke verifisert.</p>
                             </div>
                         }
                         @if (group.Key == "contract")
                         {
                             @* Read-only: the contract evidence is reviewed and refreshed on the Altinn system (External Integrations), never here. *@
                             var contractRow = SkoleNaervaerReadinessPresentation.LightRows(view.Prerequisites, _profile?.Id).First(row => row.Key == "contract");
-                            <p class="snt-contract-summary" data-testid="snt-contract-summary">Report contract: <strong>@(contractRow.State == "Ready" ? "Resolved" : contractRow.State)</strong>
+                            <p class="snt-contract-summary" data-testid="snt-contract-summary">Rapportkontrakt: <strong>@(contractRow.State == "Ready" ? "Funnet" : contractRow.State)</strong>
                                 <span class="snt-muted">· Source: IQR / Source Analysis / public metadata</span>
-                                <a href="@AltinnEnvironmentPresentation.ContractHref(_profile!.Id)" data-testid="snt-review-contract">Review contract</a></p>
+                                <a href="@AltinnEnvironmentPresentation.ContractHref(_profile!.Id)" data-testid="snt-review-contract">Se kontrakten</a></p>
                         }
                         @if (group.Items.Count > 0)
                         {
@@ -982,7 +1019,7 @@
                                 @foreach (var item in group.Items)
                                 {
                                     <li data-testid="snt-prerequisite" data-key="@item.Key" data-state="@item.State">
-                                        <span class="snt-pill snt-pill-@IntegrationJourneyPresentation.ReadinessTone(item.State)">@IntegrationJourneyPresentation.Readiness(item.State)</span>
+                                        <Tag Color="@ToneColor(IntegrationJourneyPresentation.ReadinessTone(item.State))">@IntegrationJourneyPresentation.Readiness(item.State)</Tag>
                                         <span><strong>@item.Label</strong>@(item.Mandatory ? "" : " (not a blocker)") — @item.Detail</span>
                                     </li>
                                 }
@@ -1000,14 +1037,14 @@
     /// hosts the provider's setup); collapsed by default. Grouping is presentation only.</summary>
     private IEnumerable<DetailGroup> DetailGroups(IntegrationJourneyView view)
     {
-        yield return new("local", "Local execution setup", "where each value comes from", []);
+        yield return new("local", "Lokalt kjøreoppsett", "hvor hver verdi kommer fra", []);
         var contract = view.Prerequisites.Where(item => item.Category == JourneyPrerequisiteCategory.Contract).ToList();
         var open = contract.Count(item => item.State != JourneyReadinessState.Ready);
-        yield return new("contract", "App contract", contract.Count == 0 ? "Altinn app setup" : open == 0 ? $"{contract.Count} ready" : $"{open} of {contract.Count} not ready", contract);
+        yield return new("contract", "App-kontrakt", contract.Count == 0 ? "Altinn-app-oppsett" : open == 0 ? $"{contract.Count} klare" : $"{open} av {contract.Count} ikke klare", contract);
         foreach (var (group, items) in TestPackPresentation.Grouped(view.Prerequisites.Where(item => item.Category != JourneyPrerequisiteCategory.Contract)))
         {
             var notReady = items.Count(item => item.State != JourneyReadinessState.Ready);
-            yield return new(group.ToLowerInvariant().Replace(' ', '-'), group, notReady == 0 ? $"{items.Count} ready" : $"{notReady} of {items.Count} not ready", items);
+            yield return new(group.ToLowerInvariant().Replace(' ', '-'), group, notReady == 0 ? $"{items.Count} klare" : $"{notReady} av {items.Count} ikke klare", items);
         }
     }
 
@@ -1041,17 +1078,6 @@
 
     /// <summary>The top-level area holding the current view.</summary>
     private TestPackNavigationGroup? CurrentGroup => Navigation_.FirstOrDefault(group => group.Views.Contains(CurrentView!)) ?? Navigation_.FirstOrDefault();
-
-    /// <summary>An area's secondary navigation: verification views split into runtime verification and source-based checks, so a rule check
-    /// never reads as runtime verification; other areas are one list.</summary>
-    private static IReadOnlyList<(string? Caption, IReadOnlyList<TestPackView> Views)> SubnavSections(TestPackNavigationGroup group)
-    {
-        var runtime = group.Views.Where(view => view.Kind == TestPackViewKind.Verification).ToList();
-        var source = group.Views.Where(view => view.Kind == TestPackViewKind.Rules).ToList();
-        if (runtime.Count == 0 || source.Count == 0) return [(null, group.Views)];
-        var rest = group.Views.Except(runtime).Except(source).ToList();
-        return [("Runtime verification", runtime), ("Source-based checks", source), .. rest.Count > 0 ? new[] { ((string?)null, (IReadOnlyList<TestPackView>)rest) } : []];
-    }
 
     /// <summary>The compact source state on the Overview: the shared wording, "Reference available" for a Test Pack reference.</summary>
     private static string SourceSummaryLabel(TestPackSourceStatus source) => source.State switch
@@ -1124,10 +1150,22 @@
     private async Task SelectTabAsync(string key)
     {
         _tab = key;
-        _focusAfterRender = CurrentView is { Kind: TestPackViewKind.Journey, JourneyId: { } journey } ? $"{SectionId(journey)}-heading"
-            : CurrentView?.Kind switch { TestPackViewKind.Verification => "snt-verification-heading", TestPackViewKind.Rules => "snt-rules-heading", TestPackViewKind.History => "snt-history-heading", TestPackViewKind.Security => "snt-security-heading", _ => "snt-overview-heading" };
+        _focusAfterRender = HeadingOfCurrentView();
         Navigation.NavigateTo(TabHref(key));
         await LoadForTabAsync();
+    }
+
+    private string HeadingOfCurrentView() => CurrentView is { Kind: TestPackViewKind.Journey, JourneyId: { } journey } ? $"{SectionId(journey)}-heading"
+        : CurrentView?.Kind switch { TestPackViewKind.Verification => "snt-verification-heading", TestPackViewKind.Rules => "snt-rules-heading", TestPackViewKind.History => "snt-history-heading", TestPackViewKind.Security => "snt-security-heading", _ => "snt-overview-heading" };
+
+    /// <summary>A tab link was clicked: once its view is shown (the link navigates; the query reaches OnParametersSet), focus moves to the
+    /// view's heading, as with the in-page «Åpne» buttons.</summary>
+    private string? _focusOnArrival;
+    private void FocusOnArrival(string? viewId)
+    {
+        if (viewId is null) return;
+        if (viewId == _tab) _focusAfterRender = HeadingOfCurrentView();
+        else _focusOnArrival = viewId;
     }
 
     /// <summary>Opens the run inside Rapportmottak (the shared journey panel, embedded); nothing is started.</summary>
@@ -1195,7 +1233,6 @@
 
     // ── Skolenærvær med ett klikk ──
     private LocalTesterTrustRegistration? _trust;
-    private SkoleNaervaerDefaultSetupResult? _defaultSetup;
     private IReadOnlyList<SkoleNaervaerDryRun> _dryRuns = [];
     private IReadOnlyList<LocalPeriodLockRun> _locks = [];
     private bool _quickBusy;
@@ -1208,11 +1245,68 @@
         if (_profile is null) return;
         try
         {
-            _defaultSetup = (await api.SkoleNaervaerDefaultSetupAsync(_profile.Id, _profile.EnvironmentType.ToString(), false, _disposed.Token))?.Value;
             _dryRuns = (await api.SkoleNaervaerDryRunsAsync(_profile.Id, _disposed.Token))?.Value ?? [];
             if (SkoleNaervaerQuickRun.IsLocal(_profile.EnvironmentType)) _locks = (await api.SkoleNaervaerLocalPeriodLocksAsync(_profile.Id, _disposed.Token))?.Value ?? [];
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NullReferenceException) { }
+        await LoadHistoryAsync(api);
+    }
+
+    // ── One history + «Registrer i testplaner» (2026-12-11) ──
+    private IReadOnlyList<IntegrationJourneyRunSummary> _journeyRuns = [];
+    private IReadOnlyList<ActiveEventRunSummary> _educationRuns = [];
+    private IReadOnlyList<IntegrationDefinition> _catalogIntegrations = [];
+    private string? _projectKey;
+    private string? _recordNotice;
+    private bool _recordOk;
+    private string? _recording;
+    private readonly HashSet<string> _recorded = new(StringComparer.Ordinal);
+
+    private IReadOnlyList<SkoleNaervaerHistory.Row> HistoryRows => SkoleNaervaerHistory.Build(_dryRuns, _locks, _journeyRuns, _educationRuns);
+
+    /// <summary>The Utdanningsdata integration of the journey (its matched catalog integration), for the embedded Active Event tests.</summary>
+    private static string? EducationIntegrationId(IntegrationJourneyView view) => view.MatchedIntegrations.Select(m => m.IntegrationId).OfType<string>().FirstOrDefault();
+
+    private async Task LoadHistoryAsync(IIntegrationJourneysApiService api)
+    {
+        if (_profile is null) return;
+        try { _journeyRuns = (await api.HistoryAsync(_profile.Id, PackId, null, null, _disposed.Token))?.Value ?? []; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NullReferenceException) { }
+        if (Services.GetService<IActiveEventsApiService>() is { } events)
+        {
+            try { _educationRuns = (await events.HistoryAsync(_profile.Id, new ActiveEventHistoryFilter(SkoleNaervaerHistory.EducationExtensionId), _disposed.Token))?.Value ?? []; }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NullReferenceException) { }
+        }
+        try { _catalogIntegrations = (await IntegrationApi.GetCatalogAsync(_profile, _disposed.Token))?.Integrations ?? []; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NullReferenceException or InvalidOperationException or NotImplementedException) { }
+        if (Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+        {
+            try { _projectKey = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException) { }
+        }
+    }
+
+    /// <summary>«Registrer i testplaner» for one run: disabled with the reason when it cannot be registered.</summary>
+    private RenderFragment RecordButton(SkoleNaervaerHistory.Row row) => __builder =>
+    {
+        var why = _recorded.Contains(row.RunId) ? "Allerede registrert for denne kjøringen." : SkoleNaervaerHistory.CannotRecord(row, _projectKey);
+        <Button Size="UiSize.Sm" Icon="IconName.ClipboardCheckmark" Disabled="@(why is not null)" Busy="@(_recording == row.RunId)" OnClick="() => RecordAsync(row)"
+                Title="@(why ?? "Skriver Bestått eller Feilet på testtilfellene som navngir denne kjøringen i «Sjekk i Integration review» — én gang per kjøring.")"
+                data-testid="snt-record" data-run="@row.RunId">Registrer i testplaner</Button>
+    };
+
+    private async Task RecordAsync(SkoleNaervaerHistory.Row row)
+    {
+        if (_projectKey is not { Length: > 0 } project || Services.GetService<IIntegrationJourneysApiService>() is not { } api) return;
+        _recording = row.RunId; _recordNotice = null;
+        try
+        {
+            var result = await api.RecordIntegrationReviewAsync(new IntegrationReviewRecordRequest(project, row.RunId, _profile?.Name ?? _profile?.Id, [row.ToResult()]), _disposed.Token);
+            if (result.Value is { } writes) { (_recordOk, _recordNotice) = (true, SkoleNaervaerHistory.RecordSummary(writes)); _recorded.Add(row.RunId); }
+            else (_recordOk, _recordNotice) = (false, result.Error ?? "Ingenting ble registrert.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (_recordOk, _recordNotice) = (false, "BirkNext-backenden svarte ikke. Prøv igjen."); }
+        finally { _recording = null; }
     }
 
     private async Task QuickAsync(Func<IIntegrationJourneysApiService, Task> action)
@@ -1230,6 +1324,7 @@
         if (result.Value?.Run is not { } run) { _quickMessage = result.Value?.Refused ?? result.Error ?? "Kjøringen startet ikke."; return; }
         var stored = (await api.SkoleNaervaerDryRunsAsync(_profile.Id, _disposed.Token)).Value;
         _dryRuns = stored is { Count: > 0 } ? stored : [run];
+        _quickMessage = "Tørrkjøringen er lagret. Registrer resultatet i testplaner med knappen ved resultatet.";
     });
 
     private Task CleanupAsync() => QuickAsync(async api =>
@@ -1252,6 +1347,7 @@
         var signIn = new Uri(Navigation.Uri).Query.Contains("altinn-sign-in=", StringComparison.Ordinal);
         _tab = signIn ? RapportmottakId : Tab is { Length: > 0 } requested ? requested : TestPackOverview;
         if (signIn) _runOpen = true;
+        if (_focusOnArrival is { } arriving && arriving == _tab) { _focusOnArrival = null; _focusAfterRender = HeadingOfCurrentView(); }
         await LoadForTabAsync();
     }
 

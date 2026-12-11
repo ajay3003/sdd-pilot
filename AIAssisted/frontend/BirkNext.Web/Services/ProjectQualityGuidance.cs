@@ -19,7 +19,7 @@ public static class RecommendedActionHelp
             _ when r.StartsWith(DashboardPresentation.DocumentReviewRoute, StringComparison.Ordinal) => "quality-reviews",
             _ when r.StartsWith(DashboardPresentation.TraceabilityRoute, StringComparison.Ordinal) || key.Contains("Traceability", StringComparison.OrdinalIgnoreCase)
                 || key.Contains("Implementation", StringComparison.OrdinalIgnoreCase) => "traceability",
-            _ when r.StartsWith("api-quality-review/contracts", StringComparison.Ordinal) => "contract-testing",
+            _ when r.StartsWith("api-quality-review?view=contracts", StringComparison.Ordinal) => "contract-testing",
             _ when r.StartsWith(DashboardPresentation.PerformanceRoute, StringComparison.Ordinal) => "performance-test-review",
             _ when r.EndsWith("-explorer", StringComparison.Ordinal) => "explorers",
             _ => "recommended-workflow",
@@ -87,7 +87,7 @@ public static class ProjectQualityStages
         {
             null => new("run", 4, "Prepare & run tests", "Contract, integration and browser tests against an approved Target Environment.", "Not read", "Recorded runs were not read here.", "Open Test Execution & Evidence", "execution-results", "execution-results", ProjectQualityStageState.NotStarted),
             { Readable: false } => new("run", 4, "Prepare & run tests", "Contract, integration and browser tests against an approved Target Environment.", "Unavailable", "Test Execution & Evidence could not be read; this is not the same as no runs.", "Open Test Execution & Evidence", "execution-results", "execution-results", ProjectQualityStageState.NotStarted),
-            { Runs: 0 } => new("run", 4, "Prepare & run tests", "Contract, integration and browser tests against an approved Target Environment.", "No recorded runs", "Nothing has been executed yet. Generated tests are not executions.", "Open Contract Testing", "api-quality-review/contracts", "contract-testing", ProjectQualityStageState.NotStarted),
+            { Runs: 0 } => new("run", 4, "Prepare & run tests", "Contract, integration and browser tests against an approved Target Environment.", "No recorded runs", "Nothing has been executed yet. Generated tests are not executions.", "Open Contract checks", "api-quality-review?view=contracts", "contract-testing", ProjectQualityStageState.NotStarted),
             { } e => new("run", 4, "Prepare & run tests", "Contract, integration and browser tests against an approved Target Environment.", $"{e.Runs} recorded run{(e.Runs == 1 ? "" : "s")}",
                 $"{e.Passed} passed · {e.Failed} failed or error. A historical result is not evidence for changed definitions.", "Open Test Execution & Evidence", "execution-results", "execution-results", ProjectQualityStageState.InProgress),
         };

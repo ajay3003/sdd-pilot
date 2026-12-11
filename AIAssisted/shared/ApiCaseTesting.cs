@@ -19,6 +19,7 @@ public static class CaseTools
     public const string Manual = "Manuell";
     public const string ApiQualityReview = "API Quality Review";
     public const string EndpointDiscovery = "Endpoint Discovery";
+    /// <summary>2026-12-11: the Kode 6/7 page moved into API Quality Review; a case that still names «Kode 6/7» reads as API Quality Review.</summary>
     public const string Kode67 = "Kode 6/7";
     public const string Skolenaervaer = "Skolenærvær";
     public const string ContractTesting = "Contract Testing";
@@ -36,7 +37,7 @@ public static class CaseTools
 
     public static IReadOnlyList<string> Parse(string? value) =>
         [.. (value ?? "").Split([';', ',', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => All.FirstOrDefault(a => string.Equals(a, t, StringComparison.OrdinalIgnoreCase)) ?? t)
+            .Select(t => string.Equals(t, Kode67, StringComparison.OrdinalIgnoreCase) ? ApiQualityReview : All.FirstOrDefault(a => string.Equals(a, t, StringComparison.OrdinalIgnoreCase)) ?? t)
             .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     public static string Join(IEnumerable<string> tools) => string.Join("; ", tools.Distinct(StringComparer.OrdinalIgnoreCase));
@@ -69,7 +70,9 @@ public sealed record ApiCaseChange(string Target, string Value);
 
 /// <summary>2026-12-10 (user: «How are assertions handled» → «yes» to exact checks): besides text checks, a field by path (= / !=), empty, present
 /// or missing, a count, the response time and a response header.</summary>
-public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError, FieldEquals, FieldNotEquals, FieldEmpty, FieldExists, FieldMissing, Count, Time, Header }
+/// <remarks>2026-12-11: <see cref="SameAsNonexistent"/> — «samme svar som et barn som ikke finnes» (anti-disclosure, from the Kode 6/7 probe): the case is sent a
+/// second time with its id replaced by a random one that does not exist, and both answers must be alike (status, data or not, error codes).</remarks>
+public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError, FieldEquals, FieldNotEquals, FieldEmpty, FieldExists, FieldMissing, Count, Time, Header, SameAsNonexistent }
 
 /// <summary>One check. <see cref="Path"/>: a JSON path («data.reportMonth.reports[0].period») or a header name; <see cref="Op"/>: =, !=, &lt;, &lt;=, &gt;, &gt;= or «inneholder».</summary>
 public sealed record ApiCaseExpectation(ApiExpectationKind Kind, string Value)
@@ -90,6 +93,9 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
     public const string VariablesKey = "graphql-variables";
     /// <summary>2026-12-11: «Pålogging for kallet» — «Egen» = the tester's own sign-in, never an API credential (a 403 case on an app-role API).</summary>
     public const string SignInKey = "api-sign-in";
+    /// <summary>2026-12-11 (Kode 6/7 moved to API Quality Review): «Kjør som» — the person the call is made as, a Test Data row
+    /// («kode67-saksbehandlere/saksbehandler-b» or «{testdata:kode67-saksbehandlere/saksbehandler-b}»). Its brukerId must be the signed-in user.</summary>
+    public const string RunAsKey = "run-as";
     public static bool OwnSignIn(string? value) =>
         value is { Length: > 0 } v && (v.Contains("egen", StringComparison.OrdinalIgnoreCase) || v.Contains("own", StringComparison.OrdinalIgnoreCase)
             || v.Contains("bruker", StringComparison.OrdinalIgnoreCase) || v.Contains("tester", StringComparison.OrdinalIgnoreCase));
@@ -160,6 +166,7 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
         {
             var lower = raw.ToLowerInvariant();
             if (lower is "ingen feil" or "no error" or "no errors") { list.Add(new(ApiExpectationKind.NoGraphQlError, "")); continue; }
+            if (ApiCaseAntiDisclosure.Phrase.IsMatch(raw)) { list.Add(new(ApiExpectationKind.SameAsNonexistent, "")); continue; }
             if (Exact(raw) is { } exact) { list.Add(exact); continue; }
             var colon = raw.IndexOf(':');
             var key = colon > 0 ? raw[..colon].Trim().ToLowerInvariant() : "";
@@ -396,6 +403,9 @@ public static class ApiCaseRunner
                     checks.Add(new(name, held, shown));
                     break;
                 }
+                case ApiExpectationKind.SameAsNonexistent:
+                    // Judged by the run service, which sends the second (nonexistent id) request; here it is only named.
+                    break;
                 case ApiExpectationKind.Status:
                     var ok = int.TryParse(e.Value, out var wanted) ? wanted == status : e.Value.Length == 3 && e.Value.EndsWith("xx", StringComparison.OrdinalIgnoreCase) && e.Value[0] == (char)('0' + status / 100);
                     checks.Add(new($"Status {e.Value}", ok, $"The answer was HTTP {status}."));
@@ -425,6 +435,7 @@ public static class ApiCaseRunner
     /// <summary>How a check reads on the result, in the tester's own words.</summary>
     public static string Label(ApiCaseExpectation e) => e.Kind switch
     {
+        ApiExpectationKind.SameAsNonexistent => ApiCaseAntiDisclosure.Label,
         ApiExpectationKind.FieldEquals => $"{e.Path} = {e.Value}",
         ApiExpectationKind.FieldNotEquals => $"{e.Path} != {e.Value}",
         ApiExpectationKind.FieldEmpty => $"{e.Path} er tom",
@@ -580,7 +591,15 @@ public sealed record ApiCaseDirectRunRequest
     public string? GraphQlVariables { get; init; }
     /// <summary>2026-12-11: the case's «Pålogging for kallet» is «Egen»: the run uses the tester's own sign-in, never an API credential.</summary>
     public bool OwnSignIn { get; init; }
+    /// <summary>2026-12-11: «Kjør som» — the Test Data row of the person the call is made as (see <see cref="ApiCaseSpec.RunAsKey"/>).</summary>
+    public string? RunAs { get; init; }
 }
+
+/// <summary>2026-12-11: whether each «Kjør som» person of the listed cases has a sign-in in the selected Target Environment.</summary>
+public sealed record ApiCaseRunAsStatusRequest(string ProfileId, string? ContextFingerprint, string EnvironmentType, string TargetUrl, List<string> RunAs);
+
+/// <summary>One «Kjør som» person: its name from Test Data, and whether a run as that person can sign in (Ready), else why not.</summary>
+public sealed record ApiCaseRunAsStatus(string RunAs, string Name, bool Ready, string Reason);
 
 /// <summary>2026-12-10: which in-memory request/response of an API case sent from the case to show.</summary>
 public sealed record ApiCaseExchangeQuery(string ProfileId, string CallId);
@@ -599,10 +618,14 @@ public sealed record ApiCaseRunResult(Guid Id, string PlanId, string PlanName, s
     public ApiCaseCause Cause { get; init; }
     /// <summary>The API the case called, as host-less area («/api/skole»); null when no address was built.</summary>
     public string? Api { get; init; }
+    /// <summary>2026-12-11: the person the call was made as («Saksbehandler B – uten gradert tilgang»), when the case has «Kjør som».</summary>
+    public string? RunAs { get; init; }
+    /// <summary>2026-12-11: Passed or Failed was written to the case in its testplan (current round), so Testplaner shows it.</summary>
+    public bool RecordedInPlan { get; init; }
 }
 
 /// <summary>Why a case run did not give a judgement (or failed for a reason outside the case's checks).</summary>
-public enum ApiCaseCause { None, WaitingForSignIn, SignInRefused, NotPermitted, SignInNotAvailable, Unreachable, CaseIncomplete, NotSupported, NeedsApiCredential }
+public enum ApiCaseCause { None, WaitingForSignIn, SignInRefused, NotPermitted, SignInNotAvailable, Unreachable, CaseIncomplete, NotSupported, NeedsApiCredential, WrongIdentity }
 
 /// <summary>One API case of a testplan, as API Quality Review lists it (the case's own fields; <see cref="Readable"/> = the call can be read).</summary>
 public sealed record ApiTestCaseView(string CaseId, string StableId, string Title, IReadOnlyList<string> Tools, string? Operation, string? Changes, string? Expect,
@@ -613,6 +636,8 @@ public sealed record ApiTestCaseView(string CaseId, string StableId, string Titl
     public string? GraphQlVariables { get; init; }
     /// <summary>2026-12-11: «Pålogging for kallet» = «Egen» (the tester's own sign-in, never an API credential).</summary>
     public bool OwnSignIn { get; init; }
+    /// <summary>2026-12-11: «Kjør som» — the Test Data row of the person the call is made as; null = the environment's sign-in.</summary>
+    public string? RunAs { get; init; }
     /// <summary>The case carries its whole request: a REST path, or a GraphQL document. Then no captured call is needed.</summary>
     /// <summary>2026-12-10: the checks of Run API Quality Review the case names in «Sjekk i API review» (ids, see <see cref="ApiReviewCaseChecks"/>).</summary>
     public IReadOnlyList<string> ReviewChecks { get; init; } = [];
@@ -628,12 +653,19 @@ public sealed record ApiTestPlanView(Guid PlanId, string PlanName, string? Kind,
 
 public static class ApiTestPlans
 {
+    /// <summary>2026-12-11: who a result written back from an API case run is by, and the evidence marker that makes it once per run.</summary>
+    public const string By = "API Quality Review";
+    public const string CaseRunMarker = "aqr-case-run:";
+
     /// <summary>The plan's API Quality Review cases, or null when it has none. 2026-12-11 (user: «We should have common rules engine»): which cases
     /// are in use and which belong to the tool come from <see cref="ToolTestPlans"/>, the rule Performance Test Review uses too; only the
     /// request a case carries is API-specific.</summary>
     public static ApiTestPlanView? View(TestPlanDraft plan)
     {
-        var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && (ToolTestPlans.UsesTool(c, CaseTools.ApiQualityReview) || ApiReviewCaseChecks.IsReviewChecked(c.Edits))).Select(c =>
+        // 2026-12-11 (Kode 6/7 → API Quality Review): a manual case that only names the tool (no request of its own, no review check — e.g. the
+        // Kode 6/7 manual testplan, whose «Kode 6/7» now reads as API Quality Review) is done by a tester, never listed to run here.
+        var cases = plan.Cases.Where(c => ToolTestPlans.Active(c) && (ToolTestPlans.UsesTool(c, CaseTools.ApiQualityReview) || ApiReviewCaseChecks.IsReviewChecked(c.Edits))
+            && !(c.EffectiveExecutionMethod == TestExecutionMethod.Manual && ApiCaseSpec.From(c.Edits) is null && !ApiReviewCaseChecks.IsReviewChecked(c.Edits))).Select(c =>
         {
             var spec = ApiCaseSpec.From(c.Edits);
             return new ApiTestCaseView(c.Source.ScenarioId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle,
@@ -644,6 +676,7 @@ public static class ApiTestPlans
                 GraphQlQuery = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.QueryKey),
                 GraphQlVariables = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.VariablesKey),
                 OwnSignIn = ApiCaseSpec.OwnSignIn(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.SignInKey)),
+                RunAs = ApiCaseRunAs.Parse(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.RunAsKey))?.Reference,
                 ReviewChecks = [.. ApiReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)],
             };
         }).ToList();
@@ -793,3 +826,77 @@ public sealed record ApiReviewCheckedView(IReadOnlyList<ApiReviewCheckedPlanView
 
 /// <summary>What the write-back after a stored review run did for one case.</summary>
 public sealed record ApiReviewCaseWrite(Guid PlanId, string PlanName, string CaseId, string CaseTitle, ApiReviewCaseVerdictKind Verdict, bool Recorded, string Note);
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// 2026-12-11 (user: «yes build it based on your suggestions» — Kode 6/7 page → API Quality Review): who a case runs as, and the anti-disclosure
+// check, as rules any API case can use. Ported from the Kode 6/7 probe (ClassificationLiveProbe): an unauthorized graded child must answer
+// exactly like a nonexistent id — same status, data or not, same error codes (timing not measured).
+// ─────────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>«Kjør som»: a Test Data row of a person («kode67-saksbehandlere/saksbehandler-b»). Never a password or token — only who.</summary>
+public sealed record ApiCaseRunAs(string Alias, string Row)
+{
+    public string Reference => $"{Alias}/{Row}";
+
+    /// <summary>«alias/row» or «{testdata:alias/row}» (with or without a trailing «/brukerId»); null for anything else.</summary>
+    public static ApiCaseRunAs? Parse(string? value)
+    {
+        var text = (value ?? "").Trim().Trim('«', '»').Trim();
+        if (text.StartsWith("{testdata:", StringComparison.OrdinalIgnoreCase) && text.EndsWith('}')) text = text[10..^1];
+        var parts = text.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length is 2 or 3 && parts.All(p => System.Text.RegularExpressions.Regex.IsMatch(p, @"^[A-Za-z0-9_.-]+$")) ? new(parts[0], parts[1]) : null;
+    }
+
+    /// <summary>The person's brukerId (object id) and name from Test Data, or why the row cannot be used. Never a password or token.</summary>
+    public (Guid UserId, string Name, string? Problem) Resolve(Func<string, TestData.TestDataResourceContent?> find)
+    {
+        if (find(Alias) is not { } content) return (Guid.Empty, Reference, $"«Kjør som»: Test Data «{Alias}» does not exist. Add it in Test Data (it is seeded with the testplan).");
+        if (content.Rows.FirstOrDefault(r => string.Equals(r.Id, Row, StringComparison.OrdinalIgnoreCase)) is not { } r)
+            return (Guid.Empty, Reference, $"«Kjør som»: Test Data «{Alias}» has no row «{Row}».");
+        string? Value(string name) => r.Values.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+        var name = Value("navn") is { Length: > 0 } n ? n : Row;
+        return Guid.TryParse(Value("brukerId"), out var id) && id != Guid.Empty
+            ? (id, name, null)
+            : (Guid.Empty, name, $"«Kjør som»: fill in «brukerId» for row «{Row}» in Test Data «{Alias}» (the person's object id in this environment).");
+    }
+
+    /// <summary>A Target Environment of type Local or Development: M2LB's development login, where a user's brukerId is its Bearer token (as the
+    /// Kode 6/7 page did). The brukerId is no secret; a server with a real login refuses it (401). API Quality Review never sends to a loopback
+    /// address (its host rule), so a local M2LB is reached by a DNS name.</summary>
+    public static bool LocalDevelopmentLogin(string? targetUrl, string? environmentType) =>
+        Uri.TryCreate(targetUrl, UriKind.Absolute, out _)
+        && environmentType is { } t && (t.Equals("Local", StringComparison.OrdinalIgnoreCase) || t.Equals("Development", StringComparison.OrdinalIgnoreCase));
+}
+
+public static class ApiCaseAntiDisclosure
+{
+    public const string Label = "Samme svar som et barn som ikke finnes";
+    /// <summary>«samme svar som et barn som ikke finnes», «samme svar som ukjent id», «same answer as a nonexistent id».</summary>
+    public static readonly System.Text.RegularExpressions.Regex Phrase = new(@"^\s*(samme svar som|same answer as)\b.*\b(ikke finnes|ikke-eksisterende|ukjent|nonexistent|non-existent|unknown)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The change whose value is the id to swap (the first change with a GUID value, after Test Data is resolved); null when none.</summary>
+    public static ApiCaseChange? IdChange(IReadOnlyList<ApiCaseChange> changes) => changes.FirstOrDefault(c => Guid.TryParse(c.Value.Trim('"'), out _));
+
+    /// <summary>What an answer shows without its values: answered (a GraphQL <c>data</c> object or a REST status), whether the asked field had data,
+    /// and the error codes. Two answers with the same signature cannot be told apart.</summary>
+    public static string Signature(int status, string? body, string? field)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(body)) return $"{status}|empty";
+            var root = JsonNode.Parse(body);
+            if (root is not JsonObject o) return $"{status}|not-object";
+            var errors = o["errors"] is JsonArray a
+                ? string.Join(",", a.Select(x => x?["extensions"]?["code"]?.GetValue<string>() ?? "ERROR").Distinct().Order(StringComparer.Ordinal)) : "";
+            var data = o["data"] as JsonObject;
+            var has = data is not null && (field is null ? data.Any(p => p.Value is JsonObject or JsonArray) : data[field] is JsonObject or JsonArray);
+            return $"{status}|{(data is null ? "no-data" : has ? "data" : "null")}|{errors}";
+        }
+        catch (JsonException) { return $"{status}|not-json"; }
+    }
+
+    public static ApiCaseCheck Check(string graded, string nonexistent) => graded == nonexistent
+        ? new(Label, true, "Indistinguishable from a nonexistent id by status, data and error codes (timing not measured).")
+        : new(Label, false, $"The answers differ (this case: {graded}; a nonexistent id: {nonexistent}), so the child's existence can be inferred.");
+}

@@ -48,12 +48,8 @@ public sealed class TestDataWorkflowTests(ITestOutputHelper output) : IAsyncLife
             await setCard.GetByTestId("td-builtin-restore").ClickAsync();
             await Assertions.Expect(setCard.GetByTestId("td-builtin-set-state")).ToContainTextAsync("Everything is present", new() { Timeout = 30000 });
 
-            // 1. The Kode 6/7 page links straight to the built-in group on the Data tab.
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/security-classification-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            var editLink = page.GetByTestId("k67-edit-data");
-            await editLink.WaitForAsync(new() { Timeout = 120000 });
-            await editLink.ClickAsync();
-            await page.WaitForURLAsync("**/test-data?set=kode67", new() { Timeout = 60000 });
+            // 1. The built-in group opens on the Data tab by its link (2026-12-11: the Kode 6/7 page that linked here is gone).
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-data?set=kode67", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("td-section-data")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 60000 });
             var group = page.Locator("[data-testid=td-group][data-group=set-kode67]");
             await group.WaitForAsync(new() { Timeout = 60000 });

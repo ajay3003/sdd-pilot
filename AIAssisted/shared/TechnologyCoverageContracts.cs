@@ -354,8 +354,9 @@ public static class ReviewCatalog
         new("pipeline-review", "Pipeline Review", "pipeline-review", [Capability.Pipeline], "Build and deployment pipeline structure."),
         new("azure-environment", "Azure Environment", "azure-environment", [Capability.CloudHosted], "Read-only Azure Resource Manager inventory."),
         new("critical-e2e-regression", "UI Test Automation", "ui-test-automation", [Capability.BrowserTarget], "Critical user journeys in a browser."),
-        new("security-classification-review", "M01 – Gradert tilgang (Kode 6/7)", "security-classification-review", [Capability.DomainExtension],
-            "M01 / M2LB graded access (Kode 6 / Kode 7) over the shared Security Classification evidence. Not a generic security review.", DomainExtensionIds.M2lbChildSecurityClassification),
+        // 2026-12-11: the M01 page is gone; the id stays (applicability of the M2LB extension), the link opens the Kode 6/7 API testplan in API Quality Review.
+        new("security-classification-review", "M01 – Gradert tilgang (Kode 6/7)", "api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende", [Capability.DomainExtension],
+            "M01 / M2LB graded access (Kode 6 / Kode 7): the Kode 6/7 API testplan's cases, each run as a case handler from Test Data. Not a generic security review.", DomainExtensionIds.M2lbChildSecurityClassification),
     ];
 
     public static ReviewDescriptor? Find(string reviewId) => All.FirstOrDefault(r => r.ReviewId == reviewId);

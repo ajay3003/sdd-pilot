@@ -177,7 +177,7 @@ public sealed class ClassificationSeedSource(TestPlanSuggestionService service) 
     }
 }
 
-/// <summary>Connected systems → Integration catalog: the M2LB DEV template (platforms and integrations) of one Target Environment.</summary>
+/// <summary>Target Environment → Integration Catalog: the M2LB DEV template (platforms and integrations) of one Target Environment.</summary>
 public sealed class IntegrationCatalogSeedSource(IIntegrationCatalogService catalog, TimeProvider? clock = null) : ISeedSource
 {
     public string Id => SeedSources.IntegrationCatalog;
@@ -192,7 +192,7 @@ public sealed class IntegrationCatalogSeedSource(IIntegrationCatalogService cata
         var integrationIds = M2lbDevIntegrationSeed.Integrations(scope.EnvironmentId, now).Select(d => d.Id).ToList();
         var platforms = current.Platforms.Where(p => platformIds.Contains(p.Id)).ToList();
         var integrations = current.Integrations.Where(d => integrationIds.Contains(d.Id)).ToList();
-        return [new SeedSet(Id, M2lbDevIntegrationSeed.Name, M2lbDevIntegrationSeed.TemplateName, "Connected systems",
+        return [new SeedSet(Id, M2lbDevIntegrationSeed.Name, M2lbDevIntegrationSeed.TemplateName, "Integration Catalog",
             "Seeded when you apply the M2LB DEV template to a Development environment", SeedScopeKind.Environment, "/admin/system-settings?section=target-environments&tab=integrations",
             "Platforms and integrations you added are kept.")
         {
@@ -212,14 +212,15 @@ public sealed class IntegrationCatalogSeedSource(IIntegrationCatalogService cata
     }
 }
 
-/// <summary>Connected systems → Skolenærvær: the default setup (Altinn values and the report-intake integration) of one Target Environment.</summary>
+/// <summary>Skolenærvær: the default setup of one Target Environment — Altinn values in Connected Systems → Altinn and the report-intake record
+/// (with its webhook) in the Integration Catalog. Applied by this seed engine only (2026-12-11: never on opening a page).</summary>
 public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup, IIntegrationJourneyPackRegistry registry, IIntegrationCatalogService catalog,
     TestPlanSuggestionService? plans = null) : ISeedSource
 {
     public string Id => SeedSources.SkoleNaervaerSetup;
     public const string Key = "skolenaervaer-default-setup";
-    public const string Trigger = "Seeded when a Skolenærvær source (M2LB, Meldingsutveksleren or the Altinn app) is imported and a Local, DEV or QA environment is active; opening the Skolenærvær page applies it too";
-    public const string TriggerNorwegianText = "Lagt inn når en Skolenærvær-kilde (M2LB, Meldingsutveksleren eller Altinn-appen) er importert og et lokalt miljø, DEV eller QA er aktivt; åpnes Skolenærvær-siden, legges det også inn";
+    public const string Trigger = "Seeded when a Skolenærvær source (M2LB, Meldingsutveksleren or the Altinn app) is imported and a Local, DEV or QA environment is active";
+    public const string TriggerNorwegianText = "Lagt inn når en Skolenærvær-kilde (M2LB, Meldingsutveksleren eller Altinn-appen) er importert og et lokalt miljø, DEV eller QA er aktivt";
 
     /// <summary>The project's import is recognised as Skolenærvær (an application source role of the pack, never infrastructure alone): the
     /// default setup is applied to the active non-Production environment, once per item (a value a tester clears stays cleared).</summary>
@@ -239,8 +240,8 @@ public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup
         var production = IntegrationTemplates.IsProduction(scope.EnvironmentType);
         var applied = setup.AppliedItems(scope.EnvironmentId);
         var items = SkoleNaervaerDefaultSetup.Values(scope.EnvironmentType).Count + 1;
-        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Skolenærvær default setup", "Connected systems",
-            Trigger, SeedScopeKind.Environment, "/extensions/skolenaervaer",
+        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Skolenærvær default setup", "Skolenærvær",
+            Trigger, SeedScopeKind.Environment, "/integration-quality-review?view=skolenaervaer",
             "Altinn settings it does not fill, and integrations you added, are kept. Trust, secrets and identities are never touched.")
         {
             Applied = applied is not null, Items = items,

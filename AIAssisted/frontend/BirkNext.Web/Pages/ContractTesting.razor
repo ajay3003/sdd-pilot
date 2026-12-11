@@ -1,4 +1,3 @@
-@page "/api-quality-review/contracts"
 @using BirkNext.ContractTesting
 @using BirkNext.ExecutionEvidence
 @using BirkNext.SourceDomains
@@ -8,21 +7,25 @@
 @inject IServiceProvider Services
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject NavigationManager Nav
-
-<PageTitle>Contract Testing</PageTitle>
+@inject IJSRuntime JS
+@using RP = BirkNext.Web.Services.ContractRunPresentation
 
 @* Contract Testing (API Quality Review): import an OpenAPI contract or a GraphQL schema into the registry (immutable versions), explore its operations, generate draft
    tests, bind Test Data pinned by version, check readiness and run through Execution Evidence. Opening anything here never sends a request;
    only "Run selected" does, and only for tests that are Ready. State lives in the URL. *@
 <div class="ct" data-testid="ct-page" aria-busy="@(_loading ? "true" : "false")">
-    <PageHeader Title="Contract Testing" Description="Import the API contracts Source Analysis found, generate tests and synthetic test data in one step, check what is ready and run it. What was sent and received is saved in Execution Results.">
-        <TitleContent>
-            <PageInfoTip Label="About Contract Testing" TestId="ct-info" PanelTestId="ct-info-panel" GuideTopic="contract-testing">Contract Testing starts from the API contract (OpenAPI or a GraphQL schema). It stores each contract version, generates tests and synthetic test data from it, binds Test Data, checks what is ready, runs the tests and shows how much of the contract is covered. Choose the contract version here. Use it to test that the API matches its contract.</PageInfoTip>
-        </TitleContent>
-        <ChildContent><BirkNext.Web.Components.HelpLink Topic="contract-testing" /></ChildContent>
-    </PageHeader>
-    <p class="page-lead" data-testid="ct-which-page">Testing that an API matches its contract (OpenAPI or GraphQL schema)? Stay here. To judge real calls and run testplans with real calls, use <a href="api-quality-review">API Quality Review</a>.</p>
-    <p class="ct-back"><a href="api-quality-review">← API Quality Review</a> · <a href="execution-results">Execution Results</a> · <a href="test-data">Test Data</a> · <a href="integration-suites" data-testid="ct-suites-link">Integration suites</a></p>
+    @* 2026-12-11 (user: «build it as AQR tab and remove it»): Contract Testing is API Quality Review's «Contract checks» tab. AQR's header,
+       environment and sign-in frame it; this tab says only what is its own: which part calls the API and which only reads files. *@
+    <div class="ct-intro" data-testid="ct-which-page">
+        <p class="page-lead">Checks each API against its own contract (OpenAPI for REST, the schema for GraphQL). Import a service's contract, generate tests and synthetic
+            test data in one step, then run them against the selected Target Environment.</p>
+        <span class="ct-intro-halves">
+            <Tooltip Text="@ContractChecks.RunningTooltip" Focusable="true"><Tag Color="UiColor.Info" data-testid="ct-calls-api">Contract tests · calls the API</Tag></Tooltip>
+            <Tooltip Text="@ContractChecks.StaticTooltip" Focusable="true"><Tag Color="UiColor.Neutral" data-testid="ct-reads-files">From the source · no calls</Tag></Tooltip>
+            <PageInfoTip Label="About Contract checks" TestId="ct-info" PanelTestId="ct-info-panel" GuideTopic="contract-testing">Contract checks start from the API contract (OpenAPI or a GraphQL schema). Each contract version is kept, tests and synthetic test data are generated from it, Test Data can be bound, readiness is checked, and only «Run» sends requests — to the selected Target Environment. Choose the contract version here (Contract review): the review uses it. Use it to test that the API matches its contract. «From the source — no calls» compares contract versions and the frontend's copies of a schema with the service's own contract without sending anything.</PageInfoTip>
+        </span>
+    </div>
+    <p class="ct-back"><a href="execution-results" title="What each contract test run sent and received">Execution Results</a> · <a href="test-data" title="Values the generated tests can use instead of synthetic data">Test Data</a> · <a href="integration-suites" data-testid="ct-suites-link" title="Chain contract tests into an end-to-end integration flow">Integration suites</a></p>
 
     <nav class="ct-workspace" aria-label="Contract Testing workspace" data-testid="ct-workspace">
         @if (_projects is { Count: > 0 } projects)
@@ -38,7 +41,7 @@
             @foreach (var (key, label) in Modes)
             {
                 var on = ShowWorkspace && Mode == key;
-                <a class="ct-mode @(on ? "ct-mode-on" : null)" aria-current="@(on ? "page" : null)" href="@WorkspaceLink(key, Project)" data-testid="ct-mode-@key">@label</a>
+                <a class="ct-mode @(on ? "ct-mode-on" : null)" aria-current="@(on ? "page" : null)" href="@WorkspaceLink(key, Project)" data-testid="ct-mode-@key" title="@ModeTip(key)">@label</a>
             }
         </span>
     </nav>
@@ -206,7 +209,7 @@
 @code {
     [SupplyParameterFromQuery(Name = "contract")] public string? ContractKey { get; set; }
     [SupplyParameterFromQuery(Name = "v")] public int? VersionQuery { get; set; }
-    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "cview")] public string? ViewQuery { get; set; }
     [SupplyParameterFromQuery(Name = "test")] public Guid? TestId { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public int? FromQuery { get; set; }
     [SupplyParameterFromQuery(Name = "import")] public bool? ImportQuery { get; set; }
@@ -220,8 +223,15 @@
     [SupplyParameterFromQuery(Name = "file")] public string? FileQuery { get; set; }
     [SupplyParameterFromQuery(Name = "operation")] public string? OperationQuery { get; set; }
 
-    private static readonly (string Key, string Label)[] Modes = [("import", "Import"), ("configure", "Configure environment"), ("coverage", "Project coverage"), ("review", "API Quality Review")];
+    private static readonly (string Key, string Label)[] Modes = [("import", "Import"), ("configure", "Configure environment"), ("coverage", "Project coverage"), ("review", "Contract review")];
     /// <summary>The workspace (import, bulk configuration, project coverage) shows when no contract is open, or on request next to one.</summary>
+    private static string ModeTip(string key) => key switch
+    {
+        "import" => "Choose the services' contracts and import them; tests and synthetic test data are generated in the same step. Nothing is sent.",
+        "configure" => "Set the endpoint and sign-in each imported contract uses in the selected Target Environment.",
+        "coverage" => "How much of each project's contracts has tests, Test Data and runs.",
+        _ => "Contract quality findings read from the imported contracts (no calls).",
+    };
     private bool ShowWorkspace => ContractKey is null || ImportQuery == true || ModeQuery is not null;
     private string Mode => ModeQuery is "configure" or "coverage" or "review" ? ModeQuery : "import";
     private bool ShowImport => ShowWorkspace && Mode == "import";
@@ -233,7 +243,7 @@
     private string? _keysProject;
 
     private static string WorkspaceLink(string? mode, string? project) =>
-        "api-quality-review/contracts" + (mode is null && string.IsNullOrEmpty(project) ? "" : "?" + string.Join('&', new[]
+        ContractChecks.Link(mode is null && string.IsNullOrEmpty(project) ? null : string.Join('&', new[]
         {
             mode is null ? null : $"mode={mode}", string.IsNullOrEmpty(project) ? null : $"project={Uri.EscapeDataString(project)}",
         }.Where(x => x is not null)));
@@ -268,7 +278,13 @@
             ? $"integration-suites?snapshot={snapshot:D}&scope=api" + (SourceModule(info.SourcePath) is { } module ? $"&modules={Uri.EscapeDataString(module)}" : "")
             : "integration-suites";
 
-    private IEnumerable<SourceContractCandidate> VisibleSources => CI.Apply(_sourceContracts ?? [], new CI.Filter(_sourceFilter, _sourceProtocol, _sourceState));
+    /// <summary>2026-12-11: by default only the services' own contracts; «Show all files» (or a deep link to one file) shows client copies, extensions and test snapshots too.</summary>
+    private bool _showAllFiles;
+    private IEnumerable<SourceContractCandidate> VisibleSources => CI.Apply((_sourceContracts ?? []).Where(c => _showAllFiles || ContractChecks.IsServiceOwn(c)
+        || (FileQuery is { Length: > 0 } && string.Equals(c.File, FileQuery, StringComparison.OrdinalIgnoreCase))), new CI.Filter(_sourceFilter, _sourceProtocol, _sourceState));
+    private static readonly IReadOnlyList<BirkNext.Ui.ToggleGroup.ToggleItem> ProtocolItems = [new("all", "All"), new("rest", "REST / OpenAPI"), new("graphql", "GraphQL")];
+    private static readonly IReadOnlyList<Select.Item> StateItems = [new("all", "All"), new("actionable", "New and changed"), new("UpToDate", "Already imported"),
+        new("NeedsReview", "Needs identity review"), new("fragments", "Without root operations"), new("Archived", "Archived")];
 
     private static string StateLabel(SourceContractCandidate c) => c.State switch
     {
@@ -293,6 +309,15 @@
     }
 
     /// <summary>Imports the selected source contracts. Generating tests and synthetic data is a separate, explicit choice (never a remembered checkbox).</summary>
+    /// <summary>2026-12-11: «Import and generate» on one service's contract: the bulk import with exactly this file, tests and synthetic data included.</summary>
+    private async Task ImportAndGenerateOneAsync(SourceContractCandidate c)
+    {
+        _sourceSelected.Clear();
+        _sourceSelected.Add(SourceKey(c));
+        _confirmProjects = false;
+        await BulkImportAsync(true);
+    }
+
     private async Task BulkImportAsync(bool generate)
     {
         if (Api is not { } api || _sourceContracts is null) return;
@@ -365,19 +390,16 @@
         <p class="ct-muted" data-testid="ct-source-summary">@all.Count contract(s) in @all.Select(c => c.Module).Distinct().Count() module(s): @counts.GetValueOrDefault(SourceContractCandidateState.New) new,
             @counts.GetValueOrDefault(SourceContractCandidateState.Changed) changed, @counts.GetValueOrDefault(SourceContractCandidateState.UpToDate) up to date@(sum.Projects > 1 ? $", from {sum.Projects} projects" : ""). Only the analysis baseline snapshot of each source is listed.</p>
         <div class="ct-filterbar" role="search" aria-label="Filter source contracts">
-            <input type="search" class="form-control ct-search" placeholder="Search name, file, module or operation" aria-label="Search source contracts" data-testid="ct-source-search" @bind="_sourceFilter" @bind:event="oninput" />
-            <span class="ct-segment" role="group" aria-label="Protocol" data-testid="ct-source-protocol">
-                @foreach (var (key, label) in new[] { ("all", "All"), ("rest", "REST / OpenAPI"), ("graphql", "GraphQL") })
-                {
-                    <button type="button" class="ct-segment-btn @(_sourceProtocol == key ? "is-on" : null)" aria-pressed="@(_sourceProtocol == key ? "true" : "false")" data-testid="ct-source-protocol-@key" @onclick="() => _sourceProtocol = key">@label</button>
-                }
-            </span>
-            <label class="ct-inline">Show
-                <select class="form-control" data-testid="ct-source-state" @bind="_sourceState">
-                    <option value="all">All</option><option value="actionable">New and changed</option><option value="UpToDate">Already imported</option>
-                    <option value="NeedsReview">Needs identity review</option><option value="fragments">Without root operations</option><option value="Archived">Archived</option>
-                </select>
-            </label>
+            <SearchInput Label="Search source contracts" Placeholder="Search name, file, module or operation" Class="ct-search" data-testid="ct-source-search"
+                         Value="@_sourceFilter" ValueChanged="v => _sourceFilter = v" />
+            <ToggleGroup Label="Protocol" Items="ProtocolItems" Value="@_sourceProtocol" ValueChanged="v => _sourceProtocol = v" data-testid="ct-source-protocol" />
+            <Select Label="Show" Items="StateItems" Value="@_sourceState" ValueChanged="v => _sourceState = v" TestId="ct-source-state"
+                    Help="Narrow the list by import state: new and changed files are the ones an import would add." />
+            @* 2026-12-11: client copies, extensions and test snapshots repeat a service's contract — hidden unless asked for. *@
+            <Tooltip Text="@ContractChecks.HiddenFilesTooltip">
+                <Switch Label="@($"Show all files ({_sourceContracts?.Count(c => !ContractChecks.IsServiceOwn(c)) ?? 0} copies hidden)")" Checked="_showAllFiles"
+                        CheckedChanged="v => _showAllFiles = v" data-testid="ct-source-show-all" />
+            </Tooltip>
         </div>
         var visible = VisibleSources.ToList();
         var visibleKeys = visible.Select(SourceKey).ToHashSet(StringComparer.Ordinal);
@@ -411,6 +433,18 @@
                                     <strong>@c.Name</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@ContractSourceVariants.ProtocolLabel(c)</Tag>
                                     <span class="ct-pill ct-src-@c.State.ToString().ToLowerInvariant()" data-testid="ct-source-state-pill">@StateLabel(c)</span>
                                     <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="ct-source-toggle" aria-expanded="@(open ? "true" : "false")" data-testid="ct-source-details-toggle" OnClick="() => _sourceOpen = open ? null : key">@(open ? "Hide details" : "Details")</Button>
+                                    @* 2026-12-11 (agreed gap): one step per service — import its contract, generate tests and synthetic test data. *@
+                                    @if (actionable)
+                                    {
+                                        var fragment = ContractSourceVariants.IsFragment(c);
+                                        <Button Size="UiSize.Sm" Icon="IconName.Upload" data-testid="ct-source-import-generate" Disabled="@(_busy || fragment)"
+                                                title="@(_busy ? "Wait: an import or run is still in progress." : fragment ? "This file has no root operations, so no tests can be generated from it on its own." : "Imports this contract and generates its tests and synthetic test data in one step. Nothing is sent to any API.")"
+                                                OnClick="() => ImportAndGenerateOneAsync(c)">Import and generate</Button>
+                                    }
+                                    else if (c.ContractKey is { } importedKey)
+                                    {
+                                        <a href="@Link(contract: importedKey, version: null, view: "tests", test: null)" data-testid="ct-source-open-tests" title="Opens this contract's generated tests, ready to run.">Open tests</a>
+                                    }
                                 </span>
                                 <span class="ct-muted ct-source-facts"><Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-source-role" Title="Suggested by the file's location only">@ContractSourceVariants.RoleHint(c.File) (by location)</Tag> @c.File · @(ContractSourceVariants.IsFragment(c) ? "no root operations" : $"{c.OperationCount} operations")@(CI.IdenticalCopies(c, all).Count is > 0 and var copies ? $" · identical to {copies} other file{(copies == 1 ? "" : "s")}" : "")</span>
                                 @if (c.State == SourceContractCandidateState.NeedsReview) { @IdentityReview(c) }
@@ -463,6 +497,68 @@
                     <Button data-testid="ct-generate-imported" Disabled="@_busy" OnClick="GenerateForImportedAsync">Generate tests and synthetic data for @(done.Count == 1 ? "it" : $"these {done.Count}")</Button></p>
             }
         }
+        @FromSource(all)
+    };
+
+    /// <summary>
+    /// 2026-12-11 («keep it as we agreed before»): the static half of Contract checks. Reads Source Analysis files only — no request is sent:
+    /// contracts whose source changed (their breaking changes are on the contract's Changes view) and frontend client schemas compared with the
+    /// service contract they mirror.
+    /// </summary>
+    private RenderFragment FromSource(IReadOnlyList<SourceContractCandidate> all) => __builder =>
+    {
+        var changed = all.Where(c => c.State == SourceContractCandidateState.Changed && c.ContractKey is not null).OrderBy(c => c.File, StringComparer.Ordinal).ToList();
+        var drift = ContractDrift.Compare(all);
+        <Card Title="From the source — no calls" Icon="IconName.Code" Class="ct-from-source" data-testid="ct-from-source"
+              Description="Reads the files Source Analysis found. Nothing is sent to any API.">
+            <Actions><Tooltip Text="@ContractChecks.StaticTooltip" Focusable="true"><Tag Color="UiColor.Neutral">No calls</Tag></Tooltip></Actions>
+            <ChildContent>
+                <h3 class="ct-from-h">Contract changes</h3>
+                @if (changed.Count == 0)
+                {
+                    <p class="ct-muted" data-testid="ct-from-changes-none">No imported contract has changed in the source.</p>
+                }
+                else
+                {
+                    <ul class="ct-from-list" data-testid="ct-from-changes">
+                        @foreach (var c in changed)
+                        {
+                            <li data-testid="ct-from-change" data-file="@c.File"><span class="ct-source-name">@c.Name</span> <span class="ct-muted">@c.File</span>
+                                <a href="@Link(contract: c.ContractKey, version: null, view: "changes", test: null)" data-testid="ct-from-change-open"
+                                   title="Opens the contract's Changes view: what was added, removed or changed, and which changes break existing callers. Import the new version to compare it.">See changes</a></li>
+                        }
+                    </ul>
+                }
+                <h3 class="ct-from-h">
+                    <Tooltip Text="A frontend keeps its own copy of a GraphQL schema. Operations the copy has but the service lacks fail at run time; operations the service added are not yet usable by the frontend." Focusable="true">Client schema vs service schema</Tooltip>
+                </h3>
+                @if (drift.Count == 0)
+                {
+                    <p class="ct-muted" data-testid="ct-from-drift-none">No frontend client schema copy was found next to a service contract.</p>
+                }
+                else
+                {
+                    <ul class="ct-from-list" data-testid="ct-from-drift">
+                        @foreach (var d in drift)
+                        {
+                            <li data-testid="ct-from-drift-row" data-client="@d.Client.File" data-in-sync="@(d.InSync ? "true" : "false")">
+                                @if (d.InSync) { <Tag Color="UiColor.Success">In step</Tag> } else { <Tag Color="UiColor.Warning">Drifted</Tag> }
+                                <span class="ct-muted">@d.Client.File</span> ↔ <span class="ct-muted">@d.Service.File</span>
+                                @if (d.MissingInService.Count > 0)
+                                {
+                                    <p data-testid="ct-from-drift-missing"><strong>Only in the client copy (fails at run time):</strong> @string.Join(", ", d.MissingInService)</p>
+                                }
+                                @if (d.NotInClient.Count > 0)
+                                {
+                                    <p class="ct-muted" data-testid="ct-from-drift-new"><strong>Only in the service (not used by the frontend yet):</strong> @string.Join(", ", d.NotInClient)</p>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <p class="ct-muted">Compared by the root operations Source Analysis read from both files; type and field changes are on each contract's Changes view.</p>
+                }
+            </ChildContent>
+        </Card>
     };
 
     /// <summary>One source contract file before (or after) import: where it comes from, what it declares and how it relates to the other files.</summary>
@@ -653,11 +749,11 @@
         var v = version == -1 ? VersionQuery : version;
         if (v is not null) q.Add($"v={v}");
         var w = view == "\0" ? ViewQuery : view;
-        if (w is not null) q.Add($"view={w}");
+        if (w is not null) q.Add($"cview={w}");
         if (test is not null) q.Add($"test={test}");
         if (from is not null) q.Add($"from={from}");
         if (!string.IsNullOrEmpty(Project)) q.Add($"project={Uri.EscapeDataString(Project)}");
-        return "api-quality-review/contracts" + (q.Count > 0 ? "?" + string.Join('&', q) : "");
+        return ContractChecks.Link(string.Join('&', q));
     }
 
     private void Go(string link) => Nav.NavigateTo(link);
@@ -862,6 +958,14 @@
     private async Task RunAsync()
     {
         if (Api is not { } api || _environment is null || _selected.Count == 0) return;
+        // 2026-12-11 (agreed gap): a run that sends many requests asks first, naming the environment and how many API areas it reaches.
+        if (RP.NeedsConfirmation(_selected.Count))
+        {
+            var chosen = (_tests ?? []).Where(t => _selected.Contains(t.Test.Id)).ToList();
+            var ok = await Services.ConfirmAsync(JS, new ConfirmOptions($"Run {_selected.Count} contract tests?",
+                RP.ConfirmMessage(_selected.Count, _environmentName ?? "the Target Environment", RP.SignIns(chosen).Count), ConfirmText: "Run", CancelText: "Cancel"));
+            if (!ok) return;
+        }
         _busy = true; _error = null; _message = null; _runId = null;
         var (result, error) = await api.RunAsync(new ContractTestRunRequest
         {
@@ -1294,13 +1398,34 @@
                 </label>
             </div>
             <div class="ct-row ct-runbar" data-testid="ct-runbar">
-                <label class="ct-inline"><input type="checkbox" data-testid="ct-select-ready" checked="@(VisibleTests.Where(t => t.Readiness.State == ContractTestReadinessState.Ready && (_confirmMutating || !ExecutionRunService_Mutating(t.Test))).All(t => _selected.Contains(t.Test.Id)) && _selected.Count > 0)"
-                    @onchange="SelectReady" /> Select every ready test@(_confirmMutating ? "" : " (read-only)")</label>
-                <label class="ct-inline"><input type="checkbox" data-testid="ct-confirm-mutating" @bind="_confirmMutating" /> Confirm data-changing calls (POST, PUT, PATCH, DELETE, mutations) for this run</label>
-                <Button Variant="ButtonVariant.Primary" data-testid="ct-run" Disabled="@(_busy || _environment is null || _selected.Count == 0)" OnClick="RunAsync">Run selected (@_selected.Count)</Button>
+                <Checkbox TestId="ct-select-ready" Label="@($"Select every ready test{(_confirmMutating ? "" : " (read-only)")}")" OnChange="SelectReady"
+                          Checked="@(VisibleTests.Where(t => t.Readiness.State == ContractTestReadinessState.Ready && (_confirmMutating || !ExecutionRunService_Mutating(t.Test))).All(t => _selected.Contains(t.Test.Id)) && _selected.Count > 0)"
+                          Help="Selects the tests shown that are Ready; data-changing tests only after you confirm data-changing calls." />
+                <Checkbox TestId="ct-confirm-mutating" Label="Confirm data-changing calls (POST, PUT, PATCH, DELETE, mutations) for this run" @bind-Checked="_confirmMutating"
+                          Help="Without this, tests that can change data in the environment are never sent." />
+                @{ var runBlocked = RP.RunDisabledReason(_busy, _environment is not null, _selected.Count); }
+                <Button Variant="ButtonVariant.Primary" data-testid="ct-run" Disabled="@(runBlocked is not null)" OnClick="RunAsync"
+                        title="@(runBlocked ?? $"Sends the selected tests to {_environmentName}; more than {RP.ConfirmAbove} asks first.")">Run selected (@_selected.Count)</Button>
+                @if (runBlocked is not null) { <span class="ct-muted" data-testid="ct-run-why">@runBlocked</span> }
                 @if (mutatingSelected > 0 && !_confirmMutating) { <span class="ct-missing" data-testid="ct-mutating-warning">@mutatingSelected selected test(s) change data: they are not sent unless you confirm data-changing calls.</span> }
                 @if (_runId is { } runId) { <a data-testid="ct-run-link" href="@($"execution-results?run={runId}")">Open the run in Execution Results →</a> }
             </div>
+            var chosenTests = _tests.Where(t => _selected.Contains(t.Test.Id)).ToList();
+            @if (chosenTests.Count > 0)
+            {
+                @* 2026-12-11: the sign-in each API area uses — the same API areas and credentials as API Quality Review's testplan runs. *@
+                <ul class="ct-signins" data-testid="ct-signins" aria-label="Sign-in per API area for the selected tests">
+                    @foreach (var g in RP.SignIns(chosenTests))
+                    {
+                        <li data-testid="ct-signin" data-ok="@(g.Ok ? "true" : "false")">
+                            <Tooltip Text="The API area comes from Target Environments → Authentication → API areas; its sign-in is used for every call in it.">
+                                <Tag Color="@(g.Ok ? UiColor.Success : UiColor.Warning)">@g.Area · @g.Tests test@(g.Tests == 1 ? "" : "s")</Tag>
+                            </Tooltip>
+                            <span class="ct-muted">@g.SignIn</span>
+                        </li>
+                    }
+                </ul>
+            }
             @RunOptions()
             <div class="ct-scroll">
                 <table class="ct-table" data-testid="ct-test-table">
@@ -1311,7 +1436,7 @@
                         {
                             var test = t.Test;
                             <tr data-testid="ct-test-row" data-kind="@test.Kind" data-op="@test.Operation" data-state="@t.Readiness.State" class="@(test.Id == TestId ? "ct-selected" : null)">
-                                <td><input type="checkbox" data-testid="ct-test-select" aria-label="@($"Select {test.Name}")" checked="@_selected.Contains(test.Id)" @onchange="e => Toggle(test.Id, (bool)e.Value!)" /></td>
+                                <td><Checkbox TestId="ct-test-select" AriaLabel="@($"Select {test.Name}")" Checked="@_selected.Contains(test.Id)" CheckedChanged="v => Toggle(test.Id, v)" /></td>
                                 <th scope="row"><a href="@Link(view: "tests", test: test.Id)" data-testid="ct-test-link">@test.Name</a><div class="ct-muted">@test.ReviewState · @KindLabel(test.Kind)@(ExecutionRunService_Mutating(test) ? " · changes data" : "") · revision @test.Revision</div></th>
                                 <td><span class="ct-state ct-state-@t.Readiness.State.ToString().ToLowerInvariant()" data-testid="ct-readiness">@ReadinessLabel(t.Readiness.State)</span>
                                     @if (t.Readiness.MissingValues.Count > 0) { <div class="ct-muted" data-testid="ct-missing">Missing: @string.Join(", ", t.Readiness.MissingValues)</div> }</td>
@@ -1324,9 +1449,35 @@
                     </tbody>
                 </table>
             </div>
+            @ResultRows(VisibleTests.ToList())
             @if (TestId is { } id && _tests.FirstOrDefault(t => t.Test.Id == id) is { } selected) { @TestDetail(selected) }
         }
     </section>;
+
+    /// <summary>2026-12-11 (agreed gap): results as API Quality Review shows them — one row per test, grouped per API area.</summary>
+    private RenderFragment ResultRows(IReadOnlyList<ContractTestView> tests) => __builder =>
+    {
+        if (tests.Count == 0) return;
+        <Card Title="Results" Icon="IconName.CheckmarkCircle" Class="ct-results" data-testid="ct-results" Description="The latest result of each test shown above, from Execution Results.">
+            @foreach (var g in RP.Results(tests))
+            {
+                <Details Open="true" Class="ct-result-group" data-testid="ct-result-group" data-area="@g.Area"
+                         Summary="@($"{g.Area} — {g.Passed} passed, {g.Failed} failed, {g.NotRun} not run")">
+                    <ul class="ct-result-rows">
+                        @foreach (var r in g.Rows)
+                        {
+                            <li data-testid="ct-result-row" data-outcome="@r.Outcome">
+                                <Tag Color="@(r.Outcome switch { RP.Outcome.Passed => UiColor.Success, RP.Outcome.Failed => UiColor.Danger, _ => UiColor.Neutral })">@(r.Outcome == RP.Outcome.NotRun ? "Not run" : r.Outcome.ToString())</Tag>
+                                <code class="ct-result-op">@r.Operation</code> <span>@r.Test</span>
+                                <span class="ct-muted" data-testid="ct-result-why">@r.Why</span>
+                                @if (r.Href is { } href) { <a href="@href" data-testid="ct-result-open" title="What was sent and received for this call.">Execution Results →</a> }
+                            </li>
+                        }
+                    </ul>
+                </Details>
+            }
+        </Card>
+    };
 
     private RenderFragment TestDetail(ContractTestView view) => @<article class="ct-detail" aria-labelledby="ct-test-h" data-testid="ct-test-detail">
         @{ var test = view.Test; }

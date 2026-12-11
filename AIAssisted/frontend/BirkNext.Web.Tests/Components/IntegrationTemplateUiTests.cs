@@ -345,7 +345,7 @@ public sealed class IntegrationTemplateUiTests : BunitContext
         cut.Find("[data-testid=ip-edit-auth-reference] h6").TextContent.Should().Be("Producer application authentication (not this integration's)");
         cut.Find("[data-testid=ip-edit-auth-reference]").TextContent.Should().Contain("Source: Test Pack reference").And.Contain("not this integration's authentication, never fills it").And.Contain("does not prove runtime authentication");
         cut.Find("[data-testid=ip-edit-auth-run-state]").TextContent.Should().StartWith("Configured elsewhere");
-        cut.Find("[data-testid=ip-edit-auth-run-link]").GetAttribute("href").Should().Be("/integration-quality-review?view=test-verify");
+        cut.Find("[data-testid=ip-edit-auth-run-link]").GetAttribute("href").Should().Be("/integration-quality-review?view=setup-evidence");
         cut.Find("[data-testid=ip-edit-section-authentication]").TextContent.Should().Contain("No secrets are stored in this integration record");
         cut.Find("[data-testid=ip-edit-auth-mechanism-summary]").TextContent.Should().Contain("Producer authenticationUnknown — not configured")
             .And.Contain("Consumer authenticationUnknown — not configured", "not configured is Unknown, never \"not required\"");

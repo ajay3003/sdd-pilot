@@ -335,7 +335,7 @@ public sealed class SystemGuideTests : IAsyncLifetime
     [Theory]
     [InlineData("source-analysis?snapshot=1&area=architecture")]
     [InlineData("api-quality-review/contracts")]
-    [InlineData("extensions/skolenaervaer")]
+    [InlineData("integration-quality-review?view=skolenaervaer")]
     public void BirkNext_routes_are_allowed(string link) => SystemGuideValidation.IsSafeRoute(link).Should().BeTrue();
 
     [Fact]

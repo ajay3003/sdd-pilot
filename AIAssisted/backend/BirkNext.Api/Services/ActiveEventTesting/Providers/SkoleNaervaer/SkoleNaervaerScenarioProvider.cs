@@ -6,7 +6,7 @@ using BirkNext.Integrations;
 namespace BirkNext.Api.Services.ActiveEventTesting.Providers.SkoleNaervaer;
 
 /// <summary>
-/// Skolenærvær Testing: synthetic CDC events for the SkoleAdapter input (BiRK dbo.Utdanning and dbo.ManglendeSkoletilbud), executed by the
+/// Skolenærvær: synthetic CDC events for the SkoleAdapter input (BiRK dbo.Utdanning and dbo.ManglendeSkoletilbud), executed by the
 /// shared Active Event core. It applies only to an Event Hub integration whose configured CDC source resource is one of those tables — never
 /// because of a project name. Every prerequisite the real pipeline needs is a readiness check: the SkoleAdapter source contract, CDC capture
 /// of the table declared in analyzed source, a reviewed fixture, the synthetic data policy (reserved key/child ranges, reference codes) and
@@ -24,7 +24,7 @@ public sealed class SkoleNaervaerScenarioProvider(
 
     public string ExtensionId => Id;
     public string ExtensionVersion => "1";
-    public string DisplayName => "Skolenærvær Testing";
+    public string DisplayName => "Skolenærvær";
     public string Description => "Synthetic CDC events for the SkoleAdapter input (Utdanning and Manglende skoletilbud). The real SkoleAdapter integration is specified, not yet deployed.";
     public IReadOnlyList<string> Resources => SkoleNaervaerFixtures.Tables.Select(t => $"dbo.{t.Table}").ToArray();
 

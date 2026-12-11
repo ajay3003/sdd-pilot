@@ -135,7 +135,8 @@ public sealed class AltinnTestingController(AltinnAppContractService contracts, 
         }
         var frontend = configuration["FRONTEND_ORIGIN"] ?? "http://localhost:5173";
         return Uri.TryCreate(frontend, UriKind.Absolute, out var origin) && origin.AbsolutePath == "/"
-            ? Redirect(new Uri(origin, $"extensions/skolenaervaer?altinn-sign-in={outcome}#snt-rapport").ToString())
+            // 2026-12-11: back to Integration Quality Review → Skolenærvær → Rapportmottak (the former Skolenærvær Testing page is merged there).
+            ? Redirect(new Uri(origin, $"integration-quality-review?view=skolenaervaer&tab=rapportmottak&altinn-sign-in={outcome}#snt-rapport").ToString())
             : Content($"<!doctype html><title>BirkNext sign-in</title><p>ID-porten TEST sign-in {(outcome == "complete" ? "completed" : "did not complete")}. Return to BirkNext.</p>", "text/html");
     }
 

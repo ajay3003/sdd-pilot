@@ -3,7 +3,7 @@
 @inject IIntegrationCatalogApiService Api
 @inject IServiceProvider Services
 
-@* Integration Quality Review → Test & Verify: the message flow review and the Altinn provider configuration the Skolenærvær test pack uses.
+@* Integration Quality Review → Setup & evidence (active tests and providers): the message flow review and the Altinn provider configuration the Skolenærvær test pack uses.
    Provider-specific (Altinn, TT02 wording belongs here). Source evidence is never chosen here: the XML Schema comes from the snapshot bound to
    the report-intake integration in Integration Quality Review → Evidence (the canonical binding); this panel only names which schema in it. *@
 <section class="mfr-panel" aria-labelledby="mfr-heading" data-testid="mfr-panel">
@@ -170,8 +170,8 @@
                 </div>
                 @if (_altinnOwned)
                 {
-                    <p class="mfr-note" data-testid="mfr-altinn-owned">Environment, app, base URL, client and scopes are owned by this environment's Altinn system and shown read-only here.
-                        <a href="@AltinnEnvironmentPresentation.AltinnHref(EnvironmentId!)" data-testid="mfr-edit-altinn">Edit in Connected Systems</a></p>
+                    <p class="mfr-note" data-testid="mfr-altinn-owned">Environment, app, base URL, client and scopes have one owner: Target Environment → Connected Systems → Altinn. They are read-only here, and runs use the values saved there; the test pack's source values for them are offered there too.
+                        <a href="@AltinnEnvironmentPresentation.AltinnHref(EnvironmentId!)" data-testid="mfr-edit-altinn" title="Open this environment's Altinn system in Connected Systems">Edit in Connected Systems</a></p>
                 }
                 <div class="mfr-form">
                 @if (!_altinnOwned) { <SourceValueHint Resolution="@Hint("Environment")" Origin="@HintOrigin("Environment")" Current="@(_environment == "Unknown" ? "" : _environment)" FieldLabel="Environment" OnUse="value => _environment = value" TestId="mfr-environment-suggestion" /> }
@@ -300,17 +300,11 @@
     }
 
     [Parameter] public string? EnvironmentId { get; set; }
-    /// <summary>True when Target Environment → Connected Systems has an Altinn system: its owned fields are read-only here (one owner).</summary>
-    private bool _altinnOwned;
-    private string? _ownershipCheckedFor;
+    /// <summary>2026-12-11 (one owner per value): the Altinn fields (environment, app, base URL, client, scopes) are owned by Target Environment →
+    /// Connected Systems → Altinn and always read-only here; the message-flow copy was migrated there once (AltinnSettingsOwnerMigration).</summary>
+    private bool _altinnOwned = true;
 
-    private async Task CheckAltinnOwnershipAsync()
-    {
-        if (EnvironmentId is null || _ownershipCheckedFor == EnvironmentId) return;
-        _ownershipCheckedFor = EnvironmentId;
-        _altinnOwned = Services.GetService(typeof(IExternalIntegrationsApiService)) is IExternalIntegrationsApiService external
-            && (await external.ListAsync(EnvironmentId)).Value?.Integrations.Any(item => item.Integration.ProviderType == ExternalProviderType.Altinn) == true;
-    }
+    private static Task CheckAltinnOwnershipAsync() => Task.CompletedTask;
     [Inject] private IJSRuntime JS { get; set; } = default!;
     /// <summary>Certificate and key references are primary only for certificate-based authentication (Maskinporten signs with one); otherwise they
     /// sit under Advanced. Presentation only: every value is still bound and saved.</summary>

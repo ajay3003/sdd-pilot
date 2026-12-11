@@ -351,6 +351,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             await Step(warnings, "captured API credentials", () => { services.GetService<TransientAuthenticatedApiContextStore>()?.InvalidateAll(); return Task.CompletedTask; });
             await Step(warnings, "security classification test contexts", () => { services.GetService<ClassificationTestContextStore>()?.ClearAll(); return Task.CompletedTask; });
             // 2026-12-09 (one seeding rule): the Skolenærvær default setup is applied again after a reset that removed the settings it filled.
+            // 2026-12-11: only by the seed engine (never when Integration Quality Review → Skolenærvær opens); its Altinn values go to Connected Systems.
             if (!keepSettings)
                 await Step(warnings, "Skolenærvær default setup", () => { services.GetService<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDefaultSetup>()?.ForgetAll(); return Task.CompletedTask; });
             await Step(warnings, "staged project imports", () => { services.GetService<BirkNext.Api.Services.ProjectImport.ProjectImportStagingStore>()?.Clear(); return Task.CompletedTask; });

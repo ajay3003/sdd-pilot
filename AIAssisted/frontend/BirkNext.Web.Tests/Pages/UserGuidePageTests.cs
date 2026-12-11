@@ -303,9 +303,17 @@ public sealed class UserGuidePageTests : BunitContext
         var cut = Render<UserGuide>();
 
         foreach (var (section, list) in new[] { ("local-tester-trust", "guide-local-tester-trust"), ("aqr-testplans", "guide-aqr-testplans"),
-                     ("skolenaervaer", "guide-snt-quickrun"), ("kode67", "guide-kode67-quickrun"), ("system-settings", "guide-settings-menu") })
+                     ("skolenaervaer", "guide-snt-quickrun"), ("system-settings", "guide-settings-menu") })
             cut.Find($"section#{section} [data-testid={list}]").QuerySelectorAll("li").Should().NotBeEmpty($"{section} lists its points");
-        cut.Find("section#kode67 [data-testid=guide-pex-cards]").TextContent.Should().Contain("Prosjektutvidelser – kjør med ett klikk");
+        // 2026-12-11: the Kode 6/7 page moved to API Quality Review: its old anchor is a part of the AQR testplans topic, with «Kjør som»,
+        // the anti-disclosure check and where results go.
+        cut.FindAll("section#kode67").Should().BeEmpty();
+        cut.Find("section#aqr-testplans li#kode67").TextContent.Should().Contain("Kode 6/7 – API-kall ende til ende");
+        Normalize(cut.Find("section#aqr-testplans [data-testid=guide-aqr-run-as]").TextContent).Should().ContainAll("«Kjør som»", "kode67-saksbehandlere/saksbehandler-b", "never stores");
+        Normalize(cut.Find("section#aqr-testplans [data-testid=guide-aqr-anti-disclosure]").TextContent).Should().ContainAll("samme svar som et barn som ikke finnes", "random id");
+        cut.Find("section#aqr-testplans [data-testid=guide-aqr-write-back]").TextContent.Should().Contain("recorded in the testplan");
+        cut.Find("#project-extension-cards").TextContent.Should().Contain("Prosjektutvidelser – kjør med ett klikk");
+        UserGuideContent.TopicFor("kode67")!.Id.Should().Be("aqr-testplans");
         cut.FindAll("[data-testid=guide-settings-group]").Should().HaveCount(DocumentationCatalog.SettingsGroups.Count);
 
         var trust = Normalize(cut.Find("#local-tester-trust").TextContent);
@@ -315,7 +323,7 @@ public sealed class UserGuidePageTests : BunitContext
         Normalize(cut.Find("#skolenaervaer").TextContent).Should().ContainAll("«Kjør alle tester»", "«Rydd opp etter kjøring»", "«Lås testperiode lokalt»", "Nothing is sent");
 
         UserGuideContent.TopicFor("skolenaervaer-one-click")!.Id.Should().Be("skolenaervaer");
-        UserGuideContent.TopicFor("project-extension-cards")!.Id.Should().Be("kode67");
+        UserGuideContent.TopicFor("project-extension-cards")!.Id.Should().Be("technical-testing");
         UserGuideContent.TopicFor("settings-menu")!.Id.Should().Be("system-settings");
         UserGuideContent.Search("verktøy").Select(t => t.Id).Should().Contain("aqr-testplans");
         UserGuideContent.Search("local tester trust").First().Id.Should().Be("local-tester-trust");

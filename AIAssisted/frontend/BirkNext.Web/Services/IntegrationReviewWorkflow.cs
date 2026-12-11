@@ -72,15 +72,15 @@ public static class IntegrationReviewWorkflow
         var ready = x.JourneysReady ?? 0;
         steps.Add(x.JourneysTotal is null
             ? new("verify", "Test & verify", GuidedStepState.Waiting, "Not known", "Active verification readiness could not be read.",
-                ActionLabel: "Open Test & Verify", Href: x.ViewHref(IntegrationReviewPrerunPresentation.TestView))
+                ActionLabel: "Open active tests", Href: x.ViewHref(IntegrationReviewPrerunPresentation.SetupView))
             : x.ExecutionAllowed != true
                 ? new("verify", "Test & verify", GuidedStepState.Blocked, $"{ready} of {total} journeys executable (environment-wide)",
                     "Active verification is separate from the static review and is not enabled for this environment; reviews and evidence never enable it.",
-                    ActionLabel: "Open Test & Verify", Href: x.ViewHref(IntegrationReviewPrerunPresentation.TestView))
+                    ActionLabel: "Open active tests", Href: x.ViewHref(IntegrationReviewPrerunPresentation.SetupView))
                 : new("verify", "Test & verify", ready > 0 ? GuidedStepState.Waiting : GuidedStepState.Blocked, $"{ready} of {total} journeys executable (environment-wide)",
                     ready > 0 ? "Executable journeys still need their own prerequisites and an explicit confirmation; nothing runs from this page."
                         : "No journey has its execution prerequisites yet (test data, endpoints, authentication).",
-                    ActionLabel: "Open Test & Verify", Href: x.ViewHref(IntegrationReviewPrerunPresentation.TestView)));
+                    ActionLabel: "Open active tests", Href: x.ViewHref(IntegrationReviewPrerunPresentation.SetupView)));
 
         // Configuration decisions come first; the static review can still run with limitations (its label says so) — one current step.
         var first = steps.FindIndex(s => s.State == GuidedStepState.Current);

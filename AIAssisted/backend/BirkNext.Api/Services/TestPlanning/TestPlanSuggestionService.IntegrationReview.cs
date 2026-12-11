@@ -1,0 +1,23 @@
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Api.Services.TestPlanning;
+
+/// <summary>
+/// 2026-12-11 (Skolenærvær Testing merged into Integration Quality Review): «Registrer i testplaner» after a run on Integration Quality Review →
+/// Skolenærvær (dry run, Rapportmottak, Utdanningsdata, local period lock). The shared write-back (<see cref="RecordReviewVerdictsAsync"/>):
+/// Bestått or Feilet by «Integration Quality Review», in the plan's current round, once per case and run, only on cases that name the run in
+/// «Sjekk i Integration review»; partly checked and not checked are never written; archived plans are never written to.
+/// </summary>
+public sealed partial class TestPlanSuggestionService
+{
+    public Task<List<ReviewCaseWrite>> RecordIntegrationReviewAsync(IntegrationReviewRecordRequest request, CancellationToken ct)
+    {
+        var runId = string.IsNullOrWhiteSpace(request.RunId) ? "unknown" : request.RunId.Trim();
+        var results = request.Results ?? [];
+        return RecordReviewVerdictsAsync(request.ProjectKey, new ReviewWriteBack(IntegrationReviewCaseChecks.By, IntegrationReviewCaseChecks.RunMarker + runId,
+            "/integration-quality-review?view=skolenaervaer&tab=history", request.Environment,
+            c => IntegrationReviewCaseChecks.IsReviewChecked(c.Edits),
+            c => IntegrationReviewCaseChecks.Judge([.. IntegrationReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], results),
+            c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))), ct);
+    }
+}

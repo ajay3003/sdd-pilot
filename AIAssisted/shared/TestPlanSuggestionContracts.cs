@@ -772,6 +772,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public bool ApiReviewChecked { get; init; }
     /// <summary>2026-12-11: at least one active case names checks of Pipeline Review (Testplaner badge «Sjekkes av Pipeline Review»).</summary>
     public bool PipelineReviewChecked { get; init; }
+    /// <summary>2026-12-11: at least one active case names runs of Integration Quality Review → Skolenærvær (Testplaner badge «Sjekkes av Integration review»).</summary>
+    public bool IntegrationReviewChecked { get; init; }
 }
 
 /// <summary>

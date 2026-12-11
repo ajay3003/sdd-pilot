@@ -26,7 +26,7 @@ public sealed class ExecutionExplorerPageTests : BunitContext
     {
         Source = source, Category = category, SourceRunId = id, DisplayId = id[..Math.Min(8, id.Length)], Name = name, StartedAt = new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.Zero),
         DurationMs = 1500, EnvironmentId = "env-a", Outcome = outcome, SourceStatus = outcome.ToString(), Total = 3, Passed = 2, Failed = 1, CountLabel = "calls",
-        Capabilities = [ExplorerCapability.Compare, ExplorerCapability.Timeline], OwnerHref = "api-quality-review/contracts", OwnerLabel = "Contract Testing", SuiteRef = "contract-chain:abc@r2",
+        Capabilities = [ExplorerCapability.Compare, ExplorerCapability.Timeline], OwnerHref = "api-quality-review?view=contracts", OwnerLabel = "Contract Testing", SuiteRef = "contract-chain:abc@r2",
     };
 
     public ExecutionExplorerPageTests()
@@ -60,7 +60,7 @@ public sealed class ExecutionExplorerPageTests : BunitContext
         page.FindAll("[data-testid^=xr-area-]").Select(a => a.TextContent).Should().HaveCount(4);
         page.Find("[data-testid=xr-area-overview]").GetAttribute("aria-current").Should().Be("page");
         page.Find("[data-testid=xr-empty]").TextContent.Should().Contain("No execution results yet.").And.Contain("Actual test results appear here after an authorized execution.");
-        page.FindAll("[data-testid=xr-empty-links] a").Select(a => a.GetAttribute("href")).Should().Equal("api-quality-review/contracts", "integration-suites?area=generate", "performance-test-review", "parquet-viewer");
+        page.FindAll("[data-testid=xr-empty-links] a").Select(a => a.GetAttribute("href")).Should().Equal("api-quality-review?view=contracts", "integration-suites?area=generate", "performance-test-review", "parquet-viewer");
         page.FindAll("[data-testid=xr-retention]").Should().BeEmpty("retention lives under Storage & Retention");
         page.FindAll("button").Select(b => b.TextContent).Should().NotContain(t => t.Contains("Run", StringComparison.Ordinal), "no Run action without a selected test and target");
         _evidence.Verify(e => e.StartAsync(It.IsAny<ExecutionRunRequest>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -118,7 +118,7 @@ public sealed class ExecutionExplorerPageTests : BunitContext
             Run = run, ItemsLabel = "Stages", ExecutionRunId = runId,
             Items = [new("altinn", "Altinn submission", "Stage", "Succeeded", null, null), new("mm", "MM routing", "Stage", "TimedOut", "not observed", null)],
             Timeline = [new(DateTimeOffset.UtcNow, "altinn", "Submitted POST (attempt 1)", "ResponseReceived", "call 1", "X-BirkNext-Execution-Id x.1.1"), new(null, "mm", "Not observed by this run", "TimedOut", null, "none")],
-            Traceability = [new("Contract version", "synthetic-altinn@v1", "exercised by the run", "api-quality-review/contracts")],
+            Traceability = [new("Contract version", "synthetic-altinn@v1", "exercised by the run", "api-quality-review?view=contracts")],
             Limitations = ["Subflow test: never a full end-to-end result."],
         }, null));
         var page = Open($"?source=CompositeE2E&id={runId:D}&dtab=timeline");

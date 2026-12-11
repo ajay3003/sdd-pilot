@@ -147,11 +147,24 @@
                             @if (integration.ProviderType == ExternalProviderType.Altinn)
                             {
                                 <AltinnEnvironmentPane EnvironmentId="@EnvironmentId" OpenContract="@(string.Equals(Focus, "altinn-contract", StringComparison.OrdinalIgnoreCase))" />
+                                @* 2026-12-11 (one owner per value): the Skolenærvær default setup's Altinn values are seeded here (the seed engine; never when a
+                                   page opens) — the seed mark, Restore missing and Reset to default sit on the system that owns them. *@
+                                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.SkoleNaervaerSetup" Scope="@(new BirkNext.Seeding.SeedScope(null, EnvironmentId, null))" TestId="ei-altinn-seed" />
                             }
                             else
                             {
+                                @if (integration.ProviderType is ExternalProviderType.AzureServiceBus or ExternalProviderType.AzureEventHub)
+                                {
+                                    @* 2026-12-11: Service Bus and Event Hub values are owned by the Integration Catalog's platforms; here they are a reference. *@
+                                    <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="ei-platform-owner">
+                                        @(integration.ProviderType == ExternalProviderType.AzureServiceBus ? "The Service Bus namespace and queues/topics" : "The Event Hubs namespace, hubs and consumer group") are owned by the Integration Catalog (its platforms) and are read-only here. Authentication and the other references stay editable.
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@AltinnAccessPresentation.IntegrationCatalogHref(EnvironmentId)" data-testid="ei-platform-owner-link" Title="Open Target Environment → Integration Catalog">Open Integration Catalog</Button>
+                                    </Alert>
+                                }
+                                var owned = ConnectedSystemsPlatformOwnership.For(integration.ProviderType, _catalog);
                                 <GenericProviderPanel @key="integration.Id" EnvironmentId="@EnvironmentId" View="item" Descriptor="@_view.Providers.First(p => p.Type == integration.ProviderType)"
-                                                      OnChanged="Replace" OnRemoved="RemovedAsync" />
+                                                      OnChanged="Replace" OnRemoved="RemovedAsync" OwnedKeys="@owned?.Keys" OwnerValues="@owned?.Values"
+                                                      OwnerHref="@(owned is null ? null : AltinnAccessPresentation.IntegrationCatalogHref(EnvironmentId))" />
                             }
                             @* Test Data is its own section (not under advanced details): requirements, bindings, suggestions. *@
                             <ConnectedSystemTestDataPanel @key="@($"td-{integration.Id}")" EnvironmentId="@EnvironmentId" IntegrationId="@integration.Id" View="item.TestData"
@@ -172,6 +185,8 @@
     private enum Mode { None, Add, Import, Export }
     private IExternalIntegrationsApiService? _api;
     private ExternalIntegrationsView? _view;
+    /// <summary>The environment's Integration Catalog (read-only, never upgraded): the owner of the Service Bus / Event Hub platform values.</summary>
+    private IntegrationCatalog? _catalog;
     private Mode _mode;
     private bool _busy;
     private string? _error, _notice, _loadedFor;
@@ -188,10 +203,18 @@
         _api = Services.GetService(typeof(IExternalIntegrationsApiService)) as IExternalIntegrationsApiService;
         if (_api is null) { _error = "Connected systems are not available in this host."; return; }
         await ReloadAsync();
+        await LoadCatalogAsync();
         var altinnFocus = Focus?.StartsWith("altinn", StringComparison.OrdinalIgnoreCase) == true;
         if (altinnFocus && _view?.Integrations.FirstOrDefault(i => i.Integration.ProviderType == ExternalProviderType.Altinn) is { } altinn)
             _open.Add(altinn.Integration.Id);
         else if (altinnFocus) { _mode = Mode.Add; _newProvider = ExternalProviderType.Altinn; }
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        if (Services.GetService(typeof(IIntegrationCatalogApiService)) is not IIntegrationCatalogApiService catalog) return;
+        try { _catalog = await catalog.GetCatalogAsync(new BirkNext.Web.Models.FrontendAnalysisProfile { Id = EnvironmentId }); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException) { _catalog = null; }
     }
 
     private ConnectedSystemsDetectionSession? Detections => Services.GetService<ConnectedSystemsDetectionSession>();

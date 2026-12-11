@@ -77,6 +77,14 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
         finally { _gate.Release(); }
     }
 
+    /// <summary>2026-12-11 («Kjør som»): null when no token is held yet (known only after the first run), else whether the held tokens are this user's.</summary>
+    public bool? SignedInAs(Guid objectId)
+    {
+        var now = _clock.GetUtcNow();
+        var held = _tokens.Values.Where(t => t.ExpiresAt > now).ToList();
+        return held.Count == 0 ? null : held.Any(t => BirkNext.Api.Services.LocalHttpsProxy.BearerTokenInspector.IsFor(t.Token, objectId));
+    }
+
     /// <summary>Forgets every token (the unattended login changed, or a call was refused with 401).</summary>
     public void Forget() => _tokens.Clear();
 

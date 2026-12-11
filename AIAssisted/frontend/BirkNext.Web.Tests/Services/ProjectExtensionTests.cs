@@ -43,8 +43,8 @@ public sealed class ProjectExtensionTests
     public void Each_extension_sits_with_the_area_it_belongs_to_and_only_when_it_applies()
     {
         IReadOnlySet<string> both = new HashSet<string> { ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route };
-        T.ExtensionLinks(TechnicalArea.Integration, both).Should().Equal(("Skolenærvær Testing", "extensions/skolenaervaer"));
-        T.ExtensionLinks(TechnicalArea.Api, both).Should().Equal(("M01 – Gradert tilgang (Kode 6/7)", "security-classification-review"));
+        T.ExtensionLinks(TechnicalArea.Integration, both).Should().Equal(("Integration Quality Review → Skolenærvær", "integration-quality-review?view=skolenaervaer"));
+        T.ExtensionLinks(TechnicalArea.Api, both).Should().Equal(("API Quality Review → Kode 6/7-testplan", "api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende#testplaner"));
         T.ExtensionLinks(TechnicalArea.Frontend, both).Should().BeEmpty();
         T.ExtensionLinks(TechnicalArea.Integration, new HashSet<string>()).Should().BeEmpty();
         T.ExtensionLinks(TechnicalArea.Api, null).Should().BeEmpty();
@@ -54,10 +54,13 @@ public sealed class ProjectExtensionTests
     public void Technical_Testing_and_Test_Management_hold_the_extensions_and_Manual_Testing_never_does()
     {
         var technical = WorkspaceViews.Of(WorkspaceView.TechnicalTester);
-        technical.Groups!.Single(g => g.Id == "tt-extensions").Routes.Should().Equal("extensions/skolenaervaer", "security-classification-review");
-        technical.Modules.Should().Contain(ProjectExtensionState.Routes);
-        WorkspaceViews.Of(WorkspaceView.TestLead).Modules.Should().Contain(ProjectExtensionState.Routes);
-        WorkspaceViews.Of(WorkspaceView.ManualTesting).Modules.Should().NotContain(ProjectExtensionState.Routes, "M01 is technical only");
-        NavigationCatalog.Sections.Single(s => s.Id == "extensions").Label.Should().Be("Prosjektutvidelser");
+        // 2026-12-11: the Skolenærvær pack is a tab of Integration Quality Review and Kode 6/7 a testplan in API Quality Review (both under
+        // Verktøy), so no workspace has a «Prosjektutvidelser» group or section any more.
+        technical.Groups!.Should().NotContain(g => g.Id == "tt-extensions");
+        WorkspaceViews.Of(WorkspaceView.TestLead).Groups!.Should().NotContain(g => g.Id == "tl-extensions");
+        technical.Modules.Should().NotContain(ProjectExtensionState.M01Route).And.Contain("integration-quality-review").And.Contain("api-quality-review");
+        WorkspaceViews.Of(WorkspaceView.ManualTesting).Modules.Should().NotContain(ProjectExtensionState.M01Route);
+        WorkspaceViews.Of(WorkspaceView.ManualTesting).Modules.Should().NotContain(ProjectExtensionState.LegacySkolenaervaerRoute);
+        NavigationCatalog.Sections.Should().NotContain(s => s.Id == "extensions");
     }
 }

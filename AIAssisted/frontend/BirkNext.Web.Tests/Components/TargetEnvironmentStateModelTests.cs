@@ -134,7 +134,7 @@ public sealed class TargetEnvironmentStateModelTests : BunitContext
         var web = Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web");
         Directory.Exists(web).Should().BeTrue("a source-level check reads the repository sources (TestPaths); it never passes without them");
         var files = new[] { "Pages/IntegrationQualityReview.razor", "Services/IntegrationReviewPrerunPresentation.cs", "Components/IntegrationJourneyPanel.razor",
-            "Services/TestPackPresentation.cs", "Pages/SkoleNaervaerTesting.razor", "Components/TargetEnvironmentStateSummary.razor" };
+            "Services/TestPackPresentation.cs", "Components/SkoleNaervaerPack.razor", "Components/TargetEnvironmentStateSummary.razor" };
         foreach (var file in files.Select(f => Path.Combine(web, f)).Where(File.Exists))
             Regex.IsMatch(File.ReadAllText(file), @"ManualVerification(Status|Passed|Required)?\b").Should().BeFalse($"{Path.GetFileName(file)} must not gate on a manual sign-in record");
     }

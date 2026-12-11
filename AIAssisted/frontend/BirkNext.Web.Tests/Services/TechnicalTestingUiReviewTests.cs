@@ -59,7 +59,7 @@ public sealed class TechnicalTestingUiReviewTests
         // 2026-12-06: Technical Testing → Testplaner is the third stage, one row like the others (Manual Testing's is unchanged).
         string[] rows = primary;
         groups[0].Links!.Select(l => l.Route).Should().Equal(rows, "every primary page has its own row");
-        groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
+        groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings", "logging"); // 2026-12-11: Logging is in every workspace
         definition.Groups!.Last().Should().BeSameAs(groups[1], "Felles stays last");
         definition.Modules.Should().NotContain("ui-test-automation", "UI test automation is reached through All Modules");
         if (view == WorkspaceView.TechnicalTester) definition.Modules.Should().Contain("api-quality-review", "the tools are visible in Technical Testing");
@@ -70,6 +70,6 @@ public sealed class TechnicalTestingUiReviewTests
     [Fact]
     public void Project_extensions_stay_registered_for_All_Modules()
     {
-        NavigationCatalog.Sections.Single(s => s.Id == "extensions").Items.Select(i => i.Route).Should().Contain("extensions/skolenaervaer");
+        NavigationCatalog.Sections.SelectMany(s => s.Items).Select(i => i.Route).Should().NotContain("extensions/skolenaervaer", "2026-12-11: Skolenærvær is a tab of Integration Quality Review");
     }
 }

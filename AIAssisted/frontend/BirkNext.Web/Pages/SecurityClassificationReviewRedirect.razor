@@ -1,0 +1,11 @@
+@page "/security-classification-review"
+@attribute [BirkNext.Web.Services.RedirectOnlyPage]
+@inject NavigationManager Nav
+@* 2026-12-11 (user: «yes build it based on your suggestions»; «remove from feature visibility»): the «M01 – Gradert tilgang (Kode 6/7)» page is
+   gone. Its live checks are the Kode 6/7 API testplan's cases in API Quality Review → Automated testplans (each runs as a case handler from Test
+   Data, «Kjør som»); the static source review is in Integration Quality Review. Old links and bookmarks land on the testplan. Earlier runs stay in
+   Execution Results. *@
+
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo(BirkNext.Web.Services.ApiTestPlansPresentation.Kode67Href, replace: true);
+}

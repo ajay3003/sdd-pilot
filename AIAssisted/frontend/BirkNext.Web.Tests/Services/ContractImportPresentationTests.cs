@@ -84,7 +84,7 @@ public sealed class ContractImportPresentationTests
         CI.Find([a, b], null, "Svc/openapi.yaml").Should().BeNull("the same path in two snapshots is ambiguous without the snapshot");
         CI.Find([a], S1, "svc/OPENAPI.yaml").Should().BeNull("paths are exact");
         CI.Find([a], S1, "Svc\\openapi.yaml").Should().Be(a);
-        CI.SourceLink(S1, "Svc/openapi.yaml", "GET /a b").Should().Be($"api-quality-review/contracts?mode=import&snapshot={S1:D}&file=Svc%2Fopenapi.yaml&operation=GET%20%2Fa%20b");
+        CI.SourceLink(S1, "Svc/openapi.yaml", "GET /a b").Should().Be($"api-quality-review?view=contracts&mode=import&snapshot={S1:D}&file=Svc%2Fopenapi.yaml&operation=GET%20%2Fa%20b");
         CI.ImportedKey(File("x", "OpenApi", "x", imported: "children-api@v2")).Should().Be("children-api");
     }
 

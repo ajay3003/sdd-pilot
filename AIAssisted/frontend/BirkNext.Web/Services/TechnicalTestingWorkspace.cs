@@ -252,7 +252,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                 // A project with no contracts in its source has no contract evidence to show ("0 contracts" is not evidence).
                 if (snapshotId is { } s && projects?.FirstOrDefault(p => p.LatestSnapshotId == s || p.SnapshotIds?.Contains(s) == true) is { Contracts: > 0 } project)
                     facts.Add(new($"{project.Contracts} kontrakt{(project.Contracts == 1 ? "" : "er")} fra den analyserte kilden (ikke kjøretidsvalidering)",
-                        $"api-quality-review/contracts?project={Uri.EscapeDataString(project.Key)}"));
+                        $"api-quality-review?view=contracts&project={Uri.EscapeDataString(project.Key)}"));
                 else if (contractError is not null) error ??= "Kontraktene kunne ikke leses.";
             }
             catch (Exception e) when (e is not OperationCanceledException) { error ??= "Kontraktene kunne ikke leses."; }

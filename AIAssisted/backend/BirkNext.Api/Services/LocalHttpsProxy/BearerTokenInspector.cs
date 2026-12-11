@@ -67,6 +67,26 @@ public static class BearerTokenInspector
     }
 
     /// <summary>
+    /// 2026-12-11 («Kjør som»): whether a JWT is for the user with this object id (claim <c>oid</c>, else <c>sub</c>). Compared in memory only; the
+    /// token and the claim are never returned, stored or logged. False for opaque or encrypted tokens.
+    /// </summary>
+    public static bool IsFor(string token, Guid objectId)
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 3 || !parts[0].StartsWith("eyJ", StringComparison.Ordinal)) return false;
+        try
+        {
+            using var payload = JsonDocument.Parse(Base64Url(parts[1]));
+            foreach (var claim in new[] { "oid", "sub" })
+                if (payload.RootElement.ValueKind == JsonValueKind.Object && payload.RootElement.TryGetProperty(claim, out var v) && v.ValueKind == JsonValueKind.String
+                    && Guid.TryParse(v.GetString(), out var id))
+                    return id == objectId;
+            return false;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException) { return false; }
+    }
+
+    /// <summary>
     /// The permissions a JWT carries, for authorization testing: role and scope NAMES (claims <c>roles</c>/<c>role</c>, <c>scp</c>/<c>scope</c>),
     /// and how many group ids it carries (ids themselves are not returned). Only short, name-shaped values are kept; never the token or
     /// any other claim. Empty for opaque or encrypted tokens.

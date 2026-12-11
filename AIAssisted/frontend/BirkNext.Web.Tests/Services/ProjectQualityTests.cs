@@ -60,7 +60,7 @@ public sealed class ProjectQualityTests
     [InlineData("OpenReview:dqr", "quality/document")]
     [InlineData("SpecificationExplorer", "specification-explorer")]
     [InlineData("ArtifactTraceability", "artifact-traceability")]
-    [InlineData("OpenReview:x", "api-quality-review/contracts")]
+    [InlineData("OpenReview:x", "api-quality-review?view=contracts")]
     [InlineData("OpenReview:y", "performance-test-review")]
     public void Every_learn_how_target_is_a_real_help_center_article(string key, string route)
     {

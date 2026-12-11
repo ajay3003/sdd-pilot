@@ -7,7 +7,8 @@
     <nav class="@UiClass.Join("ui-tabs", Class)" aria-label="@Label" @attributes="AdditionalAttributes">
         @foreach (var item in Items)
         {
-            <a class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" href="@item.Href" aria-current="@(item.Key == Selected ? "page" : null)" data-key="@item.Key" title="@item.Tip">@TabContent(item)</a>
+            <a class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" href="@item.Href" aria-current="@(item.Key == Selected ? "page" : null)" data-key="@item.Key" title="@item.Tip"
+               data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" @onclick="() => LinkClickedAsync(item.Key)">@TabContent(item)</a>
         }
     </nav>
 }
@@ -55,6 +56,11 @@ else
     [Parameter] public string? TestIdPrefix { get; set; }
     /// <summary>The data-testid of each group wrapper (grouped tabs only).</summary>
     [Parameter] public string? GroupTestId { get; set; }
+    /// <summary>Link mode: called with the tab's key when its link is clicked (the navigation itself still happens), e.g. so the page can move
+    /// focus to the new view's heading once that view has rendered.</summary>
+    [Parameter] public EventCallback<string> OnLinkClick { get; set; }
+
+    private Task LinkClickedAsync(string key) => OnLinkClick.HasDelegate ? OnLinkClick.InvokeAsync(key) : Task.CompletedTask;
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 

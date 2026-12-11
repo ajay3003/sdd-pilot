@@ -98,7 +98,7 @@
                     <tbody>@foreach (var t in Suite.Tests)
                     {
                         <tr data-testid="its-test" data-triage="@t.Triage"><th scope="row">@t.Operation</th><td>@t.Kind@(t.Variant is { } v ? $" · {v}" : "")@(t.Mutating ? " · mutating" : "")</td>
-                            <td><a href="@($"/api-quality-review/contracts?test={t.TestId:D}")">@t.ContractRef</a></td>
+                            <td><a href="@($"/api-quality-review?view=contracts&test={t.TestId:D}")">@t.ContractRef</a></td>
                             <td><span>@t.Readiness</span>@if (t.ReadinessGaps.Count > 0) { <div class="its-muted">@string.Join("; ", t.ReadinessGaps.Take(3))</div> }</td>
                             <td>@Triage(t.Triage)</td>
                             <td><input type="checkbox" aria-label="@($"Select {t.Operation} {t.Kind}")" checked="@Selected.Contains(t.TestId)" disabled="@(t.Triage != SuiteTriage.CanRunNow)"
@@ -132,7 +132,7 @@
         break;
     case "Kode 6/7":
         <section class="its-card" data-testid="its-security" aria-label="Kode 6/7 security scenarios">
-            <p class="its-note">Reuses the existing M01 graded-access review (Kode 6/7); BirkNext does not build a second Kode 6/7 module. Synthetic persons only.</p>
+            <p class="its-note">The suite's Kode 6/7 scenarios. They are run as the Kode 6/7 API testplan in API Quality Review (each case as a case handler from Test Data); BirkNext does not build a second Kode 6/7 module. Synthetic persons only.</p>
             @foreach (var group in TriageOrder)
             {
                 var rows = Suite.Security.Where(s => s.Triage == group).ToList();
@@ -152,7 +152,7 @@
                     </li>
                 }</ul>
             }
-            <a href="/security-classification-review">Open M01 – Gradert tilgang (Kode 6/7)</a>
+            <a href="@ApiTestPlansPresentation.Kode67Href" title="API Quality Review → Automated testplans, with the Kode 6/7 API testplan selected" data-testid="its-sec-open-aqr">Run the Kode 6/7 testplan in API Quality Review</a>
         </section>
         break;
     case "Review":

@@ -95,7 +95,7 @@
    "estimateMinutes": 5,
    "purpose": "Viser med ekte kall at en mottatt skolenærværsrapport er lagret og kan leses (AK 1 og 2).",
    "preconditions": [
-    "QA har ingen registrert nærvær for noe testbarn (QA-oversikten 11.12.2026). Send først en skolenærværsrapport for M2LB Lauritz Mortensen (Test Data «us51990-barn», rad barn-rapport; registrert på skole fra 26.11.2026) for perioden 2026-11 med Skolenærvær Testing; uten den gir kjøringen Feilet.",
+    "QA har ingen registrert nærvær for noe testbarn (QA-oversikten 11.12.2026). Send først en skolenærværsrapport for M2LB Lauritz Mortensen (Test Data «us51990-barn», rad barn-rapport; registrert på skole fra 26.11.2026) for perioden 2026-11 med Integration Quality Review → Skolenærvær; uten den gir kjøringen Feilet.",
     "Testbarnet M2LB Lauritz Mortensen finnes i M2LB QA, og barnRegistreringId er fylt inn i Test Data «us51990-barn», rad barn-rapport.",
     "Perioden 2026-11 er låst i QA (låsen går 11.12.2026 kl. 06:00). Før låsen er periodState OPEN og expectedToReport tom, og kjøringen gir Feilet.",
     "Target Environment: M2LB i QA med Local Tester trust. Innlogging: en API-innlogging (client credentials) for miljøet i Endpoint Discovery, eller at proxyen kjører og du er logget inn. Innlogget bruker har SkoleService:ViewReport for testbarna. Testtilfellet sender spørringen selv; det trengs ikke noe fanget kall."

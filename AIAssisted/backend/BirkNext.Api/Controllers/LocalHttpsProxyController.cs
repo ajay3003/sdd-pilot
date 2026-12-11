@@ -158,6 +158,16 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         return Ok(await runner.RunAsync(request, ct));
     }
 
+    /// <summary>2026-12-11 («Kjør som»): per person of the listed cases, whether a run as that person can sign in now, else which sign-in is missing.
+    /// Names and reasons only — never a token.</summary>
+    [HttpPost("observed-calls/run-as-status")]
+    public IActionResult RunAsStatus([FromServices] ApiCaseDirectRunService runner, BirkNext.TestPlanning.ApiCaseRunAsStatusRequest request)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.ProfileId) || request.RunAs is null) return BadRequest(new { message = "The environment and the persons are required." });
+        return Ok(runner.RunAsStatus(request));
+    }
+
     /// <summary>2026-12-10 (user: «When a testplan is deleted or archived … what happens in AQR»): a case of a plan archived or deleted in Testplaner
     /// (maybe in another tab, after this page loaded) is never run: 409 with the reason.</summary>
     private async Task<IActionResult?> PlanNotActiveAsync(string? planId, CancellationToken ct)

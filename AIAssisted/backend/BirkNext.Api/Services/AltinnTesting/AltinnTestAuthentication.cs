@@ -90,7 +90,7 @@ public sealed class InteractiveIdPortenTestAuthentication(IAltinnTestTokens toke
         Task.FromResult(request.Actor is { Length: > 0 } actor && tokens.Get(actor, request.EnvironmentId) is { } token
             ? AltinnAuthenticationResult.Authenticated(Mode, token, clock.GetUtcNow().AddMinutes(1), "Interactive fallback: the tester's own ID-porten TEST sign-in.")
             : AltinnAuthenticationResult.Failed(Mode, AltinnAuthenticationStage.Configuration,
-                "Not signed in to ID-porten TEST for this environment (interactive fallback: Skolenærvær Testing → Rapportmottak → Alternative sign-in)."));
+                "Not signed in to ID-porten TEST for this environment (interactive fallback: Integration Quality Review → Skolenærvær → Rapportmottak → Alternative sign-in)."));
 }
 
 /// <summary>ID-porten TEST discovery, pinned: the issuer must be ID-porten TEST and every endpoint an allowlisted ID-porten TEST host.</summary>

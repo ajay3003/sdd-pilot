@@ -91,7 +91,7 @@ public sealed class AltinnTestingAuthorizationTests
         var response = await Send(client, HttpMethod.Get, "/api/altinn-testing/sign-in/callback?code=secret-authorization-code&state=never-issued", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        response.Headers.Location!.ToString().Should().Be("http://localhost:5173/extensions/skolenaervaer?altinn-sign-in=failed#snt-rapport");
+        response.Headers.Location!.ToString().Should().Be("http://localhost:5173/integration-quality-review?view=skolenaervaer&tab=rapportmottak&altinn-sign-in=failed#snt-rapport");
         response.Headers.CacheControl!.NoStore.Should().BeTrue();
         (await response.Content.ReadAsStringAsync()).Should().NotContain("secret-authorization-code");
     }

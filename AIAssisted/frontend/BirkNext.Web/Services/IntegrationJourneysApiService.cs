@@ -45,9 +45,8 @@ public interface IIntegrationJourneysApiService
     Task<ActiveEventApiResult<IntegrationJourneyRun>> GetAsync(Guid runId, CancellationToken ct = default);
     Task<ActiveEventApiResult<IReadOnlyList<IntegrationJourneyRunSummary>>> HistoryAsync(string environmentId, string packId, string? journeyId, JourneyRunState? state, CancellationToken ct = default);
     /// <summary>A recorded run's Payload &amp; Mapping Flow, built by the backend from the run's stored, redacted evidence (Not found when the pack has none).</summary>
-    /// <summary>2026-12-06 Skolenærvær one-click: default setup (empty fields only, once per environment), stored dry run, local period lock, cleanup.</summary>
-    Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default) =>
-        Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
+    /// <summary>2026-12-06 Skolenærvær one-click: stored dry run, local period lock, cleanup. (2026-12-11: the default setup is a seed of the shared
+    /// seed engine; nothing applies it when the Skolenærvær tab opens.)</summary>
     Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default) =>
         Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDryRunResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
     Task<ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>> SkoleNaervaerDryRunsAsync(string environmentId, CancellationToken ct = default) =>
@@ -60,6 +59,9 @@ public interface IIntegrationJourneysApiService
         Task.FromResult(new ActiveEventApiResult<SkoleNaervaerCleanupResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
     Task<ActiveEventApiResult<PayloadFlowView>> PayloadFlowAsync(Guid runId, CancellationToken ct = default) =>
         Task.FromResult(new ActiveEventApiResult<PayloadFlowView>(null, "Payload & Mapping Flow is not available.", null));
+    /// <summary>2026-12-11: «Registrer i testplaner» after a run on Integration Quality Review → Skolenærvær (shared review write-back).</summary>
+    Task<ActiveEventApiResult<IReadOnlyList<BirkNext.TestPlanning.ReviewCaseWrite>>> RecordIntegrationReviewAsync(BirkNext.TestPlanning.IntegrationReviewRecordRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<IReadOnlyList<BirkNext.TestPlanning.ReviewCaseWrite>>(null, "Ikke tilgjengelig i denne versjonen.", System.Net.HttpStatusCode.NotImplemented));
 }
 
 public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegrationJourneysApiService
@@ -135,12 +137,6 @@ public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegratio
 
     private const string Skole = "api/integration-journeys/packs/skolenaervaer";
 
-    public async Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default)
-    {
-        using var response = await http.PostAsync($"{Skole}/default-setup?environmentId={E(environmentId)}&environmentType={E(environmentType ?? "")}&again={(again ? "true" : "false")}", null, ct);
-        return await ReadAsync<SkoleNaervaerDefaultSetupResult>(response, ct);
-    }
-
     public async Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default)
     {
         using var response = await http.PostAsync($"{Skole}/dry-run?environmentId={E(environmentId)}", null, ct);
@@ -163,6 +159,12 @@ public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegratio
     {
         using var response = await http.DeleteAsync($"{Skole}/runs?environmentId={E(environmentId)}", ct);
         return await ReadAsync<SkoleNaervaerCleanupResult>(response, ct);
+    }
+
+    public async Task<ActiveEventApiResult<IReadOnlyList<BirkNext.TestPlanning.ReviewCaseWrite>>> RecordIntegrationReviewAsync(BirkNext.TestPlanning.IntegrationReviewRecordRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/integration-review/testplans/record", request, Json, ct);
+        return List(await ReadAsync<List<BirkNext.TestPlanning.ReviewCaseWrite>>(response, ct));
     }
 
     private async Task<ActiveEventApiResult<T>> GetAsync<T>(string url, CancellationToken ct)

@@ -58,7 +58,7 @@
       "signIn": "ClientCredentials",
       "role": "Skolenaervaer.Submit",
       "supported": false,
-      "notSupportedReason": "It only takes reports (POST) from Meldingsutveksleren, and BirkNext sends read calls only. Test report intake end to end in Integration Testing → Skolenærvær."
+      "notSupportedReason": "It only takes reports (POST) from Meldingsutveksleren, and BirkNext sends read calls only. Test report intake end to end in Integration Quality Review → Skolenærvær."
     },
     {
       "area": "/api/skole/v1/operations",

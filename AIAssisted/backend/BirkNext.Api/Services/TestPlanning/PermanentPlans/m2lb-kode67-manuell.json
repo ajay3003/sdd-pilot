@@ -65,11 +65,11 @@
       ],
       "steps": [
         {
-          "action": "Logg inn som saksbehandler A og søk på testbarnas felles BirkId-start («kode67-sok»).",
+          "action": "Logg inn som saksbehandler A og søk på navnet «Anand» (Test Data «kode67-sok»).",
           "expected": "Alle fire testbarna vises."
         },
         {
-          "action": "Logg inn som saksbehandler B og søk på testbarnas felles BirkId-start («kode67-sok»).",
+          "action": "Logg inn som saksbehandler B og søk på navnet «Anand» (Test Data «kode67-sok»).",
           "expected": "Bare barnet med skjult adresse og det ugraderte barnet vises; antallet treff er 2."
         }
       ],
@@ -92,7 +92,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -129,7 +129,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -172,7 +172,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -223,7 +223,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -265,7 +265,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -303,7 +303,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     },
     {
@@ -346,7 +346,7 @@
         }
       ],
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       }
     }
   ]

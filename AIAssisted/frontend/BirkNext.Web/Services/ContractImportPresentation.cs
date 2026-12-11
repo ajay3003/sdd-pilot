@@ -9,7 +9,7 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class ContractImportPresentation
 {
-    public const string Route = "api-quality-review/contracts";
+    public const string Route = "api-quality-review?view=contracts";
 
     /// <summary>A file the import list can select: not in the registry yet, changed since its latest version, or the identical document moved.</summary>
     public static bool Importable(SourceContractCandidate c) =>
@@ -97,7 +97,7 @@ public static class ContractImportPresentation
     /// contract's operation when it is already in the registry.
     /// </summary>
     public static string SourceLink(Guid snapshotId, string file, string? operation = null) =>
-        $"{Route}?mode=import&snapshot={snapshotId:D}&file={Uri.EscapeDataString(file.Replace('\\', '/'))}" + (operation is { Length: > 0 } op ? $"&operation={Uri.EscapeDataString(op)}" : "");
+        $"{Route}&mode=import&snapshot={snapshotId:D}&file={Uri.EscapeDataString(file.Replace('\\', '/'))}" + (operation is { Length: > 0 } op ? $"&operation={Uri.EscapeDataString(op)}" : "");
 
     /// <summary>The file a deep link names, in the listed inventory (snapshot + exact path); null when it is not listed (another baseline, removed).</summary>
     public static SourceContractCandidate? Find(IEnumerable<SourceContractCandidate> all, Guid? snapshotId, string? file)

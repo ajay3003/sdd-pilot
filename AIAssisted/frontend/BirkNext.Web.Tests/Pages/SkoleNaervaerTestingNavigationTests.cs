@@ -1,34 +1,44 @@
+using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
 using FluentAssertions;
 using Xunit;
 
 namespace BirkNext.Web.Tests.Pages;
 
+/// <summary>2026-12-11: Skolenærvær Testing is merged into Integration Quality Review → Skolenærvær — no menu item, Feature Visibility entry or
+/// documentation feature of its own; the old address redirects with its query and fragment.</summary>
 public sealed class SkoleNaervaerTestingNavigationTests
 {
     [Fact]
-    public void Skolenarvaer_IsRegisteredOnceUnderExtensions_AlongsideSecurityClassification()
+    public void Skolenaervaer_has_no_menu_item_of_its_own_and_is_found_through_Integration_Quality_Review()
     {
-        var rows = NavigationCatalog.Sections.SelectMany(section => section.Items.Select(item => (section.Id, Item: item))).ToList();
-
-        rows.Where(row => row.Item.Label is "M01 – Gradert tilgang (Kode 6/7)" or "Skolenærvær Testing")
-            .Select(row => (row.Id, row.Item.Label, row.Item.Route))
-            .Should().ContainInOrder(
-                ("extensions", "M01 – Gradert tilgang (Kode 6/7)", "security-classification-review"),
-                ("extensions", "Skolenærvær Testing", "extensions/skolenaervaer"));
-        rows.Count(row => row.Item.Route == "extensions/skolenaervaer").Should().Be(1);
-        rows.Where(row => row.Item.Route == "extensions/skolenaervaer").Single().Id.Should().Be("extensions");
-        rows.Where(row => row.Id == "quality-testing").Select(row => row.Item.Label)
-            .Should().NotContain("Skolenærvær Testing");
+        var items = NavigationCatalog.Sections.SelectMany(section => section.Items).ToList();
+        items.Should().NotContain(item => item.Route == ProjectExtensionState.LegacySkolenaervaerRoute || item.Label == "Skolenærvær Testing");
+        items.Single(item => item.Route == "integration-quality-review").Aliases.Should().Contain("Skolenærvær");
     }
 
     [Fact]
-    public void Skolenarvaer_DocumentationUsesStableRouteAndSharedEngineBoundary()
+    public void Documentation_lists_the_tab_under_Integration_Quality_Review_only()
     {
-        var feature = DocumentationCatalog.Features.Single(item => item.FeatureId == "extensions/skolenaervaer");
-        var detail = DocumentationCatalog.DetailFor(feature.FeatureId);
+        DocumentationCatalog.Features.Should().NotContain(item => item.FeatureId == "extensions/skolenaervaer");
+        DocumentationCatalog.DetailFor("integration-quality-review").Purpose.Should().Contain("Skolenærvær tab");
+    }
 
-        feature.Route.Should().Be("/extensions/skolenaervaer");
-        detail.Boundary.Should().Contain("shared services");
+    [Theory]
+    [InlineData("http://localhost/extensions/skolenaervaer", "integration-quality-review?view=skolenaervaer")]
+    [InlineData("http://localhost/extensions/skolenaervaer?tab=rapportmottak&setup=continue", "integration-quality-review?view=skolenaervaer&tab=rapportmottak&setup=continue")]
+    [InlineData("http://localhost/extensions/skolenaervaer?tab=rapportmottak&altinn-sign-in=done#snt-rapport", "integration-quality-review?view=skolenaervaer&tab=rapportmottak&altinn-sign-in=done#snt-rapport")]
+    [InlineData("http://localhost/extensions/skolenaervaer?view=other&tab=history", "integration-quality-review?view=skolenaervaer&tab=history")]
+    public void The_old_address_redirects_to_the_tab_keeping_query_and_fragment(string from, string to) =>
+        SkoleNaervaerRedirect.Target(from).Should().Be(to);
+
+    [Fact]
+    public void Pack_links_point_at_the_tab()
+    {
+        TestPackPresentation.PageHref("skolenaervaer").Should().Be("integration-quality-review?view=skolenaervaer");
+        TestPackPresentation.ViewHref("skolenaervaer", "rapportmottak", setup: true).Should().Be("integration-quality-review?view=skolenaervaer&tab=rapportmottak&setup=continue");
+        IntegrationReviewPrerunPresentation.ResolveView("skolenaervaer").Should().Be(IntegrationReviewPackTabs.Skolenaervaer.Key);
+        foreach (var old in new[] { "test-verify", "active-tests", "extensions", "test-configuration" })
+            IntegrationReviewPrerunPresentation.ResolveView(old).Should().Be(IntegrationReviewPrerunPresentation.SetupView);
     }
 }

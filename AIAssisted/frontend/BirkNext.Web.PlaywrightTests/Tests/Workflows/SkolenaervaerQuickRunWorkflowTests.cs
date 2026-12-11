@@ -32,7 +32,7 @@ public sealed class SkolenaervaerQuickRunWorkflowTests(ITestOutputHelper output)
         var page = await OpenAsync(id, "PW Skolenærvær DEV", "Development");
         try
         {
-            await Assertions.Expect(page.GetByTestId("snt-default-setup")).ToContainTextAsync("Standardoppsett lagt inn", new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("snt-default-setup")).ToContainTextAsync("Connected Systems → Altinn", new() { Timeout = 60000 }); // 2026-12-11: applied by the seed engine, owners named
             output.WriteLine(await page.GetByTestId("snt-default-setup").InnerTextAsync());
             await Assertions.Expect(page.Locator("[data-testid^=snt-seed]").First).ToBeVisibleAsync(new() { Timeout = 30000 });
 
@@ -105,8 +105,9 @@ public sealed class SkolenaervaerQuickRunWorkflowTests(ITestOutputHelper output)
             """);
         var page = await _fixture.Context.NewPageAsync();
         await page.SetViewportSizeAsync(1440, 900);
-        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/extensions/skolenaervaer", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await Assertions.Expect(page.GetByTestId("snt-env-name")).ToHaveTextAsync(name, new() { Timeout = 240000 });
+        // 2026-12-11: Skolenærvær Testing is Integration Quality Review → Skolenærvær (the old address redirects).
+        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/integration-quality-review?view=skolenaervaer", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await Assertions.Expect(page.GetByTestId("snt-target")).ToHaveTextAsync(name, new() { Timeout = 240000 });
         await Assertions.Expect(page.GetByTestId("snt-quickrun")).ToBeVisibleAsync(new() { Timeout = 60000 });
         return page;
     }

@@ -3,7 +3,7 @@
 @inject IServiceProvider Services
 
 @* 2026-12-06 (user: «Maybe Kode 6/7 page should be shown in Technical Testing workspace»): one-click entries for the project extensions that apply to
-   the selected project — Kode 6/7 (M01) and Skolenærvær — on «Teknisk testoversikt». Norwegian. Nothing runs here: each
+   the selected project — Skolenærvær (2026-12-11: Kode 6/7 is a testplan in API Quality Review now) — on «Teknisk testoversikt». Norwegian. Nothing runs here: each
    card opens the page where «Kjør alle tester» is. Shown only when the extension applies (the same rule as the sidebar). *@
 @if (_cards.Count > 0)
 {
@@ -27,13 +27,11 @@
 @code {
     public sealed record Card(string Route, string Title, string Text);
 
-    /// <summary>The cards for the extensions that apply, in a fixed order (Kode 6/7, then Skolenærvær).</summary>
+    /// <summary>The cards for the extensions that apply. 2026-12-11: no Kode 6/7 card — its checks are the Kode 6/7 API testplan in API Quality
+    /// Review → Automated testplans (the page is gone).</summary>
     public static IReadOnlyList<Card> For(Func<string, bool> applies)
     {
         var cards = new List<Card>();
-        if (applies(ProjectExtensionState.M01Route))
-            cards.Add(new(ProjectExtensionState.M01Route, "Kode 6/7 – tilgang til graderte barn",
-                "Kontrollerer at bare saksbehandlere med tilgang ser Kode 6- og Kode 7-barn, med de seedede testbarna og saksbehandlerne."));
         if (applies(ProjectExtensionState.SkolenaervaerRoute))
             cards.Add(new(ProjectExtensionState.SkolenaervaerRoute, "Skolenærvær – rapportmottak",
                 "Kontrollerer alle scenarioer og lager XML fra XSD-en (tørrkjøring). Lokal M2LB: lås en testperiode med ett klikk."));

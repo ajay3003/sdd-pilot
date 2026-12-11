@@ -332,7 +332,7 @@
                     }
                     @if (suite.Contracts.Where(c => c.ContractKey is { Length: > 0 }).Select(c => c.ContractKey!).Distinct().ToList() is { Count: > 0 } suiteKeys)
                     {
-                        <p class="its-note"><a href="@($"api-quality-review/contracts?mode=configure&keys={Uri.EscapeDataString(string.Join(',', suiteKeys))}")" data-testid="its-resolve-environment">Resolve environment blockers for these @suiteKeys.Count contract(s) →</a></p>
+                        <p class="its-note"><a href="@($"api-quality-review?view=contracts&mode=configure&keys={Uri.EscapeDataString(string.Join(',', suiteKeys))}")" data-testid="its-resolve-environment">Resolve environment blockers for these @suiteKeys.Count contract(s) →</a></p>
                     }
                     <div class="its-triage" data-testid="its-triage">
                         <div><strong data-testid="its-can-run">@CountTriage(suite, SuiteTriage.CanRunNow)</strong> can be generated and run now</div>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using BirkNext.PipelineReview;
 using BirkNext.TestPlanning;
 using E = BirkNext.Api.Services.TestPlanning.TestPlanSuggestionEngine;
@@ -56,6 +57,41 @@ public sealed partial class TestPlanSuggestionService
             if (added) await db.SaveChangesAsync(ct);
         }
         return writes;
+    }
+
+    /// <summary>
+    /// 2026-12-11 (Kode 6/7 → API Quality Review: «pass/fail written back per case»): one API case run from Automated testplans, Passed or Failed,
+    /// onto that case in its plan's current round, once per run. Not judged, refused and not assessed runs are never written; archived and
+    /// deleted plans never.
+    /// </summary>
+    public async Task<bool> RecordApiCaseRunAsync(Guid planId, ApiCaseRunResult run, CancellationToken ct)
+    {
+        var status = run.Outcome switch { ApiCaseOutcome.Passed => ScenarioExecutionStatus.Passed, ApiCaseOutcome.Failed => ScenarioExecutionStatus.Failed, _ => (ScenarioExecutionStatus?)null };
+        if (status is null) return false;
+        var row = await db.TestPlanDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == planId, ct);
+        if (row is null || row.Lifecycle != ActiveState) return false;
+        TestPlanDraft plan;
+        try { plan = Read(row); } catch (JsonException) { return false; }
+        if (plan.Cases.FirstOrDefault(c => c.Source.ScenarioId == run.CaseId) is not { } c || !ToolTestPlans.Active(c)) return false;
+        if (Occurrences(plan).FirstOrDefault(o => o.CaseIds.Contains(run.CaseId, StringComparer.Ordinal)) is not { } occurrence) return false;
+        var marker = ApiTestPlans.CaseRunMarker + run.Id;
+        var round = CurrentRound(await RoundsAsync(plan.Id, ct));
+        var latest = ScenarioExecutionRollup.LatestForCase(InRound(await EventsAsync(plan.Id, ct), round).GetValueOrDefault(occurrence.Key) ?? [], run.CaseId);
+        if (latest?.Evidence?.Contains(marker, StringComparer.Ordinal) == true) return false;
+        var evidence = new List<string> { marker, $"/api-quality-review?view=testplans&plan={plan.Id}&case={Uri.EscapeDataString(run.CaseId)}" };
+        if (run.RunAs is { Length: > 0 } who) evidence.Add(CutText($"Kjør som: {who}", 500)!);
+        evidence.AddRange(run.Checks.Take(17).Select(k => CutText($"{k.Label}: {(k.Passed is true ? "holdt" : k.Passed is false ? "holdt ikke" : "ikke vurdert")} — {k.Detail}", 500)!));
+        var e = new ScenarioExecutionEvent(Guid.NewGuid(), status.Value, CutText(run.Message, 2000), null, ApiTestPlans.By, Now, run.CaseId,
+            CutText(run.SignIn is null ? null : $"API Quality Review ({run.SignIn})", 200), row.Revision, CutText(c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? c.Edits.ExpectedResult, 4000),
+            CutText(run.Message, 4000), evidence, round);
+        db.ManualTestRuns.Add(new BirkNext.Api.Models.ManualTestRunRecord
+        {
+            Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = plan.Id, CaseId = OccurrencePrefix + occurrence.Key,
+            State = nameof(ManualRunState.Completed), Outcome = e.Status.ToString(), Revision = 1, ContentJson = JsonSerializer.Serialize(e, E.Json),
+            Tester = ApiTestPlans.By, StartedAt = e.At, CompletedAt = e.At, UpdatedAt = e.At,
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     /// <summary>Pipeline Review → «Record in testplans»: the security checks of one reviewed snapshot onto the cases that name them. Once per case,

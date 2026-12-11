@@ -2,6 +2,7 @@ using System.Net;
 using Bunit;
 using BirkNext.Integrations;
 using BirkNext.Web.Models;
+using BirkNext.Web.Components;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
 using BirkNext.Web.Tests.Components;
@@ -14,19 +15,19 @@ using Xunit;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// The Skolenærvær page is the reference test pack's page, rendered from the pack's generic descriptor: one grouped navigation (Overview ·
+/// 2026-12-11: the Skolenærvær tab of Integration Quality Review (the former Skolenærvær Testing page, migrated). The Skolenærvær pack is the reference test pack's page, rendered from the pack's generic descriptor: one grouped navigation (Overview ·
 /// Journeys · Verify · History), one view at a time (?tab=). Without a Target Environment it reports Not ready and calls no environment-scoped
 /// API. With one, it summarizes the shared engines' own readiness — every status naming its dimension — groups blockers by their category
 /// metadata, hands Utdanningsdata off to the shared Active Event tests, embeds the shared journey panel only as a nav-less view, and reads the
 /// canonical Integration Quality Review evidence binding instead of choosing a snapshot.
 /// </summary>
-public sealed class SkoleNaervaerTestingPageTests : BunitContext
+public sealed class SkoleNaervaerPackTests : BunitContext
 {
     private readonly Mock<IIntegrationCatalogApiService> _integrations = new();
     private readonly FakeJourneys _journeys = new();
     private FrontendAnalysisContext _context = new();
 
-    public SkoleNaervaerTestingPageTests()
+    public SkoleNaervaerPackTests()
     {
         var factory = new Mock<IFrontendAnalysisContextFactory>();
         factory.Setup(f => f.GetActiveContextAsync()).ReturnsAsync(() => _context);
@@ -46,13 +47,13 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         _integrations.Setup(a => a.ListEvidenceBindingsAsync("dev", It.IsAny<CancellationToken>())).ReturnsAsync(bindings);
     }
 
-    private IRenderedComponent<SkoleNaervaerTesting> Open(string? tab = null)
+    private IRenderedComponent<SkoleNaervaerPack> Open(string? tab = null)
     {
-        if (tab is not null) Services.GetRequiredService<NavigationManager>().NavigateTo($"extensions/skolenaervaer?tab={tab}");
-        return Render<SkoleNaervaerTesting>();
+        if (tab is not null) Services.GetRequiredService<NavigationManager>().NavigateTo($"integration-quality-review?view=skolenaervaer&tab={tab}");
+        return Render<SkoleNaervaerPack>();
     }
 
-    private static string State(AngleSharp.Dom.IElement cell) => cell.QuerySelector(".snt-pill")!.TextContent;
+    private static string State(AngleSharp.Dom.IElement cell) => cell.QuerySelector(".ui-tag")!.TextContent;
 
     // ── Navigation ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -62,41 +63,42 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         var page = Open();
 
         page.FindAll("[data-testid=snt-nav]").Should().ContainSingle("the page has exactly one primary navigation");
-        page.FindAll(".snt-nav a").Select(a => a.TextContent).Should().Equal(["Overview", "Journeys", "Security", "Verify", "History"], "five top-level areas, never eight equal tabs");
+        page.FindAll("[data-testid=snt-nav] a").Select(a => a.TextContent).Should().Equal(["Oversikt", "Flyter", "Sikkerhet", "Verifisering", "Historikk"], "five top-level areas (Norwegian inside the English page), never eight equal tabs");
         // Path-qualified links: with <base href="/"> a bare "?tab" or "#id" would leave the page. An area opens its first view.
-        page.FindAll(".snt-nav a").Select(a => a.GetAttribute("href")).Should().Equal("extensions/skolenaervaer", "extensions/skolenaervaer?tab=utdanningsdata",
-            "extensions/skolenaervaer?tab=security", "extensions/skolenaervaer?tab=message-verification", "extensions/skolenaervaer?tab=history");
-        page.FindAll(".snt-nav a[aria-current=page]").Select(a => a.TextContent).Should().Equal("Overview");
+        page.FindAll("[data-testid=snt-nav] a").Select(a => a.GetAttribute("href")).Should().Equal("integration-quality-review?view=skolenaervaer", "integration-quality-review?view=skolenaervaer&tab=utdanningsdata",
+            "integration-quality-review?view=skolenaervaer&tab=security", "integration-quality-review?view=skolenaervaer&tab=message-verification", "integration-quality-review?view=skolenaervaer&tab=history");
+        page.FindAll("[data-testid=snt-nav] a[aria-current=page]").Select(a => a.TextContent).Should().Equal("Oversikt");
         page.FindAll("[data-testid=snt-subnav]").Should().BeEmpty("the overview has no secondary navigation");
         page.FindAll(".snt-panel").Should().ContainSingle().Which.Id.Should().Be("snt-overview");
         _journeys.Calls.Should().Contain("test-packs", "the navigation comes from the pack's own descriptor");
     }
 
     [Theory]
-    [InlineData("utdanningsdata", "Journeys")]
-    [InlineData("rapportmottak", "Journeys")]
-    [InlineData("periodeavslutning", "Journeys")]
-    [InlineData("message-verification", "Verify")]
-    [InlineData("architecture-rules", "Verify")]
-    [InlineData("history", "History")]
+    [InlineData("utdanningsdata", "Flyter")]
+    [InlineData("rapportmottak", "Flyter")]
+    [InlineData("periodeavslutning", "Flyter")]
+    [InlineData("message-verification", "Verifisering")]
+    [InlineData("architecture-rules", "Verifisering")]
+    [InlineData("history", "Historikk")]
     public void Old_deep_links_open_their_view_under_its_area(string tab, string area)
     {
         var page = Open(tab);
-        page.Find(".snt-nav a[aria-current=page]").TextContent.Should().Be(area);
-        if (area == "History") { page.FindAll("[data-testid=snt-subnav]").Should().BeEmpty(); return; }
-        page.Find($"[data-testid=snt-subtab][data-tab={tab}]").GetAttribute("aria-current").Should().Be("page");
+        page.Find("[data-testid=snt-nav] a[aria-current=page]").TextContent.Should().Be(area);
+        if (area == "Historikk") { page.FindAll("[data-testid=snt-subnav]").Should().BeEmpty(); return; }
+        page.Find($"[data-testid=snt-subtab-{tab}]").GetAttribute("aria-current").Should().Be("page");
     }
 
     [Fact]
     public void Journeys_and_Verify_have_secondary_navigation_and_verification_kinds_are_labelled_apart()
     {
         var journeys = Open("rapportmottak");
-        journeys.FindAll("[data-testid=snt-subtab]").Select(a => a.TextContent).Should().Equal("Utdanningsdata", "Rapportmottak", "Periodeavslutning");
-        journeys.Find("[data-testid=snt-subnav]").GetAttribute("aria-label").Should().Be("Journeys views");
+        journeys.FindAll("[data-testid=snt-subnav] a").Select(a => a.TextContent).Should().Equal("Utdanningsdata", "Rapportmottak", "Periodeavslutning");
+        journeys.Find("[data-testid=snt-subnav]").GetAttribute("aria-label").Should().Be("Flyter: visninger");
 
+        // 2026-12-11: kit Tabs; what kind of verification a view is lives in its tooltip, not in section captions.
         var verify = Open("message-verification");
-        verify.FindAll("[data-testid=snt-subnav-section]").Select(s => s.GetAttribute("aria-label")).Should().Equal("Runtime verification", "Source-based checks");
-        verify.FindAll("[data-testid=snt-subtab]").Select(a => a.TextContent).Should().Equal("Runtime Message Verification", "Source / Architecture Checks");
+        verify.FindAll("[data-testid=snt-subnav] a").Select(a => a.TextContent).Should().Equal("Runtime Message Verification", "Source / Architecture Checks");
+        verify.FindAll("[data-testid=snt-subnav] a").Should().OnlyContain(a => !string.IsNullOrWhiteSpace(a.GetAttribute("title")));
     }
 
     [Fact]
@@ -107,25 +109,33 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
             Navigation = [.. FakeJourneys.SkolenaervaerDescriptor().Navigation.Where(group => group.Label != "Verify")],
         };
         var page = Open();
-        page.FindAll(".snt-nav a").Select(a => a.TextContent).Should().NotContain("Verify");
+        page.FindAll("[data-testid=snt-nav] a").Select(a => a.TextContent).Should().NotContain("Verifisering");
     }
 
     [Fact]
-    public void ASectionLink_ShowsThatSection_AndMovesFocusToItsHeading()
+    public void AJourneyOpenButton_ShowsThatSection_AndMovesFocusToItsHeading()
     {
-        var page = Open("utdanningsdata");
+        var page = Open();
 
-        page.FindAll("[data-testid=snt-subtab]").Single(a => a.TextContent == "Rapportmottak").Click();
+        page.FindAll("[data-testid=snt-journey-open]").Single(b => b.GetAttribute("aria-label") == "Åpne Rapportmottak").Click();
 
         page.FindAll(".snt-panel").Should().ContainSingle().Which.Id.Should().Be("snt-rapport");
         JSInterop.VerifyInvoke("birknextFocusElement").Arguments.Should().Equal("snt-rapport-heading");
         page.Find("#snt-rapport-heading").GetAttribute("tabindex").Should().Be("-1");
     }
 
+    [Fact]
+    public void A_tab_link_moves_focus_to_the_new_views_heading()
+    {
+        var page = Open();
+        page.Find("[data-testid=snt-area-History]").Click();
+        Services.GetRequiredService<NavigationManager>().NavigateTo("integration-quality-review?view=skolenaervaer&tab=history");
+        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Select(i => i.Arguments[0]).Should().Contain("snt-history-heading"));
+    }
+
     [Theory]
     [InlineData("rapportmottak")]
     [InlineData("periodeavslutning")]
-    [InlineData("history")]
     public void No_nested_journey_navigation_is_embedded(string tab)
     {
         WithTarget();
@@ -145,10 +155,10 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
     {
         var page = Open();
 
-        page.Find("[data-testid=snt-target]").TextContent.Should().Be("Not selected");
-        page.Find("[data-testid=snt-env-context]").TextContent.Should().Contain("Target environment not selected.").And.Contain("Readiness and verification cannot be assessed.");
-        page.Find("[data-testid=snt-select-environment]").TextContent.Should().Be("Select target environment");
-        page.Find("[data-testid=snt-journeys-not-ready]").TextContent.Should().Contain("Not assessed").And.Contain("Nothing has failed");
+        page.Find("[data-testid=snt-target]").TextContent.Should().Be("Ikke valgt");
+        page.Find("[data-testid=snt-env-context]").TextContent.Should().Contain("Velg et målmiljø");
+        page.Find("[data-testid=snt-select-environment]").TextContent.Should().Be("Velg målmiljø");
+        page.Find("[data-testid=snt-journeys-not-ready]").TextContent.Should().Contain("Ikke vurdert").And.Contain("Ingenting har feilet");
         page.FindAll("[data-testid=snt-journey-status]").Select(State).Should().OnlyContain(s => s == "Not assessed", "absent context is not a failure");
         page.FindAll("[data-testid=snt-attention-select-environment]").Should().HaveCount(3);
         page.FindAll("a[href='/admin/system-settings?section=target-environments']").Select(a => a.GetAttribute("data-testid")).Should().NotContain((string?)null, "no anonymous repeated environment buttons");
@@ -165,7 +175,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         factory.Setup(f => f.GetActiveContextAsync()).Returns(pending.Task);
         Services.AddSingleton(factory.Object);
 
-        var page = Render<SkoleNaervaerTesting>();
+        var page = Render<SkoleNaervaerPack>();
         page.FindAll("[data-testid=snt-journey-status]").Select(State).Should().OnlyContain(s => s == "Loading");
         page.FindAll("[data-testid=snt-journeys-not-ready]").Should().BeEmpty("it is not yet known that no Target Environment is selected");
 
@@ -193,9 +203,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         attention.Should().StartWith("2 issues · ", "the count and the action are separate text, never run together");
         page.Find("[data-journey=utdanningsdata] th").TextContent.Should().Contain("BiRK → Debezium → Event Hub → SkoleAdapter → Utdanning");
         page.FindAll("[data-testid=ijp-panel], [data-testid=atp-panel], [data-testid=mvp], [data-testid=act-panel]").Should().BeEmpty("no feature is rendered inline on the overview");
-        page.FindAll("[data-testid=snt-journey-open]").Select(a => a.GetAttribute("href")).Should().Equal("extensions/skolenaervaer?tab=utdanningsdata",
-            "extensions/skolenaervaer?tab=rapportmottak", "extensions/skolenaervaer?tab=periodeavslutning");
-        page.FindAll("[data-testid=snt-journeys] th[role=columnheader]").Select(th => th.TextContent).Should().Equal("Journey", "Integration", "Contract", "Test Data", "Execution", "Verification", "Attention", "Action");
+        page.FindAll("[data-testid=snt-journey-open]").Select(b => b.GetAttribute("aria-label")).Should().Equal("Åpne Utdanningsdata", "Åpne Rapportmottak", "Åpne Periodeavslutning");
+        page.FindAll("[data-testid=snt-journeys] th[role=columnheader]").Select(th => th.TextContent).Should().Equal("Flyt", "Integrasjon", "Kontrakt", "Testdata", "Kjøring", "Verifisering", "Trenger oppfølging", "Handling");
     }
 
     [Fact]
@@ -273,8 +282,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
 
         page.WaitForAssertion(() => page.FindAll("[data-testid=sc-consumer]").Should().ContainSingle().Which.GetAttribute("data-consumer").Should().Be("skolenaervaer"));
         page.Find("#snt-security-heading").TextContent.Should().Be("Security / Gradert tilgang");
-        page.Find("[data-testid=sc-open-full-review]").GetAttribute("href").Should().Be("/security-classification-review");
-        page.Find("[data-testid=snt-security-legend]").TextContent.Should().Contain("not runtime verification").And.Contain("never makes it Passed").And.Contain("never runs from this tab");
+        page.Find("[data-testid=sc-open-full-review]").GetAttribute("href").Should().Be("/api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende#testplaner");
+        page.Find("[data-testid=snt-security-legend]").TextContent.Should().Contain("ikke kjøretidsverifisering").And.Contain("never makes it Passed").And.Contain("never runs from this tab");
         page.Find("[data-testid=snt-security]").QuerySelectorAll("input, select, textarea").Should().BeEmpty("no duplicate source selection or test context");
         classification.Verify(a => a.SaveContextAsync(It.IsAny<string>(), It.IsAny<ClassificationTestContext>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -300,7 +309,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         WithTarget();
         var page = Open();
         page.WaitForAssertion(() => page.Find("[data-testid=tp-summary]").TextContent.Should().Be("3 expected connections · 2 unresolved"));
-        page.Find("[data-testid=snt-topology] h3").TextContent.Should().Be("Expected topology");
+        page.Find("[data-testid=snt-topology] h3").TextContent.Should().Be("Forventet topologi");
         page.Find("[data-testid=tp-details-toggle]").GetAttribute("aria-expanded").Should().Be("false", "the expected topology is collapsed by default");
         page.Find("[data-testid=tp-open]").GetAttribute("href").Should().Be("/integration-topology");
         page.Find("[data-testid=tp-details-toggle]").Click();
@@ -322,7 +331,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         State(page.Find("[data-journey=rapportmottak] [data-testid=snt-journey-status]")).Should().Be("Ready", "a runnable scenario is execution readiness, never a pass");
 
         _journeys.Pack = IntegrationJourneyPanelTests.SamplePack();
-        var notRunnable = Render<SkoleNaervaerTesting>();
+        var notRunnable = Render<SkoleNaervaerPack>();
         notRunnable.WaitForAssertion(() => State(notRunnable.Find("[data-testid=snt-verify-item]")).Should().Be("Not available"));
     }
 
@@ -361,7 +370,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         _journeys.Guidance = AltinnGuidance();
         var page = Open();
         page.WaitForAssertion(() => page.Find("[data-testid=snt-source-requirements-summary]").TextContent
-            .Should().Be("1 of 2 configuration values known (0 stored · 1 from canonical source evidence); 1 unresolved. Runtime verification is separate."));
+            .Should().Be("1 of 2 configuration values known (0 stored · 1 from canonical source evidence); 1 unresolved. Kjøretidsverifisering er noe annet."));
         page.Find("[data-testid=snt-source-values]").Should().NotBeNull("the values stay collapsed");
     }
 
@@ -377,7 +386,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         var page = Open();
         page.WaitForAssertion(() => page.Find("[data-testid=snt-config-known]"));
         var known = page.Find("[data-testid=snt-config-known]").TextContent;
-        known.Should().MatchRegex(@"^\d+ of 3 known");
+        known.Should().MatchRegex(@"^\d+ av 3 kjent");
         known.Should().NotContain("Suggestions.Count").And.NotContain("{").And.NotContain("}", "the @if after \"known\" was printed as text (Razor read known@if as an e-mail address)");
         page.Markup.Should().NotContain("configuration.Suggestions");
     }
@@ -412,7 +421,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         ]);
         var page = Open("rapportmottak");
         page.WaitForAssertion(() => page.FindAll("[data-testid=snt-attention-item]").Should().HaveCount(2));
-        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-kind]").Select(kind => kind.TextContent).Should().Equal("Needs: Source-derived configuration", "Needs: Source evidence");
+        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-kind]").Select(kind => kind.TextContent).Should().Equal("Trenger: Source-derived configuration", "Trenger: Source evidence");
         var auth = page.Find("[data-testid=snt-attention-item][data-key=altinn-auth]");
         auth.QuerySelector("[data-testid=snt-blocker-guidance] .disclosure-toggle")!.GetAttribute("aria-expanded").Should().Be("false");
         auth.QuerySelector("[data-testid=snt-blocker-guidance] .disclosure-toggle")!.Click();
@@ -437,16 +446,16 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         _journeys.ApplyResult = new([new("altinn-app-route", "Altinn app (org/app)", "buf/skolenaervaer", "Configuration hub/appsettings.Development.json → Altinn:StorageAppId (line 14)")],
             [new("altinn-event-webhook", "Report intake webhook", "A value is already configured; it is kept.")]);
         var page = Open("rapportmottak");
-        page.WaitForAssertion(() => page.Find("[data-testid=snt-review-apply]").TextContent.Should().Be("Review & apply 1 value",
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-review-apply]").TextContent.Should().Be("Se over og lagre 1 verdi",
             "only an auto-applicable, unconfigured suggestion counts"));
         _journeys.Calls.Should().NotContain("apply-source", "nothing is applied by opening the page");
         page.Find("[data-testid=snt-review-apply]").Click();
         page.Find("[data-testid=snt-apply-preview]").TextContent.Should().Contain("buf/skolenaervaer", "exactly what will be persisted is shown first");
         _journeys.Calls.Should().NotContain("apply-source", "reviewing is not applying");
-        page.Find("[data-testid=snt-apply-source]").TextContent.Should().Be("Apply 1 value");
+        page.Find("[data-testid=snt-apply-source]").TextContent.Should().Be("Lagre 1 verdi");
         page.Find("[data-testid=snt-apply-source]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=snt-applied-item]").TextContent.Should().Contain("buf/skolenaervaer").And.Contain("Altinn:StorageAppId"));
-        page.Find("[data-testid=snt-apply-result]").TextContent.Should().Contain("not runtime verified");
+        page.Find("[data-testid=snt-apply-result]").TextContent.Should().Contain("Connected Systems → Altinn").And.Contain("ikke verifisert under kjøring");
         page.Find("[data-testid=snt-not-applied-item]").TextContent.Should().Contain("already configured; it is kept");
     }
 
@@ -473,17 +482,17 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         page.WaitForAssertion(() => page.FindAll("[data-testid=snt-source-card]").Should().HaveCount(3));
         var cards = page.FindAll("[data-testid=snt-source-card]");
         cards.Select(card => card.QuerySelector("[data-testid=snt-source-state]")!.TextContent).Should().Equal("Bound", "Available · needs binding", "Missing");
-        cards[0].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Source: Tiltak 2 - Sikkert digitalt økosystem (1).zip");
+        cards[0].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Kilde: Tiltak 2 - Sikkert digitalt økosystem (1).zip");
         cards[0].QuerySelector("[data-testid=snt-source-action]").Should().BeNull("a bound source needs no action");
-        cards[1].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Available: M2LB (2).zip");
+        cards[1].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Tilgjengelig: M2LB (2).zip");
         cards[1].QuerySelector("[data-testid=snt-source-action]")!.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=integrations");
-        cards[2].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Expected: OpenAPI / Swagger document");
+        cards[2].QuerySelector("[data-testid=snt-source-archive]")!.TextContent.Should().Be("Forventet: OpenAPI / Swagger document");
         cards[2].QuerySelector("[data-testid=snt-source-action]")!.GetAttribute("href").Should().Be("/source-analysis");
         page.Find("[data-testid=snt-journey][data-journey=rapportmottak] [data-testid=snt-journey-sources]").TextContent
             .Should().Be("Source: MU (Meldingsutveksleren) bound · M2LB available · needs binding · Altinn Skolenærvær application missing");
         page.Find("[data-testid=snt-journey][data-journey=utdanningsdata] [data-testid=snt-journey-sources]").TextContent.Should().Be("Source: M2LB available · needs binding");
         page.FindAll("[data-testid=snt-workspace]").Should().BeEmpty("no project workspace is needed for this pack, so none is shown as a warning");
-        page.Find("[data-testid=snt-source]").TextContent.Should().StartWith("Provided by Integration Quality Review bindings");
+        page.Find("[data-testid=snt-source]").TextContent.Should().StartWith("Fra bindingene under Setup & evidence");
         page.FindAll("[data-testid=snt-source-summary]").Select(s => s.QuerySelector("[data-testid=snt-source-summary-state]")!.TextContent).Should().Equal("Bound", "Available · needs binding", "Missing");
         page.Find("[data-testid=snt-source-setup-details-body]").HasAttribute("hidden").Should().BeTrue("source cards are details, not the default view");
         page.Markup.Should().NotContain("skolenaervaer.json", "the BirkNext OpenAPI fixture is never a manual source");
@@ -494,7 +503,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
     {
         WithTarget();
         var page = Open();
-        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-nav] a.snt-tab").Should().HaveCount(5));
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-nav] a.ui-tab").Should().HaveCount(5));
         page.FindAll("[data-testid=snt-nav] ul, [data-testid=snt-nav] li").Should().BeEmpty("no bullets, even before styles load");
     }
 
@@ -521,7 +530,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         WithTarget();
         var page = Open();
         page.WaitForAssertion(() => page.Find("[data-testid=snt-source]").TextContent.Should().Contain("No source evidence bound to this pack's integrations"));
-        page.Find("[data-testid=snt-source]").TextContent.Should().EndWith("until a snapshot is bound · Open evidence", "the summary and its link are separate text");
+        page.Find("[data-testid=snt-source]").TextContent.Should().EndWith("until a snapshot is bound · Åpne Setup & evidence", "the summary and its link are separate text");
         page.FindAll("[data-testid=snt-journeys-not-ready]").Should().BeEmpty();
     }
 
@@ -538,8 +547,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
             .Select(id => page.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
         order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder("status and actions first, then blockers, then the run, then technical details");
         page.FindAll("[data-testid=snt-rapport-actions] button, [data-testid=snt-rapport-actions] a").Select(e => e.TextContent)
-            .Should().Equal("Prepare Rapportmottak run", "View Altinn setup");
-        page.Find("[data-testid=snt-open-run]").ClassList.Should().Contain("btn-secondary", "no strong run action while clearly blocked");
+            .Should().Equal("Forbered Rapportmottak-kjøring", "Se Altinn-oppsett");
+        page.Find("[data-testid=snt-open-run]").ClassList.Should().Contain("ui-btn-secondary", "no strong run action while clearly blocked");
         page.Find("[data-testid=snt-configure-altinn]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=external&profile=dev&focus=altinn");
 
         // Tester actions grouped, each with an owner and one action; the raw checks stay behind a disclosure.
@@ -547,7 +556,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         page.FindAll("[data-testid=snt-blocker-owner]").Select(o => o.TextContent).Should().Equal("Owner: Prosjektkilder", "Owner: Target Environment");
         page.Find("[data-testid=snt-blocker-details-body]").HasAttribute("hidden").Should().BeTrue("the prerequisite checks are collapsed");
         page.FindAll("[data-testid=snt-attention-item]").Select(li => li.GetAttribute("data-key")).Should().Equal("altinn-auth", "source:MM");
-        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-source-badge]").Should().OnlyContain(badge => badge.TextContent == "Source: BirkNext");
+        page.FindAll("[data-testid=snt-attention-item] [data-testid=snt-source-badge]").Should().OnlyContain(badge => badge.TextContent == "Kilde: BirkNext");
         page.FindAll("[data-testid=snt-resolved], [data-testid=snt-resolved-none]").Should().BeEmpty("\"Resolved automatically: 0\" is not shown");
 
         var expected = IntegrationJourneyPanelTests.SamplePack().Journeys.Single(view => view.Journey.JourneyId == "rapportmottak").Prerequisites;
@@ -616,14 +625,14 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         page.FindAll("[data-testid=snt-attention-item]").Select(li => li.GetAttribute("data-key")).Should().Equal("client-secret");
         page.Find("[data-testid=snt-attention-item]").GetAttribute("data-category").Should().Be("Authentication");
         page.Find("[data-testid=snt-blocker-group]").GetAttribute("data-group").Should().Be("authentication");
-        page.Find("[data-testid=snt-blocker-group]").TextContent.Should().Contain("ID-porten test setup").And.Contain("1 check incomplete");
+        page.Find("[data-testid=snt-blocker-group]").TextContent.Should().Contain("ID-porten-testoppsett").And.Contain("1 check incomplete");
 
         // The missing secret points to its owner, Target Environment → Connected Systems → Altinn — never a terminal or PowerShell helper.
         var action = page.Find("[data-testid=snt-attention-item] a");
         action.TextContent.Should().Be("View Altinn setup");
         action.GetAttribute("href").Should().Contain("section=target-environments").And.Contain("tab=external").And.Contain("focus=altinn");
         page.Find("[data-testid=snt-group-local-toggle]").Click();
-        page.Find("[data-testid=snt-local-setup]").TextContent.Should().Contain("Target Environment → Connected Systems → Altinn").And.Contain("The run page stores nothing")
+        page.Find("[data-testid=snt-local-setup]").TextContent.Should().Contain("Target Environment → Connected Systems → Altinn").And.Contain("Kjøringen lagrer ingenting selv")
             .And.NotContain(".ps1").And.NotContain("PowerShell").And.NotContain("restart the backend from");
     }
 
@@ -693,24 +702,25 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
 
         page.WaitForAssertion(() => page.Find("[data-testid=snt-tt02-decision]").GetAttribute("data-code").Should().Be("A"));
         page.Find("[data-testid=snt-tt02-decision]").TextContent.Should().Contain("Ready for first supervised TT02 submission").And.Contain("explicit confirmation");
-        page.Find("[data-testid=snt-nothing-unresolved]").TextContent.Should().Contain("Executable is not passed");
+        page.Find("[data-testid=snt-nothing-unresolved]").TextContent.Should().Contain("Kjørbar betyr ikke bestått");
         _journeys.Started.Should().BeEmpty("ready never starts a submission");
     }
 
     // ── Utdanningsdata / Periodeavslutning ──────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Utdanningsdata_hands_off_to_the_shared_Active_Event_tests_without_embedding_them()
+    public void Utdanningsdata_runs_here_through_the_shared_Active_Event_tests()
     {
         WithTarget();
         var page = Open("utdanningsdata");
 
         page.Find("#snt-education [data-testid=snt-flow]").TextContent.Should().Contain("BiRK → Debezium → Event Hub → SkoleAdapter → Utdanning");
-        page.WaitForAssertion(() => page.Find("[data-testid=snt-provider]").TextContent.Should().Contain("Shared Active Event Tests").And.Contain("skolenaervaer.cdc"));
-        page.Find("[data-testid=snt-handoff-readiness]").TextContent.Should().Be("Blocked");
-        page.Find("[data-testid=snt-open-active-tests]").GetAttribute("href").Should().Be("/integration-quality-review?view=test-verify");
-        page.Find("[data-testid=snt-open-active-tests]").TextContent.Should().Be("Review Active Event Tests setup", "never implies execution can run while blocked");
-        page.FindAll("[data-testid=act-panel], [data-testid=ijp-panel]").Should().BeEmpty("the Active Event tests are linked, never embedded");
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-provider]").TextContent.Should().Contain("Felles Active Event-tester").And.Contain("skolenaervaer.cdc"));
+        page.Find("[data-testid=snt-handoff-readiness]").TextContent.Should().Be("Blokkert");
+        // 2026-12-11: no ping-pong — the shared Active Event tests run on this tab (every send confirmed; the engine's guards unchanged).
+        page.Find("[data-testid=snt-education-run]").GetAttribute("data-blocked").Should().Be("true");
+        page.FindAll("[data-testid=snt-open-active-tests]").Should().BeEmpty("no link away to another page");
+        page.FindAll("[data-testid=ijp-panel]").Should().BeEmpty("the journey runner is not used for a delegated journey");
         page.Find("#snt-education").TextContent.Should().NotContain("Altinn");
     }
 
@@ -720,9 +730,9 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         WithTarget();
         var page = Open("periodeavslutning");
 
-        page.Find("[data-testid=snt-period-operator]").TextContent.Should().StartWith("Period closure is operator-controlled.")
-            .And.Contain("only postpones the lock").And.Contain("BirkNext never locks a period");
-        page.Find("[data-testid=snt-period-semantics]").TextContent.Should().Be("Service Bus accepted is not the same as Bufdata processed.");
+        page.Find("[data-testid=snt-period-operator]").TextContent.Should().StartWith("Periodeavslutning styres av driften.")
+            .And.Contain("utsetter bare låsingen").And.Contain("BirkNext låser aldri en periode");
+        page.Find("[data-testid=snt-period-semantics]").TextContent.Should().Be("Godtatt av Service Bus er ikke det samme som behandlet av Bufdata.");
         page.WaitForAssertion(() => page.FindAll("#snt-period [data-testid=ijp-steps] th[role=columnheader]").Select(th => th.TextContent)
             .Should().Equal("Step", "Configured", "Observed", "Verified", "Assessment"));
         var step = page.Find("#snt-period [data-testid=ijp-step]");
@@ -740,8 +750,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
     {
         var without = Open("message-verification");
         without.Find("#snt-verification-heading").TextContent.Should().Be("Runtime Message Verification");
-        without.Find("[data-testid=snt-verification-not-ready]").TextContent.Should().Contain("Nothing has been read");
-        without.Find("[data-testid=snt-verification-scope]").TextContent.Should().Contain("does not make a journey ready").And.Contain("Executed, not verified");
+        without.Find("[data-testid=snt-verification-not-ready]").TextContent.Should().Contain("Ingenting er lest");
+        without.Find("[data-testid=snt-verification-scope]").TextContent.Should().Contain("gjør ikke flyten klar").And.Contain("Executed, not verified");
         without.FindAll("[data-testid=snt-verification-not-ready] a").Should().BeEmpty("the one environment action is in the shared page context");
         without.Find("[data-testid=snt-select-environment]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
         without.FindAll("[data-testid=mvp]").Should().BeEmpty("nothing is loaded without a Target Environment");
@@ -753,7 +763,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         WithTarget();
         var page = Open("message-verification");
         page.WaitForAssertion(() => page.FindAll("#snt-verification [data-testid=mvp]").Should().ContainSingle());
-        page.Find("#snt-verification").TextContent.Should().Contain("Read-only: nothing is sent");
+        page.Find("#snt-verification").TextContent.Should().Contain("Bare lesing: ingenting sendes");
     }
 
     [Fact]
@@ -763,7 +773,7 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         var page = Open("architecture-rules");
 
         page.WaitForAssertion(() => page.FindAll("[data-testid=snt-rule]").Should().HaveCount(2));
-        page.FindAll("[data-testid=snt-rule-results] th[role=columnheader]").Select(th => th.TextContent).Should().Equal("Rule", "Required source", "Evidence", "Assessment", "Reason");
+        page.FindAll("[data-testid=snt-rule-results] th[role=columnheader]").Select(th => th.TextContent).Should().Equal("Regel", "Kilde som trengs", "Bevis", "Vurdering", "Begrunnelse");
         page.FindAll("[data-testid=snt-rule]").Select(r => string.Join("|", r.QuerySelectorAll("td").Select(td => td.TextContent))).Should().Equal(
             "source.zip|Inconclusive — component not found in source|Not assessed|Not source verified.",
             "source.zip|1 dependency reference in source|Potential deviation|Potential deviation.");
@@ -803,10 +813,9 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         WithTarget();
         var page = Open("history");
 
-        page.WaitForAssertion(() => page.FindAll("#snt-history [data-testid=ijp-history-filters]").Should().ContainSingle());
-        page.Find("#snt-history [data-testid=ijp-history-empty]").TextContent.Should().Contain("No journey runs");
-        page.Find("#snt-history [data-testid=ijp-export]").HasAttribute("disabled").Should().BeTrue("an empty history has nothing to export");
-        page.FindAll("#snt-history [data-testid=ijp-tabs], #snt-history [data-testid=ijp-overview], #snt-history [data-testid=ijp-journey]").Should().BeEmpty("History embeds no journey navigation or views");
+        // 2026-12-11: ONE history (dry runs, journey runs, Utdanningsdata runs, period locks) in a kit Table; an empty one says so plainly.
+        page.WaitForAssertion(() => page.Find("#snt-history [data-testid=snt-history-empty]").TextContent.Should().Contain("Ingen kjøringer ennå"));
+        page.FindAll("#snt-history [data-testid=snt-history-table], #snt-history [data-testid=ijp-tabs], #snt-history [data-testid=ijp-overview]").Should().BeEmpty();
         _journeys.Calls.Should().Contain("history");
     }
 
@@ -814,8 +823,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
     public void ReturningFromIdPortenTest_OpensTheRapportmottakRun()
     {
         WithTarget();
-        Services.GetRequiredService<NavigationManager>().NavigateTo("extensions/skolenaervaer?altinn-sign-in=done");
-        var page = Render<SkoleNaervaerTesting>();
+        Services.GetRequiredService<NavigationManager>().NavigateTo("integration-quality-review?view=skolenaervaer&altinn-sign-in=done");
+        var page = Render<SkoleNaervaerPack>();
 
         page.FindAll(".snt-panel").Should().ContainSingle().Which.Id.Should().Be("snt-rapport");
         page.WaitForAssertion(() => page.Find("[data-testid=snt-rapport-run-toggle]").GetAttribute("aria-expanded").Should().Be("true"));
@@ -907,18 +916,11 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         }
 
         // ── Skolenærvær med ett klikk (2026-12-06) ──
-        public SkoleNaervaerDefaultSetupResult? DefaultSetup { get; set; }
         public SkoleNaervaerDryRunResult? DryRun { get; set; }
         public List<SkoleNaervaerDryRun> StoredDryRuns { get; } = [];
         public List<LocalPeriodLockRun> Locks { get; } = [];
         public List<LocalPeriodLockRequest> LockRequests { get; } = [];
         public SkoleNaervaerCleanupResult? Cleanup { get; set; }
-
-        public Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default)
-        {
-            Calls.Add($"sn-default-setup:{environmentType}");
-            return Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>(DefaultSetup, DefaultSetup is null ? "none" : null, HttpStatusCode.OK));
-        }
 
         public Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default)
         {
@@ -988,19 +990,19 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         page.Find("[data-testid=snt-cleanup]").TextContent.Should().Be("Rydd opp etter kjøring");
         page.FindAll("[data-testid=snt-dry-run]").Should().BeEmpty("nothing has run yet");
         page.Find("[data-testid=snt-real-calls-aqr]").GetAttribute("href").Should().Be(ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende"));
-        _journeys.Calls.Should().Contain("sn-default-setup:Development").And.Contain("sn-dry-runs");
+        _journeys.Calls.Should().Contain("sn-dry-runs").And.NotContain(c => c.StartsWith("sn-default-setup"), "the default setup is applied by the seed engine only");
         _journeys.Calls.Should().NotContain("sn-locks", "period locks are read for a Local environment only");
     }
 
     [Fact]
-    public void A_default_setup_applied_now_is_listed_with_Norwegian_labels()
+    public void The_default_setup_names_its_owners_and_is_never_applied_by_opening_the_tab()
     {
         WithTargetOfType(FrontendEnvironmentType.Development);
-        _journeys.DefaultSetup = new SkoleNaervaerDefaultSetupResult("dev", ["altinn-environment", "integration:skolenaervaer-report-intake"], [], null);
         var page = Open();
 
         page.WaitForAssertion(() => page.Find("[data-testid=snt-default-setup]").TextContent.Should()
-            .Contain("Altinn-miljø (TT02), integrasjonen Rapportmottak"));
+            .Contain("Connected Systems → Altinn").And.Contain("Integration Catalog"));
+        _journeys.Calls.Should().NotContain(c => c.StartsWith("sn-default-setup"));
     }
 
     [Fact]
@@ -1111,8 +1113,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         request.Period.Should().Be("2026-10");
         var entry = page.Find("[data-testid=snt-lock-entry]");
         entry.GetAttribute("data-outcome").Should().Be("AlreadyLocked");
-        entry.QuerySelector(".snt-pill")!.ClassList.Should().Contain("snt-pill-ok");
-        entry.QuerySelector(".snt-pill")!.TextContent.Should().Be("Allerede låst");
+        entry.QuerySelector(".ui-tag")!.GetAttribute("data-color").Should().Be("Success");
+        entry.QuerySelector(".ui-tag")!.TextContent.Should().Be("Allerede låst");
         page.Find("[data-testid=snt-quickrun-message]").TextContent.Should().Be("Perioden 2026-10 er allerede låst.");
     }
 
@@ -1131,8 +1133,8 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
         var page = Open();
 
         page.WaitForAssertion(() => page.FindAll("[data-journey=rapportmottak] [data-testid=snt-exec-manual]").Should().ContainSingle());
-        page.Find("[data-journey=rapportmottak] [data-testid=snt-exec-manual] .snt-pill").TextContent.Should().Be("Manual: Ready");
-        page.Find("[data-journey=rapportmottak] [data-testid=snt-exec-automated] .snt-pill").TextContent.Should().Be("Automated: Blocked", "never one generic Not ready");
+        page.Find("[data-journey=rapportmottak] [data-testid=snt-exec-manual] .ui-tag").TextContent.Should().Be("Manual: Ready");
+        page.Find("[data-journey=rapportmottak] [data-testid=snt-exec-automated] .ui-tag").TextContent.Should().Be("Automated: Blocked", "never one generic Not ready");
         State(page.Find("[data-journey=rapportmottak] td[data-label='Verification']")).Should().Be("Not verified", "no runtime evidence is not a failure and never Ready");
         page.FindAll("[data-journey=utdanningsdata] [data-testid=snt-exec-manual]").Should().BeEmpty("only a journey with an Altinn system has that split");
         altinn.Verify(a => a.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce);

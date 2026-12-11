@@ -40,7 +40,7 @@ public sealed class SecurityConsumerProjectionTests : BunitContext
         rows.Select(r => r.GetAttribute("data-key")).Should().Equal("unauthorized-access", "bufdata-exclusion");
         rows[0].TextContent.Should().Contain("proves these surfaces only");
         rows[1].TextContent.Should().Contain("Skolenærvær rule · owner: Skolenærvær Testing");
-        cut.Find("[data-testid=sc-open-full-review]").GetAttribute("href").Should().Be("/security-classification-review");
+        cut.Find("[data-testid=sc-open-full-review]").GetAttribute("href").Should().Be("/api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende#testplaner", "2026-12-11: the Kode 6/7 page moved to API Quality Review");
         cut.FindAll("input:not([data-testid^=awf-]), select, textarea").Should().BeEmpty("no second source selection or test context");
         api.Verify(a => a.RunAsync(It.IsAny<string>(), It.IsAny<ClassificationRunRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }

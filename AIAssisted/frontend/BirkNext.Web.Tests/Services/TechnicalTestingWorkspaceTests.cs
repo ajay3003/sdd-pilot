@@ -89,7 +89,7 @@ public sealed class TechnicalTestingWorkspaceTests
         var (loader, _) = Create(project: true, snapshot: ProjectSnapshot, contracts: contracts);
         var api = (await loader.LoadAsync()).Facts.For(TechnicalArea.Api);
         api.Static.Any(s => s.Text.Contains("kontrakt")).Should().Be(shown, "another project's 9 contracts never count, and 0 contracts is not evidence");
-        if (shown) api.Static.Should().Contain(s => s.Text.StartsWith("3 kontrakter") && s.Href == "api-quality-review/contracts?project=repo%3Aroomly");
+        if (shown) api.Static.Should().Contain(s => s.Text.StartsWith("3 kontrakter") && s.Href == "api-quality-review?view=contracts&project=repo%3Aroomly");
     }
 
     [Fact]

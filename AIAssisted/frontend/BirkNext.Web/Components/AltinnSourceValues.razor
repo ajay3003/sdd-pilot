@@ -1,0 +1,176 @@
+@using BirkNext.Integrations
+@using BirkNext.SourceDomains
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
+
+@* 2026-12-11 (one owner per value): the source-value guidance for the Altinn application values lives where they are edited — Connected
+   Systems → Altinn. Known values show their origin; the unresolved ones are listed; a Test Pack reference value is labelled as such and never
+   as bound source; bound-source values are offered only while a canonical binding exists. «Use source values» fills only empty fields, and
+   nothing is saved until Save. The endpoint is owned by the integration record and only read here. *@
+<section class="asv" data-testid="asv" aria-labelledby="asv-heading">
+    <h5 id="asv-heading" class="asv-h5">Values from the test pack and its source</h5>
+    @if (_guidance is null)
+    {
+        <p class="asv-muted" role="status" data-testid="asv-none">@(_loaded ? "No test pack declares source values for this environment's Altinn app." : "Loading source values…")</p>
+    }
+    else
+    {
+        @if (_binding is null)
+        {
+            <p class="asv-muted" data-testid="asv-source-unbound">No source evidence is bound to the report-intake integration (bind it in Integration Quality Review → Evidence). Test Pack reference values are still shown, labelled as such.
+                @if (RequiredImportedSources.Count > 0) { <span data-testid="asv-source-states">@string.Join(" · ", RequiredImportedSources.Select(SourceGuidancePresentation.SourceShort))</span> }</p>
+        }
+        var fields = Fields(); var known = fields.Where(item => item.Value is not null).ToList();
+        <p><strong data-testid="asv-known-count">@known.Count of @fields.Count known</strong> <span class="asv-muted">· known values are not re-entered</span></p>
+        @if (known.Count > 0)
+        {
+            <ul class="asv-list">@foreach (var item in known) { <li data-testid="asv-known-item" data-field="@item.Field">@item.Field: <code>@item.Value</code> <span class="asv-muted">· @item.Origin</span></li> }</ul>
+        }
+        @if (fields.Where(item => item.Value is null).Select(item => item.Field).ToList() is { Count: > 0 } open)
+        {
+            <p data-testid="asv-unresolved">Still to configure: @string.Join(", ", open)</p>
+        }
+        <div class="asv-form">
+            <label>Environment
+                <ValueSelect TValue="string" Value="@_environment" ValueChanged="v => _environment = v" TestId="asv-environment" title="The Altinn test environment this Target Environment uses">
+                    <option value="">Not set</option><option value="Test">Test (TT02)</option><option value="QualityAssurance">Quality assurance</option><option value="Staging">Staging</option>
+                </ValueSelect>
+            </label>
+            <SourceValueHint Resolution="@Hint("Environment")" Origin="@HintOrigin("Environment")" Current="@_environment" FieldLabel="Environment" OnUse="value => _environment = value" TestId="asv-environment-suggestion" />
+            <TextInput Label="App identifier" @bind-Value="_app" TestId="asv-app" Hint="org/app, e.g. the Altinn app's route" />
+            <SourceValueHint Resolution="@Hint("App identifier")" Origin="@HintOrigin("App identifier")" Current="@_app" FieldLabel="App identifier" OnUse="value => _app = value" TestId="asv-app-suggestion" />
+            <TextInput Label="Safe base URL reference" @bind-Value="_baseUrl" TestId="asv-base-url" Hint="URL without credentials or query" />
+            <SourceValueHint Resolution="@Hint("Safe base URL reference")" Origin="@HintOrigin("Safe base URL reference")" Current="@_baseUrl" FieldLabel="Safe base URL reference" OnUse="value => _baseUrl = value" TestId="asv-base-url-suggestion" />
+            <SourceValueHint Resolution="@Hint("Endpoint reference")" Origin="@HintOrigin("Endpoint reference")" CanUse="false" Current="" FieldLabel="Endpoint reference" TestId="asv-endpoint-suggestion" />
+        </div>
+        <div class="asv-actions">
+            @if (SafeEmptySuggestions.Count > 0)
+            {
+                <Button data-testid="asv-use-source-values" OnClick="UseSourceValues" Title="Fills only the empty fields; nothing is saved until you save">Use @SafeEmptySuggestions.Count safe source value@(SafeEmptySuggestions.Count == 1 ? "" : "s")</Button>
+            }
+            <Button Variant="ButtonVariant.Primary" data-testid="asv-save" Disabled="@(Changes().Count == 0)" OnClick="SaveAsync"
+                    Title="@(Changes().Count == 0 ? "Nothing has changed" : "Save the changed values to this Target Environment's Altinn setup")">Save values</Button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string EnvironmentId { get; set; } = "";
+    /// <summary>The values saved in Connected Systems → Altinn (the owner).</summary>
+    [Parameter] public AltinnEnvironmentSettings Saved { get; set; } = new();
+    /// <summary>Saves the changed values through the owner's save (the pane); called only from Save.</summary>
+    [Parameter] public EventCallback<AltinnEnvironmentSettingsUpdate> OnSave { get; set; }
+
+    private string _environment = "", _app = "", _baseUrl = "";
+    private IntegrationEvidenceBinding? _binding;
+    private TestPackSourceGuidance? _guidance;
+    private bool _loaded;
+    private string? _loadedFor;
+    private AltinnEnvironmentSettings? _shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ReferenceEquals(_shown, Saved))
+        {
+            _shown = Saved;
+            _environment = Saved.Environment is { } env and not ExternalTestEnvironment.Unknown ? env.ToString() : "";
+            _app = Saved.AppIdentifier ?? ""; _baseUrl = Saved.AppBaseUrl ?? "";
+        }
+        if (_loadedFor == EnvironmentId) return;
+        _loadedFor = EnvironmentId;
+        try
+        {
+            if (Services.GetService<IIntegrationCatalogApiService>() is not { } catalog) return;
+            var journeys = Services.GetService<IIntegrationJourneysApiService>();
+            var resolved = await AltinnSourceBinding.ResolveAsync(catalog, journeys, EnvironmentId);
+            _binding = resolved.Binding;
+            _guidance = resolved.PackId is { } packId && journeys is not null && (await journeys.SourceGuidanceAsync(EnvironmentId, packId))?.Value is { } loaded
+                ? SourceGuidancePresentation.Resolved(loaded) : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
+        finally { _loaded = true; }
+    }
+
+    private IReadOnlyList<TestPackSourceStatus> RequiredImportedSources => (_guidance?.Sources ?? [])
+        .Where(source => source.Role.Provider == TestPackSourceProvider.ImportedSource && source.Role.Requirement == TestPackSourceRequirement.Required).ToList();
+
+    /// <summary>The guidance offered: bound-source values only while a canonical binding exists; Test Pack reference values regardless.</summary>
+    private IEnumerable<SourceConfigurationSuggestion> Offered =>
+        (_guidance?.Suggestions ?? []).Where(item => _binding is not null || item.ResolvedFrom is not ConfigurationValueOrigin.CanonicalSource);
+
+    private SourceConfigurationSuggestion? Resolved(string field) => _guidance?.Suggestions.FirstOrDefault(item => item.Requirement.ConsumerField == field);
+
+    private SourceConfigurationResolution? Hint(string field)
+    {
+        if (Offered.FirstOrDefault(item => item.Requirement.ConsumerField == field) is not { } suggestion) return null;
+        if (suggestion.State == SourceSuggestionState.Conflict)
+            return new(suggestion.Requirement.SemanticKey, SourceEnvironmentRole.Any, SourceConfigurationResolutionState.Conflict, suggestion.Candidates);
+        if (suggestion.ResolvedValue is not { } value || suggestion.ResolvedFrom is ConfigurationValueOrigin.Configured or ConfigurationValueOrigin.None
+            || (field == "Environment" && value != "Test")) return null;
+        var candidates = suggestion.ResolvedFrom is ConfigurationValueOrigin.CanonicalSource or ConfigurationValueOrigin.TestPackReference && suggestion.Candidates.Count > 0
+            ? suggestion.Candidates
+            : [new SourceConfigurationCandidate(value, [new SourceConfigurationValue
+              {
+                  SemanticKey = suggestion.Requirement.SemanticKey, Value = value, EvidenceKind = SourceConfigurationEvidenceKind.Other,
+                  Artifact = SourceGuidancePresentation.Origin(suggestion), Location = suggestion.Requirement.Label,
+              }])];
+        return new(suggestion.Requirement.SemanticKey, SourceEnvironmentRole.Any, SourceConfigurationResolutionState.Declared, candidates);
+    }
+
+    private string HintOrigin(string field) => Resolved(field)?.ResolvedFrom switch
+    {
+        ConfigurationValueOrigin.TestPackReference => "From Test Pack reference",
+        ConfigurationValueOrigin.TestPackDefault => "Test Pack default",
+        ConfigurationValueOrigin.ConfiguredIntegration => "From the configured integration",
+        _ => "Suggested from bound source",
+    };
+
+    /// <summary>Known (saved here, or resolved elsewhere with its origin) vs still to configure.</summary>
+    private IReadOnlyList<(string Field, string? Value, string Origin)> Fields() =>
+    [
+        ("Environment", _environment.Length > 0 ? _environment : Resolved("Environment") is { ResolvedValue: "Test" } ? "Test" : null, Origin("Environment", _environment.Length > 0)),
+        ("App identifier", _app.Length > 0 ? _app : Resolved("App identifier")?.ResolvedValue, Origin("App identifier", _app.Length > 0)),
+        ("Safe base URL reference", _baseUrl.Length > 0 ? _baseUrl : Resolved("Safe base URL reference")?.ResolvedValue, Origin("Safe base URL reference", _baseUrl.Length > 0)),
+        ("Endpoint reference", Resolved("Endpoint reference")?.ResolvedValue, Origin("Endpoint reference", false)),
+    ];
+
+    private string Origin(string field, bool here) => here ? "Configured here" : Resolved(field) is { ResolvedValue: not null } item ? SourceGuidancePresentation.Origin(item) : "";
+
+    /// <summary>Safe, unambiguous suggestions whose field is still empty (Environment only ever Test; the endpoint is never copied).</summary>
+    private IReadOnlyList<SourceConfigurationSuggestion> SafeEmptySuggestions =>
+        Offered.Where(item => SourceGuidancePresentation.Applicable(item) && item.Requirement.ConsumerField is { } field && FieldEmpty(field)
+            && (field != "Environment" || item.ResolvedValue == "Test")).ToList();
+
+    private bool FieldEmpty(string field) => field switch
+    {
+        "Environment" => _environment.Length == 0,
+        "App identifier" => string.IsNullOrWhiteSpace(_app),
+        "Safe base URL reference" => string.IsNullOrWhiteSpace(_baseUrl),
+        _ => false,
+    };
+
+    private void UseSourceValues()
+    {
+        foreach (var item in SafeEmptySuggestions)
+            switch (item.Requirement.ConsumerField)
+            {
+                case "Environment": _environment = "Test"; break;
+                case "App identifier": _app = item.ResolvedValue!; break;
+                case "Safe base URL reference": _baseUrl = item.ResolvedValue!; break;
+            }
+    }
+
+    private IReadOnlyList<(string Key, string Value)> Changes()
+    {
+        var changes = new List<(string, string)>();
+        var savedEnvironment = Saved.Environment is { } env and not ExternalTestEnvironment.Unknown ? env.ToString() : "";
+        if (_environment.Length > 0 && _environment != savedEnvironment) changes.Add(("environment", _environment));
+        if (_app.Trim() is { Length: > 0 } app && app != (Saved.AppIdentifier ?? "")) changes.Add(("app", app));
+        if (_baseUrl.Trim() is { Length: > 0 } url && url != (Saved.AppBaseUrl ?? "")) changes.Add(("app-base-url", url));
+        return changes;
+    }
+
+    private Task SaveAsync() => Changes() is { Count: > 0 } changes ? OnSave.InvokeAsync(AltinnEnvironmentPresentation.Apply(changes)) : Task.CompletedTask;
+}

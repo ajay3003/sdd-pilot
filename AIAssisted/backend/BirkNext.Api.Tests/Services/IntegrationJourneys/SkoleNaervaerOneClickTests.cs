@@ -349,14 +349,17 @@ public sealed class SkoleNaervaerOneClickTests : IDisposable
     [InlineData(" development ", "https://meldingsutvekslerdev.bufetat.no/api/altinn/webhook")]
     [InlineData("QA", "https://meldingsutvekslerqa.bufetat.no/api/altinn/webhook")]
     [InlineData("Test", "https://meldingsutvekslerqa.bufetat.no/api/altinn/webhook")]
-    public void Values_for_DEV_QA_and_Test_include_the_environments_webhook(string type, string webhook) =>
+    public void Values_for_DEV_QA_and_Test_are_the_Altinn_TT02_values_only(string type, string webhook)
+    {
+        // 2026-12-11 (one owner per value): the report-intake webhook lives on its Integration Catalog record, never in the default setup.
         SkoleNaervaerDefaultSetup.Values(type).Should().BeEquivalentTo(new Dictionary<string, string>
         {
             ["altinn-environment"] = "Test",
             ["altinn-app-route"] = SkoleNaervaerAltinnReference.AppScope,
             ["altinn-base-url"] = "https://buf.apps.tt02.altinn.no",
-            ["altinn-event-webhook"] = webhook,
         });
+        SkoleNaervaerDefaultSetup.Values(type).Values.Should().NotContain(webhook);
+    }
 
     [Theory]
     [InlineData("Local")]

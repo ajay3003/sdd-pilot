@@ -113,7 +113,9 @@ public sealed class ContractTestingPageTests : BunitContext
                 new(Guid.Parse("22222222-2222-2222-2222-222222222222"), DateTimeOffset.UtcNow, "children-source.zip", "c0ffee0", "graphql:schema.graphql", "Schema", "GraphQlSchema", "schema.graphql", 3, "schema@v1")
                     { Module = "(root)", State = SourceContractCandidateState.UpToDate, ContractKey = "schema", ContractVersion = 1 },
                 new(Guid.Parse("11111111-1111-1111-1111-111111111111"), DateTimeOffset.UtcNow, "children-source.zip", "c0ffee1", "openapi:api/schools.yaml", "Schools API", "OpenApi", "api/schools.yaml", 2, null)
-                    { Module = "api", State = SourceContractCandidateState.Changed, ContractKey = "schools-api", ContractVersion = 1 }], null));
+                    { Module = "api", State = SourceContractCandidateState.Changed, ContractKey = "schools-api", ContractVersion = 1 }, .. ExtraSources], null));
+        /// <summary>2026-12-11: more source files (client copies, a service schema with operations) for the Contract checks filter and static section.</summary>
+        public List<SourceContractCandidate> ExtraSources { get; } = [];
         // Project scope, identity review, bulk binding, project coverage, chain suggestions.
         public List<string?> ProjectQueries { get; } = [];
         public bool Projects { get; set; }
@@ -368,7 +370,7 @@ public sealed class ContractTestingPageTests : BunitContext
 
     private IRenderedComponent<BirkNext.Web.Pages.ContractTesting> Open(string query)
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("api-quality-review/contracts" + query);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(BirkNext.Web.Services.ContractChecks.Link(query));
         var page = Render<BirkNext.Web.Pages.ContractTesting>();
         page.WaitForAssertion(() => page.Find("[data-testid=ct-page]").GetAttribute("aria-busy").Should().Be("false"));
         return page;
@@ -386,7 +388,7 @@ public sealed class ContractTestingPageTests : BunitContext
         page.WaitForAssertion(() => _api.Imported.Should().NotBeNull());
         _api.Imported!.Url.Should().Be("http://localhost:5288/openapi.json");
         _api.Imported.Content.Should().BeNull();
-        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("contract=children-api").And.Contain("view=operations");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("contract=children-api").And.Contain("cview=operations");
     }
 
     /// <summary>CDT-DEF-1 (browser acceptance CT-03): typing a URL did not enable Import until the field lost focus (bound on change).</summary>
@@ -434,7 +436,7 @@ public sealed class ContractTestingPageTests : BunitContext
         page = Open("?contract=children-api");
         page.Find("[data-testid=ct-generate-all]").Click();
         page.WaitForAssertion(() => _api.Log.Should().Contain("generate 2 all"));
-        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("view=tests");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().Contain("cview=tests");
         _api.Ran.Should().BeNull("generating never runs anything");
     }
 
@@ -444,7 +446,7 @@ public sealed class ContractTestingPageTests : BunitContext
         var page = Open("?contract=children-api");
         page.Find("[data-testid=ct-generate-all]").Click();
         page.WaitForAssertion(() => _api.Log.Should().ContainInOrder("generate 2 all", "data 2"));
-        page = Open("?contract=children-api&view=tests");
+        page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-generate-data]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=ct-data-report]"));
         page.Find("[data-testid=ct-message]").TextContent.Should().Contain("1 operation(s) bound automatically").And.Contain("1 need a value or a review");
@@ -461,7 +463,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Tests_show_readiness_with_missing_values_and_the_picker_pins_the_approved_version()
     {
-        var page = Open($"?contract=children-api&view=tests&test={GetTest}");
+        var page = Open($"?contract=children-api&cview=tests&test={GetTest}");
         _api.Environment.Should().BeEquivalentTo(new { EnvironmentId = "local-synthetic", TargetUrl = "http://localhost:5288/", EnvironmentType = "Local", ProfileId = "local-synthetic" });
         _api.Environment!.ContextFingerprint.Should().NotBeNullOrEmpty("the non-secret proxy identity lets the backend find an attended session");
         var row = page.FindAll("[data-testid=ct-test-row]").Single(r => r.GetAttribute("data-op") == "GET /children/{id}");
@@ -491,7 +493,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Run_sends_only_the_selected_tests_with_the_confirmation_and_base_path_and_links_the_evidence()
     {
         _api.Bind = true;
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-run]").HasAttribute("disabled").Should().BeTrue("nothing is selected");
         page.Find("[data-testid=ct-select-ready]").Change(true);
         page.Find("[data-testid=ct-base-path]").Input("/api");
@@ -510,7 +512,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Run_options_send_the_rows_limit_stop_policy_and_re_sign_in_wait()
     {
         _api.Bind = true;
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-select-ready]").Change(true);
         page.Find("[data-testid=ct-stop-on-failure]").Change(true);
         page.Find("[data-testid=ct-row-ids]").Input("r-001, r-007");
@@ -528,7 +530,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void A_chain_is_built_from_tests_with_an_output_feeding_a_later_input_and_run_only_on_request()
     {
         _api.Bind = true;
-        var page = Open("?contract=children-api&view=chains");
+        var page = Open("?contract=children-api&cview=chains");
         page.Find("[data-testid=ct-chains-empty]").Should().NotBeNull();
         _api.ChainRun.Should().BeNull("opening the view runs nothing");
         page.Find("[data-testid=ct-chain-new]").Click();
@@ -573,7 +575,7 @@ public sealed class ContractTestingPageTests : BunitContext
         proxy.Setup(p => p.EndAttendedSessionAsync(It.IsAny<BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest>()))
             .ReturnsAsync(new BirkNext.LocalHttpsProxy.AttendedSessionView(false, null, null, null, 0, null, "The attended session was ended."));
         Services.AddSingleton(proxy.Object);
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-attended]").GetAttribute("data-active").Should().Be("true");
         page.Find("[data-testid=ct-attended-status]").TextContent.Should().Contain("generation 2").And.Contain(expires.ToLocalTime().ToString("HH:mm:ss"));
         page.Find("[data-testid=ct-attended-end]").Click();
@@ -586,7 +588,7 @@ public sealed class ContractTestingPageTests : BunitContext
     {
         _context.ActiveProfile = new FrontendAnalysisProfile();
         _api.Bind = true;
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-env-missing]").TextContent.Should().Contain("select a Target Environment");
         page.Find("[data-testid=ct-select-ready]").Change(true);
         page.Find("[data-testid=ct-run]").HasAttribute("disabled").Should().BeTrue();
@@ -602,7 +604,7 @@ public sealed class ContractTestingPageTests : BunitContext
         var rows = page.FindAll("[data-testid=ct-op-row]");
         rows.Select(r => r.GetAttribute("data-op")).Should().Equal("query child", "mutation createChild");
         rows[0].TextContent.Should().Contain("id").And.Contain("argument · ID! · required").And.Contain("returns Child");
-        page = Open($"?contract=children-graphql&view=tests&test={GqlTestId}");
+        page = Open($"?contract=children-graphql&cview=tests&test={GqlTestId}");
         page.Find("[data-testid=ct-test-row]").TextContent.Should().Contain("changes data", "a mutation needs the data-changing confirmation");
         page.Find("[data-testid=ct-template]").TextContent.Should().Contain("mutation CreateChild($input: NewChildInput!)").And.Contain("variables {\"input\":{\"name\":\"{{dataset.name}}\"}}");
     }
@@ -633,7 +635,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Editing_saves_a_new_revision_with_assertions_and_shows_conflicts_history_compare_and_revert()
     {
-        var page = Open($"?contract=children-api&view=tests&test={GetTest}");
+        var page = Open($"?contract=children-api&cview=tests&test={GetTest}");
         page.Find("[data-testid=ct-review-state]").TextContent.Should().Be("Draft · r2");
         page.Find("[data-testid=cte-edit]").Click();
         page.Find("[data-testid=cte-name]").Input("Child 7 is Testbarn");
@@ -670,7 +672,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Changes_compare_versions_and_rank_the_impact_on_tests()
     {
-        var page = Open("?contract=children-api&view=changes");
+        var page = Open("?contract=children-api&cview=changes");
         _api.Log.Should().Contain("diff 1 2");
         page.FindAll("[data-testid=ct-change-row]").Select(r => r.GetAttribute("data-class")).Should().Equal("OperationRemoved", "ParameterAddedRequired");
         page.FindAll("[data-testid=ct-change-row]")[1].TextContent.Should().Contain("Required parameter added").And.Contain("Potentially breaking");
@@ -686,7 +688,7 @@ public sealed class ContractTestingPageTests : BunitContext
         try
         {
             CultureInfo.CurrentCulture = culture; CultureInfo.DefaultThreadCurrentCulture = culture;
-            var page = Open("?contract=children-api&view=tests");
+            var page = Open("?contract=children-api&cview=tests");
             page.FindAll("[role=tab]").Select(t => t.GetAttribute("tabindex")).Should().Equal("-1", "0", "-1", "-1", "-1", "-1");
         }
         finally { CultureInfo.CurrentCulture = current; CultureInfo.DefaultThreadCurrentCulture = defaultCulture; }
@@ -695,7 +697,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Coverage_shows_numerator_denominator_scope_and_not_assessed_per_metric()
     {
-        var page = Open("?contract=children-api&view=coverage");
+        var page = Open("?contract=children-api&cview=coverage");
         var rows = page.FindAll("[data-testid=ct-coverage-row]");
         rows.Select(r => r.GetAttribute("data-metric")).Should().Equal("operations-executed", "responses-valid");
         rows[0].QuerySelector("[data-testid=ct-coverage-value]")!.TextContent.Should().Be("1 / 3 (33%)");
@@ -706,7 +708,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Lifecycle_archives_and_deletes_only_an_unreferenced_version_after_typing_the_key()
     {
-        var page = Open("?contract=children-api&view=lifecycle");
+        var page = Open("?contract=children-api&cview=lifecycle");
         page.FindAll("[data-testid=ct-retention-row]").Select(r => r.GetAttribute("data-deletable")).Should().Equal("false", "true");
         page.Find("[data-testid=ct-retention-row][data-version='2']").TextContent.Should().Contain("latest version");
         page.FindAll("[data-testid=ct-delete-version]").Should().HaveCount(1, "only the unreferenced version offers deletion");
@@ -715,7 +717,7 @@ public sealed class ContractTestingPageTests : BunitContext
         page.Find("[data-testid=ct-lifecycle-archived]").Click();
         page.WaitForAssertion(() => _api.LifecycleSet.Should().Be(ContractLifecycle.Archived));
 
-        page = Open("?contract=children-api&view=lifecycle");
+        page = Open("?contract=children-api&cview=lifecycle");
         page.Find("[data-testid=ct-delete-version]").Click();
         page.Find("[data-testid=ct-confirm-delete]").HasAttribute("disabled").Should().BeTrue();
         page.Find("[data-testid=ct-confirm-key]").Input("children");
@@ -773,7 +775,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Selecting_ready_tests_leaves_data_changing_tests_out_until_the_confirmation_is_ticked()
     {
         _api.Bind = true; _api.PostReady = true;
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         page.Find("[data-testid=ct-count-ready]").TextContent.Should().Be("2");
         page.Find("[data-testid=ct-select-ready]").Change(true);
         page.Find("[data-testid=ct-run]").TextContent.Should().Be("Run selected (1)", "POST /children changes data");
@@ -787,7 +789,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Tests_name_what_stops_them_from_running_grouped_by_area()
     {
-        var page = Open("?contract=children-api&view=tests");
+        var page = Open("?contract=children-api&cview=tests");
         var blockers = page.FindAll("[data-testid=ct-blocker]");
         blockers.Select(b => b.GetAttribute("data-area")).Should().Equal("Target Environment", "Test Data");
         blockers[1].TextContent.Should().Contain("1 test(s)").And.Contain("Select a dataset that provides id");
@@ -816,7 +818,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Coverage_separates_definition_from_execution_and_shows_not_assessed_instead_of_zero()
     {
         _api.Executed = false;
-        var page = Open("?contract=children-api&view=coverage");
+        var page = Open("?contract=children-api&cview=coverage");
         page.FindAll("[data-testid=ct-coverage-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("Definition", "Execution");
         var rows = page.FindAll("[data-testid=ct-coverage-row]");
         rows[0].QuerySelector("[data-testid=ct-coverage-value]")!.TextContent.Should().Be("2 / 3 (67%)", "definition coverage rises when tests are created");
@@ -839,7 +841,7 @@ public sealed class ContractTestingPageTests : BunitContext
     [Fact]
     public void Changes_summarise_breaking_changes_and_can_show_only_those()
     {
-        var page = Open("?contract=children-api&view=changes");
+        var page = Open("?contract=children-api&cview=changes");
         page.Find("[data-testid=ct-breaking-count]").TextContent.Should().Be("2");
         page.FindAll("[data-testid=ct-breaking-only]").Should().BeEmpty("every change is potentially breaking, so the filter would change nothing");
     }
@@ -851,7 +853,7 @@ public sealed class ContractTestingPageTests : BunitContext
         var page = Open("?project=m2lb");
         page.Find("[data-testid=ct-project]").GetAttribute("value").Should().Be("m2lb");
         _api.ProjectQueries.Should().Contain("m2lb", "contracts are listed for the selected project only");
-        page.Find("[data-testid=ct-mode-coverage]").GetAttribute("href").Should().Be("api-quality-review/contracts?mode=coverage&project=m2lb");
+        page.Find("[data-testid=ct-mode-coverage]").GetAttribute("href").Should().Be("api-quality-review?view=contracts&mode=coverage&project=m2lb");
         page.Find("[data-testid=ct-mode-import]").GetAttribute("aria-current").Should().Be("page");
         page.Find("[data-testid=ct-contract-link]").GetAttribute("href").Should().Contain("project=m2lb");
     }
@@ -917,7 +919,7 @@ public sealed class ContractTestingPageTests : BunitContext
         Kpi("operations-verified").Should().Be("NOT ASSESSED");
         page.FindAll("[data-testid=ct-pcov-module-group]").Select(g => g.GetAttribute("data-module")).Should().Equal("Children", "Schools");
         page.Find("[data-testid=ct-pcov-contract][data-key='children-api'] [data-testid=ct-pcov-history]").TextContent.Should().Contain("v1 executed 2/3");
-        page.Find("[data-testid=ct-pcov-contract][data-key='children-api'] [data-testid=ct-pcov-open]").GetAttribute("href").Should().Contain("contract=children-api").And.Contain("view=coverage");
+        page.Find("[data-testid=ct-pcov-contract][data-key='children-api'] [data-testid=ct-pcov-open]").GetAttribute("href").Should().Contain("contract=children-api").And.Contain("cview=coverage");
         page.Find("[data-testid=ct-pcov-filter]").Change("missing-tests");
         page.FindAll("[data-testid=ct-pcov-contract]").Select(c => c.GetAttribute("data-key")).Should().Equal("schools-api");
 
@@ -930,7 +932,7 @@ public sealed class ContractTestingPageTests : BunitContext
     public void Chain_suggestions_are_accepted_as_drafts_that_cannot_run_until_approved()
     {
         _api.Bind = true;
-        var page = Open("?contract=children-api&view=chains");
+        var page = Open("?contract=children-api&cview=chains");
         page.Find("[data-testid=ct-chain-suggest]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=ct-suggestion]"));
         page.Find("[data-testid=ct-suggestion]").TextContent.Should().Contain("High confidence").And.Contain("changes data").And.Contain("provides id ($.id)");
@@ -996,14 +998,14 @@ public sealed class ContractTestingPageTests : BunitContext
         page.Find("[data-testid=ct-sum-graphql]").TextContent.Should().Contain("1");
         page.Find("[data-testid=ct-sum-imported]").TextContent.Should().Contain("1");
         page.Find("[data-testid=ct-source-select]").Change(true);
-        page.Find("[data-testid=ct-source-protocol-graphql]").Click();
+        page.Find("[data-testid=ct-source-protocol] [data-key=graphql]").Click();
         page.FindAll("[data-testid=ct-source-contract]").Select(r => r.GetAttribute("data-file")).Should().Equal("schema.graphql");
         page.Find("[data-testid=ct-source-selected]").TextContent.Should().Contain("1 selected").And.Contain("1 hidden by filters");
-        page.Find("[data-testid=ct-source-protocol-rest]").Click();
+        page.Find("[data-testid=ct-source-protocol] [data-key=rest]").Click();
         page.FindAll("[data-testid=ct-source-contract]").Should().HaveCount(2);
         page.Find("[data-testid=ct-source-state]").Change("UpToDate");
         page.FindAll("[data-testid=ct-source-contract]").Should().BeEmpty("the only imported file is GraphQL");
-        page.Find("[data-testid=ct-source-protocol-all]").Click();
+        page.Find("[data-testid=ct-source-protocol] [data-key=all]").Click();
         page.FindAll("[data-testid=ct-source-contract]").Select(r => r.GetAttribute("data-file")).Should().Equal("schema.graphql");
         page.Find("[data-testid=ct-source-search]").Input("");
         page.Find("[data-testid=ct-source-selected]").TextContent.Should().Contain("1 selected");
@@ -1065,22 +1067,104 @@ public sealed class ContractTestingPageTests : BunitContext
     }
 
     [Fact]
-    public void The_which_page_line_and_the_info_icon_explain_Contract_Testing()
+    public void The_tab_intro_names_both_halves_and_the_info_icon_explains_Contract_checks()
     {
         var page = Open("");
-        var line = page.Find("[data-testid=ct-which-page]");
-        line.TextContent.Should().Be("Testing that an API matches its contract (OpenAPI or GraphQL schema)? Stay here. To judge real calls and run testplans with real calls, use API Quality Review.");
-        line.QuerySelector("a")!.GetAttribute("href").Should().Be("api-quality-review");
+        var intro = page.Find("[data-testid=ct-which-page]");
+        intro.TextContent.Should().Contain("Checks each API against its own contract");
+        page.Find("[data-testid=ct-calls-api]").TextContent.Should().Be("Contract tests · calls the API");
+        page.Find("[data-testid=ct-reads-files]").TextContent.Should().Be("From the source · no calls");
+        page.Markup.Should().Contain(BirkNext.Web.Services.ContractChecks.RunningTooltip).And.Contain(BirkNext.Web.Services.ContractChecks.StaticTooltip);
+        page.FindAll("a[href='api-quality-review']").Where(a => a.TextContent.Contains("← API Quality Review")).Should().BeEmpty("the tab is inside API Quality Review");
 
         var info = page.Find("[data-testid=ct-info]");
-        info.GetAttribute("aria-label").Should().Be("About Contract Testing");
+        info.GetAttribute("aria-label").Should().Be("About Contract checks");
         info.GetAttribute("aria-expanded").Should().Be("false");
         page.FindAll("[data-testid=ct-info-panel]").Should().BeEmpty();
         info.Click();
         var panel = page.Find("[data-testid=ct-info-panel]");
-        panel.TextContent.Should().Contain("Contract Testing starts from the API contract (OpenAPI or a GraphQL schema).").And.Contain("Choose the contract version here.")
-            .And.Contain("Use it to test that the API matches its contract.");
+        panel.TextContent.Should().Contain("Contract checks start from the API contract (OpenAPI or a GraphQL schema).").And.Contain("Choose the contract version here")
+            .And.Contain("Use it to test that the API matches its contract.").And.Contain("From the source — no calls");
         page.Find("[data-testid=ct-info-guide]").GetAttribute("href").Should().Be("/user-guide#contract-testing");
-        page.Find("[data-testid=ct-info]").GetAttribute("aria-expanded").Should().Be("true");
+    }
+
+    [Fact]
+    public void The_workspace_modes_explain_themselves_in_a_tooltip()
+    {
+        var page = Open("");
+        foreach (var key in new[] { "import", "configure", "coverage", "review" })
+            page.Find($"[data-testid=ct-mode-{key}]").GetAttribute("title").Should().NotBeNullOrWhiteSpace();
+        page.Find("[data-testid=ct-mode-review]").TextContent.Should().Be("Contract review");
+    }
+
+    [Fact]
+    public void Client_copies_are_hidden_until_Show_all_files_and_the_static_section_reads_changes_and_drift_without_calls()
+    {
+        _api.HasContract = false;
+        var snapshot = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        _api.ExtraSources.Add(new(snapshot, DateTimeOffset.UtcNow, "children-source.zip", "c0ffee1", "graphql:Children/schema.graphql", "Children schema", "GraphQlSchema", "Children/schema.graphql", 3, null)
+            { Module = "Children", Operations = ["query child", "query children", "mutation activate"] });
+        _api.ExtraSources.Add(new(snapshot, DateTimeOffset.UtcNow, "children-source.zip", "c0ffee1", "graphql:frontend/src/schema.graphql", "Client schema", "GraphQlSchema", "frontend/src/schema.graphql", 3, null)
+            { Module = "frontend", Operations = ["query child", "query children", "query oldSearch"] });
+        var page = Open("");
+        page.WaitForAssertion(() => page.FindAll("[data-testid=ct-source-contract]").Should().HaveCount(4));
+        page.FindAll("[data-testid=ct-source-contract]").Select(r => r.GetAttribute("data-file")).Should().NotContain("frontend/src/schema.graphql", "a client copy repeats the service's contract");
+        page.Markup.Should().Contain("Show all files (1 copies hidden)").And.Contain(BirkNext.Web.Services.ContractChecks.HiddenFilesTooltip);
+
+        page.Find("[data-testid=ct-source-show-all]").Change(true);
+        page.FindAll("[data-testid=ct-source-contract]").Select(r => r.GetAttribute("data-file")).Should().Contain("frontend/src/schema.graphql");
+
+        var from = page.Find("[data-testid=ct-from-source]");
+        from.TextContent.Should().Contain("From the source — no calls").And.Contain("Nothing is sent to any API.");
+        var change = page.Find("[data-testid=ct-from-change]");
+        change.GetAttribute("data-file").Should().Be("api/schools.yaml");
+        change.QuerySelector("[data-testid=ct-from-change-open]")!.GetAttribute("href").Should().Be("api-quality-review?view=contracts&contract=schools-api&cview=changes");
+        var drift = page.Find("[data-testid=ct-from-drift-row]");
+        drift.GetAttribute("data-client").Should().Be("frontend/src/schema.graphql");
+        drift.GetAttribute("data-in-sync").Should().Be("false");
+        drift.QuerySelector("[data-testid=ct-from-drift-missing]")!.TextContent.Should().Contain("query oldSearch");
+        drift.QuerySelector("[data-testid=ct-from-drift-new]")!.TextContent.Should().Contain("mutation activate");
+    }
+
+    [Fact]
+    public void The_old_Contract_Testing_address_opens_the_Contract_checks_tab_with_its_parameters()
+    {
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("api-quality-review/contracts?contract=children-api&view=tests");
+        Render<BirkNext.Web.Pages.ContractTestingRedirect>();
+        nav.Uri.Should().EndWith("api-quality-review?view=contracts&contract=children-api&cview=tests");
+    }
+
+    [Fact]
+    public void Import_and_generate_on_one_service_imports_that_contract_with_tests_and_synthetic_data_in_one_step()
+    {
+        _api.HasContract = false;
+        var page = Open("");
+        page.WaitForAssertion(() => page.FindAll("[data-testid=ct-source-import-generate]").Should().HaveCount(2, "new and changed files can be imported; the up-to-date one opens its tests"));
+        page.Find("[data-testid=ct-source-open-tests]").GetAttribute("href").Should().Contain("contract=schema").And.Contain("cview=tests");
+        page.Find("[data-testid=ct-source-contract][data-file='api/schools.yaml'] [data-testid=ct-source-import-generate]").Click();
+        page.WaitForAssertion(() => _api.Bulk.Should().NotBeNull());
+        _api.Bulk!.Items.Select(i => i.SourceContractId).Should().Equal("openapi:api/schools.yaml");
+        _api.Bulk.GenerateTests.Should().BeTrue();
+        _api.Bulk.GenerateTestData.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Tests_show_why_Run_is_disabled_the_sign_in_per_API_area_and_results_as_rows_with_a_link_to_Execution_Results()
+    {
+        _api.Bind = true;
+        var page = Open("?contract=children-api&cview=tests");
+        page.Find("[data-testid=ct-run]").HasAttribute("disabled").Should().BeTrue();
+        page.Find("[data-testid=ct-run-why]").TextContent.Should().NotBeNullOrWhiteSpace();
+
+        var rows = page.FindAll("[data-testid=ct-result-row]");
+        rows.Should().NotBeEmpty();
+        var passed = page.Find("[data-testid=ct-result-row][data-outcome=Passed]");
+        passed.TextContent.Should().Contain("GET /children/{id}").And.Contain("Passed").And.Contain("HTTP 200");
+        passed.QuerySelector("[data-testid=ct-result-open]")!.GetAttribute("href").Should().StartWith("execution-results?run=");
+        page.Find("[data-testid=ct-result-group]").GetAttribute("data-area").Should().Be(BirkNext.Web.Services.ContractRunPresentation.NoArea);
+
+        page.Find("[data-testid=ct-test-select]").Change(true);
+        page.Find("[data-testid=ct-signin]").TextContent.Should().Contain("1 test");
     }
 }

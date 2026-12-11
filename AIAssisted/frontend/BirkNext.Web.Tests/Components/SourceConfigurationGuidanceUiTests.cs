@@ -209,8 +209,15 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         BoundSources = ["hub.zip"],
     };
 
-    private (Mock<IIntegrationCatalogApiService> Api, IRenderedComponent<MessageFlowReviewPanel> Cut) RenderPanel(AltinnTestConfiguration config, TestPackSourceGuidance? guidance, bool bound = true)
+    private (Mock<IIntegrationCatalogApiService> Api, IRenderedComponent<MessageFlowReviewPanel> Cut) RenderPanel(AltinnTestConfiguration config, TestPackSourceGuidance? guidance, bool bound = true) =>
+        (Register(config, guidance, bound), Render<MessageFlowReviewPanel>(p => p.Add(x => x.EnvironmentId, "pilot")));
+
+    private Mock<IIntegrationCatalogApiService>? _registered;
+
+    /// <summary>The catalog and journey services both views read (registered once per test: bUnit allows no registration after a render).</summary>
+    private Mock<IIntegrationCatalogApiService> Register(AltinnTestConfiguration config, TestPackSourceGuidance? guidance, bool bound)
     {
+        if (_registered is { } registered) return registered;
         var api = new Mock<IIntegrationCatalogApiService>();
         api.Setup(x => x.GetMessageFlowReviewAsync("pilot", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IntegrationMessageFlowPackage(new MessageFlowDefinition { EnvironmentId = "pilot", Name = "Message flow review" }, config, new(false, 0, 0, [], []), [], []));
@@ -225,8 +232,19 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         journeys.Setup(x => x.SourceGuidanceAsync("pilot", "demo", It.IsAny<CancellationToken>())).ReturnsAsync(new ActiveEventApiResult<TestPackSourceGuidance>(guidance, null, HttpStatusCode.OK));
         Services.AddSingleton(api.Object);
         Services.AddSingleton(journeys.Object);
-        return (api, Render<MessageFlowReviewPanel>(p => p.Add(x => x.EnvironmentId, "pilot")));
+        return _registered = api;
     }
+
+    /// <summary>Connected Systems → Altinn's source values (2026-12-11: the Altinn values are edited only there, so their source guidance is there).</summary>
+    private (List<AltinnEnvironmentSettingsUpdate> Saves, IRenderedComponent<AltinnSourceValues> Cut) RenderAltinn(AltinnEnvironmentSettings saved, TestPackSourceGuidance? guidance, bool bound = true)
+    {
+        Register(new AltinnTestConfiguration(), guidance, bound);
+        var saves = new List<AltinnEnvironmentSettingsUpdate>();
+        return (saves, Render<AltinnSourceValues>(p => p.Add(x => x.EnvironmentId, "pilot").Add(x => x.Saved, saved)
+            .Add(x => x.OnSave, (AltinnEnvironmentSettingsUpdate update) => saves.Add(update))));
+    }
+
+    private static string Value(IRenderedComponent<AltinnSourceValues> cut, string testId) => cut.Find($"[data-testid={testId}]").GetAttribute("value") ?? "";
 
     private static TestPackSourceGuidance HubGuidance() => new("demo",
     [
@@ -236,27 +254,26 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         Field("hook", "Endpoint reference", "Endpoint.EventWebhook", "https://hub.example.invalid/api/hook"),
     ]);
 
-    private static string Input(IRenderedComponent<MessageFlowReviewPanel> cut, string label) =>
-        cut.FindAll("label").Single(item => item.TextContent.Trim().StartsWith(label, StringComparison.Ordinal)).QuerySelector("input, select")!.GetAttribute("value") ?? "";
-
     [Fact]
     public void Every_field_shows_its_bound_suggestion_and_using_them_fills_only_empty_fields_without_saving()
     {
-        var (api, cut) = RenderPanel(new AltinnTestConfiguration { EndpointReference = "https://explicit.example.invalid/hook" }, HubGuidance());
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mfr-app-suggestion-value]").TextContent.Should().Be("shop/parcels"));
-        cut.Find("[data-testid=mfr-environment-suggestion-value]").TextContent.Should().Be("Test");
-        cut.Find("[data-testid=mfr-base-url-suggestion-value]").TextContent.Should().Be("https://shop.apps.test.example.invalid/shop/parcels");
-        cut.Find("[data-testid=mfr-endpoint-suggestion-differs]").TextContent.Should().Contain("It is kept");
+        // Where the Altinn values are edited (Connected Systems → Altinn): each field shows its bound suggestion; an explicit value is kept.
+        var (saves, cut) = RenderAltinn(new AltinnEnvironmentSettings { AppBaseUrl = "https://explicit.example.invalid/app" }, HubGuidance());
+        cut.WaitForAssertion(() => cut.Find("[data-testid=asv-app-suggestion-value]").TextContent.Should().Be("shop/parcels"));
+        cut.Find("[data-testid=asv-environment-suggestion-value]").TextContent.Should().Be("Test");
+        cut.Find("[data-testid=asv-base-url-suggestion-value]").TextContent.Should().Be("https://shop.apps.test.example.invalid/shop/parcels");
+        cut.Find("[data-testid=asv-base-url-suggestion-differs]").TextContent.Should().Contain("It is kept");
+        cut.Find("[data-testid=asv-endpoint-suggestion-owned]").TextContent.Should().Contain("Read from its owner", "the endpoint belongs to the integration record");
         cut.Markup.Should().Contain("Configuration · Hub/appsettings.Development.json → AltinnWebhookSettings:Subscriptions:0:SourceFilter (line 36)");
-        cut.Find("[data-testid=mfr-use-source-values]").TextContent.Should().Be("Use 3 safe source values");
-        cut.Find("[data-testid=mfr-use-source-values]").Click();
-        Input(cut, "App identifier").Should().Be("shop/parcels");
-        Input(cut, "Safe base URL reference").Should().Be("https://shop.apps.test.example.invalid/shop/parcels");
-        Input(cut, "Endpoint reference").Should().Be("https://explicit.example.invalid/hook", "an explicit value is never replaced");
-        cut.FindAll("label").Single(item => item.TextContent.Trim().StartsWith("Environment", StringComparison.Ordinal)).QuerySelector("select")!
-            .QuerySelector("option[selected]")?.GetAttribute("value").Should().Be("Test");
-        api.Verify(x => x.SaveMessageFlowReviewDetailedAsync(It.IsAny<string>(), It.IsAny<IntegrationMessageFlowPackage>(), It.IsAny<CancellationToken>()), Times.Never,
-            "filling the form saves nothing");
+        cut.Find("[data-testid=asv-use-source-values]").TextContent.Should().Be("Use 2 safe source values");
+        cut.Find("[data-testid=asv-use-source-values]").Click();
+        Value(cut, "asv-app").Should().Be("shop/parcels");
+        Value(cut, "asv-base-url").Should().Be("https://explicit.example.invalid/app", "an explicit value is never replaced");
+        cut.Find("[data-testid=asv-environment]").GetAttribute("value").Should().Be("Test");
+        saves.Should().BeEmpty("filling the form saves nothing");
+        cut.Find("[data-testid=asv-save]").Click();
+        saves.Should().ContainSingle().Which.Should().BeEquivalentTo(new AltinnEnvironmentSettingsUpdate { Environment = "Test", AppIdentifier = "shop/parcels" },
+            "Save sends only the changed values to the owner");
     }
 
     [Fact]
@@ -271,6 +288,11 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mfr-endpoint-suggestion]").GetAttribute("data-state").Should().Be("Conflict"));
         cut.FindAll("[data-testid=mfr-environment-suggestion]").Should().BeEmpty("only Test is ever offered from source");
         cut.FindAll("[data-testid=mfr-use-source-values]").Should().BeEmpty();
+
+        var (_, altinn) = RenderAltinn(new AltinnEnvironmentSettings(), guidance);
+        altinn.WaitForAssertion(() => altinn.Find("[data-testid=asv-endpoint-suggestion]").GetAttribute("data-state").Should().Be("Conflict"));
+        altinn.FindAll("[data-testid=asv-environment-suggestion]").Should().BeEmpty("only Test is ever offered from source");
+        altinn.FindAll("[data-testid=asv-use-source-values]").Should().BeEmpty();
     }
 
     [Fact]
@@ -280,6 +302,11 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mfr-source-unbound]"));
         cut.FindAll("[data-testid=mfr-app-suggestion]").Should().BeEmpty();
         cut.FindAll("[data-testid=mfr-use-source-values]").Should().BeEmpty("the newest snapshot never stands in for a binding");
+
+        var (_, altinn) = RenderAltinn(new AltinnEnvironmentSettings(), HubGuidance(), bound: false);
+        altinn.WaitForAssertion(() => altinn.Find("[data-testid=asv-source-unbound]"));
+        altinn.FindAll("[data-testid=asv-app-suggestion]").Should().BeEmpty();
+        altinn.FindAll("[data-testid=asv-use-source-values]").Should().BeEmpty("the newest snapshot never stands in for a binding");
     }
 
     [Fact]
@@ -331,14 +358,23 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
         known["Endpoint reference"].Should().Contain(Webhook).And.Contain("Configured integration Demo – report intake");
         cut.Find("[data-testid=mfr-unresolved]").TextContent.Should().Be("Still to configure here: Altinn product / service type, Submission mode");
 
-        // The integration-owned endpoint is read, never copied: no "use" button, and filling only touches the other empty fields.
+        // The integration-owned endpoint is read, never copied: no "use" button.
         cut.Find("[data-testid=mfr-endpoint-suggestion-owned]").TextContent.Should().Contain("Read from its owner");
         cut.FindAll("[data-testid=mfr-endpoint-suggestion-use]").Should().BeEmpty();
-        cut.Find("[data-testid=mfr-use-source-values]").Click();
-        Input(cut, "App identifier").Should().Be("demo/app");
-        Input(cut, "Safe base URL reference").Should().Be("https://demo.apps.test.invalid/demo/app");
-        Input(cut, "Endpoint reference").Should().BeEmpty("the integration record owns it");
-        api.Verify(x => x.SaveMessageFlowReviewDetailedAsync(It.IsAny<string>(), It.IsAny<IntegrationMessageFlowPackage>(), It.IsAny<CancellationToken>()), Times.Never(), "nothing is saved by opening or filling");
+        cut.Find("[data-testid=mfr-altinn-owned]").TextContent.Should().Contain("Connected Systems → Altinn");
+        api.Verify(x => x.SaveMessageFlowReviewDetailedAsync(It.IsAny<string>(), It.IsAny<IntegrationMessageFlowPackage>(), It.IsAny<CancellationToken>()), Times.Never(), "nothing is saved by opening");
+
+        // Filling happens where the Altinn values are edited: the same known values with origin, and only the empty fields are filled.
+        var (saves, altinn) = RenderAltinn(new AltinnEnvironmentSettings(), ResolvedGuidance(), bound: false);
+        altinn.WaitForAssertion(() => altinn.Find("[data-testid=asv-known-count]").TextContent.Should().Be("4 of 4 known"));
+        var values = altinn.FindAll("[data-testid=asv-known-item]").ToDictionary(item => item.GetAttribute("data-field")!, item => item.TextContent);
+        values["App identifier"].Should().Contain("demo/app").And.Contain("Test Pack reference");
+        values["Endpoint reference"].Should().Contain(Webhook).And.Contain("Configured integration Demo – report intake");
+        altinn.FindAll("[data-testid=asv-endpoint-suggestion-use]").Should().BeEmpty();
+        altinn.Find("[data-testid=asv-use-source-values]").Click();
+        Value(altinn, "asv-app").Should().Be("demo/app");
+        Value(altinn, "asv-base-url").Should().Be("https://demo.apps.test.invalid/demo/app");
+        saves.Should().BeEmpty("nothing is saved by opening or filling");
     }
 
     [Fact]
@@ -359,14 +395,15 @@ public sealed class SourceConfigurationGuidanceUiTests : BunitContext
             Value = "demo/app", ReferenceValue = "demo/app",
             Candidates = [new SourceConfigurationCandidate("demo/app", [Declared("Application.Route", "demo/app", "Test Pack reference", "App identifier", SourceConfigurationEvidenceKind.OpenApi)])],
         };
-        var (api, cut) = RenderPanel(new AltinnTestConfiguration(), new TestPackSourceGuidance("demo", [reference]), bound: false);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mfr-app-suggestion]"));
-        var hint = cut.Find("[data-testid=mfr-app-suggestion]").TextContent;
+        var (saves, cut) = RenderAltinn(new AltinnEnvironmentSettings(), new TestPackSourceGuidance("demo", [reference]), bound: false);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=asv-app-suggestion]"));
+        cut.Find("[data-testid=asv-source-unbound]");
+        var hint = cut.Find("[data-testid=asv-app-suggestion]").TextContent;
         hint.Should().Contain("From Test Pack reference").And.Contain("demo/app").And.Contain("Test Pack reference → App identifier").And.Contain("not runtime verified");
         hint.Should().NotContain("bound source");
-        cut.Find("[data-testid=mfr-app-suggestion-use]").Click();
-        Input(cut, "App identifier").Should().Be("demo/app", "using it fills the form only");
-        api.Verify(x => x.SaveMessageFlowReviewDetailedAsync(It.IsAny<string>(), It.IsAny<IntegrationMessageFlowPackage>(), It.IsAny<CancellationToken>()), Times.Never());
+        cut.Find("[data-testid=asv-app-suggestion-use]").Click();
+        Value(cut, "asv-app").Should().Be("demo/app", "using it fills the form only");
+        saves.Should().BeEmpty();
     }
 
     // ── Save: field-specific refusal, never the value ──────────────────────────────────────────────────────────────

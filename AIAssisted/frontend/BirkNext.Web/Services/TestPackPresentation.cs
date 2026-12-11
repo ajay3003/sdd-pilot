@@ -11,6 +11,12 @@ public static class TestPackPresentation
     /// <summary>The page that hosts a pack, from the pack-page registration (<see cref="TestPackPages"/>); null when the pack has none.</summary>
     public static string? PageHref(string packId) => TestPackPages.Registered.TryGetValue(packId, out var href) ? href : null;
 
+    /// <summary>A view of a pack's page (?tab=), optionally opening its Guided Setup (&amp;setup=continue). The host may already carry a query
+    /// (2026-12-11: the Skolenærvær pack lives at integration-quality-review?view=skolenaervaer), so the separator is chosen here.</summary>
+    public static string? ViewHref(string packId, string viewId, bool setup = false) => PageHref(packId) is { } page
+        ? $"{page}{(page.Contains('?') ? '&' : '?')}tab={Uri.EscapeDataString(viewId)}{(setup ? "&setup=continue" : "")}"
+        : null;
+
     /// <summary>Every view of a pack in navigation order, flattened.</summary>
     public static IReadOnlyList<TestPackView> Views(TestPackDescriptor pack) => pack.Navigation.SelectMany(group => group.Views).ToList();
 

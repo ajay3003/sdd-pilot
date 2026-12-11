@@ -87,11 +87,8 @@ public sealed class TargetGatedFeature(
         new("critical-e2e", "Critical E2E Regression", "Quality & Testing", "/critical-e2e-regression",
             ["[data-testid=e2e-summary]", "[data-testid=e2e-no-flows]"], ["[data-testid=e2e-run]"],
             note: "No critical flows are configured for an imported project; flows run against a target and were not executed."),
-        new("security-classification", "Security Classification", "Security", "/security-classification-review",
-            // The static-only run (data-mode=static) reads source and configuration and needs no target; only the run with live checks is gated.
-            ["[data-testid=sc-no-target]", "[data-testid=sc-summary]", "[data-testid=sc-live-readiness]"], ["[data-testid=sc-run][data-mode=static-runtime]"],
-            s => (Has(s, "securityClassificationEvidence") ? 1 : 0, "classification evidence block on the snapshot"),
-            type: AcceptanceType.Source, note: "Classification source evidence was extracted at import; the review is scoped by Target Environment and was not run."),
+        // 2026-12-11: «Security Classification» (the Kode 6/7 page) is gone — its live checks are the Kode 6/7 API testplan in API Quality Review,
+        // its source evidence is shown by Integration Quality Review; no feature row of its own any more.
     ];
 }
 

@@ -113,22 +113,16 @@ public sealed class NavMenuLayoutTests : BunitContext
     }
 
     [Fact]
-    public void SecurityClassification_ShowsExtension_OnlyWhenTheExtensionIsExplicitlyEnabled()
+    public void The_Kode67_page_is_not_in_the_menu_even_when_the_extension_is_enabled()
     {
+        // 2026-12-11: «M01 – Gradert tilgang (Kode 6/7)» is a testplan in API Quality Review now; /security-classification-review redirects there.
         RegisterApplicability();
-        _api.Coverage = Snapshot();
-        var cut = Render<NavMenu>();
-        cut.WaitForAssertion(() => Status(cut, "security-classification-review").Should().Be("N/A"));
-        cut.Find("a[href='security-classification-review']").TextContent.Should().NotContain("M2LB").And.NotContain("Extension");
-
         _api.Coverage = Snapshot(extensions: [DomainExtensionIds.M2lbChildSecurityClassification]);
-        _workspace.Raise(w => w.Changed += null);
+        var cut = Render<NavMenu>();
 
-        cut.WaitForAssertion(() => Status(cut, "security-classification-review").Should().Be("Extension"));
-        var badge = cut.Find("[data-testid=nav-applicability-security-classification-review]");
-        badge.GetAttribute("title").Should().StartWith("Provided by a project-specific extension enabled for this project.");
-        cut.Find("a[href='security-classification-review'] .nav-label").TextContent.Should().Be("M01 – Gradert tilgang (Kode 6/7)");
-        cut.Find("a[href='security-classification-review'] .nav-label").ClassList.Should().Contain("nav-label-wrap", "the canonical name wraps instead of being cut off");
+        cut.WaitForAssertion(() => Status(cut, "api-quality-review").Should().NotBeNull());
+        cut.FindAll("a[href='security-classification-review']").Should().BeEmpty();
+        cut.FindAll("#nav-section-extensions").Should().BeEmpty();
     }
 
     [Fact]
@@ -155,7 +149,6 @@ public sealed class NavMenuLayoutTests : BunitContext
         var cut = Render<NavMenu>();
 
         cut.WaitForAssertion(() => Status(cut, "quality-review").Should().Be("No evidence"));
-        Status(cut, "security-classification-review").Should().Be("N/A");
         Status(cut, "azure-environment").Should().Be("Unavailable");
         Status(cut, "api-quality-review").Should().Be("Setup");
         cut.Find("[data-testid=nav-applicability-api-quality-review]").GetAttribute("data-kind").Should().Be("Setup");
@@ -269,9 +262,9 @@ public sealed class NavMenuLayoutTests : BunitContext
         var cut = Render<NavMenu>();
 
         cut.FindAll("button.nav-section").Select(b => b.GetAttribute("data-testid")!["nav-section-".Length..]).Should().Equal(
-            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "tools", "quality-testing", "extensions", "admin");
+            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "tools", "quality-testing", "admin");
         cut.FindAll("button.nav-section").Select(b => b.TextContent.Trim()).Should().Equal(
-            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Verktøy", "Quality & Testing", "Prosjektutvidelser", "Help & Settings");
+            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Verktøy", "Quality & Testing", "Help & Settings");
     }
 
     [Theory]
@@ -286,8 +279,8 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
     [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "integration-suites", "execution-results", "parquet-viewer", "integration-topology", "integration-journeys", "ui-test-automation" })]
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
-    [InlineData("tools", new[] { "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review" })]
-    [InlineData("extensions", new[] { "security-classification-review", "extensions/skolenaervaer" })]
+    [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review" })]
+    // 2026-12-11: no «Prosjektutvidelser» section — Skolenærvær is a tab of Integration Quality Review, Kode 6/7 a testplan in API Quality Review.
     [InlineData("admin", new[] { "user-guide", "admin/system-settings", "logging", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
     {
@@ -315,7 +308,7 @@ public sealed class NavMenuLayoutTests : BunitContext
         routes.Should().OnlyHaveUniqueItems();
         NavigationCatalog.Sections.Where(s => s.Items.Any(i => i.Route == "source-analysis")).Select(s => s.Id).Should().Equal("source-review");
         NavigationCatalog.Sections.Where(s => s.Items.Any(i => i.Route == "schema-studio")).Select(s => s.Id).Should().Equal("source-review");
-        NavigationCatalog.Sections.Where(s => s.Items.Any(i => i.Route == "security-classification-review")).Select(s => s.Id).Should().Equal("extensions");
+        routes.Should().NotContain("security-classification-review", "2026-12-11: the Kode 6/7 page redirects to API Quality Review");
         NavigationCatalog.Sections.Select(s => s.Id).Should().OnlyHaveUniqueItems();
     }
 
@@ -339,16 +332,6 @@ public sealed class NavMenuLayoutTests : BunitContext
         cut.Find("#nav-section-getting-started").GetAttribute("role").Should().Be("group");
         cut.Find("#nav-section-getting-started").GetAttribute("aria-label").Should().Be("Workspace navigation group");
         cut.Find("#nav-section-delivery-reporting").GetAttribute("aria-label").Should().Be("Delivery Management navigation group");
-    }
-
-    [Fact]
-    public void SecurityClassification_KeepsItsExtensionApplicability_InTheExtensionsGroup()
-    {
-        RegisterApplicability();
-        _api.Coverage = Snapshot(extensions: [DomainExtensionIds.M2lbChildSecurityClassification]);
-        var cut = Render<NavMenu>();
-
-        cut.WaitForAssertion(() => cut.Find("#nav-section-extensions [data-testid=nav-applicability-security-classification-review]").TextContent.Should().Be("Extension"));
     }
 
     [Fact]
@@ -396,7 +379,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("test-data", "test-data")]
     [InlineData("code-risk-review", "code-risk-review")]
     [InlineData("integration-quality-review", "integration-quality-review")]
-    [InlineData("extensions/skolenaervaer", "extensions/skolenaervaer")]
+    [InlineData("integration-quality-review?view=skolenaervaer", "integration-quality-review")]
     [InlineData("admin/system-settings?section=target-environments&tab=integrations", NavigationCatalog.TargetEnvironmentsRoute)]
     [InlineData("admin/system-settings?section=target-environments&tab=external", NavigationCatalog.TargetEnvironmentsRoute)]
     public void ExactlyOneRowIsCurrent_ForEachLocation(string location, string expected)
@@ -443,14 +426,12 @@ public sealed class NavMenuLayoutTests : BunitContext
     }
 
     [Fact]
-    public void TargetEnvironmentTabs_StayNested_AndExtensionsComeAfterGenericCapabilities()
+    public void TargetEnvironmentTabs_StayNested_AndThereIsNoExtensionsSection()
     {
         var all = NavigationCatalog.Sections.SelectMany(s => s.Items).Select(i => i.Route).ToList();
         all.Where(r => r.Contains("tab=", StringComparison.OrdinalIgnoreCase)).Should().BeEmpty("Connected Systems, Setup Library and Integration Catalog are tabs of Target Environments");
         RoutesOf("getting-started").Should().Contain(NavigationCatalog.TargetEnvironmentsRoute);
-        RoutesOf("extensions").Should().Equal("security-classification-review", "extensions/skolenaervaer");
-        var ids = NavigationCatalog.Sections.Select(s => s.Id).ToList();
-        ids.IndexOf("extensions").Should().BeGreaterThan(ids.IndexOf("quality-testing")).And.BeLessThan(ids.IndexOf("admin"));
+        NavigationCatalog.Sections.Select(s => s.Id).Should().NotContain("extensions", "2026-12-11: its last page (Kode 6/7) moved to API Quality Review");
     }
 
     [Fact]

@@ -26,6 +26,14 @@
     /// <summary>The integration as it is after a save, detect or secret change (the host replaces its copy).</summary>
     [Parameter] public EventCallback<ExternalIntegrationView> OnChanged { get; set; }
     [Parameter] public EventCallback<string> OnRemoved { get; set; }
+    /// <summary>2026-12-11: keys another place owns (e.g. the Integration Catalog's Service Bus / Event Hub platform): shown read-only with
+    /// <see cref="OwnerValues"/> (else the saved value) and a link to <see cref="OwnerHref"/>; never edited or saved here.</summary>
+    [Parameter] public IReadOnlySet<string>? OwnedKeys { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string?>? OwnerValues { get; set; }
+    [Parameter] public string OwnerLabel { get; set; } = "Integration Catalog";
+    [Parameter] public string? OwnerHref { get; set; }
+
+    private bool Owned(ProviderFieldDefinition field) => OwnedKeys?.Contains(field.Key) == true;
 
     private IExternalIntegrationsApiService? Api => Services.GetService(typeof(IExternalIntegrationsApiService)) as IExternalIntegrationsApiService;
     private ProviderDetailShell? _shell;
@@ -54,6 +62,8 @@
             foreach (var group in Groups)
             {
                 var editable = Descriptor.Fields.Where(field => field.Group == group && !field.Secret).ToList();
+                var owned = editable.Where(Owned).ToList();
+                editable = [.. editable.Where(field => !Owned(field))];
                 var secret = Descriptor.Fields.Any(field => field.Group == group && field.Secret);
                 var dimension = ProviderShellPresentation.Dimension(View, ProviderShellPresentation.SectionKey(group));
                 sections.Add(new ShellSection(ProviderShellPresentation.SectionKey(group), ProviderShellPresentation.SectionTitle(group), ProviderShellPresentation.GroupLine(View, group))
@@ -61,7 +71,7 @@
                     Status = dimension is null ? null : ExternalIntegrationPresentation.Label(dimension.State),
                     Tone = dimension is null ? "muted" : ExternalIntegrationPresentation.Tone(dimension.State),
                     ToggleLabel = "Edit",
-                    Body = editable.Count == 0 ? null : GroupBody(group, editable),
+                    Body = editable.Count == 0 && owned.Count == 0 ? null : GroupBody(group, editable, owned),
                     Always = secret ? SecretRow : null,
                 });
             }
@@ -75,12 +85,34 @@
         }
     }
 
-    private RenderFragment GroupBody(string group, IReadOnlyList<ProviderFieldDefinition> fields) => __builder =>
+    private RenderFragment GroupBody(string group, IReadOnlyList<ProviderFieldDefinition> fields, IReadOnlyList<ProviderFieldDefinition> owned) => __builder =>
     {
         <ProviderFieldTable Prefix="gp" Group="@group" Fields="@(View.Fields.Where(field => field.Group == group).ToList())" />
-        <ProviderSettingsFields Descriptor="@(Descriptor with { Fields = fields })" Values="_values!" Disabled="_busy" />
-        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ei-save" Disabled="@_busy" OnClick="SaveAsync">Save</Button>
+        @if (owned.Count > 0)
+        {
+            <div class="gp-owned" data-testid="gp-owned">
+                @foreach (var field in owned)
+                {
+                    <TextInput Label="@field.Label" Value="@OwnedValue(field)" Disabled="true" TestId="@($"gp-owned-{field.Key}")"
+                               Hint="@($"Owned by the {OwnerLabel}; read-only here.")" />
+                }
+                @if (OwnerHref is { } href)
+                {
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@href" data-testid="gp-owned-edit" Title="@($"These values are edited in Target Environment → {OwnerLabel}")">Edit in @OwnerLabel</Button>
+                }
+            </div>
+        }
+        @if (fields.Count > 0)
+        {
+            <ProviderSettingsFields Descriptor="@(Descriptor with { Fields = fields })" Values="_values!" Disabled="_busy" />
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="ei-save" Disabled="@_busy" OnClick="SaveAsync">Save</Button>
+        }
     };
+
+    private string OwnedValue(ProviderFieldDefinition field) =>
+        OwnerValues?.GetValueOrDefault(field.Key) is { Length: > 0 } owner ? owner
+        : View.Integration.Settings.GetValueOrDefault(field.Key) is { Length: > 0 } saved ? $"{saved} (saved here; not in the {OwnerLabel} yet)"
+        : $"Not set in the {OwnerLabel}";
 
     private RenderFragment SecretRow => __builder =>
     {
@@ -144,7 +176,7 @@
 
     private Task SaveAsync() => Save(new Dictionary<string, string>(_values!, StringComparer.Ordinal), $"{View.Integration.Name} saved.");
 
-    private Task ApplySelectedAsync() => ApplyAsync([.. _selected]);
+    private Task ApplySelectedAsync() => ApplyAsync([.. _selected.Where(key => OwnedKeys?.Contains(key) != true)]);
 
     /// <summary>Saves exactly the named proposals on top of the saved settings — never anything else, never a secret.</summary>
     private Task ApplyAsync(IReadOnlyCollection<string> keys)

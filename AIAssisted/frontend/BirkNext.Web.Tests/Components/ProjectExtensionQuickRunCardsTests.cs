@@ -13,21 +13,20 @@ namespace BirkNext.Web.Tests.Components;
 public sealed class ProjectExtensionQuickRunCardsTests : BunitContext
 {
     [Fact]
-    public void Both_extensions_apply_Kode67_first_then_Skolenaervaer()
+    public void Only_Skolenaervaer_has_a_card_Kode67_is_a_testplan_in_API_Quality_Review()
     {
+        // 2026-12-11: the Kode 6/7 page is gone (its checks are the Kode 6/7 API testplan in API Quality Review), so it has no card.
         var cards = ProjectExtensionQuickRunCards.For(_ => true);
-        cards.Select(c => c.Route).Should().Equal(ProjectExtensionState.M01Route, ProjectExtensionState.SkolenaervaerRoute);
-        cards[0].Title.Should().Be("Kode 6/7 – tilgang til graderte barn");
-        cards[0].Text.Should().Contain("Kode 6- og Kode 7-barn");
-        cards[1].Title.Should().Be("Skolenærvær – rapportmottak");
-        cards[1].Text.Should().Contain("tørrkjøring").And.Contain("Lokal M2LB");
+        cards.Select(c => c.Route).Should().Equal(ProjectExtensionState.SkolenaervaerRoute);
+        cards[0].Title.Should().Be("Skolenærvær – rapportmottak");
+        cards[0].Text.Should().Contain("tørrkjøring").And.Contain("Lokal M2LB");
     }
 
     [Fact]
     public void Only_the_extensions_that_apply_get_a_card()
     {
         ProjectExtensionQuickRunCards.For(r => r == ProjectExtensionState.SkolenaervaerRoute).Select(c => c.Route).Should().Equal(ProjectExtensionState.SkolenaervaerRoute);
-        ProjectExtensionQuickRunCards.For(r => r == ProjectExtensionState.M01Route).Select(c => c.Route).Should().Equal(ProjectExtensionState.M01Route);
+        ProjectExtensionQuickRunCards.For(r => r == ProjectExtensionState.M01Route).Should().BeEmpty();
         ProjectExtensionQuickRunCards.For(_ => false).Should().BeEmpty();
     }
 

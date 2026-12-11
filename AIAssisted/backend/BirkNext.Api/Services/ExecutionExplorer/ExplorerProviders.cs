@@ -108,8 +108,8 @@ public sealed class ExecutionEvidenceExplorerProvider(AppDbContext db, Execution
                 : s.Counts.NotAssessed + s.Counts.Skipped,
             CountLabel = composite is not null ? "stages" : "calls", Evidence = evidence, Protected = s.Protected,
             SuiteRef = link is not null ? $"{link.SuiteKey}" : s.ChainRef, ContractRefs = s.ContractRefs, Capabilities = caps,
-            OwnerHref = link is not null ? $"integration-suites?area=execute&suite={link.SuiteId:D}" : "api-quality-review/contracts",
-            OwnerLabel = link is not null ? "Integration Test Suites" : "Contract Testing",
+            OwnerHref = link is not null ? $"integration-suites?area=execute&suite={link.SuiteId:D}" : "api-quality-review?view=contracts",
+            OwnerLabel = link is not null ? "Integration Test Suites" : "Contract checks",
         };
     }
 
@@ -155,8 +155,8 @@ public sealed class ExecutionEvidenceExplorerProvider(AppDbContext db, Execution
             foreach (var st in composite.Stages.Where(st => !detail.Calls.Any(c => st.CallIds.Contains(c.CallId) && c.Attempts.Any(a => a.Transmissions > 0))))
                 timeline.Add(new(null, st.StageId, "Not observed by this run", st.State.ToString(), null, "none"));
         var trace = new List<ExplorerTrace>();
-        foreach (var cref in detail.Run.ContractRefs) trace.Add(new("Contract version", cref, "exercised by the run", "api-quality-review/contracts"));
-        if (detail.Run.ChainRef is { } chain) trace.Add(new("Chain revision", chain, "executed definition", "api-quality-review/contracts"));
+        foreach (var cref in detail.Run.ContractRefs) trace.Add(new("Contract version", cref, "exercised by the run", "api-quality-review?view=contracts"));
+        if (detail.Run.ChainRef is { } chain) trace.Add(new("Chain revision", chain, "executed definition", "api-quality-review?view=contracts"));
         if (detail.Run.SourceSnapshotId is { } snap) trace.Add(new("Source snapshot", snap.ToString("D"), "contracts taken from", $"source-analysis?snapshot={snap:D}"));
         if (link is not null) trace.Add(new("Integration suite", link.SuiteKey, link.PlanJson is not null ? "composite run of" : "run of", $"integration-suites?area=execute&suite={link.SuiteId:D}"));
         foreach (var c in detail.Calls)
@@ -261,9 +261,13 @@ public sealed class ExecutionEvidenceExplorerProvider(AppDbContext db, Execution
 
 // ── Integration Journeys (Skolenærvær pack and other journey packs) ───────────────────────────────────────────────────────────────────────────────
 
-public sealed class JourneyExplorerProvider(AppDbContext db) : IExplorerProvider
+public sealed class JourneyExplorerProvider(AppDbContext db,
+    BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner? dryRuns = null) : IExplorerProvider
 {
     public IReadOnlyList<ExplorerSource> Sources { get; } = [ExplorerSource.IntegrationJourney];
+    /// <summary>2026-12-11: Skolenærvær dry runs («Kjør alle Skolenærvær-tester», nothing sent) are listed too, with this id prefix.</summary>
+    public const string DryRunPrefix = "dry-";
+    public const string SkolenaervaerHref = "integration-quality-review?view=skolenaervaer";
 
     public async Task<List<ExplorerRun>> RecentAsync(ExplorerQuery q, int window, CancellationToken ct)
     {
@@ -272,8 +276,24 @@ public sealed class JourneyExplorerProvider(AppDbContext db) : IExplorerProvider
         if (q.From is { } from) query = query.Where(r => r.StartedAt >= from);
         if (q.To is { } to) query = query.Where(r => r.StartedAt <= to);
         var rows = await query.OrderByDescending(r => r.StartedAt).Take(window).Select(r => r.ResultJson).ToListAsync(ct);
-        return [.. rows.Select(ExplorerJson.Read<IntegrationJourneyRun>).OfType<IntegrationJourneyRun>().Select(Project)];
+        var runs = rows.Select(ExplorerJson.Read<IntegrationJourneyRun>).OfType<IntegrationJourneyRun>().Select(Project).ToList();
+        if (dryRuns is not null)
+            runs.AddRange(dryRuns.All().Where(d => (string.IsNullOrWhiteSpace(q.EnvironmentId) || d.EnvironmentId == q.EnvironmentId)
+                && (q.From is null || d.At >= q.From) && (q.To is null || d.At <= q.To)).OrderByDescending(d => d.At).Take(window).Select(ProjectDryRun));
+        return runs;
     }
+
+    /// <summary>A stored Skolenærvær dry run: every scenario validated with its generated payload, nothing sent to TT02. Ready scenarios count as
+    /// passed checks, blocked ones as failed; the run is Passed only when every scenario is ready.</summary>
+    internal static ExplorerRun ProjectDryRun(SkoleNaervaerDryRun d) => new()
+    {
+        Source = ExplorerSource.IntegrationJourney, Category = ExplorerCategory.IntegrationTest, SourceRunId = DryRunPrefix + d.Id.ToString("D"),
+        DisplayId = ExplorerStatus.Short(d.Id.ToString("N")), Name = "Skolenærvær · dry run (nothing sent)", StartedAt = d.At, CompletedAt = d.At, DurationMs = 0,
+        EnvironmentId = d.EnvironmentId, Outcome = d.Scenarios.Count == 0 ? ExplorerOutcome.NotAssessed : d.BlockedCount == 0 ? ExplorerOutcome.Passed : ExplorerOutcome.Failed,
+        SourceStatus = $"{d.ReadyCount} ready, {d.BlockedCount} blocked", OutcomeReason = d.BlockedCount == 0 ? null : string.Join(" ", d.Scenarios.Where(s => !s.Ready).SelectMany(s => s.Blockers).Distinct().Take(3)),
+        Total = d.Scenarios.Count, Passed = d.ReadyCount, Failed = d.BlockedCount, NotAssessed = 0, CountLabel = "scenarios", Evidence = EvidenceCompleteness.SummaryOnly,
+        SuiteRef = "skolenaervaer/dry-run", Capabilities = [ExplorerCapability.Stages], OwnerHref = SkolenaervaerHref, OwnerLabel = "Integration Quality Review → Skolenærvær",
+    };
 
     internal static ExplorerRun Project(IntegrationJourneyRun r) => new()
     {
@@ -286,11 +306,23 @@ public sealed class JourneyExplorerProvider(AppDbContext db) : IExplorerProvider
         Evidence = r.Steps.Count == 0 ? EvidenceCompleteness.SummaryOnly : r.Steps.All(s => s.Evidence.Length > 0) ? EvidenceCompleteness.Complete
             : r.Steps.Any(s => s.Evidence.Length > 0) ? EvidenceCompleteness.Partial : EvidenceCompleteness.Missing,
         SuiteRef = $"{r.PackId}/{r.JourneyId}/{r.ScenarioId}", Capabilities = [ExplorerCapability.Stages, ExplorerCapability.Timeline, ExplorerCapability.Correlation],
-        OwnerHref = r.PackId.Contains("skole", StringComparison.OrdinalIgnoreCase) ? "extensions/skolenaervaer" : "integration-quality-review", OwnerLabel = "Integration Journeys",
+        OwnerHref = r.PackId.Contains("skole", StringComparison.OrdinalIgnoreCase) ? SkolenaervaerHref : "integration-quality-review", OwnerLabel = "Integration Journeys",
     };
 
     public async Task<ExplorerRunDetail?> DetailAsync(ExplorerSource source, string id, CancellationToken ct)
     {
+        if (id.StartsWith(DryRunPrefix, StringComparison.Ordinal))
+        {
+            if (dryRuns is null || !Guid.TryParse(id[DryRunPrefix.Length..], out var dryId) || dryRuns.All().FirstOrDefault(d => d.Id == dryId) is not { } dry) return null;
+            return new ExplorerRunDetail
+            {
+                Run = ProjectDryRun(dry), ItemsLabel = "Scenarios",
+                Items = [.. dry.Scenarios.Select(s => new ExplorerItem(s.ScenarioId, $"{s.JourneyName} – {s.ScenarioName}", "Scenario", s.Ready ? "Ready" : "Blocked",
+                    string.Join(" ", s.Blockers.Append(s.PayloadGenerated ? "XML generated from the XSD." : "").Where(x => x.Length > 0)), null))],
+                Traceability = [new("Owner", "Integration Quality Review → Skolenærvær", "dry run of", SkolenaervaerHref)],
+                Limitations = ["A dry run validates every scenario and generates its payload; nothing is sent to TT02, signed in or created at Altinn."],
+            };
+        }
         if (!Guid.TryParse(id, out var runId)) return null;
         var json = await db.IntegrationJourneyRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => r.ResultJson).FirstOrDefaultAsync(ct);
         if (json is null || ExplorerJson.Read<IntegrationJourneyRun>(json) is not { } r) return null;
@@ -491,7 +523,9 @@ public sealed class SecurityReviewExplorerProvider(AppDbContext db) : IExplorerP
             Failed = r.Checks.Count(c => c.State is ClassificationState.Fail or ClassificationState.IssueDetected),
             NotAssessed = r.Checks.Count(c => c.State is not (ClassificationState.Pass or ClassificationState.Verified or ClassificationState.Fail or ClassificationState.IssueDetected)),
             CountLabel = "checks", Evidence = EvidenceCompleteness.SummaryOnly,
-            SuiteRef = r.StaticScopeKey, Capabilities = [ExplorerCapability.Rules], OwnerHref = "security-classification-review", OwnerLabel = "Security Classification",
+            SuiteRef = r.StaticScopeKey, Capabilities = [ExplorerCapability.Rules], // 2026-12-11: the Kode 6/7 page is gone — live runs open the Kode 6/7 API testplan in API Quality Review, static ones Integration Quality Review.
+            OwnerHref = isStatic ? "integration-quality-review" : "api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende",
+            OwnerLabel = isStatic ? "Integration Quality Review" : "API Quality Review (Kode 6/7)",
         };
     }
 

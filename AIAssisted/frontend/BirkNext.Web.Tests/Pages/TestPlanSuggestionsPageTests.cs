@@ -1088,14 +1088,14 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
         cut.Find("[data-testid=tps-details-op-1]").Click();
         var details = cut.Find("[data-testid=tps-candidate-details-op-1]");
         details.QuerySelector("[data-testid=tps-ownership]")!.TextContent.Should().Contain("Technical Testing").And.Contain("API / contract (technical)");
-        details.QuerySelector("[data-testid=tps-handoff]")!.GetAttribute("href").Should().Be("api-quality-review/contracts");
+        details.QuerySelector("[data-testid=tps-handoff]")!.GetAttribute("href").Should().Be("api-quality-review?view=contracts");
         details.QuerySelector("[data-testid=tps-same-operation]")!.TextContent.Should().Contain("Frontend/GraphQL/Authorization/schema.graphql").And.Contain("kept separate");
 
         // Handoffs only use routes and parameters their destination reads.
         var declared = new DiscoveredScenario { CapabilityId = "integration-journeys", Type = ScenarioCandidateType.Integration, CanonicalKey = "journey:project.import:imp-1:loan-flow", Area = "Loan flow" };
         P.HandoffOf(declared, ScenarioOwnership.Of(declared))!.Href.Should().Be("integration-suites?journey=project.import%3Aimp-1%3Aloan-flow", "a project key may contain a colon");
         var pack = new DiscoveredScenario { CapabilityId = "integration-journeys", Type = ScenarioCandidateType.Integration, CanonicalKey = "journey:skolenaervaer:rapportmottak:e2e-09" };
-        P.HandoffOf(pack, ScenarioOwnership.Of(pack))!.Href.Should().Be("extensions/skolenaervaer?tab=rapportmottak");
+        P.HandoffOf(pack, ScenarioOwnership.Of(pack))!.Href.Should().Be("integration-quality-review?view=skolenaervaer&tab=rapportmottak");
         var otherPack = pack with { CanonicalKey = "journey:orders:intake:two-buyers" };
         P.HandoffOf(otherPack, ScenarioOwnership.Of(otherPack))!.Href.Should().Be("integration-quality-review", "a pack without a page of its own is reviewed in IQR");
         var business = LibraryCandidates[0];

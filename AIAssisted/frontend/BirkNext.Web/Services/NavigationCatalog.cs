@@ -224,11 +224,12 @@ public static class NavigationCatalog
         // runs, in the same order as the Technical Testing sidebar's «Verktøy» group (tt-tools). Each module is in exactly one section.
         new("tools", "Verktøy",
         [
-            new("api-quality-review", "API Quality Review", "nav-icon-constitution-compliance", f => f.ApiQualityReview, ReviewId: "api-quality-review", Aliases: ["AQR", "API & Integration Quality"]),
-            new("api-quality-review/contracts", "Contract Testing", "nav-icon-task-alignment", Always, Hint: "stored REST/GraphQL contracts: versions, tests, readiness, runs, impact and coverage",
-                Aliases: ["Contract-Driven Testing", "Contracts"]),
+            new("api-quality-review", "API Quality Review", "nav-icon-constitution-compliance", f => f.ApiQualityReview, ReviewId: "api-quality-review", Aliases: ["AQR", "API & Integration Quality", "Contract checks", "Contract Testing", "Contracts",
+                // 2026-12-11: the Kode 6/7 page's names find its new home (the Kode 6/7 API testplan in Automated testplans).
+                "Kode 6/7", "Kode 6", "Kode 7", "Gradert tilgang", "Security Classification"]),
             new("integration-quality-review", "Integration Quality Review", "nav-icon-constitution-compliance", f => f.IntegrationQualityReview, ReviewId: "integration-quality-review",
-                Aliases: ["IQR", "API & Integration Quality"]),
+                // 2026-12-11: Skolenærvær Testing is a tab of this page (?view=skolenaervaer), so its names still find it.
+                Aliases: ["IQR", "API & Integration Quality", "Skolenærvær", "Skolenaervaer", "Skolenærvær Testing"]),
             new("frontend-quality-review", "Frontend Quality Review", "nav-icon-constitution-compliance", f => f.FrontendQualityReview, ReviewId: "frontend-quality-review", Aliases: ["FQR"]),
             new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6", "Ytelse", "Automated testplans"]),
             // 2026-12-11 (user: «And this should be moved to verktøy»): Pipeline Review — delivery flow and security scanning of the pipeline
@@ -257,15 +258,8 @@ public static class NavigationCatalog
                 Hint: "the integration journeys declared for the project: name, ordered component chain and revision history", Aliases: ["Journeys", "Declared journeys"]),
             new("ui-test-automation", "UI Test Automation", "nav-icon-constitution-compliance", f => f.CriticalE2ERegression, ReviewId: "critical-e2e-regression", Aliases: ["E2E", "Regression", "Critical E2E", "Automation", "UI tests"]),
         ], "nav-icon-constitution-compliance"),
-        // PROJECT EXTENSIONS: project-specific domain extensions, shown with their applicability (N/A unless the extension is enabled).
-        new("extensions", "Prosjektutvidelser",
-        [
-            new("security-classification-review", "M01 – Gradert tilgang (Kode 6/7)", "nav-icon-constitution-compliance", Always, ReviewId: "security-classification-review",
-                Hint: "M01 graded access and Kode 6 / Kode 7 classification in M2LB (formerly Security Classification); its shared evidence is also used by Skolenærvær. Not a generic security review", WrapLabel: true,
-                Aliases: ["Security Classification", "Kode 6", "Kode 7"]),
-            new("extensions/skolenaervaer", "Skolenærvær Testing", "nav-icon-constitution-compliance", Always,
-                Hint: "domain view over the shared CDC and integration journey engines", Aliases: ["Skolenaervaer"]),
-        ], "nav-icon-import"),
+        // 2026-12-11: no PROJECT EXTENSIONS section any more — «Skolenærvær Testing» is Integration Quality Review → Skolenærvær, and «M01 – Gradert
+        // tilgang (Kode 6/7)» is the Kode 6/7 API testplan in API Quality Review → Automated testplans (/security-classification-review redirects).
         // HELP & SETTINGS.
         new("admin", "Help & Settings",
         [
@@ -482,7 +476,7 @@ public static class WorkspaceViews
     /// views that show all tools.</summary>
     /// (A property, not a field: <see cref="All"/> is initialised before the fields below it.)
     public static IReadOnlyList<string> ToolRoutes =>
-        ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"];
+        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"];
 
     private static IReadOnlyList<WorkspaceViewDefinition> Definitions() =>
     [
@@ -514,9 +508,8 @@ public static class WorkspaceViews
             // Technical Testing sidebar's order (the test tools; Pipeline and Dependency Review are Developer and Architect tools), and the project
             // extensions in their own group as there.
             new("tl-tools", "Verktøy", "nav-icon-constitution-compliance",
-                ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review"]),
-            // 2026-12-01: project extensions, shown only when they apply to the selected project (ProjectExtensionState).
-            new("tl-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
+                ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review"]),
+            // 2026-12-11: no «Prosjektutvidelser» group any more (Kode 6/7 is in API Quality Review, Skolenærvær in Integration Quality Review).
             new("tl-environment", "Environments & setup", "nav-icon-target", [NavigationCatalog.TargetEnvironmentsRoute]),
         ]),
         CreateManualTesting(),
@@ -542,9 +535,8 @@ public static class WorkspaceViews
             new("tt-tools", "Verktøy", "nav-icon-constitution-compliance",
                 // 2026-12-08 (user): Dependency Review is one of the tools too (last; still in Developer and Architect).
                 ToolRoutes),
-            // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
-            // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
-            new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
+            // 2026-12-11: no «Prosjektutvidelser» group any more — the Kode 6/7 checks are the Kode 6/7 API testplan in API Quality Review →
+            // Automated testplans, and the Skolenærvær test pack is a tab of Integration Quality Review (both under Verktøy).
             new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings", "logging"]),
         ], focused: true),
         Groups(WorkspaceView.Developer, "Developer", "Review implementation, source changes and code quality.", "source-analysis",
@@ -553,7 +545,7 @@ public static class WorkspaceViews
             new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability"]),
             new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
             // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "api-quality-review/contracts", "pipeline-review", "dependency-review"]),
+            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", "dependency-review"]),
             new("dev-impact", "Change impact & tests", "nav-icon-impact-analysis", ["impact-analysis", "execution-results"]),
             new("dev-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),
@@ -564,7 +556,7 @@ public static class WorkspaceViews
                 ["sources", "source-analysis", "technology-coverage", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
             new("arch-data", "Data models & schemas", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio"]),
             // 2026-12-11: the tools an architect uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "api-quality-review/contracts", "integration-quality-review", "dependency-review"]),
+            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "integration-quality-review", "dependency-review"]),
             new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "change-review", "artifact-traceability", "snapshots", "azure-environment"]),
             new("arch-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),

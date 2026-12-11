@@ -36,8 +36,9 @@
         }
         @if (ConsumerId is not null)
         {
-            <p><a class="btn-secondary" href="/security-classification-review" data-testid="sc-open-full-review">Open M01 – Gradert tilgang review</a>
-                <span class="sd-muted"> · source selection, the test context and runs are managed there (one canonical context; nothing is duplicated here).</span></p>
+            @* 2026-12-11: the M01 page is gone — the live checks are the Kode 6/7 API testplan in API Quality Review, the source review is in IQR. *@
+            <p><a class="btn-secondary" href="@ApiTestPlansPresentation.Kode67Href" data-testid="sc-open-full-review" title="API Quality Review → Automated testplans: each Kode 6/7 case runs as a case handler from Test Data">Run the Kode 6/7 testplan in API Quality Review</a>
+                <span class="sd-muted"> · the static source review is in Integration Quality Review (nothing is duplicated here).</span></p>
         }
     }
 </div>

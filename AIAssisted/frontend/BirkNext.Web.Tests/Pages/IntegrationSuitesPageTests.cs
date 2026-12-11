@@ -91,7 +91,7 @@ public sealed class IntegrationSuitesPageTests : BunitContext
     public void Environment_blockers_hand_off_to_bulk_configuration_with_the_suites_contracts_preselected()
     {
         var cut = Generated();
-        cut.Find("[data-testid=its-resolve-environment]").GetAttribute("href").Should().Be("api-quality-review/contracts?mode=configure&keys=ward-api");
+        cut.Find("[data-testid=its-resolve-environment]").GetAttribute("href").Should().Be("api-quality-review?view=contracts&mode=configure&keys=ward-api");
     }
 
     [Fact]

@@ -130,7 +130,8 @@
     {
       "id": "SI-02",
       "technical": {
-        "tools": "API Quality Review"
+        "tools": "API Quality Review",
+        "api-review-checks": "Sign-in required"
       },
       "title": "Proxy avviser uautentiserte kall før de når en tjeneste",
       "priority": "P1",
@@ -271,7 +272,7 @@
     {
       "id": "SI-06",
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       },
       "title": "Søk viser eller teller aldri et barn med kode 6/7 uten ViewGradertBarn",
       "priority": "P1",
@@ -350,7 +351,7 @@
     {
       "id": "SI-08",
       "technical": {
-        "tools": "API Quality Review; Kode 6/7"
+        "tools": "API Quality Review"
       },
       "title": "Personprofil for et barn med kode 7 avslører ikke at barnet finnes",
       "priority": "P1",
@@ -420,7 +421,7 @@
     {
       "id": "SI-10",
       "technical": {
-        "tools": "API Quality Review; Kode 6/7"
+        "tools": "API Quality Review"
       },
       "title": "SkoleService viser eller teller aldri et gradert barn uten tilgang, og Bufdata får ingen rader for dem",
       "priority": "P1",
@@ -459,7 +460,7 @@
     {
       "id": "SI-11",
       "technical": {
-        "tools": "API Quality Review; Kode 6/7"
+        "tools": "API Quality Review"
       },
       "title": "Lese-API-et for skolerapporter: ingen lekkasje i noen kombinasjon av tilganger",
       "priority": "P1",
@@ -499,7 +500,7 @@
     {
       "id": "SI-12",
       "technical": {
-        "tools": "Manuell; Kode 6/7"
+        "tools": "Manuell; API Quality Review"
       },
       "title": "Delsøk på BirkId lekker ikke graderte barn",
       "priority": "P2",

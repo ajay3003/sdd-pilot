@@ -188,6 +188,9 @@ public sealed class ClassificationReviewService(AppDbContext db, IClassification
         if ((await RunsAsync(environmentId, ct)).FirstOrDefault(r => r.SourceScope is not null)?.SourceScope is { } scope)
             source = (await _scopes.ResolveAsync(environmentId, Request(scope), ct)).Evidence;
         source ??= await LatestAsync<ClassificationSourceEvidence>(environmentId, SourceKind, ct);
+        // 2026-12-11: the Kode 6/7 page (where a scope was chosen) moved to API Quality Review; without a chosen scope IQR reviews the newest
+        // Source Analysis snapshot with classification evidence, so the static review keeps working for new sources.
+        source ??= await _scopes.NewestAsync(environmentId, ct);
         if (source is null) return null;
         var context = ActiveContext(environmentId);
         var live = new ClassificationLiveEvidence { State = IntegrationEvidenceState.NotConfigured, Reason = "Integration Quality Review does not run live security checks (they need per-run test identities).", CapturedAt = DateTimeOffset.UtcNow };

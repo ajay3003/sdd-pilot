@@ -522,12 +522,18 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
     // ── 2026-12-06: AQR and Contract Testing split — which page when, About this page, stored contract version chosen in Contract Testing ──
 
     [Fact]
-    public void WhichPageLine_PointsContractTestingForContractConformance()
+    public void ContractChecks_IsTheFourthTab_WithATooltip_AndRendersContractTestingInside()
     {
         var page = Landing(authenticated: true);
-        var line = page.Find("[data-testid=aqr-which-page]");
-        line.TextContent.Should().Be("Testing your real calls and testplans? Stay here. To test that an API matches its contract, use Contract Testing.");
-        line.QuerySelector("a")!.GetAttribute("href").Should().Be("api-quality-review/contracts");
+        page.FindAll("[data-testid=aqr-which-page]").Should().BeEmpty("2026-12-11: Contract Testing is a tab, not another page");
+        page.FindAll("[data-testid=aqr-contract-testing]").Should().BeEmpty();
+        var tabs = page.FindAll("[data-testid=aqr-page-views] a");
+        tabs.Select(t => t.GetAttribute("data-key")).Should().Equal("review", ApiTestPlansPresentation.ViewId, ApiReviewCheckedPresentation.ViewId, ContractChecks.ViewId);
+        var contracts = tabs.Last();
+        contracts.TextContent.Should().Contain("Contract checks");
+        contracts.GetAttribute("href").Should().Be("/api-quality-review?view=contracts");
+        contracts.GetAttribute("title").Should().Be(ContractChecks.TabTooltip);
+        tabs.Should().OnlyContain(t => !string.IsNullOrWhiteSpace(t.GetAttribute("title")), "every tab says what it does");
     }
 
     [Fact]
@@ -583,8 +589,8 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
         var rows = page.FindAll("[data-testid=aqr-stored-row]");
         rows.Should().NotBeEmpty();
         page.FindAll("[data-testid=aqr-stored-contracts] select").Should().BeEmpty("the version is chosen in Contract Testing only");
-        page.Find("[data-testid=aqr-stored-choose]").GetAttribute("href").Should().Be("api-quality-review/contracts?mode=review");
-        page.Find("[data-testid=aqr-stored-choose]").TextContent.Should().Be("Choose in Contract Testing");
+        page.Find("[data-testid=aqr-stored-choose]").GetAttribute("href").Should().Be("api-quality-review?view=contracts&mode=review");
+        page.Find("[data-testid=aqr-stored-choose]").TextContent.Should().Be("Choose in Contract checks");
         var rest = choices.Targets.First(t => t.ApiType == ApiReviewTargetType.Rest);
         page.Find($"[data-testid=aqr-stored-row][data-target-id='{rest.TargetId}'] [data-testid=aqr-stored-value]").TextContent.Should().NotContain("children-api");
 

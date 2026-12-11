@@ -256,4 +256,27 @@ public sealed class GenericProviderShellTests : BunitContext
         cut.FindAll("[data-testid=gp] h4").Should().BeEmpty();
         cut.FindAll("[data-testid=gp] h5").Select(h => h.TextContent.Trim()).Should().Contain(["Needs attention", "Configuration", "Advanced details"]);
     }
+    [Fact]
+    public void Catalog_owned_platform_values_are_read_only_with_a_link_and_the_other_fields_stay_editable()
+    {
+        // 2026-12-11 (one owner per value): Service Bus / Event Hub namespace and entity come from the Integration Catalog's platform.
+        var catalog = new IntegrationCatalog
+        {
+            Platforms = [new IntegrationPlatform { Id = "dev:sb", Kind = IntegrationKind.ServiceBus, NamespaceFqdn = "sb-m2lb-dev.servicebus.windows.net" }],
+            Integrations = [new IntegrationDefinition { Id = "dev:pc", Kind = IntegrationKind.ServiceBus, Enabled = true, PlatformId = "dev:sb", EndpointOrTopic = "skolenaervaersperiode-lukket" }],
+        };
+        var owned = ConnectedSystemsPlatformOwnership.For(ExternalProviderType.AzureServiceBus, catalog)!;
+        owned.Keys.Should().BeEquivalentTo(["namespace", "entity"]);
+        ConnectedSystemsPlatformOwnership.For(ExternalProviderType.AzureEventHub, null)!.Keys.Should().BeEquivalentTo(["namespace", "hub", "consumerGroup"]);
+        ConnectedSystemsPlatformOwnership.For(ExternalProviderType.RestApi, catalog).Should().BeNull();
+
+        var cut = Render<GenericProviderPanel>(p => p.Add(c => c.EnvironmentId, Env).Add(c => c.View, Bus()).Add(c => c.Descriptor, BusDescriptor)
+            .Add(c => c.OwnedKeys, owned.Keys).Add(c => c.OwnerValues, owned.Values).Add(c => c.OwnerHref, "/admin/system-settings?section=target-environments&tab=integrations"));
+        cut.Find("[data-testid=gp-toggle-configuration]").Click();
+        cut.Find("[data-testid=gp-owned-namespace]").GetAttribute("value").Should().Be("sb-m2lb-dev.servicebus.windows.net");
+        cut.Find("[data-testid=gp-owned-namespace]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=gp-owned-entity]").GetAttribute("value").Should().Be("skolenaervaersperiode-lukket");
+        cut.Find("[data-testid=gp-owned-edit]").TextContent.Should().Be("Edit in Integration Catalog");
+        cut.FindAll("[data-testid=psf-field]").Select(field => field.GetAttribute("data-key")).Should().NotContain(["namespace", "entity"], "never edited here");
+    }
 }

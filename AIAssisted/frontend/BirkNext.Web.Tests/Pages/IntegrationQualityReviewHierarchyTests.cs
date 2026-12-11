@@ -125,7 +125,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
     public void ThreeViews_ReviewFirstAndDefault_EachGroupInItsOwnView_InTheSameOrder()
     {
         var cut = Open();
-        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().Equal("Review", "Setup & Evidence", "Test & Verify");
+        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().Equal(["Review", "Setup & evidence"], "2026-12-11: Test & Verify is part of Setup & evidence; the Skolenærvær tab shows only when the project has the pack");
         cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().NotContain(["Overview", "Extensions", "Review setup", "Review coverage"], "no technical or duplicate top-level views");
         cut.FindAll("[data-testid=iqr-view-overview]").Should().BeEmpty("Overview is folded into Review");
         cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page", "Review is the default view");
@@ -148,7 +148,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-run]").Should().HaveCount(1);
         cut.FindAll("[data-testid=iqr-run-from-review]").Should().BeEmpty("one Run review button per view");
         cut.Find("[data-testid=iqr-setup-advanced-body]").HasAttribute("hidden").Should().BeTrue("systems, transports and provisioning detail is advanced");
-        cut.FindAll("[data-testid=act-panel]").Should().BeEmpty("the test modules are not mounted, and load nothing, outside Test & Verify");
+        cut.FindAll("[data-testid=act-panel]").Should().BeEmpty("the test modules are not mounted, and load nothing, outside Setup & evidence");
         cut.FindAll("[data-testid=mfr-panel]").Should().BeEmpty();
     }
 
@@ -180,7 +180,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"integration-quality-review?view={view}");
         var cut = Open();
-        cut.Find("[data-testid=iqr-view-test-verify]").GetAttribute("aria-current").Should().Be("page", "older Active tests / Extensions links open Test & Verify");
+        cut.Find("[data-testid=iqr-view-setup-evidence]").GetAttribute("aria-current").Should().Be("page", "older Test & Verify / Active tests / Extensions links open Setup & evidence");
         new[] { "iqr-group-active-tests-view", "iqr-active-execution", "iqr-active-test-readiness-note", "iqr-test-packs", "iqr-journeys-summary", "act-panel", "iqr-group-test-configuration" }
             .Select(id => Position(cut, id)).Should().BeInAscendingOrder();
         cut.Find("[data-testid=iqr-active-test-readiness-note]").TextContent.Should().Contain("Active-test readiness").And.Contain("separate from").And.Contain("review readiness");

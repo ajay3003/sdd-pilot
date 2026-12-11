@@ -95,7 +95,7 @@ public sealed class TechnicalDiscoveryOwnershipTests : BunitContext
     public void Every_stage_links_the_module_that_tests_the_area()
     {
         TechnicalTestingPresentation.Links(TechnicalArea.Frontend, "assess").Should().Contain(("Frontend Quality Review", "frontend-quality-review"));
-        TechnicalTestingPresentation.Links(TechnicalArea.Api, "assess").Should().Contain(("API Quality Review", "api-quality-review")).And.Contain(("Contract Testing", "api-quality-review/contracts"));
+        TechnicalTestingPresentation.Links(TechnicalArea.Api, "assess").Should().Contain(("API Quality Review", "api-quality-review")).And.Contain(("Contract checks", "api-quality-review?view=contracts"));
         TechnicalTestingPresentation.Links(TechnicalArea.Integration, "assess").Should().Contain(("Integration Quality Review", "integration-quality-review"))
             .And.Contain(("Integration Journeys", "integration-journeys"));
         TechnicalTestingPresentation.Links(TechnicalArea.Performance, "assess").Should().Contain(("Performance Test Review", "performance-test-review"));

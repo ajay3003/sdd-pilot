@@ -90,6 +90,15 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
 
     public bool IsAuthenticatedApiContextAvailable(string profileId, string contextFingerprint) => Current(profileId, contextFingerprint) is not null;
 
+    /// <summary>2026-12-11 («Kjør som»): the dedicated browser's sign-in (any API area, not expired) is this user. Compared in memory; never a token out.</summary>
+    public bool SignedInAs(string profileId, string contextFingerprint, Guid objectId)
+    {
+        var now = _clock();
+        return _areas.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal)).Select(p => p.Value)
+            .Append(Current(profileId, contextFingerprint)).OfType<Entry>()
+            .Any(e => e.ExpiresAt > now && string.Equals(e.ContextFingerprint, contextFingerprint, StringComparison.Ordinal) && BearerTokenInspector.IsFor(e.Reveal(), objectId));
+    }
+
     public AuthenticatedApiContextDescriptor? Describe(string profileId, string contextFingerprint) =>
         Current(profileId, contextFingerprint) is { } entry ? new(entry.ObservedHost, entry.ObservedAt, entry.ExpiresAt, entry.Format, entry.Scope.Authorities, entry.Generation, entry.Identity) : null;
 

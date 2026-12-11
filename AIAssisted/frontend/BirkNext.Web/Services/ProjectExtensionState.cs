@@ -7,7 +7,8 @@ namespace BirkNext.Web.Services;
 /// <list type="bullet">
 /// <item>M01 – Gradert tilgang (Kode 6/7): the shared applicability rule (the M2LB child-security-classification extension is enabled for the
 /// active Target Environment). Technical only — it never feeds Manual Testing.</item>
-/// <item>Skolenærvær Testing: the test pack's recognised sources include a snapshot of the selected project (its bound or member snapshots), or the
+/// <item>Skolenærvær (2026-12-11: a tab of Integration Quality Review, <see cref="SkolenaervaerRoute"/>; the former page
+/// /extensions/skolenaervaer redirects there): the test pack's recognised sources include a snapshot of the selected project (its bound or member snapshots), or the
 /// active environment binds one of them. A pack whose sources only exist in another application's imports does not apply.</item>
 /// </list>
 /// Read-only; a failed read hides nothing that was shown before and adds nothing new. The pages stay reachable by URL, search and All modules.
@@ -15,7 +16,10 @@ namespace BirkNext.Web.Services;
 public sealed class ProjectExtensionState(IServiceProvider services)
 {
     public const string M01Route = "security-classification-review";
-    public const string SkolenaervaerRoute = "extensions/skolenaervaer";
+    /// <summary>2026-12-11: the Skolenærvær pack's home — the Skolenærvær tab of Integration Quality Review (also its applicability key).</summary>
+    public const string SkolenaervaerRoute = "integration-quality-review?view=skolenaervaer";
+    /// <summary>The former Skolenærvær Testing page: kept only as a redirect to <see cref="SkolenaervaerRoute"/>.</summary>
+    public const string LegacySkolenaervaerRoute = "extensions/skolenaervaer";
     public static readonly IReadOnlySet<string> Routes = new HashSet<string>(StringComparer.Ordinal) { M01Route, SkolenaervaerRoute };
 
     private IReadOnlySet<string> _applicable = new HashSet<string>(StringComparer.Ordinal);

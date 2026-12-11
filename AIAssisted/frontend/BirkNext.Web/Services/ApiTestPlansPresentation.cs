@@ -13,6 +13,11 @@ public static class ApiTestPlansPresentation
     public const string ViewId = "testplaner";
     public static string StorageKey(string? projectKey) => $"birknext.aqr.testplans.{projectKey ?? "all"}";
 
+    /// <summary>2026-12-11: the seeded Kode 6/7 API testplan — the former «M01 – Gradert tilgang (Kode 6/7)» page (/security-classification-review)
+    /// redirects to it here.</summary>
+    public const string Kode67PlanKey = "m2lb-kode67-api-ende-til-ende";
+    public static string Kode67Href => Href(Kode67PlanKey);
+
     /// <summary>The link that opens the view with one testplan selected (by seed key or id).</summary>
     public static string Href(string planKeyOrId) => $"/api-quality-review?view={ViewId}&plan={Uri.EscapeDataString(planKeyOrId)}#{ViewId}";
 
@@ -91,8 +96,10 @@ public static class ApiTestPlansPresentation
     }
 
     /// <summary>Why «Run» is not offered for a row, or null when it is.</summary>
-    public static string? CannotRun(CaseRow row, bool sessionActive, bool environmentKnown = false)
+    public static string? CannotRun(CaseRow row, bool sessionActive, bool environmentKnown = false, IReadOnlyDictionary<string, ApiCaseRunAsStatus>? runAs = null)
     {
+        // 2026-12-11 («Kjør som»): a case run as a person whose sign-in is missing says which person (the backend checks again when it runs).
+        if (row.Case.RunAs is { Length: > 0 } who && runAs is not null && runAs.TryGetValue(who, out var status) && !status.Ready) return status.Reason;
         if (!row.Case.Readable) return "This case names no REST route or GraphQL operation (set «REST-rute eller GraphQL-operasjon» in the testplan).";
         if (!row.Case.ReadOnly) return $"A {row.Case.Method} call is never resent by BirkNext. Do the step in the application; the call is judged in Seen in real use.";
         if (FromCase(row, environmentKnown)) return null;
@@ -105,6 +112,10 @@ public static class ApiTestPlansPresentation
 
     /// <summary>2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»): a case that carries its whole
     /// request is sent from the case itself — no proxy and no captured call — whenever the environment is known.</summary>
+    /// <summary>2026-12-11: «Runs as Saksbehandler B» — the person's name from Test Data when known, else the row reference.</summary>
+    public static string RunAsLabel(string runAs, IReadOnlyDictionary<string, ApiCaseRunAsStatus>? statuses) =>
+        statuses is not null && statuses.TryGetValue(runAs, out var s) ? s.Name : runAs;
+
     public static bool FromCase(CaseRow row, bool environmentKnown) => environmentKnown && row.Case.SelfContained;
 
     public static string OutcomeLabel(ApiCaseOutcome outcome) => outcome switch

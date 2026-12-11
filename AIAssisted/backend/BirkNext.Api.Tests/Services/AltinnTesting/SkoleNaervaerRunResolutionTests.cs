@@ -7,6 +7,7 @@ using BirkNext.Api.Tests.Services.IntegrationJourneys;
 using BirkNext.Integrations;
 using BirkNext.SourceDomains;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BirkNext.Api.Tests.Services.AltinnTesting;
@@ -30,7 +31,8 @@ public sealed class SkoleNaervaerRunResolutionTests
         "idporten-client", "redirect-uri", "client-secret", "unattended-provider", "synthetic-reporter", "reporter-profile", "app-policy", "test-reporter", "synthetic-data",
     ];
 
-    private sealed record Bed(AltinnTestKit Kit, IntegrationJourneyHarness Harness);
+    // 2026-12-11 (one owner per value): «Apply values» writes Connected Systems → Altinn (the settings store); runs read it through the policy.
+    private sealed record Bed(AltinnTestKit Kit, IntegrationJourneyHarness Harness, AltinnEnvironmentSettingsCache Cache, AltinnEnvironmentSettingsStore Settings);
 
     private static async Task<Bed> ReadyAsync(Action<AltinnTestKit, IntegrationJourneyHarness>? change = null, bool enrol = true, bool liveContract = true,
         AltinnTestConfiguration? configuration = null, bool child = true)
@@ -54,10 +56,16 @@ public sealed class SkoleNaervaerRunResolutionTests
         change?.Invoke(kit, harness);
         if (liveContract) await kit.Contracts(harness.MessageFlows, harness.Sources).DiscoverPublicAsync(Env, default);
         kit.Http.Calls.Clear();
-        return new(kit, harness);
+        var cache = new AltinnEnvironmentSettingsCache();
+        var db = new BirkNext.Api.Data.AppDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<BirkNext.Api.Data.AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        return new(kit, harness, cache, new AltinnEnvironmentSettingsStore(db, cache, TimeProvider.System));
     }
 
-    private static SkoleNaervaerJourneyPack Pack(Bed bed) => new(bed.Harness.MessageFlows, bed.Kit.Policy, bed.Kit.Contracts(bed.Harness.MessageFlows, bed.Harness.Sources));
+    private static SkoleNaervaerJourneyPack Pack(Bed bed) => new(bed.Harness.MessageFlows, new AltinnTestingPolicy(bed.Kit.Options, null, bed.Cache),
+        bed.Kit.Contracts(bed.Harness.MessageFlows, bed.Harness.Sources), altinnSettings: bed.Settings);
+    /// <summary>What a run reads: Connected Systems → Altinn over the older message-flow copy.</summary>
+    private static AltinnTestConfiguration Stored(Bed bed) => new AltinnTestingPolicy(bed.Kit.Options, null, bed.Cache).Effective(bed.Harness.MessageFlows.Configuration, Env);
     private static IntegrationJourneyService Service(Bed bed) => bed.Harness.Service(Pack(bed));
 
     private static async Task<IntegrationJourneyView> RapportmottakAsync(Bed bed, string env = Env) =>
@@ -834,7 +842,7 @@ public sealed class SkoleNaervaerRunResolutionTests
         IntakeEndpoint(bed, MuWebhook);
         var before = bed.Harness.MessageFlows.Configuration;
         var result = await Service(bed).ApplySourceConfigurationAsync(Env, SkoleNaervaerJourneyPack.Id, default);
-        var config = bed.Harness.MessageFlows.Configuration;
+        var config = Stored(bed);
         (config.Environment, config.AppIdentifier, config.BaseUrlReference).Should().Be((ExternalTestEnvironment.Test, "buf/skolenaervaer", "https://buf.apps.tt02.altinn.no/buf/skolenaervaer"));
         config.EndpointReference.Should().BeNull("the integration record owns the webhook; a second copy would drift");
         result.NotApplied.Should().ContainSingle(item => item.Key == "altinn-event-webhook").Which.Reason.Should().StartWith("Read from the configured integration");
@@ -853,7 +861,7 @@ public sealed class SkoleNaervaerRunResolutionTests
         (route.ResolvedValue, route.ResolvedFrom).Should().Be(("buf/skolenaervaer-copy", ConfigurationValueOrigin.Configured));
         route.Disagreements.Should().ContainSingle().Which.Should().Be(new ConfigurationAlternative(ConfigurationValueOrigin.TestPackReference, "buf/skolenaervaer"));
         await Service(bed).ApplySourceConfigurationAsync(Env, SkoleNaervaerJourneyPack.Id, default);
-        bed.Harness.MessageFlows.Configuration.AppIdentifier.Should().Be("buf/skolenaervaer-copy", "an explicit value is never overwritten");
+        Stored(bed).AppIdentifier.Should().Be("buf/skolenaervaer-copy", "an explicit value is never overwritten");
     }
 
     [Fact]
@@ -936,16 +944,17 @@ public sealed class SkoleNaervaerRunResolutionTests
         guidance["altinn-environment"].Value.Should().Be("Test");
         guidance["altinn-app-route"].Value.Should().Be("buf/skolenaervaer");
         guidance["altinn-app-route"].Candidates.Single().Provenance.Should().HaveCount(2, "source filter and app id agree");
-        bed.Harness.MessageFlows.Configuration.AppIdentifier.Should().BeNull("reading guidance applies nothing");
+        Stored(bed).AppIdentifier.Should().BeNull("reading guidance applies nothing");
 
         var result = await Service(bed).ApplySourceConfigurationAsync(Env, SkoleNaervaerJourneyPack.Id, default);
-        result.Applied.Select(item => item.Key).Should().BeEquivalentTo(["altinn-environment", "altinn-app-route", "altinn-base-url", "altinn-event-webhook"]);
+        result.Applied.Select(item => item.Key).Should().BeEquivalentTo(["altinn-environment", "altinn-app-route", "altinn-base-url"]);
+        result.NotApplied.Should().Contain(item => item.Key == "altinn-event-webhook", "the report-intake webhook is owned by its Integration Catalog record and never copied");
         result.Applied.Should().OnlyContain(item => item.Provenance.Contains("Hub.Service/appsettings.Development.json", StringComparison.Ordinal));
-        var config = bed.Harness.MessageFlows.Configuration;
+        var config = Stored(bed);
         config.Environment.Should().Be(ExternalTestEnvironment.Test);
         config.AppIdentifier.Should().Be("buf/skolenaervaer");
         config.BaseUrlReference.Should().Be("https://buf.apps.tt02.altinn.no/buf/skolenaervaer");
-        config.EndpointReference.Should().Be("https://hub.example.invalid/api/altinn/webhook");
+        config.EndpointReference.Should().BeNull("the Integration Catalog record owns the webhook");
         config.ClientReference.Should().Be(AltinnTestKit.ReadyConfiguration.ClientReference, "nothing else is touched");
         config.VerifiedScopes.Should().BeEmpty("source never verifies");
 
@@ -972,9 +981,10 @@ public sealed class SkoleNaervaerRunResolutionTests
         var before = bed.Harness.MessageFlows.Configuration;
         var result = await Service(bed).ApplySourceConfigurationAsync(Env, SkoleNaervaerJourneyPack.Id, default);
         result.Applied.Select(item => item.Key).Should().Equal("altinn-base-url");
-        result.NotApplied.Should().Contain(item => item.Key == "altinn-event-webhook" && item.Reason.Contains("already configured"));
+        // 2026-12-11: the old message-flow webhook copy is migrated to the catalog and never read; the bound value is not stored by the pack.
+        result.NotApplied.Should().Contain(item => item.Key == "altinn-event-webhook");
         bed.Harness.MessageFlows.Configuration.EndpointReference.Should().Be("https://explicit.example.invalid/hook");
-        bed.Harness.MessageFlows.Configuration.AppIdentifier.Should().Be(before.AppIdentifier);
+        Stored(bed).AppIdentifier.Should().Be(before.AppIdentifier);
     }
 
     [Fact]
@@ -986,7 +996,7 @@ public sealed class SkoleNaervaerRunResolutionTests
         unbound.Applied.Should().OnlyContain(item => item.Provenance == "Test Pack reference" || item.Provenance == "Test Pack default",
             "an unbound snapshot supplies nothing; only the Test Pack reference and the pack's safe default fill empty fields");
         unbound.NotApplied.Should().OnlyContain(item => item.Reason.StartsWith("Available but not bound", StringComparison.Ordinal));
-        bed.Harness.MessageFlows.Configuration.AppIdentifier.Should().Be("buf/skolenaervaer", "the reference's app identifier, never the unbound snapshot's");
+        Stored(bed).AppIdentifier.Should().Be("buf/skolenaervaer", "the reference's app identifier, never the unbound snapshot's");
         bed.Harness.MessageFlows.Configuration.EndpointReference.Should().BeNull("the reference does not declare the intake webhook");
 
         var bound = HubSnapshot("bound.zip", HubSettings("https://bound.example.invalid/hook"), DateTimeOffset.UtcNow.AddDays(-3));
@@ -994,7 +1004,8 @@ public sealed class SkoleNaervaerRunResolutionTests
         bed.Harness.Bindings.Bind(ReportIntake, bound);
         bed.Harness.Sources.Snapshots.Add(HubSnapshot("newer.zip", HubSettings("https://newer.example.invalid/hook"), DateTimeOffset.UtcNow.AddDays(1)));
         await Service(bed).ApplySourceConfigurationAsync(Env, SkoleNaervaerJourneyPack.Id, default);
-        bed.Harness.MessageFlows.Configuration.EndpointReference.Should().Be("https://bound.example.invalid/hook", "a newer unbound snapshot never replaces the bound one");
+        (await GuidanceAsync(bed))["altinn-event-webhook"].ResolvedValue.Should().Be("https://bound.example.invalid/hook", "a newer unbound snapshot never replaces the bound one");
+        bed.Harness.MessageFlows.Configuration.EndpointReference.Should().BeNull("the webhook is read from its owner, never copied");
     }
 
     [Fact]

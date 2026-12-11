@@ -1,0 +1,15 @@
+@using BirkNext.Ui
+@* 2026-12-11 (user: «So they get new badges as well in testplans??» — Skolenærvær Testing merged into Integration Quality Review): a testplan with
+   cases proved by the runs on Integration Quality Review → Skolenærvær (IntegrationReviewCaseChecks, the shared rule). Shown next to «Sjekkes
+   av API review» and «Sjekkes av Pipeline Review». Results come from a run there (Historikk → «Registrer i testplaner»). *@
+@if (Show)
+{
+    <Tag Color="UiColor.Info" Icon="IconName.ClipboardCheckmark" Title="@Explanation" role="note"
+         aria-label="@($"Sjekkes av Integration review. {Explanation}")" data-testid="@TestId">Sjekkes av Integration review</Tag>
+}
+
+@code {
+    public const string Explanation = "Resultatene kommer fra kjøringene i Integration Quality Review → Skolenærvær (tørrkjøring, Rapportmottak, Utdanningsdata, periodelås). Se «Historikk» der.";
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string TestId { get; set; } = "plan-integration-review";
+}

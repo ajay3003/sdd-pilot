@@ -7,6 +7,7 @@ using BirkNext.Api.Tests.Services.ActiveEventTesting;
 using BirkNext.Integrations;
 using BirkNext.SourceArchitecture;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace BirkNext.Api.Tests.Services.IntegrationJourneys;
 
@@ -355,7 +356,14 @@ public sealed class SkoleNaervaerJourneyPackTests
     {
         await using var harness = new IntegrationJourneyHarness();
         harness.MessageFlows.Configuration = harness.MessageFlows.Configuration with { Environment = ExternalTestEnvironment.Unknown, AppIdentifier = null, BaseUrlReference = null };
-        var pack = Pack(harness);
+        // 2026-12-11: the values are written to Connected Systems → Altinn (the one owner).
+        var kit = new AltinnTestKit();
+        var cache = new BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsCache();
+        var db = new BirkNext.Api.Data.AppDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<BirkNext.Api.Data.AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var settings = new BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsStore(db, cache, TimeProvider.System);
+        var pack = new SkoleNaervaerJourneyPack(harness.MessageFlows, new BirkNext.Api.Services.AltinnTesting.AltinnTestingPolicy(kit.Options, null, cache),
+            kit.Contracts(harness.MessageFlows, harness.Sources), altinnSettings: settings);
         var context = new JourneyPackContext(ActiveEventTestHarness.Env, null, "", new IntegrationCatalog(), []);
         var applied = await pack.ApplyConfigurationAsync(context, new Dictionary<string, string>
         {
@@ -363,6 +371,8 @@ public sealed class SkoleNaervaerJourneyPackTests
             ["app-policy"] = "confirmed", ["authorization"] = "true",
         }, default);
         applied.Should().BeEquivalentTo(["altinn-environment", "altinn-app-route", "altinn-base-url"], "only safe run values exist as apply keys; a policy confirmation is not one");
+        (await settings.GetAsync(ActiveEventTestHarness.Env)).AppIdentifier.Should().Be(AltinnTestKit.AppId, "stored in Connected Systems → Altinn");
+        harness.MessageFlows.Configuration.AppIdentifier.Should().BeNull("the message-flow copy is never written");
         var policy = AltinnTestKit.DefaultPolicy.AppPolicy(AltinnTestKit.AppId, null, out var detail);
         policy.Should().BeNull("a confirmation exists only in backend configuration, recorded by a person");
         detail.Should().Contain("not confirmed");

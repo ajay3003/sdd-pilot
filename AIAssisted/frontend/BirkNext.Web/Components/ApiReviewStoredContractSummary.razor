@@ -36,12 +36,12 @@
             </tbody>
         </table>
     }
-    <p class="arss-muted"><a href="@ChooseHref" data-testid="aqr-stored-choose">Choose in Contract Testing</a> — the contract version is chosen there; this review uses it as stored, never a fetched replacement.</p>
+    <p class="arss-muted"><a href="@ChooseHref" data-testid="aqr-stored-choose">Choose in Contract checks</a> — the contract version is chosen there; this review uses it as stored, never a fetched replacement.</p>
 </div>
 
 @code {
     /// <summary>Contract Testing's existing workspace deep link: the "API Quality Review" mode lists every service with its stored-version choice.</summary>
-    public const string ChooseHref = "api-quality-review/contracts?mode=review";
+    public const string ChooseHref = "api-quality-review?view=contracts&mode=review";
 
     [Parameter] public IReadOnlyList<ApiReviewTarget> Targets { get; set; } = [];
     [Inject] private IServiceProvider Services { get; set; } = default!;

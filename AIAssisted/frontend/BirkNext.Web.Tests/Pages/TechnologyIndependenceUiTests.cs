@@ -66,11 +66,10 @@ public sealed class TechnologyIndependenceUiTests : BunitContext
         cut.Find("[data-testid=nav-applicability-pipeline-review]").TextContent.Should().Be("Partial");
         cut.Find("[data-testid=nav-applicability-dependency-review]").TextContent.Should().Be("Unsupported");
         cut.Find("[data-testid=nav-applicability-frontend-quality-review]").TextContent.Should().Be("N/A", "no browser frontend in the analyzed source and no target");
-        cut.Find("[data-testid=nav-applicability-security-classification-review]").TextContent.Should().Be("N/A");
         cut.FindAll("a[href='azure-environment']").Should().ContainSingle("unsupported reviews stay reachable, with an explanation");
         cut.FindAll("a[href='technology-coverage']").Should().ContainSingle();
-        // Not enabled for this project: the generic menu names neither M2LB nor an extension, only the neutral N/A.
-        cut.Find("a[href='security-classification-review']").TextContent.Should().NotContain("M2LB").And.NotContain("Extension");
+        // 2026-12-11: the Kode 6/7 page is gone from the menu (a testplan in API Quality Review now).
+        cut.FindAll("a[href='security-classification-review']").Should().BeEmpty();
         cut.Find("a[href='azure-environment'] .nav-label").TextContent.Should().Be("Environment Analysis", "the menu does not present Azure as universal");
     }
 

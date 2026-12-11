@@ -26,7 +26,7 @@
       "technology": "Altinn 3-app, ID-porten, Altinn Storage, Altinn Events", "dependencies": ["ID-porten"],
       "expectedSuccess": "Instansen er fullført, og MU har bekreftet nedlastingen (/complete).", "commonFailure": "Rapportøren mangler rettighet, eller skjemaet kan ikke valideres i appen.",
       "evidence": [
-        { "class": "Specified", "document": "AIAssisted/backend/BirkNext.Api/Services/IntegrationJourneys/Packs/SkoleNaervaer/skolenaervaer-altinn.reference.json", "note": "BirkNexts innebygde Altinn-referanse (app-rute buf/skolenaervaer). Selve Altinn-appens kildekode er ikke del av gjennomgangen.", "link": "extensions/skolenaervaer" },
+        { "class": "Specified", "document": "AIAssisted/backend/BirkNext.Api/Services/IntegrationJourneys/Packs/SkoleNaervaer/skolenaervaer-altinn.reference.json", "note": "BirkNexts innebygde Altinn-referanse (app-rute buf/skolenaervaer). Selve Altinn-appens kildekode er ikke del av gjennomgangen.", "link": "integration-quality-review?view=skolenaervaer" },
         { "class": "SourceImplemented", "sourceRole": "mu", "sourceLabel": "Tiltak 2 - Sikkert digitalt økosystem (1).zip", "file": "Buf.Meldingsutveksler.Service/appsettings.Development.json", "lines": "11-14, 30-41", "note": "App-id buf/skolenaervaer i TT02 og Events-abonnement med TypeFilter app.instance.process.completed (MUs konfigurasjon)." },
         { "class": "NeedsClarification", "sourceRole": "mu", "note": "Hvilket navnerom den utrullede Altinn-appen skriver i MeldingstypeNmsp, kan ikke leses ut av pakkene." }
       ],
@@ -259,7 +259,7 @@
     { "id": "02", "order": 2, "stage": "s-innsending", "title": "Altinn fullfører prosessen", "componentId": "altinn",
       "summary": "Når rapportøren sender inn, avsluttes Altinn-prosessen, og instansen blir fullført.", "trigger": "Innsending", "output": "Fullført instans med skjemadata i Altinn Storage",
       "expectedResult": "Instansen har status fullført.", "whatCanGoWrong": ["Prosessen stopper i et mellomsteg"], "howToVerify": "Les instansstatus i Altinn (BirkNext: Skolenærvær-testing, Altinn-steg).",
-      "evidence": [ { "class": "Specified", "link": "extensions/skolenaervaer" } ], "testScenarioIds": ["gyldig-rapport"] },
+      "evidence": [ { "class": "Specified", "link": "integration-quality-review?view=skolenaervaer" } ], "testScenarioIds": ["gyldig-rapport"] },
     { "id": "03", "order": 3, "stage": "s-innsending", "title": "MU får vite om instansen (webhook eller polling)", "componentId": "altinn",
       "summary": "Altinn Events sender app.instance.process.completed til MUs /api/altinn/webhook. Varselet inneholder en referanse, ikke rapporten. I tillegg poller MU Altinn Storage ved oppstart og hver 24. time etter fullførte, ubekreftede instanser.", "trigger": "Fullført prosess, eller pollingintervall", "output": "Instansreferanse i MU", "dataFormat": "CloudEvent (referanse)",
       "whatCanGoWrong": ["Webhook-abonnementet mangler (MU oppretter det ved oppstart hvis AutoSubscribeEnabled)", "Kilden matcher ikke SourceFilter: 403"], "howToVerify": "Se etter mottatt hendelse i MUs logg. BirkNext har ingen direkte tilgang til den. Polling fanger instansen senest etter 24 timer.",

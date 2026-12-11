@@ -173,6 +173,18 @@ public sealed class ClassificationSourceScopeService(IReviewSourceEvidenceProvid
         return selected is null ? (null, error) : (Combine(environmentId, selected, snapshots, scope.ExcludedSuggestions, DateTimeOffset.UtcNow), null);
     }
 
+    /// <summary>
+    /// 2026-12-11 (Kode 6/7 page removed; its static source review lives in Integration Quality Review): with no chosen scope, the newest Source
+    /// Analysis snapshot that has classification evidence, on its own (no related snapshots). Null when there is none or Source Analysis is off.
+    /// </summary>
+    public async Task<ClassificationSourceEvidence?> NewestAsync(string environmentId, CancellationToken ct = default)
+    {
+        if (!sources.SourceAnalysisEnabled) return null;
+        var snapshots = await sources.ListAsync(environmentId, ct);
+        return snapshots.Where(s => s.SecurityClassificationEvidence is { Unavailable: null }).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault() is { } newest
+            ? Combine(environmentId, [newest], snapshots, [], DateTimeOffset.UtcNow) : null;
+    }
+
     public async Task<ClassificationScopeOptions> OptionsAsync(string environmentId, ReviewSourceScopeRequest? scope, CancellationToken ct = default)
     {
         var snapshots = sources.SourceAnalysisEnabled ? await sources.ListAsync(environmentId, ct) : [];

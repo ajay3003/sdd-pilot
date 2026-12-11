@@ -127,7 +127,7 @@
               {
                 "name": "rolle",
                 "type": "String",
-                "value": "Registrert på skole fra 26.11.2026. Har ingen rapport i QA ennå: send én for 2026-11 med Skolenærvær Testing før testtilfellet kjøres",
+                "value": "Registrert på skole fra 26.11.2026. Har ingen rapport i QA ennå: send én for 2026-11 med Integration Quality Review → Skolenærvær før testtilfellet kjøres",
                 "required": true
               },
               {

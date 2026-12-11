@@ -150,7 +150,7 @@
     [
         new("application", "Application", AltinnEnvironmentPresentation.ApplicationLine(view))
         {
-            Status = AltinnEnvironmentPresentation.ApplicationStatus(view).Label, Tone = AltinnEnvironmentPresentation.ApplicationStatus(view).Tone, Body = Table("Application"),
+            Status = AltinnEnvironmentPresentation.ApplicationStatus(view).Label, Tone = AltinnEnvironmentPresentation.ApplicationStatus(view).Tone, Body = ApplicationBody,
         },
         new("access", "Access & authentication", AltinnAccessPresentation.Line(view, _browserAuth))
         {
@@ -198,6 +198,19 @@
     };
 
     /// <summary>Per-hop authentication: requirement, provider, configuration and runtime kept apart for each interaction.</summary>
+    /// <summary>The application values, then the test pack's source values for them (offered here, where they are edited; 2026-12-11).</summary>
+    private RenderFragment ApplicationBody => __builder =>
+    {
+        @Table("Application")
+        @if (_view is { } view)
+        {
+            <AltinnSourceValues EnvironmentId="@EnvironmentId" Saved="view.Saved" OnSave="SaveSourceValuesAsync" />
+        }
+    };
+
+    private Task SaveSourceValuesAsync(AltinnEnvironmentSettingsUpdate update) => Run(async () =>
+        Show(await Api.SaveAsync(EnvironmentId, update), "Application values saved to this Target Environment."));
+
     private RenderFragment AccessBody => __builder =>
     {
         if (_view is not { } view) return;

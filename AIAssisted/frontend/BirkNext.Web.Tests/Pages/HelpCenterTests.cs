@@ -94,7 +94,7 @@ public sealed class HelpCenterTests : BunitContext
     {
         var cut = At("#contract-testing");
         cut.Find("[data-testid=ug-page]").GetAttribute("data-view").Should().Be("article");
-        cut.Find("[data-testid=ug-crumbs]").TextContent.Should().Contain("Help Center").And.Contain("Testing").And.Contain("Contract Testing");
+        cut.Find("[data-testid=ug-crumbs]").TextContent.Should().Contain("Help Center").And.Contain("Testing").And.Contain("Contract checks");
         cut.Find("[data-testid=ug-crumb-home]").GetAttribute("href").Should().Be("/user-guide");
         cut.Find("[data-testid=ug-nav-link][aria-current=page]").GetAttribute("data-topic").Should().Be("contract-testing");
         cut.FindAll("[data-testid=ug-nav-group][open]").Select(g => g.QuerySelector("summary")!.TextContent).Should().Equal("Testing");
@@ -186,7 +186,7 @@ public sealed class HelpCenterTests : BunitContext
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), "<(?:BirkNext\\.Web\\.Components\\.)?HelpLink Topic=\"([^\"]+)\"").Select(m => (File: Path.GetFileName(f), Topic: m.Groups[1].Value)))
             .ToList();
-        uses.Select(u => u.File).Should().Contain(["ContractTesting.razor", "IntegrationSuitesPage.razor", "CriticalE2ERegression.razor", "ExecutionResults.razor", "WorkspaceTransfer.razor", "ApplicationBuildCard.razor"]);
+        uses.Select(u => u.File).Should().Contain(["IntegrationSuitesPage.razor", "CriticalE2ERegression.razor", "ExecutionResults.razor", "WorkspaceTransfer.razor", "ApplicationBuildCard.razor"]);
         // Dynamic topics (@expr) come from RecommendedActionHelp / ProjectQualityStages, whose every topic is checked in ProjectQualityTests.
         uses = [.. uses.Where(u => !u.Topic.StartsWith('@'))];
         uses.Should().OnlyContain(u => UserGuideContent.TopicFor(u.Topic) != null, string.Join(", ", uses.Where(u => UserGuideContent.TopicFor(u.Topic) == null)));

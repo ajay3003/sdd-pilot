@@ -180,9 +180,12 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         Arrange();
         var cut = Open();
         cut.FindAll("[data-testid=iqr-views] a").Select(a => (a.GetAttribute("data-testid"), a.TextContent))
-            .Should().Equal(("iqr-view-review", "Review"), ("iqr-view-setup-evidence", "Setup & Evidence"), ("iqr-view-test-verify", "Test & Verify"));
+            .Should().Equal(("iqr-view-review", "Review"), ("iqr-view-setup-evidence", "Setup & evidence"));
         cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page");
-        IntegrationReviewPrerunPresentation.Views.Select(v => v.Key).Should().Equal("review", "setup-evidence", "test-verify");
+        IntegrationReviewPrerunPresentation.Views.Select(v => v.Key).Should().Equal("review", "setup-evidence", "skolenaervaer");
+        IntegrationReviewPrerunPresentation.ViewsFor(_ => false, "review").Select(v => v.Key).Should().Equal(["review", "setup-evidence"], "the Skolenærvær tab only when the project has the pack");
+        IntegrationReviewPrerunPresentation.ViewsFor(_ => true, "review").Select(v => v.Key).Should().Equal("review", "setup-evidence", "skolenaervaer");
+        IntegrationReviewPrerunPresentation.ViewsFor(_ => false, "skolenaervaer").Select(v => v.Key).Should().Contain("skolenaervaer", "an open tab stays visible");
         IntegrationReviewPrerunPresentation.DefaultView.Should().Be(IntegrationReviewPrerunPresentation.ReviewView);
     }
 
@@ -406,7 +409,7 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         cut.WaitForAssertion(() => State("verify").Should().Be("Blocked"));
         cut.Find("[data-testid=iqr-steps] [data-step=verify]").TextContent.Should().Contain("not enabled for this environment").And.Contain("never enable it");
         cut.FindAll("[data-testid=iqr-steps] [aria-current=step]").Should().ContainSingle();
-        cut.Find("[data-testid=iqr-steps] [data-step=verify] a[data-testid=gsl-action]").GetAttribute("href").Should().Contain("view=test-verify");
+        cut.Find("[data-testid=iqr-steps] [data-step=verify] a[data-testid=gsl-action]").GetAttribute("href").Should().Contain("view=setup-evidence");
         cut.Find("[data-testid=iqr-count-definitions]").TextContent.Should().Contain("What these counts mean");
         cut.Find("[data-testid=iqr-count-defs]").TextContent.Should().Contain("Integration Catalog proposals").And.Contain("not reviewed here until configured").And.Contain("evidence, not integrations");
         cut.FindAll("[data-testid=iqr-back]").Should().BeEmpty("the steps never start a review");

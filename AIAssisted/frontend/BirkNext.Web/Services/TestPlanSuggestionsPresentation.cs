@@ -519,7 +519,7 @@ public static partial class TestPlanSuggestionsPresentation
                 if (Guid.TryParse(c.SnapshotKey, out var snapshot) && ScenarioOwnership.ContractFile(c) is { } file)
                     return new("Open in Contract Testing", ContractImportPresentation.SourceLink(snapshot, file, c.Template.FirstOrDefault(t => t.Key == "operation")?.Value),
                         $"{project} Opens {file} from this source snapshot, at this operation.");
-                return new("Open Contract Testing", "api-quality-review/contracts",
+                return new("Open Contract checks", "api-quality-review?view=contracts",
                     $"{project} Contract Testing lists this snapshot's source contracts; look for {ScenarioOwnership.ContractFile(c) ?? "the contract"}.");
             case SpecialistArea.ApiQualityReview:
                 return new("Open API Quality Review", "api-quality-review", $"{project} Authorization checks run there against the active Target Environment.");
@@ -538,8 +538,8 @@ public static partial class TestPlanSuggestionsPresentation
                         $"{project} Opens Integration Test Suites with the journey \"{c.Area ?? c.Title}\" selected.");
                 return new("Open Integration Topology", "integration-topology", $"{project} Shows the integrations the systems of this scenario use.");
             case SpecialistArea.TestPackJourney:
-                if (ScenarioOwnership.JourneyParts(c) is { } pack && TestPackPages.Registered.TryGetValue(pack.Pack, out var page))
-                    return new("Open the journey in its test pack", $"{page}?tab={Uri.EscapeDataString(pack.Journey)}", $"{project} Opens the journey \"{c.Area ?? pack.Journey}\" where its scenarios are prepared and run.");
+                if (ScenarioOwnership.JourneyParts(c) is { } pack && TestPackPresentation.ViewHref(pack.Pack, pack.Journey) is { } journeyHref)
+                    return new("Open the journey in its test pack", journeyHref, $"{project} Opens the journey \"{c.Area ?? pack.Journey}\" where its scenarios are prepared and run.");
                 return new("Open Integration Quality Review", "integration-quality-review", $"{project} Test packs without a page of their own are reviewed there.");
             default:
                 return null;
@@ -549,7 +549,7 @@ public static partial class TestPlanSuggestionsPresentation
     /// <summary>The home of a specialist module (no candidate context): where its own candidate selection lives.</summary>
     public static string SpecialistHome(SpecialistArea area) => area switch
     {
-        SpecialistArea.ContractTesting => "api-quality-review/contracts",
+        SpecialistArea.ContractTesting => "api-quality-review?view=contracts",
         SpecialistArea.ApiQualityReview => "api-quality-review",
         SpecialistArea.FrontendQualityReview => "frontend-quality-review",
         SpecialistArea.CriticalE2E => "ui-test-automation",

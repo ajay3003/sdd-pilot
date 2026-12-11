@@ -47,20 +47,24 @@ public static partial class TechnicalCaseTemplates
         // 2026-12-11: whose sign-in the call uses. Empty = as the Target Environment says (its API credential for the API area, else the sign-in);
         // «Egen» = the tester's own sign-in, never an API credential — for a case that shows a person is refused (403) on an app-role API.
         new("api-sign-in", "Pålogging for kallet", "Tomt = som målmiljøet (API-legitimasjon for API-området, ellers innloggingen). «Egen» = testerens egen pålogging, aldri API-legitimasjon — for å vise at en person nektes (403)."),
+        // 2026-12-11 (Kode 6/7 → API Quality Review): who the call is made as — a person in Test Data, never a password or token.
+        new("run-as", "Kjør som", "Personen kallet gjøres som: en rad i Test Data, for eksempel «kode67-saksbehandlere/saksbehandler-b». Personens brukerId må være den som er logget inn (lokal M2LB: brukerId brukes som token). Tomt = målmiljøets pålogging."),
         new("graphql-variables", "GraphQL-variabler (JSON)", "Variablene som sendes, for eksempel {\"period\": \"2026-12\"}. «Endringer i kallet» legges oppå."),
         // 2026-12-10: the checks of «Run API Quality Review» that prove the case (ApiReviewCaseChecks) — the case gets its result from the review run.
         new("api-review-checks", "Sjekk i API review", "Sjekkene i «Run API Quality Review» som beviser testtilfellet, skilt med «;»: Introspection policy, Nitro, Schema download, Sign-in required. Da får testtilfellet resultatet fra review-kjøringen (vises under «Testplans checked by API review»)."),
         // 2026-12-11: the security checks of Pipeline Review that prove the case (PipelineReviewCaseChecks) — read from the pipeline definitions.
+        // 2026-12-11: the runs of Integration Quality Review → Skolenærvær that prove the case (IntegrationReviewCaseChecks).
+        new("integration-review-checks", "Sjekk i Integration review", "Kjøringene i Integration Quality Review → Skolenærvær som beviser testtilfellet, skilt med «;»: Tørrkjøring, Rapportmottak, Utdanningsdata, Periodelås. Da får testtilfellet resultatet fra kjøringen."),
         new("pipeline-review-checks", "Sjekk i Pipeline Review", "Sjekkene i Pipeline Review som beviser testtilfellet, skilt med «;»: No placeholder scans, Code scan (SAST/MSDO) runs, Every delivery pipeline scans, Image scan before push, Image scan blocks (QA/prod), Nightly rescan of deployed images. Resultatet føres fra Pipeline Review → Testplans (konfigurasjon i pipeline-kilden, ikke en kjøring)."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
     public static readonly IReadOnlyDictionary<TestWorkCategory, string[]> Templates = new Dictionary<TestWorkCategory, string[]>
     {
-        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "api-review-checks", "tools"],
-        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "api-review-checks", "tools"],
-        [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
-        [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
+        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "run-as", "api-review-checks", "tools"],
+        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "run-as", "api-review-checks", "tools"],
+        [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure", "integration-review-checks"],
+        [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation", "integration-review-checks"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],
         [TestWorkCategory.TechnicalOther] = ["objective", "system", "environment", "response", "pipeline-review-checks"],
     };
