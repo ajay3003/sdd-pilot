@@ -481,7 +481,11 @@ public static partial class PlanPreparePresentation
         public ScenarioTestKind? TestKind { get; set; }
         /// <summary>The case's test level and scenario type (2026-11-26): its own values, set by a person; moving the case to another suite never changes them.</summary>
         public ScenarioTestLevel? TestLevel { get; set; }
+        /// <summary>The case's held Scenariotype. Since 2026-12-10 it has no field: it follows Testtype when the tester changes the type
+        /// (<see cref="ToEdits"/>); an untouched case keeps what it holds.</summary>
         public ScenarioRequirementType? ScenarioType { get; set; }
+        /// <summary>The Testtype the form was opened with (carried by a move): Scenariotype follows only a type the tester changed.</summary>
+        public TestCaseType? LoadedTestType { get; set; }
         /// <summary>How the result is observed, written by a person (2026-11-25); the readiness «Verifiseringsmetode» needs it.</summary>
         public string ObservationMethod { get; set; } = "";
         /// <summary>Access, environment and systems the test needs, written by a person («Tilgang og miljø»).</summary>
@@ -503,6 +507,10 @@ public static partial class PlanPreparePresentation
         /// <summary>The type the form shows: its own, else the scenario's (set by <see cref="From"/>).</summary>
         public TestCaseType DerivedType { get; set; }
         public TestCaseType EffectiveType => TestType ?? DerivedType;
+        /// <summary>The level the scenario's type stands for (an integration or end-to-end scenario), used while the case has no Testnivå.</summary>
+        public ScenarioTestLevel? DerivedLevel { get; set; }
+        /// <summary>The detail section the case shows (<see cref="CaseTypeSections.SectionOf"/>).</summary>
+        public TestCaseType SectionType => CaseTypeSections.SectionOf(EffectiveType, TestLevel ?? DerivedLevel);
         public List<StepRow> Steps { get; set; } = [];
         /// <summary>Linked Test Data assets (immutable asset ids; values are never copied).</summary>
         public List<string> TestDataAssetIds { get; set; } = [];
@@ -521,7 +529,7 @@ public static partial class PlanPreparePresentation
             Purpose = source.Purpose; Preconditions = source.Preconditions; ExpectedResult = source.ExpectedResult; TestDataNeed = source.TestDataNeed;
             TestKind = source.TestKind; TestLevel = source.TestLevel; ScenarioType = source.ScenarioType; Evidence = source.Evidence; // a retired field is not copied
             EnvironmentPrerequisites = source.EnvironmentPrerequisites; BlockedBy = source.BlockedBy; Technical = new(source.Technical, StringComparer.Ordinal);
-            TestType = source.TestType; ExecutionMethod = source.ExecutionMethod; Performance = source.Performance; Roles = source.Roles; Dependencies = source.Dependencies;
+            TestType = source.TestType; LoadedTestType = source.LoadedTestType; ExecutionMethod = source.ExecutionMethod; Performance = source.Performance; Roles = source.Roles; Dependencies = source.Dependencies;
             Steps = source.Steps.Select(r => new StepRow { Action = r.Action, Expected = r.Expected }).ToList();
             TestDataAssetIds = [.. source.TestDataAssetIds];
         }
@@ -545,7 +553,7 @@ public static partial class PlanPreparePresentation
             return form;
         }
 
-        private static CaseForm FromOriginal(TestCaseDraft c) => new()
+        private static CaseForm FromOriginal(TestCaseDraft c) => new CaseForm
         {
             CaseId = IdOf(c),
             EstimateMinutes = c.Edits.EstimateMinutes,
@@ -574,7 +582,18 @@ public static partial class PlanPreparePresentation
             Performance = c.Edits.Performance,
             Roles = c.Edits.Roles ?? "",
             Dependencies = c.Edits.Dependencies ?? "",
-        };
+        }.Normalized();
+
+        /// <summary>2026-12-10 (user: «why 2 fields with same combobox items»): an older case's Integrasjon / Ende-til-ende type is shown as its
+        /// Testnivå with Testtype Funksjonell (saved so with the next «Lagre»); the scenario's type is offered the same way.</summary>
+        private CaseForm Normalized()
+        {
+            (TestType, TestLevel) = CaseTypeSections.Normalize(TestType, TestLevel);
+            DerivedLevel = CaseTypeSections.Normalize(DerivedType, null).Level;
+            DerivedType = CaseTypeSections.TypeOf(DerivedType);
+            LoadedTestType = TestType;
+            return this;
+        }
 
         /// <summary>The translation after this form, or the held one unchanged (same instance) when the reviewer changed nothing. The server
         /// decides origin (machine to edited) and binds it to the original text; a translation is never created here from nothing.</summary>
@@ -663,7 +682,7 @@ public static partial class PlanPreparePresentation
                 TestDataNeed = TestDataNeed == g.TestDataNeed || TestDataNeedIsDefault(saved) && TestDataNeed == DefaultTestDataNeed(saved) ? null : TestDataNeed,
                 TestKind = TestKind,
                 TestLevel = TestLevel,
-                ScenarioType = ScenarioType,
+                ScenarioType = TestType is { } chosenType && chosenType != TestCaseType.NotClassified && chosenType != LoadedTestType ? CaseTypeSections.RequirementTypeOf(chosenType) : ScenarioType,
                 ObservationMethod = Blank(ObservationMethod),
                 EnvironmentPrerequisites = Blank(EnvironmentPrerequisites),
                 BlockedBy = Blank(BlockedBy),

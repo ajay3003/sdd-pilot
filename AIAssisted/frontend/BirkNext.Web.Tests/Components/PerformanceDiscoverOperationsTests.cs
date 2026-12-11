@@ -85,7 +85,7 @@ public sealed class PerformanceDiscoverOperationsTests : BunitContext
     public void Live_is_the_default_mode_and_Recommended_is_an_ordering_not_a_source()
     {
         var cut = Builder(History(null));
-        cut.FindAll("[data-testid^=psb-source-]").Select(r => r.GetAttribute("value")).Should().Equal("observed", "declared", "manual");
+        cut.FindAll("[data-testid^=psb-source-]").Select(r => r.GetAttribute("value")).Should().Equal("observed", "declared", "saved", "manual");
         cut.Find("[data-testid=psb-source-observed]").HasAttribute("checked").Should().BeTrue("a Target Environment exists");
     }
 

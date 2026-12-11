@@ -768,6 +768,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public TestPlanReadiness? Readiness { get; init; }
     /// <summary>2026-12-10 (Testplaner filter «Gjennomføring»): active cases whose execution method is Automated (null from an older server).</summary>
     public int? AutomatedCases { get; init; }
+    /// <summary>2026-12-10: at least one active case names checks of Run API Quality Review (Testplaner badge «Sjekkes av API review»).</summary>
+    public bool ApiReviewChecked { get; init; }
 }
 
 /// <summary>

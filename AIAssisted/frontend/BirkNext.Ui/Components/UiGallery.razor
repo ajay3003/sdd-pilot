@@ -122,6 +122,8 @@
                 <input id="gallery-name" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" aria-describedby="@Field.DescribedBy("gallery-name", true, _name.Length == 0)" />
             </Field>
         </div>
+        <div data-ui-component="Pagination"><Pagination Total="34" PageSize="10" Page="_galleryPage" PageChanged="p => _galleryPage = p" Label="Example pages" TestIdPrefix="gallery" /></div>
+        <div data-ui-component="EnumSelect" style="margin-top: 1rem;"><EnumSelect TEnum="UiSize" Label="Size" Help="Which size the control uses." Values="_sizes" EmptyText="Not chosen" Value="_size" ValueChanged="v => _size = v" /></div>
         <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
     </Card>
 
@@ -175,6 +177,9 @@
     private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;
 
     private bool _manual = true, _technical, _switch = true, _dialog;
+    private static readonly IReadOnlyList<UiSize> _sizes = Enum.GetValues<UiSize>();
+    private UiSize? _size;
+    private int _galleryPage;
     private bool? _answer;
     private string _name = "Iterasjon 14";
     private string? _tab = "overview";

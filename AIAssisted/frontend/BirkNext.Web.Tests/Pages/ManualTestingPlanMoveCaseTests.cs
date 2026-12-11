@@ -3,6 +3,7 @@ using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
 using Bunit;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using P = BirkNext.Web.Services.PlanPreparePresentation;
 
@@ -221,6 +222,48 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
         cut.Find("[data-testid=mtp-case-menu][data-case='c1']").Click();
         cut.FindAll("[data-action=move-twin]").Should().BeEmpty("an excluded case is not active");
+    }
+
+    [Fact]
+    public void The_arrow_closes_the_test_group_that_holds_the_selected_case_and_a_new_selection_opens_it_again()
+    {
+        // 2026-12-10 (user: «why I am not able to collapse … I used arrow, not switch»).
+        var plan = Plan(Case("h1", "Les kvitteringen", kind: ScenarioSourceKind.Manual, steps: ["Se kvitteringen"]),
+            Case("h2", "Send skjemaet", kind: ScenarioSourceKind.Manual, steps: ["Send"]) with { SuiteId = "suite-2" }) is var p
+            ? p with { Suites = [.. p.Suites, new TestSuiteDraft("suite-2", "Innsending", "project", null)] } : null!;
+        Setup(plan);
+        var cut = Open($"manual-testing/plan?draft={PlanId}&case=h1");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-suite][data-suite=suite-1] [data-testid=mtp-suite-toggle]").GetAttribute("aria-expanded").Should().Be("true"));
+
+        cut.Find("[data-testid=mtp-suite][data-suite=suite-1] [data-testid=mtp-suite-toggle]").Click();
+        cut.Find("[data-testid=mtp-suite][data-suite=suite-1] [data-testid=mtp-suite-toggle]").GetAttribute("aria-expanded").Should().Be("false", "the arrow closes the group even though it holds the selected case");
+        cut.Render();
+        cut.Find("[data-testid=mtp-suite][data-suite=suite-1] [data-testid=mtp-suite-toggle]").GetAttribute("aria-expanded").Should().Be("false", "a re-render does not open it again");
+    }
+
+    [Fact]
+    public void Moving_a_step_asks_first_and_a_no_moves_nothing()
+    {
+        // 2026-12-10 (user: «Its too easy to move steps.. no warning nothing»).
+        var source = Case("h1", "Les kvitteringen", kind: ScenarioSourceKind.Manual, steps: ["Kall API-et", "Se på skjermen at kvitteringen vises"]);
+        var technical = Plan(source) with { PlanName = "Library – Teknisk test", Kind = ScenarioTestKind.Technical };
+        Setup(technical);
+        Workspace(technical, Summary(ManualTwinId, "Library – Manuell test", null));
+        var confirm = new Mock<BirkNext.Ui.IConfirmService>();
+        BirkNext.Ui.ConfirmOptions? asked = null;
+        confirm.Setup(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).Callback((BirkNext.Ui.ConfirmOptions o) => asked = o).ReturnsAsync(false);
+        Services.AddSingleton(confirm.Object);
+        var cut = Open($"technical-testing/plan?draft={PlanId}&case=h1");
+
+        cut.FindAll("[data-testid=mtp-step-move-twin]")[1].Click();
+
+        cut.WaitForAssertion(() => asked.Should().NotBeNull());
+        asked!.Title.Should().Be("Flytte steg 2 til Manuell testing?");
+        asked.Message.Should().Contain("«Library – Manuell test»").And.Contain("flyttes tilbake");
+        asked.ConfirmText.Should().Be("Flytt steget");
+        _api.Verify(x => x.DraftAsync(ManualTwinId, It.IsAny<CancellationToken>()), Times.Never);
+        _api.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.FindAll("[data-testid=mtp-step-move-twin]").Should().HaveCount(2, "the step stays");
     }
 
     [Fact]

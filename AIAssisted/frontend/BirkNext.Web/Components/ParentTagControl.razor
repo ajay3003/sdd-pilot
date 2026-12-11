@@ -70,6 +70,8 @@
     {
         if (Settings is null || Current?.Kind == kind && (kind is not null || Current is null)) return;
         if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+        if (!await MoveConfirmation.AskAsync(ServiceProvider, kind is { } k ? $"Flytte {Noun} til {Workspace(k)}?" : $"Flytte {Noun} tilbake?",
+                kind is null ? BackHint : MoveHint, kind is null ? "Flytt tilbake" : $"Flytt {Noun}")) return;
         _saving = true; _error = null;
         try
         {

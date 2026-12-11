@@ -204,6 +204,27 @@ public sealed partial class ManualTestingPlanTests : BunitContext
     // ── A: editor working copy ───────────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void A_an_older_integration_or_end_to_end_type_is_shown_as_its_test_level_and_keeps_its_detail_section()
+    {
+        // 2026-12-10 (user: «why 2 fields with same combobox items» → option 1): Integrasjon / Ende-til-ende are a level, not a type.
+        var integration = P.CaseForm.From(Case("c1", "Meldingen når mottaket") with { Edits = new TestCaseEdits { TestType = TestCaseType.Integration } });
+        integration.TestType.Should().Be(TestCaseType.Functional);
+        integration.TestLevel.Should().Be(ScenarioTestLevel.Integration);
+        integration.SectionType.Should().Be(TestCaseType.Integration, "the integration fields stay");
+        var e2e = P.CaseForm.From(Case("c2", "Hele flyten") with { Edits = new TestCaseEdits { TestType = TestCaseType.EndToEnd, TestLevel = ScenarioTestLevel.Component } });
+        (e2e.TestType, e2e.TestLevel).Should().Be((TestCaseType.Functional, ScenarioTestLevel.Component), "a level the case already has is kept");
+        var saved = Case("c3", "x") with { Edits = new TestCaseEdits { TestType = TestCaseType.Integration } };
+        P.CaseForm.From(saved).IsDirty(saved).Should().BeFalse("opening an older case is no change by itself");
+
+        var security = P.CaseForm.From(Case("c4", "Tilgang"));
+        security.TestType = TestCaseType.Security;
+        security.TestLevel = ScenarioTestLevel.Integration;
+        security.SectionType.Should().Be(TestCaseType.Security, "a non-functional type keeps its own section at any level");
+        security.ToEdits(Case("c4", "Tilgang")).ScenarioType.Should().Be(ScenarioRequirementType.NonFunctional, "Scenariotype follows the chosen Testtype");
+        BirkNext.TestPlanning.CaseTypeSections.Order.Should().NotContain([TestCaseType.Integration, TestCaseType.EndToEnd]);
+    }
+
+    [Fact]
     public void A_an_unchanged_form_produces_no_edits_and_a_changed_one_only_the_changed_fields()
     {
         var c = Case("c1", "Submit a valid report") with { Edits = new TestCaseEdits { TestType = TestCaseType.Functional } };

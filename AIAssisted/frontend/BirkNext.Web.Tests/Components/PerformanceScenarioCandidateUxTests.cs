@@ -92,7 +92,7 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         string Auth(PerformanceTestDefinition d) => Builder([Rest($"/api/brukere/{ObservedId}/barn")], d).FindAll("[data-testid=psb-attention-item][data-kind=auth]").Single().TextContent;
         HttpPerformanceStep Step(StepAuthenticationMode mode, string? reference = null) => added.Scenario.Steps[0] with { Authentication = mode, AuthenticationReference = reference };
 
-        Auth(added).Should().EndWith("configuration missing");
+        Auth(added).Should().EndWith("configuration missing — k6 needs the Target Environment API credential; a person's sign-in (API Quality Review) cannot run under load");
         Auth(added with { Scenario = added.Scenario with { Steps = [Step(StepAuthenticationMode.None)] }, AuthenticationReference = PerformanceScenarioRuntime.TargetEnvironmentApiCredential })
             .Should().EndWith("step set to None — authentication unresolved", "an explicit None on the step wins over a configured default — and is unresolved");
         Auth(added with { AuthenticationReference = PerformanceScenarioRuntime.TargetEnvironmentApiCredential })
@@ -134,7 +134,7 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         card.QuerySelector("[data-testid=psb-normalization]")!.TextContent.Should().Contain("dynamic route segment detected").And.Contain("not a Test Data requirement");
         card.QuerySelector("[data-testid=psb-state]")!.TextContent.Should().Be("Review required", "observed only — the contract is unknown");
         card.QuerySelectorAll("[data-testid=psb-attention-item]").Select(i => i.TextContent).Should().Contain("Dynamic parameter: id")
-            .And.Contain(t => t.StartsWith("Observed only")).And.Contain("Authentication: Bearer observed · configuration missing");
+            .And.Contain(t => t.StartsWith("Observed only")).And.Contain("Authentication: Bearer observed · configuration missing — k6 needs the Target Environment API credential; a person's sign-in (API Quality Review) cannot run under load");
         card.QuerySelector("[data-testid=psb-attention-item][data-kind=dynamic]")!.ClassList.Should().Contain("psb-info-item", "a dynamic parameter alone is information, not a warning");
         card.QuerySelector("[data-testid=psb-testdata-state]")!.GetAttribute("data-state").Should().Be(ScenarioTestDataStates.Optional);
         card.QuerySelector("[data-testid=psb-auth]")!.TextContent.Should().Contain("Bearer observed").And.Contain("configuration missing").And.Contain("no token is copied");
@@ -223,15 +223,17 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         var observed = new[] { Rest("/api/orders"), Rest($"/api/brukere/{ObservedId}/barn"), GraphQl("HentBarn", null) };
         var step = new HttpPerformanceStep { Name = "orders", RelativePath = "/api/orders", Source = new ScenarioStepSource { OperationKey = "observed:GET /api/orders", Origin = ScenarioOperationOrigin.Observed, Evidence = ScenarioEvidence.ObservedOnly } };
         var cut = Builder(observed, Definition(step));
-        var filters = cut.FindAll("[data-testid=psb-filter]").Select(f => f.TextContent.Trim()).ToList();
+        // 2026-12-10: the kit's ToggleGroup (radio buttons with counts), like the testplan lists.
+        const string Status = "[data-testid=psb-status-filter] [role=radio]", Evidence = "[data-testid=psb-evidence-filter] [role=radio]";
+        var filters = cut.FindAll(Status).Select(f => f.TextContent.Trim()).ToList();
         filters.Should().Equal("Candidates (3)", "Ready (0)", "Needs review (1)", "Added to scenario (1)");
-        cut.FindAll("[data-testid=psb-evidence-filter]").Select(f => f.TextContent.Trim()).Should().Equal("Any (3)", "Observed + declared (0)", "Observed only (3)", "REST (2)", "GraphQL (1)");
-        cut.FindAll("[data-testid=psb-evidence-filter]").Single(f => f.GetAttribute("data-filter") == "graphql").Click();
+        cut.FindAll(Evidence).Select(f => f.TextContent.Trim()).Should().Equal("Any (3)", "Observed + declared (0)", "Observed only (3)", "REST (2)", "GraphQL (1)");
+        cut.FindAll(Evidence).Single(f => f.GetAttribute("data-key") == "graphql").Click();
         cut.FindAll("[data-testid=psb-operation]").Should().ContainSingle().Which.GetAttribute("data-state").Should().Be("notrunnable");
-        cut.FindAll("[data-testid=psb-evidence-filter]").Single(f => f.GetAttribute("data-filter") == "all").Click();
-        cut.FindAll("[data-testid=psb-filter]").Single(f => f.GetAttribute("data-filter") == "added").Click();
+        cut.FindAll(Evidence).Single(f => f.GetAttribute("data-key") == "all").Click();
+        cut.FindAll(Status).Single(f => f.GetAttribute("data-key") == "added").Click();
         cut.FindAll("[data-testid=psb-operation]").Should().ContainSingle().Which.GetAttribute("data-added").Should().Be("true");
-        cut.FindAll("[data-testid=psb-filter]").Single(f => f.GetAttribute("data-filter") == "added").GetAttribute("aria-pressed").Should().Be("true");
+        cut.FindAll(Status).Single(f => f.GetAttribute("data-key") == "added").GetAttribute("aria-checked").Should().Be("true");
     }
 
     [Fact]
@@ -244,11 +246,15 @@ public sealed class PerformanceScenarioCandidateUxTests : BunitContext
         cut.Find("[data-testid=psb-source-observed]").HasAttribute("checked").Should().BeTrue();
         cut.FindAll("[data-testid=psb-source-recommended]").Should().BeEmpty("Recommended is not an evidence source");
         cut.Find("[data-testid=psb-recommended-first]").HasAttribute("checked").Should().BeTrue();
-        cut.FindAll("[data-testid=psb-operation]").Should().HaveCount(10, "no massive uncontrolled first render");
+        // 2026-12-10: grouped by API like Real calls; only the first group is open, so only its cards render (no massive first render).
+        cut.FindAll("[data-testid=psb-group]").Should().HaveCount(31, "30 APIs and the diagnostic health check");
+        cut.FindAll("[data-testid=psb-group][data-open=true]").Should().ContainSingle();
+        cut.FindAll("[data-testid=psb-operation]").Should().ContainSingle("no massive uncontrolled first render");
         cut.Find("[data-testid=psb-count]").TextContent.Should().StartWith("31 candidates · Added to scenario: 0");
         cut.Markup.Should().NotContain("appsettings", "technical/background traffic is hidden by default");
         cut.Find("[data-testid=psb-show-technical]").ParentElement!.TextContent.Should().Contain("Show technical/background endpoints (3)");
-        cut.Find("[data-testid=psb-more]").TextContent.Should().Be("Show 21 more of 21");
+        cut.Find("[data-testid=psb-section]").GetAttribute("data-section").Should().Be("REST APIs");
+        cut.Find("[data-testid=psb-show-all]").Should().NotBeNull("more than one group: «Show all groups»");
         cut.FindAll("[data-testid=psb-operation]").Last().GetAttribute("data-traffic").Should().Be("Application");
 
         cut.Find("[data-testid=psb-show-technical]").Change(true);

@@ -12,8 +12,36 @@ public sealed class TechnicalHistoryController(TechnicalHistoryService history) 
 {
     [HttpPost("api-review-runs")]
     [RequestSizeLimit(16 * 1024 * 1024)]
-    public async Task<ActionResult<StoredApiReviewRun>> StoreRun([FromBody] StoreApiReviewRunRequest request, CancellationToken ct) =>
-        Result(await history.StoreApiReviewRunAsync(request, ct));
+    public async Task<ActionResult<StoredApiReviewRun>> StoreRun([FromBody] StoreApiReviewRunRequest request, CancellationToken ct)
+    {
+        var stored = await history.StoreApiReviewRunAsync(request, ct);
+        // 2026-12-10 (user: «updates status automatically»): the run's verdicts on the project's testplan cases that name its checks
+        // («Sjekk i API review»). Idempotent per run; a failure here never loses the stored run.
+        if (stored.Value is { } run && request.Report is { } report && Plans() is { } plans)
+            try { await plans.RecordApiReviewRunAsync(run.Id, request.ProjectKey, report, ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        return Result(stored);
+    }
+
+    /// <summary>2026-12-10: «Testplans checked by API review» — the project's plans with cases proved by review checks, judged against the latest
+    /// stored run of the environment (and the project).</summary>
+    [HttpGet("api-review-checked")]
+    public async Task<ActionResult<BirkNext.TestPlanning.ApiReviewCheckedView>> ApiReviewChecked([FromQuery] string? environmentId, [FromQuery] string? projectKey, CancellationToken ct)
+    {
+        if (Plans() is not { } plans) return Ok(new BirkNext.TestPlanning.ApiReviewCheckedView([], null, null, null));
+        StoredApiReviewRun? latest = null;
+        ApiReviewReport? report = null;
+        if (!string.IsNullOrWhiteSpace(environmentId))
+        {
+            latest = (await history.ApiReviewRunsAsync(environmentId, projectKey, 1, ct)).FirstOrDefault();
+            if (latest is not null) report = await history.ApiReviewReportAsync(latest.Id, ct, projectKey);
+        }
+        return Ok(new BirkNext.TestPlanning.ApiReviewCheckedView(await plans.ApiReviewCheckedPlansAsync(projectKey, report, ct), latest?.Id, latest?.GeneratedAt,
+            latest?.EnvironmentName));
+    }
+
+    private BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService? Plans() =>
+        HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService)) as BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService;
 
     [HttpGet("api-review-runs")]
     public async Task<ActionResult<IReadOnlyList<StoredApiReviewRun>>> Runs([FromQuery] string? environmentId, [FromQuery] string? projectKey, [FromQuery] int take = 50, CancellationToken ct = default) =>

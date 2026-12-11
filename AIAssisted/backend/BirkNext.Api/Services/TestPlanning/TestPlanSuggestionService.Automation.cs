@@ -34,19 +34,11 @@ public sealed partial class TestPlanSuggestionService
     /// for API Quality Review's «Testplaner» view. Read-only.</summary>
     public async Task<List<ApiTestPlanView>> ApiTestPlansAsync(string? projectKey, CancellationToken ct)
     {
-        var key = string.IsNullOrWhiteSpace(projectKey) ? null : TestScenarioDiscoveryService.Key(projectKey);
-        // A project's plans are stored under the owner key «project:{key}» (ProjectOwner), never under the bare key: comparing with the bare key
-        // found no plan whenever a project was selected (fixed 2026-12-06).
-        var owner = key is null ? null : ProjectOwner(key);
-        var rows = await db.TestPlanDrafts.AsNoTracking()
-            .Where(d => d.Lifecycle == ActiveState && (owner == null ? d.GuideKey.StartsWith("project:") : d.GuideKey == owner))
-            .OrderBy(d => d.PlanName).ToListAsync(ct);
+        // A project's plans are stored under the owner key «project:{key}» (ProjectOwner), never under the bare key (fixed 2026-12-06).
+        // 2026-12-10 (user: «disabled with tooltip»): archived plans are listed too, flagged; deleted plans are not.
         var list = new List<ApiTestPlanView>();
-        foreach (var row in rows)
-        {
-            try { if (Read(row) is { Purpose: null } plan && (key is null || plan.ProjectKey == key) && ApiTestPlans.View(plan) is { } view) list.Add(view); }
-            catch (System.Text.Json.JsonException) { }
-        }
+        foreach (var (row, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct))
+            if (ApiTestPlans.View(plan) is { } view) list.Add(view with { Archived = row.Lifecycle == ArchivedState });
         return list;
     }
 

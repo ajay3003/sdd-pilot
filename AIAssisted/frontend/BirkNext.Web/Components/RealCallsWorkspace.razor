@@ -240,12 +240,21 @@
     /// </summary>
     private bool Collapsed(string key)
     {
-        if (Searching) return false;
+        // 2026-12-10 (user: the arrow must always close a group): a search opens what it finds once; the arrow closes a group during the search too.
+        if (Searching) { SyncSearch(); return _searchClosed.Contains(key); }
         return _showAll ? _collapsed.Contains(key) : !_expanded.Contains(key);
+    }
+    private readonly HashSet<string> _searchClosed = [];
+    private string _searchFor = "";
+    private void SyncSearch()
+    {
+        var q = (_view == "captured" ? _q : _sq).Trim();
+        if (q != _searchFor) { _searchFor = q; _searchClosed.Clear(); }
     }
     private bool Searching => (_view == "captured" ? _q : _sq).Trim().Length > 0;
     private void Toggle(string key)
     {
+        if (Searching) { SyncSearch(); if (!_searchClosed.Remove(key)) _searchClosed.Add(key); return; }
         if (_showAll) { if (!_collapsed.Remove(key)) _collapsed.Add(key); }
         else if (!_expanded.Remove(key)) _expanded.Add(key);
     }

@@ -595,7 +595,7 @@
                                 @* 2026-12-09 (user: «no point of tagging … testcases as technical in Manual testing»): a new case has the workspace's form — no choice.
                                    A scenario that reads as the other form is said, so the tester can move it instead (from its case's «Flytt til …»). *@
                                 <div class="mtw-kind" data-testid="mtp-new-kind" data-kind="@nc.Kind">
-                                    <span class="mtp-ctx-label" title="Testformen følger arbeidsområdet: Manuell testing er manuelt, Teknisk testing er teknisk">Testform</span>
+                                    <span class="mtp-ctx-label" title="@BirkNext.TestPlanning.CaseTypeSections.FormHelp" data-testid="mtp-help-form">Testform</span>
                                     <span class="msb-status msb-tone-muted">@(Technical ? "Teknisk" : "Manuell")</span>
                                 </div>
                                 @if (nc.Suggestion?.Reviewed is { } reviewed && reviewed != ScenarioTestKind.Both && reviewed != nc.Kind)
@@ -611,20 +611,11 @@
                                             @foreach (var (sid, spath) in PlanSuiteEditing.Choices(suitePlan)) { <option value="@sid" selected="@(nc.SuiteId == sid)">@spath</option> }
                                         </select></label>
                                 }
-                                <label class="msb-small">Testnivå
-                                    <select class="msb-select" @onchange="e => nc.Level = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-new-level">
-                                        <option value="" selected="@(nc.Level is null)">Ikke angitt</option>
-                                        @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(nc.Level == lv)">@TestLevelClassifier.Label(lv)</option> }
-                                    </select></label>
+                                <BirkNext.Web.Components.ManualTesting.TestLevelSelect @bind-Value="nc.Level" TestId="mtp-new-level" HelpTestId="mtp-new-help-level" />
                                 @if (nc.SuiteId is { } chosenSuite && _plan?.Suites.FirstOrDefault(x => x.Id == chosenSuite)?.TestLevel is { } suiteLevel && nc.Level is { } caseLevel && suiteLevel != caseLevel)
                                 {
                                     <p class="mt-muted msb-small" data-testid="mtp-new-level-differs">Testgruppen er for «@TestLevelClassifier.Label(suiteLevel)»; testtilfellet blir «@TestLevelClassifier.Label(caseLevel)». Det er lov — gruppen er bare organisering.</p>
                                 }
-                                <label class="msb-small">Scenariotype
-                                    <select class="msb-select" @onchange="e => nc.Type = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-new-type">
-                                        <option value="" selected="@(nc.Type is null)">Ikke angitt</option>
-                                        @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(nc.Type == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
-                                    </select></label>
                                 <div class="mtp-new-actions">
                                     <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || nc.Kind is null || string.IsNullOrWhiteSpace(nc.Title))" OnClick="CreateCaseAsync" data-testid="mtp-new-create">Legg til</Button>
                                     <Button Variant="ButtonVariant.Link" OnClick="() => _newCase = null" data-testid="mtp-new-cancel">Avbryt</Button>
@@ -1259,12 +1250,12 @@
 
                                 @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
                                    var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)), _form.TestKind);
-                                   var openSuggestions = (_form.TestLevel is null && classSuggestion.Level is not null)
-                                       || (_form.ScenarioType is null && classSuggestion.Type is not null);
+                                   // 2026-12-10: Scenariotype follows Testtype (no own field or suggestion).
+                                   var openSuggestions = _form.TestLevel is null && classSuggestion.Level is not null;
                                    var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed);
                                    var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey);
                                    var levelOpen = _form.TestLevel is null && classSuggestion.Level is not null;
-                                   var typeOpen = _form.ScenarioType is null && classSuggestion.Type is not null;
+                                   var typeOpen = false;
                                    var anySuggestion = !readonlyCase && (openSuggestions || typeFill is not null); }
                                 <section class="mtp-card mtp-card-class" aria-label="Klassifisering" data-testid="mtp-card-class">
                                 <h4 class="mtp-card-head">Klassifisering</h4>
@@ -1276,7 +1267,7 @@
                                    var readsAs = inheritedTag?.Kind ?? classSuggestion.Kind;
                                    var wrongPlace = readsAs is { } ra && ra != ScenarioTestKind.Both && ra != workspaceKind; }
                                 <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@workspaceKind" data-wrong-place="@(wrongPlace ? "true" : null)">
-                                    <span class="mtp-ctx-label" title="Testformen følger arbeidsområdet: Manuell testing er manuelt, Teknisk testing er teknisk">Testform</span>
+                                    <span class="mtp-ctx-label" title="@BirkNext.TestPlanning.CaseTypeSections.FormHelp" data-testid="mtp-help-form">Testform</span>
                                     <span class="msb-status msb-tone-muted" data-testid="mtp-kind-workspace">@(Technical ? "Teknisk" : "Manuell")</span>
                                     @if (wrongPlace)
                                     {
@@ -1291,13 +1282,8 @@
                                 @* 2026-12-07 (user): ONE «Testtype» per case beside Testform and «Utførelse»; the type picks the detail section below (Ytelse →
                                    the performance fields, Sikkerhet, API/kontrakt, Universell utforming, Personvern → their own). Empty = the type its scenario gives. *@
                                 <div class="mtp-case-classes mtp-case-typing" data-testid="mtp-case-typing">
-                                    <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
-                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.TestType?.ToString() ?? "")" data-testid="mtp-testtype"
-                                                @onchange="e => _form.TestType = Enum.TryParse<TestCaseType>(e.Value?.ToString(), out var chosenType) ? chosenType : null">
-                                            <option value="" selected="@(_form.TestType is null)">@(_form.DerivedType is TestCaseType.NotClassified ? "Ikke valgt" : $"Fra scenarioet ({BirkNext.TestPlanning.CaseTypeSections.Label(_form.DerivedType)})")</option>
-                                            @foreach (var tt in BirkNext.TestPlanning.CaseTypeSections.Order) { <option value="@tt" selected="@(_form.TestType == tt)">@BirkNext.TestPlanning.CaseTypeSections.Label(tt)</option> }
-                                        </select></label>
-                                    <label class="msb-small"><span class="mtp-ctx-label">Utførelse</span>
+                                    <BirkNext.Web.Components.ManualTesting.TestTypeSelect @bind-Value="_form.TestType" DerivedType="_form.DerivedType" Disabled="readonlyCase" />
+                                    <label class="msb-small" title="@BirkNext.TestPlanning.CaseTypeSections.ExecutionHelp" data-testid="mtp-help-execution"><span class="mtp-ctx-label">Utførelse</span>
                                         <select class="msb-select" disabled="@readonlyCase" value="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided ? "" : _form.ExecutionMethod.ToString())" data-testid="mtp-execution"
                                                 @onchange="e => _form.ExecutionMethod = Enum.TryParse<TestExecutionMethod>(e.Value?.ToString(), out var chosenMethod) && chosenMethod != TestExecutionMethod.NotDecided ? chosenMethod : null">
                                             <option value="" selected="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided)">Ikke bestemt</option>
@@ -1306,7 +1292,7 @@
                                 </div>
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
-                                    <label class="msb-small"><span class="mtp-ctx-label">Prioritet</span>
+                                    <label class="msb-small" title="@BirkNext.TestPlanning.CaseTypeSections.PriorityHelp" data-testid="mtp-help-priority"><span class="mtp-ctx-label">Prioritet</span>
                                         <select class="msb-select" disabled="@readonlyCase" value="@(new[] { "P1", "P2", "P3" }.FirstOrDefault(v => string.Equals(v, _form.Priority, StringComparison.OrdinalIgnoreCase)) ?? _form.Priority)" @onchange="e => _form.Priority = e.Value?.ToString() ?? string.Empty" data-testid="mtp-priority">
                                             <option value="" selected="@(_form.Priority.Length == 0)">Ikke angitt</option>
                                             @foreach (var (pv, pl) in new[] { ("P1", "P1 – Høy"), ("P2", "P2 – Middels"), ("P3", "P3 – Lav") })
@@ -1318,19 +1304,7 @@
                                                 <option value="@_form.Priority" selected>@_form.Priority</option>
                                             }
                                         </select></label>
-                                    <label class="msb-small"><span class="mtp-ctx-label">Testnivå</span>
-                                        @* 2026-12-07 (tester: changing only Testnivå and Scenariotype of a godkjent case left Lagre grey): the selects show their value through
-                                           «value», not only the options' «selected» attributes — after a pick, «Forkast» or a case switch the browser kept showing the stale
-                                           choice, so picking the saved value looked like a change and was none. *@
-                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.TestLevel?.ToString() ?? "")" @onchange="e => _form.TestLevel = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-case-level">
-                                            <option value="" selected="@(_form.TestLevel is null)">Ikke angitt</option>
-                                            @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(_form.TestLevel == lv)">@TestLevelClassifier.Label(lv)</option> }
-                                        </select></label>
-                                    <label class="msb-small"><span class="mtp-ctx-label">Scenariotype</span>
-                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.ScenarioType?.ToString() ?? "")" @onchange="e => _form.ScenarioType = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-case-type">
-                                            <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
-                                            @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
-                                        </select></label>
+                                    <BirkNext.Web.Components.ManualTesting.TestLevelSelect @bind-Value="_form.TestLevel" Disabled="readonlyCase" />
                                 </div>
                                 </div>
                                 @* 2026-12-08 (user: «Use forslag badge like we did in miljø», then «remove noise»): every suggestion for an EMPTY field in one bar —
@@ -1952,8 +1926,13 @@
 
     private async Task MoveAllToTwinAsync(IReadOnlyList<TestCaseDraft> cases)
     {
+        if (_plan is null || cases.Count == 0) return;
+        var where = MoveConfirmation.Workspace(!Technical);
+        if (!await MoveConfirmation.AskAsync(ServiceProvider, cases.Count == 1 ? $"Flytte testtilfellet til {where}?" : $"Flytte {cases.Count} testtilfeller til {where}?",
+                $"De fjernes fra denne testplanen og legges i testplanen «{P.TwinName(_plan.PlanName, !Technical)}» i {where} (opprettes hvis den ikke finnes), med alt som er skrevet på dem. "
+                + "De kan flyttes tilbake fra testtilfellets ⋯-meny der.", cases.Count == 1 ? "Flytt testtilfellet" : $"Flytt {cases.Count} testtilfeller")) return;
         foreach (var id in cases.Select(P.IdOf).ToList())
-            if (_plan?.Cases.FirstOrDefault(c => P.IdOf(c) == id) is { } c) await MoveCaseToTwinAsync(c);
+            if (_plan?.Cases.FirstOrDefault(c => P.IdOf(c) == id) is { } c) await MoveCaseToTwinAsync(c, ask: false);
     }
     private string DiscoverRoute => Technical ? TT.DiscoverRoute : M.DiscoverRoute;
     private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
@@ -2561,7 +2540,9 @@
             var mine = rows.Where(r => r.Cases.FirstOrDefault()?.SuiteId == id).ToList();
             var count = PlanSuiteEditing.CasesIn(plan, id);
             var holdsSelected = _selectedId is not null && plan.Cases.FirstOrDefault(c => P.IdOf(c) == _selectedId) is { } sel && (sel.SuiteId == id || PlanSuiteEditing.IsDescendant(plan.Suites, sel.SuiteId, id));
-            var open = holdsSelected || !_collapsedSuites.Contains(id);
+            // 2026-12-10 (user: «why I am not able to collapse … I used arrow»): the suite of a newly selected case opens once; its arrow closes it after that.
+            if (holdsSelected && !string.Equals(_suitesRevealedFor, _selectedId, StringComparison.Ordinal)) _collapsedSuites.Remove(id);
+            var open = !_collapsedSuites.Contains(id);
             if (_query.Length > 0 && mine.Count == 0 && !rows.Any(r => PlanSuiteEditing.IsDescendant(plan.Suites, r.Cases.FirstOrDefault()?.SuiteId, id))) continue;
             <li class="mtp-suite @(depth > 0 ? "is-child" : null)" data-testid="mtp-suite" data-suite="@id" data-depth="@depth">
                 <div class="mtp-suite-row">
@@ -2583,9 +2564,12 @@
                 }
             </li>
         }
+        if (parent is null) _suitesRevealedFor = _selectedId;
     };
 
     private void ToggleSuite(string id) { if (!_collapsedSuites.Remove(id)) _collapsedSuites.Add(id); }
+    /// <summary>The selected case whose suites and groups were opened for it (once); the arrows decide after that.</summary>
+    private string? _suitesRevealedFor, _groupsRevealedFor;
 
     // ── «Gruppér etter» (2026-12-02) ──────────────────────────────────────────────────────────────────────────────────────────────────────
     private enum TreeGrouping { Suite, Area, Module, Flow }
@@ -2642,7 +2626,11 @@
             var key = $"{_grouping}:{g.Key}";
             var mine = g.ToList();
             var holdsSelected = mine.Any(r => r.Cases.Any(x => P.IdOf(x) == _selectedId));
-            var open = holdsSelected || (_collapseAllGroups ? _openGroups.Contains(key) : !_collapsedGroups.Contains(key));
+            if (holdsSelected && !string.Equals(_groupsRevealedFor, _selectedId, StringComparison.Ordinal))
+            {
+                if (_collapseAllGroups) _openGroups.Add(key); else _collapsedGroups.Remove(key);
+            }
+            var open = _collapseAllGroups ? _openGroups.Contains(key) : !_collapsedGroups.Contains(key);
             var cases = mine.Sum(r => r.Cases.Count);
             <li class="mtp-suite" data-testid="mtp-group" data-group="@g.Key">
                 <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(key, open)" data-testid="mtp-group-toggle">
@@ -2657,6 +2645,7 @@
                 }
             </li>
         }
+        _groupsRevealedFor = _selectedId;
     };
 
     /// <summary>Was «Endre struktur» (2026-12-02); since 2026-12-07 the tools are in each level's ⋯ menu and this renders nothing.</summary>
@@ -2818,6 +2807,9 @@
         var twinName = P.TwinName(_plan.PlanName, toTechnical);
         var caseTitle = P.TwinCaseTitle(_form.Title, toTechnical);
         var where = toTechnical ? "Teknisk testing" : "Manuell testing";
+        if (!await MoveConfirmation.AskAsync(ServiceProvider, $"Flytte steg {index + 1} til {where}?",
+                $"Steget fjernes fra dette testtilfellet og legges i testtilfellet «{caseTitle}» i testplanen «{twinName}» i {where} (begge opprettes hvis de ikke finnes). "
+                + "Dette testtilfellet lagres. Steget kan flyttes tilbake med ⇄ der.", "Flytt steget")) return;
         _busy = true; _error = null; _notice = null; _movedTo = null;
         try
         {
@@ -2898,7 +2890,7 @@
     /// where it went, so its history stays and it can be taken back. Results are not moved. A case with the same title already in the twin is not
     /// duplicated.
     /// </summary>
-    private async Task MoveCaseToTwinAsync(TestCaseDraft c)
+    private async Task MoveCaseToTwinAsync(TestCaseDraft c, bool ask = true)
     {
         if (_plan is null || Api is not { } api || _ws?.ProjectKey is not { } key || Dirty) return;
         var toTechnical = !Technical;
@@ -2906,6 +2898,9 @@
         var where = toTechnical ? "Teknisk testing" : "Manuell testing";
         var source = P.CaseForm.From(c);
         var title = source.Title.Trim();
+        if (ask && !await MoveConfirmation.AskAsync(ServiceProvider, $"Flytte testtilfellet til {where}?",
+                $"«{title}» fjernes fra denne testplanen og legges i testplanen «{twinName}» i {where} (opprettes hvis den ikke finnes), med alt som er skrevet på det. "
+                + "Det kan flyttes tilbake fra testtilfellets ⋯-meny der.", "Flytt testtilfellet")) return;
         _busy = true; _error = null; _notice = null; _movedTo = null;
         try
         {
@@ -3862,7 +3857,6 @@
         if (typeFill is not null) BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill);
         // 2026-12-09: never the Testform — it is the workspace's; a case that reads as the other form is moved, not retyped.
         if (_form.TestLevel is null && s.Level is { } l) _form.TestLevel = l;
-        if (_form.ScenarioType is null && s.Type is { } t) _form.ScenarioType = t;
     }
 
     private static int MachineTranslations(TestPlanDraft plan) =>

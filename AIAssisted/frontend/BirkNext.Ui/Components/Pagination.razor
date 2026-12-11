@@ -1,0 +1,33 @@
+@* Pagination (kit): Previous / Next for a long list, with where you are («11–20 of 34 · page 2 of 4»). Renders nothing when everything fits on one page. 2026-12-10
+   (user: «Add filters like testplans page … use shared birknext.ui kit»): the testplan lists, «Testplans checked by API review» and Performance
+   Test Review's operation list share it. Test ids: {TestIdPrefix}-pager, -prev, -page, -next. *@
+@if (Total > PageSize)
+{
+    var pages = (Total + PageSize - 1) / PageSize;
+    var page = Math.Clamp(Page, 0, pages - 1);
+    <div class="@UiClass.Join("ui-pager", Class)" role="navigation" aria-label="@Label" data-testid="@($"{TestIdPrefix}-pager")">
+        <Button Size="UiSize.Sm" Disabled="@(page == 0)" OnClick="() => PageChanged.InvokeAsync(page - 1)" data-testid="@($"{TestIdPrefix}-prev")">@PreviousText</Button>
+        <span class="ui-pager-where" aria-live="polite" data-testid="@($"{TestIdPrefix}-page")">@(page * PageSize + 1)–@Math.Min((page + 1) * PageSize, Total) of @Total · page @(page + 1) of @pages</span>
+        <Button Size="UiSize.Sm" Disabled="@(page >= pages - 1)" OnClick="() => PageChanged.InvokeAsync(page + 1)" data-testid="@($"{TestIdPrefix}-next")">@NextText</Button>
+    </div>
+}
+
+@code {
+    /// <summary>The page shown, from 0.</summary>
+    [Parameter] public int Page { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter] public int PageSize { get; set; } = 10;
+    [Parameter] public string Label { get; set; } = "Pages";
+    [Parameter] public string PreviousText { get; set; } = "Previous";
+    [Parameter] public string NextText { get; set; } = "Next";
+    [Parameter] public string TestIdPrefix { get; set; } = "ui";
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>The items of <paramref name="page"/> (clamped to the last page).</summary>
+    public static IEnumerable<T> Slice<T>(IReadOnlyList<T> items, int page, int pageSize)
+    {
+        var pages = Math.Max(1, (items.Count + pageSize - 1) / pageSize);
+        return items.Skip(Math.Clamp(page, 0, pages - 1) * pageSize).Take(pageSize);
+    }
+}

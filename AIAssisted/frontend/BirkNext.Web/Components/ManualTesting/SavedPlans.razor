@@ -152,6 +152,7 @@
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
                                 <AutomatedPlanBadge Automation="p.Automation" TestId="mt-plan-automated" />
+                                <ApiReviewCheckedPlanBadge Show="p.ApiReviewChecked" TestId="mt-plan-api-review" />
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
                                 else if (p.Published) { <SharedPlanBadge TestId="mt-plan-shared" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
@@ -421,7 +422,16 @@
         finally { _busy = false; }
     }
 
-    private async Task SetKindAsync(TestPlanDraftSummary p, ScenarioTestKind kind) => await RunAsync(async api =>
+    private async Task SetKindAsync(TestPlanDraftSummary p, ScenarioTestKind kind)
+    {
+        var where = MoveConfirmation.Workspace(kind == ScenarioTestKind.Technical);
+        if (!await MoveConfirmation.AskAsync(ServiceProvider, $"Flytte testplanen til {where}?",
+                $"«{p.PlanName}» forsvinner fra denne listen og ligger under {where} → Testplaner, med alle testtilfeller, gjennomføringer og historikk. "
+                + "Den kan flyttes tilbake med «Flere handlinger» der.", "Flytt testplanen")) return;
+        await SetKindNowAsync(p, kind);
+    }
+
+    private async Task SetKindNowAsync(TestPlanDraftSummary p, ScenarioTestKind kind) => await RunAsync(async api =>
     {
         var (done, error) = await api.SetKindAsync(p.Id, new TestPlanKindRequest(p.Revision, kind));
         return done is null ? P.Friendly(error, "Merket kunne ikke endres.") : null;

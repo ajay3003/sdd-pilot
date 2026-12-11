@@ -56,7 +56,7 @@
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
       "testType": "Security",
-      "technical": { "tools": "API Quality Review; Endpoint Discovery" }
+      "technical": { "tools": "API Quality Review; Endpoint Discovery", "api-review-checks": "Nitro" }
     },
     {
       "id": "GQX-02",
@@ -80,7 +80,7 @@
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
       "testType": "Security",
-      "technical": { "tools": "API Quality Review" }
+      "technical": { "tools": "API Quality Review", "api-review-checks": "Introspection policy" }
     },
     {
       "id": "GQX-03",
@@ -105,7 +105,7 @@
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
       "testType": "Security",
-      "technical": { "tools": "API Quality Review" }
+      "technical": { "tools": "API Quality Review", "api-review-checks": "Schema download" }
     },
     {
       "id": "GQX-04",
@@ -130,7 +130,7 @@
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
       "testType": "Security",
-      "technical": { "tools": "API Quality Review; Endpoint Discovery" }
+      "technical": { "tools": "API Quality Review; Endpoint Discovery", "api-review-checks": "Nitro; Introspection policy; Schema download" }
     },
     {
       "id": "GQX-05",

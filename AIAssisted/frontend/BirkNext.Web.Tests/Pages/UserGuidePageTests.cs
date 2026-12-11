@@ -337,6 +337,13 @@ public sealed class UserGuidePageTests : BunitContext
         Normalize(cut.Find("[data-testid=guide-aqr-noise]").TextContent).Should().ContainAll("_framework/*.wasm", "appsettings*.json", "Show every repeat");
         Normalize(cut.Find("[data-testid=guide-siru-counts]").TextContent).Should().ContainAll("count findings, not calls", "you or BirkNext resent");
         UserGuideContent.Search("run api quality review").First().Id.Should().Be("aqr-real-calls");
+        Normalize(cut.Find("[data-testid=guide-arc-recorded]").TextContent).Should().ContainAll("records the result in the testplan", "by «API Quality Review»", "Testrapport");
+        Normalize(cut.Find("[data-testid=guide-arc-verdicts]").TextContent).Should().ContainAll("Partly checked", "never gets a pass", "401/403");
+        Normalize(cut.Find("[data-testid=guide-arc-us52854]").TextContent).Should().ContainAll("US 52854", "Only in Local", "Hent på nytt fra BirkNext");
+        Normalize(cut.Find("[data-testid=guide-arc-archived]").TextContent).Should().Contain("greyed out");
+        Normalize(cut.Find("[data-testid=guide-aqr-plan-list]").TextContent).Should().Contain("Archived");
+        Normalize(cut.Find("[data-testid=guide-testplan-api-review-badge]").TextContent).Should().Contain("Sjekkes av API review");
+        UserGuideContent.Search("sjekkes av api review").First().Id.Should().Be("aqr-review-checked");
     }
 
     [Fact] // Content task 2026-11-13: product-origin credit, tester start-up guidance, MT-7 and Relationship Review are in the existing guide

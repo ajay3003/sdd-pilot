@@ -129,8 +129,8 @@
     private TestWorkCategory? Legacy => Form.Technical.TryGetValue(TypeKey, out var v) && Enum.TryParse<TestWorkCategory>(v, out var t) ? t : Suggested is { } s && T.Templates.ContainsKey(s) ? s : null;
     private bool Technical => CaseFillSuggestions.Technical(Form);
     /// <summary>The type whose section is shown.</summary>
-    private TestCaseType SectionType => Form.TestType is null && Form.EffectiveType is TestCaseType.NotClassified or TestCaseType.Functional
-        && CaseTypeSections.FromWorkCategory(Legacy) is { } legacy ? legacy : Form.EffectiveType;
+    private TestCaseType SectionType => Form.TestType is null && Form.SectionType is TestCaseType.NotClassified or TestCaseType.Functional
+        && CaseTypeSections.FromWorkCategory(Legacy) is { } legacy ? legacy : Form.SectionType;
     private bool IsPerformance => SectionType == TestCaseType.Performance;
     private string Title => CaseTypeSections.Title(SectionType, Technical);
     private IReadOnlyList<T.Field> Primary =>

@@ -396,4 +396,27 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.Find("[data-testid=atp-plan-search]").Input("no such plan");
         cut.Find("[data-testid=atp-plans-empty]").TextContent.Should().Contain("No testplan matches");
     }
+
+    [Fact]
+    public void An_archived_plan_is_listed_disabled_with_its_reason_and_a_case_proved_only_by_the_review_is_not_listed()
+    {
+        NoSession();
+        var archived = Plan("Gammel plan", "old", Case("o1", "GET /api/skole/{id}", stableId: "OLD-1", expect: "status: 200")) with { Archived = true };
+        var reviewOnly = Plan("US 52854 – GraphQL-eksponering", "m2lb-graphql-eksponering",
+            Case("g1", "", stableId: "GQX-01") with { ReviewChecks = ["gql-nitro"] });
+        _planList = [archived, _skole, reviewOnly];
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=atp-plan]").Should().HaveCount(2, "a plan with only review-checked cases is in «Testplans checked by API review»"));
+        var row = cut.Find("[data-testid=atp-plan][data-archived=true]");
+        row.GetAttribute("title").Should().Be("Archived in Testplaner. Restore it there to run it.");
+        row.QuerySelector("[data-testid=atp-plan-toggle]")!.HasAttribute("disabled").Should().BeTrue();
+        row.QuerySelector("[data-testid=atp-plan-toggle]")!.HasAttribute("checked").Should().BeFalse("an archived plan is never selected");
+        cut.FindAll("[data-testid=atp-plan]").Last().GetAttribute("data-archived").Should().Be("true", "archived plans sort last");
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("1 of 1 selected · 1 archived");
+        cut.Find("[data-testid=atp-plans-all]").Click();
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("1 of 1 selected · 1 archived", "Select all never selects an archived plan");
+        cut.Find("[data-testid=atp-plan-filter] [data-key=archived]").Click();
+        cut.FindAll("[data-testid=atp-plan]").Should().ContainSingle().Which.TextContent.Should().Contain("Gammel plan");
+        cut.Markup.Should().NotContain("GQX-01");
+    }
 }

@@ -25,6 +25,10 @@ public interface ITechnicalHistoryApiService
     /// <summary>Follow up a failed stage of a composite integration suite run.</summary>
     Task<(TechnicalFinding? Finding, string? Error)> TrackStageAsync(TrackStageFindingRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TechnicalFinding?, string?)>((null, "Not available."));
+    /// <summary>2026-12-10: «Testplans checked by API review» — the project's plans with cases proved by review checks, judged against the latest
+    /// stored run of the environment.</summary>
+    Task<(BirkNext.TestPlanning.ApiReviewCheckedView? View, string? Error)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)>((null, "Not available."));
 }
 
 public sealed class TechnicalHistoryApiService(HttpClient http) : ITechnicalHistoryApiService
@@ -42,6 +46,10 @@ public sealed class TechnicalHistoryApiService(HttpClient http) : ITechnicalHist
 
     public Task<(ApiReviewReport?, string?)> ApiReviewReportAsync(Guid runId, CancellationToken ct = default) =>
         Send<ApiReviewReport>(() => http.GetAsync($"{Base}/api-review-runs/{runId:D}", ct), "The stored run could not be read", ct);
+
+    public Task<(BirkNext.TestPlanning.ApiReviewCheckedView?, string?)> ApiReviewCheckedAsync(string? environmentId, string? projectKey, CancellationToken ct = default) =>
+        Send<BirkNext.TestPlanning.ApiReviewCheckedView>(() => http.GetAsync($"{Base}/api-review-checked?environmentId={E(environmentId ?? "")}&projectKey={E(projectKey ?? "")}", ct),
+            "The testplans checked by API review could not be read", ct);
 
     public Task<(IReadOnlyList<TechnicalFinding>?, string?)> FindingsAsync(string projectKey, CancellationToken ct = default) =>
         Send<IReadOnlyList<TechnicalFinding>>(() => http.GetAsync($"{Base}/findings?projectKey={E(projectKey)}", ct), "Finding follow-ups could not be read", ct);

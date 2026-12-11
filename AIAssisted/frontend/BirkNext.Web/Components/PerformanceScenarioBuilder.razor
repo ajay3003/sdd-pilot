@@ -29,7 +29,11 @@
         }
     </div>
 
-    @if (Mode == ManualKey)
+    @if (Mode == SavedKey)
+    {
+        <PerformanceSavedCallsSource ProfileId="@EnvironmentId" Steps="Definition.Scenario.Steps" OnAdd="AddSavedAsync" />
+    }
+    else if (Mode == ManualKey)
     {
         <p class="sd-muted" data-testid="psb-manual">Manual steps use the same executable step model: use <strong>Add manual step</strong> below and enter the method, relative path, protocol, runtime values, authentication, expected response and delay. A manual step claims no observed or declared evidence.</p>
     }
@@ -53,24 +57,19 @@
             <label class="sd-field psb-search">Search @(Mode == ObservedKey ? "observed" : "declared") operations
                 <input type="search" value="@_search" @oninput="OnSearch" placeholder="path, method, operation, tag, contract, GraphQL operation, suggested use" data-testid="psb-search" />
             </label>
-            <div class="psb-filters" role="group" aria-label="Status filter" data-testid="psb-filters">
-                @foreach (var (key, label) in Filters)
-                {
-                    var k = key;
-                    <button type="button" class="psb-filter @(_filter == k ? "is-active" : "")" aria-pressed="@(_filter == k ? "true" : "false")" @onclick="() => SetFilter(k)" data-testid="psb-filter" data-filter="@k">@label (@evidenceShown.Count(o => Matches(o, k)))</button>
-                }
+            @* 2026-12-10 (user: «Add filters like testplans page.. search possibility.. grouping»): the kit's ToggleGroup filters with counts, groups
+               by API (REST by its API area as in Real calls, GraphQL by its contract) in both evidence modes, «Show all groups», and a Pager per group. *@
+            <div class="psb-filters" data-testid="psb-filters">
+                <ToggleGroup Label="Status" Items="@([.. Filters.Select(f => new ToggleGroup.ToggleItem(f.Key, $"{f.Label} ({evidenceShown.Count(o => Matches(o, f.Key))})"))])"
+                             Value="@_filter" ValueChanged="SetFilter" data-testid="psb-status-filter" />
                 <label class="sd-check psb-rank"><input type="checkbox" checked="@_recommendedFirst" @onchange="e => _recommendedFirst = e.Value is true" data-testid="psb-recommended-first" /> Recommended first</label>
             </div>
-            <div class="psb-filters psb-filters-secondary" role="group" aria-label="Evidence and protocol filter" data-testid="psb-evidence-filters">
-                <span class="psb-filter-label" aria-hidden="true">Show:</span>
-                @foreach (var (key, label) in EvidenceFilters)
-                {
-                    var k = key;
-                    <button type="button" class="psb-filter psb-filter-small @(_evidence == k ? "is-active" : "")" aria-pressed="@(_evidence == k ? "true" : "false")" @onclick="() => SetEvidence(k)" data-testid="psb-evidence-filter" data-filter="@k">@label (@shown.Count(o => Matches(o, _filter) && Matches(o, k)))</button>
-                }
+            <div class="psb-filters psb-filters-secondary" data-testid="psb-evidence-filters">
+                <ToggleGroup Label="Evidence and protocol" Items="@([.. EvidenceFilters.Select(f => new ToggleGroup.ToggleItem(f.Key, $"{f.Label} ({shown.Count(o => Matches(o, f.Key))})"))])"
+                             Value="@_evidence" ValueChanged="SetEvidence" data-testid="psb-evidence-filter" />
                 @if (technical > 0)
                 {
-                    <label class="sd-check psb-tech-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => { _showTechnical = e.Value is true; _limit = PageSize; }" data-testid="psb-show-technical" /> Show technical/background endpoints (@technical)</label>
+                    <label class="sd-check psb-tech-toggle" title="The application's own pages and files, configuration and health checks: not a normal workload"><input type="checkbox" checked="@_showTechnical" @onchange="e => { _showTechnical = e.Value is true; _pages.Clear(); }" data-testid="psb-show-technical" /> Show technical/background endpoints (@technical)</label>
                 }
             </div>
 
@@ -80,31 +79,42 @@
             {
                 <p class="sd-muted" data-testid="psb-empty">@EmptyText</p>
             }
-            else if (Mode == DeclaredKey)
-            {
-                @* Grouped by API/service: collapsed except the first (most relevant) group; technical file sources stay behind their own disclosure. *@
-                var groups = visible.GroupBy(o => o.ContractName ?? (o.Evidence == ScenarioEvidence.ObservedOnly ? "Observed without a declared contract" : "Other")).ToList();
-                <div class="psb-groups" data-testid="psb-groups">
-                    @for (var i = 0; i < groups.Count; i++)
-                    {
-                        var g = groups[i];
-                        <details class="psb-group" data-testid="psb-group" data-name="@g.Key" open="@(i == 0)">
-                            <summary><strong>@g.Key</strong> <span class="sd-context">@ProtocolOf(g) · @g.Count() operation@(g.Count() == 1 ? "" : "s") · observed @g.Count(o => o.Observation is not null) · added @g.Count(IsAdded)</span></summary>
-                            <ul class="psb-operations" data-testid="psb-operations">
-                                @foreach (var op in g.Take(_limit)) { @Card(op) }
-                            </ul>
-                            @if (g.Count() > _limit) { <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, g.Count() - _limit) more of @(g.Count() - _limit)</Button> }
-                        </details>
-                    }
-                </div>
-            }
             else
             {
-                var take = Math.Min(_limit, visible.Count);
-                <ul class="psb-operations" data-testid="psb-operations">
-                    @foreach (var op in visible.Take(take)) { @Card(op) }
-                </ul>
-                @if (visible.Count > take) { <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, visible.Count - take) more of @(visible.Count - take)</Button> }
+                @* Like API Quality Review → Real calls (2026-12-10, user: «PTR should be somewhat similar to AQR > Real calls»): REST APIs first, then
+                   GraphQL APIs, then technical/background; inside each, one group per API. The first group is open; «Show all groups» opens every one. *@
+                var sections = visible.GroupBy(SectionOf).OrderBy(g => SectionOrder(g.Key)).ToList();
+                var groupCount = sections.Sum(sec => sec.Select(GroupOf).Distinct().Count());
+                @if (groupCount > 1)
+                {
+                    <Switch Label="Show all groups" Description="Opens every group; a search opens the groups it finds something in." Checked="_showAll" CheckedChanged="v => { _showAll = v; _groupOpen.Clear(); }" data-testid="psb-show-all" />
+                }
+                var first = true;
+                <div class="psb-groups" data-testid="psb-groups">
+                    @foreach (var area in sections)
+                    {
+                        <h4 class="psb-section" data-testid="psb-section" data-section="@area.Key">@area.Key <span class="sd-context">(@area.Count())</span></h4>
+                    @foreach (var g in area.GroupBy(GroupOf))
+                    {
+                        var key = $"{area.Key}|{g.Key}";
+                        var items = g.ToList();
+                        var page = _pages.GetValueOrDefault(key);
+                        var open = _groupOpen.TryGetValue(key, out var chosen) ? chosen : first || _showAll || _search.Length > 0 || visible.Count <= PageSize;
+                        first = false;
+                        @* Only an open group renders its cards (no massive first render); the arrow opens and closes it (like Real calls). *@
+                        <details class="psb-group" data-testid="psb-group" data-name="@g.Key" data-open="@(open ? "true" : "false")" open="@open">
+                            <summary @onclick="() => _groupOpen[key] = !open" @onclick:preventDefault="true" data-testid="psb-group-toggle"><strong>@g.Key</strong> <span class="sd-context">@ProtocolOf(items) · @items.Count operation@(items.Count == 1 ? "" : "s") · observed @items.Count(o => o.Observation is not null) · added @items.Count(IsAdded)@LatencyOf(items)</span></summary>
+                            @if (open)
+                            {
+                                <ul class="psb-operations" data-testid="psb-operations">
+                                    @foreach (var op in Pagination.Slice(items, page, PageSize)) { @Card(op) }
+                                </ul>
+                                <Pagination Total="items.Count" PageSize="PageSize" Page="page" PageChanged="p => _pages[key] = p" Label="@($"{g.Key} pages")" TestIdPrefix="psb" />
+                            }
+                        </details>
+                    }
+                    }
+                </div>
             }
         }
     }
@@ -141,11 +151,11 @@
     /// <summary>"+ New GraphQL definition" (null) or "Review &amp; create GraphQL definition" (the proposed step). Nothing runs; the page opens an unsaved draft.</summary>
     [Parameter] public EventCallback<HttpPerformanceStep?> OnNewGraphQlDefinition { get; set; }
 
-    public const string RecommendedKey = "recommended", OpenApiKey = "openapi", GraphQlKey = "graphql", ObservedKey = "observed", DeclaredKey = "declared", ManualKey = "manual";
-    private const int PageSize = 10, MorePage = 25;
+    public const string RecommendedKey = "recommended", OpenApiKey = "openapi", GraphQlKey = "graphql", ObservedKey = "observed", DeclaredKey = "declared", ManualKey = "manual", SavedKey = "saved";
+    private const int PageSize = 10;
     private const string AllFilter = "all";
     /// <summary>Evidence modes. "Recommended" is not an evidence source: it is the "Recommended first" ordering.</summary>
-    private static readonly (string Key, string Label)[] Sources = [(ObservedKey, "Live Discovery"), (DeclaredKey, "Declared contracts"), (ManualKey, "Manual")];
+    private static readonly (string Key, string Label)[] Sources = [(ObservedKey, "Live Discovery"), (DeclaredKey, "Declared contracts"), (SavedKey, "Saved real calls"), (ManualKey, "Manual")];
     private static readonly (string Key, string Label)[] Filters = [(AllFilter, "Candidates"), ("ready", "Ready"), ("review", "Needs review"), ("added", "Added to scenario")];
     private (string Key, string Label)[] EvidenceFilters => Mode == ObservedKey
         ? [(AllFilter, "Any"), ("declared-observed", "Observed + declared"), ("observed-only", "Observed only"), ("rest", "REST"), ("graphql", "GraphQL")]
@@ -159,6 +169,7 @@
         OpenApiKey or GraphQlKey or DeclaredKey => DeclaredKey,
         ObservedKey => ObservedKey,
         ManualKey => ManualKey,
+        SavedKey => SavedKey,
         _ => string.IsNullOrEmpty(EnvironmentId) ? DeclaredKey : ObservedKey,
     };
     private string Source => Mode;
@@ -170,7 +181,10 @@
     private ScenarioContractCatalog? _contracts;
     private ScenarioCatalog? _catalog;
     private string _search = "", _filter = AllFilter, _evidence = AllFilter;
-    private int _limit = PageSize;
+    /// <summary>The page shown per group (2026-12-10: the kit's Pager replaced «Show more»).</summary>
+    private readonly Dictionary<string, int> _pages = new(StringComparer.Ordinal);
+    /// <summary>Groups the person opened or closed with the arrow (wins over the default: first group open, «Show all groups», a search).</summary>
+    private readonly Dictionary<string, bool> _groupOpen = new(StringComparer.Ordinal);
     private bool _showTechnical, _showAll;
     private string? _message;
     private string? _reviewKey, _graphQlReviewKey, _addReviewKey;
@@ -336,11 +350,29 @@
             : "Declared OpenAPI/GraphQL operations come from this Source Analysis snapshot.")</p>
     };
 
-    private void SelectSource(string key) { _source = key; _limit = PageSize; _showAll = false; _evidence = AllFilter; }
-    private void SetHistorical(bool include) { _includeHistorical = include; _limit = PageSize; Recompute(); }
-    private void SetFilter(string key) { _filter = key; _limit = PageSize; }
-    private void SetEvidence(string key) { _evidence = key; _limit = PageSize; }
-    private void OnSearch(ChangeEventArgs e) { _search = e.Value?.ToString() ?? ""; _limit = PageSize; }
+    private void SelectSource(string key) { _source = key; _pages.Clear(); _showAll = false; _evidence = AllFilter; }
+    private void SetHistorical(bool include) { _includeHistorical = include; _pages.Clear(); Recompute(); }
+    private void SetFilter(string key) { _filter = key; _pages.Clear(); }
+    private void SetEvidence(string key) { _evidence = key; _pages.Clear(); }
+
+    /// <summary>
+    /// 2026-12-10 (user: «grouping … Use AQR as example for PTR»): the group of an operation — a declared one by its contract (API/service), an
+    /// observed REST one by its API area like Real calls («Autorisasjon»), an observed GraphQL one under GraphQL.
+    /// </summary>
+    private static string GroupOf(ScenarioOperation o) =>
+        o.ContractName is { Length: > 0 } contract ? contract
+        : o.GraphQlKind is not null ? "Not declared"
+        : $"{RealCallGrouping.ApiName(RealCallGrouping.ApiArea(o.Path))} (not declared)";
+
+    private const string RestSection = "REST APIs", GraphQlSection = "GraphQL APIs", TechnicalSection = "Technical / background";
+    private static string SectionOf(ScenarioOperation o) =>
+        o.Traffic != ScenarioTrafficKind.Application ? TechnicalSection : o.GraphQlKind is not null || o.Origin == ScenarioOperationOrigin.GraphQl ? GraphQlSection : RestSection;
+    private static int SectionOrder(string section) => section switch { RestSection => 0, GraphQlSection => 1, _ => 2 };
+
+    /// <summary>« · p95 340 ms» over the group's observed operations (the slowest p95), or nothing.</summary>
+    private static string LatencyOf(IReadOnlyList<ScenarioOperation> ops) =>
+        ops.Select(o => o.Observation?.P95Ms).OfType<double>().DefaultIfEmpty(-1).Max() is var p95 && p95 >= 0 ? $" · slowest p95 {ObservedLatency.Ms(p95)}" : "";
+    private void OnSearch(ChangeEventArgs e) { _search = e.Value?.ToString() ?? ""; _pages.Clear(); }
 
     /// <summary>The candidates of the evidence mode — never a shared list that only pretends to be filtered: Live = observed runtime evidence
     /// only (with its declared match when one exists); Declared = contract operations only (observation shown as supporting evidence).</summary>
@@ -366,7 +398,7 @@
     /// path, the identity Readiness and the evidence history use). A step added from the OpenAPI contract and the same endpoint seen by Live
     /// Discovery are one operation, so it is never offered for adding twice.
     /// </summary>
-    private HttpPerformanceStep? StepOf(ScenarioOperation op) => Definition.Scenario.Steps.FirstOrDefault(s => s.Source?.OperationKey == op.Key)
+    private HttpPerformanceStep? StepOf(ScenarioOperation op) => Definition.Scenario.Steps.FirstOrDefault(s => s.Source?.OperationKey is { } k && (k == op.Key || op.VariantKeys.Contains(k)))
         ?? (op.GraphQlKind is null && op.Path is { } path
             ? Definition.Scenario.Steps.FirstOrDefault(s => s.Source is not null && s.Source.Origin != ScenarioOperationOrigin.GraphQl
                 && BirkNext.PerformanceTests.PerformanceScenarioRuntime.ObservationIdentity(s) == ObservationIdentity(op.Method, path))
@@ -624,6 +656,24 @@
         await OnStepAdded.InvokeAsync(first);
     }
 
+    /// <summary>2026-12-10: a saved real call (API Quality Review → Real calls) as a k6 step — its shape only (<see cref="SavedCallSteps"/>).</summary>
+    private async Task AddSavedAsync((BirkNext.LocalHttpsProxy.SavedCall Call, SavedCallSteps.Conversion Conversion) added)
+    {
+        if (added.Conversion.Step is not { } step) { _message = $"{added.Call.Name} cannot be a k6 step: {added.Conversion.Refused}."; return; }
+        if (Definition.Scenario.Steps.Count >= 20) { _message = "The scenario already has 20 steps."; return; }
+        var steps = Definition.Scenario.Steps.Append(step).ToList();
+        var graphQl = step.GraphQlQuery is not null;
+        var next = Definition with
+        {
+            TargetType = graphQl && Definition.Scenario.Steps.Count == 0 ? PerformanceTargetType.GraphQlHttp : Definition.TargetType,
+            Scenario = Definition.Scenario with { Steps = steps, SourceKind = SavedKey },
+        };
+        _message = $"Added {added.Call.Name} as step {steps.Count}"
+            + (added.Conversion.Placeholders.Count > 0 ? $" — map {string.Join(", ", added.Conversion.Placeholders.Select(p => $"{{{p}}}"))} to Test Data on the step" : "") + ". Nothing has run.";
+        await OnChange.InvokeAsync(next);
+        await OnStepAdded.InvokeAsync(steps.Count);
+    }
+
     private async Task AddAsync(ScenarioOperation op)
     {
         if (!CanAdd(op, out _)) return;
@@ -682,7 +732,9 @@
         var reference = step is null ? Definition.AuthenticationReference : BirkNext.PerformanceTests.PerformanceScenarioRuntime.EffectiveAuthentication(Definition, step);
         var from = step?.Authentication switch { StepAuthenticationMode.Override => "step override", _ => "scenario default" };
         if (reference is null)
-            return (step?.Authentication == StepAuthenticationMode.None ? "step set to None — authentication unresolved" : "configuration missing", true);
+            // 2026-12-10 (audit F3): say why — k6 runs without a person, so a person's sign-in (API Quality Review, Real calls) cannot be used.
+            return (step?.Authentication == StepAuthenticationMode.None ? "step set to None — authentication unresolved"
+                : "configuration missing — k6 needs the Target Environment API credential; a person's sign-in (API Quality Review) cannot run under load", true);
         return reference == BirkNext.PerformanceTests.PerformanceScenarioRuntime.TargetEnvironmentApiCredential
             ? ($"{from}: Target Environment API credential (availability checked in Readiness)", false)
             : ($"{from}: {BirkNext.PerformanceTests.PerformanceScenarioRuntime.AuthenticationSourceName(reference)} — not executable by the load generator", true);
@@ -728,10 +780,15 @@
             </div>
             <p class="psb-evidence-line" data-testid="psb-evidence-summary">
                 <span>@E.EvidenceLabel(op.Evidence)</span>
-                @if (op.Observation is { } seen) { <span> · seen @seen.Count time@(seen.Count == 1 ? "" : "s")@(seen.LastStatus > 0 ? $" · HTTP {seen.LastStatus}" : "") · last seen @Time(seen.LastSeen)</span> }
+                @if (op.Observation is { } seen) { <span> · seen @seen.Count time@(seen.Count == 1 ? "" : "s")@if (seen.LastStatus > 0) { <text> · </text><span class="psb-status" title="@($"HTTP {seen.LastStatus} — {CallInspection.StatusMeaning(seen.LastStatus)}")" data-testid="psb-status-code">HTTP @seen.LastStatus</span> } · last seen @Time(seen.LastSeen)</span> }
                 @if (HistoryOf(op) is { } h) { <span class="psb-chip @(h.Current ? "" : "psb-chip-muted")" data-testid="psb-history-state" data-state="@h.State"> @HistoryStateLabel(h.State)</span> }
                 @if (op.Evidence == ScenarioEvidence.DeclaredOnly) { <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-not-observed">Declared · not observed</Tag> }
                 @if (op.ContractName is not null) { <span class="sd-context"> · @(op.Origin == ScenarioOperationOrigin.GraphQl ? "GraphQL" : "OpenAPI") · @op.ContractName</span> }
+                @if (op.AlsoDeclaredIn.Count > 0) { <span class="sd-context" title="The same operation in other contract files: one card per operation" data-testid="psb-also-declared"> · also in @string.Join(", ", op.AlsoDeclaredIn)</span> }
+                @if (op.Observation is { P50Ms: { } p50, P95Ms: { } p95, Timed: > 0 } timed)
+                {
+                    <Tag Color="UiColor.Info" Icon="IconName.Clock" Class="psb-chip" title="How fast it answered while a person used the app through BirkNext's Local HTTPS proxy: a single-user baseline, not a load result. Use it to set Thresholds." data-testid="psb-latency">Observed @ObservedLatency.Text(p50, p95, timed.Timed)</Tag>
+                }
                 @if (op.Traffic != ScenarioTrafficKind.Application) { <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-traffic">@E.TrafficLabel(op.Traffic)</Tag> }
             </p>
             @if (attention.Count > 0)

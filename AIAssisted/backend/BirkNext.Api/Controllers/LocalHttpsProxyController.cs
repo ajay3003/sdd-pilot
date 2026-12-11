@@ -139,6 +139,7 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     {
         Response.Headers.CacheControl = "no-store";
         if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.CallId)) return BadRequest(new { message = "The environment and the captured call are required." });
+        if (await PlanNotActiveAsync(request.PlanId, ct) is { } refused) return refused;
         return Ok(await runner.RunAsync(request, ct));
     }
 
@@ -148,7 +149,21 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     {
         Response.Headers.CacheControl = "no-store";
         if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.TargetUrl)) return BadRequest(new { message = "The environment and its address are required." });
+        if (await PlanNotActiveAsync(request.PlanId, ct) is { } refused) return refused;
         return Ok(await runner.RunAsync(request, ct));
+    }
+
+    /// <summary>2026-12-10 (user: «When a testplan is deleted or archived … what happens in AQR»): a case of a plan archived or deleted in Testplaner
+    /// (maybe in another tab, after this page loaded) is never run: 409 with the reason.</summary>
+    private async Task<IActionResult?> PlanNotActiveAsync(string? planId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(planId, out var id) || HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService)) is not BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService plans) return null;
+        return await plans.PlanLifecycleAsync(id, ct) switch
+        {
+            BirkNext.TestPlanning.TestPlanLifecycle.Archived => Conflict(new { code = "plan-archived", message = "The testplan is archived in Testplaner. Restore it there to run it." }),
+            BirkNext.TestPlanning.TestPlanLifecycle.Deleted => Conflict(new { code = "plan-deleted", message = "The testplan was deleted in Testplaner." }),
+            _ => null,
+        };
     }
 
     /// <summary>2026-12-10: the request and response of an API case sent from the case (memory only), or 404 when BirkNext restarted since.</summary>

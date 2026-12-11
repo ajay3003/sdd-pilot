@@ -130,3 +130,4 @@
 label.atp-plan { cursor: pointer; }
 .atp-plan input[type=checkbox] { width: 1.05rem; height: 1.05rem; accent-color: var(--clr-primary, #0b57d0); }
 .atp-pager { display: flex; gap: .6rem; align-items: center; justify-content: flex-end; margin-top: .3rem; }
+.atp-plan.is-archived { opacity: .6; cursor: not-allowed; background: transparent; }

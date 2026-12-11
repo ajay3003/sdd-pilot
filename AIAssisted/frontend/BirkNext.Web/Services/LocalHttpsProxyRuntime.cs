@@ -61,6 +61,21 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
     public async Task<LocalHttpsProxyStatus> GetRuntimeAsync() => (await http.GetFromJsonAsync<LocalHttpsProxyStatus>("api/local-https-proxy/runtime"))!;
     public Task<LocalHttpsProxyStatus> LaunchEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request) => PostAsync<LocalHttpsProxyStatus>("api/local-https-proxy/launch-edge", request);
     public Task<LocalHttpsProxyStatus> RestartEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request) => PostAsync<LocalHttpsProxyStatus>("api/local-https-proxy/edge/restart", request);
+    /// <summary>2026-12-10: a case run the backend refuses because its plan was archived or deleted in Testplaner (409) says so.</summary>
+    private async Task<BirkNext.TestPlanning.ApiCaseRunResult> PostRunAsync(string path, object body)
+    {
+        using var response = await http.PostAsJsonAsync(path, body);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            string? message = null;
+            try { message = (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("message").GetString(); }
+            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or NotSupportedException) { }
+            throw new HttpRequestException(message ?? "The testplan cannot be run any more.", null, System.Net.HttpStatusCode.Conflict);
+        }
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<BirkNext.TestPlanning.ApiCaseRunResult>())!;
+    }
+
     private async Task<T> PostAsync<T>(string path, object body)
     {
         using var response = await http.PostAsJsonAsync(path, body);
@@ -91,11 +106,11 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
     public Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) =>
         PostAsync<ObservedCallsSnapshot>("api/local-https-proxy/observed-calls/all", request);
     public async Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) =>
-        await PostAsync<BirkNext.TestPlanning.ApiCaseRunResult>("api/local-https-proxy/observed-calls/run-case", request);
+        await PostRunAsync("api/local-https-proxy/observed-calls/run-case", request);
     public async Task<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>> ApiCaseRunsAsync(string profileId, IReadOnlyList<string>? planIds) =>
         await PostAsync<List<BirkNext.TestPlanning.ApiCaseRunResult>>("api/local-https-proxy/observed-calls/case-runs", new { profileId, planIds });
     public async Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseDirectAsync(BirkNext.TestPlanning.ApiCaseDirectRunRequest request) =>
-        await PostAsync<BirkNext.TestPlanning.ApiCaseRunResult>("api/local-https-proxy/observed-calls/run-case-direct", request);
+        await PostRunAsync("api/local-https-proxy/observed-calls/run-case-direct", request);
     public async Task<ObservedCall?> ApiCaseExchangeAsync(string profileId, string callId)
     {
         using var response = await http.PostAsJsonAsync("api/local-https-proxy/observed-calls/case-exchange", new BirkNext.TestPlanning.ApiCaseExchangeQuery(profileId, callId));

@@ -9,10 +9,49 @@ namespace BirkNext.TestPlanning;
 /// </summary>
 public static class CaseTypeSections
 {
-    /// <summary>The types a tester chooses from, in the order they are offered.</summary>
+    /// <summary>
+    /// The types a tester chooses from, in the order they are offered. 2026-12-10 (user: «why 2 fields with same combobox items»): Integrasjon and
+    /// Ende-til-ende are a test LEVEL (Testnivå: how much of the system the test covers), not a type; they are chosen only there. The enum keeps
+    /// both values for older cases, which <see cref="Normalize"/> moves to Testnivå.
+    /// </summary>
     public static readonly IReadOnlyList<TestCaseType> Order =
-        [TestCaseType.Functional, TestCaseType.EndToEnd, TestCaseType.Integration, TestCaseType.ApiContract, TestCaseType.Performance, TestCaseType.Security,
-         TestCaseType.Accessibility, TestCaseType.Privacy];
+        [TestCaseType.Functional, TestCaseType.ApiContract, TestCaseType.Performance, TestCaseType.Security, TestCaseType.Accessibility, TestCaseType.Privacy];
+
+    /// <summary>Hover text of each classification field (Norwegian, Manual and Technical Testing): which question the field answers.</summary>
+    public const string FormHelp = "Testform – hvordan testes det? Følger arbeidsområdet: Manuell testing er manuelt, Teknisk testing er teknisk. Flytt testtilfellet for å endre det.";
+    public const string TypeHelp = "Testtype – hvilken egenskap testes? Funksjonell (gjør løsningen det den skal), API/kontrakt, Ytelse, Sikkerhet, Universell utforming eller Personvern. Typen velger detaljfeltene under. Ikke-funksjonelle typer gjør testtilfellet ikke-funksjonelt.";
+    public const string LevelHelp = "Testnivå – hvor mye av systemet dekker testen? Komponent (én tjeneste eller side), Integrasjon (to eller flere systemer som snakker sammen) eller Ende til ende (en hel brukerflyt på tvers av systemene). Integrasjon og Ende til ende gir sine egne detaljfelt.";
+    public const string ExecutionHelp = "Utførelse – hvem eller hva kjører testen? Manuell (en tester), Verktøystøttet (en tester med et verktøy, for eksempel API Quality Review) eller Automatisert (et verktøy kjører den selv).";
+    public const string PriorityHelp = "Prioritet – hvor viktig er testen? P1 kjøres først og må bestå før leveransen; P3 kan vente. Tom = prioriteten til brukerhistorien.";
+
+    /// <summary>An older case's Integrasjon / Ende-til-ende type moves to its Testnivå (kept when the case already has one) and the type becomes
+    /// Funksjonell; every other pair is returned unchanged.</summary>
+    public static (TestCaseType? Type, ScenarioTestLevel? Level) Normalize(TestCaseType? type, ScenarioTestLevel? level) => type switch
+    {
+        TestCaseType.Integration => (TestCaseType.Functional, level ?? ScenarioTestLevel.Integration),
+        TestCaseType.EndToEnd => (TestCaseType.Functional, level ?? ScenarioTestLevel.EndToEnd),
+        _ => (type, level),
+    };
+
+    /// <summary>The type a scenario gives, as offered in Testtype (an integration or end-to-end scenario is a functional test at that level).</summary>
+    public static TestCaseType TypeOf(TestCaseType type) => type is TestCaseType.Integration or TestCaseType.EndToEnd ? TestCaseType.Functional : type;
+
+    /// <summary>The detail section a case shows: its type's, and for a functional case its level's (Integrasjon / Ende til ende).</summary>
+    public static TestCaseType SectionOf(TestCaseType type, ScenarioTestLevel? level) => type switch
+    {
+        TestCaseType.NotClassified or TestCaseType.Functional when level == ScenarioTestLevel.Integration => TestCaseType.Integration,
+        TestCaseType.NotClassified or TestCaseType.Functional when level == ScenarioTestLevel.EndToEnd => TestCaseType.EndToEnd,
+        _ => type,
+    };
+
+    /// <summary>Scenariotype follows Testtype (no own field since 2026-12-10): Funksjonell is functional, every other type non-functional; null when
+    /// the case has no type.</summary>
+    public static ScenarioRequirementType? RequirementTypeOf(TestCaseType type) => type switch
+    {
+        TestCaseType.NotClassified => null,
+        TestCaseType.Functional or TestCaseType.Integration or TestCaseType.EndToEnd => ScenarioRequirementType.Functional,
+        _ => ScenarioRequirementType.NonFunctional,
+    };
 
     public static string Label(TestCaseType type) => type switch
     {

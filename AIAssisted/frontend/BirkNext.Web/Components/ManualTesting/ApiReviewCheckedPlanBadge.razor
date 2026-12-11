@@ -1,0 +1,15 @@
+@using BirkNext.Ui
+@* 2026-12-10 (user: «we need one more badge on this seeded US to make it distinct»; «In Testplans, yes»; «So it has both automatisert and Sjekkes
+   av API review»): a testplan with cases proved by checks of Run API Quality Review (ApiReviewCaseChecks, the shared rule). Shown next to
+   «Automatisert». Their results come from the review run, not from calls of their own. *@
+@if (Show)
+{
+    <Tag Color="UiColor.Info" Icon="IconName.ShieldCheckmark" Class="mpp-badge is-api-review" role="note" title="@Explanation"
+         aria-label="@($"Sjekkes av API review. {Explanation}")" data-testid="@TestId">Sjekkes av API review</Tag>
+}
+
+@code {
+    public const string Explanation = "Resultatene kommer fra «Run API Quality Review», ikke fra egne kall. Se «Testplans checked by API review» i API Quality Review.";
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string TestId { get; set; } = "plan-api-review";
+}

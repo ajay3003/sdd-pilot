@@ -1089,3 +1089,31 @@ public static class RealCallGrouping
     public static string SameRequestKey(ObservedCall call) => $"{call.Method} {Template(call.Path)} {call.GraphQlOperationName}";
 }
 
+/// <summary>
+/// 2026-12-10 (audit: «can Performance Test Review reuse AQR → Real calls»): one percentile rule for observed latency, used by the Call
+/// inspector (Real calls) and Performance Test Review (observed p50/p95 per operation, a single-user browser baseline — never a load result).
+/// Nearest-rank on the sorted values.
+/// </summary>
+public static class ObservedLatency
+{
+    public static double Percentile(IReadOnlyList<double> sorted, double p)
+    {
+        if (sorted.Count == 0) return 0;
+        var rank = (int)Math.Ceiling(p / 100.0 * sorted.Count) - 1;
+        return sorted[Math.Clamp(rank, 0, sorted.Count - 1)];
+    }
+
+    /// <summary>Median and p95 of the durations (null when there are none).</summary>
+    public static (double P50, double P95, int Count)? Of(IEnumerable<double> durations)
+    {
+        var sorted = durations.Where(d => d >= 0 && !double.IsNaN(d)).OrderBy(d => d).ToList();
+        return sorted.Count == 0 ? null : (Percentile(sorted, 50), Percentile(sorted, 95), sorted.Count);
+    }
+
+    /// <summary>«p50 120 ms · p95 340 ms (n 15)».</summary>
+    public static string Text(double p50, double p95, int count) => $"p50 {Ms(p50)} · p95 {Ms(p95)} (n {count})";
+
+    public static string Ms(double ms) => ms >= 1000
+        ? (ms / 1000).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) + " s"
+        : ms.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms";
+}

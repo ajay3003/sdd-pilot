@@ -54,12 +54,13 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-new-level]").QuerySelector("option[selected]")!.GetAttribute("value").Should().Be("Integration", "the suite's level is proposed");
         cut.Find("[data-testid=mtp-new-level]").Change("EndToEnd");
         cut.Find("[data-testid=mtp-new-level-differs]").TextContent.Should().Contain("Det er lov", "a different level is allowed, only explained");
-        cut.Find("[data-testid=mtp-new-type]").Change("Functional");
+        cut.FindAll("[data-testid=mtp-new-type]").Should().BeEmpty("2026-12-10: Scenariotype follows Testtype, no own field");
+        cut.Find("[data-testid=mtp-new-help-level]").GetAttribute("title").Should().StartWith("Testnivå – hvor mye av systemet dekker testen?");
         cut.Find("[data-testid=mtp-new-title-input]").Input("Send meldingen til mottaket");
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         _api.Verify(x => x.AddManualCaseAsync(PlanId, It.Is<AddManualTestCaseRequest>(r => r.SuiteId == "t-int" && r.TestLevel == ScenarioTestLevel.EndToEnd
-            && r.ScenarioType == ScenarioRequirementType.Functional && r.TestKind == ScenarioTestKind.Manual && r.ScenarioKey == null), It.IsAny<CancellationToken>()), Times.Once);
+            && r.ScenarioType == null && r.TestKind == ScenarioTestKind.Manual && r.ScenarioKey == null), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -72,11 +73,12 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-case][data-case=m1]").Click();
 
         cut.Find("[data-testid=mtp-case-level]").Change("Integration");
-        cut.Find("[data-testid=mtp-case-type]").Change("NonFunctional");
+        // 2026-12-10: Scenariotype follows Testtype — a non-functional type makes the case non-functional.
+        cut.Find("[data-testid=mtp-testtype]").Change(nameof(TestCaseType.Security));
         cut.Find("[data-testid=mtp-save]").Click();
 
         _api.Verify(x => x.SaveAsync(PlanId, It.Is<SaveTestPlanDraftRequest>(r => r.Cases.Single().Edits.TestLevel == ScenarioTestLevel.Integration
-            && r.Cases.Single().Edits.ScenarioType == ScenarioRequirementType.NonFunctional && r.Cases.Single().SuiteId == "t-e2e"), It.IsAny<CancellationToken>()), Times.Once);
+            && r.Cases.Single().Edits.TestType == TestCaseType.Security && r.Cases.Single().Edits.ScenarioType == ScenarioRequirementType.NonFunctional && r.Cases.Single().SuiteId == "t-e2e"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

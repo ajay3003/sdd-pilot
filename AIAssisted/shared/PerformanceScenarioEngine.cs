@@ -92,7 +92,8 @@ public sealed record ScenarioContractGroup(string Key, string Name, SourceContra
 }
 
 /// <summary>Observation summary of an operation: metadata only. A count is relevance evidence, never a workload (44 calls ≠ 44 req/s).</summary>
-public sealed record ScenarioObservation(int Count, DateTimeOffset LastSeen, bool AuthObserved, int LastStatus, IReadOnlyList<string> Pages, int Variants);
+public sealed record ScenarioObservation(int Count, DateTimeOffset LastSeen, bool AuthObserved, int LastStatus, IReadOnlyList<string> Pages, int Variants,
+    double? P50Ms = null, double? P95Ms = null, int Timed = 0);
 
 /// <summary>Central Test Data matching one need: approved assets of the right data type and environment (name affinity ranks, never decides alone).</summary>
 public sealed record ScenarioDataMatch(ScenarioDataNeed Need, ScenarioDataMatchState State, IReadOnlyList<string> Aliases, string? Recommended, string Detail);
@@ -145,6 +146,12 @@ public sealed record ScenarioOperation
     /// <summary>Readable, value-free shape of the declared operation (for drift review): method, path, parameters, body, responses, security.</summary>
     public string Signature { get; init; } = "";
     public bool Detailed { get; init; }
+    /// <summary>2026-12-10: the application's own page (a path other calls were made from, e.g. «/person»), not an API: technical/background.</summary>
+    public bool ApplicationPage { get; init; }
+    /// <summary>2026-12-10: the same operation declared in other contract files (one card per operation; the variants are listed on it).</summary>
+    public IReadOnlyList<string> AlsoDeclaredIn { get; init; } = [];
+    /// <summary>The keys of the merged variants, this card's own first: a step added from any of them is «already in the scenario».</summary>
+    public IReadOnlyList<string> VariantKeys { get; init; } = [];
 }
 
 /// <summary>
@@ -324,6 +331,10 @@ public static partial class PerformanceScenarioEngine
                 operations.Add(declared);
             }
         }
+        // 2026-12-10 (audit F2: «GET /person» offered as a load step): a path other calls were made from is a page of the application, not an API.
+        var pagePaths = onTarget.Select(o => o.PagePath).OfType<string>().Select(p => p.TrimEnd('/').ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+        bool IsPage(ObservedNetworkEndpoint o) => o.Category != ObservedTrafficCategory.GraphQl && o.Category is not ObservedTrafficCategory.Rest
+            || pagePaths.Contains(o.Path.TrimEnd('/').ToLowerInvariant()) && !o.Path.Contains("/api/", StringComparison.OrdinalIgnoreCase);
         // Observed only: traffic on the target that no declared operation explains (templated — observed identifiers never kept).
         foreach (var group in onTarget.Where(o => !correlated.Contains(o) && o.Category != ObservedTrafficCategory.GraphQl)
             .GroupBy(o => (Method: o.Method.ToUpperInvariant(), Path: Template(o.Path))).OrderBy(g => g.Key.Path, StringComparer.Ordinal).ThenBy(g => g.Key.Method, StringComparer.Ordinal))
@@ -334,7 +345,7 @@ public static partial class PerformanceScenarioEngine
                 Key = $"observed:{group.Key.Method} {group.Key.Path}", Origin = ScenarioOperationOrigin.Observed, Evidence = ScenarioEvidence.ObservedOnly,
                 Method = group.Key.Method, Path = group.Key.Path, Name = $"{group.Key.Method} {group.Key.Path}", Observation = Observe([.. group]),
                 Parameters = [.. placeholders.Select(n => new ContractParameter(n, "path", true, null))], Use = UseOf(group.Key.Method, group.Key.Path, [], null),
-                Signature = $"{group.Key.Method} {group.Key.Path}",
+                Signature = $"{group.Key.Method} {group.Key.Path}", ApplicationPage = group.All(IsPage),
             };
             // Same requirement model as declared operations: every normalised runtime placeholder is a path input that needs Test Data. The
             // concrete value was observed (evidence, hidden) — it never makes the requirement go away.
@@ -358,12 +369,38 @@ public static partial class PerformanceScenarioEngine
                     v.Type.EndsWith('!'), null, v.Type, ScenarioNeedSources.CapturedQuery))],
             });
         }
-        var finished = operations.Select(op => Finish(op, assets, environment, authenticated)).ToList();
+        var finished = MergeVariants(operations.Select(op => Finish(op, assets, environment, authenticated)));
         var observedEndpoints = onTarget.Where(o => o.Category != ObservedTrafficCategory.GraphQl).Select(o => $"{o.Method.ToUpperInvariant()} {Template(o.Path)}")
             .Concat(onTarget.Where(o => o.Category == ObservedTrafficCategory.GraphQl).Select(o => $"graphql {o.OperationName ?? o.Path}")).Distinct(StringComparer.Ordinal).Count();
         var correlatedOperations = operations.Count(o => o.Evidence == ScenarioEvidence.DeclaredAndObserved);
         return new ScenarioCatalog(scope, [.. Order(finished)], onTarget.Count, observedEndpoints, correlatedOperations);
     }
+
+    /// <summary>
+    /// 2026-12-10 (audit F1: the same operation listed 2–3 times, once per contract file): one card per operation. Declared variants of the same
+    /// method + path (REST) or kind + name (GraphQL) merge into the best-ranked one, which lists the other contract files and keeps their keys.
+    /// </summary>
+    public static List<ScenarioOperation> MergeVariants(IEnumerable<ScenarioOperation> operations)
+    {
+        var result = new List<ScenarioOperation>();
+        foreach (var group in Order(operations).GroupBy(VariantKey, StringComparer.OrdinalIgnoreCase))
+        {
+            var best = group.First();
+            var others = group.Skip(1).ToList();
+            result.Add(others.Count == 0 ? best with { VariantKeys = [best.Key] } : best with
+            {
+                // The observation of any variant is the operation's (the variants are the same calls).
+                Observation = best.Observation ?? others.Select(o => o.Observation).FirstOrDefault(o => o is not null),
+                AlsoDeclaredIn = [.. others.Select(o => o.ContractName ?? o.ContractFile).OfType<string>().Where(n => n != (best.ContractName ?? best.ContractFile)).Distinct(StringComparer.Ordinal)],
+                VariantKeys = [best.Key, .. others.Select(o => o.Key)],
+            });
+        }
+        return result;
+    }
+
+    /// <summary>The operation regardless of contract file: «GET /api/x/{id}» or «query getX»; an observed-only operation is its own.</summary>
+    public static string VariantKey(ScenarioOperation op) => op.Evidence is ScenarioEvidence.ObservedOnly or ScenarioEvidence.Manual ? op.Key
+        : op.GraphQlKind is not null ? $"graphql {op.GraphQlKind} {op.Name.Split(' ').Last()}" : $"{op.Method.ToUpperInvariant()} {op.Path}";
 
     /// <summary>
     /// Deterministic ranking (no AI): evidence tier first — 1 declared + observed application operation, 2 declared only, 4 observed only,
@@ -503,9 +540,14 @@ public static partial class PerformanceScenarioEngine
         }).OrderBy(g => g.All.Min(c => IndexOf(contracts, c)))];
     }
 
-    private static ScenarioObservation? Observe(List<ObservedNetworkEndpoint> matches) => matches.Count == 0 ? null
-        : new(matches.Sum(m => m.Count), matches.Max(m => m.LastObservedAt), matches.Any(m => m.AuthObserved), matches.OrderByDescending(m => m.LastObservedAt).First().LastStatus,
-            [.. matches.Select(m => m.PagePath).OfType<string>().Distinct(StringComparer.Ordinal).Take(5)], matches.Count);
+    private static ScenarioObservation? Observe(List<ObservedNetworkEndpoint> matches)
+    {
+        if (matches.Count == 0) return null;
+        // Observed latency (2026-12-10): the proxy's samples, the shared percentile rule (ObservedLatency) — a single-user baseline, not load.
+        var latency = ObservedLatency.Of(matches.SelectMany(m => m.Samples).Select(s => s.DurationMs));
+        return new(matches.Sum(m => m.Count), matches.Max(m => m.LastObservedAt), matches.Any(m => m.AuthObserved), matches.OrderByDescending(m => m.LastObservedAt).First().LastStatus,
+            [.. matches.Select(m => m.PagePath).OfType<string>().Distinct(StringComparer.Ordinal).Take(5)], matches.Count, latency?.P50, latency?.P95, latency?.Count ?? 0);
+    }
 
     /// <summary>One declared operation as a candidate shape (no observation, no Test Data): for drift review of saved steps.</summary>
     public static ScenarioOperation Describe(SourceContract contract, ContractOperation op, Guid? snapshotId = null, string? snapshotName = null) =>
@@ -655,8 +697,9 @@ public static partial class PerformanceScenarioEngine
             if (missing.Count < data.Count) { score += 2; reasons.Add($"Test Data suggestion available for {string.Join(", ", data.Where(d => d.State != ScenarioDataMatchState.Missing).Select(d => Placeholder(d.Need)))}"); }
         }
         if (requiresAuth) { if (authenticated) { score += 1; reasons.Add("authentication reference configured"); } else reasons.Add($"requires authentication ({(op.Observation?.AuthObserved == true ? "bearer observed" : string.Join(", ", op.Security))}) — not configured"); }
-        var traffic = Classify(op.Path);
-        if (traffic == ScenarioTrafficKind.TechnicalBackground) reasons.Add("technical/background traffic (not a normal workload)");
+        var traffic = op.ApplicationPage ? ScenarioTrafficKind.TechnicalBackground : Classify(op.Path);
+        if (op.ApplicationPage) reasons.Add("a page of the application (other calls were made from it), not an API");
+        else if (traffic == ScenarioTrafficKind.TechnicalBackground) reasons.Add("technical/background traffic (not a normal workload)");
         else if (traffic == ScenarioTrafficKind.DiagnosticSmoke) reasons.Add("diagnostic/smoke endpoint (not a business baseline)");
         var level = proposed ? ScenarioRecommendationLevel.ReviewRequired
             : !runnable ? ScenarioRecommendationLevel.NotRunnable
@@ -976,5 +1019,101 @@ public static class PerformanceDiscoveryDrafts
         var configured = (kept ?? []).Where(m => variables.Contains(m.Variable) && m.Source != RuntimeValueSource.AutoFilled).ToList();
         var merged = configured.Concat((fresh ?? []).Where(f => configured.All(k => k.Variable != f.Variable))).ToList();
         return merged.Count == 0 ? null : merged;
+    }
+}
+
+/// <summary>
+/// 2026-12-10 (audit option B: «can Performance Test Review reuse AQR → Real calls»): a saved real call (API Quality Review → Real calls → Saved)
+/// as a k6 step. Strict, because k6 replays it many times without a person: only the shape is kept — method, templated path, query parameter
+/// names and the GraphQL document — never a header, cookie, sign-in or captured value. Identifiers in the path and every query/variable value
+/// become {placeholders} resolved from Test Data at run time; authentication is the scenario's (the Target Environment API credential).
+/// Reads only: GET, a GraphQL query, or a REST POST the tester confirms is a read (search). Everything else is refused with the reason.
+/// The backend's PerformanceTestSafety still checks the step when the scenario is saved and run.
+/// </summary>
+public static class SavedCallSteps
+{
+    public sealed record Conversion(HttpPerformanceStep? Step, string? Refused, IReadOnlyList<string> Placeholders);
+
+    /// <summary>Why a saved call cannot become a k6 step, or null when it can (<paramref name="postConfirmedRead"/>: the tester confirmed a REST POST only reads).</summary>
+    public static string? RefusedReason(SavedCall saved, bool postConfirmedRead = false)
+    {
+        var call = saved.Call;
+        if (call.GraphQlOperationType == GraphQlOperationType.Mutation) return "a GraphQL mutation changes data: k6 load runs only read";
+        if (call.GraphQlOperationType == GraphQlOperationType.Subscription) return "a GraphQL subscription is not a request/response call";
+        if (call.GraphQlOperationType == GraphQlOperationType.Query)
+            return string.IsNullOrWhiteSpace(call.GraphQlQuery) ? "the GraphQL document was not saved" : null;
+        var method = call.Method.ToUpperInvariant();
+        return method switch
+        {
+            "GET" => null,
+            "POST" when postConfirmedRead => null,
+            "POST" => "a REST POST may change data: confirm it only reads (a search) to use it",
+            _ => $"{method} changes data: k6 load runs only read",
+        };
+    }
+
+    /// <summary>The k6 step, or the reason it is refused. <see cref="Conversion.Placeholders"/> lists the values to map to Test Data.</summary>
+    public static Conversion ToStep(SavedCall saved, bool postConfirmedRead = false)
+    {
+        if (RefusedReason(saved, postConfirmedRead) is { } refused) return new(null, refused, []);
+        var call = saved.Call;
+        var placeholders = new List<string>();
+        var source = new ScenarioStepSource
+        {
+            OperationKey = $"saved-call:{saved.Id}", Origin = call.GraphQlOperationType == GraphQlOperationType.Query ? ScenarioOperationOrigin.GraphQl : ScenarioOperationOrigin.Observed,
+            Evidence = ScenarioEvidence.ObservedOnly, OperationFingerprint = $"saved-call:{saved.Id}", ObservedCount = 1, ObservedLastSeen = call.ObservedAt,
+            ObservedAuthentication = call.BearerSent ? "Signed-in call saved from API Quality Review → Real calls (the sign-in is not kept)" : null,
+        };
+        var status = call.StatusCode is >= 200 and < 300 ? call.StatusCode : 200;
+        var name = Slug(saved.Name.Length > 0 ? saved.Name : call.GraphQlOperationName ?? call.Path);
+        if (call.GraphQlOperationType == GraphQlOperationType.Query)
+        {
+            string? variables = null;
+            if (VariableNames(call.GraphQlVariables?.Text) is { Count: > 0 } names)
+            {
+                placeholders.AddRange(names);
+                variables = JsonSerializer.Serialize(names.ToDictionary(n => n, n => $"{{{n}}}"));
+            }
+            return new(new HttpPerformanceStep
+            {
+                Name = name, Method = "POST", RelativePath = PathOnly(call.Path) is { Length: > 0 } p ? p : "/graphql", ExpectedStatusCodes = [status], ThinkTimeMs = 500,
+                GraphQlQuery = call.GraphQlQuery, GraphQlOperationName = call.GraphQlOperationName, GraphQlVariablesJson = variables, Source = source,
+            }, null, placeholders);
+        }
+        var path = PerformanceScenarioEngine.Template(PathOnly(call.Path));
+        placeholders.AddRange(System.Text.RegularExpressions.Regex.Matches(path, @"\{([^{}/]+)\}").Select(m => m.Groups[1].Value));
+        var query = call.QueryParameters.Select(q => q.Name).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        placeholders.AddRange(query);
+        var post = call.Method.Equals("POST", StringComparison.OrdinalIgnoreCase);
+        return new(new HttpPerformanceStep
+        {
+            Name = name, Method = post ? "POST" : "GET", RelativePath = path, ExpectedStatusCodes = [status], ThinkTimeMs = 500, PostIsSafeRead = post,
+            QueryParameters = [.. query.Select(n => new PerformanceNameValue(n, $"{{{n}}}"))],
+            // A POST body's values are never copied: its top-level fields become placeholders.
+            BodyTemplate = post && VariableNames(call.RequestBody?.Text) is { Count: > 0 } fields
+                ? JsonSerializer.Serialize(fields.ToDictionary(f => f, f => $"{{{f}}}")) : null,
+            ContentType = post ? "application/json" : null,
+            Source = source,
+        }, null, [.. placeholders.Concat(post && VariableNames(call.RequestBody?.Text) is { } bodyFields ? bodyFields : []).Distinct(StringComparer.Ordinal)]);
+    }
+
+    private static string PathOnly(string path) => path.Split('?', '#')[0];
+
+    /// <summary>The top-level names of a JSON object (values ignored), or none.</summary>
+    private static List<string> VariableNames(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? [.. doc.RootElement.EnumerateObject().Select(p => p.Name)] : [];
+        }
+        catch (JsonException) { return []; }
+    }
+
+    private static string Slug(string text)
+    {
+        var s = System.Text.RegularExpressions.Regex.Replace(text.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        return s.Length == 0 ? "saved-call" : s.Length > 40 ? s[..40].Trim('-') : s;
     }
 }

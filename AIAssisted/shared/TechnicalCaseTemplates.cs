@@ -45,13 +45,15 @@ public static partial class TechnicalCaseTemplates
         // 2026-12-10: the request the case sends itself, so API Quality Review runs it without a captured call (REST needs only its route).
         new("graphql-query", "GraphQL-spørring", "Hele spørringen som sendes, for eksempel «query GetReportMonth($barnRegistreringId: UUID!, $period: String!) { reportMonth(…) { … } }». Bare spørringer (query), aldri mutation."),
         new("graphql-variables", "GraphQL-variabler (JSON)", "Variablene som sendes, for eksempel {\"period\": \"2026-12\"}. «Endringer i kallet» legges oppå."),
+        // 2026-12-10: the checks of «Run API Quality Review» that prove the case (ApiReviewCaseChecks) — the case gets its result from the review run.
+        new("api-review-checks", "Sjekk i API review", "Sjekkene i «Run API Quality Review» som beviser testtilfellet, skilt med «;»: Introspection policy, Nitro, Schema download, Sign-in required. Da får testtilfellet resultatet fra review-kjøringen (vises under «Testplans checked by API review»)."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
     public static readonly IReadOnlyDictionary<TestWorkCategory, string[]> Templates = new Dictionary<TestWorkCategory, string[]>
     {
-        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
-        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
+        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-review-checks", "tools"],
+        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-review-checks", "tools"],
         [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],

@@ -243,3 +243,11 @@
 .ui-seed-set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding: var(--ui-space-2) 0; }
 .ui-seed-set-state, .ui-seed-set-note { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle, inherit); }
 .ui-seed-set-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin-left: auto; }
+
+/* EnumSelect: a labelled choice (label above the select). */
+.ui-select-field { display: inline-flex; flex-direction: column; gap: .25rem; }
+.ui-select-label { font-weight: 600; }
+
+/* Pager: Previous / where you are / Next. */
+.ui-pager { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; flex-wrap: wrap; }
+.ui-pager-where { color: var(--ui-color-neutral-text-subtle); font-size: .875rem; }

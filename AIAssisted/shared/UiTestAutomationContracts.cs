@@ -183,7 +183,8 @@ public static class AutomationLinkRules
     public static (AutomationCandidacy Candidacy, string Reason) CaseCandidacy(TestCaseDraft c)
     {
         var method = c.EffectiveExecutionMethod;
-        var type = c.EffectiveType;
+        // 2026-12-10: Integrasjon / Ende til ende are a Testnivå; an older case may still hold them as its type.
+        var type = CaseTypeSections.SectionOf(c.EffectiveType, c.Edits.TestLevel);
         if (method == TestExecutionMethod.Manual) return (AutomationCandidacy.ManualOnly, "Manual execution was chosen for this test case.");
         if (type is TestCaseType.ApiContract or TestCaseType.Performance or TestCaseType.Security || c.Generated.Capability == "api-contract")
             return (AutomationCandidacy.NotUi, "API, contract, performance or security work: Technical Testing.");

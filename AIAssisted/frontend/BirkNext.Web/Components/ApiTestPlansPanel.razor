@@ -39,15 +39,15 @@
         var shownPlans = PlanList();
         var pagePlans = shownPlans.Skip(_planPage * PlanPageSize).Take(PlanPageSize).ToList();
         <fieldset class="atp-plans" data-testid="atp-plans">
-            <legend>Testplans · <span data-testid="atp-plans-count">@_plans.Count(p => _selected.Contains(p.PlanId)) of @_plans.Count selected</span></legend>
+            <legend>Testplans · <span data-testid="atp-plans-count">@_plans.Count(p => !p.Archived && _selected.Contains(p.PlanId)) of @_plans.Count(p => !p.Archived) selected@(_plans.Any(p => p.Archived) ? $" · {_plans.Count(p => p.Archived)} archived" : "")</span></legend>
             <div class="atp-plans-tools">
                 <input type="search" class="atp-search atp-plan-search" placeholder="Search testplans (name, US number)" aria-label="Search testplans" value="@_planQuery"
                        @oninput="OnPlanSearch" data-testid="atp-plan-search" />
                 <ToggleGroup Label="Show testplans" Value="@_planFilter" ValueChanged="v => { _planFilter = v; _planPage = 0; }" data-testid="atp-plan-filter"
-                             title="Selected: the plans this run uses. Ready to run: plans with at least one case that can be sent now. Not selected: the plans left out."
-                             Items="@([new("all", $"All ({_plans.Count})"), new("selected", $"Selected ({_plans.Count(p => _selected.Contains(p.PlanId))})"), new("ready", $"Ready to run ({_plans.Count(PlanReady)})"), new("off", $"Not selected ({_plans.Count(p => !_selected.Contains(p.PlanId))})")])" />
+                             title="Selected: the plans this run uses. Ready to run: plans with at least one case that can be sent now. Not selected: the plans left out. Archived: archived in Testplaner, never run until restored there."
+                             Items="@([new("all", $"All ({_plans.Count})"), new("selected", $"Selected ({_plans.Count(p => !p.Archived && _selected.Contains(p.PlanId))})"), new("ready", $"Ready to run ({_plans.Count(p => !p.Archived && PlanReady(p))})"), new("off", $"Not selected ({_plans.Count(p => !p.Archived && !_selected.Contains(p.PlanId))})"), new("archived", $"Archived ({_plans.Count(p => p.Archived)})")])" />
                 <span class="atp-plans-push"></span>
-                <Button Size="UiSize.Sm" Disabled="@(shownPlans.Count == 0 || shownPlans.All(p => _selected.Contains(p.PlanId)))" OnClick="() => SelectPlansAsync(shownPlans, true)" title="Select every testplan in the list (all pages)" data-testid="atp-plans-all">Select all@(shownPlans.Count < _plans.Count ? $" {shownPlans.Count}" : "")</Button>
+                <Button Size="UiSize.Sm" Disabled="@(shownPlans.All(p => p.Archived || _selected.Contains(p.PlanId)))" OnClick="() => SelectPlansAsync(shownPlans, true)" title="Select every testplan in the list (all pages)" data-testid="atp-plans-all">Select all</Button>
                 <Button Size="UiSize.Sm" Disabled="@(!shownPlans.Any(p => _selected.Contains(p.PlanId)))" OnClick="() => SelectPlansAsync(shownPlans, false)" title="Clear every testplan in the list (all pages)" data-testid="atp-plans-none">Clear all</Button>
             </div>
             @if (shownPlans.Count == 0)
@@ -56,24 +56,18 @@
             }
             @foreach (var plan in pagePlans)
             {
-                var on = _selected.Contains(plan.PlanId);
+                var on = _selected.Contains(plan.PlanId) && !plan.Archived;
                 var planId = plan.PlanId;
-                <label class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
-                    <input type="checkbox" checked="@on" @onchange="e => ToggleAsync(planId, e.Value is true)" aria-label="Use @plan.PlanName in this run" data-testid="atp-plan-toggle" />
+                <label class="atp-plan @(on ? "is-on" : "") @(plan.Archived ? "is-archived" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey"
+                       data-archived="@(plan.Archived ? "true" : null)" title="@(plan.Archived ? P.ArchivedTip : null)">
+                    <input type="checkbox" checked="@on" disabled="@plan.Archived" @onchange="e => ToggleAsync(planId, e.Value is true)" aria-label="Use @plan.PlanName in this run" data-testid="atp-plan-toggle" />
                     <span class="atp-plan-name">@plan.PlanName</span>
+                    @if (plan.Archived) { <Tag Color="UiColor.Neutral" Class="atp-tag" title="@P.ArchivedTip" data-testid="atp-plan-archived">Archived</Tag> }
                     @if (plan.Kind is { } kind) { <Tag Color="UiColor.Neutral" Class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</Tag> }
-                    <span class="atp-muted" data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
+                    <span class="atp-muted" title="API cases: the plan's cases this list can send (cases proved only by Run API Quality Review are under «Testplans checked by API review»). With a real call: cases with a matching call captured through the Local HTTPS proxy; a case that carries its own request does not need one." data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
                 </label>
             }
-            @if (shownPlans.Count > PlanPageSize)
-            {
-                var pages = (shownPlans.Count + PlanPageSize - 1) / PlanPageSize;
-                <div class="atp-pager" data-testid="atp-plans-pager">
-                    <Button Size="UiSize.Sm" Disabled="@(_planPage == 0)" OnClick="() => _planPage--" data-testid="atp-plans-prev">Previous</Button>
-                    <span class="atp-muted" data-testid="atp-plans-page">@(_planPage * PlanPageSize + 1)–@Math.Min((_planPage + 1) * PlanPageSize, shownPlans.Count) of @shownPlans.Count · page @(_planPage + 1) of @pages</span>
-                    <Button Size="UiSize.Sm" Disabled="@(_planPage >= pages - 1)" OnClick="() => _planPage++" data-testid="atp-plans-next">Next</Button>
-                </div>
-            }
+            <Pagination Total="shownPlans.Count" PageSize="PlanPageSize" Page="_planPage" PageChanged="p => _planPage = p" Label="Testplan pages" TestIdPrefix="atp-plans" />
         </fieldset>
 
         @* 2026-12-10: the sign-in follows System Settings (unattended login switch); the light in the top banner shows which one is in effect. *@
@@ -550,7 +544,7 @@
             _project = ProjectKey ?? await CurrentProjectAsync();
             var (list, error) = await plans.ApiTestPlansAsync(_project);
             if (list is null) { _error = error ?? "The testplans could not be read."; return; }
-            _plans = list;
+            _plans = P.ForAutomatedList(list);
             await LoadTestDataAsync();
             string[]? saved = null;
             try { if (await JS.InvokeAsync<string?>("localStorage.getItem", P.StorageKey(_project)) is { Length: > 0 } json) saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(json); }
@@ -624,7 +618,7 @@
     {
         var q = _planQuery.Trim();
         var list = _plans.Where(p => q.Length == 0 || p.PlanName.Contains(q, StringComparison.OrdinalIgnoreCase) || (p.SeedKey?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
-            .Where(p => _planFilter switch { "selected" => _selected.Contains(p.PlanId), "off" => !_selected.Contains(p.PlanId), "ready" => PlanReady(p), _ => true })
+            .Where(p => _planFilter switch { "selected" => !p.Archived && _selected.Contains(p.PlanId), "off" => !p.Archived && !_selected.Contains(p.PlanId), "ready" => !p.Archived && PlanReady(p), "archived" => p.Archived, _ => true })
             .ToList();
         var pages = Math.Max(1, (list.Count + PlanPageSize - 1) / PlanPageSize);
         if (_planPage >= pages) _planPage = pages - 1;
@@ -636,7 +630,7 @@
 
     private async Task SelectPlansAsync(IEnumerable<ApiTestPlanView> plans, bool on)
     {
-        foreach (var p in plans) { if (on) _selected.Add(p.PlanId); else _selected.Remove(p.PlanId); }
+        foreach (var p in plans.Where(p => !p.Archived)) { if (on) _selected.Add(p.PlanId); else _selected.Remove(p.PlanId); }
         await SaveSelectionAsync();
     }
 
@@ -667,7 +661,7 @@
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {
             _runs = [new ApiCaseRunResult(Guid.NewGuid(), row.PlanId.ToString(), row.PlanName, row.Case.CaseId, row.Case.Title, ProfileId, ApiCaseOutcome.Refused,
-                "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow), .. _runs];
+                Unreachable(e), null, [], null, null, DateTimeOffset.UtcNow), .. _runs];
         }
         finally { _running.Remove(row.Case.CaseId); }
     }
@@ -694,7 +688,7 @@
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {
             _runs = [new ApiCaseRunResult(Guid.NewGuid(), row.PlanId.ToString(), row.PlanName, row.Case.CaseId, row.Case.Title, ProfileId, ApiCaseOutcome.Refused,
-                "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow) { FromCase = true }, .. _runs];
+                Unreachable(e), null, [], null, null, DateTimeOffset.UtcNow) { FromCase = true }, .. _runs];
         }
         finally { _running.Remove(row.Case.CaseId); }
     }
@@ -729,4 +723,8 @@
         // The summary's sign-in states follow the run (a refused API is now listed as refused).
         if (_sessionActive && Services.GetService<ILocalHttpsProxyApiService>() is { } proxy) await LoadSignInsAsync(proxy);
     }
+
+    /// <summary>2026-12-10: the backend's reason when it refused the run (plan archived or deleted in Testplaner), else «could not be reached».</summary>
+    private static string Unreachable(Exception e) =>
+        e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Conflict } h ? h.Message : "The backend could not be reached.";
 }

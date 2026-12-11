@@ -132,6 +132,8 @@ public sealed class UiTestAutomationTests
         AutomationLinkRules.CaseCandidacy(Case("d", method: TestExecutionMethod.Automated)).Candidacy.Should().Be(AutomationCandidacy.Candidate);
         AutomationLinkRules.CaseCandidacy(Case("e", capability: "ui-source")).Candidacy.Should().Be(AutomationCandidacy.Candidate);
         AutomationLinkRules.CaseCandidacy(Case("f", type: TestCaseType.EndToEnd)).Candidacy.Should().Be(AutomationCandidacy.Candidate);
+        // 2026-12-10: Ende til ende is a Testnivå now; a functional case at that level is the same candidate.
+        AutomationLinkRules.CaseCandidacy(Case("f2", type: TestCaseType.Functional) is var f2 ? f2 with { Edits = f2.Edits with { TestLevel = ScenarioTestLevel.EndToEnd } } : null!).Candidacy.Should().Be(AutomationCandidacy.Candidate);
         AutomationLinkRules.CaseCandidacy(Case("g")).Candidacy.Should().Be(AutomationCandidacy.Possible);
         AutomationLinkRules.CaseCandidacy(Case("h") with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Technical } }).Candidacy.Should().Be(AutomationCandidacy.Candidate);
         AutomationLinkRules.CaseCandidacy(Case("i") with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Both } }).Reason.Should().Contain("Begge");

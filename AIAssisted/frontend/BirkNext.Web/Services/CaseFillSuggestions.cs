@@ -58,7 +58,7 @@ public static partial class CaseFillSuggestions
 
     /// <summary>Whether the case shows a detail section with technical fields (Verktøy, System …): a technical case, or a type that has one.</summary>
     public static bool HasSection(PlanPreparePresentation.CaseForm form) => Technical(form)
-        || form.EffectiveType is TestCaseType.Performance or TestCaseType.Security or TestCaseType.ApiContract or TestCaseType.Integration or TestCaseType.Accessibility or TestCaseType.Privacy;
+        || form.SectionType is TestCaseType.Performance or TestCaseType.Security or TestCaseType.ApiContract or TestCaseType.Integration or TestCaseType.Accessibility or TestCaseType.Privacy;
 
     /// <summary>Testform Teknisk, or carried out with a tool or automated.</summary>
     public static bool Technical(PlanPreparePresentation.CaseForm form) =>

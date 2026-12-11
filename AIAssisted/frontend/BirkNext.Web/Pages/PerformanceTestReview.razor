@@ -42,6 +42,11 @@
             <div class="ptc-header-side">
                 <span class="ptc-status-line"><span class="ptc-status-label" aria-hidden="true">Test readiness</span> <span data-testid="pt-status">@Pill(PageState, "Test readiness")</span></span>
                 <div class="ptc-actions" data-testid="pt-definition-bar">
+                    @* 2026-12-10 (user: «report as in AQR»): the selected finished k6 run as an HTML report, like API Quality Review's export. *@
+                    @if (_selectedRun is { IsActive: false, Metrics: not null })
+                    {
+                        <ExportMenu Options="RunExportOptions" TestId="pt-export" />
+                    }
                     @{ var headerNext = NextStepNow; }
                     @if (headerNext.Action is { } headerAction && headerAction is not ("run" or "history") && ActiveRun is null)
                     {
@@ -390,6 +395,12 @@
     /// <summary>The readiness item the next action resolves (for its label and disclosure).</summary>
     private PerformanceReadinessItem? NextItem => _readiness?.Items.FirstOrDefault(i => i.Blocking && i.Action == NextStepNow.Action);
     private PerformanceTestRun? ActiveRun => _runs.FirstOrDefault(r => r.IsActive);
+    private IReadOnlyList<ExportMenu.Option> RunExportOptions => [new("html", "HTML report of the selected run", ExportRunHtmlAsync)];
+    private async Task ExportRunHtmlAsync()
+    {
+        if (_selectedRun is not { } run) return;
+        await JS.InvokeVoidAsync("downloadHtmlFile", BirkNext.Web.Services.PerformanceRunReport.FileName(run), BirkNext.Web.Services.PerformanceRunReport.Html(run, null));
+    }
     private PerformanceBaseline? ActiveBaseline => _baselines.FirstOrDefault(b => b.Status == PerformanceBaselineStatus.Active && b.ComparisonFingerprint == _draft.ComparisonFingerprint);
 
     private string RuntimeText => _overview?.Provider?.Runtime is { } rt

@@ -1930,6 +1930,13 @@
     private async Task SetKindAsync(S.Item i, ScenarioTestKind? kind)
     {
         if (!CanSetKind(i)) return;
+        var label = i.Candidate.Title is { Length: > 0 } t ? $"«{t}»" : "Scenarioet";
+        if (kind is { } k
+                ? !await MoveConfirmation.AskAsync(ServiceProvider, $"Flytte scenarioet til {MoveConfirmation.Workspace(k == ScenarioTestKind.Technical)}?",
+                    $"{label} forsvinner fra denne listen og ligger i Finn og forstå i {MoveConfirmation.Workspace(k == ScenarioTestKind.Technical)}. "
+                    + "Testtilfeller som allerede er i testplaner, blir der de er (flytt dem med «Flytt til …» på testtilfellet). Det kan flyttes tilbake der.", "Flytt scenarioet")
+                : !await MoveConfirmation.AskAsync(ServiceProvider, "Flytte scenarioet tilbake?",
+                    $"{label} havner der klassifiseringsreglene (System Settings → Test Planning) plasserer det, og kan dermed forsvinne fra denne listen.", "Flytt tilbake")) return;
         _kindSaving = true; _kindError = null;
         try
         {

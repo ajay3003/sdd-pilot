@@ -600,18 +600,24 @@ public sealed record ApiTestCaseView(string CaseId, string StableId, string Titl
     public string? GraphQlQuery { get; init; }
     public string? GraphQlVariables { get; init; }
     /// <summary>The case carries its whole request: a REST path, or a GraphQL document. Then no captured call is needed.</summary>
+    /// <summary>2026-12-10: the checks of Run API Quality Review the case names in «Sjekk i API review» (ids, see <see cref="ApiReviewCaseChecks"/>).</summary>
+    public IReadOnlyList<string> ReviewChecks { get; init; } = [];
     public bool SelfContained => Readable && ReadOnly && (Kind == ApiCallKind.Rest ? !string.IsNullOrWhiteSpace(Path) : !string.IsNullOrWhiteSpace(GraphQlQuery));
 }
 
 /// <summary>A testplan with at least one case whose Verktøy is API Quality Review (written, or implied by the case's content).</summary>
-public sealed record ApiTestPlanView(Guid PlanId, string PlanName, string? Kind, string? SeedKey, int CaseCount, IReadOnlyList<ApiTestCaseView> Cases);
+public sealed record ApiTestPlanView(Guid PlanId, string PlanName, string? Kind, string? SeedKey, int CaseCount, IReadOnlyList<ApiTestCaseView> Cases)
+{
+    /// <summary>2026-12-10 (user: «disabled with tooltip»): archived in Testplaner — listed, never run, until restored there. Deleted plans are not listed.</summary>
+    public bool Archived { get; init; }
+}
 
 public static class ApiTestPlans
 {
     /// <summary>The plan's API Quality Review cases, or null when it has none.</summary>
     public static ApiTestPlanView? View(TestPlanDraft plan)
     {
-        var cases = plan.Cases.Where(c => CaseTools.Uses(c.Edits, CaseTools.ApiQualityReview, c.EffectiveSteps)).Select(c =>
+        var cases = plan.Cases.Where(c => CaseTools.Uses(c.Edits, CaseTools.ApiQualityReview, c.EffectiveSteps) || ApiReviewCaseChecks.IsReviewChecked(c.Edits)).Select(c =>
         {
             var spec = ApiCaseSpec.From(c.Edits);
             return new ApiTestCaseView(c.Source.ScenarioId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle,
@@ -621,8 +627,152 @@ public static class ApiTestPlans
             {
                 GraphQlQuery = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.QueryKey),
                 GraphQlVariables = TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.VariablesKey),
+                ReviewChecks = [.. ApiReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)],
             };
         }).ToList();
         return cases.Count == 0 ? null : new(plan.Id, plan.PlanName, plan.Kind?.ToString(), plan.SeedKey, plan.Cases.Count, cases);
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 2026-12-10 (user: «I thought it was part of API quality review»; «Testplans checked by API review»; «This should be shared rule»): ONE rule for
+// testplan cases that are proved by checks of «Run API Quality Review» (not by a request of their own). Used by the backend (write-back after a
+// stored review run, the API review tab's view, the testplan badge) and the web (Automated testplans leaves them out, the new tab lists them,
+// Testplaner shows «Sjekkes av API review»).
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>A check of Run API Quality Review a testplan case can name in «Sjekk i API review».</summary>
+/// <param name="GraphQlOnly">Only GraphQL targets run it, so only they count.</param>
+public sealed record ApiReviewCheckName(string Id, string Label, IReadOnlyList<string> Aliases, bool GraphQlOnly, string Description = "");
+
+public enum ApiReviewCaseVerdictKind { Passed, Failed, PartlyChecked, NotChecked }
+
+/// <summary>What one API target of a review run showed for one check the case names.</summary>
+public sealed record ApiReviewCaseLine(string Target, string Check, BirkNext.ApiReview.ApiReviewCheckResult Result, string Detail);
+
+/// <summary>A case's verdict from one review run. Only <see cref="ApiReviewCaseVerdictKind.Passed"/> and <see cref="ApiReviewCaseVerdictKind.Failed"/>
+/// are recorded as a testplan result; a partly checked case stays as it was (a module that was not checked never inherits a pass).</summary>
+public sealed record ApiReviewCaseVerdict(ApiReviewCaseVerdictKind Kind, string Summary, IReadOnlyList<ApiReviewCaseLine> Lines)
+{
+    public ScenarioExecutionStatus? Recorded => Kind switch
+    {
+        ApiReviewCaseVerdictKind.Passed => ScenarioExecutionStatus.Passed,
+        ApiReviewCaseVerdictKind.Failed => ScenarioExecutionStatus.Failed,
+        _ => null,
+    };
+}
+
+public static class ApiReviewCaseChecks
+{
+    /// <summary>The case field (technical template key) «Sjekk i API review».</summary>
+    public const string Key = "api-review-checks";
+    /// <summary>Who records the result in the testplan.</summary>
+    public const string By = "API Quality Review";
+    /// <summary>Evidence marker of the stored review run a result came from (one result per case and run).</summary>
+    public const string RunMarker = "api-review-run:";
+
+    public static readonly IReadOnlyList<ApiReviewCheckName> Known =
+    [
+        new("gql-introspection", "Introspection policy", ["introspection", "introspeksjon", "introspection policy", "introspeksjonspolicy"], true,
+            "Does the GraphQL API answer a schema (introspection) query? With «GraphQL developer tools: Only in Local» an answer outside Local fails. Only a signed-in refusal shows it is off."),
+        new("gql-nitro", "Nitro", ["nitro", "nitro (graphql browser ide)", "graphql ide", "banana cake pop"], true,
+            "Does the GraphQL address open the Nitro browser IDE (a GET as a browser)? Checked only with «GraphQL developer tools: Only in Local», never in production."),
+        new("gql-sdl", "Schema download", ["schema download", "schema download (sdl)", "sdl", "skjemanedlasting"], true,
+            "Can the schema be downloaded (?sdl or /schema.graphql)? Checked only with «GraphQL developer tools: Only in Local», never in production."),
+        new("auth-enforcement", "Sign-in required", ["sign-in required", "innlogging kreves", "authentication enforced", "authentication enforced without credential"], false,
+            "Is a call without a sign-in refused (401/403)? Checked on every API target, REST and GraphQL."),
+    ];
+
+    /// <summary>The known checks a «Sjekk i API review» value names («;», «,» or new lines between), and the names that are not known.</summary>
+    public static (IReadOnlyList<ApiReviewCheckName> Checks, IReadOnlyList<string> Unknown) Parse(string? value)
+    {
+        var checks = new List<ApiReviewCheckName>();
+        var unknown = new List<string>();
+        foreach (var part in (value ?? "").Split([';', ',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var hit = Known.FirstOrDefault(k => string.Equals(k.Id, part, StringComparison.OrdinalIgnoreCase) || string.Equals(k.Label, part, StringComparison.OrdinalIgnoreCase)
+                || k.Aliases.Contains(part, StringComparer.OrdinalIgnoreCase));
+            if (hit is null) unknown.Add(part);
+            else if (!checks.Contains(hit)) checks.Add(hit);
+        }
+        return (checks, unknown);
+    }
+
+    /// <summary>The description of a check, by its label (for a tooltip); empty when unknown.</summary>
+    public static string Describe(string label) => Known.FirstOrDefault(k => string.Equals(k.Label, label, StringComparison.OrdinalIgnoreCase))?.Description ?? "";
+
+    public static IReadOnlyList<ApiReviewCheckName> ChecksOf(TestCaseEdits edits) => Parse(TechnicalCaseTemplates.Value(edits, Key)).Checks;
+
+    /// <summary>The case is proved (at least partly) by checks of Run API Quality Review.</summary>
+    public static bool IsReviewChecked(TestCaseEdits edits) => ChecksOf(edits).Count > 0;
+
+    /// <summary>A plan with at least one such case: Testplaner shows «Sjekkes av API review».</summary>
+    public static bool PlanIsReviewChecked(TestPlanDraft plan) => plan.Cases.Any(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && IsReviewChecked(c.Edits));
+
+    /// <summary>Automated testplans lists a case only when it can send a request of its own (or from a captured call). A case proved only by the
+    /// review has no request: it is listed in «Testplans checked by API review» instead. A case can be in both.</summary>
+    public static bool InAutomatedList(ApiTestCaseView c) => c.ReviewChecks.Count == 0 || c.Readable;
+
+    public static bool InReviewList(ApiTestCaseView c) => c.ReviewChecks.Count > 0;
+
+    public static string TargetName(BirkNext.ApiReview.ApiReviewTarget t) =>
+        !string.IsNullOrWhiteSpace(t.ServiceName) ? t.ServiceName : $"{t.Host}{(t.BasePath is "/" or "" ? "" : t.BasePath)}";
+
+    /// <summary>
+    /// The case's verdict from one review run: Failed when any API target failed a named check (a warning counts: the tool answered where it
+    /// should not); Passed only when every target that should run the check did and passed; otherwise partly checked (some targets were not
+    /// tested: not signed in, the expectation was not set, production) or not checked at all.
+    /// </summary>
+    public static ApiReviewCaseVerdict Judge(IReadOnlyList<string> checkIds, BirkNext.ApiReview.ApiReviewReport report)
+    {
+        var names = Known.Where(k => checkIds.Contains(k.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (names.Count == 0) return new(ApiReviewCaseVerdictKind.NotChecked, "The case names no check of API Quality Review.", []);
+        var lines = new List<ApiReviewCaseLine>();
+        foreach (var target in report.Targets)
+        {
+            var graphQl = target.Target.ApiType == BirkNext.ApiReview.ApiReviewTargetType.GraphQl;
+            foreach (var name in names.Where(n => !n.GraphQlOnly || graphQl))
+            {
+                var check = target.Checks.FirstOrDefault(c => string.Equals(c.CheckId, name.Id, StringComparison.OrdinalIgnoreCase));
+                if (check is { Result: BirkNext.ApiReview.ApiReviewCheckResult.NotApplicable }) continue;
+                lines.Add(check is null
+                    ? new(TargetName(target.Target), name.Label, BirkNext.ApiReview.ApiReviewCheckResult.NotTested, target.Status == BirkNext.ApiReview.ApiReviewTargetStatus.Blocked
+                        ? $"Not tested: the target was blocked ({target.AccessReason})." : "Not tested in this run (for Nitro and schema download: set GraphQL developer tools to «Only in Local»; never in production).")
+                    : new(TargetName(target.Target), name.Label, check.Result, check.Detail));
+            }
+        }
+        var env = string.IsNullOrWhiteSpace(report.Environment.Name) ? "" : $" in {report.Environment.Name}";
+        var labels = string.Join(", ", names.Select(n => n.Label));
+        if (lines.Count == 0)
+            return new(ApiReviewCaseVerdictKind.NotChecked, $"Not checked: no {(names.All(n => n.GraphQlOnly) ? "GraphQL " : "")}API target in this run{env} ran {labels}.", lines);
+        static bool Bad(ApiReviewCaseLine l) => l.Result is BirkNext.ApiReview.ApiReviewCheckResult.Fail or BirkNext.ApiReview.ApiReviewCheckResult.Warning;
+        var failed = lines.Where(Bad).ToList();
+        if (failed.Count > 0)
+            return new(ApiReviewCaseVerdictKind.Failed, $"Failed{env}: {string.Join("; ", failed.Select(l => $"{l.Check} on {l.Target}"))}.", lines);
+        var targets = lines.Select(l => l.Target).Distinct(StringComparer.Ordinal).ToList();
+        if (lines.All(l => l.Result == BirkNext.ApiReview.ApiReviewCheckResult.Pass))
+            return new(ApiReviewCaseVerdictKind.Passed, $"Passed{env}: {labels} held on {targets.Count} {(targets.Count == 1 ? "API" : "APIs")} ({string.Join(", ", targets)}).", lines);
+        var open = lines.Where(l => l.Result != BirkNext.ApiReview.ApiReviewCheckResult.Pass).Select(l => l.Target).Distinct(StringComparer.Ordinal).ToList();
+        var passed = lines.Where(l => l.Result == BirkNext.ApiReview.ApiReviewCheckResult.Pass).Select(l => l.Target).Distinct(StringComparer.Ordinal).Except(open).ToList();
+        return new(ApiReviewCaseVerdictKind.PartlyChecked,
+            $"Partly checked{env}: {(passed.Count > 0 ? $"passed on {string.Join(", ", passed)}; " : "")}not tested on {string.Join(", ", open)}. Not recorded until every API is checked.", lines);
+    }
+}
+
+/// <summary>2026-12-10: one case in «Testplans checked by API review»: the checks it names, its latest recorded review result in the plan's current
+/// round, and what the latest stored review run of this environment showed for it (also when partly checked, which is not recorded).</summary>
+public sealed record ApiReviewCheckedCaseView(string CaseId, string StableId, string Title, IReadOnlyList<string> Checks, IReadOnlyList<string> UnknownChecks)
+{
+    public ScenarioExecutionEvent? Recorded { get; init; }
+    public ApiReviewCaseVerdict? LastRun { get; init; }
+    /// <summary>The case also sends a request of its own (it is listed in Automated testplans too).</summary>
+    public bool AlsoAutomated { get; init; }
+}
+
+public sealed record ApiReviewCheckedPlanView(Guid PlanId, string PlanName, string? SeedKey, bool Archived, IReadOnlyList<ApiReviewCheckedCaseView> Cases);
+
+/// <summary>The latest stored review run the view was judged against (null = no run stored for this environment and project).</summary>
+public sealed record ApiReviewCheckedView(IReadOnlyList<ApiReviewCheckedPlanView> Plans, Guid? RunId, DateTimeOffset? RunAt, string? Environment);
+
+/// <summary>What the write-back after a stored review run did for one case.</summary>
+public sealed record ApiReviewCaseWrite(Guid PlanId, string PlanName, string CaseId, string CaseTitle, ApiReviewCaseVerdictKind Verdict, bool Recorded, string Note);

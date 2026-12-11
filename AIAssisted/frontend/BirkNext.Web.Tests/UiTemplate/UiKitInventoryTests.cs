@@ -29,7 +29,7 @@ public sealed class UiKitInventoryTests : BunitContext
     {
         var gallery = Render<UiGallery>();
         var shown = gallery.FindAll("[data-ui-component]").Select(e => e.GetAttribute("data-ui-component")).ToHashSet();
-        KitComponents.Select(t => t.Name).Where(n => !shown.Contains(n)).Should().BeEmpty("every public component of BirkNext.Ui has a data-ui-component section in UiGallery");
+        KitComponents.Select(t => t.Name.Split('`')[0]).Where(n => !shown.Contains(n)).Should().BeEmpty("every public component of BirkNext.Ui has a data-ui-component section in UiGallery");
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class UiKitInventoryTests : BunitContext
     public void The_kit_components_are_in_the_kit_and_nowhere_else()
     {
         KitComponents.Should().NotBeEmpty();
-        var names = KitComponents.Select(t => t.Name).ToHashSet();
+        var names = KitComponents.Select(t => t.Name.Split('`')[0]).ToHashSet();
         var copies = Directory.EnumerateFiles(UiTemplatePaths.Web, "*.razor", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
             .Where(f => names.Contains(Path.GetFileNameWithoutExtension(f)))

@@ -1,0 +1,153 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using BirkNext.Ui
+@using P = BirkNext.Web.Services.ApiReviewCheckedPresentation
+@inject IServiceProvider Services
+
+@*
+    2026-12-10 (user: «Testplans checked by API review»; «Can you check if API quality review already runs these tests from US and updates status
+    automatically in new tab»): testplan cases proved by checks of Run API Quality Review — such as US 52854 (introspection, Nitro and schema
+    download outside Local). They have no request of their own, so they are not in Automated testplans. When a review run is stored, the backend
+    records Passed or Failed on each case (by «API Quality Review», in the plan's current round), so Testplaner, Testgjennomføring and the Testrapport
+    show it; a partly checked case is not recorded. Archived plans are shown disabled; deleted plans are not listed. English (API Quality Review).
+*@
+<section class="arc" aria-labelledby="arc-heading" data-testid="aqr-review-checked">
+    <div class="arc-head">
+        <div>
+            <h2 id="arc-heading">Testplans checked by API review
+                <PageInfoTip Label="About testplans checked by API review" TestId="arc-info" GuideTopic="aqr-review-checked">
+                    Cases that name checks of Run API Quality Review in «Sjekk i API review» (Introspection policy, Nitro, Schema download, Sign-in required).
+                    Each review run that is stored records Passed or Failed on them in the testplan. Partly checked (an API not signed in, or the
+                    expectation not set) is shown here but not recorded.
+                </PageInfoTip>
+            </h2>
+            <p class="arc-muted">These cases are proved by <strong>Run API Quality Review</strong>, not by a request of their own. Every review run records
+                their result in the testplan (Passed or Failed, by «API Quality Review»), so Testplaner, Testgjennomføring and the Testrapport show it.</p>
+        </div>
+        <Button data-testid="arc-refresh" Disabled="@_loading" OnClick="LoadAsync" title="Read the testplans and the latest stored review run again">@(_loading ? "Refreshing …" : "Refresh")</Button>
+    </div>
+
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="arc-error">@error</Alert>
+    }
+    else if (_view is { } view)
+    {
+        <p class="arc-run" data-testid="arc-run">
+            @if (view.RunId is { } runId)
+            {
+                <text>Judged against the latest review run: </text><a href="/api-quality-review?run=@runId" title="Open that review run: its Security tab shows each check per API" data-testid="arc-run-link">@view.RunAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")@(view.Environment is { Length: > 0 } env ? $" · {env}" : "")</a>
+                <text>. Press <a href="/api-quality-review" title="Open Review real calls: select the API targets and press Run API Quality Review" data-testid="arc-run-review">Run API Quality Review</a> to check again.</text>
+            }
+            else
+            {
+                <text>No review run is stored for this environment yet. Press </text><a href="/api-quality-review" title="Open Review real calls: select the API targets and press Run API Quality Review" data-testid="arc-run-review">Run API Quality Review</a>
+                <text> (Review real calls) with the APIs selected; the cases get their result when the run is stored.</text>
+            }
+        </p>
+
+        @if (view.Plans.Count == 0)
+        {
+            <p class="arc-muted" data-testid="arc-none">No testplan in this project has a case with «Sjekk i API review». Name the checks in a case (Introspection policy, Nitro, Schema download, Sign-in required) to list it here.</p>
+        }
+        else
+        {
+            var shown = P.Filter(view.Plans, _query, _filter);
+            var pages = Math.Max(1, (shown.Count + P.PageSize - 1) / P.PageSize);
+            if (_page >= pages) _page = pages - 1;
+            <div class="arc-tools">
+                <input type="search" class="arc-input" placeholder="Search testplans or cases" aria-label="Search testplans checked by API review" value="@_query" @oninput="OnSearch" data-testid="arc-search" />
+                <ToggleGroup Label="Show" Value="@_filter" ValueChanged="v => { _filter = v; _page = 0; }" data-testid="arc-filter"
+                             title="Failed: a case failed its last recorded review. Not recorded: a case has no result from a review yet. Archived: archived in Testplaner."
+                             Items="@([new("all", $"All ({view.Plans.Count})"), new("failed", $"Failed ({P.Filter(view.Plans, "", "failed").Count})"), new("open", $"Not recorded ({P.Filter(view.Plans, "", "open").Count})"), new("archived", $"Archived ({view.Plans.Count(p => p.Archived)})")])" />
+            </div>
+            @if (shown.Count == 0)
+            {
+                <p class="arc-muted" data-testid="arc-empty">No testplan matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="@(() => { _query = ""; _filter = "all"; _page = 0; })">Show all testplans</Button></p>
+            }
+            @foreach (var plan in shown.Skip(_page * P.PageSize).Take(P.PageSize))
+            {
+                <article class="arc-plan @(plan.Archived ? "is-archived" : "")" data-testid="arc-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
+                         title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)" aria-disabled="@(plan.Archived ? "true" : null)">
+                    <h3 class="arc-plan-name">@plan.PlanName
+                        @if (plan.Archived) { <Tag Color="UiColor.Neutral" title="@ApiTestPlansPresentation.ArchivedTip" data-testid="arc-plan-archived">Archived</Tag> }
+                        <span class="arc-muted arc-small">@plan.Cases.Count @(plan.Cases.Count == 1 ? "case" : "cases") · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Passed) passed · @plan.Cases.Count(c => c.Recorded?.Status == ScenarioExecutionStatus.Failed) failed</span>
+                    </h3>
+                    <ul class="arc-cases">
+                        @foreach (var c in plan.Cases)
+                        {
+                            <li class="arc-case" data-testid="arc-case" data-case="@c.CaseId" data-recorded="@P.RecordedKey(c)">
+                                <div class="arc-case-head">
+                                    @if (c.StableId.Length > 0) { <span class="arc-id" title="The case's fixed test id in the testplan">@c.StableId</span> }
+                                    <span class="arc-case-title">@c.Title</span>
+                                    <Tag Color="@(c.Recorded?.Status switch { ScenarioExecutionStatus.Passed => UiColor.Success, ScenarioExecutionStatus.Failed => UiColor.Danger, _ => UiColor.Neutral })"
+                                         title="@(c.Recorded is { } r ? $"Recorded {r.At.ToLocalTime():dd.MM.yyyy HH:mm}{(r.Environment is { Length: > 0 } e ? $" in {e}" : "")} by {r.By}: {r.Comment}" : "No review run has recorded a result on this case in the plan's current round.")"
+                                         data-testid="arc-case-recorded">@P.RecordedText(c)</Tag>
+                                </div>
+                                <div class="arc-checks" data-testid="arc-case-checks">
+                                    @foreach (var check in c.Checks) { <Tag Color="UiColor.Info" Icon="IconName.ShieldCheckmark" title="@ApiReviewCaseChecks.Describe(check)" data-testid="arc-check">@check</Tag> }
+                                    @if (c.AlsoAutomated) { <span class="arc-muted arc-small" title="The case also sends a request of its own; run that part in Automated testplans.">· also in Automated testplans</span> }
+                                </div>
+                                @if (c.UnknownChecks.Count > 0)
+                                {
+                                    <p class="arc-warn" data-testid="arc-case-unknown">Not a check of API Quality Review: @string.Join(", ", c.UnknownChecks). Use Introspection policy, Nitro, Schema download or Sign-in required.</p>
+                                }
+                                @if (c.LastRun is { } last)
+                                {
+                                    <Details Summary="@($"{P.LastRunText(last.Kind)}: {last.Summary}")" Class="arc-last" title="What the latest stored review run showed for this case, per API. Partly checked is shown here but not recorded in the testplan." data-testid="arc-case-last">
+                                        @if (last.Lines.Count == 0) { <p class="arc-muted">No API target of the run ran these checks.</p> }
+                                        else
+                                        {
+                                            <ul class="arc-lines">
+                                                @foreach (var line in last.Lines)
+                                                {
+                                                    <li data-testid="arc-case-line"><strong>@line.Target</strong> · @line.Check: @line.Result — @line.Detail</li>
+                                                }
+                                            </ul>
+                                        }
+                                    </Details>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </article>
+            }
+            <Pagination Total="shown.Count" PageSize="P.PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" TestIdPrefix="arc" />
+        }
+    }
+    else if (_loading)
+    {
+        <InlineLoading Text="Reading the testplans …" TestId="arc-loading" />
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProfileId { get; set; }
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private ApiReviewCheckedView? _view;
+    private string? _error;
+    private bool _loading;
+    private string _query = "", _filter = "all";
+    private int _page;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            if (Services.GetService<ITechnicalHistoryApiService>() is not { } history) { _error = "Stored review runs are not available in this build."; return; }
+            var project = ProjectKey;
+            if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (view, error) = await history.ApiReviewCheckedAsync(ProfileId, project);
+            if (view is null) { _error = error ?? "The testplans could not be read."; return; }
+            _view = view;
+        }
+        finally { _loading = false; }
+    }
+}

@@ -469,7 +469,7 @@
     "Components/PerformanceQualityOverview.razor": 8,
     "Components/PerformanceResourceConfig.razor": 2,
     "Components/PerformanceRunResults.razor": 1,
-    "Components/PerformanceScenarioBuilder.razor": 3,
+    "Components/PerformanceScenarioBuilder.razor": 1,
     "Components/PerformanceScenarioSteps.razor": 1,
     "Components/PerformanceTestEngineStatus.razor": 7,
     "Components/PlanExplorerPanel.razor": 33,

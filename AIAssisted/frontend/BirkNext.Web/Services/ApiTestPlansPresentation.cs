@@ -27,8 +27,19 @@ public static class ApiTestPlansPresentation
     /// The testplans that start selected: the one(s) the link names (seed key or id); else the tester's saved choice (still existing plans only);
     /// else every listed testplan — every listed plan has API Quality Review cases, so all are relevant by default.
     /// </summary>
-    public static IReadOnlySet<Guid> InitialSelection(IReadOnlyList<ApiTestPlanView> plans, string? linked, IReadOnlyCollection<string>? saved)
+    /// <summary>2026-12-10 (user: «Testplans checked by API review»): Automated testplans keeps only the cases that send a request of their own (or
+    /// from a captured call); a case proved only by Run API Quality Review checks is listed in that tab instead. Plans left without cases drop out.
+    /// Archived plans stay (shown disabled), sorted last.</summary>
+    public static List<ApiTestPlanView> ForAutomatedList(IEnumerable<ApiTestPlanView> plans) =>
+        [.. plans.Select(p => p with { Cases = [.. p.Cases.Where(ApiReviewCaseChecks.InAutomatedList)] }).Where(p => p.Cases.Count > 0)
+            .OrderBy(p => p.Archived)];
+
+    public const string ArchivedTip = "Archived in Testplaner. Restore it there to run it.";
+
+    public static IReadOnlySet<Guid> InitialSelection(IReadOnlyList<ApiTestPlanView> allPlans, string? linked, IReadOnlyCollection<string>? saved)
     {
+        // 2026-12-10: an archived plan is never selected (it is listed disabled until it is restored in Testplaner).
+        var plans = allPlans.Where(p => !p.Archived).ToList();
         if (linked is { Length: > 0 })
         {
             var named = plans.Where(p => string.Equals(p.SeedKey, linked, StringComparison.OrdinalIgnoreCase) || p.PlanId.ToString() == linked).Select(p => p.PlanId).ToHashSet();
@@ -60,7 +71,7 @@ public static class ApiTestPlansPresentation
     public static IReadOnlyList<Group> Groups(IReadOnlyList<ApiTestPlanView> plans, IReadOnlySet<Guid> selected, IReadOnlyList<ObservedCall> calls)
     {
         var rows = new List<CaseRow>();
-        foreach (var plan in plans.Where(p => selected.Contains(p.PlanId)))
+        foreach (var plan in plans.Where(p => selected.Contains(p.PlanId) && !p.Archived))
             foreach (var c in plan.Cases)
             {
                 var same = rows.FindIndex(r => r.Case.StableId.Length > 0 && r.Case.StableId == c.StableId && r.Case.Display == c.Display);

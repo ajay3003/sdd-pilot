@@ -1,0 +1,129 @@
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.PerformanceTests
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* 2026-12-10 (audit option B; user: «PTR should be somewhat similar to AQR > Real calls»): the calls saved in API Quality Review → Real calls,
+   grouped like there (REST APIs / GraphQL APIs, then one group per API), each offered as a k6 step. Only the shape is used: no header, cookie,
+   sign-in or captured value reaches k6 (SavedCallSteps). *@
+<div class="psc" data-testid="psc">
+    <p class="sd-muted" data-testid="psc-lead">Calls you saved in <a href="api-quality-review?view=real-calls">API Quality Review → Real calls</a>. k6 replays a step many times without you, so only its shape is used: method, path and the GraphQL document. Identifiers and values become placeholders you map to Test Data; headers, cookies and the sign-in are never copied — the scenario's authentication is used.</p>
+    @if (_loading)
+    {
+        <div data-testid="psc-loading"><Spinner Label="Loading saved calls" /></div>
+    }
+    else if (_calls.Count == 0)
+    {
+        <p class="sd-muted" data-testid="psc-empty">No saved calls for this Target Environment. In API Quality Review → Real calls, use the app, tick the calls and choose «Save».</p>
+    }
+    else
+    {
+        <label class="sd-field psb-search">Search saved calls
+            <input type="search" value="@_search" @oninput="e => { _search = e.Value?.ToString() ?? string.Empty; _pages.Clear(); }" placeholder="name, path, operation, tag" data-testid="psc-search" />
+        </label>
+        <ToggleGroup Label="Show" Items="FilterItems" Value="@_filter" ValueChanged="v => { _filter = v; _pages.Clear(); }" data-testid="psc-filter" />
+        var shown = Shown().ToList();
+        <p class="psb-count" role="status" data-testid="psc-count">@shown.Count saved call@(shown.Count == 1 ? "" : "s") · nothing runs until you add it and start a run.</p>
+        var first = true;
+        @foreach (var area in shown.GroupBy(c => c.Call.GraphQlOperationType != GraphQlOperationType.None ? "GraphQL APIs" : "REST APIs").OrderBy(g => g.Key == "REST APIs" ? 0 : 1))
+        {
+            <h4 class="psb-section" data-testid="psc-section" data-section="@area.Key">@area.Key <span class="sd-context">(@area.Count())</span></h4>
+            @foreach (var g in area.GroupBy(c => c.SubGroup ?? c.Group ?? "Other"))
+            {
+                var key = $"{area.Key}|{g.Key}";
+                var items = g.ToList();
+                var page = _pages.GetValueOrDefault(key);
+                var open = _groupOpen.TryGetValue(key, out var chosen) ? chosen : first || _search.Length > 0;
+                <details class="psb-group" data-testid="psc-group" data-name="@g.Key" data-open="@(open ? "true" : "false")" open="@open">
+                    <summary @onclick="() => _groupOpen[key] = !open" @onclick:preventDefault="true" data-testid="psc-group-toggle"><strong>@g.Key</strong> <span class="sd-context">@items.Count call@(items.Count == 1 ? "" : "s") · added @items.Count(IsAdded)</span></summary>
+                    @if (open)
+                    {
+                    <ul class="psb-operations">
+                        @foreach (var s in Pagination.Slice(items, page, PageSize))
+                        {
+                            var confirmed = _postConfirmed.Contains(s.Id);
+                            var refused = SavedCallSteps.RefusedReason(s, confirmed);
+                            var added = IsAdded(s);
+                            var isPost = s.Call.GraphQlOperationType == GraphQlOperationType.None && s.Call.Method.Equals("POST", StringComparison.OrdinalIgnoreCase);
+                            <li class="psb-operation @(added ? "psb-is-added" : "")" data-testid="psc-call" data-id="@s.Id" data-added="@(added ? "true" : "false")">
+                                <div class="psb-op-head">
+                                    <h5 class="psb-op-name ptc-break">@s.Name</h5>
+                                    <span class="sd-context">@(s.Call.GraphQlOperationType != GraphQlOperationType.None ? $"GraphQL {s.Call.GraphQlOperationType.ToString().ToLowerInvariant()} {s.Call.GraphQlOperationName}" : $"{s.Call.Method} {s.Call.Path.Split('?')[0]}")</span>
+                                    @if (s.Call.StatusCode > 0) { <span class="psb-status" title="@($"HTTP {s.Call.StatusCode} — {CallInspection.StatusMeaning(s.Call.StatusCode)}")"> · HTTP @s.Call.StatusCode</span> }
+                                    @if (s.Call.Timing.TotalMs > 0) { <Tag Color="UiColor.Info" Class="psb-chip" title="How long it took when it was saved: one call by one person, not a load result">took @ObservedLatency.Ms(s.Call.Timing.TotalMs)</Tag> }
+                                    @foreach (var t in s.Tags) { <Tag Color="UiColor.Neutral" Class="psb-chip">@t</Tag> }
+                                </div>
+                                @if (isPost && !added)
+                                {
+                                    <label class="sd-check" title="k6 sends it many times: only confirm when the call only reads (a search) and changes nothing"><input type="checkbox" checked="@confirmed" data-testid="psc-post-read"
+                                        @onchange="e => { if (e.Value is true) _postConfirmed.Add(s.Id); else _postConfirmed.Remove(s.Id); }" /> This POST only reads (a search) — it changes nothing</label>
+                                }
+                                <p class="psb-actions">
+                                    @if (added)
+                                    {
+                                        <span class="psb-why" data-testid="psc-added">Already in the scenario.</span>
+                                    }
+                                    else if (refused is not null)
+                                    {
+                                        <span class="psb-why psb-warn" data-testid="psc-refused">Cannot be a k6 step: @refused.</span>
+                                    }
+                                    else
+                                    {
+                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => AddAsync(s)" title="Adds the call's shape as a step; map its placeholders to Test Data on the step" data-testid="psc-add">Add as k6 step</Button>
+                                    }
+                                </p>
+                            </li>
+                        }
+                    </ul>
+                    <Pagination Total="items.Count" PageSize="PageSize" Page="page" PageChanged="p => _pages[key] = p" Label="@($"{g.Key} pages")" TestIdPrefix="psc" />
+                    }
+                </details>
+                first = false;
+            }
+        }
+    }
+</div>
+
+@code {
+    private const int PageSize = 10;
+    /// <summary>The Target Environment (profile) whose saved calls are listed.</summary>
+    [Parameter] public string ProfileId { get; set; } = "";
+    /// <summary>The scenario's steps (to tell what is already added).</summary>
+    [Parameter] public IReadOnlyList<HttpPerformanceStep> Steps { get; set; } = [];
+    /// <summary>Adds the converted step (the parent appends it to the scenario).</summary>
+    [Parameter] public EventCallback<(SavedCall Call, SavedCallSteps.Conversion Conversion)> OnAdd { get; set; }
+
+    private IReadOnlyList<SavedCall> _calls = [];
+    private readonly Dictionary<string, int> _pages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _groupOpen = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _postConfirmed = new(StringComparer.Ordinal);
+    private string _search = "", _filter = "all", _loadedFor = "";
+    private bool _loading;
+
+    private IReadOnlyList<ToggleGroup.ToggleItem> FilterItems =>
+    [
+        new("all", $"All ({_calls.Count})"),
+        new("usable", $"Can be a k6 step ({_calls.Count(c => SavedCallSteps.RefusedReason(c, true) is null)})"),
+        new("added", $"Added ({_calls.Count(IsAdded)})"),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProfileId == _loadedFor) return;
+        _loadedFor = ProfileId;
+        if (Services.GetService(typeof(ILocalHttpsProxyApiService)) is not ILocalHttpsProxyApiService api || ProfileId.Length == 0) { _calls = []; return; }
+        _loading = true;
+        try { _calls = await api.SavedCallsAsync(ProfileId) ?? []; }
+        catch (Exception) { _calls = []; }
+        finally { _loading = false; }
+    }
+
+    private IEnumerable<SavedCall> Shown() => _calls
+        .Where(c => _filter switch { "usable" => SavedCallSteps.RefusedReason(c, true) is null, "added" => IsAdded(c), _ => true })
+        .Where(c => _search.Length == 0 || $"{c.Name} {c.Call.Method} {c.Call.Path} {c.Call.GraphQlOperationName} {string.Join(' ', c.Tags)} {c.Group} {c.SubGroup}".Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+    private bool IsAdded(SavedCall c) => Steps.Any(s => s.Source?.OperationKey == $"saved-call:{c.Id}");
+
+    private Task AddAsync(SavedCall s) => OnAdd.InvokeAsync((s, SavedCallSteps.ToStep(s, _postConfirmed.Contains(s.Id))));
+}

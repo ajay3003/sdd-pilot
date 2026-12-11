@@ -58,7 +58,11 @@
     @* 2026-12-09 (user: «maybe we can have a separate tab for automation in AQR and Dependency Review»): Review | Automation. Automation holds the
        testplans that run on real calls; a testplan's «Kjør automatisk i API Quality Review» opens it (?view=testplaner). *@
     <Tabs Items="PageViews" Selected="@_pageView" Label="API Quality Review views" Class="aqr-page-views" data-testid="aqr-page-views" />
-    @if (_pageView == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId)
+    @if (_pageView == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId)
+    {
+        <BirkNext.Web.Components.ApiReviewCheckedPanel ProfileId="@(_context?.ActiveProfileOrNull?.Id ?? _automationEnvironmentId)" ProjectKey="@_projectKey" />
+    }
+    else if (_pageView == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId)
     {
         @* 2026-12-09: the environment comes from the assessment's first stage, so Automation (and «Kjør automatisk» from a testplan) does not wait for
            — or depend on — the whole Review assessment. *@
@@ -1014,7 +1018,9 @@
     private string? _pageViewFrom;
     private static readonly IReadOnlyList<Tabs.TabItem> PageViews =
         [new("review", "Review real calls", IconName.MagnifyingGlass, Href: "/api-quality-review"),
-         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}")];
+         new(BirkNext.Web.Services.ApiTestPlansPresentation.ViewId, "Automated testplans", IconName.Robot, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiTestPlansPresentation.ViewId}"),
+         // 2026-12-10 (user: «Testplans checked by API review»): cases proved by the review's own checks (US 52854); results recorded per run.
+         new(BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId, "Testplans checked by API review", IconName.ShieldCheckmark, Href: $"/api-quality-review?view={BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId}")];
     /// <summary>A captured call opened from Endpoint Discovery ("Check this call in API Quality Review").</summary>
     [SupplyParameterFromQuery(Name = "call")] public string? CallParam { get; set; }
     private string? _seenFocusCall => CallParam;
@@ -1076,7 +1082,7 @@
 
     protected override void OnParametersSet()
     {
-        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId ? ViewParam : "review"; }
+        if (ViewParam != _pageViewFrom) { _pageViewFrom = ViewParam; _pageView = ViewParam == BirkNext.Web.Services.ApiTestPlansPresentation.ViewId || ViewParam == BirkNext.Web.Services.ApiReviewCheckedPresentation.ViewId ? ViewParam : "review"; }
         var fromUrl = Tabs.FirstOrDefault(t => string.Equals(t, TabParam, StringComparison.OrdinalIgnoreCase)) ?? "Overview";
         if (_urlTab != fromUrl) { _tab = fromUrl; _urlTab = fromUrl; }
     }

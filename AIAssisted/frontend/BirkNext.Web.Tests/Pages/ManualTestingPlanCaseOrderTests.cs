@@ -39,7 +39,13 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-card-what]").InnerHtml.Should().Contain("mtp-title").And.Contain("mtp-purpose").And.NotContain("mtp-steps");
         cut.Find("[data-testid=mtp-before]").HasAttribute("open").Should().BeFalse("«Før du starter» is folded without a hindrance");
         var classes = cut.Find("[data-testid=mtp-card-class]").InnerHtml;
-        classes.Should().Contain("mtp-kind").And.Contain("mtp-testtype").And.Contain("mtp-execution").And.Contain("mtp-priority").And.Contain("mtp-case-level").And.Contain("mtp-case-type");
+        classes.Should().Contain("mtp-kind").And.Contain("mtp-testtype").And.Contain("mtp-execution").And.Contain("mtp-priority").And.Contain("mtp-case-level").And.NotContain("mtp-case-type");
+        // 2026-12-10 (user: «why 2 fields with same combobox items»; «add tooltip»): Integrasjon / Ende-til-ende only in Testnivå; every field says its question.
+        cut.FindAll("[data-testid=mtp-testtype] option").Select(o => o.TextContent).Should().NotContain(["Integrasjon", "Ende-til-ende"]);
+        cut.FindAll("[data-testid=mtp-case-level] option").Select(o => o.TextContent).Should().Contain(["Integrasjon", "Ende til ende"]);
+        foreach (var (id, question) in new[] { ("mtp-help-form", "Testform – hvordan testes det?"), ("mtp-help-type", "Testtype – hvilken egenskap testes?"),
+                     ("mtp-help-execution", "Utførelse – hvem eller hva kjører testen?"), ("mtp-help-priority", "Prioritet – hvor viktig er testen?"), ("mtp-help-level", "Testnivå – hvor mye av systemet dekker testen?") })
+            cut.Find($"[data-testid=mtp-card-class] [data-testid={id}]").GetAttribute("title").Should().StartWith(question);
         At("mtp-steps").Should().BeLessThan(At("mtp-card-class"));
         At("mtp-card-class").Should().BeLessThan(At("mtp-more"));
         var more = cut.Find("[data-testid=mtp-more]");
@@ -177,8 +183,8 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-case-level]").Change(nameof(ScenarioTestLevel.EndToEnd));
         cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeFalse("Testnivå changed");
         cut.Find("[data-testid=mtp-discard]").Click();
-        cut.Find("[data-testid=mtp-case-type]").Change(nameof(ScenarioRequirementType.Functional));
-        cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeFalse("Scenariotype changed");
+        cut.Find("[data-testid=mtp-testtype]").Change(nameof(TestCaseType.Performance));
+        cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeFalse("Testtype changed (Scenariotype follows it since 2026-12-10)");
     }
 
     [Fact]

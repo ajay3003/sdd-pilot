@@ -199,12 +199,8 @@ public static class CallInspection
             (long)real.Average(c => c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes));
     }
 
-    public static double Percentile(IReadOnlyList<double> sorted, double p)
-    {
-        if (sorted.Count == 0) return 0;
-        var rank = (int)Math.Ceiling(p / 100.0 * sorted.Count) - 1;
-        return sorted[Math.Clamp(rank, 0, sorted.Count - 1)];
-    }
+    /// <summary>The shared rule (<see cref="ObservedLatency"/>), the same one Performance Test Review uses.</summary>
+    public static double Percentile(IReadOnlyList<double> sorted, double p) => ObservedLatency.Percentile(sorted, p);
 
     // ── data protection labels ───────────────────────────────────────────────────────────────────────────────
 
