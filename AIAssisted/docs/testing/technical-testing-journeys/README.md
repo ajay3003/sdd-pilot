@@ -12,6 +12,7 @@ detailed step-by-step results of the latest run are.
   - [B — Seeded testplans run in each tool, results recorded back, reports (real M2LB)](B-seeded-testplans-in-tools.md)
   - [C — Tool and common pages, every view (IQR, Dependency Review, Pipeline Review, Logging, All Modules, System Settings)](C-tool-pages-all-views.md)
   - [D — Re-run of the existing Technical Testing journeys](D-existing-journeys-rerun.md)
+  - [E — Remaining views: Technical Testing extra views and redirects, FQR/PTR/Contract-check views, every System Settings section](E-remaining-views.md)
   - [Summary test report](TEST-REPORT.md)
 
 ## Sidebar → journeys
@@ -31,4 +32,5 @@ detailed step-by-step results of the latest run are.
 | Felles → All Modules | `/all-modules` | NavigationWorkflowTests, LoggingAndCommonPagesWorkflowTests |
 | Felles → System Settings | `/admin/system-settings` | LoggingAndCommonPagesWorkflowTests (and the System Settings journeys) |
 | Felles → Logging | `/logging` (`?view=levels`, `live`, `trace`) | LoggingAndCommonPagesWorkflowTests |
+| (extra views) | TT plans tabs utviklertester / kildesjekk-graphql / archived / transfer, developer-review, `?work=`, `?area=e2e`, `/technical-testing/assess` and `/verify` redirects; FQR `?view=testplans`; PTR list, `?view=real-calls`, `?view=testplans`; Contract checks modes and sub-views; every System Settings section and Target Environments tab | TechnicalTestingViewsWorkflowTests, ToolViewsWorkflowTests, SystemSettingsSectionsWorkflowTests |
 | (prerequisite) Test Data | `/test-data` | TestDataWorkflowTests |
