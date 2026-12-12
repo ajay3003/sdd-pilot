@@ -97,6 +97,18 @@ public sealed class ApiTestPlansPresentationTests
     }
 
     [Fact]
+    public void A_link_to_a_deleted_or_archived_plan_is_named_as_a_problem_so_the_page_never_runs_automatically()
+    {
+        // 2026-12-12 (D4, TesterJourneysRealM2lbTests): a stale «Kjør i API Quality Review» link (?plan=<deleted id>&autorun=1) ticked and ran every other plan.
+        var a = Plan("A", "seed-a");
+        var archived = Plan("Old", "seed-old") with { Archived = true };
+        P.LinkedPlanProblem([a, archived], Guid.NewGuid().ToString()).Should().Contain("no longer exists").And.Contain("Nothing was run automatically");
+        P.LinkedPlanProblem([a, archived], archived.PlanId.ToString()).Should().Contain("archived in Testplaner");
+        P.LinkedPlanProblem([a, archived], "SEED-A").Should().BeNull("an active plan named by its seed key is not a problem");
+        P.LinkedPlanProblem([a, archived], null).Should().BeNull();
+    }
+
+    [Fact]
     public void A_link_to_an_unknown_plan_falls_back_to_the_saved_choice()
     {
         var a = Plan("A", "seed-a");

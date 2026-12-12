@@ -63,7 +63,13 @@ public sealed record RuleCheckReport
     /// <summary>2026-12-12 (final hardening): testplans about another repository (the M2LB.Common Renovate plan while M2LB is shown). Their
     /// cases are never answered from this repository's files; the tester is told which repository to review instead.</summary>
     public List<RuleCheckPlanElsewhere> OtherRepositoryPlans { get; init; } = [];
+    /// <summary>2026-12-12 (D5, TesterJourneysRealM2lbTests): archived testplans about this repository. Their cases are not answered while the plan is
+    /// archived; the tester is told so (as the other tools say «Archived in Testplaner»), instead of the cases silently disappearing.</summary>
+    public List<RuleCheckArchivedPlan> ArchivedPlans { get; init; } = [];
 }
+
+/// <summary>An archived testplan whose cases Dependency Review would answer from this repository once it is restored.</summary>
+public sealed record RuleCheckArchivedPlan(Guid PlanId, string PlanName);
 
 /// <summary>A testplan whose cases are about another repository than the one checked.</summary>
 public sealed record RuleCheckPlanElsewhere(Guid PlanId, string PlanName, string Repository);
@@ -219,7 +225,8 @@ public static class RenovateRuleCheck
         return null;
     }
 
-    public static RuleCheckReport Build(RepositoryDependencyReview repo, ManualTestingOverview? overview, DateTimeOffset? now = null)
+    public static RuleCheckReport Build(RepositoryDependencyReview repo, ManualTestingOverview? overview, DateTimeOffset? now = null,
+        IReadOnlyList<(Guid PlanId, string PlanName, string? DefinitionKey)>? archived = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;
         var config = ParseConfig(repo.NormalizedConfig);
@@ -381,6 +388,9 @@ public static class RenovateRuleCheck
             NotCheckable = [.. open.DistinctBy(o => (o.PlanId, o.CaseId)).OrderBy(o => o.PlanName, StringComparer.Ordinal).ThenBy(o => o.CaseId, StringComparer.Ordinal)],
             TestplansRead = overview is not null,
             OtherRepositoryPlans = [.. elsewhere.OrderBy(e => e.PlanName, StringComparer.Ordinal)],
+            ArchivedPlans = [.. (archived ?? [])
+                .Where(a => a.DefinitionKey is { } d && CaseTopics.Any(t => t.Definition == d) && IsRepositoryFor(d, repo.Repository))
+                .Select(a => new RuleCheckArchivedPlan(a.PlanId, a.PlanName)).OrderBy(a => a.PlanName, StringComparer.Ordinal)],
         };
     }
 }

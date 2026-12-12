@@ -182,12 +182,13 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
         if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
         if (run.Repositories.FirstOrDefault(r => r.Repository == repository) is not { } repo) return NotFound();
         ManualTestingOverview? overview = null;
+        List<(Guid PlanId, string PlanName, string? DefinitionKey)>? archived = null;
         if (!string.IsNullOrWhiteSpace(projectKey))
         {
-            try { overview = await testplans.OverviewAsync(projectKey, ct); }
+            try { overview = await testplans.OverviewAsync(projectKey, ct); archived = await testplans.ArchivedPlansAsync(projectKey, ct); }
             catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { overview = null; }
         }
-        return Ok(await WithEvidenceAsync(RenovateRuleCheck.Build(repo, overview), repo, attachments, ct));
+        return Ok(await WithEvidenceAsync(RenovateRuleCheck.Build(repo, overview, archived: archived), repo, attachments, ct));
     }
 
     /// <summary>2026-12-08 (#5): per linked case, the latest rule-check answer attached to it (not withdrawn) and whether it was made from these rules.</summary>

@@ -48,7 +48,7 @@ rows); calls that would reach M2LB QA or TT02 go to deterministic stand-ins (no 
 | mt-import, tt-import | RealM2lbProjectSourcesTests, `RealM2lbImport` fixture (A, B, IQR, Pipeline/Dependency) | Yes (M2LB.zip + components) |
 | mt-find | RealM2lbManualTestingTests steps 2–5 | Yes |
 | mt-plan, mt-write, mt-approve | RealM2lbManualTestingTests 6–7; CoreTesterJourney (MT) | Yes / synthetic |
-| mt-environment | CoreTesterJourney (bind environment); SystemSettingsSections | Synthetic |
+| mt-environment | CoreTesterJourney (bind environment); SystemSettingsSections; TesterJourneysRealM2lb `A_local_test_environment_of_another_project_is_refused_and_once_bound_to_M2LB_the_Testrapport_names_it` — **passes**: a local environment (Custom on localhost; the Local type cannot be enabled in the UI) tied to another project gives «Testmiljøet hører til et annet prosjekt» and «Velg eller knytt testmiljø», which opens the Project tab; after M2LB is chosen and «Knytt testmiljøet til denne versjonen» is used the notice is gone; a Bestått result on an own Kode 6/7 copy puts «Testmiljø knyttet til prosjektet: PW Lokal …» in the Testrapport. Never QA/TT02 | Yes (real M2LB import; local environment) |
 | mt-run, mt-report | CoreTesterJourney (pass, Testrapport, JSON) | Synthetic |
 | mt-retest | TechnicalTestingRealM2lbJourney (rounds); TesterJourneysRealM2lb `Own_Kode67_copy_is_run_Bestatt_and_Feilet_…` — **passes** after the D1 fix (failed before only on the lost «… er opprettet» confirmation); Bestått/Feilet, new round «Ikke kjørt», round 1 readable and Testrapport all pass | Yes (technical plan; seeded Kode 6/7 copy) |
 | mt-export | RealM2lbManualTestingTests 8–9 (XLSX, `M2LB\Manuell test`); AzureDevOpsTransfer | Yes |
@@ -64,10 +64,11 @@ rows); calls that would reach M2LB QA or TT02 go to deterministic stand-ins (no 
 | tt-fqr | FrontendQualityReview, B | Stand-in site |
 | tt-pipeline | PipelineReviewSecurity, DependencyAndPipelineReviewRealM2lb | Yes (M2LB YAML) |
 | tt-dependency | DependencyAndPipelineReviewRealM2lb, AutomatedTestplanTool | Yes |
-| tt-developer | TechnicalTestingViews | Synthetic |
+| tt-developer | TechnicalTestingViews; TesterJourneysRealM2lb `Utviklertestgjennomgang_of_a_real_M2LB_module_keeps_Godta_forslaget_…` — **passes**: review of SkoleService lists 80 groups of real M2LB test files (paths checked against the ZIP entries); «Godta forslaget», «Foreslå teknisk test» (draft case in a technical testplan) and «Trenger avklaring» (reason required) are kept after reload («3 av N vurdert»); the draft is opened, filled in, sent to review and approved («Godkjent for kjøring») and shows in Testgjennomføring | Yes (M2LB.zip) |
 | tt-export | RealM2lbManualTestingTests 9, CoreTesterJourney JSON | Yes |
 | tt-trouble | AqrUs52881Run (held / unreachable as «Ikke kjørt») | Yes |
 | tp-kinds, tp-seeded | SeededTestplansInTools (B), Seeding | Yes |
+| tp-kinds: archive / restore / delete → Verktøy | TesterJourneysRealM2lb `Archived_copies_of_automated_seeded_plans_cannot_be_run_in_the_tools_restored_ones_can_and_deleted_ones_are_gone` — **passes after the D4/D5 fixes (rerun 2026-12-12 15:28)**; before them it failed only on D4, every other step passed: copies of US 52881 and «Sikkerhetsskanning i pipelines» are listed on API Quality Review / UI Test Automation and Pipeline Review / UI Test Automation; once archived, AQR, PTR, FQR and Pipeline Review show «Archived» with «Archived in Testplaner. Restore it there to run it.» and cannot select it (UI Test Automation drops an archived plan with no chosen items — finding); after «Gjenopprett» they can be selected again, Pipeline «Record in testplans» writes 10 results and Testgjennomføring of the restored copy shows «3 bestått · 2 feilet»; after «Slett …» no tool lists the copies and none shows an error. D4: `/api-quality-review?view=testplaner&plan=<deleted id>` silently ticks every other plan («8 of 8 selected»). `A_deleted_seeded_Renovate_plan_leaves_Dependency_Review_and_Hent_pa_nytt_fra_BirkNext_brings_it_back_fresh` — **fails only on defect D5**: deleting the seeded Renovate plan removes its cases (R52-01/03/05/07) from Dependency Review → Automation without an error, «Hent på nytt fra BirkNext» brings it back with a new id, the same 7 cases and no old results, and Dependency Review lists R52 again. D5: an archived plan's cases simply vanish from Dependency Review with no archived mark or reason | Yes (seeded automated plans) |
 | tp-testdata | TestData `Kode67_link_edit_delete_and_restore…` | Yes (Kode 6/7 rows) |
 | tp-automated, tp-always | B, AqrUs52881Run, IQR record, Pipeline, PerformanceTestplans | Yes |
 
@@ -75,6 +76,15 @@ rows); calls that would reach M2LB QA or TT02 go to deterministic stand-ins (no 
 product defect the journeys record and continue past, not a test step:
 
 **Fixed 2026-12-12 (P11–P13 in TEST-REPORT):** D1/D2 — Testplaner and «Importer testplan» reload quietly after an action, so the confirmation stays; D3 — the planned item follows its case to the scenario's new id. Rerun with the real M2LB.zip + M2LB.Common.zip: **6/6 passed** (database birknext_wf_20261212_095425).
+
+**Rerun after the fixes, 2026-12-12 15:28** (runner run database birknext_wf_20261212_152826, 33 min 39 s): **10 of 10 passed**. D4 fixed: a link with `?plan=` to a deleted or archived testplan shows `atp-linked-missing` («… no longer exists … Nothing was run automatically.») and never autoruns (`ApiTestPlansPresentation.LinkedPlanProblem`, bUnit `A_link_with_autorun_to_a_deleted_testplan_says_it_is_gone_and_runs_nothing`). D5 fixed: Dependency Review → Automation names an archived Renovate testplan (`dr-automation-archived`; `RenovateRuleCheck.Build(..., archived)`, xUnit `An_archived_Renovate_plan_about_this_repository_is_named_as_archived_instead_of_its_cases_disappearing`). D6 (by design, explained): contracts imported by file or URL belong to no project; Contract checks → Configure environment now says so (`ct-configure-unscoped`).
+
+**Result 2026-12-12, 10 journeys** (`TesterJourneysRealM2lbTests`, real M2LB.zip + M2LB.Common.zip, database birknext_wf_20261212_124014, 39 min): **8 passed, 2 failed**.
+Both failures are product defects that the journeys record; no test step failed. D4: an AQR link to a deleted plan selects every plan
+(`ApiTestPlansPresentation.cs` selection when `?plan=` is unknown, `ApiTestPlansPanel.razor`). D5: Dependency Review → Automation drops an archived
+plan with no mark (`TestPlanSuggestionService` workspace drafts hold active plans only; `DependencyReview.razor` LoadRuleCheckAsync). Seen once
+(database birknext_wf_20261212_121940), not repeated: a page load of `/dependency-review?section=automation` showed «Choose a project in Manual Testing …» while M2LB was
+selected (LoadRuleCheckAsync catches InvalidOperationException from a projection that is not ready).
 
 D1 Testplaner confirmations («… er opprettet», «… er arkivert», «… er gjenopprettet», «… deles nå», «… er fjernet fra delingsmappen») are never
 shown — `ManualTesting.razor` passes `Changed="LoadAsync"` to SavedPlans, LoadAsync swaps the page for the spinner and the remounted SavedPlans

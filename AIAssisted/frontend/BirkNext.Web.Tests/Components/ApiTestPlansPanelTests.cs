@@ -70,6 +70,21 @@ public sealed class ApiTestPlansPanelTests : BunitContext
     }
 
     [Fact]
+    public void A_link_with_autorun_to_a_deleted_testplan_says_it_is_gone_and_runs_nothing()
+    {
+        // 2026-12-12 (D4, TesterJourneysRealM2lbTests): the notice was first placed inside the «Kjør automatisk» warning, which is never shown when
+        // autorun is refused, so the page still looked like it silently ticked every plan.
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open($"http://localhost/api-quality-review?view=testplaner&plan={Guid.NewGuid()}&autorun=1");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-linked-missing]").TextContent.Should().Contain("no longer exists").And.Contain("Nothing was run automatically"));
+        cut.FindAll("[data-testid=atp-autorun-waiting]").Should().BeEmpty();
+        cut.FindAll("[data-testid=atp-autorun-done]").Should().BeEmpty();
+        _proxy.Verify(p => p.RunApiCaseAsync(It.IsAny<BirkNext.TestPlanning.ApiCaseRunRequest>()), Times.Never);
+        _proxy.Verify(p => p.RunApiCaseDirectAsync(It.IsAny<BirkNext.TestPlanning.ApiCaseDirectRunRequest>()), Times.Never);
+    }
+
+    [Fact]
     public void A_refused_read_shows_the_backend_message()
     {
         _planList = null;

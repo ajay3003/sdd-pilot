@@ -220,7 +220,9 @@ AIAssisted/bisect-wt/
 AIAssisted/backend/BirkNext.Api/App_Data/
 
 # Local test archives (real project sources and Terraform with environment values): never committed.
-AIAssisted/testdata/
+AIAssisted/testdata/*
+# 2026-12-12: journey test data (small synthetic files the Playwright journeys read) is committed; the source ZIPs stay local.
+!AIAssisted/testdata/journeys/
 
 # =========================================================
 # Offline translation bundle (Git LFS, see .gitattributes): its DLLs/EXEs are content, not build output

@@ -41,6 +41,19 @@ public static class ApiTestPlansPresentation
 
     public const string ArchivedTip = "Archived in Testplaner. Restore it there to run it.";
 
+    /// <summary>2026-12-12 (D4, TesterJourneysRealM2lbTests): a link (?plan=) to a testplan that is deleted or archived. The page then shows the
+    /// earlier choice, says why, and never runs automatically: a stale «Kjør i API Quality Review» link must not run every other testplan.
+    /// Null when the link names an active plan or names none.</summary>
+    public static string? LinkedPlanProblem(IReadOnlyList<ApiTestPlanView> allPlans, string? linked)
+    {
+        if (linked is not { Length: > 0 }) return null;
+        bool Named(ApiTestPlanView p) => string.Equals(p.SeedKey, linked, StringComparison.OrdinalIgnoreCase) || p.PlanId.ToString() == linked;
+        if (allPlans.Any(p => !p.Archived && Named(p))) return null;
+        return allPlans.Any(p => p.Archived && Named(p))
+            ? "The testplan in the link is archived in Testplaner. Restore it there to run it. Nothing was run automatically."
+            : "The testplan in the link no longer exists (it was deleted in Testplaner). Showing your earlier choice instead. Nothing was run automatically.";
+    }
+
     public static IReadOnlySet<Guid> InitialSelection(IReadOnlyList<ApiTestPlanView> allPlans, string? linked, IReadOnlyCollection<string>? saved)
     {
         // 2026-12-10: an archived plan is never selected (it is listed disabled until it is restored in Testplaner).

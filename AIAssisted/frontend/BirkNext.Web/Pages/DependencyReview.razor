@@ -2107,6 +2107,12 @@
                     @(reviewed ? $"Choose {other.Repository} in the repository list above." : $"Add {other.Repository} under «Can be added» and click Review again.")
                 </p>
             }
+            @foreach (var archivedPlan in rc.ArchivedPlans)
+            {
+                <p class="dr-muted rc-small" role="note" data-testid="dr-automation-archived" data-archived="true" data-plan="@archivedPlan.PlanId">
+                    «@archivedPlan.PlanName» is archived in Testplaner: its cases are not answered here. Restore it there to see them again.
+                </p>
+            }
             <p class="dr-muted">Testplans whose cases Dependency Review answers from this repository's files (renovate.json, pipeline YAML). An answer says what the rules are configured to do, not that Renovate did it: attach it to the case as evidence and record the result in the testplan. Renovate configuration has no developer tests, so this does not repeat them.</p>
             @RuleCheckCasesCard(result, repo, rc)
             @if (rc.NotCheckable.Count > 0)

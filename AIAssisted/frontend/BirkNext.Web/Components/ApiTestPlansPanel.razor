@@ -72,6 +72,11 @@
 
         @* 2026-12-10: the sign-in follows System Settings (unattended login switch); the light in the top banner shows which one is in effect. *@
 
+        @* 2026-12-12 (D4): a link to a deleted or archived testplan says so; it is shown on its own, also when no autorun was asked. *@
+        @if (_linkedProblem is { } linkedProblem)
+        {
+            <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="atp-linked-missing">@linkedProblem</Alert>
+        }
         @if (_autoRunAsked && !_autoRan)
         {
             @* 2026-12-10 (user screenshot: «Automated test problem»): the warning named no call, so a tester who had used other pages could not tell
@@ -402,6 +407,7 @@
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { _signIns = null; }
     }
     private string? _autoRunSummary;
+    private string? _linkedProblem;
     private readonly Dictionary<string, string> _changes = [];
     private readonly Dictionary<string, ObservedCall?> _exchange = [];
 
@@ -582,8 +588,9 @@
             catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }
             var linked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var plan) ? plan.ToString() : null;
             _selected = [.. P.InitialSelection(_plans, linked, saved)];
+            _linkedProblem = P.LinkedPlanProblem(_plans, linked);
             await LoadCallsAsync();
-            _autoRunAsked = !_autoRan && P.AutoRunRequested(Navigation.Uri);
+            _autoRunAsked = !_autoRan && _linkedProblem is null && P.AutoRunRequested(Navigation.Uri);
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {

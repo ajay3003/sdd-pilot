@@ -389,7 +389,7 @@
             </Step>
             <Step Title="Kjør som en person (Kode 6/7)">Et testtilfelle som sier «Runs as», kjøres som den personen. Uten innlogging for den personen er «Run» slått av og sier hvorfor.</Step>
             <Step Title="Testtilfeller som sjekkes av gjennomgangen" Where="«Testplans checked by API review»" WhereHref="/api-quality-review?view=api-review">Disse testtilfellene får resultatet fra hver kjøring av gjennomgangen, med en lenke til kjøringen.</Step>
-            <Step Title="Kontrakter" Where="«Contract checks»">REST- og GraphQL-kontrakter blir testet; en versjon som bryter kontrakten, viser hva den påvirker.</Step>
+            <Step Title="Kontrakter" Where="«Contract checks»">REST- og GraphQL-kontrakter blir testet; en versjon som bryter kontrakten, viser hva den påvirker. Importer kontrakten med «From Source Analysis», så hører den til prosjektet (for eksempel M2LB) og kan knyttes til testmiljøet under «Configure environment». En kontrakt lastet opp som fil eller fra en URL hører ikke til noe prosjekt, og den står ikke der før du importerer den fra kilden.</Step>
             <Step Result="«Automatic run: 13 sent — …», hvert testtilfelle med koden det fikk. Flere testplaner for dette verktøyet: «US 51990 – Skoletjeneste via API Quality Review» og «Kode 6/7 – API-kall ende til ende» (kjøres som Saksbehandler A og B)." Title="Ekte eksempel: «US 52881 – kodemappinger via API Quality Review»">
                 Kryss av for testplanen i «Automated testplans» og kjør den mot QA. Testtilfellet QA-UT01 spør GetReportMonth om M2LB Ajaybarn Anand (B022-0059), perioden 2026-12, og forventer «barnehage».
             </Step>
@@ -525,6 +525,7 @@
         <Button Href="/user-guide#tp-seeded" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Testplaner fra BirkNext</Button>
         <Button Href="/user-guide#tp-testdata" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Test Data</Button>
         <Button Href="/user-guide#tp-automated" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Automatisert: før, kjør, etter</Button>
+        <Button Href="/user-guide#tp-lifecycle" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Arkivere og slette</Button>
         <Button Href="/user-guide#tp-always" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Gjelder alltid</Button>
     </p>
 
@@ -611,6 +612,33 @@
             </div>
         }
         <Pagination Total="AutomatedPlans.Count" PageSize="PlansPerPage" Page="_planPage" PageChanged="p => _planPage = p" Label="Sider med automatiserte testplaner" Noun="testplaner" PreviousText="Forrige" NextText="Neste" PreviousLabel="Forrige side" NextLabel="Neste side" OfText="av" PageText="side" Numbered="true" TestIdPrefix="ug-howto-plans" />
+    </Card>
+
+    <Card id="tp-lifecycle" Title="Arkivere, gjenopprette og slette – og hva verktøyene viser" HeadingLevel="3" Icon="IconName.Archive" Color="UiColor.Warning" Class="ug-howto-card">
+        <p class="ug-howto-note">Verktøyene under Verktøy leser testplanene fra Testplaner. Det du gjør med en testplan der, ser du igjen i verktøyene. Ekte eksempel: en kopi av «US 52881 – kodemappinger via API Quality Review».</p>
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Arkiver testplanen" Where="Testplaner → testplanens ⋯ → «Arkiver»" Result="I API Quality Review («Automated testplans» og «Testplans checked by API review»), Performance Test Review, Frontend Quality Review og Pipeline Review står testplanen med merket «Archived». Den kan ikke velges eller kjøres, og hjelpeteksten sier «Archived in Testplaner. Restore it there to run it.»">
+                Testplanen flyttes til «Arkiverte». Resultatene den har fått, blir værende.
+            </Step>
+            <Step Title="Gjenopprett den" Where="Testplaner → «Arkiverte» → «Gjenopprett»" Result="Merket «Archived» forsvinner, og testplanen kan velges og kjøres igjen i verktøyene.">
+                Testplanen er aktiv igjen, med de samme testtilfellene og resultatene.
+            </Step>
+            <Step Title="Slett en testplan du ikke trenger" Where="Testplaner → «Arkiverte» → «Slett …» (skriv navnet)" Result="Testplanen er borte fra Testplaner og fra verktøyene.">
+                «Slett …» finnes bare under «Arkiverte»: arkiver testplanen først. Det gjelder også testplaner merket «Fra BirkNext». En testplan merket «Fra BirkNext · felles» kan verken arkiveres eller slettes.
+            </Step>
+            <Step Title="Fikk du slettet en testplan fra BirkNext?" Where="Testplaner → «Arkiverte» → «Hent på nytt fra BirkNext»">
+                Du får en ny kopi av testplanen, med testdataene den bruker. Verktøyene viser den igjen.
+            </Step>
+            <Step Title="Dependency Review, Integration Quality Review og UI Test Automation" Where="Dependency Review → Automation · Integration Quality Review → Skolenærvær · UI Test Automation" Result="Dependency Review: «… is archived in Testplaner: its cases are not answered here. Restore it there to see them again.»">
+                Når Renovate-testplanen (for eksempel «M2LB.Common – Renovate og automatisk versjonsøkning») er arkivert, svarer ikke Dependency Review på testtilfellene, og den sier hvorfor. «Registrer i testplaner» i Skolenærvær og «Record in testplans» i Pipeline Review skriver bare til aktive testplaner. UI Test Automation viser ikke en arkivert testplan uten valgte elementer.
+            </Step>
+            <Step Title="En gammel lenke til en slettet testplan" Where="«Kjør i API Quality Review»-lenke lagret før testplanen ble slettet" Result="«The testplan in the link no longer exists … Nothing was run automatically.»">
+                API Quality Review viser det forrige valget ditt og kjører ingenting automatisk. Velg testplanen du vil kjøre, og trykk «Run».
+            </Step>
+            <Step Title="Kopi og original får samme resultat" Where="Testgjennomføring for begge testplanene">
+                Verktøyene registrerer resultatet på testtilfellet i alle aktive testplaner som har det. Er både kopien og originalen aktive, får begge resultatet. Arkiver den du ikke vil ha resultater i.
+            </Step>
+        </StepList>
     </Card>
 
     <Card id="tp-always" Title="Hver automatisert kjøring: dette gjelder alltid" HeadingLevel="3" Icon="IconName.ShieldCheckmark" Color="UiColor.Success" Class="ug-howto-card">

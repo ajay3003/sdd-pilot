@@ -16,6 +16,12 @@ namespace BirkNext.Api.Services.TestPlanning;
 /// </summary>
 public sealed partial class TestPlanSuggestionService
 {
+    /// <summary>2026-12-12 (D5): the archived plans of the project with their seed/permanent definition key, so a tool can say a plan it
+    /// automates is archived instead of its cases silently disappearing.</summary>
+    public async Task<List<(Guid PlanId, string PlanName, string? DefinitionKey)>> ArchivedPlansAsync(string? projectKey, CancellationToken ct = default) =>
+        [.. (await ProjectPlanRowsAsync(projectKey, includeArchived: true, ct)).Where(x => x.Row.Lifecycle == ArchivedState)
+            .Select(x => (x.Plan.Id, x.Row.PlanName, x.Plan.PermanentKey ?? x.Plan.SeedKey))];
+
     private async Task<List<(TestPlanDraftRecord Row, TestPlanDraft Plan)>> ProjectPlanRowsAsync(string? projectKey, bool includeArchived, CancellationToken ct)
     {
         var key = string.IsNullOrWhiteSpace(projectKey) ? null : TestScenarioDiscoveryService.Key(projectKey);

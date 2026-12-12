@@ -141,6 +141,25 @@ public sealed class RuleCheckTests
         report.NotCheckable.Should().ContainSingle().Which.CaseId.Should().Be("REN-03");
     }
 
+    [Fact]
+    public void An_archived_Renovate_plan_about_this_repository_is_named_as_archived_instead_of_its_cases_disappearing()
+    {
+        // 2026-12-12 (D5, TesterJourneysRealM2lbTests): archiving the seeded Renovate plan made its cases vanish from Dependency Review with no reason.
+        var archivedHere = Guid.NewGuid();
+        var archivedElsewhere = Guid.NewGuid();
+        var unrelated = Guid.NewGuid();
+        var report = RenovateRuleCheck.Build(Review(Renovate, Csproj), new ManualTestingOverview { ProjectKey = "m2lb" }, archived:
+        [
+            (archivedHere, "M2LB.Common Renovate", "m2lb-common-renovate"),
+            (archivedElsewhere, "M2LB Renovate-regler", "m2lb-renovate-skolenaervaer"),
+            (unrelated, "Kode 6/7 – manuell test", null),
+        ]);
+
+        report.Cases.Should().BeEmpty();
+        report.ArchivedPlans.Should().ContainSingle().Which.Should().Be(new RuleCheckArchivedPlan(archivedHere, "M2LB.Common Renovate"),
+            "only an archived plan whose cases this repository's files answer is named; plans about another repository or without a rule-check definition are not");
+    }
+
     /// <summary>2026-12-09 (AutomatedTestplanToolWorkflowTests): in a real seeded plan a case has the plan's own id («manual-…») and the definition's id
     /// as its stable id; before, no case of a real seeded plan was answered (every one was «Not answered by the files»).</summary>
     [Fact]

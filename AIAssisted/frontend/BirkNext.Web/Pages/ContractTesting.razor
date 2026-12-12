@@ -1864,6 +1864,13 @@
             else
             {
                 var candidates = (_contracts ?? []).Where(c => c.ProjectKey is not null && Matches(_configureFilter ?? "", c.Name, c.Key, c.Module)).ToList();
+                // 2026-12-12 (ToolTabsStandInTests, D6): contracts imported by file or URL belong to no project by design (a source import adopts them);
+                // say so instead of an unexplained «0 contract(s)».
+                var unscoped = (_contracts ?? []).Count(c => c.ProjectKey is null);
+                if (unscoped > 0)
+                {
+                    <p class="ct-muted" role="note" data-testid="ct-configure-unscoped">@unscoped contract(s) imported from a file or URL are not listed: they belong to no project. Import the contract from the project's source (Import › From Source Analysis) to configure it here.</p>
+                }
                 <p class="ct-muted">Environment <strong>@_environmentName</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@_environment.EnvironmentType</Tag> <code>@_environment.TargetUrl</code>. Preview first: nothing is saved or sent until you apply the rows you approve.</p>
                 <div class="ct-filterbar">
                     <input type="search" class="form-control ct-search" placeholder="Search contracts or modules" aria-label="Search contracts" data-testid="ct-configure-search" @bind="_configureFilter" @bind:event="oninput" />
