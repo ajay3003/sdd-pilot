@@ -1,0 +1,57 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:5b0c2f4e-7d1a-4c55-9e1f-0a2b3c4d5e01",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "container",
+      "name": "m2lb/personservice",
+      "version": "build-2026.12.10"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "glibc",
+      "version": "2.38-10.azl3",
+      "purl": "pkg:rpm/azurelinux/glibc@2.38-10.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "openssl-libs",
+      "version": "3.3.3-2.azl3",
+      "purl": "pkg:rpm/azurelinux/openssl-libs@3.3.3-2.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "icu",
+      "version": "72.1.0.3-1.azl3",
+      "purl": "pkg:rpm/azurelinux/icu@72.1.0.3-1.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "krb5",
+      "version": "1.21.3-2.azl3",
+      "purl": "pkg:rpm/azurelinux/krb5@1.21.3-2.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "tzdata",
+      "version": "2025b-1.azl3",
+      "purl": "pkg:rpm/azurelinux/tzdata@2025b-1.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "ca-certificates-base",
+      "version": "3.0.0-8.azl3",
+      "purl": "pkg:rpm/azurelinux/ca-certificates-base@3.0.0-8.azl3?distro=azurelinux-3.0"
+    },
+    {
+      "type": "library",
+      "name": "libgcc",
+      "version": "13.2.0-7.azl3",
+      "purl": "pkg:rpm/azurelinux/libgcc@13.2.0-7.azl3?distro=azurelinux-3.0"
+    }
+  ]
+}

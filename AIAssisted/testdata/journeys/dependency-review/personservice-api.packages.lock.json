@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "Azure.Identity": {
+        "type": "Direct",
+        "requested": "[1.21.0, )",
+        "resolved": "1.21.0"
+      },
+      "Azure.Messaging.ServiceBus": {
+        "type": "Direct",
+        "requested": "[7.21.0, )",
+        "resolved": "7.21.0"
+      },
+      "HotChocolate.AspNetCore": {
+        "type": "Direct",
+        "requested": "[16.8.1, )",
+        "resolved": "16.8.1"
+      },
+      "M2LB.Common": {
+        "type": "Direct",
+        "requested": "[6.3.0, )",
+        "resolved": "6.3.0"
+      },
+      "Microsoft.EntityFrameworkCore.SqlServer": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0"
+      },
+      "WolverineFx": {
+        "type": "Direct",
+        "requested": "[6.67.1, )",
+        "resolved": "6.67.1"
+      },
+      "Azure.Core": {
+        "type": "Transitive",
+        "resolved": "1.47.1"
+      }
+    }
+  }
+}
