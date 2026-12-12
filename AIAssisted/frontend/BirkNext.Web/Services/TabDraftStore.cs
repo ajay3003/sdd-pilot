@@ -20,6 +20,13 @@ public static class TabDraftStore
     /// <summary>Finn og forstå's search, filters and work queue for this tab and project (kept when the tester comes back from Plan &amp; prepare).</summary>
     public static string DiscoverFilterKey(string projectKey) => $"{Prefix}mtd-filter.{projectKey}";
 
+    /// <summary>
+    /// The same, for one workspace: Manual Testing and Technical Testing each remember their own search and filters (Technical under
+    /// «technical|project»). Every page that hands Finn og forstå a filter writes it here, for the workspace it opens (2026-12-12: the drill-throughs
+    /// wrote the manual key while Technical Testing read its own, so «Test nå» and the figures lost their selection there).
+    /// </summary>
+    public static string DiscoverFilterKey(string projectKey, bool technical) => DiscoverFilterKey(technical ? $"technical|{projectKey}" : projectKey);
+
     /// <summary>Finn og forstå's working context for this tab and project: the user story group, the open scenario and the tab (restored on return).</summary>
     public static string DiscoverContextKey(string projectKey) => $"{Prefix}mtd-context.{projectKey}";
 

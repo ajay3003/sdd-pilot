@@ -1810,8 +1810,8 @@
     {
         if (_ws?.ProjectKey is { } key)
         {
-            var filter = await TabDraftStore.ReadAsync<ScenarioBrowserPresentation.Filter>(JS, TabDraftStore.DiscoverFilterKey(key)) ?? new ScenarioBrowserPresentation.Filter();
-            await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(key), filter with { Story = c.Generated.Story?.Key, Queue = null, Query = "", Identities = null, Selection = null });
+            var filter = await TabDraftStore.ReadAsync<ScenarioBrowserPresentation.Filter>(JS, TabDraftStore.DiscoverFilterKey(key, Technical)) ?? new ScenarioBrowserPresentation.Filter();
+            await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(key, Technical), filter with { Story = c.Generated.Story?.Key, Queue = null, Query = "", Identities = null, Selection = null });
             await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverContextKey(key),
                 new ScenarioWorkspacePresentation.WorkContext(c.Generated.Story?.Key, scenarioId, ScenarioWorkspacePresentation.Tabs.Scenarios, c.EffectiveTitle));
         }

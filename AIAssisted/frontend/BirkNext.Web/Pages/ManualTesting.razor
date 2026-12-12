@@ -180,11 +180,8 @@
                         <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.testPlans"><span class="mto-kpi-k">Testplaner</span><span class="mto-kpi-v">@fig.Plans</span>
                             @if (explain) { <span class="mto-kpi-e" data-explain="true">Med testtilfeller i utvalget</span> }</a>
                     }
-                    @* 2026-11-26: optional user story status and scenario type figures (unique stories / unique acceptance scenarios; «—» when unavailable). *@
-                    @Kpi("metric.usInProgress", "US under utvikling", O.StoriesInProgress(slice), "Noen, men ikke alle, oppgaver i tasks.md er fullført", explain)
-                    @Kpi("metric.usOpenTasks", "US med uferdige oppgaver", O.StoriesWithOpenTasks(slice), "Minst én direkte oppgave er ikke fullført", explain)
-                    @Kpi("metric.usTasksCompleted", "US-oppgaver fullført", O.StoriesTasksCompleted(slice), "Alle oppgaver avkrysset — ikke det samme som implementert", explain)
-                    @Kpi("metric.usNeedsClarification", "US-status må avklares", O.StoriesNeedingClarification(slice), "Motstridende eller uforklarte oppgavemarkeringer", explain)
+                    @* 2026-11-26: optional scenario type figures (unique acceptance scenarios; «—» when unavailable). The four US tiles moved into
+                       «Brukerhistorier» (2026-12-12). *@
                     @Kpi("metric.functionalScenarios", "Funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.Functional), "Akseptansescenarioer om oppførsel eller resultat", explain)
                     @Kpi("metric.nonFunctionalScenarios", "Ikke-funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.NonFunctional), "Blandede scenarioer telles ikke her", explain)
                     @* 2026-12-04: shared test plans (whole project): shown only when the project has one. *@
@@ -214,6 +211,8 @@
                     }
                 </section>
 
+                @if (StoriesSlot == 0) { @StoriesSection(ov) }
+
                 @* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» directly after the key figures — the plans and the scenarios' readiness are
                    visible without scrolling past follow-up lists. Order: key figures → this → «Viktig å følge opp» → modules and detailed analysis. *@
                 @if (On("panel.testPlans") && ov.Plans.Count > 0 || On("chart.scenarioReadiness") || On("panel.recentChanges") && ov.RecentRevisions.Count > 0)
@@ -239,6 +238,8 @@
                         </div>
                     </section>
                 }
+
+                @if (StoriesSlot == 1) { @StoriesSection(ov) }
 
                 @* «Dette bør følges opp»: only follow-up computed from stored data; a short empty state when nothing in the scope needs it. *@
                 var actionWidgets = new[] { "panel.p1Attention", "chart.blockers", "chart.sourceChanges" }.Where(On).ToList();
@@ -302,6 +303,8 @@
                         </div>
                     </section>
                 }
+
+                @if (StoriesSlot == 2) { @StoriesSection(ov) }
 
                 @* A follow-up list (UX-107) opens directly under «Viktig å følge opp», compact; a chart's list opens next to its chart further down. *@
                 @if (_drill is { } fk && IsFollowUpDrill(fk.Chart) && !OpensScenarios(fk.Chart, fk.Key) && DrillFor(slice, fk.Chart, fk.Key) is { } followDrill)
@@ -426,14 +429,12 @@
                     @DrillPanel(drill)
                 }
 
-                var moreWidgets = new[] { "chart.usImplementation", "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" };
+                var moreWidgets = new[] { "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" };
                 @if (moreWidgets.Any(On))
                 {
                     <section class="mto-band" aria-labelledby="mto-band-more-h" data-testid="mto-band" data-band="more">
                         <h2 class="mto-band-h" id="mto-band-more-h">Detaljert analyse</h2>
                         <div class="mto-grid mto-grid-3">
-                            @Chart("chart.usImplementation", "Implementeringsframdrift for brukerhistorier", O.StoryImplementation(slice),
-                                slice.StoriesAvailable ? "Fra oppgavene i tasks.md; hver brukerhistorie telles én gang. «US-oppgaver fullført» er ikke det samme som implementert." : "Ikke tilgjengelig: oppgavene i tasks.md er ikke lest for denne importen.", false)
                             @Chart("chart.scenarioTypes", "Scenarioer etter type", O.ScenarioTypes(slice), "Akseptansescenarioer; et blandet scenario telles bare som blandet.", false)
                             @Chart("chart.nfrCategories", "Ikke-funksjonelle scenarioer per kategori", O.NonFunctionalCategories(slice), "Ikke-funksjonelle og blandede scenarioer; et scenario med flere kvalitetsegenskaper står i flere søyler.", false)
                             @Chart("chart.gapsByType", "Manglende dekning etter type", O.GapsByType(slice), "Akseptansescenarioer uten lagret testtilfelle.", false)
@@ -446,6 +447,7 @@
                         </div>
                     </section>
                 }
+                @if (StoriesSlot == 3) { @StoriesSection(ov) }
             }
         }
         else if (facts.ProjectKey is not null)
@@ -557,6 +559,8 @@
     private bool _executionEnabled;
     // ── Testoversikt ──
     private ManualTestingOverview? _overview;
+    /// <summary>The overview before <see cref="O.ForManual"/> (2026-12-12): «Brukerhistorier» reads the story status and decisions of the whole project.</summary>
+    private ManualTestingOverview? _fullOverview;
     private ManualTestingDashboardSettings _dashboard = new();
     private bool _overviewLoading;
     private string? _overviewError, _scopeError, _module, _specPath, _pack;
@@ -567,6 +571,22 @@
     private int _overviewGeneration;
 
     private bool On(string id) => View.IsOn(id);
+
+    /// <summary>Where «Brukerhistorier» stands (System Settings → Testoversikt; 0 = after the key figures).</summary>
+    private int StoriesSlot => ManualTestingDashboard.SlotOf(View, ManualTestingDashboard.StoriesSection);
+
+    /// <summary>«Brukerhistorier» (2026-12-12): one row per spec user story of the selection, Manual Testing's part.</summary>
+    private RenderFragment StoriesSection(ManualTestingOverview ov) => __builder =>
+    {
+        if (!On(ManualTestingDashboard.StoriesSection)) return;
+        var full = _fullOverview is { } f && f.ProjectKey == ov.ProjectKey ? f : ov;
+        <div class="mto-band" data-testid="mto-band" data-band="stories">
+            <div data-testid="mto-widget" data-widget="@ManualTestingDashboard.StoriesSection">
+                <BirkNext.Web.Components.ManualTesting.StoryStatusSection Rows="StoryOverviewPresentation.Rows(full, ov, CurrentScope, StoryOverviewPresentation.Board.Manual)"
+                    Board="StoryOverviewPresentation.Board.Manual" Comparison="full.StoryChanges" ProjectKey="@ov.ProjectKey" ProjectName="@_ws?.ProjectName" />
+            </div>
+        </div>
+    };
 
     private O.Scope CurrentScope => _level switch
     {
@@ -1681,6 +1701,7 @@
             _classificationStatus = classification;
             _manualE2E = manualE2E;
             // Technical Testing V2 (2026-11-28): the manual population — technical-only work is in Teknisk testoversikt (see O.ForManual).
+            _fullOverview = overview;
             _overview = overview is null ? null : O.ForManual(overview); _overviewError = overview is null ? error ?? "Ukjent feil." : null;
             if (overview is not null) _overviewReadAt = DateTimeOffset.Now;
             _dashboard = settings ?? new();

@@ -26,7 +26,7 @@
             else
             {
                 <h2 id="mtds-title" class="gsx-title">Manual Testing — Testoversikt default layout</h2>
-                <p class="gsx-subtitle">Choose which key figures, charts and follow-up panels the Testoversikt dashboard shows. Execution results are never part of it.
+                <p class="gsx-subtitle">Choose which key figures, charts, sections and follow-up panels the Testoversikt dashboard shows, and where «Brukerhistorier» stands.
                     Testers change the same layout on Testoversikt with «Tilpass oversikten»; there is no separate per-user layout.</p>
             }
         </div>
@@ -58,11 +58,22 @@
                     @foreach (var w in items)
                     {
                         var widget = w;
-                        <li class="@(IsOn(widget.Id) != _saved.IsOn(widget.Id) ? "is-changed" : null)">
-                            <label class="mtds-switch" title="@widget.Description">
-                                <input type="checkbox" role="switch" checked="@IsOn(widget.Id)" disabled="@_busy" @onchange="e => _edits[widget.Id] = e.Value is true" data-testid="mtds-toggle" data-widget="@widget.Id" />
-                                <span><strong>@widget.Title</strong><span class="gsx-muted mtds-desc">@widget.Description</span></span>
-                            </label>
+                        <li class="@(IsOn(widget.Id) != _saved.IsOn(widget.Id) || SlotChanged(widget.Id) ? "is-changed" : null)">
+                            @* 2026-12-12: the kit's Switch (the test id and widget id are on its input). *@
+                            <Switch Checked="@IsOn(widget.Id)" CheckedChanged="on => _edits[widget.Id] = on" Disabled="@_busy" Label="@widget.Title" Description="@widget.Description"
+                                    title="@widget.Description" data-testid="mtds-toggle" data-widget="@widget.Id" />
+                            @if (ManualTestingDashboard.SectionSlots(widget.Id) is { Count: > 0 } slots)
+                            {
+                                var slot = SlotOf(widget.Id);
+                                @* «Brukerhistorier» (2026-12-12): a section with a place on the board; moved between the board's sections. *@
+                                <span class="mtds-tile-tools mtds-slot" data-testid="mtds-slot" data-widget="@widget.Id" data-slot="@slot">
+                                    <span class="gsx-muted mtds-desc" data-testid="mtds-slot-name">Position: @slots[slot]</span>
+                                    <Button Size="UiSize.Sm" Disabled="@(_busy || slot == 0)" OnClick="() => MoveSlot(widget.Id, -1)"
+                                            Title="@(slot == 0 ? "Already at the top" : $"Move to «{slots[slot - 1]}»")" aria-label="@($"Move {widget.Title} up")" data-testid="mtds-slot-up">↑</Button>
+                                    <Button Size="UiSize.Sm" Disabled="@(_busy || slot == slots.Count - 1)" OnClick="() => MoveSlot(widget.Id, 1)"
+                                            Title="@(slot == slots.Count - 1 ? "Already at the bottom" : $"Move to «{slots[slot + 1]}»")" aria-label="@($"Move {widget.Title} down")" data-testid="mtds-slot-down">↓</Button>
+                                </span>
+                            }
                         </li>
                     }
                 </ul>
@@ -166,9 +177,20 @@
 
     /// <summary>The changes not saved yet (switches that differ from the saved setup, and the structure).</summary>
     private int ChangeCount => _saved is null ? 0
-        : _edits.Count(e => e.Value != _saved.IsOn(e.Key)) + (_structureEdit is not null && _structureEdit != _saved.EffectivePlanStructure ? 1 : 0);
+        : _edits.Count(e => e.Value != _saved.IsOn(e.Key)) + (_structureEdit is not null && _structureEdit != _saved.EffectivePlanStructure ? 1 : 0)
+          + _slotEdits.Keys.Count(SlotChanged);
 
-    private void DiscardEdits() { _edits.Clear(); _structureEdit = null; _notice = null; }
+    private void DiscardEdits() { _edits.Clear(); _slotEdits.Clear(); _structureEdit = null; _notice = null; }
+
+    // ── Section positions (2026-12-12: «Brukerhistorier»; not saved until «Save changes») ──
+    private readonly Dictionary<string, int> _slotEdits = new(StringComparer.Ordinal);
+    private int SlotOf(string id) => _slotEdits.TryGetValue(id, out var s) ? s : _saved is null ? 0 : ManualTestingDashboard.SlotOf(_saved, id);
+    private bool SlotChanged(string id) => _saved is not null && _slotEdits.TryGetValue(id, out var s) && s != ManualTestingDashboard.SlotOf(_saved, id);
+    private void MoveSlot(string id, int delta)
+    {
+        var to = SlotOf(id) + delta;
+        if (to >= 0 && to < ManualTestingDashboard.SectionSlots(id).Count) _slotEdits[id] = to;
+    }
 
     private ManualTestingDashboardSettings? _saved;
 
@@ -236,7 +258,8 @@
     private ITestPlanSuggestionsApiService? Api => Services.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
 
     private bool IsOn(string id) => _edits.TryGetValue(id, out var on) ? on : _saved!.IsOn(id);
-    private bool Dirty => _saved is not null && (_edits.Any(e => e.Value != _saved.IsOn(e.Key)) || _structureEdit is not null && _structureEdit != _saved.EffectivePlanStructure);
+    private bool Dirty => _saved is not null && (_edits.Any(e => e.Value != _saved.IsOn(e.Key)) || _structureEdit is not null && _structureEdit != _saved.EffectivePlanStructure
+        || _slotEdits.Keys.Any(SlotChanged));
     private string? _structureEdit;
     private string EffectiveStructure => _structureEdit ?? _saved?.EffectivePlanStructure ?? PlanStructureTemplates.Default;
 
@@ -258,9 +281,11 @@
         {
             var changed = _edits.Where(e => e.Value != _saved!.IsOn(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
             var structure = _structureEdit is not null && _structureEdit != _saved!.EffectivePlanStructure ? _structureEdit : null;
-            var (settings, error) = await api.SaveDashboardSettingsAsync(new SaveManualTestingDashboardSettingsRequest(changed, PlanStructure: structure));
+            var slots = _slotEdits.Where(e => SlotChanged(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+            var (settings, error) = await api.SaveDashboardSettingsAsync(new SaveManualTestingDashboardSettingsRequest(changed, PlanStructure: structure)
+                { Slots = slots.Count == 0 ? null : slots });
             if (settings is null) { _error = error; return; }
-            _saved = settings; _edits.Clear(); _structureEdit = null; _notice = Part == "structure" ? "Saved. New test plans made from selected scenarios use this grouping." : "Saved. The dashboard uses the new setup the next time it is opened.";
+            _saved = settings; _edits.Clear(); _slotEdits.Clear(); _structureEdit = null; _notice = Part == "structure" ? "Saved. New test plans made from selected scenarios use this grouping." : "Saved. The dashboard uses the new setup the next time it is opened.";
         }
         finally { _busy = false; }
     }
@@ -279,7 +304,7 @@
                 _ => new SaveManualTestingDashboardSettingsRequest(null, ResetToDefaults: true),
             });
             if (settings is null) { _error = error; return; }
-            _saved = settings; _edits.Clear(); _structureEdit = null; _confirmReset = false; _notice = "The default dashboard is restored.";
+            _saved = settings; _edits.Clear(); _slotEdits.Clear(); _structureEdit = null; _confirmReset = false; _notice = "The default dashboard is restored.";
         }
         finally { _busy = false; }
     }

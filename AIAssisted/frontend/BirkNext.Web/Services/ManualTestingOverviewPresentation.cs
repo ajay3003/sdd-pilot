@@ -584,8 +584,6 @@ public static class ManualTestingOverviewPresentation
             ("chart.nfrCategories", _) => Enum.TryParse<QualityAttribute>(key, out var quality)
                 ? Scenarios($"Scenarioer som gjelder {ScenarioTypeClassifier.Label(quality).ToLowerInvariant()}", d => d.Scenario.IsAcceptanceScenario && (d.Scenario.Qualities ?? []).Contains(quality)) : null,
             ("chart.gapsByType", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer uten testtilfeller", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key && d.Open),
-            ("chart.usImplementation", _) => Enum.TryParse<UserStoryTaskStatus>(key, out var status)
-                ? new(chart, key, $"Brukerhistorier: {UserStoryStatusText.Label(status)}", [], []) { Stories = [.. s.Stories.Where(x => x.Status == status)], StoryStatus = status } : null,
             // 2026-12-02: the count leaves requirements without a scenario out; the list did not (a P1 requirement-only row would have been listed).
             ("panel.p1Attention", "p1-uncovered") => EligibleDrill("P1-scenarioer uten testtilfeller", d => d.Scenario.Priority == "P1" && d.Open),
             ("panel.p1Attention", "p1-approval") => Cases("P1-testtilfeller som venter på godkjenning", x => x.Priority == "P1" && x.Review != TestCaseReviewState.Accepted),
@@ -604,11 +602,6 @@ public static class ManualTestingOverviewPresentation
     /// <summary>Unique user stories per figure (a story counts once; each has exactly one task status). Null when the status is unavailable.</summary>
     public static int? StoryCount(Slice s, Func<OverviewStoryStatus, bool> match) => s.StoriesAvailable
         ? s.Stories.DistinctBy(x => Key(x.SpecificationPath, x.StoryKey)).Count(match) : null;
-
-    public static int? StoriesInProgress(Slice s) => StoryCount(s, x => x.Status == UserStoryTaskStatus.InProgress);
-    public static int? StoriesWithOpenTasks(Slice s) => StoryCount(s, x => x.Eligible > 0 && x.Remaining > 0);
-    public static int? StoriesTasksCompleted(Slice s) => StoryCount(s, x => x.Status == UserStoryTaskStatus.TasksCompleted);
-    public static int? StoriesNeedingClarification(Slice s) => StoryCount(s, x => x.Status == UserStoryTaskStatus.NeedsClarification);
 
     /// <summary>«Klargjøring av scenarioer»: unique scenarios per readiness status (mutually exclusive; optional items never count as missing).</summary>
     public static IReadOnlyList<DeliveryBar> ScenarioReadiness(Slice s) =>
@@ -671,14 +664,7 @@ public static class ManualTestingOverviewPresentation
     /// <summary>Acceptance scenarios of exactly one type (a mixed scenario is only «Blandet»). Null when no specification is stored.</summary>
     public static int? ScenariosOfType(Slice s, ScenarioRequirementType type) => s.ScenariosAvailable ? Acceptance(s).Count(sc => sc.Type == type) : null;
 
-    /// <summary>Implementeringsframdrift: user stories per task status — mutually exclusive, so the bars add up to the stories in scope.</summary>
-    public static IReadOnlyList<DeliveryBar> StoryImplementation(Slice s) => !s.StoriesAvailable ? [] :
-        [.. UserStoryStatusText.FilterOrder.Select(st => (st, s.Stories.DistinctBy(x => Key(x.SpecificationPath, x.StoryKey)).Count(x => x.Status == st))).Where(x => x.Item2 > 0)
-            .Select(x => Bar(x.st.ToString(), UserStoryStatusText.Label(x.st), x.Item2, x.st switch
-            {
-                UserStoryTaskStatus.TasksCompleted => DeliveryDashboardTone.Ready, UserStoryTaskStatus.InProgress => DeliveryDashboardTone.Progress,
-                UserStoryTaskStatus.DependencyPending or UserStoryTaskStatus.NeedsClarification => DeliveryDashboardTone.Review, _ => DeliveryDashboardTone.Neutral,
-            }, $"{x.Item2} brukerhistorier"))];
+    // 2026-12-12: the four US tiles and «Implementeringsframdrift for brukerhistorier» are replaced by «Brukerhistorier» (StoryOverviewPresentation).
 
     /// <summary>Scenarioer etter type: acceptance scenarios, each in exactly one type.</summary>
     public static IReadOnlyList<DeliveryBar> ScenarioTypes(Slice s) => !s.ScenariosAvailable ? [] :

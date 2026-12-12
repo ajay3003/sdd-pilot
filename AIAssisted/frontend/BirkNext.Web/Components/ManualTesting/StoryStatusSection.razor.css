@@ -1,0 +1,8 @@
+/* «Brukerhistorier» (2026-12-12): layout only; colours and type come from the kit. */
+::deep .sto-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 .75rem; }
+::deep .sto-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+::deep .sto-story { text-align: left; font-weight: normal; min-width: 16rem; }
+::deep .sto-story .ui-tag { margin: .2rem .25rem 0 0; }
+::deep .sto-row.is-red > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-danger-base-default, #c30000); }
+::deep .sto-row.is-amber > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-warning-base-default, #d47b00); }
+::deep .sto-row.is-green > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-success-base-default, #068718); }

@@ -1,20 +1,56 @@
 namespace BirkNext.TestPlanning;
 
 // ── Testoversikt (Manual Testing dashboard, 2026-11-25) ──────────────────────────────────────────────────────────────────────────
-// Preparation, coverage, readiness, approval and source status of saved test work — never execution results (no «Gjennomført»,
-// «Bestått» or «Feilet» on the dashboard, by decision). One read-only overview from stored records; the page aggregates it per
-// project, module or specification with ManualTestingOverviewPresentation, so every card and chart uses the same definitions.
+// Preparation, coverage, readiness, approval and source status of saved test work. One read-only overview from stored records; the page
+// aggregates it per project, module or specification with ManualTestingOverviewPresentation, so every card and chart uses the same definitions.
+// 2026-12-12 (user decision, «Brukerhistorier» section): execution results ARE shown — Bestått · Feilet · Blokkert · Ikke kjørt per user story,
+// the latest recorded result per case in the plan's current round. The 2026-11-25 rule «never execution results» is lifted because a tester
+// must see clearly whether a story the developers just completed (ticked in tasks.md) has passed its tests; results are read, never inferred.
 
 /// <summary>One configurable part of Testoversikt. <see cref="Id"/> is the stable key stored in the settings (never the title).</summary>
 public sealed record DashboardWidget(string Id, string Group, string Title, string Description, bool DefaultOn);
 
 public static class ManualTestingDashboard
 {
-    public const string Metrics = "Nøkkeltall", Charts = "Grafer", FollowUp = "Oppfølging", Display = "Visning";
+    public const string Metrics = "Nøkkeltall", Charts = "Grafer", FollowUp = "Oppfølging", Display = "Visning", Sections = "Seksjoner";
+
+    /// <summary>2026-12-12: the «Brukerhistorier» section of each board (on by default). It replaces the four optional US tiles and the US chart.</summary>
+    public const string StoriesSection = "panel.stories", TechnicalStoriesSection = "tt.stories";
+
+    /// <summary>2026-12-12: ids of the parts the «Brukerhistorier» section replaced. A stored setup or an older client may still name them: an
+    /// explicit «on» becomes the section's «on» (when the section has no choice of its own), anything else is dropped quietly.</summary>
+    public static readonly IReadOnlyList<string> RetiredStoryParts =
+        ["metric.usInProgress", "metric.usOpenTasks", "metric.usTasksCompleted", "metric.usNeedsClarification", "chart.usImplementation"];
+
+    /// <summary>The setup with retired ids mapped (see <see cref="RetiredStoryParts"/>); the same setup when none is named.</summary>
+    public static ManualTestingDashboardSettings Migrate(ManualTestingDashboardSettings s)
+    {
+        if (!s.Visible.Keys.Any(RetiredStoryParts.Contains) && !(s.KpiOrder ?? []).Any(RetiredStoryParts.Contains)) return s;
+        return s with { Visible = MigrateSwitches(s.Visible), KpiOrder = s.KpiOrder?.Where(id => !RetiredStoryParts.Contains(id)).ToList() };
+    }
+
+    /// <summary>Switches with retired ids mapped to <see cref="StoriesSection"/> (an explicit «on» only) and then left out.</summary>
+    public static Dictionary<string, bool> MigrateSwitches(IReadOnlyDictionary<string, bool> visible)
+    {
+        var result = new Dictionary<string, bool>(visible.Where(e => !RetiredStoryParts.Contains(e.Key)), StringComparer.Ordinal);
+        if (!result.ContainsKey(StoriesSection) && visible.Any(e => RetiredStoryParts.Contains(e.Key) && e.Value)) result[StoriesSection] = true;
+        return result;
+    }
+
+    /// <summary>Where a board's «Brukerhistorier» section can stand (index = the stored slot); the first is the default.</summary>
+    public static IReadOnlyList<string> SectionSlots(string sectionId) => sectionId == TechnicalStoriesSection
+        ? ["Etter «Neste steg»", "Etter «Testplaner»", "Nederst"]
+        : ["Etter nøkkeltallene", "Etter «Testplaner og klargjøring»", "Etter «Viktig å følge opp»", "Nederst"];
+
+    /// <summary>The stored slot of a section, clamped to the board's slots (0 when none is stored).</summary>
+    public static int SlotOf(ManualTestingDashboardSettings s, string sectionId) =>
+        Math.Clamp(s.Slots?.GetValueOrDefault(sectionId) ?? 0, 0, SectionSlots(sectionId).Count - 1);
 
     /// <summary>Every widget with its Norwegian title, a one-line explanation and its default. Defaults apply only when nothing is saved for an id.</summary>
     public static readonly IReadOnlyList<DashboardWidget> Widgets =
     [
+        // 2026-12-12: one row per user story — implementation status from tasks.md, scenarios, test cases, results and the change since the previous import.
+        new(StoriesSection, Sections, "Brukerhistorier", "Én rad per brukerhistorie: implementert (tasks.md), scenarioer, testtilfeller, resultater og endringen siden forrige import. Erstatter US-flisene og US-grafen.", true),
         new("metric.scenarios", Metrics, "Testgrunnlag", "Scenarioforslagene i utvalget fordelt på akseptansescenarioer, dokumenterte tester og krav uten scenario.", true),
         new("metric.testCases", Metrics, "Testtilfeller", "Lagrede testtilfeller i aktive testplaner (fjernede og utgåtte telles ikke).", true),
         new("metric.approved", Metrics, "Godkjente", "Testtilfeller med status Godkjent.", true),
@@ -24,11 +60,7 @@ public static class ManualTestingDashboard
         // side by side (0 and 3 on M2LB) read as a contradiction. A stated-level tile can still be added under «Tilpass oversikten».
         new("metric.e2e", Metrics, "Manuell ende-til-ende-testing (E2E)", "Logiske ende-til-ende-flyter funnet i kilden (kildebekreftede og kandidater) og om scenarioene deres har testtilfeller.", true),
         new("metric.testPlans", Metrics, "Testplaner", "Aktive testplaner med testtilfeller i utvalget.", false),
-        // 2026-11-26: user story implementation status (tasks.md) and acceptance scenario type — optional, off by default.
-        new("metric.usInProgress", Metrics, "US under utvikling", "Brukerhistorier der noen, men ikke alle, oppgavene i tasks.md er fullført.", false),
-        new("metric.usOpenTasks", Metrics, "US med uferdige oppgaver", "Brukerhistorier med minst én oppgave som ikke er fullført.", false),
-        new("metric.usTasksCompleted", Metrics, "US-oppgaver fullført", "Brukerhistorier der alle direkte oppgaver er avkrysset (ikke det samme som implementert).", false),
-        new("metric.usNeedsClarification", Metrics, "US-status må avklares", "Brukerhistorier med motstridende eller uforklarte oppgavemarkeringer.", false),
+        // 2026-11-26: acceptance scenario type — optional, off by default. (The four US tiles of 2026-11-26 are replaced by «Brukerhistorier», 2026-12-12.)
         new("metric.functionalScenarios", Metrics, "Funksjonelle scenarioer", "Akseptansescenarioer som beskriver oppførsel eller resultat.", false),
         new("metric.nonFunctionalScenarios", Metrics, "Ikke-funksjonelle scenarioer", "Akseptansescenarioer som beskriver en kvalitetsegenskap (blandede telles ikke her).", false),
         // 2026-12-04: shared test plans (one tester shares, others import a read-only copy). Shown only when the project has a shared plan.
@@ -48,7 +80,6 @@ public static class ManualTestingDashboard
         // 2026-12-06: «Manuelle og tekniske testtilfeller» removed — Manual Testing's Testoversikt shows no technical figures (user).
         new("chart.history", Charts, "Utvikling i testforberedelse", "Utvikling over tid — bare når historikken finnes.", false),
         new("chart.moduleApproval", Charts, "Godkjenning per modul", "Lagrede og godkjente testtilfeller per modul.", false),
-        new("chart.usImplementation", Charts, "Implementeringsframdrift for brukerhistorier", "Brukerhistorier etter oppgavestatus i tasks.md (hver historie telles én gang).", false),
         new("chart.scenarioReadiness", Charts, "Klargjøring av scenarioer", "Akseptansescenarioer og dokumenterte tester: klar, trenger klargjøring eller trenger gjennomgang (ikke testresultater).", true),
         new("chart.scenarioTypes", Charts, "Scenarioer etter type", "Funksjonelle, ikke-funksjonelle, blandede og uavklarte akseptansescenarioer.", false),
         new("chart.nfrCategories", Charts, "Ikke-funksjonelle scenarioer per kategori", "Kvalitetsegenskaper (ytelse, universell utforming …); et scenario kan ha flere.", false),
@@ -69,6 +100,7 @@ public static class ManualTestingDashboard
     public const string TechnicalPrefix = "tt.", TechnicalDetails = "Flere tall";
     public static readonly IReadOnlyList<DashboardWidget> TechnicalWidgets =
     [
+        new(TechnicalStoriesSection, Sections, "Brukerhistorier", "Én rad per brukerhistorie med tekniske scenarioer eller testtilfeller: implementert (tasks.md), resultater og endringen siden forrige import.", true),
         new("tt.inventory", Metrics, "Kildebeholdning", "Tekniske elementer funnet i kilden (REST, GraphQL, sider, integrasjoner, spesifikasjoner og øvrige) — ikke tester som må lages.", true),
         new("tt.automated", Metrics, "Automatisert i kilden", "Elementer som en test i kilden navngir — ikke kjørt her.", true),
         new("tt.planned", Metrics, "Planlagt", "Tekniske testtilfeller lagret i testplanene, og hvor mange som er klare.", true),
@@ -196,6 +228,9 @@ public sealed record ManualTestingDashboardSettings
     public List<string>? KpiOrder { get; init; }
 
     public Dictionary<string, bool> Visible { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>2026-12-12: where a movable section stands on its board (section id → slot, see <see cref="ManualTestingDashboard.SectionSlots"/>);
+    /// null or missing = the first slot.</summary>
+    public Dictionary<string, int>? Slots { get; init; }
     public DateTimeOffset? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
 
@@ -215,6 +250,8 @@ public sealed record SaveManualTestingDashboardSettingsRequest(Dictionary<string
     public bool ResetTiles { get; init; }
     /// <summary>The KPI row's order to store (null = keep).</summary>
     public List<string>? KpiOrder { get; init; }
+    /// <summary>2026-12-12: section slots to store (merged with the saved ones; null = keep). Only movable sections are accepted.</summary>
+    public Dictionary<string, int>? Slots { get; init; }
     /// <summary>«Tilbakestill standardoppsett» from the customisation mode: visibility, tiles and order go back to the defaults BEFORE the request's own
     /// changes are applied; the plan-structure setting is kept. Presentation only — never scenarios, cases, plans or results.
     /// 2026-12-06: Manual Testing's layout only — Technical Testing's parts are kept (see <see cref="ResetTechnicalLayout"/>).</summary>
@@ -241,6 +278,9 @@ public sealed record ManualTestingOverview
     public List<OverviewStoryStatus> Stories { get; init; } = [];
     /// <summary>False when the project's import holds no task lines at all (story status is then unknown, never zero).</summary>
     public bool StoryStatusAvailable { get; init; }
+    /// <summary>2026-12-12: each story's change since the previous import of the same application (stored per import, compared deterministically);
+    /// null from an older server.</summary>
+    public OverviewStoryComparison? StoryChanges { get; init; }
     /// <summary>Technical Testing V2 (2026-11-28): the testers' explicit Manuell/Teknisk/Begge choices of this project (Finn og forstå, stored per
     /// specification document), with the scenario's source identity when the project's current discovery still holds the candidate.</summary>
     public List<OverviewMethodDecision> MethodDecisions { get; init; } = [];
@@ -253,6 +293,81 @@ public sealed record OverviewMethodDecision(string SpecificationPath, string Can
 /// <summary>One user story's task status, compact (the details are read on demand from the story-status endpoint).</summary>
 public sealed record OverviewStoryStatus(string StoryKey, string StoryId, string Title, string SpecificationPath, string Module, UserStoryTaskStatus Status, int Completed, int Eligible,
     int Remaining);
+
+/// <summary>2026-12-12: how a user story changed since the previous import of the same application (task status in tasks.md).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+public enum StoryChangeKind
+{
+    /// <summary>«Fullført nå»: every task is ticked now, and was not in the previous import.</summary>
+    CompletedNow,
+    /// <summary>«Ny»: the story was not in the previous import.</summary>
+    New,
+    /// <summary>«Pågår videre»: not complete, and more tasks are ticked than in the previous import.</summary>
+    Progressing,
+    /// <summary>«Tilbakegang»: was complete and is not now, or fewer tasks are ticked than before.</summary>
+    Regressed,
+    /// <summary>«Uendret»: the same status and the same number of ticked tasks.</summary>
+    Unchanged,
+    /// <summary>«Fjernet»: in the previous import, not in this one.</summary>
+    Removed,
+}
+
+/// <summary>One story's change. Before/after are null when the story is not in that import.</summary>
+public sealed record OverviewStoryChange(string StoryKey, string StoryId, string Title, string SpecificationPath, StoryChangeKind Change,
+    UserStoryTaskStatus? Before, UserStoryTaskStatus? After, int? CompletedBefore, int? CompletedAfter, int? Eligible);
+
+/// <summary>
+/// 2026-12-12: the stories of this import compared with the previous import of the same application (the previous M2LB ZIP, not a reporting
+/// period). <see cref="Available"/> false with <see cref="Reason"/> when there is nothing to compare with (a first import, an import without source
+/// analysis, or task lines missing); the changes are then not shown (never «Uendret» by guess).
+/// </summary>
+public sealed record OverviewStoryComparison
+{
+    public bool Available { get; init; }
+    public string? Reason { get; init; }
+    /// <summary>The application both imports belong to («M2LB»).</summary>
+    public string? Application { get; init; }
+    public string? PreviousProjectKey { get; init; }
+    public DateTimeOffset? PreviousImportedAt { get; init; }
+    public DateTimeOffset? ImportedAt { get; init; }
+    public List<OverviewStoryChange> Changes { get; init; } = [];
+}
+
+/// <summary>Norwegian labels of <see cref="StoryChangeKind"/> (the column «Siden forrige import»).</summary>
+public static class StoryChangeText
+{
+    public static string Label(StoryChangeKind k) => k switch
+    {
+        StoryChangeKind.CompletedNow => "Fullført nå",
+        StoryChangeKind.New => "Ny",
+        StoryChangeKind.Progressing => "Pågår videre",
+        StoryChangeKind.Regressed => "Tilbakegang",
+        StoryChangeKind.Removed => "Fjernet",
+        _ => "Uendret",
+    };
+
+    public static string Explanation(StoryChangeKind k) => k switch
+    {
+        StoryChangeKind.CompletedNow => "Alle oppgavene i tasks.md er avkrysset nå, men var ikke det i forrige import.",
+        StoryChangeKind.New => "Brukerhistorien fantes ikke i forrige import.",
+        StoryChangeKind.Progressing => "Flere oppgaver er avkrysset enn i forrige import, men ikke alle.",
+        StoryChangeKind.Regressed => "Færre oppgaver er avkrysset enn i forrige import.",
+        StoryChangeKind.Removed => "Brukerhistorien fantes i forrige import, men ikke i denne.",
+        _ => "Samme status og samme antall avkryssede oppgaver som i forrige import.",
+    };
+
+    /// <summary>The change of one story from its status before and after (null = not in that import). Deterministic.</summary>
+    public static StoryChangeKind Of(UserStoryTaskStatus? before, int? completedBefore, UserStoryTaskStatus? after, int? completedAfter)
+    {
+        if (after is null) return StoryChangeKind.Removed;
+        if (before is null) return StoryChangeKind.New;
+        if (after == UserStoryTaskStatus.TasksCompleted && before != UserStoryTaskStatus.TasksCompleted) return StoryChangeKind.CompletedNow;
+        if (before == UserStoryTaskStatus.TasksCompleted && after != UserStoryTaskStatus.TasksCompleted) return StoryChangeKind.Regressed;
+        if ((completedAfter ?? 0) < (completedBefore ?? 0)) return StoryChangeKind.Regressed;
+        if ((completedAfter ?? 0) > (completedBefore ?? 0)) return StoryChangeKind.Progressing;
+        return StoryChangeKind.Unchanged;
+    }
+}
 
 /// <summary>One specification file and its scenarios (unique by source identity).</summary>
 public sealed record OverviewSpecification(string Path, string Module, string Title, List<OverviewScenario> Scenarios);

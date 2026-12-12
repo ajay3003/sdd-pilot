@@ -113,4 +113,52 @@ public sealed class ManualTestingDashboardSettingsStoreTests : IDisposable
         technicalReset.IsOn("tt.next").Should().BeTrue();
         technicalReset.IsOn("chart.priority").Should().BeFalse("Manual Testing's layout is kept");
     }
+
+    /// <summary>2026-12-12: «Brukerhistorier» is on by default on both boards and replaces the four US tiles and the US chart; a stored setup (or an
+    /// older client) that names them does not break: an explicit «on» turns the section on, the rest is dropped quietly.</summary>
+    [Fact]
+    public void Brukerhistorier_is_on_by_default_and_a_stored_setup_naming_the_retired_US_parts_is_migrated()
+    {
+        var store = new ManualTestingDashboardSettingsStore(_dir);
+        store.Read().IsOn(ManualTestingDashboard.StoriesSection).Should().BeTrue();
+        store.Read().IsOn(ManualTestingDashboard.TechnicalStoriesSection).Should().BeTrue();
+        ManualTestingDashboard.AllWidgets.Select(w => w.Id).Should().NotContain(ManualTestingDashboard.RetiredStoryParts);
+
+        // A file written by an earlier version: the US chart on, a US tile off, a US tile in the KPI order, and the section switched off elsewhere.
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "dashboard-settings.json"), """
+            {"visible":{"chart.usImplementation":true,"metric.usOpenTasks":false,"chart.priority":false},"kpiOrder":["metric.usInProgress","metric.scenarios"]}
+            """);
+        var migrated = store.Read();
+        migrated.Visible.Keys.Should().NotContain(ManualTestingDashboard.RetiredStoryParts);
+        migrated.Visible[ManualTestingDashboard.StoriesSection].Should().BeTrue("the US chart was on");
+        migrated.IsOn("chart.priority").Should().BeFalse("other choices are kept");
+        migrated.KpiOrder.Should().Equal("metric.scenarios");
+
+        // An older client sending the retired ids is not refused.
+        var saved = store.Save(new SaveManualTestingDashboardSettingsRequest(new() { ["metric.usTasksCompleted"] = false, [ManualTestingDashboard.StoriesSection] = false }), "lead", DateTimeOffset.UtcNow);
+        saved.IsOn(ManualTestingDashboard.StoriesSection).Should().BeFalse("the section's own choice wins");
+        saved.Visible.Keys.Should().NotContain("metric.usTasksCompleted");
+        new ManualTestingDashboardSettingsStore(_dir).Read().IsOn(ManualTestingDashboard.StoriesSection).Should().BeFalse("it survives a restart");
+    }
+
+    [Fact]
+    public void The_section_slot_is_stored_validated_and_reset_with_its_own_board_only()
+    {
+        var store = new ManualTestingDashboardSettingsStore(_dir);
+        ManualTestingDashboard.SlotOf(store.Read(), ManualTestingDashboard.StoriesSection).Should().Be(0, "right after the key figures by default");
+        store.Save(new SaveManualTestingDashboardSettingsRequest(null) { Slots = new() { [ManualTestingDashboard.StoriesSection] = 3, [ManualTestingDashboard.TechnicalStoriesSection] = 2 } }, "lead", DateTimeOffset.UtcNow);
+        var reread = new ManualTestingDashboardSettingsStore(_dir).Read();
+        ManualTestingDashboard.SlotOf(reread, ManualTestingDashboard.StoriesSection).Should().Be(3);
+        ManualTestingDashboard.SlotOf(reread, ManualTestingDashboard.TechnicalStoriesSection).Should().Be(2);
+
+        var bad = () => store.Save(new SaveManualTestingDashboardSettingsRequest(null) { Slots = new() { [ManualTestingDashboard.TechnicalStoriesSection] = 3 } }, "x", DateTimeOffset.UtcNow);
+        bad.Should().Throw<ArgumentException>("Technical Testing's board has three slots");
+        var unknown = () => store.Save(new SaveManualTestingDashboardSettingsRequest(null) { Slots = new() { ["chart.priority"] = 1 } }, "x", DateTimeOffset.UtcNow);
+        unknown.Should().Throw<ArgumentException>();
+
+        var manualReset = store.Save(new SaveManualTestingDashboardSettingsRequest(null) { ResetLayout = true }, "lead", DateTimeOffset.UtcNow);
+        ManualTestingDashboard.SlotOf(manualReset, ManualTestingDashboard.StoriesSection).Should().Be(0);
+        ManualTestingDashboard.SlotOf(manualReset, ManualTestingDashboard.TechnicalStoriesSection).Should().Be(2, "Technical Testing's layout is kept");
+    }
 }

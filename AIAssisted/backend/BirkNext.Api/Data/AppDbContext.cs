@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<ManualTestRunRecord> ManualTestRuns => Set<ManualTestRunRecord>();
     public DbSet<ManualRunAttachmentRecord> ManualRunAttachments => Set<ManualRunAttachmentRecord>();
     public DbSet<TestPlanAttachmentRecord> TestPlanAttachments => Set<TestPlanAttachmentRecord>();
+    public DbSet<UserStoryStatusRecord> UserStoryStatusRecords => Set<UserStoryStatusRecord>();
     public DbSet<ApiReviewRunRecord> ApiReviewRuns => Set<ApiReviewRunRecord>();
     public DbSet<TechnicalFindingRecord> TechnicalFindings => Set<TechnicalFindingRecord>();
     public DbSet<SpecificationCatalogRecord> SpecificationCatalogs => Set<SpecificationCatalogRecord>();
@@ -1358,6 +1359,24 @@ public class AppDbContext : DbContext
             entity.Property(a => a.WithdrawnBy).HasMaxLength(200);
             entity.Property(a => a.WithdrawReason).HasMaxLength(500);
             entity.HasIndex(a => new { a.DraftId, a.Kind, a.TargetKey });
+        });
+
+        // 2026-12-12: each import's user story status, written once (Testoversikt «Brukerhistorier» → «Siden forrige import»).
+        modelBuilder.Entity<UserStoryStatusRecord>(entity =>
+        {
+            entity.ToTable("user_story_status_records");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.ProjectKey).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.SnapshotKey).HasMaxLength(64).IsRequired();
+            entity.Property(r => r.ApplicationKey).HasMaxLength(200);
+            entity.Property(r => r.StoryKey).HasMaxLength(600).IsRequired();
+            entity.Property(r => r.StoryId).HasMaxLength(40).IsRequired();
+            entity.Property(r => r.Title).HasMaxLength(500).IsRequired();
+            entity.Property(r => r.SpecificationPath).HasMaxLength(500).IsRequired();
+            entity.Property(r => r.Status).HasMaxLength(40).IsRequired();
+            entity.Property(r => r.RuleVersion).HasMaxLength(40).IsRequired();
+            entity.HasIndex(r => new { r.ProjectKey, r.SnapshotKey, r.StoryKey }).IsUnique();
+            entity.HasIndex(r => r.ApplicationKey);
         });
 
         // User-owned grouping and US → FR review decisions per project and specification (2026-11-24). One row per (project, specification).

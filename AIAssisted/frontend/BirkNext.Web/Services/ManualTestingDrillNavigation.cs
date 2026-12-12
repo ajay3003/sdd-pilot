@@ -61,7 +61,7 @@ public static class ManualTestingDrillNavigation
     {
         if (identities.Count == 0) return "Utvalget er tomt.";
         if (await SelectSpecificationAsync(services, module, specificationPath) is { } refused) return refused;
-        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), ScenarioBrowserPresentation.FromOverview(identities, label));
+        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey, TestingWorkspaceRoutes.IsTechnical(nav)), ScenarioBrowserPresentation.FromOverview(identities, label));
         // The open scenario of an earlier visit is not part of this selection: the first scenario of the selection opens.
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(null, null));
         nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
@@ -85,7 +85,7 @@ public static class ManualTestingDrillNavigation
     /// selection (the scope is not changed) and opening no earlier scenario.</summary>
     public static async Task OpenFilteredAsync(IJSRuntime js, NavigationManager nav, string projectKey, ScenarioBrowserPresentation.Filter filter)
     {
-        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), filter);
+        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey, TestingWorkspaceRoutes.IsTechnical(nav)), filter);
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(null, null));
         nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
     }
@@ -99,7 +99,7 @@ public static class ManualTestingDrillNavigation
     {
         if (await SelectSpecificationAsync(services, module, specificationPath) is { } refused) return refused;
         var filter = new ScenarioBrowserPresentation.Filter(All: true, Story: storyKey, ImplementationStatus: storyKey is null ? status?.ToString() : null);
-        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), filter);
+        await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey, TestingWorkspaceRoutes.IsTechnical(nav)), filter);
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(storyKey, null));
         nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
         return null;

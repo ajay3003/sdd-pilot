@@ -72,7 +72,7 @@ public sealed class ManualTestingDashboardSettingsCardTests : BunitContext
             .ReturnsAsync((new ManualTestingDashboardSettings { Visible = new() { ["chart.history"] = true } }, (string?)null));
         var cut = Render();
 
-        cut.FindAll("[data-testid=mtds-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("Nøkkeltall", "Grafer", "Oppfølging", "Visning");
+        cut.FindAll("[data-testid=mtds-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("Seksjoner", "Nøkkeltall", "Grafer", "Oppfølging", "Visning");
         cut.FindAll("[data-testid=mtds-toggle]").Should().HaveCount(ManualTestingDashboard.Widgets.Count);
         cut.Find("[data-testid=mtds-toggle][data-widget='chart.history']").HasAttribute("checked").Should().BeFalse();
         cut.Find("[data-testid=mtds-save]").HasAttribute("disabled").Should().BeTrue("nothing changed yet");
@@ -115,5 +115,42 @@ public sealed class ManualTestingDashboardSettingsCardTests : BunitContext
         cut.Find("[data-testid=mtds-plan-structure-option][data-structure=module-story]").Change(true);
         cut.Find("[data-testid=mtds-save]").Click();
         _api.Verify(x => x.SaveDashboardSettingsAsync(It.Is<SaveManualTestingDashboardSettingsRequest>(r => r.PlanStructure == PlanStructureTemplates.ModuleStory && r.Visible!.Count == 0), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>2026-12-12: «Brukerhistorier» is a section of each board — a kit switch, on by default, that can be switched off and moved between
+    /// the board's sections; the four US tiles and the US chart are gone from the setup.</summary>
+    [Theory]
+    [InlineData("overview", ManualTestingDashboard.StoriesSection, 4)]
+    [InlineData("technical", ManualTestingDashboard.TechnicalStoriesSection, 3)]
+    public void Brukerhistorier_is_a_section_switch_on_by_default_that_can_be_switched_off_and_moved(string part, string id, int slots)
+    {
+        SaveManualTestingDashboardSettingsRequest? sent = null;
+        _api.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        _api.Setup(x => x.SaveDashboardSettingsAsync(It.IsAny<SaveManualTestingDashboardSettingsRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((SaveManualTestingDashboardSettingsRequest r, CancellationToken _) => sent = r)
+            .ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<ManualTestingDashboardSettingsCard>(p => p.Add(x => x.Part, part));
+        cut.WaitForAssertion(() => cut.Find($"[data-testid=mtds-toggle][data-widget='{id}']"));
+
+        var toggle = cut.Find($"[data-testid=mtds-toggle][data-widget='{id}']");
+        toggle.HasAttribute("checked").Should().BeTrue("on by default");
+        toggle.ClassList.Should().Contain("ui-switch-input", "the kit's Switch");
+        cut.Find("[data-testid=mtds-group][data-group='Seksjoner']").Should().NotBeNull();
+        cut.FindAll("[data-testid=mtds-toggle]").Select(t => t.GetAttribute("data-widget")).Should().NotContain(ManualTestingDashboard.RetiredStoryParts);
+
+        var slot = cut.Find($"[data-testid=mtds-slot][data-widget='{id}']");
+        slot.GetAttribute("data-slot").Should().Be("0");
+        cut.Find($"[data-testid=mtds-slot][data-widget='{id}'] [data-testid=mtds-slot-up]").HasAttribute("disabled").Should().BeTrue();
+        for (var i = 1; i < slots; i++) cut.Find($"[data-testid=mtds-slot][data-widget='{id}'] [data-testid=mtds-slot-down]").Click();
+        cut.Find($"[data-testid=mtds-slot][data-widget='{id}']").GetAttribute("data-slot").Should().Be((slots - 1).ToString());
+        cut.Find($"[data-testid=mtds-slot][data-widget='{id}'] [data-testid=mtds-slot-name]").TextContent.Should().Be("Position: Nederst");
+        cut.Find($"[data-testid=mtds-slot][data-widget='{id}'] [data-testid=mtds-slot-down]").HasAttribute("disabled").Should().BeTrue();
+
+        cut.Find($"[data-testid=mtds-toggle][data-widget='{id}']").Change(false);
+        cut.Find("[data-testid=mtds-unsaved]").TextContent.Should().Be("2 unsaved changes");
+        cut.Find("[data-testid=mtds-save]").Click();
+        sent!.Visible.Should().BeEquivalentTo(new Dictionary<string, bool> { [id] = false });
+        sent.Slots.Should().BeEquivalentTo(new Dictionary<string, int> { [id] = slots - 1 });
     }
 }
