@@ -47,6 +47,8 @@ public sealed class JourneySteps(IPage page, ITestOutputHelper output, string pr
         {
             passed = false;
             detail = e.GetType().Name + ": " + e.Message.Split('\n')[0].Trim();
+            // The full failure (Playwright's call log says what it was waiting for) goes to the test output; the step keeps its first line.
+            output.WriteLine($"STEP-FAILURE|{number}|{name}|{e}");
         }
         if (_pageErrors.Count > errorsBefore)
         {

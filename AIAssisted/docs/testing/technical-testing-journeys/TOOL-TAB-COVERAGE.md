@@ -33,7 +33,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Result › Security (CORS rows, headers, docs exposure) | `aqr-tab-security` | same new test | yes (CORS wildcard+credentials «Issue detected», `/openapi.json` «AsExpected») | yes | stand-in API |
 | Result › Performance / REST (response times) | `aqr-tab-performance`, `aqr-tab-rest` | same new test | yes (slow `/api/children` ≈2 s) | yes | stand-in API |
 | Result › GraphQL, Errors, HTML export | `aqr-tab-*` | ApiQualityReviewWorkflowTests.Defects_are_found_… | yes | open only | stand-in API |
-| Result › Findings → «Prepare test» → case opens in its testplan | `aqr-tab-findings`, `ptf-*` | ToolTabsStandInTests.Api_Quality_Review_review_findings_… | yes (prepared title, plan US 52881, origin run) | yes — opening the case **fails: D1** | stand-in API + synthetic plan |
+| Result › Findings → «Prepare test» → case opens in its testplan | `aqr-tab-findings`, `ptf-*` | ToolTabsStandInTests.Api_Quality_Review_review_findings_… | yes (prepared title, plan US 52881, origin run) | yes — opens in Technical Testing (D1 fixed, run 10) | stand-in API + synthetic plan |
 | Automated testplans: filter, search, run, kept exchange | `?view=testplaner` | AqrRealCallsWorkflowTests.Automated_testplans_filter_search_planned_request_run_and_kept_exchange | yes | yes | stand-in |
 | Automated testplans: US 52881 UT01 run → Passed, FR04 (wrong answer) → Failed, both recorded and kept after reload; Testgjennomføring/Testrapport show both | `atp-run` | ToolTabsStandInTests.Api_Quality_Review_review_findings_… | yes (`atp-case-result[data-outcome]`, stored status by «API Quality Review», «kjørt av API Quality Review») | yes | synthetic plan + TLS stand-in `aqr-standin.birknext.test` through the Local HTTPS proxy (gate `BIRKNEXT_AQR_STANDIN_PORT` / `_CERT_THUMBPRINT`) |
 | Automated testplans: US 52881 autorun, 12 pass / 1 fail | link autorun=1 | AqrUs52881RunWorkflowTests.The_US_52881_testplan_runs_in_API_Quality_Review_on_captured_calls_and_a_wrong_answer_fails | yes | yes | synthetic + TLS stand-in |
@@ -50,7 +50,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 |---|---|---|---|---|---|
 | Modes import/configure/coverage/review | URL `&mode=` | ToolViewsWorkflowTests.Frontend_Performance_and_Contract_check_views_open_by_address | partial | open only | ContractStandIn |
 | Import by URL → Operations/Tests/Changes, run, Execution Results | `ct-open-import` | ContractTestingWorkflowTests.REST_and_GraphQL_contracts_are_tested_a_broken_API_fails_with_findings_and_a_breaking_version_shows_its_impact | yes | yes | ContractStandIn |
-| Import by URL → Configure environment: the URL contract is not offered and the note says why (`ct-configure-unscoped`) | `ct-mode-configure` | ToolTabsStandInTests.Contract_checks_import_configure_run_chain_cover_review_and_retire_a_contract_version | yes (note text, contract not selectable) | yes (by design: a file/URL import belongs to no project) — the note **never shows: D5** | ContractStandIn |
+| Import by URL → Configure environment: the URL contract is not offered and the note says why (`ct-configure-unscoped`) | `ct-mode-configure` | ToolTabsStandInTests.Contract_checks_import_configure_run_chain_cover_review_and_retire_a_contract_version | yes (note text, contract not selectable) | yes (by design: a file/URL import belongs to no project) — the note shows (D5 fixed, run 10) | ContractStandIn |
 | Tests: test data pin + run → Execution Results all Passed | `ct-tab-tests` | same | yes | yes | ContractStandIn |
 | Chains: accept → approve → run | `cview=chains` | same | yes («Search then details» Passed ×2) | yes | ContractStandIn |
 | Coverage | `cview=coverage` | same | yes (operations-executed 2/2) | yes | ContractStandIn |
@@ -72,9 +72,9 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Oversikt › «Fortsett oppsettet» → Guided Setup focused on the next required step | `snt-setup-continue` | same | yes (focus on first required non-ready `js-step`, each open step names its blocker/action) | yes | real M2LB |
 | Flyter Utdanningsdata / Rapportmottak / Periodeavslutning by address (`?tab=…&setup=continue`) | URL | same | yes | yes | real M2LB |
 | Utdanningsdata › step action → Integration Catalog proposals | `js-step-action` | same | yes (`ip-pack-proposal`) | yes | real M2LB |
-| Sikkerhet (Gradert tilgang) → full review → Kode 6/7 testplan in AQR | `snt-area-Security`, `sc-open-full-review` | same | yes (plan selected with cases; not run) | yes — the AQR page **crashes: D2** | real M2LB |
+| Sikkerhet (Gradert tilgang) → full review → Kode 6/7 testplan in AQR | `snt-area-Security`, `sc-open-full-review` | same | yes (plan selected with cases; not run) | yes — the AQR page opens with the plan selected (D2 fixed, run 10) | real M2LB |
 | Verifisering › Runtime Message Verification | `snt-subtab-*` | same | yes (read-only scope, panel) | open only (verify reads protected telemetry) | real M2LB |
-| Verifisering › Source / Architecture Checks → summary action → bind the M2LB application source → rules assessed | `snt-rules-summary-action`, `#iqr-source-integration`, `iqr-primary` | same | yes | yes — **fails: D3** (no integration of the role to bind) | real M2LB |
+| Verifisering › Source / Architecture Checks → summary action «Add the integration for M2LB application» → Target Environment › Integrations → Period Closed (or Education CDC) proposal «Review & add» with the M2LB.zip evidence → saved → bound in Setup & evidence → rules assessed | `snt-rules-summary-action`, `ip-pack-proposal-review`, `ip-edit-*`, `#iqr-source-integration`, `iqr-primary` | same | yes (action label, reason names Education CDC/Period Closed, saved row bound, ≥1 rule not NotAssessed) | yes (D3 fixed, run 10: `skoleadapter-no-person` → Conforms) | real M2LB |
 | Skolenærvær quick run DEV/PROD, dry runs, Rydd opp | URL | SkolenaervaerQuickRunWorkflowTests.Development_environment_seeds_the_setup_runs_every_scenario_dry_and_cleans_up; …Production_environment_is_never_seeded_but_a_dry_run_still_sends_nothing | yes | yes | none (invalid host) |
 | Period lock + History registration | URL | IntegrationQualityReviewRecordRealM2lbTests.A_real_period_lock_against_a_local_stand_in_is_registered_once_a_dry_run_never_and_an_unreachable_target_fails | yes | yes | real M2LB + stand-in |
 | Setup & evidence › Integration journeys › Scenario capability | `ijp-tab-scenarios` | ToolTabsRealM2lbTests.Integration_Quality_Review_result_tabs_… | yes (what each scenario needs, how far verifiable) | open only (read-only matrix) | real M2LB |
@@ -104,7 +104,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Editor › Overview (summary + next step) | `pt-tab-overview` | same | yes | yes | k6 target |
 | Editor › Resources: observation on without a component blocks readiness; a component resolves it | `pt-tab-resources` | same | yes (`resource-config` blocking → resolved) | yes | k6 target |
 | Editor › Run → Results, History baseline, slower run → Compare regression | `pt-tab-*` | same; PerformanceTestReviewWorkflowTests.Scenario_run_baseline_slower_run_shows_the_regression_and_the_report_carries_it | yes | yes | k6 target |
-| Automated testplans: case prepared as a load test → run refused while the environment is unbound (says why) → bound → run recorded → Testgjennomføring | `ptp-case-prepare`, `ptp-case-run` | ToolTabsStandInTests.Performance_Test_Review_… | yes | yes — attribution **fails: D4** («local-user») | k6 target + synthetic plan |
+| Automated testplans: case prepared as a load test → run refused while the environment is unbound (says why) → bound → run recorded → Testgjennomføring | `ptp-case-prepare`, `ptp-case-run` | ToolTabsStandInTests.Performance_Test_Review_… | yes | yes — recorded «Performance Test Review» (D4 fixed, run 9); «Prepare» can open the list instead of the editor: **D6** | k6 target + synthetic plan |
 | Automated testplans: listed, archive status | nav | PerformanceTestplansWorkflowTests.A_performance_case_run_automatically_is_listed_in_Automated_testplans_and_follows_the_plans_archive_status | yes | yes | synthetic |
 | Automated testplans (seeded/archived) | URL | SeededTestplansInToolsRealM2lbTests…; TesterJourneysRealM2lbTests.Archived_copies_… | partial | open only | real M2LB |
 
@@ -115,7 +115,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Section tabs (all) | `pr-tabs[data-key]` | DependencyAndPipelineReviewRealM2lbTests.Dependency_Review_and_Pipeline_Review_show_every_section_and_view_on_M2LB | partial | open only | real M2LB |
 | Overview: counts, DEV/QA validation cards, M2LB triggers and artifacts | `data-key=overview` | ToolTabsRealM2lbTests.Pipeline_Review_section_tabs_show_M2LB_pipelines_stages_templates_and_environments | yes | yes (read-only review) | real M2LB |
 | Flow: every pipeline with its M2LB stages | `data-key=flow` | same | yes | yes | real M2LB |
-| Findings: grouped, naming M2LB pipelines | `data-key=gaps` | same | yes | open only (no decision UI exists) | real M2LB |
+| Findings: grouped, naming M2LB pipelines | `data-key=gaps` | same | yes | accept / dismiss / undo covered by FindingDecisionsRealM2lbTests (c40f42e1) | real M2LB |
 | Tests: gating matrix and test steps | `data-key=tests` | same | yes | yes | real M2LB |
 | Security: six checks with results | `?view=security` | same; PipelineReviewSecurityWorkflowTests.Security_checks_are_shown_per_pipeline_and_recorded_on_the_seeded_testplan_and_an_archived_plan_is_disabled | yes | yes | real M2LB / synthetic |
 | Testplans: «Record in testplans» on the seeded plan; Testgjennomføring/Testrapport «kjørt av Pipeline Review» | `pr-page-views` | same new test; SeededTestplansInToolsRealM2lbTests… | yes | yes | real M2LB |
@@ -130,7 +130,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Landing, sections, export | URL, `dr-section` | DependencyAndPipelineReviewRealM2lbTests.Dependency_Review_and_Pipeline_Review_show_every_section_and_view_on_M2LB | partial | open only | real M2LB |
 | Review with M2LB.Common included | `dr-landing-primary` | ToolTabsRealM2lbTests.Dependency_Review_source_sections_show_M2LB_and_M2LB_Common_rules_packages_and_versions | yes | yes | real M2LB |
 | Update flow (Renovate rules, groups, never-updated Parquet.Net) | section | same | yes | yes | real M2LB |
-| Findings (need review, coverage limitations) | section | same | yes | open only (no decision UI exists) | real M2LB |
+| Findings (need review, coverage limitations) | section | same | yes | accept / dismiss / undo covered by FindingDecisionsRealM2lbTests (c40f42e1) | real M2LB |
 | Dependency mapping (M2LB.Common package at 6.3.0) | section | same | yes | yes | real M2LB |
 | Rule check: select a package → Patch/Minor/Major scenarios | `rc-package-run` | same | yes | yes | real M2LB |
 | Usage, Version differences, Policy & updates, Source scope, Technical details | section | same | yes | yes | real M2LB |
@@ -146,22 +146,42 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 
 ## Results of the new tests
 
-Runner: `scripts/run-workflow-tests.ps1 -FrontendQuality -Performance -M2lbArchive …\testdata\M2LB.zip -M2lbComponentArchives …\testdata\M2LB.Common.zip -Classes …` (published, not `-NoPublish`). Screenshots: `%TEMP%\birknext-wf-tooltabs\shots-run6\E\` (run 6) and `%TEMP%\birknext-wf-tooltabs-standin\shots-run8\E\` (run 8).
+**All calls in these runs went to local stand-ins and the isolated stack** (fresh Postgres database per run, the runner's own API/web ports, AQR TLS stand-in `aqr-standin.birknext.test`, k6 performance stand-in, frontend stand-in site; M2LB data only as the local `testdata` ZIPs). **Nothing was sent to M2LB QA, TT02 or any other protected environment.**
 
-| Test | Run 6 (`birknext_wf_20261212_152826`, all three classes) | Run 8 (`birknext_wf_20261212_171138`, stand-in class alone) | Failing steps = product defects |
+Runner: `scripts/run-workflow-tests.ps1 -FrontendQuality -Performance -M2lbArchive …\testdata\M2LB.zip -M2lbComponentArchives …\testdata\M2LB.Common.zip -Classes ToolTabsRealM2lbTests,ToolTabsStandInTests` (published, not `-NoPublish`). Call the script with `&` from PowerShell: through `powershell -File` a comma list reaches `-Classes` as one string and the runner stops with «Unknown workflow test class».
+
+Runs after the D1–D5 fixes (2135b6a8) and the new D3 journey step:
+- **Run 9** (2026-12-12 22:49, `birknext_wf_20261212_224921`, OutDir `%TEMP%\birknext-wf-dfix2`, fresh publish).
+- **Run 9b** (2026-12-12 23:35, `birknext_wf_20261212_233509`, same OutDir, `-NoPublish`, IQR test alone after the step-25 fix).
+- **Run 10** (2026-12-12 23:47, `birknext_wf_20261212_234700`, OutDir `%TEMP%\birknext-wf-dfix3`, fresh publish). Its screenshots of the D-steps and of D6 are copied to `%TEMP%\birknext-wf-dfix3\shots\`; all screenshots are in `%TEMP%\birknext-shots\E\`.
+
+| Test | Run 9 | Run 10 | Notes |
 |---|---|---|---|
-| ToolTabsRealM2lbTests.Pipeline_Review_section_tabs_show_M2LB_pipelines_stages_templates_and_environments | **Passed** (0:57) | — | — |
-| ToolTabsRealM2lbTests.Dependency_Review_source_sections_show_M2LB_and_M2LB_Common_rules_packages_and_versions | **Passed** (0:33), incl. «Review again» stores a second run | — | — |
-| ToolTabsRealM2lbTests.Contract_checks_import_an_M2LB_source_contract_configure_its_environment_and_see_it_in_project_coverage | **Passed** (1:52) | — | — |
-| ToolTabsRealM2lbTests.Integration_Quality_Review_result_tabs_Skolenaervaer_pack_and_scenario_capability_show_their_own_content_on_M2LB | Failed (6:42), 24/26 steps | — | step 22 → D2, step 25 → D3 |
-| ToolTabsStandInTests.Api_Quality_Review_real_calls_are_saved_and_Seen_in_real_use_categories_filter_and_open_their_verdicts | **Passed** (0:23) | **Passed** (0:12) | — |
-| ToolTabsStandInTests.Api_Quality_Review_review_findings_prepare_a_test_and_an_automated_case_run_is_recorded_in_the_Testrapport | Failed (4:28), 11/12 | Failed (3:20), 11/12 | step 8 → D1 |
-| ToolTabsStandInTests.Contract_checks_import_configure_run_chain_cover_review_and_retire_a_contract_version | Failed (5:00), 6/7 | Failed (2:16), 6/7 | step 2 → D5 |
-| ToolTabsStandInTests.Performance_Test_Review_real_calls_become_a_load_test_that_runs_gets_a_baseline_and_is_recorded_in_a_testplan | Failed (4:40) | Failed (2:30), 13/14 | step 14 → D4 |
-| ToolTabsStandInTests.Dependency_Review_SBOM_deployed_evidence_and_inventory_journeys_end_in_stored_health_results | **Passed** (1:36) | **Passed** (0:24) | — |
-| ToolTabsStandInTests.Frontend_Quality_Review_run_issues_evidence_history_and_the_result_is_recorded_in_the_testplan | **Passed** (2:37) | **Passed** (1:45) | — |
+| ToolTabsRealM2lbTests.Pipeline_Review_section_tabs_show_M2LB_pipelines_stages_templates_and_environments | **Passed** (1:50) | **Passed** (1:01), 11/11 | — |
+| ToolTabsRealM2lbTests.Dependency_Review_source_sections_show_M2LB_and_M2LB_Common_rules_packages_and_versions | **Passed** (0:49) | **Passed** (0:41), 12/12 | — |
+| ToolTabsRealM2lbTests.Contract_checks_import_an_M2LB_source_contract_configure_its_environment_and_see_it_in_project_coverage | **Passed** (2:16) | **Passed** (3:54), 3/3 | — |
+| ToolTabsRealM2lbTests.Integration_Quality_Review_result_tabs_Skolenaervaer_pack_and_scenario_capability_show_their_own_content_on_M2LB | Failed (2:28), 24/26: step 22 timed out (not reproduced), step 25 test bug (fixed) | **Passed** (3:40), 26/26 (run 9b: **Passed** 10:37, 26/26) | D2 (step 22) and D3 (step 25) fixed |
+| ToolTabsStandInTests.Api_Quality_Review_real_calls_are_saved_and_Seen_in_real_use_categories_filter_and_open_their_verdicts | **Passed** (0:29) | **Passed** (0:28), 8/8 | — |
+| ToolTabsStandInTests.Api_Quality_Review_review_findings_prepare_a_test_and_an_automated_case_run_is_recorded_in_the_Testrapport | **Passed** (3:22) | **Passed** (3:32), 12/12 | D1 fixed (step 8) |
+| ToolTabsStandInTests.Contract_checks_import_configure_run_chain_cover_review_and_retire_a_contract_version | **Passed** (6:24) | **Passed** (5:17), 7/7 | D5 fixed (step 2) |
+| ToolTabsStandInTests.Performance_Test_Review_real_calls_become_a_load_test_that_runs_gets_a_baseline_and_is_recorded_in_a_testplan | **Passed** (4:21), 14/14 | Failed (5:33), 10/14 | D4 fixed (run 9 step 14: «Bestått … · Performance Test Review»); run 10 steps 10, 11, 13, 14 → **D6** |
+| ToolTabsStandInTests.Dependency_Review_SBOM_deployed_evidence_and_inventory_journeys_end_in_stored_health_results | **Passed** (1:23) | **Passed** (0:35), 7/7 | — |
+| ToolTabsStandInTests.Frontend_Quality_Review_run_issues_evidence_history_and_the_result_is_recorded_in_the_testplan | **Passed** (3:18) | **Passed** (2:46), 8/8 | — |
 
-`TesterJourneysRealM2lbTests` in run 6: **10/10 passed** (D4/D5 of the coordinator included).
+Every run reported «page errors: 0» (D2's crash also showed as a page error before the fix).
+
+What the fixed D-steps saw (run 10):
+- **D1 (AQR step 8):** opened `technical-testing/plan?draft=…&case=manual-…`.
+- **D2 (IQR step 22):** API Quality Review opens with «Kode 6/7 – API-kall ende til ende» selected and 10 cases; 7 graded-access requirements listed, page errors 0.
+- **D3 (IQR step 25):** action «Add the integration for M2LB application», reason names «Skolenærvær – Education CDC or Skolenærvær – Period Closed». Target Environment › Integrations: the ready Period Closed proposal → «Review & add» with evidence `M2LB.zip` → «Integration saved · Review still needed: 1 (Consumer mapping).», its catalog row is bound. In Setup & evidence the M2LB source is bound to it. Rules `[NotAssessed ×4]` → `[NotAssessed, Conforms, NotAssessed, NotAssessed]` (`skoleadapter-no-person` Conforms).
+- **D4 (PTR step 14, run 9):** «… 1 testtilfelle Bestått 12.12.2026 23:28 · Performance Test Review».
+- **D5 (Contract step 2):** «1 contract(s) imported from a file or URL are not listed: they belong to no project. …» with M2LB chosen.
+
+The D3 step was rewritten for the new journey. The first version matched the proposal card by its title, but the title describes the flow («Skolenærvær – Period closed → Bufdata»). It now matches by the card's template key (`data-template`) and takes the card that is ready to add (`data-ready`), as a tester would. All assertions stay strict.
+
+`TesterJourneysRealM2lbTests` was not rerun: no product code changed in this round. Its last run (2026-12-12 21:32, `%TEMP%\birknext-wf-dfix`, with the D1–D5 fixes) was **10/10 passed**.
+
+Earlier runs before the fixes: run 6 (`birknext_wf_20261212_152826`) and run 8 (`birknext_wf_20261212_171138`) failed exactly on D1–D5.
 
 Values the passing steps saw:
 - **IQR on M2LB:** «Completed with limitations»; 0 findings; 6 of 10 domains; every result tab shows its own domain rows; History reopens the stored run; Oversikt / Fortsett oppsettet / Flyter / Utdanningsdata → Integration Catalog proposals; Scenario capability lists 36 scenarios.
@@ -173,17 +193,17 @@ Values the passing steps saw:
 
 ## Product defects found
 
-All assertions are kept strict. Screenshots are from run 6 unless noted.
+All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–D5 are fixed** in 2135b6a8 and proven by the runs in [Results of the new tests](#results-of-the-new-tests). **D6 is open.**
 
-**D1. «Prepare test» links a technical testplan's case to the Manual Testing editor, which says the testplan does not exist.**
+**D1. «Prepare test» links a technical testplan's case to the Manual Testing editor, which says the testplan does not exist.** — **Fixed** (2135b6a8; run 10 AQR step 8 opens `technical-testing/plan?draft=…`).
 - Where: `frontend/BirkNext.Web/Services/FindingTestPreparation.cs:65`. `CaseHref` always returns `manual-testing/plan?draft=…`; it should use the plan's own workspace route (`TestingWorkspaceRoutes.Plan(technical)`).
 - Proof: `shots-run6\E\tt-aqr-08-*.png` shows «Testplanen i lenken finnes ikke (lenger) i dette prosjektet».
 
-**D2. Leaving the Skolenærvær pack while it loads crashes the next page («This page could not be shown»).**
+**D2. Leaving the Skolenærvær pack while it loads crashes the next page («This page could not be shown»).** — **Fixed** (2135b6a8: the CTS is cancelled, not disposed; run 10 IQR step 22 passes, page errors 0).
 - Where: `Components/SkoleNaervaerPack.razor:1248` reads `_disposed.Token` after `Dispose()` (`:1381-1385`) has disposed the CancellationTokenSource. The `ObjectDisposedException` is not caught (`:1251` catches only Http/TaskCanceled/Json/NullReference), so the app's ErrorBoundary replaces the page the tester went to (API Quality Review › Kode 6/7 testplan).
 - Proof: `shots-run6\E\tt-iqr-22-*.png`; browser console in `logs\tests-ToolTabsRealM2lbTests.log` (`System.ObjectDisposedException: CancellationTokenSource_Disposed at SkoleNaervaerPack.LoadQuickRunAsync`).
 
-**D3. Source / Architecture Checks offers «Choose M2LB application evidence», but there is nothing to bind it to.**
+**D3. Source / Architecture Checks offers «Choose M2LB application evidence», but there is nothing to bind it to.** — **Fixed** (2135b6a8: the action is now «Add the integration for M2LB application» → Target Environment › Integrations; run 10 IQR step 25 adds Period Closed, binds M2LB.zip and gets `skoleadapter-no-person` Conforms).
 - The action leads to Setup & evidence, which offers only «Skolenærvær – Altinn report intake».
 - The M2LB application role binds through its own integrations, Education CDC and Period Closed (`SkoleNaervaerJourneyPack.cs:204`, `TestPackSources.cs:17-25`). Neither is in the Target Environment's catalog; the Utdanningsdata step shows both as *ambiguous* proposals.
 - Where:
@@ -192,17 +212,24 @@ All assertions are kept strict. Screenshots are from run 6 unless noted.
 - Proof: `shots-run6\E\tt-iqr-25-*.png`. The step's failure text lists what is offered.
 - The rules stay NotAssessed. The summary should send the tester to configure the integration first.
 
-**D4. Performance Test Review records a testplan result as «local-user», not as the tool.**
+**D4. Performance Test Review records a testplan result as «local-user», not as the tool.** — **Fixed** (2135b6a8: `RecordScenarioResultRequest.RunBy` «Performance Test Review»; run 9 PTR step 14 «Bestått … · Performance Test Review»).
 - Testgjennomføring shows «… Bestått · local-user», while API Quality Review, Frontend Quality Review and Pipeline Review record «kjørt av {tool}».
 - Where: `Pages/PerformanceTestReview.razor:625-633`. `RecordOnCaseAsync` uses the manual `RecordResultAsync`, not a tool write-back.
 - Proof: `%TEMP%\birknext-wf-tooltabs-standin\shots-run8\E\tt-ptr-14-*.png`; the row reads «… Bestått 12.12.2026 17:34 · local-user».
 
-**D5. The new Configure-environment note for file/URL contracts (`ct-configure-unscoped`) can never show.**
+**D5. The new Configure-environment note for file/URL contracts (`ct-configure-unscoped`) can never show.** — **Fixed** (2135b6a8: counted from the full contract list; run 10 Contract step 2 shows the note with M2LB chosen).
 - Where: `Pages/ContractTesting.razor:704` loads `_contracts` per selected project (`ProjectContractsAsync(Project)`). So `unscoped` (`:1866-1872`) is always 0 once a project is chosen. With «All projects», the «Choose the project above» branch shows instead.
 - Proof: `shots-run6\E\tt-ct-02-*.png` (M2LB chosen, the URL contract absent, no note).
 
+**D6. Performance Test Review › Automated testplans: «Prepare» pressed while the page is still loading shows the Load tests list instead of the new load test's editor.** (open; intermittent)
+- The Automated testplans view renders before the page has loaded (`Pages/PerformanceTestReview.razor:72` does not wait for `_loaded`; the skeleton at `:80` only covers the Load tests view), so «Prepare» can be pressed while `OnInitializedAsync` is still running.
+- `PrepareCaseAsync` (`:550-579`) sets `_home = false` and navigates to `?definition=new`. Then the still-running `OnInitializedAsync` sets `_home = true` (`:1034`; `definition=new` is read as «no definition» at `:1031`). It subscribes `LocationChanged` only at `:1035`, after that navigation, so nothing reopens the editor.
+- The tester sees the «New definition from the test case …» message and «Unsaved changes: … Continue editing» above the list, not the editor. The case is not linked, so the later run and record steps fail as well.
+- Proof: run 10 (`birknext_wf_20261212_234700`) PTR steps 10, 11, 13, 14 failed; `%TEMP%\birknext-wf-dfix3\shots\tt-ptr-10-*.png`. The step already waits for network idle + 2 s before pressing «Prepare» and passed in run 9, so it is timing-dependent.
+- Fix direction: gate the Automated testplans view (or the «Prepare»/«Run» buttons) on `_loaded`, or subscribe `LocationChanged` before the awaits and do not overwrite `_home`/`_draft` once `StartFromCase` has run.
+
 **Not defects (by design or missing capability):**
-- There is no decision UI on Pipeline Review Findings (`PipelineReview.razor:451-463`) or Dependency Review Findings (`DependencyReview.razor:713-760`).
+- Pipeline Review and Dependency Review Findings got accept / dismiss / undo in c40f42e1 (2026-12-12); journey: `FindingDecisionsRealM2lbTests`.
 - File/URL contracts belong to no project by design. Configure and Project coverage are covered from a source import in the real-M2LB contract test.
 - AQR case runs need an HTTPS Target Environment. The test uses the trusted TLS stand-in `aqr-standin.birknext.test`.
 - PTR refuses to record for an environment that is not bound to the testplan's version, and says so; the journey binds it and records.
@@ -211,8 +238,8 @@ All assertions are kept strict. Screenshots are from run 6 unless noted.
 
 - **Pipeline Review › Findings and Dependency Review › Findings: no decision journey.** The pages have no decide/accept/dismiss action; only their content is asserted.
 - **IQR › Findings «Prepare test» on M2LB:** the read-only M2LB run gives 0 findings, so the test asserts the no-findings statement.
-- **IQR › architecture rules assessed against the bound M2LB source:** blocked by D3. Binding first needs the Education CDC / Period Closed integration configured from an ambiguous catalog proposal.
 - **IQR › Runtime Message Verification «verify»:** it reads Azure Log Analytics in protected environments (QA/TT02), which tests must not call. Only the read-only panel is asserted.
-- **IQR › Kode 6/7 plan run:** opened in AQR (blocked by D2), not run; it needs sign-in as protected users.
+- **IQR › Kode 6/7 plan run:** opened in AQR with the plan selected, not run: its cases need sign-in as protected users in QA.
 - **Dependency Review NuGet health for packages.lock.json:** a health review would query nuget.org/OSV (`RegistryEvidence.cs:102`), so the lock file is only validated. Health runs offline on the rpm SBOM components.
-- **Contract checks Configure note for file/URL contracts:** blocked by D5.
+- **IQR step 22 timeout in run 9:** «Timeout 60000ms exceeded» after the AQR page had opened with the plan (likely the wait for the AQR URL). It did not come back in run 9b or run 10. `JourneySteps` now writes the full failure (`STEP-FAILURE|…`, with Playwright's call log) to the test output, so a repeat shows what it waited for.
+- **PTR «Prepare» → editor:** intermittent, D6.

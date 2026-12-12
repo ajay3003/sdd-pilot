@@ -401,36 +401,117 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                     + (await page.GetByTestId("snt-rules-summary").CountAsync() > 0 ? $" · summary «{(await page.GetByTestId("snt-rules-summary").InnerTextAsync()).Replace('\n', ' ')}»" : "");
             });
 
-            await steps.RunAsync("Source / Architecture Checks › the summary's action: the M2LB application source is bound to its integration in Setup & evidence and the rules are assessed against it", async () =>
+            await steps.RunAsync("Source / Architecture Checks › the summary's action: the M2LB integration is added from its Test Pack proposal, the M2LB application source is bound to it in Setup & evidence and the rules are assessed against it", async () =>
             {
                 var before = await AttrsAsync(page.GetByTestId("snt-rule"), "data-outcome");
                 var summaryBefore = await page.GetByTestId("snt-rules-summary").CountAsync() > 0 ? Flat(await page.GetByTestId("snt-rules-summary").InnerTextAsync()) : "";
                 var action = page.GetByTestId("snt-rules-summary-action");
                 await Assertions.Expect(action).ToBeVisibleAsync(new() { Timeout = 30000 });
-                var label = (await action.InnerTextAsync()).Trim();
+                var label = Flat(await action.InnerTextAsync());
+                // D3: the M2LB application source binds through ITS integrations (SkoleNaervaerJourneyPack: Education CDC, Period Closed); while none of
+                // them is configured in the Target Environment the next step is to add one, never a binding page with nothing to bind to.
+                label.Should().StartWith("Add the integration for").And.Contain("M2LB", $"the summary «{summaryBefore}» sends the tester to add the M2LB integration first");
+                var reason = Flat(await page.GetByTestId("snt-rules-summary-reason").InnerTextAsync());
+                reason.Should().Match(r => r.Contains("Education CDC") || r.Contains("Period Closed"), "the reason names the integrations the M2LB source is bound through");
                 await action.ClickAsync();
-                await page.WaitForURLAsync(new Regex("view=setup-evidence"), new() { Timeout = 60000 });
+                await page.WaitForURLAsync(new Regex("section=target-environments.*tab=integrations|tab=integrations.*section=target-environments"), new() { Timeout = 60000 });
+
+                // Target Environment › Integrations: the Test Pack's proposal for Education CDC (or Period Closed) → «Review & add».
+                var proposals = page.GetByTestId("ip-pack-proposal");
+                await Assertions.Expect(proposals.First).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var templates = await AttrsAsync(proposals, "data-template");
+                var titles = (await page.Locator("[data-testid=ip-pack-proposal] .ip-proposal-title").AllInnerTextsAsync()).Select(Flat).ToArray();
+                // The card is identified by its template (the integration names in the reason); its title describes the flow («… BiRK CDC → SkoleAdapter»).
+                // A tester takes the one that is ready to add (data-ready); otherwise Education CDC and fills what it asks for.
+                string[] roleTemplates = ["skolenaervaer-education-cdc", "skolenaervaer-period-closed"];
+                var ready = await AttrsAsync(proposals, "data-ready");
+                var index = Array.FindIndex(templates, t => roleTemplates.Contains(t) && ready[Array.IndexOf(templates, t)] == "true");
+                if (index < 0) index = Array.FindIndex(templates, t => roleTemplates.Contains(t));
+                index.Should().BeGreaterThanOrEqualTo(0, $"the Integrations tab proposes Education CDC or Period Closed (proposals: [{string.Join(", ", templates.Zip(titles, (k, t) => $"{k}={t}"))}])");
+                var proposal = proposals.Nth(index);
+                var template = templates[index];
+                var rowsBefore = await AttrsAsync(page.GetByTestId("ip-row"), "data-integration-id");
+                await proposal.GetByTestId("ip-pack-proposal-review").ClickAsync();
+                var editor = page.GetByTestId("ip-editor");
+                await Assertions.Expect(editor).ToBeVisibleAsync(new() { Timeout = 60000 });
+                // The template is applied where empty; if it conflicts with a value the form already has, the tester applies it where empty.
+                if (await page.GetByTestId("ip-edit-template-confirm").CountAsync() > 0) await page.GetByTestId("ip-edit-template-where-empty").ClickAsync();
+
+                // Required values the template does not know for this environment get obviously synthetic values (nothing is contacted).
+                var filled = new List<string>();
+                var name = page.GetByTestId("ip-edit-name");
+                if (string.IsNullOrWhiteSpace(await name.InputValueAsync())) { await name.FillAsync($"{titles[index]} (synthetic test)"); await name.PressAsync("Tab"); filled.Add("name"); }
+                var topic = page.GetByTestId("ip-edit-topic");
+                if (await topic.CountAsync() > 0 && string.IsNullOrWhiteSpace(await topic.InputValueAsync())) { await topic.FillAsync("synthetic-test-topic-not-real"); await topic.PressAsync("Tab"); filled.Add("topic"); }
+                var displayName = Flat(await name.InputValueAsync());
+
+                // Evidence: the ambiguous M2LB application evidence is chosen as a person would — the M2LB snapshot (M2LB.zip), not M2LB.Common.
+                var evidence = page.GetByTestId("ip-edit-evidence");
+                await Assertions.Expect(evidence).ToBeVisibleAsync(new() { Timeout = 30000 });
+                string chosen;
+                if (await page.GetByTestId("ip-edit-evidence-use").CountAsync() > 0)
+                {
+                    chosen = Flat(await page.GetByTestId("ip-edit-evidence-candidate").InnerTextAsync());
+                    if (await page.GetByTestId("ip-edit-evidence-use").GetAttributeAsync("aria-pressed") != "true") await page.GetByTestId("ip-edit-evidence-use").ClickAsync();
+                }
+                else
+                {
+                    if (await page.GetByTestId("ip-edit-evidence-choices").CountAsync() == 0)
+                    {
+                        (await page.GetByTestId("ip-edit-evidence-choose").CountAsync()).Should().BeGreaterThan(0,
+                            $"the M2LB application evidence can be chosen in the form (evidence card «{Flat(await evidence.InnerTextAsync())}»)");
+                        await page.GetByTestId("ip-edit-evidence-choose").ClickAsync();
+                    }
+                    var options = page.GetByTestId("ip-edit-evidence-option");
+                    await Assertions.Expect(options.First).ToBeVisibleAsync(new() { Timeout = 30000 });
+                    var texts = (await options.AllInnerTextsAsync()).Select(Flat).ToArray();
+                    var pick = Array.FindIndex(texts, t => Regex.IsMatch(t, @"^M2LB\.zip\b", RegexOptions.IgnoreCase));
+                    if (pick < 0) pick = Array.FindIndex(texts, t => t.Contains("M2LB") && !t.Contains("Common"));
+                    pick.Should().BeGreaterThanOrEqualTo(0, $"the M2LB snapshot is one of the evidence choices (choices: [{string.Join(" | ", texts)}])");
+                    chosen = texts[pick];
+                    await options.Nth(pick).Locator("input").CheckAsync();
+                }
+                await Assertions.Expect(page.GetByTestId("ip-edit-evidence-confirm")).ToBeVisibleAsync(new() { Timeout = 30000 });
+                var archive = Regex.Match(chosen, @"^\S+").Value;
+                await Assertions.Expect(page.GetByTestId("ip-edit-evidence-confirm")).ToContainTextAsync(archive);
+
+                await page.GetByTestId("ip-edit-save").ClickAsync();
+                var status = page.GetByTestId("ip-save-status");
+                await Assertions.Expect(status).ToHaveAttributeAsync("data-state", "Saved", new() { Timeout = 60000 });
+                await Assertions.Expect(page.GetByTestId("ip-editor")).ToHaveCountAsync(0, new() { Timeout = 30000 });
+                var saved = Flat(await status.InnerTextAsync());
+                await Assertions.Expect(page.GetByTestId("ip-row")).ToHaveCountAsync(rowsBefore.Length + 1, new() { Timeout = 60000 });
+                // The catalog row of the new integration says its source evidence is bound (bound on save).
+                var newId = (await AttrsAsync(page.GetByTestId("ip-row"), "data-integration-id")).Except(rowsBefore).Single();
+                var newRow = page.Locator($"[data-testid=ip-row][data-integration-id='{newId}']");
+                await Assertions.Expect(newRow.GetByTestId("ip-row-source-evidence")).ToHaveAttributeAsync("data-bound", "true", new() { Timeout = 30000 });
+
+                // IQR › Setup & evidence: the M2LB application source is bound to that integration.
+                await OpenIqrAsync(page, "?view=setup-evidence");
                 var stage = page.Locator("[data-testid=iqr-stage][data-stage=binding]");
                 await Assertions.Expect(stage).ToBeVisibleAsync(new() { Timeout = 120000 });
                 var toggle = page.GetByTestId("iqr-source-details-toggle");
                 if (await toggle.GetAttributeAsync("aria-expanded") != "true") await toggle.ClickAsync();
                 await Assertions.Expect(page.GetByTestId("iqr-source-setup")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                // The M2LB application source is bound through ITS integrations (SkoleNaervaerJourneyPack: Education CDC, Period Closed).
                 var integration = page.Locator("#iqr-source-integration");
                 var offered = (await integration.Locator("option").AllTextContentsAsync()).Select(Flat).Where(o => o.Length > 0 && o != "Select an integration").ToArray();
-                var roleIntegration = offered.FirstOrDefault(o => o.Contains("Education CDC") || o.Contains("Period Closed"));
-                roleIntegration.Should().NotBeNull(
-                    $"«{label}» leads to where the M2LB application source can be bound: one of its integrations (Education CDC / Period Closed) is offered (offered: [{string.Join(", ", offered)}]; rules summary «{summaryBefore}»)");
-                await SelectContainingAsync(integration, roleIntegration!);
-                await page.GetByTestId("iqr-primary").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+                offered.Should().Contain(displayName, $"the integration just added is offered for binding (offered: [{string.Join(", ", offered)}])");
+                await SelectContainingAsync(integration, displayName);
+                var primary = page.GetByTestId("iqr-primary");
+                await Assertions.Expect(primary).ToBeEnabledAsync(new() { Timeout = 120000 });
+                var primaryOptions = (await primary.Locator("option").AllTextContentsAsync()).Select(Flat).ToArray();
+                var primaryText = primaryOptions.FirstOrDefault(o => o.Contains(archive));
+                primaryText.Should().NotBeNull($"the M2LB snapshot «{archive}» is offered as the source (options: [{string.Join(" | ", primaryOptions)}])");
+                await SelectContainingAsync(primary, primaryText!);
                 await Assertions.Expect(page.GetByTestId("iqr-bound-empty")).ToHaveCountAsync(0, new() { Timeout = 120000 });
+
                 await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
                 await Assertions.Expect(page.GetByTestId("snt-rule").First).ToBeAttachedAsync(new() { Timeout = 120000 });
                 var after = await AttrsAsync(page.GetByTestId("snt-rule"), "data-outcome");
                 var summaryAfter = await page.GetByTestId("snt-rules-summary").CountAsync() > 0 ? Flat(await page.GetByTestId("snt-rules-summary").InnerTextAsync()) : "";
                 after.Should().Contain(o => o != "NotAssessed",
                     $"with the M2LB application source bound the rules are assessed (before [{string.Join(", ", before)}] «{summaryBefore}», after [{string.Join(", ", after)}] «{summaryAfter}»)");
-                return $"«{label}» · bound via «{roleIntegration}» · rules [{string.Join(", ", before)}] → [{string.Join(", ", after)}]";
+                return $"«{label}» · reason «{reason}» · added {template} as «{displayName}»{(filled.Count > 0 ? $" (synthetic {string.Join("/", filled)})" : "")} with evidence «{archive}» · «{saved}» · bound via «{displayName}» → «{primaryText}» · rules [{string.Join(", ", before)}] → [{string.Join(", ", after)}]";
             });
 
             // ── Setup & evidence › Integration journeys › Scenario capability ──
