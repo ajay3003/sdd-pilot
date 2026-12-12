@@ -497,6 +497,9 @@
         <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.</Step>
             <Step Title="Sikkerhet per pipeline" Where="«Security»">Hver sjekk (kodeskanning, skanning av image før push, nattlig ny skanning …) er Pass eller Fail per pipeline.</Step>
+            <Step Title="Godta eller avvis et funn" Where="«Findings» → funnet → «Accept» / «Dismiss»" Result="Et avvist funn telles ikke lenger som åpent (antall, oversikt), men står under filteret «Dismissed» med grunn, kommentar, hvem og når. «Undo» åpner det igjen.">
+                «Accept» betyr at funnet er ekte og skal følges opp – det er fortsatt åpent. «Dismiss» krever en grunn («Accepted risk», «Not relevant» eller «False positive») og en valgfri kommentar. Avgjørelsen gjelder også neste gjennomgang så lenge funnet er det samme; endrer funnet seg, er det åpent igjen, og siden sier «Changed since it was dismissed on … by …».
+            </Step>
             <Step Result="«Recorded N results: X passed, Y failed», og resultatene ligger i Testgjennomføring for testplanen." Title="Registrer i testplanen" Where="«Testplans» → «Record in testplans»">
             </Step>
             <Step Result="Fanen «Security» viser hver sjekk som Pass eller Fail per pipeline; «Record in testplans» skriver dem til testplanen. Et testtilfelle om pipelinen som kjører (et ekte bygg som feilet), registreres for hånd med lenken til bygget." Title="Ekte eksempel: «M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)»">
@@ -521,7 +524,10 @@
             <Step Title="Besvar Renovate-testplanene" Where="«Automation»">
                 Hvert testtilfelle i en Renovate-testplan besvares fra repositoriets egne filer (renovate.json, pipeline-YAML). En testplan om et annet repository (for eksempel M2LB.Common) sier det, og hvordan du legger det til.
             </Step>
-            <Step Title="Etter en endring">«Review again» leser filene på nytt.</Step>
+            <Step Title="Godta eller avvis et funn" Where="«Findings» → funnet → «Accept» / «Dismiss»" Result="«need review» og antallet under «Findings» teller ikke avviste funn. Filteret «Dismissed» viser dem med grunn, kommentar, hvem og når; «Undo» åpner funnet igjen.">
+                «Accept»: funnet er ekte og følges opp (det er fortsatt åpent). «Dismiss»: velg en grunn («Accepted risk», «Not relevant», «False positive») og skriv eventuelt en kommentar.
+            </Step>
+            <Step Title="Etter en endring">«Review again» leser filene på nytt. Godtatte og avviste funn beholder avgjørelsen når funnet er uendret; har funnet endret seg, er det åpent igjen med «Changed since it was dismissed on … by …».</Step>
             <Step Result="Den andre Renovate-testplanen, «M2LB – Renovate-regler for skolenærvær-modulene», besvares fra M2LB sine egne regler (for eksempel «Parquet.Net i SkoleService oppdateres aldri av Renovate»)." Title="Ekte eksempel: «M2LB.Common – Renovate og automatisk versjonsøkning»">
                 Testtilfellet «Renovate kjører ukentlig natt til torsdag uten feil» besvares fra renovate.json i M2LB.Common. Importer M2LB.Common sammen med M2LB først.
             </Step>

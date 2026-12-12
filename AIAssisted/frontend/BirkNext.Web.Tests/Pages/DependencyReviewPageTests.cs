@@ -13,7 +13,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// synthetic simulation matrix labelled "Synthetic candidate" (never latest/available/published), distinct outcomes, the single-package
 /// simulator against the stored run, history and export.
 /// </summary>
-public sealed class DependencyReviewPageTests : BunitContext
+public sealed partial class DependencyReviewPageTests : BunitContext
 {
     private sealed class FakeApi : IDependencyReviewApiService
     {

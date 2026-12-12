@@ -1,0 +1,6 @@
+.fd-decision { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.4rem; }
+.fd-decision-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.fd-decision-summary { font-size: 0.85rem; color: var(--ui-color-text-subtle, #555); }
+.fd-decision-comment { font-size: 0.85rem; font-style: italic; overflow-wrap: anywhere; }
+.fd-decision-actions { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; }
+.fd-dialog-lead { margin: 0 0 0.75rem; }

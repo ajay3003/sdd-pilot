@@ -471,3 +471,6 @@
 ::deep .prv-about { margin-top: 0.25rem; }
 ::deep .prv-about p { margin: 0.25rem 0; }
 ::deep .prv-pipeline > summary > span:last-child, ::deep .prv-gap-group > summary > span:last-child { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; }
+
+/* 2026-12-12: accept / dismiss — the decision filter above the findings. */
+.prv-decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }

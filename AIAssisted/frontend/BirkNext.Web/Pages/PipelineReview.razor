@@ -8,6 +8,8 @@
 @using F = BirkNext.Web.Services.PipelineReviewEnvironmentFocus
 @using BirkNext.Web.Services
 @using BirkNext.Web.Shared.Components.Common
+@using BirkNext.FindingDecisions
+@using FD = BirkNext.Web.Services.FindingDecisionPresentation
 @inject IPipelineReviewApiService Api
 @inject IFrontendAnalysisContextFactory ContextFactory
 @inject IReportExportService ExportService
@@ -177,16 +179,18 @@
 
         @if (_result is { State: D.Reviewed } r)
         {
+            @* 2026-12-12: dismissed findings are not open: every view but Findings (which lists them under «Dismissed») counts without them. *@
+            var open = FD.WithoutDismissed(r, Decisions.Book);
             @switch (_tab)
             {
-                case "flow": @RenderFlow(r) break;
+                case "flow": @RenderFlow(open) break;
                 case "gaps": @RenderGaps(r) break;
-                case "tests": @RenderTests(r) break;
+                case "tests": @RenderTests(open) break;
                 case "security": <BirkNext.Web.Components.PipelineSecurityChecksPanel Checks="r.SecurityChecks" /> break;
-                case "environments": @RenderEnvironments(r) break;
-                case "dependencies": @RenderDependencies(r) break;
-                case "changes": @RenderChanges(r) break;
-                default: @RenderOverview(r) break;
+                case "environments": @RenderEnvironments(open) break;
+                case "dependencies": @RenderDependencies(open) break;
+                case "changes": @RenderChanges(open) break;
+                default: @RenderOverview(open) break;
             }
             <Details Summary="@($"Limitations and what this review cannot see ({r.Limitations.Count})")" Class="pr-details" data-testid="pr-limitations">
                 <ul class="sd-list" data-testid="pr-limitation-groups">
@@ -371,6 +375,7 @@
     {
         if (_snapshotId is null) return;
         (_result, _error) = await Api.ReviewAsync(EnvironmentId, _snapshotId, _metadata);
+        if (_result is { State: D.Reviewed }) await Decisions.EnsureAsync(FD.PipelineScope(Selected));
         _probe = null; _comparison = null; _open.Clear();
         // 2026-12-11: lead with the selected environment; its findings are the default filter (cleared with «Show all environments»).
         _focus = _result is { State: D.Reviewed } focusResult ? F.For(focusResult, FocusLabel) : null;
@@ -459,24 +464,51 @@
                 @EvidenceButton($"f:{f.Id}", f.Title)
                 @if (Open($"f:{f.Id}")) { @EvidenceTable(f.Evidence) }
             }
+            @if (Decisions.Available)
+            {
+                var decision = FD.View(Decisions.Book, f);
+                <BirkNext.Web.Components.FindingDecisionControl Prefix="pr-decision" FindingKey="@f.Id" FindingTitle="@f.Title" View="decision"
+                    Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == f.Id)"
+                    OnAccept="() => Decisions.AcceptAsync(f.Id, FD.PipelineFingerprint(f), f.Title)"
+                    OnDismiss="d => Decisions.DismissAsync(f.Id, FD.PipelineFingerprint(f), f.Title, d)"
+                    OnUndo="() => Decisions.UndoAsync(f.Id)" />
+            }
         </article>
     };
 
+    // ── 2026-12-12: accept / dismiss ──
+    private FindingDecisionSession? _decisionSession;
+    private FindingDecisionSession Decisions => _decisionSession ??= new(Services.GetService<IFindingDecisionApiService>(), FindingDecisionTools.PipelineReview);
+    private FindingDecisionFilter _decisionFilter = FindingDecisionFilter.OpenAndAccepted;
+    private bool MatchesDecision(PipelineReviewFinding f) => !Decisions.Available || FindingDecisionRules.Matches(_decisionFilter, FD.View(Decisions.Book, f).State);
+
     private RenderFragment RenderGaps(PipelineReviewResult r) => __builder =>
     {
-        var filtered = r.Findings.Where(MatchesGap).ToList();
-        var allGroups = G.Group(r.Findings);
+        var states = r.Findings.Select(f => FD.View(Decisions.Book, f).State).ToList();
+        var openFindings = FD.WithoutDismissed(r, Decisions.Book).Findings;
+        var dismissedCount = r.Findings.Count - openFindings.Count;
+        var decisionMatched = r.Findings.Where(MatchesDecision).ToList();
+        var filtered = decisionMatched.Where(MatchesGap).ToList();
+        var allGroups = G.Group(openFindings);
         <section class="sd-panel" aria-labelledby="pr-gaps-h" data-testid="pr-gaps">
-            <h2 id="pr-gaps-h">Findings <span class="sd-count">@r.Findings.Count</span></h2>
+            <h2 id="pr-gaps-h">Findings <span class="sd-count" data-testid="pr-findings-open-count" title="Findings that count as open (open and accepted; dismissed ones are not counted)">@openFindings.Count</span>@if (dismissedCount > 0) { <span class="sd-muted" data-testid="pr-decision-dismissed-count"> · @dismissedCount dismissed</span> }</h2>
             <p class="sd-muted" data-testid="pr-gaps-meaning">Findings are source-based review observations, not proof that a pipeline execution failed.</p>
             <ul class="prv-counts" data-testid="pr-gap-severity-summary">
                 @foreach (var sev in new[] { PipelineFindingSeverity.High, PipelineFindingSeverity.Medium, PipelineFindingSeverity.Low })
                 {
-                    var count = r.Findings.Count(f => f.Severity == sev);
-                    if (count > 0) { <li><span>@sev (@count)</span> <strong>@G.Group(r.Findings.Where(f => f.Severity == sev)).Count group@(G.Group(r.Findings.Where(f => f.Severity == sev)).Count == 1 ? "" : "s")</strong></li> }
+                    var count = openFindings.Count(f => f.Severity == sev);
+                    if (count > 0) { <li><span>@sev (@count)</span> <strong>@G.Group(openFindings.Where(f => f.Severity == sev)).Count group@(G.Group(openFindings.Where(f => f.Severity == sev)).Count == 1 ? "" : "s")</strong></li> }
                 }
             </ul>
-            <p class="sd-muted" data-testid="pr-gaps-grouping">@r.Findings.Count findings in @allGroups.Count groups. Findings from the same rule are grouped; why it matters and the suggested review are shown once per group. Severity says how much a gap matters; evidence says how sure the reading is. These are review suggestions, not automatic fixes.</p>
+            @if (Decisions.Available)
+            {
+                <div class="prv-decision-bar" data-testid="pr-decision-bar">
+                    <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(states)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
+                                 title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="pr-decision-filter" />
+                </div>
+                @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="pr-decision-error">@decisionError</Alert> }
+            }
+            <p class="sd-muted" data-testid="pr-gaps-grouping">@openFindings.Count findings in @allGroups.Count groups. Findings from the same rule are grouped; why it matters and the suggested review are shown once per group. Severity says how much a gap matters; evidence says how sure the reading is. These are review suggestions, not automatic fixes.</p>
             @if (_focus is { Present: true } gf)
             {
                 <p class="prv-env-filter" data-testid="pr-gap-env-chip">
@@ -507,7 +539,8 @@
                         Help="The pipeline definition the finding is in." />
                 <SearchInput Label="Search findings" ShowLabel="true" Value="@_gapSearch" ValueChanged="v => _gapSearch = v" data-testid="pr-gap-search" />
             </div>
-            @if (filtered.Count != r.Findings.Count) { <p class="sd-muted" role="status" data-testid="pr-gaps-filtered">Showing @filtered.Count of @r.Findings.Count findings.</p> }
+            @if (filtered.Count != decisionMatched.Count) { <p class="sd-muted" role="status" data-testid="pr-gaps-filtered">Showing @filtered.Count of @decisionMatched.Count findings.</p> }
+            @if (Decisions.Available && decisionMatched.Count == 0 && r.Findings.Count > 0) { <p class="sd-muted" role="status" data-testid="pr-decision-none">No finding matches this decision filter.</p> }
             @foreach (var (severity, findings) in P.BySeverity(filtered, null))
             {
                 <h3 data-testid="@($"pr-gaps-{severity}")">@severity <span class="sd-count">@findings.Count</span></h3>

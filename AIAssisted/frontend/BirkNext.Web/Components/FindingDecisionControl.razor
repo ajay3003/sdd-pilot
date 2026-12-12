@@ -1,0 +1,98 @@
+@using BirkNext.FindingDecisions
+@* 2026-12-12: accept / dismiss one review finding (Dependency Review, Pipeline Review). Accept = real, will be followed up (stays open); Dismiss =
+   no longer counted as open, with a required reason; Undo = open again. When the finding changed since the decision, the decision does not apply
+   and this says why. Test ids: {Prefix}, {Prefix}-state/-summary/-comment/-changed/-accept/-dismiss/-undo and, in the dialog, -reason/-note/-confirm/-cancel. *@
+<div class="fd-decision" data-testid="@Prefix" data-state="@View.State.ToString().ToLowerInvariant()" data-stale="@(View.Stale ? "true" : "false")" data-key="@FindingKey">
+    @if (View.Stale && View.Decision is { } old)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" data-testid="@($"{Prefix}-changed")">@FindingDecisionRules.ChangedSince(old)</Alert>
+    }
+    <div class="fd-decision-row">
+        <Tag Color="@StateColor" Title="@StateTip" data-testid="@($"{Prefix}-state")">@FindingDecisionRules.StateLabel(View.State)</Tag>
+        @if (!View.Stale && View.Decision is { } decided)
+        {
+            <span class="fd-decision-summary" data-testid="@($"{Prefix}-summary")">@FindingDecisionRules.Summary(decided)</span>
+            @if (decided.Comment is { Length: > 0 } comment) { <span class="fd-decision-comment" data-testid="@($"{Prefix}-comment")">«@comment»</span> }
+        }
+        <span class="fd-decision-actions">
+            @if (View.State == FindingDecisionState.Open)
+            {
+                <Button Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@Disabled" Busy="@Busy" OnClick="OnAccept"
+                        Title="@(Disabled ? DisabledWhy : "The finding is real and will be followed up. It stays open.")" data-testid="@($"{Prefix}-accept")">Accept</Button>
+            }
+            @if (View.State != FindingDecisionState.Dismissed)
+            {
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.XMark" Disabled="@Disabled" Busy="@Busy" OnClick="OpenDialog"
+                        Title="@(Disabled ? DisabledWhy : "Stop counting it as open. You give a reason, and you can undo it.")" data-testid="@($"{Prefix}-dismiss")">Dismiss</Button>
+            }
+            @if (View.State != FindingDecisionState.Open)
+            {
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowUndo" Disabled="@Disabled" Busy="@Busy" OnClick="OnUndo"
+                        Title="@(Disabled ? DisabledWhy : "Remove the decision: the finding is open again.")" data-testid="@($"{Prefix}-undo")">Undo</Button>
+            }
+        </span>
+    </div>
+</div>
+@if (_dialog)
+{
+    <Dialog Title="Dismiss finding" Description="@FindingTitle" Size="UiSize.Sm" OnClose="CloseDialog" data-testid="@($"{Prefix}-dialog")">
+        <ChildContent>
+            <p class="fd-dialog-lead">A dismissed finding no longer counts as open. It stays in the list under «Dismissed» and comes back if it changes.</p>
+            <Select Label="Reason" EmptyText="Choose a reason" Value="@(_reason?.ToString() ?? "")" ValueChanged="SetReason" Items="ReasonItems" TestId="@($"{Prefix}-reason")"
+                    Help="Accepted risk: real, but you accept it. Not relevant: does not apply here. False positive: the review is wrong." />
+            <TextArea Label="Comment" Hint="(optional)" Value="@_note" ValueChanged="v => _note = v" Rows="3" TestId="@($"{Prefix}-note")"
+                      Help="Why, for whoever reads this later." />
+        </ChildContent>
+        <Footer>
+            <Button Variant="ButtonVariant.Primary" Disabled="@(_reason is null || Busy)" Busy="@Busy" OnClick="ConfirmAsync"
+                    Title="@(_reason is null ? "Choose a reason first" : "Dismiss the finding with this reason")" data-testid="@($"{Prefix}-confirm")">Dismiss</Button>
+            <Button OnClick="CloseDialog" data-testid="@($"{Prefix}-cancel")">Cancel</Button>
+        </Footer>
+    </Dialog>
+}
+
+@code {
+    /// <summary>The test-id prefix of the page (dr-decision, pr-decision).</summary>
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter] public string? FindingKey { get; set; }
+    [Parameter] public string FindingTitle { get; set; } = "";
+    [Parameter] public FindingDecisionView View { get; set; } = FindingDecisionView.None;
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Why the buttons are disabled (their tooltip).</summary>
+    [Parameter] public string? DisabledWhy { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnAccept { get; set; }
+    [Parameter] public EventCallback<FindingDismissal> OnDismiss { get; set; }
+    [Parameter] public EventCallback OnUndo { get; set; }
+
+    private bool _dialog;
+    private FindingDismissReason? _reason;
+    private string _note = "";
+
+    private static readonly IReadOnlyList<Select.Item> ReasonItems = [.. FindingDecisionRules.Reasons.Select(r => new Select.Item(r.ToString(), FindingDecisionRules.ReasonLabel(r)))];
+
+    private UiColor StateColor => View.State switch
+    {
+        FindingDecisionState.Accepted => UiColor.Info,
+        FindingDecisionState.Dismissed => UiColor.Neutral,
+        _ => View.Stale ? UiColor.Warning : UiColor.Neutral,
+    };
+
+    private string StateTip => View.State switch
+    {
+        FindingDecisionState.Accepted => "Accepted: real and to be followed up. It still counts as open.",
+        FindingDecisionState.Dismissed => "Dismissed: not counted as open. Undo to open it again.",
+        _ => View.Stale ? "Open again: the finding changed after the decision." : "Open: no decision yet.",
+    };
+
+    private void OpenDialog() { _reason = null; _note = ""; _dialog = true; }
+    private void CloseDialog() => _dialog = false;
+    private void SetReason(string value) => _reason = Enum.TryParse<FindingDismissReason>(value, out var r) ? r : null;
+
+    private async Task ConfirmAsync()
+    {
+        if (_reason is not { } reason) return;
+        _dialog = false;
+        await OnDismiss.InvokeAsync(new FindingDismissal(reason, string.IsNullOrWhiteSpace(_note) ? null : _note.Trim()));
+    }
+}

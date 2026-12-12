@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<ManualRunAttachmentRecord> ManualRunAttachments => Set<ManualRunAttachmentRecord>();
     public DbSet<TestPlanAttachmentRecord> TestPlanAttachments => Set<TestPlanAttachmentRecord>();
     public DbSet<UserStoryStatusRecord> UserStoryStatusRecords => Set<UserStoryStatusRecord>();
+    public DbSet<FindingDecisionRecord> FindingDecisions => Set<FindingDecisionRecord>();
     public DbSet<ApiReviewRunRecord> ApiReviewRuns => Set<ApiReviewRunRecord>();
     public DbSet<TechnicalFindingRecord> TechnicalFindings => Set<TechnicalFindingRecord>();
     public DbSet<SpecificationCatalogRecord> SpecificationCatalogs => Set<SpecificationCatalogRecord>();
@@ -1359,6 +1360,23 @@ public class AppDbContext : DbContext
             entity.Property(a => a.WithdrawnBy).HasMaxLength(200);
             entity.Property(a => a.WithdrawReason).HasMaxLength(500);
             entity.HasIndex(a => new { a.DraftId, a.Kind, a.TargetKey });
+        });
+
+        // 2026-12-12: accept / dismiss decisions on Dependency Review and Pipeline Review findings (one row per tool + project + finding key).
+        modelBuilder.Entity<FindingDecisionRecord>(entity =>
+        {
+            entity.ToTable("finding_decisions");
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Tool).HasMaxLength(40).IsRequired();
+            entity.Property(r => r.Scope).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.FindingKey).HasMaxLength(400).IsRequired();
+            entity.Property(r => r.Fingerprint).HasMaxLength(64).IsRequired();
+            entity.Property(r => r.Decision).HasMaxLength(20).IsRequired();
+            entity.Property(r => r.Reason).HasMaxLength(40);
+            entity.Property(r => r.Comment).HasMaxLength(1000);
+            entity.Property(r => r.Title).HasMaxLength(500);
+            entity.Property(r => r.DecidedBy).HasMaxLength(200).IsRequired();
+            entity.HasIndex(r => new { r.Tool, r.Scope, r.FindingKey }).IsUnique();
         });
 
         // 2026-12-12: each import's user story status, written once (Testoversikt «Brukerhistorier» → «Siden forrige import»).

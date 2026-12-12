@@ -4,6 +4,8 @@
 @using BirkNext.Web.Services
 @using Microsoft.AspNetCore.Components.Forms
 @using R = BirkNext.Web.Services.DependencySourceResultPresentation
+@using BirkNext.FindingDecisions
+@using FD = BirkNext.Web.Services.FindingDecisionPresentation
 @inject IDependencyReviewApiService Api
 @inject IReportExportService ExportService
 @inject IJSRuntime JS
@@ -508,6 +510,8 @@
     {
         var usage = DependencyUsagePresentation.Build(result);
         var mappings = R.Mappings(result);
+        @* 2026-12-12: dismissed findings are not open: the counts and the summary leave them out (Findings lists them under «Dismissed»). *@
+        var openResult = FD.WithoutDismissed(result, Decisions.Book);
         <section class="dr-card dr-result" aria-labelledby="dr-result-heading" data-testid="dr-result" data-run="@result.RunId">
             <div class="dr-result-head">
                 <h2 id="dr-result-heading">Source dependency review</h2>
@@ -522,7 +526,7 @@
                     <a class="btn btn-sm btn-outline-primary" href="@pair.ImpactAnalysisHref" data-testid="dr-change-open">See what the change affects</a>
                 </p>
             }
-            @{ var kpiNeeds = R.NeedsReview(result).Sum(g => g.Findings.Count); }
+            @{ var kpiNeeds = R.NeedsReview(openResult).Sum(g => g.Findings.Count); }
             <div class="dr-kpis" data-testid="dr-kpis">
                 <div class="dr-kpi"><span class="dr-kpi-n">@result.Repositories.Count</span><span class="dr-kpi-l">@(result.Repositories.Count == 1 ? "repository" : "repositories")</span></div>
                 @* 2026-12-09 (user: 613 here, 93 in Usage): this counts every declaration (per file, every manager); Usage lists each NuGet package once. *@
@@ -535,19 +539,19 @@
                 {
                     var active = _section == sec;
                     <button type="button" class="dr-section-tab @(active ? "active" : "")" aria-current="@(active ? "true" : null)" data-testid="dr-section" data-section="@R.Slug(sec)"
-                            @onclick="() => _section = sec">@R.Title(sec)@SectionCount(result, sec, mappings)</button>
+                            @onclick="() => _section = sec">@R.Title(sec)@SectionCount(openResult, sec, mappings)</button>
                 }
             </nav>
 
             @switch (_section)
             {
                 case SourceResultSection.Summary:
-                    var needsReview = R.NeedsReview(result);
+                    var needsReview = R.NeedsReview(openResult);
                     var limitationGroups = R.Limitations(result);
                     var sims = R.Summary(result.Repositories.SelectMany(r => r.Simulations));
                     <section aria-labelledby="dr-summary-heading" data-testid="dr-summary">
                         <h3 id="dr-summary-heading">Source dependency review completed</h3>
-                        <ul class="dr-headline-list" data-testid="dr-headline">@foreach (var line in R.Headline(result)) { <li>@line</li> }</ul>
+                        <ul class="dr-headline-list" data-testid="dr-headline">@foreach (var line in R.Headline(openResult)) { <li>@line</li> }</ul>
                         <div class="dr-summary-groups">
                             <section class="dr-summary-group" aria-labelledby="dr-sum-scope" data-testid="dr-summary-scope">
                                 <h4 id="dr-sum-scope">Review scope</h4>
@@ -711,12 +715,26 @@
                     break;
 
                 case SourceResultSection.Findings:
-                    var groups = R.NeedsReview(result);
+                    var allGroups = R.NeedsReview(result);
+                    var findingKeys = FD.DependencyKeys(result);
+                    var decisionStates = allGroups.SelectMany(g => g.Findings).Select(x => DrView(findingKeys, x.Finding).State).ToList();
+                    var openCount = decisionStates.Count(st => st != FindingDecisionState.Dismissed);
+                    var dismissedCount = decisionStates.Count - openCount;
+                    var groups = allGroups.Select(g => FilterGroup(g, findingKeys)).OfType<DependencyReviewPresentation.FindingGroup>().ToList();
                     var limitations = R.Limitations(result);
                     <section aria-labelledby="dr-attention-heading" data-testid="dr-attention">
-                        <h3 id="dr-attention-heading">Needs review <span class="dr-badge dr-badge-@(groups.Count == 0 ? "muted" : "attention")" data-testid="dr-findings-count">@groups.Sum(g => g.Findings.Count) finding@(groups.Sum(g => g.Findings.Count) == 1 ? "" : "s")</span></h3>
+                        <h3 id="dr-attention-heading">Needs review <span class="dr-badge dr-badge-@(openCount == 0 ? "muted" : "attention")" data-testid="dr-findings-count" title="Findings that count as open (open and accepted; dismissed ones are not counted)">@openCount finding@(openCount == 1 ? "" : "s")</span>@if (dismissedCount > 0) { <span class="dr-muted" data-testid="dr-decision-dismissed-count"> · @dismissedCount dismissed</span> }</h3>
                         <p class="dr-muted">Review-worthy Renovate policy observations. No security severity is invented: these are policy risks to review, not vulnerabilities.</p>
-                        @if (groups.Count == 0) { <p class="dr-muted" data-testid="dr-no-findings">No policy findings need review.</p> }
+                        @if (Decisions.Available && allGroups.Count > 0)
+                        {
+                            <div class="dr-decision-bar" data-testid="dr-decision-bar">
+                                <ToggleGroup Label="Show findings by decision" Items="@FD.FilterItems(decisionStates)" Value="@_decisionFilter.ToString()" ValueChanged="v => _decisionFilter = FD.ParseFilter(v)"
+                                             title="Accept: real, to be followed up (still open). Dismiss: not counted as open; it comes back if the finding changes." data-testid="dr-decision-filter" />
+                            </div>
+                            @if (Decisions.Error is { } decisionError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="dr-decision-error">@decisionError</Alert> }
+                        }
+                        @if (allGroups.Count == 0) { <p class="dr-muted" data-testid="dr-no-findings">No policy findings need review.</p> }
+                        else if (groups.Count == 0) { <p class="dr-muted" role="status" data-testid="dr-decision-none">No finding matches this decision filter.</p> }
                         <ul class="dr-findings" data-testid="dr-findings">
                             @foreach (var group in groups)
                             {
@@ -728,6 +746,24 @@
                                         @if (R.WhyItMatters(first.RuleId) is { Length: > 0 } why) { <div><dt>Why this matters</dt><dd>@why</dd></div> }
                                         <div><dt>Action</dt><dd>@R.Action(first.RuleId)</dd></div>
                                     </dl>
+                                    @if (Decisions.Available)
+                                    {
+                                        <ul class="dr-decision-list" aria-label="@($"Decisions on {first.Title}")">
+                                            @foreach (var (repository, finding) in group.Findings)
+                                            {
+                                                var findingKey = findingKeys.GetValueOrDefault(finding) ?? "";
+                                                var findingFingerprint = FD.DependencyFingerprint(finding);
+                                                <li class="dr-decision-item" data-testid="dr-decision-item" data-repository="@repository" data-rule="@finding.RuleId">
+                                                    <strong>@repository</strong>@if (finding.RuleIndex is { } decisionRule) { <span class="dr-muted"> · rule #@decisionRule</span> }
+                                                    <FindingDecisionControl Prefix="dr-decision" FindingKey="@findingKey" FindingTitle="@($"{finding.Title} — {repository}")" View="@DrView(findingKeys, finding)"
+                                                        Disabled="@(Decisions.DisabledWhy is not null)" DisabledWhy="@Decisions.DisabledWhy" Busy="@(Decisions.BusyKey == findingKey)"
+                                                        OnAccept="() => Decisions.AcceptAsync(findingKey, findingFingerprint, finding.Title)"
+                                                        OnDismiss="d => Decisions.DismissAsync(findingKey, findingFingerprint, finding.Title, d)"
+                                                        OnUndo="() => Decisions.UndoAsync(findingKey)" />
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
                                     <ReviewDisclosure Text="View evidence" CollapseText="Hide evidence" Class="disclosure-inline" Hint="@(group.Findings.Count > 1 ? $"{group.Findings.Count} items" : null)">
                                         @if (group.SharedDetail is { } detail) { <p>@detail</p> }
                                         <ul class="dr-list">
@@ -1620,6 +1656,29 @@
         return Task.CompletedTask;
     }
 
+    // ── 2026-12-12: accept / dismiss findings ──
+    private FindingDecisionSession? _decisionSession;
+    private FindingDecisionSession Decisions => _decisionSession ??= new(ServiceProvider.GetService(typeof(IFindingDecisionApiService)) as IFindingDecisionApiService, FindingDecisionTools.DependencyReview);
+    private FindingDecisionFilter _decisionFilter = FindingDecisionFilter.OpenAndAccepted;
+
+    private FindingDecisionView DrView(IReadOnlyDictionary<DependencyFinding, string> keys, DependencyFinding finding) =>
+        keys.TryGetValue(finding, out var key) ? Decisions.View(key, FD.DependencyFingerprint(finding)) : FindingDecisionView.None;
+
+    /// <summary>The group with only the findings the decision filter shows; null when none.</summary>
+    private DependencyReviewPresentation.FindingGroup? FilterGroup(DependencyReviewPresentation.FindingGroup group, IReadOnlyDictionary<DependencyFinding, string> keys)
+    {
+        if (!Decisions.Available) return group;
+        var items = group.Findings.Where(x => FindingDecisionRules.Matches(_decisionFilter, DrView(keys, x.Finding).State)).ToList();
+        if (items.Count == 0) return null;
+        var details = items.Select(x => x.Finding.Detail).Distinct(StringComparer.Ordinal).ToList();
+        return new DependencyReviewPresentation.FindingGroup(items, details.Count == 1 ? details[0] : null);
+    }
+
+    private async Task LoadDecisionsAsync(DependencyReviewResult result)
+    {
+        if (await Decisions.EnsureAsync(FD.DependencyScope(result))) await InvokeAsync(StateHasChanged);
+    }
+
     private MarkupString SectionCount(DependencyReviewResult result, SourceResultSection section, IReadOnlyList<DependencyMapping> mappings)
     {
         var count = section switch
@@ -2363,6 +2422,7 @@
         _pkgOpen = null;
         _pkgAllMessage = null;
         _ = LoadPackageInfoAsync(result.RunId);
+        _ = LoadDecisionsAsync(result);
         _mode = DependencyReviewMode.Source;
         // 2026-12-09: a testplan's «Kjør i Dependency Review» lands on Automation (?section=automation).
         // 2026-12-12 (DR-1): the link's section is kept for every review shown on this visit — the landing's stored review and a review the

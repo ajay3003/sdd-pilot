@@ -377,6 +377,9 @@ builder.Services.AddHttpClient<IPerformanceTestApiService, PerformanceTestApiSer
     client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IPipelineReviewApiService, PipelineReviewApiService>(client =>
     client.BaseAddress = backendBase);
+// 2026-12-12: accept / dismiss decisions on Dependency Review and Pipeline Review findings.
+builder.Services.AddHttpClient<IFindingDecisionApiService, FindingDecisionApiService>(client =>
+    client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IAiCodeReviewApiService, AiCodeReviewApiService>(client =>
     client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IDeliveryReportingApiService, DeliveryReportingApiService>(client =>

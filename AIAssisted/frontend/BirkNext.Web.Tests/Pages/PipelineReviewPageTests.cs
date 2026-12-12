@@ -15,7 +15,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// tested against real review semantics): source prerequisite, summary-first overview with the path probe, text-first flow with evidence
 /// drilldown, gaps grouped by severity with separate evidence state, the gating matrix (symbol + word), environments, dependencies, changes, export.
 /// </summary>
-public sealed class PipelineReviewPageTests : BunitContext
+public sealed partial class PipelineReviewPageTests : BunitContext
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static string FixturePath(string name) => Path.GetFullPath(Path.Combine(TestPaths.SourceDirectory, "Pages", "Fixtures", name));
