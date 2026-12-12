@@ -113,6 +113,25 @@ public sealed class ApiCaseRunStore(string directory)
         return run;
     }
 
+    /// <summary>
+    /// 2026-12-12 (Kode67StandInTests): marks a stored run as written to its testplan. Before, only the answer to «Kjør» said «recorded in the
+    /// testplan»; the stored copy did not, so after Refresh or a reload the panel no longer said so for runs that were recorded.
+    /// </summary>
+    public ApiCaseRunResult MarkRecorded(ApiCaseRunResult run)
+    {
+        var recorded = run with { RecordedInPlan = true };
+        lock (_gate)
+        {
+            var all = Read();
+            var at = all.FindIndex(r => r.Id == run.Id);
+            if (at < 0) return recorded;
+            all[at] = recorded;
+            try { File.WriteAllText(FilePath, JsonSerializer.Serialize(all, Json)); }
+            catch (IOException) { }
+        }
+        return recorded;
+    }
+
     public IReadOnlyList<ApiCaseRunResult> For(string profileId, IReadOnlyCollection<string>? planIds = null)
     {
         lock (_gate)

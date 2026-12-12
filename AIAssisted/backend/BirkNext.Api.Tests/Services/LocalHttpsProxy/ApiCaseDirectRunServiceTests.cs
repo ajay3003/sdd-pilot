@@ -347,6 +347,21 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
         recorder.Verify(r => r.RecordAsync(planId, It.Is<ApiCaseRunResult>(x => x.Cause == ApiCaseCause.Unreachable), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task A_run_written_to_the_testplan_is_stored_as_recorded_so_the_panel_still_says_so_after_Refresh()
+    {
+        // 2026-12-12 (Kode67StandInTests): only the answer to «Kjør» carried RecordedInPlan; the stored run (read again by Refresh) did not.
+        var (service, _) = WithRecorder();
+        Answer("""{"ok":true}""");
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Api-Key", Secret = "k" }, DateTimeOffset.UtcNow).Error.Should().BeNull();
+
+        var result = await service.RunAsync(Request("GET /api/autorisasjon/v1/users/me", expect: "status: 200", query: null) with { PlanId = Guid.NewGuid().ToString() }, default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed);
+        result.RecordedInPlan.Should().BeTrue();
+        _store.For("m2lb-qa").Should().ContainSingle(r => r.Id == result.Id).Which.RecordedInPlan.Should().BeTrue("Refresh reads the stored run");
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);

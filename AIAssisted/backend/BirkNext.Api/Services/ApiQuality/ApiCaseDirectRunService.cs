@@ -85,7 +85,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         {
             var stored = store.Add(result);
             return recorder is not null && Guid.TryParse(request.PlanId, out var planId) && await recorder.RecordAsync(planId, stored, ct)
-                ? stored with { RecordedInPlan = true } : stored;
+                ? store.MarkRecorded(stored) : stored; // stored as recorded too, so the panel still says so after Refresh
         }
 
         // 2026-12-10 (user: «I dont want any hardcoded testdata»): Test Data references are resolved in the changes, the expected answer and

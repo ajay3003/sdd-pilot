@@ -64,4 +64,24 @@ public sealed class ApiTestPlansRunSummaryTests
         why.Should().Contain(l => l.Text == "1 case failed its checks — see each case below");
         why.Should().NotContain(l => l.Api == "/api/person" && l.Cause != ApiCaseCause.None, "a passed case is not listed");
     }
+
+    [Fact]
+    public void A_case_that_passes_because_the_API_refused_as_expected_is_not_listed_as_a_permission_problem()
+    {
+        // 2026-12-12 (Kode67StandInTests): K67-API-05 / -10 expect AUTH_NOT_AUTHORIZED for caseworker B and pass with Cause NotPermitted.
+        var latest = P.Latest([Run("K67-API-05", ApiCaseOutcome.Passed, ApiCaseCause.NotPermitted, "/api/person"),
+            Run("K67-API-10", ApiCaseOutcome.Passed, ApiCaseCause.NotPermitted, "/api/skole")], null);
+
+        P.Tally(latest).Should().Be("2 passed");
+        P.Why(latest).Should().BeEmpty("every case passed: nothing to explain");
+    }
+
+    [Fact]
+    public void A_case_not_sent_because_the_sign_in_is_another_person_says_so_and_is_not_called_incomplete()
+    {
+        var why = P.Why(P.Latest([Run("K67-API-01", ApiCaseOutcome.Refused, ApiCaseCause.WrongIdentity, "/api/person")], null));
+
+        why.Should().ContainSingle().Which.Text.Should().Be("Person (/api/person): 1 case — signed in as another person than «Kjør som»: not sent");
+        why[0].Severity.Should().Be(AlertSeverity.Warning);
+    }
 }

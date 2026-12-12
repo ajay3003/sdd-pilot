@@ -210,7 +210,7 @@ public sealed class ReportMonthStandIn : IAsyncDisposable
     }
 
     /// <summary>Reads an HTTP head and body from a stream, keeping bytes read past the head for the next read (or the TLS handshake).</summary>
-    private sealed class Reader(Stream stream)
+    internal sealed class Reader(Stream stream)
     {
         private byte[] _buffer = new byte[16384];
         private int _start, _end;
@@ -285,7 +285,7 @@ public sealed class ReportMonthStandIn : IAsyncDisposable
     }
 
     /// <summary>A stream that first returns bytes already read (e.g. the start of a TLS ClientHello sent right after CONNECT).</summary>
-    private sealed class PrefixedStream(byte[] prefix, Stream inner) : Stream
+    internal sealed class PrefixedStream(byte[] prefix, Stream inner) : Stream
     {
         private int _position;
         public override bool CanRead => true;

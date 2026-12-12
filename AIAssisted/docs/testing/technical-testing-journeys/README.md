@@ -96,3 +96,31 @@ loses its message. D2 the same for Importer testplan (`Imported="LoadAsync"`, «
 kilde» the case follows the new scenario id but the plan's planned-scenario entry keeps the old id
 (`TestPlanSuggestionService.Sources.cs` refresh rewrites `Source.ScenarioId`, not `PlannedScenarios`), so the plan shows «2 scenarioer» and the
 updated scenario again as «Planlagt – ikke klargjort».
+
+## Kode 6/7 testplan RUN against a local PersonService stand-in (2026-12-13)
+
+`Kode67StandInTests` (class `Tests/Workflows/Kode67StandInTests.cs`, stand-in `Fixtures/PersonServiceStandIn.cs`). **The calls go to a local
+stand-in of M2LB PersonService/Autorisasjon/Skole on this machine, NOT to M2LB QA or TT02.** The stand-in is reached like the other AQR
+stand-ins (host `aqr-standin.birknext.test`, trusted test certificate, the isolated API's `LocalHttpsProxy:UpstreamProxy`); it answers
+searchBarn, getBarn, getAuditLog, getGradertBarntilgang (PersonService GraphQL), `GET /api/autorisasjon/v1/users/{id}/barn` and Skole
+reportMonth with the four seeded test children of Test Data «kode67-barn», and enforces graded access from the caller's test-made JWT (oid =
+brukerId of Test Data «kode67-saksbehandlere»): Kode 6/7 only with ViewGradertBarn, hidden children left out of results AND totalCount and
+answered like an id that does not exist, audit log only with ViewAuditLog, queries/GET only (a mutation is refused).
+
+Journey: import → Test Data → Target Environment (Test, sign-in required, Local HTTPS proxy, real values) → caseworker A signs in in the
+dedicated browser (Sign-in per API shows /api/person, /api/autorisasjon, /api/skole signed in) → AQR › Automated testplans, only the Kode 6/7
+plan → Run all as A (K67-API-01, -03 pass) → tilgangsforvalter C (K67-API-06) → caseworker B (K67-API-02, -04, -05, -09, -10) → every case's
+checks, sign-in and «as» person shown, «Last run: 8 passed» with no problem lines, K67-API-07/-08 (mutations) never sent → all 8 recorded on the
+testplan as Passed by «API Quality Review» → Testgjennomføring and Testrapport → deliberate fault (stand-in leaks the Kode 6 child to B):
+K67-API-02 FAILS naming B022-0108, recorded Failed, Testrapport shows it → A signs in again and runs again (passes).
+
+**Result 2026-12-13 00:35** (fresh publish, database birknext_wf_20261213_002528, OutDir `%TEMP%\birknext-wf-kode67`): **passed**, 14/14 steps,
+1 min 9 s. Open, intermittent: in 2 of 10 runs that evening (both right after a fresh publish) the FIRST «Run all» as caseworker A refused both
+A cases («Kjør som … the sign-in is another person, so nothing was sent»; fail-safe, nothing reached the stand-in) while later runs as A in the
+same session passed; not reproduced in the 4 runs since. The test now logs run-as-status, the page/proxy fingerprint and the sign-in areas around every Run all.
+
+What it proves: BirkNext sends each case as its «Kjør som» person with that person's own sign-in through the proxy, judges the answers with the
+case's checks (including «same answer as a child that does not exist»), fails a case with a clear reason when the API leaks a graded child,
+never sends writes, and records Passed/Failed on the testplan attributed to API Quality Review. What it does NOT prove: that M2LB QA enforces
+the Kode 6/7 rules, that the real QA users (Ajay/Ernesta) hold the roles the seed says, the real Entra ID sign-in, or the real audit log — only
+a run against M2LB QA shows those.

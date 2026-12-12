@@ -282,7 +282,9 @@ public static class ApiTestPlansPresentation
     /// </summary>
     public static IReadOnlyList<WhyLine> Why(IReadOnlyList<ApiCaseRunResult> latest)
     {
-        var lines = latest.Where(r => r.Cause != ApiCaseCause.None)
+        // 2026-12-12 (Kode67StandInTests): a case that EXPECTS the refusal (K67-API-05/-10: B may not read the audit log / the report) passes with
+        // Cause NotPermitted; it was listed in red as «lacks the permission» although every case passed.
+        var lines = latest.Where(r => r.Cause != ApiCaseCause.None && r.Outcome != ApiCaseOutcome.Passed)
             .GroupBy(r => (r.Cause, Api: r.Cause is ApiCaseCause.CaseIncomplete ? null : r.Api))
             .Select(g =>
             {
@@ -297,6 +299,8 @@ public static class ApiTestPlansPresentation
                     ApiCaseCause.SignInNotAvailable => ($"{api}{cases} — no sign-in available", AlertSeverity.Warning),
                     ApiCaseCause.Unreachable => ($"{api}{cases} — the server could not be reached", AlertSeverity.Danger),
                     ApiCaseCause.NotSupported => ($"{api}{cases} — not supported: BirkNext cannot test this API area", AlertSeverity.Info),
+                    // 2026-12-12 (Kode67StandInTests): was the default «incomplete — the case lacks what it needs», which sent the tester to the case.
+                    ApiCaseCause.WrongIdentity => ($"{api}{cases} — signed in as another person than «Kjør som»: not sent", AlertSeverity.Warning),
                     ApiCaseCause.NeedsApiCredential => ($"{api}{cases} — only an application may call it: add an API credential (Target Environments → Authentication)", AlertSeverity.Warning),
                     _ => ($"{cases} incomplete — the case lacks what it needs to run", AlertSeverity.Info),
                 };
