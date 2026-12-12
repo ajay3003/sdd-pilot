@@ -211,6 +211,7 @@
                 <style>.ug-articles .ug-topic:not([data-topic="@_topic!.Id"]) { display: none; }</style>
             }
             <div class="ug-articles" data-testid="ug-articles" data-current="@(_topic?.Id)">
+                <div class="ug-group" data-group="how-to"><p class="ug-group-label">@UserGuideContent.HowTo</p><GuideHowTo /></div>
                 <div class="ug-group" data-group="getting-started"><p class="ug-group-label">@UserGuideContent.GettingStarted</p><GuideGettingStarted /></div>
                 <div class="ug-group" data-group="project"><p class="ug-group-label">@UserGuideContent.ProjectEvidence</p><GuideProject /></div>
                 <div class="ug-group" data-group="setup"><p class="ug-group-label">@UserGuideContent.TestSetup</p><GuideSetup /></div>

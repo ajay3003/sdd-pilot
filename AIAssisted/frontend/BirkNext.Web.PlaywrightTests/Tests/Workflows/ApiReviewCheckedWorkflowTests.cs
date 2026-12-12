@@ -71,9 +71,16 @@ public sealed class ApiReviewCheckedWorkflowTests(ITestOutputHelper output) : IA
             // 2026-12-12 (final hardening): the seeded plan is shared by the application's imports and owned by the one that created it; a review
             // run is stored for the SELECTED project (as «Run API Quality Review» does), and the tab reads the selected project's runs.
             var ownerKey = draft["projectKey"]!.GetValue<string>();
-            var projectKey = await page.GetByTestId("project-selector-select").First.InputValueAsync();
-            projectKey.Should().MatchRegex("^(import|app):", "the selector's value is the selected project's scope (an import, or an application)");
-            output.WriteLine($"Plan owned by {ownerKey}; selected project {projectKey}.");
+            // The key the page itself sends (its current scope, «import:<id>»), read from the tab's own request — the project selector's value is a
+            // selection option («app:<id>» for an application), not the scope.
+            var request = await page.RunAndWaitForRequestAsync(
+                () => page.GotoAsync($"{BrowserTestServers.FrontendUrl}/api-quality-review?view=api-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded }),
+                r => r.Url.Contains("/api-review-checked?") && !r.Url.Contains("projectKey=&") && !r.Url.EndsWith("projectKey="), new() { Timeout = 120000 });
+            var projectKey = Uri.UnescapeDataString(System.Text.RegularExpressions.Regex.Match(request.Url, "projectKey=([^&]+)").Groups[1].Value);
+            projectKey.Should().StartWith("import:", "the page's scope is the current import");
+            output.WriteLine($"Plan owned by {ownerKey}; the page's current scope {projectKey}.");
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 240000 });
             var cases = draft["cases"]!.AsArray();
             var first = cases[0]!;
             var caseId = first["source"]!["scenarioId"]!.GetValue<string>();

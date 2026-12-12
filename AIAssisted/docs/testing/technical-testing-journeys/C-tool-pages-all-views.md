@@ -161,3 +161,29 @@ publish fitted before the deadline.
   on defect 3 (Dependency Review section tabs blocked by the `rc-log-file` input). Pipeline Review steps were not reached in run 2.
 - Results: `%TEMP%\birknext-wf-C\results-run1.trx` (run 1), `%TEMP%\birknext-wf-C\results\selected.trx` (run 2); screenshots
   `%TEMP%\birknext-wf-C\shots-run1\` (run 1, 43 files) and `%TEMP%\birknext-wf-C\shots\` (run 2).
+
+## 2026-12-12 — final hardening
+
+| Class | Result | Notes |
+|---|---|---|
+| IntegrationQualityReviewRealM2lbTests | **PASSED** (run 2, 6 m 0 s) | run 1 failed in setup (M2LB chip not preselected) — fixed through `RealM2lbImport`; «already current» now checks the import's name |
+| DependencyAndPipelineReviewRealM2lbTests | **PASSED** (run 2, 3 m 55 s) | same setup fix; DR-2 (file input over the tabs) verified fixed |
+| LoggingAndCommonPagesWorkflowTests | **PASSED** (run 1) | Logging 390 px verified (kit CSS) |
+| **IntegrationQualityReviewRecordRealM2lbTests (new)** | **PASSED** (run 1, 4 m 38 s) | below |
+
+### IntegrationQualityReviewRecordRealM2lbTests — real recording against a local stand-in
+
+Real M2LB + M2LB.Common imported through Project Sources; a Local Target Environment `pw-iqr-record-local` whose M2LB address is an
+`HttpListener` stand-in for `POST /api/skole/v1/local/periods/{period}/lock-now` (first call 200 with `effectiveLockAt`, then 409).
+
+| Step | Asserted | Observed | Screenshot |
+|---|---|---|---|
+| 1 | import; plan «Skolenærvær – API-kall ende til ende» exists with no IQR result yet | as asserted | — |
+| 2 | «Kjør alle» is a dry run: `snt-record` inside `snt-dry-run` disabled, title mentions «tørrkjøring» (P4) | as asserted | `snt-dry-run.png` |
+| 3 | lock period 2026-11 → `snt-lock-entry` `data-outcome=Locked`; the stand-in ledger holds the POST | as asserted | `iqr-rec-4-locked.png` |
+| 4 | History → «Periodelås» row → Registrer → «Registrert 1», button disabled «Allerede registrert»; API: exactly 1 event by Integration Quality Review, Passed, origin Tool | as asserted | `iqr-rec-5-recorded.png` |
+| 5 | reload → still 1 event; registering again says «allerede registrert» (no duplicate) | as asserted | — |
+| 6 | lock against a dead port (2026-10) → Failed; registered → 2 events, one Failed — an unreachable target is never a pass | as asserted | — |
+| 7 | Testrapport: «kjørt av Integration Quality Review», never «kjørt i QA» | as asserted | `iqr-rec-8-report.png` |
+
+Verification level: UI, Funksjonell, Data (API read-back, reload), Integrasjon against a **stand-in** only.

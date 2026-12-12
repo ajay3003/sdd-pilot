@@ -82,3 +82,20 @@ trx: `%TEMP%\birknext-wf-A\results\TechnicalTestingRealM2lbJourneyTests.trx`; lo
 - `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/TechnicalTestingRealM2lbJourneyTests.cs` (new, LF like most neighbours)
 - `AIAssisted/docs/testing/technical-testing-journeys/A-import-to-run.md` (this report, new)
 - No product code changed.
+
+## 2026-12-12 — final hardening
+
+**Result: PASSED** (run 2 of the final round, fresh publish with the product fixes, 7 m 24 s, 0 page errors). Run 1 failed in setup: after other
+classes had imported their projects, the M2LB archive was «AlreadyImported» and did not become current; the shared `RealM2lbImport` helper now
+opens it with «Vis denne pakken» when the current import is not the one named M2LB.
+
+New and changed steps:
+
+| Step | Asserted | Observed | Screenshot |
+|---|---|---|---|
+| 2 figure → work list | an overview figure link (`ttd-primary-open`, `work=`) opens `/technical-testing/discover?work=…`; `twl-total` equals the figure; at least one item | count matched; Back returns to the overview | `tt-a-2-figure-work-list.png` |
+| 3 Finn og forstå, SkoleService (A-1) | the API area shows found items (`tt-found-item`); performance shows «found, not counted» instead of «Ingenting funnet» | as asserted (P8 fixed) | `tt-a-3-discover-area-api.png` |
+| 5 seeded plan row | waits for `data-overview-loaded=true`; chip «Kjørt 1 av N scenarioer» and «1 feilet» (P6) | as asserted | `tt-a-5f-plans-after.png` |
+| 5c Testrapport | «Testmiljø knyttet til prosjektet:», «registrert manuelt»; never «Ikke oppgitt», never «kjørt i QA» (P5) | as asserted | `tt-a-5c-report.png` |
+
+Verification level: UI, Funksjonell, Data (reload). Real M2LB source; no environment reached (the recorded result is a manual result).

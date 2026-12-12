@@ -230,3 +230,30 @@ Skip: needs `BIRKNEXT_PERFORMANCE_TARGET_URL` (runner `-Performance`).
 2. `/test-data?set=kode67`: built-in group, `kode67-barn` «Seeded».
 3. Edit `kode67-saksbehandlere` → «Edited»; delete `kode67-sok-testbarn` (built-in note) → «1 item in Kode 6/7» removed.
 4. Group restore → row back unedited, the edit kept; Maintenance shows «edited by you» and restore enabled.
+
+## 2026-12-12 — final hardening
+
+All 19 existing classes ran (run 1: fresh publish, 29 classes). Failures and their causes — details and fixes in
+[TEST-REPORT.md](TEST-REPORT.md) («Defects found and fixed»):
+
+| Class | Run 1 | Cause | Final |
+|---|---|---|---|
+| ApiQualityReviewWorkflowTests | PASS | new steps: REST tab (`aqr-protocol-summary[data-protocol=REST]`), GraphQL tab («No GraphQL targets in this review.»), Errors tab (at least one Fail/Warning check) | PASS |
+| AqrRealCallsWorkflowTests | PASS 7/7 | — | PASS |
+| ApiReviewCheckedWorkflowTests | FAIL | product P1 + P2; then test: the review run is stored under the page's own scope (read from its request), not the plan owner's | PASS |
+| AqrUs52881RunWorkflowTests | FAIL | test: invalid enum `EntraId`; made-up proxy fingerprint; stand-in path; product P3 held the cases correctly; summary wording | PASS (13 sent, 12 passed, FR04 failed by design) |
+| AutomatedTestplanToolWorkflowTests | FAIL ×2 | product P1 (API); behaviour change P9 (Renovate) | PASS 2/2 |
+| ContractTestingWorkflowTests | PASS | — | PASS |
+| CoreTesterJourneyWorkflowTests | FAIL ×2 | test: documents-only import cannot be bound | PASS 2/2 |
+| FrontendQualityReviewWorkflowTests | PASS | — | PASS |
+| IntegrationCatalogSeedWorkflowTests | PASS | — | PASS |
+| IntegrationTestingWorkflowTests | PASS | — | PASS |
+| Kode67InApiQualityReviewWorkflowTests | FAIL | product P1 | PASS |
+| NavigationWorkflowTests | PASS 2/2 | — | PASS |
+| PerformanceTestReviewWorkflowTests | FAIL | test: two elements with `pt-export` | PASS |
+| PerformanceTestplansWorkflowTests | FAIL | product P1; then test: shared plan already has a result; WaitForURL on a client-side navigation | PASS |
+| PipelineReviewSecurityWorkflowTests | FAIL | test: workspace switch opens the home, not Testplaner; then an API timeout while the PC slept; client-side «load» wait | PASS |
+| SkolenaervaerChainWorkflowTests | FAIL | test: tab renamed by mistake in 3667d2c8 | PASS |
+| SkolenaervaerQuickRunWorkflowTests | PASS 2/2 | — | PASS |
+| TechnicalTestingWorkflowTests | FAIL | test: verify stage has no area in scope for a specification-only project (asserts `tt-none` + hidden areas) | PASS |
+| TestDataWorkflowTests | PASS | — | PASS |

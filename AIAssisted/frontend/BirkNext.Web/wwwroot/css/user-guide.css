@@ -271,3 +271,17 @@
 @media (prefers-reduced-motion: reduce) {
     .ug-page * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 2026-12-12 Step-by-step how-to articles (GuideHowTo.razor): kit Cards with a colour edge, a row of journey buttons, before/run/after columns. */
+.ug-howto-map { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1.25rem; padding: 0.75rem; border-radius: var(--radius-lg);
+    background: linear-gradient(120deg, var(--ui-color-brand1-background-tinted), var(--ui-color-info-background-tinted) 50%, var(--ui-color-success-background-tinted)); }
+.ug-howto-card { scroll-margin-top: 5rem; }
+.ug-howto-card .ui-card-header { margin-bottom: 0.75rem; }
+.ug-howto-card .ui-card-title { font-size: 1.15rem; }
+.ug-howto-note { margin: 0 0 0.75rem; color: var(--clr-text-muted); max-width: 80ch; }
+.ug-howto-card .ui-table { margin-bottom: 0.75rem; }
+.ug-howto-plan { margin: 0 0 1rem; padding: 0.9rem 1rem; border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--radius-lg); background: var(--ui-color-neutral-background-tinted); }
+.ug-howto-plan-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 1.02rem; }
+.ug-howto-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.ug-howto-phase { min-width: 0; }
+.ug-howto-phase-label { margin: 0 0 0.5rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--clr-text-muted); }

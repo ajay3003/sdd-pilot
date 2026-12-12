@@ -1,0 +1,688 @@
+@* Brukerveiledning — Steg for steg: «Slik tester du manuelt» og «Slik tester du teknisk», hver arbeidsflyt fra import til eksport av en testplan, med
+   enkle ord. Bygget med BirkNext.Ui (Card, StepList/Step, Alert, Tag, Button); én farge per arbeidsflyt, så en lang veiledning er lett å skumme.
+   Hold arbeidsflytene oppdatert: en endring i en side, en tekst, en knapp eller en flyt de beskriver, oppdaterer dem i samme endring.
+   Ankrene her er bokstavelige: Documentation Health og veiledningstestene leser denne filen. *@
+@using BirkNext.Web.Services
+
+<section id="how-to-manual-test" class="ug-section ug-topic" data-topic="how-to-manual-test" aria-labelledby="how-to-manual-test-title">
+    <h2 id="how-to-manual-test-title" class="ug-section-title" tabindex="-1">Slik tester du manuelt</h2>
+    <GuideArticleMeta Topic="how-to-manual-test" />
+    <p class="ug-lead">Alt en manuell tester gjør i BirkNext, i den rekkefølgen du gjør det: fra du importerer prosjektet til du sender den ferdige testplanen til
+        Azure DevOps. Hver arbeidsflyt er en kort liste med steg. Du trenger ikke alle: velg den du er på.</p>
+
+    <Alert Severity="AlertSeverity.Info" Title="Ordene på skjermen" Live="false">
+        Manual Testing er på norsk. Denne veiledningen skriver ordene du klikker på i «anførselstegn», akkurat slik skjermen viser dem.
+        Sidemenyen har fire sider: <strong>Testoversikt</strong> (statusen), <strong>Finn og forstå</strong> (hva du skal teste),
+        <strong>Planlegg og klargjør</strong> (skriv testtilfellene) og <strong>Testplaner</strong> (kjør, rapporter og eksporter).
+    </Alert>
+
+    <p class="ug-howto-map" data-testid="ug-howto-map-manual">
+        <Button Href="/user-guide#mt-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">1 Importer</Button>
+        <Button Href="/user-guide#mt-find" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">2 Finn hva du skal teste</Button>
+        <Button Href="/user-guide#mt-plan" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">3 Lag en testplan</Button>
+        <Button Href="/user-guide#mt-write" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">4 Skriv testtilfellene</Button>
+        <Button Href="/user-guide#mt-approve" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">5 Gå gjennom og godkjenn</Button>
+        <Button Href="/user-guide#mt-environment" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">6 Testmiljø</Button>
+        <Button Href="/user-guide#mt-run" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">7 Kjør</Button>
+        <Button Href="/user-guide#mt-retest" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">8 Test på nytt</Button>
+        <Button Href="/user-guide#mt-report" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">9 Rapport</Button>
+        <Button Href="/user-guide#mt-export" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">10 Eksporter til Azure DevOps</Button>
+        <Button Href="/user-guide#mt-share" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">11 Del og JSON</Button>
+        <Button Href="/user-guide#mt-tidy" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">12 Flytt, fjern, arkiver</Button>
+        <Button Href="/user-guide#mt-changes" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">13 Når noe endres</Button>
+    </p>
+
+    <Card id="mt-import" Title="1 · Importer prosjektet" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Prosjektkilder" Where="Sidemenyen → «Prosjektkilder», eller lenken «Importer eller administrer prosjekter» over en liste" WhereHref="/project-import">
+                Velg hvordan prosjektet skal inn: «Importer fra mappe» (et prosjekt som alt er satt opp, som M2LB med komponentene sine), «Importer ZIP» eller «Importer fra Git».
+            </Step>
+            <Step Title="Velg filene">
+                Ekte eksempel, M2LB-prosjektet: velg «M2LB», og klikk deretter på filene — <code>M2LB.zip</code> (applikasjonen), <code>M2LB.Common.zip</code> (den felles komponenten)
+                og infrastrukturen <code>Terraform-iac-m2lb.zip</code>, <code>Terraform-iac-m2lbm01.zip</code> og <code>Terraform-BasicOpsInfra_M2LBM01.zip</code>.
+                En valgt fil er uthevet. Et annet prosjekt fra samme mappe: «Tiltak 2 - Sikkert digitalt økosystem.zip» (dokumenter). For én enkelt ZIP: velg filen og si til BirkNext om det er et nytt prosjekt eller en del av et du alt har.
+            </Step>
+            <Step Result="«… er importert» og navnet på prosjektet under «Gjeldende import»." Title="Gå gjennom stegene og importer">
+                Trykk «Continue» på hvert steg (innhold, prosjekt, kontroll) og deretter «Importer». Et stort prosjekt tar noen minutter.
+            </Step>
+            <Step Title="Sjekk at riktig prosjekt er åpent">
+                Prosjektet du jobber med, er det som står under «Gjeldende import». En tidligere import står under «Tidligere importerte pakker og kilder»: «Vis denne pakken» åpner den.
+                På hver side bytter du prosjekt med listen «Prosjekt» øverst.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-find" Title="2 · Finn hva du skal teste (Finn og forstå)" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Testoversikt først" Where="Manual Testing → Testoversikt" WhereHref="/manual-testing">
+                Den viser hvor langt prosjektet har kommet, og ett neste steg. Følg det hvis du er usikker på hvor du skal begynne.
+            </Step>
+            <Step Title="Velg modulen" Where="Manual Testing → Finn og forstå" WhereHref="/manual-testing/discover">
+                Et stort prosjekt har flere moduler (for eksempel SkoleService). Velg én i «Velg modul og spesifikasjon». Før du gjør det, sier siden «Velg en modul ovenfor» og viser ingenting — med vilje.
+            </Step>
+            <Step Title="Ekte eksempel: M2LB → SkoleService">
+                I M2LB velger du modulen «SkoleService» og spesifikasjonen dens. Scenarioene handler om mottak av rapporter, lese-API-et og periodelåsen — den samme kjeden som
+                testplanene «M03 – Manuell integrasjonstest» og «Skolenærvær – API-kall ende til ende» tester.
+            </Step>
+            <Step Title="Les kravene">
+                «Krav» viser kravene til modulen i enkle setninger. Den er lukket: klikk for å åpne.
+            </Step>
+            <Step Result="Valglinjen viser hvor mange du har valgt, og tilbyr å legge dem til i en testplan." Title="Velg scenarioer">
+                Scenarioene er det BirkNext fant å teste, fra spesifikasjonen og kildekoden. Kryss av for dem du vil ha.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-plan" Title="3 · Lag en testplan" HeadingLevel="3" Icon="IconName.Tasklist" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Fra det du har valgt" Where="Finn og forstå, valglinjen">
+                Legg de avkryssede scenarioene til i en testplan du har, eller lag en ny testplan av dem. Hvert scenario blir et testtilfelle du kan redigere.
+            </Step>
+            <Step Title="Eller start med en tom testplan" Where="Testplaner → «+ Ny testplan»" WhereHref="/manual-testing/plans">
+                Gir en tom testplan. Legg til testtilfeller med «Nytt testtilfelle …» i ⋯-menyen til testplanen.
+            </Step>
+            <Step Title="Eller bruk en som BirkNext alt har laget">
+                Testplaner merket <Tag Color="UiColor.Success" Text="Fra BirkNext" /> er laget for prosjektet, for eksempel «Kode 6/7 – manuell test i M2LB». Testplaner merket «Fra BirkNext · felles» finnes alltid og slettes aldri, for eksempel «M03 – Manuell integrasjonstest» og «M2LB – Admin – Manuell funksjons- og tilgangstest». Alle sammen: <a href="/user-guide#tp-seeded">testplanene fra BirkNext</a>.
+            </Step>
+            <Step Title="Eller kopier eller importer en">
+                «Kopier testplan» kopierer en hvilken som helst testplan. «Importer testplan» henter inn en testplan en annen tester har delt, eller en JSON-fil eksportert fra BirkNext.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-write" Title="4 · Skriv testtilfellene (Planlegg og klargjør)" HeadingLevel="3" Icon="IconName.Pencil" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne testplanen" Where="Testplaner → «Åpne testplan», eller Manual Testing → Planlegg og klargjør" WhereHref="/manual-testing/plan">
+                Listen til venstre viser testgrupper, scenarioer og testtilfeller. Klikk på et testtilfelle for å åpne det.
+            </Step>
+            <Step Title="Fyll ut kortene, ovenfra og ned">
+                «Hva testes» (tittel og formål), «Før du starter» (forutsetninger, tilgang, testdata), «Teststeg» (hvert steg med det du skal se) og «Klassifisering».
+                Ctrl+Enter i et steg legger til neste steg.
+            </Step>
+            <Step Title="Ekte eksempel: et steg en tester kan følge">
+                «Gjør»: «Åpne meldingsloggen og finn meldingen for eleven». «Du skal se»: rapporten for M2LB Barnfire Anand (B022-0098) for perioden, mottatt én gang.
+                Testdata: skriv «M2LB QA – testbarn / Barnfire Anand», ikke BirkId for hånd — da følger testtilfellet raden hvis QA endres.
+            </Step>
+            <Step Title="Bruk forslagene fra BirkNext med ett klikk">
+                Linjen «Forslag» tilbyr verdier funnet i underlaget: «Bruk» tar ett, «Bruk alle» tar alle. Ingenting fylles ut uten at du klikker.
+            </Step>
+            <Step Title="Organiser">
+                Hver ⋯-meny organiserer sitt nivå: ny testgruppe eller undergruppe, flytt et testtilfelle opp, ned eller til en annen gruppe, gi nytt navn. Dra i ⋮⋮ for å endre rekkefølgen; rekkefølgen er også rekkefølgen i Azure DevOps.
+            </Step>
+            <Step Result="Testtilfellet viser statusbrikken nederst (den starter som «Utkast»)." Title="Lagre">
+                «Lagre».
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-approve" Title="5 · Gå gjennom og godkjenn" HeadingLevel="3" Icon="IconName.ClipboardCheckmark" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Ferdig med å skrive?">Klikk på statusbrikken og velg «Klar for gjennomgang».</Step>
+            <Step Title="Noe som er uklart?">
+                Velg «Venter på svar» og skriv spørsmålet og hvem som skal svare. Når spesifikasjonen og applikasjonen er uenige, vinner spesifikasjonen:
+                endre aldri forventet resultat så det passer med applikasjonen. Se <a href="@UserGuideContent.Href("manual-testing")">Manuell testing</a> for hva du skal gjøre.
+            </Step>
+            <Step Result="«Godkjent for kjøring». Når alle testtilfellene er godkjent, sier testplanen «Klar for kjøring»." Title="Godkjenn">
+                Den som går gjennom, velger «Godkjenn for kjøring». En tester som jobber alene, kan godkjenne rett fra «Utkast».
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-environment" Title="6 · Velg testmiljø" HeadingLevel="3" Icon="IconName.Globe" Color="UiColor.Neutral" Class="ug-howto-card">
+        <StepList Color="UiColor.Neutral" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Velg hvor du tester" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments">
+                Gjør miljøet du tester i (for eksempel QA) til det aktive.
+            </Step>
+            <Step Title="Knytt det til prosjektet">
+                Resultater lagres bare for et miljø som er knyttet til prosjektet. Hvis en side sier «Testmiljøet hører til et annet prosjekt», trykker du «Velg eller knytt testmiljø» og knytter det.
+            </Step>
+            <Step Title="Sjekk testdataene" Where="Test Data" WhereHref="/test-data">
+                Et testtilfelle som trenger data (et testbarn, en saksbehandler), viser til Test Data. Testbarna BirkNext bruker i QA, ligger der allerede.
+            </Step>
+            <Step Title="Ekte eksempel">
+                «M2LB – Admin – Manuell funksjons- og tilgangstest» og «Kode 6/7 – manuell test i M2LB» bruker Anand-barna: M2LB Ajaybarn Anand (B022-0059, vanlig),
+                M2LB Barnfire Anand (B022-0098, skjult adresse), M2LB K1 Anand (B026-0791, Kode 7) og M2LB K2 Anand (B022-0108, Kode 6).
+                Se <a href="/user-guide#tp-testdata">Testdata først</a>.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-run" Title="7 · Kjør testene og registrer resultater" HeadingLevel="3" Icon="IconName.Play" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Testgjennomføring" Where="Testplaner → «Testgjennomføring» på testplanen" WhereHref="/manual-testing/plans">
+                Den viser hvert scenario med testtilfellene: forutsetninger, testdata, steg og forventet resultat.
+            </Step>
+            <Step Title="Gjør testen i applikasjonen">
+                «Kjør» viser et testtilfelle på en enkel måte: «Gå til» (hvor), «Gjør» (hva du skal gjøre) og «Sjekk at» (hva du skal sjekke).
+            </Step>
+            <Step Result="Raden til testplanen på Testplaner sier «Kjørt 1 av N scenarioer» og hvor mange som feilet." Title="Registrer resultatet">
+                Velg «Bestått», «Feilet» eller «Blokkert». «Feilet» og «Blokkert» trenger en kommentar (og feilnummeret hvis det finnes). Legg ved skjermbilder.
+            </Step>
+            <Step Result="Begge som forventet → «Bestått». B ser dem → «Feilet», med skjermbilde og feilnummer." Title="Ekte eksempel: «Kode 6/7 – manuell test i M2LB»">
+                Testtilfellet «Barnesøk som saksbehandler A viser graderte barn, som B ikke»: logg inn i M2LB QA som Saksbehandler A (Ajay) og søk på «Anand».
+                M2LB K1 Anand (B026-0791, Kode 7) og M2LB K2 Anand (B022-0108, Kode 6) vises. Logg inn som Saksbehandler B (for eksempel Ernesta): da vises de ikke.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-retest" Title="8 · Test på nytt (en ny testrunde)" HeadingLevel="3" Icon="IconName.ArrowsCirclepath" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Start en ny runde" Where="Testgjennomføring → «Start ny testrunde»">Gi den et navn hvis du vil, for eksempel «Retest etter fiks».</Step>
+            <Step Title="Kjør på nytt">Alle testtilfellene starter som «Ikke kjørt». Den forrige runden er tatt vare på som den var; velg den i rundelisten for å lese den.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-report" Title="9 · Lag testrapporten" HeadingLevel="3" Icon="IconName.PieChart" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Testrapport" Where="Testgjennomføring → «Testrapport»">
+                Rapporten for runden du ser på: nøkkeltall, et diagram, feil og blokkeringer med kommentarer, og resultatet for hvert testtilfelle.
+            </Step>
+            <Step Title="Les hvem som kjørte hva, og hvor">
+                Hvert resultat sier hvordan det ble registrert: «registrert manuelt» eller «kjørt av» et verktøy. «Testmiljø knyttet til prosjektet» er miljøet som er knyttet til prosjektet; miljøet som ble brukt, vises for hvert resultat.
+            </Step>
+            <Step Title="Last den ned">HTML (for å dele eller skrive ut), JSON (for andre verktøy) eller Markdown.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-export" Title="10 · Eksporter testplanen til Azure DevOps" HeadingLevel="3" Icon="IconName.FileExport" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne overføringen" Where="⋯-menyen til testplanen → «Overfør testplan»">Siden for å overføre akkurat denne testplanen åpnes.</Step>
+            <Step Title="Fyll ut hvor den skal">Skriv area path i Azure DevOps (for eksempel <code>M2LB\Manuell test</code>) og sjekk feltene den ber om.</Step>
+            <Step Result="«Klar for eksport». Last ned XLSX-filen: alle testtilfellene med steg og forventede resultater, i din rekkefølge." Title="Last ned filen">
+            </Step>
+            <Step Title="Importer den i Azure DevOps">I Azure DevOps Test Plans importerer du filen i test suiten. Fjernede testtilfeller («Fjernet») blir ikke eksportert.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-share" Title="11 · Del en testplan eller lagre den som fil" HeadingLevel="3" Icon="IconName.FileJson" Color="UiColor.Neutral" Class="ug-howto-card">
+        <StepList Color="UiColor.Neutral" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Del med en annen tester" Where="⋯ → «Del testplan»">Den andre testeren får en kopi som bare kan leses, med «Importer testplan».</Step>
+            <Step Title="Lagre som JSON" Where="⋯ → «Flere handlinger» → «Eksporter som JSON»">En fil med gruppene, scenarioene og testtilfellene. Importer den igjen med «Importer testplan».</Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-tidy" Title="12 · Flytt, fjern eller arkiver" HeadingLevel="3" Icon="IconName.Archive" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Et testtilfelle som egentlig er teknisk" Where="⋯ på testtilfellet → «Flytt til teknisk testplan»">
+                BirkNext spør først, og flytter det så til tvillingtestplanen i Technical Testing. Ett enkelt steg kan flyttes med ⇄.
+            </Step>
+            <Step Title="Et testtilfelle du ikke lenger vil ha" Where="⋯ på testtilfellet → «Fjern fra testplanen …»">
+                Skriv hvorfor. Det blir tatt vare på med historikken, og «Ta med igjen» henter det tilbake. «Slett testtilfellet …» er bare for et testtilfelle du selv har skrevet og som ingen har brukt.
+            </Step>
+            <Step Title="En testplan du er ferdig med" Where="⋯ på testplanen → «Arkiver testplan …»">
+                Den flyttes til «Arkiverte», der «Gjenopprett» henter den tilbake. En slettet testplan fra BirkNext kommer tilbake med «Hent på nytt fra BirkNext».
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-changes" Title="13 · Når prosjektet endres" HeadingLevel="3" Icon="IconName.Bell" Color="UiColor.Danger" Class="ug-howto-card">
+        <StepList Color="UiColor.Danger" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen">Arbeidsflyt 1 en gang til. Testplanene dine fortsetter med den nye versjonen.</Step>
+            <Step Title="Se etter «Kilden er endret»">Et testtilfelle der scenarioet er endret, blir merket. BirkNext tilbyr den nye teksten som et forslag; ingenting endres før du godtar det.</Step>
+        </StepList>
+    </Card>
+</section>
+
+<section id="how-to-technical-test" class="ug-section ug-topic" data-topic="how-to-technical-test" aria-labelledby="how-to-technical-test-title">
+    <h2 id="how-to-technical-test-title" class="ug-section-title" tabindex="-1">Slik tester du teknisk</h2>
+    <GuideArticleMeta Topic="how-to-technical-test" />
+    <p class="ug-lead">Alt en teknisk tester gjør i BirkNext: fra du importerer prosjektet, gjennom verktøyene som tester API-er, integrasjoner,
+        ytelse, pipelines og avhengigheter, til rapporten og eksporten. Testplanene virker akkurat som i Manual Testing; verktøyene kjører testtilfeller for deg
+        og skriver resultatene tilbake til testplanen.</p>
+
+    <Alert Severity="AlertSeverity.Warning" Title="Ingenting blir rapportert som ikke har skjedd" Live="false">
+        En prøvekjøring blir aldri registrert som et resultat. Et mål som ikke svarer, er «Ikke kjørt», aldri bestått. Et miljø som krever innlogging, får aldri et kall uten innlogging:
+        testtilfellet holdes tilbake og sier hvorfor. Ser du «… is not reachable», kjører ikke BirkNext selv, eller PC-en har vært i dvale.
+    </Alert>
+
+    <p class="ug-howto-map" data-testid="ug-howto-map-technical">
+        <Button Href="/user-guide#tt-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">1 Importer</Button>
+        <Button Href="/user-guide#tt-overview" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">2 Oversikt</Button>
+        <Button Href="/user-guide#tt-find" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">3 Finn hva du skal teste</Button>
+        <Button Href="/user-guide#tt-plan" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">4 Planlegg og klargjør</Button>
+        <Button Href="/user-guide#tt-environment" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">5 Testmiljø og innlogging</Button>
+        <Button Href="/user-guide#tt-signin" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">5b Typer innlogging for API</Button>
+        <Button Href="/user-guide#tt-plans" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">6 Testplaner</Button>
+        <Button Href="/user-guide#tt-aqr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">7 API</Button>
+        <Button Href="/user-guide#tt-iqr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">8 Integrasjon</Button>
+        <Button Href="/user-guide#tt-ptr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">9 Ytelse</Button>
+        <Button Href="/user-guide#tt-fqr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">10 Frontend</Button>
+        <Button Href="/user-guide#tt-pipeline" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">11 Pipeline</Button>
+        <Button Href="/user-guide#tt-dependency" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">12 Avhengigheter</Button>
+        <Button Href="/user-guide#tt-developer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">13 Utviklertester</Button>
+        <Button Href="/user-guide#tt-results" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">14 Resultater og rapport</Button>
+        <Button Href="/user-guide#tt-export" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">15 Eksport</Button>
+        <Button Href="/user-guide#tt-trouble" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">16 Når noe er galt</Button>
+    </p>
+
+    <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer" Where="Prosjektkilder" WhereHref="/project-import">
+                Akkurat som i <a href="/user-guide#mt-import">Slik tester du manuelt → 1</a>. Teknisk testing trenger <em>kildekoden</em>: en import med bare dokumenter har ingen tekniske områder.
+            </Step>
+            <Step Result="Sidemenyen viser Teknisk testoversikt, Finn og forstå, Planlegg og klargjør, Testplaner — og under «Verktøy» verktøyene." Title="Bytt til Technical Testing" Where="Sidemenyen → «Workspace» → «Technical Testing»">
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-overview" Title="2 · Les oversikten (Teknisk testoversikt)" HeadingLevel="3" Icon="IconName.BarChart" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Velg modulen" Where="Teknisk testoversikt → «Velg modul og spesifikasjon»" WhereHref="/technical-testing">I et prosjekt med mange moduler er tallene per modul.</Step>
+            <Step Result="En liste med like mange som tallet." Title="Les de fem tallene">
+                Funnet i kildekoden, har en test i kildekoden, planlagt, registrerte kjøringer og ikke verifisert. Klikk på et tall for å se nøyaktig hva det teller.
+            </Step>
+            <Step Title="Følg «Neste steg»">Ett neste steg, ut fra det som er lagret. Knappen tar deg dit.</Step>
+            <Step Title="Prosjektutvidelser med ett klikk">Når Skolenærvær gjelder, tilbyr «Prosjektutvidelser – kjør med ett klikk» knappen «Kjør alle tester» (en prøvekjøring som ikke sender noe).</Step>
+            <Step Title="Se hva verktøyene fant">«Resultater fra verktøyene per område» (lukket) viser hva som ble kjørt per område; et område som ikke gjelder, sier hvorfor.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-find" Title="3 · Finn hva du skal teste (Finn og forstå)" HeadingLevel="3" Icon="IconName.MagnifyingGlass" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne områdene" Where="Technical Testing → Finn og forstå" WhereHref="/technical-testing/discover">
+                Fire områder: Frontend, API, Integrasjon og Ytelse. Klikk på ett for å se bare det området.
+            </Step>
+            <Step Title="Les hva som ble funnet">Hvert område viser hva kildekoden inneholder (API-operasjoner, integrasjoner, sider). «funnet, ikke telt» betyr funnet, men ikke telt som en test.</Step>
+            <Step Title="Legg scenarioer til i en teknisk testplan">Kryss av for scenarioer og legg dem til i en teknisk testplan du har, eller en ny, som i Manual Testing.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-plan" Title="4 · Planlegg og klargjør de tekniske testtilfellene" HeadingLevel="3" Icon="IconName.Wrench" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Sjekk om hvert område er klart" Where="Technical Testing → Planlegg og klargjør" WhereHref="/technical-testing/plan">Sjekklisten sier hva hvert område fortsatt trenger (et miljø, et mål, testdata) og lenker dit.</Step>
+            <Step Title="Skriv eller fullfør testtilfellene">
+                Samme skjema som for manuelle testtilfeller. Sett «Testtype» (for eksempel API/kontrakt eller Ytelse): da åpnes et eget kort for kallet og det forventede svaret.
+                Sett «Utførelse» til «Automatisert» og velg verktøyet når et verktøy skal kjøre testtilfellet.
+            </Step>
+            <Step Title="Godkjenn">«Godkjenn for kjøring», som i Manual Testing.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-environment" Title="5 · Sett opp testmiljø og innlogging" HeadingLevel="3" Icon="IconName.ShieldLock" Color="UiColor.Neutral" Class="ug-howto-card">
+        <StepList Color="UiColor.Neutral" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Velg Target Environment" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments">
+                Adresse, REST- og GraphQL-endepunkter, og knytt miljøet til prosjektet (som i arbeidsflyt 6 i Manual Testing).
+            </Step>
+            <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication»">
+                Din egen innloggede økt gjennom Local HTTPS proxy (topplinjen sier «Attended»), innlogging uten tilsyn (slås på i System Settings), eller en API-legitimasjon per API-område. BirkNext lagrer aldri passordet til en person.
+            </Step>
+            <Step Title="Vit hva som skjer uten innlogging">
+                Når miljøet krever innlogging og det ikke finnes noen, blir testtilfellet ikke sendt: det sier «Held, not sent» og hva du skal gjøre.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-signin" Title="5b · API-er og GraphQL: hvilken innlogging hvert av dem trenger" HeadingLevel="3" Icon="IconName.KeyHorizontal" Color="UiColor.Info" Class="ug-howto-card">
+        <p class="ug-howto-note">Hvert API i en applikasjon er et <em>API-område</em> (en sti som <code>/api/skole/graphql</code>). Hvert område har én type innlogging.
+            Du ser dem i System Settings → Target Environments → «Authentication» → API-legitimasjon. BirkNext lagrer aldri et passord, og viser aldri en hemmelighet igjen etter at du har lagret den.</p>
+        <Table Caption="De fire typene innlogging" Zebra="true" Compact="true">
+            <thead><tr><th scope="col">Type</th><th scope="col">Hvem logger inn</th><th scope="col">Hva du gjør før en kjøring</th><th scope="col">Området sier da</th></tr></thead>
+            <tbody>
+                <tr><td><strong>Person</strong></td><td>Du (eller personen et testtilfelle «Kjør som»)</td><td>Logg inn gjennom Local HTTPS proxy (topplinjen: «Attended»), eller slå på innlogging uten tilsyn</td><td>«Uses your sign-in»</td></tr>
+                <tr><td><strong>Client credentials</strong></td><td>En applikasjon, med en app-rolle</td><td>Legg til API-legitimasjon for området: klient-id og hemmelighet fra IT; token-adressen og scope er fylt ut</td><td>«Ready», eller «Needs an API credential»</td></tr>
+                <tr><td><strong>API-nøkkel</strong></td><td>En applikasjon, med en nøkkel i en header</td><td>Legg til nøkkelen; BirkNext sender den i headeren området oppgir (for eksempel X-Api-Key)</td><td>«Ready», eller «Needs an API credential»</td></tr>
+                <tr><td><strong>Ingen</strong></td><td>Ingen</td><td>Ingenting</td><td>«No sign-in needed»</td></tr>
+            </tbody>
+        </Table>
+        <Table Caption="Ekte eksempler: API-områdene i M2LB" Zebra="true" Compact="true">
+            <thead><tr><th scope="col">API-område</th><th scope="col">Type</th><th scope="col">Kan BirkNext teste det?</th></tr></thead>
+            <tbody>
+                <tr><td>Skole (GraphQL) <code>/api/skole/graphql</code> — GetReportMonth i US 52881</td><td>Person</td><td>Ja</td></tr>
+                <tr><td>Person (GraphQL) <code>/api/person/graphql</code> — searchBarn og getBarn i Kode 6/7</td><td>Person</td><td>Ja</td></tr>
+                <tr><td>Tjeneste og Hendelse (GraphQL), Autorisasjon</td><td>Person</td><td>Ja</td></tr>
+                <tr><td>Versjonene til alle tjenester <code>/api/versions</code></td><td>Ingen</td><td>Ja</td></tr>
+                <tr><td>Utdanning (skoledata) <code>/api/skole/v1/utdanning</code></td><td>Client credentials, rollen Utdanning.Write</td><td>Ja, bare lesekall</td></tr>
+                <tr><td>Oppslag på tiltak <code>/v1/internal/tiltak</code></td><td>Client credentials</td><td>Ja, men gatewayen sender det ikke videre: bruk et miljø med TjenesteService sin egen adresse</td></tr>
+                <tr><td>Mottak av skolenærværsrapporter <code>/api/skole/v1/skolenaervaer/reports</code></td><td>Client credentials</td><td>«Not supported»: det tar bare imot rapporter fra Meldingsutveksleren. Test mottaket med Integration Quality Review</td></tr>
+                <tr><td>Innlesing av personer <code>/api/person/v1/ingest</code></td><td>API-nøkkel (X-Api-Key)</td><td>«Not supported»: det bare skriver</td></tr>
+                <tr><td>Brukerprovisjonering <code>/scim/v2</code></td><td>Client credentials</td><td>«Not supported»: bare Microsoft Entra ID får kalle det</td></tr>
+            </tbody>
+        </Table>
+        <StepList Color="UiColor.Info" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="REST eller GraphQL: samme regel">Et GraphQL-kall er én POST til GraphQL-adressen til området (GraphQL-endepunktet i Target Environment); et REST-kall går til sin egen sti. Begge bruker innloggingen til området.</Step>
+            <Step Title="Sjekk området før en kjøring">Et område som sier «Needs an API credential», holder tilbake testtilfellene sine: «Held, not sent», med hva du må legge til.</Step>
+            <Step Title="Et område med «Not supported»">Hver kjøring som berører det, sier det, med grunnen over. Det telles aldri som bestått.</Step>
+            <Step Title="401 og 403 er resultater, ikke oppsettfeil">I «M2LB – Sikkerhetstest» forventer «Plasseringer for en periode: 401 uten token, 403 uten rolle» dem: testtilfellet sender med vilje et kall uten token og uten rollen.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-plans" Title="6 · Finn testplanene og start et verktøy" HeadingLevel="3" Icon="IconName.Tasklist" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Testplaner" Where="Technical Testing → Testplaner" WhereHref="/technical-testing/plans">Lang liste? Trykk «Vis flere», eller søk og filtrer øverst.</Step>
+            <Step Title="Les merkene">
+                <Tag Color="UiColor.Info" Text="Automatisert" /> viser verktøyet som kjører den; «Sjekkes av API review», «Sjekkes av Pipeline Review» eller «Sjekkes av Integration review» betyr at et verktøy fyller inn resultatet; «Kjørt x av y scenarioer» viser fremdriften.
+            </Step>
+            <Step Title="Start verktøyet fra testplanen">For eksempel åpner «Kjør automatisk i API Quality Review» verktøyet med testplanen valgt, og kjører alle testtilfellene som kan kjøres.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-aqr" Title="7 · Test API-ene (API Quality Review)" HeadingLevel="3" Icon="IconName.Code" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Gå gjennom de ekte kallene" Where="Verktøy → API Quality Review → «Review real calls»" WhereHref="/api-quality-review">
+                Kjør API Quality Review på API-ene applikasjonen bruker. Resultatfanene: oversikt, kontrakter, sikkerhet, ytelse, REST, GraphQL og feil.
+            </Step>
+            <Step Title="Lagre kallene du vil beholde">
+                Kallene fanges opp mens du bruker applikasjonen gjennom Local HTTPS proxy, og forsvinner når den stopper. Kryss av for dem og velg «Save selected», eller «Save this call» på et åpent kall. Innloggingen lagres aldri.
+            </Step>
+            <Step Result="Ikke verktøyet for last (bruk Performance Test Review) eller for skriving (gjør det i applikasjonen). Slå på «Show my resent calls» for å finne de endrede kallene dine senere." Title="Endre et ekte kall og send det på nytt" Where="Et åpent kall → «Edit and resend»">
+                Endre «URL», «GraphQL query» eller «Variables (JSON)» og trykk «Send». Kallet går med din egen innlogging; svaret vises ved siden av det som er forskjellig fra originalen.
+                «Save the changed call» tar vare på det som en «edited copy». Bare lesekall (REST GET/HEAD, GraphQL-spørringer) kan sendes på nytt; et skrivekall (POST, PUT, DELETE, en mutation) kan lagres, men sendes aldri.
+                <Table Caption="Når det er nyttig å endre et ekte kall" Compact="true" Zebra="true">
+                    <thead><tr><th scope="col">Du vil vite …</th><th scope="col">Endre</th><th scope="col">Forvent</th></tr></thead>
+                    <tbody>
+                        <tr><td>Forblir et gradert barn skjult for en uten tilgang?</td><td>Innlogget som Saksbehandler B: endre BirkId i variablene til getBarn fra B022-0059 (Ajaybarn Anand) til B022-0108 (K2 Anand, Kode 6)</td><td>Samme svar som for et barn som ikke finnes — aldri profilen</td></tr>
+                        <tr><td>Virker kodemappingen for et annet barn eller en annen måned?</td><td>I GetReportMonth endrer du barnet til B022-0098 (Barnfire Anand) eller perioden fra 2026-12 til 2026-11</td><td>Koden på raden for US 52881 i Test Data for det barnet og den måneden</td></tr>
+                        <tr><td>Gjør delvis søk på BirkId det Iterasjon 14 sier?</td><td>Endre søketeksten i searchBarn til «-0001», og så til «b022» (små bokstaver)</td><td>Bare BirkId-er som inneholder -0001; de samme treffene uansett store eller små bokstaver</td></tr>
+                        <tr><td>Er et felt du ikke skal få, virkelig stengt?</td><td>Legg til et felt, for eksempel hele fødselsnummeret, i GraphQL-spørringen</td><td>Maskert eller avvist uten riktig tilgang</td></tr>
+                        <tr><td>Blir en feil id håndtert godt?</td><td>Endre id-en i en REST-URL til en som ikke finnes</td><td>404 eller et tomt svar, aldri 500</td></tr>
+                    </tbody>
+                </Table>
+            </Step>
+            <Step Result="«Automatic run: N sent — X passed, Y failed», og hvert testtilfelle Passed eller Failed med grunnen. Resultatet skrives til testplanen." Title="Kjør automatiserte testplaner" Where="«Automated testplans»" WhereHref="/api-quality-review?view=testplaner">
+                Kryss av for testplanene, og velg «Run all cases that can run». Hvert testtilfelle sender sitt eget kall og sjekker svaret.
+            </Step>
+            <Step Title="Kjør som en person (Kode 6/7)">Et testtilfelle som sier «Runs as», kjøres som den personen. Uten innlogging for den personen er «Run» slått av og sier hvorfor.</Step>
+            <Step Title="Testtilfeller som sjekkes av gjennomgangen" Where="«Testplans checked by API review»" WhereHref="/api-quality-review?view=api-review">Disse testtilfellene får resultatet fra hver kjøring av gjennomgangen, med en lenke til kjøringen.</Step>
+            <Step Title="Kontrakter" Where="«Contract checks»">REST- og GraphQL-kontrakter blir testet; en versjon som bryter kontrakten, viser hva den påvirker.</Step>
+            <Step Result="«Automatic run: 13 sent — …», hvert testtilfelle med koden det fikk. Flere testplaner for dette verktøyet: «US 51990 – Skoletjeneste via API Quality Review» og «Kode 6/7 – API-kall ende til ende» (kjøres som Saksbehandler A og B)." Title="Ekte eksempel: «US 52881 – kodemappinger via API Quality Review»">
+                Kryss av for testplanen i «Automated testplans» og kjør den mot QA. Testtilfellet QA-UT01 spør GetReportMonth om M2LB Ajaybarn Anand (B022-0059), perioden 2026-12, og forventer «barnehage».
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-iqr" Title="8 · Test integrasjonene (Integration Quality Review)" HeadingLevel="3" Icon="IconName.ArrowRightLeft" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Les gjennomgangen" Where="Verktøy → Integration Quality Review → «Review»" WhereHref="/integration-quality-review">Hver integrasjon med underlaget sitt; «Setup &amp; evidence» viser hva som er satt opp.</Step>
+            <Step Result="«N av M scenarioer er klare». En prøvekjøring blir aldri registrert i en testplan." Title="Skolenærvær: prøvekjør først" Where="«Skolenærvær» → «Kjør alle»">
+                Sjekker hvert scenario og lager XML-en uten å sende noe.
+            </Step>
+            <Step Title="En ekte handling">For eksempel lås en testperiode i Local M2LB. Svaret vises (Locked, eller Failed når målet ikke svarer).</Step>
+            <Step Result="«Registrert 1», deretter «Allerede registrert». Å registrere på nytt gir aldri et resultat til." Title="Registrer det én gang" Where="«Historikk» → raden → «Registrer i testplaner»">
+            </Step>
+            <Step Result="Den manuelle kjeden ligger i «M03 – Manuell integrasjonstest» (Fra BirkNext · felles): kjør den for hånd i Manual Testing." Title="Ekte eksempel: «Skolenærvær – API-kall ende til ende»">
+                «Kjør alle» sjekker kjeden Altinn TT02 → Meldingsutveksler → SkoleService for testbarna i QA (Test Data → «M2LB QA – testbarn») uten å sende.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-ptr" Title="9 · Test ytelse (Performance Test Review)" HeadingLevel="3" Icon="IconName.LineGraph" Color="UiColor.Danger" Class="ug-howto-card">
+        <StepList Color="UiColor.Danger" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Lag en lasttest" Where="Verktøy → Performance Test Review → «Load tests»" WhereHref="/performance-test-review">«New REST load test» eller «New GraphQL load test», eller start fra «Real calls»: velg kall og lag en lasttest av dem.</Step>
+            <Step Title="Kjør den">k6 sender lasten til det aktive Target Environment og sjekker svartid, gjennomstrømning og feil mot grensene dine.</Step>
+            <Step Title="Sett grensene og lasten" Where="Lasttesten → «Edit thresholds» / «Edit workload»">
+                Terskler er absolutte og vurderes ved hver kjøring (for eksempel p95 under 2000 ms, feil under 1 %). Lasten er hvor mange virtuelle brukere, og hvor lenge.
+            </Step>
+            <Step Title="Gjør den første gode kjøringen til baseline" Where="History → «Propose as baseline» → «Approve»">
+                En tester som jobber alene, kan bruke «Propose and approve now». En foreslått kjøring brukes aldri til sammenligning før den er godkjent. Den siste kjøringen blir aldri baseline av seg selv.
+            </Step>
+            <Step Result="«Stable within policy», «Potential regression» (én kjøring utenfor toleransen), «Regression» (bekreftet av flere sammenlignbare kjøringer), «Insufficient evidence» eller «Not comparable» (kjøringene måler forskjellige ting: vises, men er aldri bestått eller feilet)." Title="Sammenlign senere kjøringer" Where="«Regression against an approved baseline» → velg «Runs to judge» → «Evaluate»">
+                Hver måling (p95, feilrate, gjennomstrømning) sammenlignes med baseline innenfor sin «Tolerance».
+            </Step>
+            <Step Title="Ekte eksempel: søk etter en ny M2LB-versjon">
+                Baseline: lasttesten for søk mot QA, p95 for eksempel 800 ms. Etter neste deploy kjører du den igjen: p95 1100 ms er fortsatt under terskelen på 2000 ms (testtilfellet består),
+                men utenfor toleransen → «Potential regression». Kjør to ganger til; hvis de stemmer overens, er det en «Regression»: rapporter den med «Export report». Hvis tregheten er godtatt, godkjenner du den nye kjøringen som baseline.
+            </Step>
+            <Step Title="Rapport og testplaner">«Export HTML» på kjøringen. «Automated testplans» viser ytelsestilfellene og det registrerte resultatet.</Step>
+            <Step Result="p95 under 2 sekunder og ingen feil → Passed på testtilfellet." Title="Ekte eksempel: «M2LB – Ytelsestest»">
+                Testtilfellet «Søk i PersonService svarer innen p95 &lt; 2 sekunder»: lag en lasttest av de ekte søkekallene (søketeksten «Anand» fra Test Data → «Kode 6/7 – søk på testbarna») og kjør den mot QA.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-fqr" Title="10 · Test nettsidene (Frontend Quality Review)" HeadingLevel="3" Icon="IconName.Monitor" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Kjør gjennomgangen" Where="Verktøy → Frontend Quality Review" WhereHref="/frontend-quality-review">Sikkerhetsheadere, universell utforming og feil på nettstedet. Feil stopper releasen til de er rettet.</Step>
+            <Step Title="Se testplanene">«Automated testplans» viser frontend-testtilfellene (for eksempel Universell utforming). Før første kjøring sier den det — ingen resultater blir funnet på.</Step>
+            <Step Title="Ekte eksempel: «M2LB – Universell utforming (WCAG 2.1 AA)»">
+                Testtilfellet «Forsiden består automatisert WCAG 2.1 AA-revisjon» får resultatet fra gjennomgangen av M2LB-frontenden i QA. Testtilfellene for tastatur og skjermleser i samme testplan er manuelle.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-pipeline" Title="11 · Sjekk pipelines (Pipeline Review)" HeadingLevel="3" Icon="IconName.Branching" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.</Step>
+            <Step Title="Sikkerhet per pipeline" Where="«Security»">Hver sjekk (kodeskanning, skanning av image før push, nattlig ny skanning …) er Pass eller Fail per pipeline.</Step>
+            <Step Result="«Recorded N results: X passed, Y failed», og resultatene ligger i Testgjennomføring for testplanen." Title="Registrer i testplanen" Where="«Testplans» → «Record in testplans»">
+            </Step>
+            <Step Result="Fanen «Security» viser hver sjekk som Pass eller Fail per pipeline; «Record in testplans» skriver dem til testplanen. Et testtilfelle om pipelinen som kjører (et ekte bygg som feilet), registreres for hånd med lenken til bygget." Title="Ekte eksempel: «M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)»">
+                Hvert testtilfelle besvares fra pipeline-YAML-en i M2LB. Dette ser hvert av dem etter:
+                <Table Caption="Sikkerhetstilfeller for pipelines" Compact="true" Zebra="true">
+                    <thead><tr><th scope="col">Testtilfelle</th><th scope="col">Bestått når pipelinen …</th></tr></thead>
+                    <tbody>
+                        <tr><td>Trivy skanner imaget etter bygg og før push i QA</td><td>kjører Trivy-skanningen av imaget etter byggesteget og før push-steget</td></tr>
+                        <tr><td>Trivy er satt til å blokkere i QA og bare rapportere i Dev</td><td>feiler på alvorlige funn i QA (exit code satt) og bare rapporterer i Dev</td></tr>
+                        <tr><td>QA-bygg uten alvorlige sårbarheter pushes</td><td>pusher imaget når skanningen ikke finner noe alvorlig</td></tr>
+                        <tr><td>QA-bygg med kontrollert alvorlig sårbarhet stopper før push</td><td>stopper før push med en kjent alvorlig sårbarhet (et planlagt testimage)</td></tr>
+                        <tr><td>MSDO / SAST og den nattlige nye skanningen</td><td>kjører kodeanalyse med Microsoft Security DevOps, og en planlagt ny skanning av imagene</td></tr>
+                    </tbody>
+                </Table>
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-dependency" Title="12 · Sjekk avhengigheter og Renovate (Dependency Review)" HeadingLevel="3" Icon="IconName.Package" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.</Step>
+            <Step Title="Besvar Renovate-testplanene" Where="«Automation»">
+                Hvert testtilfelle i en Renovate-testplan besvares fra repositoriets egne filer (renovate.json, pipeline-YAML). En testplan om et annet repository (for eksempel M2LB.Common) sier det, og hvordan du legger det til.
+            </Step>
+            <Step Title="Etter en endring">«Review again» leser filene på nytt.</Step>
+            <Step Result="Den andre Renovate-testplanen, «M2LB – Renovate-regler for skolenærvær-modulene», besvares fra M2LB sine egne regler (for eksempel «Parquet.Net i SkoleService oppdateres aldri av Renovate»)." Title="Ekte eksempel: «M2LB.Common – Renovate og automatisk versjonsøkning»">
+                Testtilfellet «Renovate kjører ukentlig natt til torsdag uten feil» besvares fra renovate.json i M2LB.Common. Importer M2LB.Common sammen med M2LB først.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-developer" Title="13 · Gå gjennom utviklertestene" HeadingLevel="3" Icon="IconName.TestFlask" Color="UiColor.Neutral" Class="ug-howto-card">
+        <StepList Color="UiColor.Neutral" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Start en gjennomgang" Where="Testplaner → «Utviklertestgjennomgang»">Velg modulene; gå gjennom gruppene én om gangen.</Step>
+            <Step Title="Bestem">«Godta forslaget», eller velg «Dekket», «Foreslå teknisk test», «Foreslå manuell test» eller «Trenger avklaring». En foreslått test blir et utkast til testtilfelle i en testplan. Se <a href="@UserGuideContent.Href("developer-review")">Utviklertestgjennomgang</a>.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-results" Title="14 · Les resultater og lag rapporten" HeadingLevel="3" Icon="IconName.PieChart" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Testgjennomføring">Alle resultatene i testplanen, fra deg eller et verktøy, med hvem eller hva som registrerte dem. Registrer manuelle resultater her også.</Step>
+            <Step Title="Testrapport">
+                Som i <a href="/user-guide#mt-report">Slik tester du manuelt → 9</a>. Et resultat fra et verktøy sier «kjørt av» verktøyet; et testtilfelle som er holdt tilbake eller ikke nådde målet, er «Ikke kjørt» med grunnen.
+            </Step>
+            <Step Title="Alt underlag" Where="Test Execution &amp; Evidence">Hver kjøring, filtrert på prosjekt og miljø.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-export" Title="15 · Eksport" HeadingLevel="3" Icon="IconName.FileExport" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Til Azure DevOps">⋯ → «Overfør testplan», som i <a href="/user-guide#mt-export">Slik tester du manuelt → 10</a>.</Step>
+            <Step Title="Som fil">«Eksporter som JSON», eller Testrapport som HTML, JSON eller Markdown; en ytelseskjøring som HTML.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-trouble" Title="16 · Når noe ser feil ut" HeadingLevel="3" Icon="IconName.ExclamationmarkTriangle" Color="UiColor.Danger" Class="ug-howto-card">
+        <StepList Color="UiColor.Danger" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="«Held, not sent»">Miljøet krever innlogging. Logg inn gjennom proxyen, slå på innlogging uten tilsyn, eller legg til API-legitimasjon (arbeidsflyt 5).</Step>
+            <Step Title="«could not reach the target»">Adressen svarer ikke. Sjekk adressen i Target Environment og at systemet er oppe. Registreres som «Ikke kjørt».</Step>
+            <Step Title="«Testmiljøet hører til et annet prosjekt»">Knytt miljøet til dette prosjektet med «Velg eller knytt testmiljø».</Step>
+            <Step Title="Se i loggen" Where="Felles → Logging" WhereHref="/logging">Live-loggen og sporet for innlogging uten tilsyn viser hva som skjedde.</Step>
+        </StepList>
+    </Card>
+</section>
+
+<section id="how-to-testplans" class="ug-section ug-topic" data-topic="how-to-testplans" aria-labelledby="how-to-testplans-title">
+    <h2 id="how-to-testplans-title" class="ug-section-title" tabindex="-1">Alle typer testplaner, og slik kjører du de automatiserte</h2>
+    <GuideArticleMeta Topic="how-to-testplans" />
+    <p class="ug-lead">Hvilke typer testplaner som finnes, hvordan du skiller dem fra hverandre, og — for hver automatisert testplan BirkNext har med — hva du må forberede,
+        hvordan du kjører den og hva du sjekker etterpå. Eksemplene bruker de ekte testdataene for QA på siden <a href="/test-data">Test Data</a>.</p>
+
+    <p class="ug-howto-map" data-testid="ug-howto-map-plans">
+        <Button Href="/user-guide#tp-kinds" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Typer</Button>
+        <Button Href="/user-guide#tp-seeded" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Testplaner fra BirkNext</Button>
+        <Button Href="/user-guide#tp-testdata" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Test Data</Button>
+        <Button Href="/user-guide#tp-automated" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Automatisert: før, kjør, etter</Button>
+        <Button Href="/user-guide#tp-always" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">Gjelder alltid</Button>
+    </p>
+
+    <Card id="tp-kinds" Title="Typene testplaner" HeadingLevel="3" Icon="IconName.Layers" Color="UiColor.Brand1" Class="ug-howto-card">
+        <Table Caption="Typer testplaner" Zebra="true">
+            <thead><tr><th scope="col">Type</th><th scope="col">Slik ser du den</th><th scope="col">Hvor den kommer fra</th><th scope="col">Hva du kan gjøre</th></tr></thead>
+            <tbody>
+                <tr><td><strong>Din egen</strong></td><td>ingen merking</td><td>«+ Ny testplan», et utvalg i Finn og forstå, «Kopier testplan» eller en JSON-fil</td><td>Alt: redigere, kjøre, arkivere, slette</td></tr>
+                <tr><td><strong>Fra BirkNext</strong></td><td><Tag Color="UiColor.Success" Text="Fra BirkNext" /></td><td>Laget én gang for prosjektet ved import (Iterasjon 14, Renovate, Kode 6/7, Skolenærvær, US 52854, US 52881, US 51990, skanning i pipelines)</td><td>Din etter det. Slettet? «Arkiverte» → «Hent på nytt fra BirkNext»</td></tr>
+                <tr><td><strong>Felles kvalitetstestplan</strong></td><td><Tag Color="UiColor.Success" Text="Fra BirkNext · felles" /></td><td>Finnes alltid: M03, M2LB – Admin, Ytelsestest, Sikkerhetstest, Personverntest, Universell utforming</td><td>Redigere og kjøre; blir aldri arkivert eller slettet</td></tr>
+                <tr><td><strong>Delt av en kollega</strong></td><td>«Delt av …»</td><td>«Importer testplan» av en testplan noen har delt med «Del testplan»</td><td>Lese og kjøre; kopier den for å endre den</td></tr>
+                <tr><td><strong>Arkivert</strong></td><td>under «Arkiverte»</td><td>«Arkiver testplan …»</td><td>Lese; «Gjenopprett» eller «Slett …»</td></tr>
+                <tr><td><strong>Manuell / teknisk / begge</strong></td><td>hvilket arbeidsområde som viser den</td><td>«Testform» på testtilfellene. Universell utforming har begge</td><td>Et testtilfelle flyttes til tvillingtestplanen i det andre arbeidsområdet (spør først)</td></tr>
+                <tr><td><strong>Automatisert / manuell / blandet</strong></td><td><Tag Color="UiColor.Info" Text="Automatisert" /> og verktøyet</td><td>«Utførelse» og verktøy på testtilfellene</td><td>Et verktøy kjører den og skriver resultatet tilbake (se under)</td></tr>
+                <tr><td><strong>Sjekkes av en gjennomgang</strong></td><td>«Sjekkes av API review» / Pipeline / Integration</td><td>Testtilfeller som viser til en sjekk i et gjennomgangsverktøy</td><td>Hver kjøring av gjennomgangen fyller inn resultatet</td></tr>
+                <tr><td><strong>Blokkert av en forutsetning</strong></td><td>«Blokkert av forutsetning»</td><td>Testplanen viser til noe du ikke styrer selv (for eksempel en innstilling i Azure DevOps for Renovate)</td><td>Hvert testtilfelle er et hinder til forutsetningen er på plass</td></tr>
+            </tbody>
+        </Table>
+        <p class="ug-howto-note">Finn en hvilken som helst testplan med søket og filtrene over Testplaner: Status, Kjøring, Gjennomføring (Automatisert, Manuell, Blandet → Verktøy) og Opprinnelse.</p>
+    </Card>
+
+    <Card id="tp-seeded" Title="Testplanene BirkNext har med for M2LB" HeadingLevel="3" Icon="IconName.Sparkles" Color="UiColor.Warning" Class="ug-howto-card">
+        <Table Caption="Testplaner fra BirkNext for M2LB" Zebra="true" Compact="true">
+            <thead><tr><th scope="col">Testplan</th><th scope="col">Arbeidsområde</th><th scope="col">Slik kjøres den</th><th scope="col">Testdata</th></tr></thead>
+            <tbody>
+                <tr><td>M03 – Manuell integrasjonstest <Tag Text="felles" /></td><td>Manuell</td><td>For hånd (Skolenærvær-kjeden)</td><td>M2LB QA – testbarn</td></tr>
+                <tr><td>M2LB – Admin – Manuell funksjons- og tilgangstest <Tag Text="felles" /></td><td>Manuell</td><td>For hånd</td><td>Saksbehandlere for Kode 6/7</td></tr>
+                <tr><td>M2LB – Admin – Teknisk funksjons- og tilgangstest <Tag Text="felles" /></td><td>Teknisk</td><td>API-kall med og uten Admin-rettigheter</td><td>Saksbehandlere for Kode 6/7</td></tr>
+                <tr><td>Kode 6/7 – manuell test i M2LB</td><td>Manuell</td><td>For hånd, som Saksbehandler A og B</td><td>Kode 6/7 – testbarn</td></tr>
+                <tr><td>Kode 6/7 – API-kall ende til ende</td><td>Teknisk</td><td>API Quality Review, «Kjør som»</td><td>Kode 6/7 – testbarn og saksbehandlere</td></tr>
+                <tr><td>M2LB – Iterasjon 14</td><td>Teknisk</td><td>Kall for søk, maskering og tilgang</td><td>Iterasjon 14 – testbarn og søketekster</td></tr>
+                <tr><td>US 52881 – kodemappinger via API Quality Review</td><td>Teknisk</td><td>API Quality Review, automatisert</td><td>US 52881 – testbarn per kodemapping</td></tr>
+                <tr><td>US 51990 – Skoletjeneste via API Quality Review</td><td>Teknisk</td><td>API Quality Review, automatisert</td><td>US 51990 – testbarn</td></tr>
+                <tr><td>US 52854 – GraphQL-eksponering utenfor Local</td><td>Teknisk</td><td>Kall til Dev og QA (Nitro, introspection, SDL)</td><td>—</td></tr>
+                <tr><td>Skolenærvær – API-kall ende til ende</td><td>Teknisk</td><td>Integration Quality Review → Skolenærvær</td><td>M2LB QA – testbarn</td></tr>
+                <tr><td>M2LB.Common – Renovate og automatisk versjonsøkning</td><td>Teknisk</td><td>Dependency Review → Automation</td><td>—</td></tr>
+                <tr><td>M2LB – Renovate-regler for skolenærvær-modulene</td><td>Teknisk</td><td>Dependency Review → Automation</td><td>—</td></tr>
+                <tr><td>M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)</td><td>Teknisk</td><td>Pipeline Review → Record in testplans</td><td>—</td></tr>
+                <tr><td>M2LB – Ytelsestest <Tag Text="felles" /></td><td>Teknisk</td><td>Performance Test Review</td><td>Ekte kall</td></tr>
+                <tr><td>M2LB – Sikkerhetstest <Tag Text="felles" /></td><td>Teknisk</td><td>Sjekker i API review + for hånd</td><td>Kode 6/7 – testbarn</td></tr>
+                <tr><td>M2LB – Personverntest <Tag Text="felles" /></td><td>Teknisk</td><td>Sjekker i API review + for hånd</td><td>—</td></tr>
+                <tr><td>M2LB – Universell utforming (WCAG 2.1 AA) <Tag Text="felles" /></td><td>Begge</td><td>Frontend Quality Review + for hånd</td><td>—</td></tr>
+            </tbody>
+        </Table>
+    </Card>
+
+    <Card id="tp-testdata" Title="Testdata først: siden Test Data" HeadingLevel="3" Icon="IconName.Database" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Test Data" Where="Sidemenyen → «Test Data»" WhereHref="/test-data">
+                Alle settene BirkNext har lagt inn for M2LB, ligger der, merket som lagt inn av BirkNext, og du kan redigere dem. En testplan inneholder aldri data om en person selv: testtilfellene peker på en rad, skrevet som <code>{testdata:us52881-barn/ut01/barnRegistreringId}</code>.
+            </Step>
+            <Step Title="Kjenn testbarna i QA">
+                Syntetiske barn i QA, aldri ekte personer. Anand-familien brukes mest:
+                <Table Caption="Anand-testbarn i M2LB QA" Compact="true" Zebra="true">
+                    <thead><tr><th scope="col">Barn</th><th scope="col">BirkId</th><th scope="col">Beskyttelse</th></tr></thead>
+                    <tbody>
+                        <tr><td>M2LB Ajaybarn Anand</td><td>B022-0059</td><td>vanlig</td></tr>
+                        <tr><td>M2LB Barnfire Anand</td><td>B022-0098</td><td>skjult adresse</td></tr>
+                        <tr><td>M2LB K1 Anand</td><td>B026-0791</td><td>Kode 7</td></tr>
+                        <tr><td>M2LB K2 Anand</td><td>B022-0108</td><td>Kode 6</td></tr>
+                    </tbody>
+                </Table>
+            </Step>
+            <Step Title="Kjenn saksbehandlerne">
+                «Saksbehandler A» har gradert tilgang (i QA: Ajay, som ser K1 og K2 Anand). «Saksbehandler B» har ingen (i QA: for eksempel Ernesta). «Tilgangsforvalter C» gir tilgang.
+            </Step>
+            <Step Result="Raden testtilfellet trenger, er fylt ut; et testtilfelle som mangler data, sier «Registrer testdata»." Title="Sjekk at dataene fortsatt finnes før en kjøring">
+                QA kan bli tilbakestilt etter en deploy. Hvis et barn er borte, endrer du BirkId på raden; barnRegistreringId regnes ut fra BirkId av seg selv.
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="tp-automated" Title="De automatiserte testplanene: før, kjør, etter" HeadingLevel="3" Icon="IconName.Robot" Color="UiColor.Accent" Class="ug-howto-card">
+        <p class="ug-howto-note">Ett kort per testplan. Bruk sidene under for å gå gjennom dem.</p>
+        @foreach (var plan in AutomatedPlans.Skip(_planPage * PlansPerPage).Take(PlansPerPage))
+        {
+            <div class="ug-howto-plan" data-testid="ug-howto-plan">
+                <h4 class="ug-howto-plan-title"><Icon Name="plan.Icon" /> @plan.Name <Tag Color="UiColor.Info" Text="@plan.Tool" /></h4>
+                <div class="ug-howto-phases">
+                    <div class="ug-howto-phase"><p class="ug-howto-phase-label">Før du kjører</p><StepList Color="UiColor.Warning" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">@foreach (var s in plan.Before) {<Step Title="@s.Title">@s.Text</Step>}</StepList></div>
+                    <div class="ug-howto-phase"><p class="ug-howto-phase-label">Kjør</p><StepList Color="UiColor.Accent" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">@foreach (var s in plan.Run) {<Step Title="@s.Title">@s.Text</Step>}</StepList></div>
+                    <div class="ug-howto-phase"><p class="ug-howto-phase-label">Etter kjøringen: sjekk</p><StepList Color="UiColor.Success" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">@foreach (var s in plan.After) {<Step Title="@s.Title">@s.Text</Step>}</StepList></div>
+                </div>
+            </div>
+        }
+        <Pagination Total="AutomatedPlans.Count" PageSize="PlansPerPage" Page="_planPage" PageChanged="p => _planPage = p" Label="Sider med automatiserte testplaner" Noun="testplaner" PreviousText="Forrige" NextText="Neste" PreviousLabel="Forrige side" NextLabel="Neste side" OfText="av" PageText="side" Numbered="true" TestIdPrefix="ug-howto-plans" />
+    </Card>
+
+    <Card id="tp-always" Title="Hver automatisert kjøring: dette gjelder alltid" HeadingLevel="3" Icon="IconName.ShieldCheckmark" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Et resultat sier hvem som kjørte det">«kjørt av» verktøyet, eller «registrert manuelt». Testrapport viser det samme.</Step>
+            <Step Title="Ingenting blir funnet på">En prøvekjøring blir ikke registrert; et mål som ikke svarer, er «Ikke kjørt»; et testtilfelle som venter på innlogging, blir ikke sendt.</Step>
+            <Step Title="En feil sjekkes mot Test Data først">Sammenlign svaret med forventet verdi på raden i Test Data. Hvis dataene i QA er endret, retter du raden; hvis applikasjonen er feil, rapporterer du feilen.</Step>
+            <Step Title="Kjør på nytt">En ny kjøring er et nytt resultat i den gjeldende runden; start en ny testrunde for en retest etter en retting.</Step>
+        </StepList>
+    </Card>
+</section>
+
+@code {
+    private const int PlansPerPage = 3;
+    private int _planPage;
+
+    private sealed record GuideStep(string Title, string Text);
+    private sealed record AutomatedPlan(string Name, string Tool, IconName Icon, GuideStep[] Before, GuideStep[] Run, GuideStep[] After);
+
+    // De automatiserte testplanene fra BirkNext, med de ekte testdataradene i QA som de bruker (Services/TestData/Seeds, TestPlanning/PermanentPlans).
+    private static readonly IReadOnlyList<AutomatedPlan> AutomatedPlans =
+    [
+        new("US 52881 – kodemappinger via API Quality Review", "API Quality Review", IconName.Code,
+            [new("Testdata", "Test Data → «US 52881 – kodemappinger»: én rad per testtilfelle, QA-UT01 … QA-UT09 og regeltilfellene QA-FR01 …, med B022-0059 (M2LB Ajaybarn Anand) og B022-0098 (M2LB Barnfire Anand). Perioden 2026-12, som må være låst."),
+             new("Testmiljø", "Target Environment QA, aktivt og knyttet til M2LB, med GraphQL-endepunktet sitt."),
+             new("Innlogging", "Attended gjennom Local HTTPS proxy, eller innlogging uten tilsyn. Uten innlogging blir alle testtilfellene holdt tilbake.")],
+            [new("Start", "API Quality Review → «Automated testplans» → kryss av for testplanen → «Run all cases that can run». Hvert testtilfelle sender GetReportMonth for sitt barn.")],
+            [new("Sammendraget", "«Automatic run: 13 sent — X passed, Y failed». Færre sendt? De som er holdt tilbake, sier hvorfor."),
+             new("Hvert testtilfelle", "Koden i svaret må være den forventede koden på raden, for eksempel QA-UT01 → barnehage, QA-UT02 → barneskole."),
+             new("Testplanen", "Testgjennomføring viser resultatene «kjørt av API Quality Review».")]),
+        new("US 51990 – Skoletjeneste via API Quality Review", "API Quality Review", IconName.Code,
+            [new("Testdata", "Test Data → «US 51990 – Etablere Skoletjeneste»: M2LB Barnfire Anand (B022-0098) skal rapportere, men har ingen rapport; M2LB Lauritz Mortensen har en mottatt rapport. Perioden 2026-11."),
+             new("Testmiljø og innlogging", "Som for US 52881.")],
+            [new("Start", "API Quality Review → «Automated testplans» → kryss av for testplanen → kjør.")],
+            [new("Fire svar", "Relasjon mottatt, rapport lagret, manglende rapport oppdaget, historikk lagret."),
+             new("En første antakelse", "Forventningene på raden er en første gjetning. En feil kan bety at QA har andre data: sjekk raden før du rapporterer en feil.")]),
+        new("Kode 6/7 – API-kall ende til ende", "API Quality Review · Kjør som", IconName.ShieldLock,
+            [new("Testdata", "Test Data → «Kode 6/7»: K2 Anand B022-0108 (Kode 6), K1 Anand B026-0791 (Kode 7), Barnfire Anand B022-0098 (skjult adresse), Ajaybarn Anand B022-0059 (vanlig), og saksbehandlerne A, B og C."),
+             new("Innlogging per person", "Hvert testtilfelle «Kjør som» en saksbehandler. Logg inn som den personen først; ellers er «Run» slått av og sier hvorfor.")],
+            [new("Start", "API Quality Review → «Automated testplans», kjør testplanen; testtilfellene kjøres i rekkefølgen i flyten: søk, profil, revisjonslogg, tilgang.")],
+            [new("Som A", "searchBarn viser alle de fire Anand-barna med riktig beskyttelsesnivå."),
+             new("Som B", "Kode 6 og Kode 7 er skjult, også i totalCount; getBarn for dem svarer som for et barn som ikke finnes.")]),
+        new("Skolenærvær – API-kall ende til ende", "Integration Quality Review", IconName.ArrowRightLeft,
+            [new("Testdata", "Test Data → «M2LB QA – testbarn» og Skolenærvær-identitetene (System Settings, lagt inn av BirkNext)."),
+             new("Testmiljø", "Adressene til Altinn TT02, Meldingsutveksler og SkoleService i Target Environment. Ekte kall til TT02 bare med godkjenning.")],
+            [new("Prøvekjøring", "Integration Quality Review → «Skolenærvær» → «Kjør alle». Sender ingenting."),
+             new("Ekte handling", "For eksempel lås en periode i Local M2LB, og velg så «Historikk» → «Registrer i testplaner».")],
+            [new("Prøvekjøring", "«N av M scenarioer er klare». Blir aldri registrert."),
+             new("Registrert én gang", "«Registrert 1», deretter «Allerede registrert».")]),
+        new("M2LB.Common – Renovate", "Dependency Review", IconName.Package,
+            [new("Kilde", "Importer M2LB med komponenten M2LB.Common (Prosjektkilder). Uten den sier testplanen hvilket repository som mangler."),
+             new("Forutsetning", "Innstillingen i Azure DevOps som testplanen viser til; til den er på plass: «Blokkert av forutsetning».")],
+            [new("Start", "Dependency Review → «Automation». Hvert testtilfelle besvares fra renovate.json og pipeline-YAML-en.")],
+            [new("Hvert testtilfelle", "Passed eller Failed med filen og linjen som ble lest. «Review again» etter en endring.")]),
+        new("M2LB – Renovate-regler for skolenærvær-modulene", "Dependency Review", IconName.Package,
+            [new("Kilde", "M2LB importert med kildekoden (MeldingsutvekslerReceiver, SkoleService, SkoleAdapter).")],
+            [new("Start", "Dependency Review → «Automation».")],
+            [new("Hvert testtilfelle", "Én PR per modul og type, varsel om major-versjoner, Parquet.Net oppdateres aldri: hvert av dem besvares fra reglene.")]),
+        new("M2LB – Sikkerhetsskanning i pipelines", "Pipeline Review", IconName.Branching,
+            [new("Kilde", "M2LB importert med pipeline-YAML-en.")],
+            [new("Start", "Pipeline Review → «Security» for å lese, deretter «Testplans» → «Record in testplans».")],
+            [new("Resultatet", "«Recorded N results: X passed, Y failed»: Trivy før push, blokkering i QA, nattlig ny skanning …")]),
+        new("M2LB – Ytelsestest", "Performance Test Review", IconName.LineGraph,
+            [new("Grenser", "Hvert testtilfelle har sine terskler (for eksempel søk med p95 under 2 sekunder). Sjekk dem på testtilfellet."),
+             new("Testmiljø", "Et Target Environment du har lov til å belaste. Aldri produksjon."),
+             new("Testdata", "Kall fra «Real calls», eller radene i Test Data som testtilfellet viser til.")],
+            [new("Start", "Performance Test Review → «Load tests» → kjør med k6.")],
+            [new("Tall", "Svartid, gjennomstrømning og feil mot grensene; sammenlign med baseline."),
+             new("Testplanen", "«Automated testplans» viser det registrerte resultatet per testtilfelle.")]),
+        new("M2LB – Universell utforming", "Frontend Quality Review + manuell", IconName.Monitor,
+            [new("Testmiljø", "Adressen til frontenden i Target Environment.")],
+            [new("Tekniske testtilfeller", "Frontend Quality Review kjører de automatiserte WCAG 2.1 AA-sjekkene."),
+             new("Manuelle testtilfeller", "Tastatur, skjermleser og kontrast: kjør dem i Testgjennomføring i Manual Testing.")],
+            [new("Begge halvdeler", "De tekniske resultatene kommer fra verktøyet, de manuelle fra deg; testplanen er ferdig når begge er det.")]),
+        new("M2LB – Sikkerhetstest og Personverntest", "Sjekker i API review + manuell", IconName.Shield,
+            [new("Innlogging og data", "Testtilfeller om 401/403 trenger et kall uten og med token; graderte barn er radene for Kode 6/7.")],
+            [new("Sjekkes av gjennomgangen", "Testtilfeller merket «Sjekkes av API review» får resultatet når API Quality Review kjører."),
+             new("Resten", "Registrer for hånd i Testgjennomføring, med underlag.")],
+            [new("Hvor du ser", "«Testplans checked by API review» i API Quality Review viser hvert testtilfelle med kjøringen som avgjorde det.")]),
+    ];
+}

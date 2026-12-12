@@ -87,3 +87,30 @@ came before a run 5. Next: run the command above with `-NoPublish`. 3b-2 is expe
 - `AIAssisted/docs/testing/technical-testing-journeys/B-seeded-testplans-in-tools.md` (this report)
 
 No product code changed.
+
+## 2026-12-12 — final hardening
+
+**Result: PASSED — 18 of 18 steps** (final round, run 4: fresh database, 3 m 26 s, 0 page errors). Earlier runs this round failed on
+test defects (now fixed): the M2LB import was not made current after «AlreadyImported» (and a synthetic import of M2LB's folders, also
+application M2LB, was taken for it); step 3c read the automatic-run summary before the run finished and counted results another class had
+recorded on the shared plan.
+
+| Step | Asserted | Observed |
+|---|---|---|
+| 1 Import | M2LB.zip + M2LB.Common.zip through Project Sources; the import named M2LB current | both Imported (0.8 min) |
+| 2 Testplaner | seeded/protected badges; «Sjekkes av Pipeline Review»; a Renovate plan runs in Dependency Review | 14 plans with the expected badges and run links |
+| 2b US 52881 (DEF-D1) | exactly 13 cases, unique ids and titles, each with steps; plan execution opens | 13 cases, 3 steps each, no empty duplicates |
+| 3a Pipeline Review | security checks per pipeline; «Record in testplans» records them | 2 Fail + 4 Pass checks; «Recorded 5 results: 3 passed, 2 failed», shown on the plan |
+| 3b Dependency Review (×2) | `?section=automation&plan=…` lands on Automation (DR-1); M2LB.Common's plan answered from M2LB.Common's own files (P9) | landed on «automation»; 4 cases answered from the files each |
+| 3c AQR US 52881 / US 51990 | the stand-in host does not resolve: «0 sent — N could not reach the target»; every case recorded as Blocked (not run) by API Quality Review **during this step**; never a pass | 13 and 4 cases unreachable, recorded Blocked |
+| 3c-auth AQR | an environment that requires sign-in, no sign-in: every case held with the reason, nothing sent (P3) | «0 sent — 4 cases held, not sent. Held, not sent: …» |
+| 3d AQR checked by API review | each plan's cases with their review check and «none» recorded until a review runs | as asserted |
+| 3e IQR Skolenærvær | dry run «0 av 5 scenarioer er klare»; nothing recorded from a dry run (P4) | as asserted |
+| 3f PTR Automated testplans | performance cases listed with their recorded state | 2 plans, recorded=none |
+| 3g FQR Automated testplans | «No review has run for this Target Environment yet» — no result invented | as asserted |
+| 4 Testrapport (×3) | Testgjennomføring and Testrapport name the tool; Pipeline: 3 Bestått, 2 Feilet; AQR: blocked, never «kjørt i QA» | as asserted |
+| 4b Execution Results | tool results visible in Test Execution & Evidence | as asserted |
+| 5 | no page errors | none |
+
+Verification level: UI, Funksjonell, Data (API read-back). Integrasjon only against unresolvable / local stand-ins; Miljø not reached.
+Screenshots: `%TEMP%\birknext-shots-rerun3\b-*.png`; steps: `b-seeded-tools-steps.json`.

@@ -1,78 +1,174 @@
-# Technical Testing journeys — test report, 2026-12-11
+# Technical Testing — final hardening and acceptance verification, 2026-12-12
 
-Summary of the browser journey runs for every page under **Technical Testing** (sidebar pages, every view/tab, redirects, the seeded
-testplans run in the tools). Every step — URL, what was asserted, what was observed, screenshot, PASS/FAIL — is in the part reports:
+Summary of the final hardening round for every page under **Technical Testing**. The goal was functional correctness for real testers, not green
+tests: every failure was traced to a product defect, a test defect or the environment before anything was changed. The part reports hold every
+step (URL, what was asserted, what was observed, screenshot):
 
 | Part | Report | Classes |
 |---|---|---|
 | A | [Import → Finn og forstå → Planlegg og klargjør → Kjør → Testrapport (real M2LB)](A-import-to-run.md) | TechnicalTestingRealM2lbJourneyTests |
 | B | [Seeded testplans run in each tool, results recorded back, Testrapport (real M2LB)](B-seeded-testplans-in-tools.md) | SeededTestplansInToolsRealM2lbTests |
-| C | [IQR, Dependency Review, Pipeline Review, Logging, All Modules — every view](C-tool-pages-all-views.md) | IntegrationQualityReviewRealM2lbTests, DependencyAndPipelineReviewRealM2lbTests, LoggingAndCommonPagesWorkflowTests |
-| D | [Re-run and repair of the existing Technical Testing journeys](D-existing-journeys-rerun.md) | 19 existing classes |
+| C | [IQR (incl. real recording), Dependency Review, Pipeline Review, Logging, All Modules](C-tool-pages-all-views.md) | IntegrationQualityReviewRealM2lbTests, **IntegrationQualityReviewRecordRealM2lbTests (new)**, DependencyAndPipelineReviewRealM2lbTests, LoggingAndCommonPagesWorkflowTests |
+| D | [The existing Technical Testing journeys](D-existing-journeys-rerun.md) | 19 existing classes |
 | E | [Remaining views, redirects, FQR/PTR/Contract-check views, every System Settings section](E-remaining-views.md) | TechnicalTestingViewsWorkflowTests, ToolViewsWorkflowTests, SystemSettingsSectionsWorkflowTests |
 
-Catalog of pages → journeys: [README.md](README.md).
+Catalog of pages → journeys: [README.md](README.md). Previous round (2026-12-11): git history of this file.
+
+- **Commits:** `6bb85803` (product + test fixes, pushed to ado and origin), then the reports and the last test fixes (this commit).
+- **Branch:** `feature/openspec-isolated-route`.
 
 ## How it was run
 
-- `scripts/run-workflow-tests.ps1` — Release publish of this working tree to an isolated folder, a throwaway PostgreSQL database, free ports
-  (never 5000/5173), Production + Local Tester Mode, one test process per class. Real data from `AIAssisted\testdata` (`M2LB.zip`,
-  `M2LB.Common.zip`) for A, B, C. Five runner instances ran in parallel (A–E), each with its own `-OutDir` (`%TEMP%\birknext-wf-<part>`).
-- Give `-Classes` a list through `powershell -Command "& '…\run-workflow-tests.ps1' … -Classes A,B"`; with `-File` the list arrives as one
-  string and the runner stops with «Unknown workflow test class».
-- No real system was reached: Target Environments are stand-ins or `*.invalid`; no sign-in was made and conditional access was never bypassed.
-  Cases that need a real QA sign-in stay «not run» with that reason.
-- Time box: the PC restarted at 20:35. Results below are the state at ~20:00; runs still in progress then are marked **not finished**.
+- `scripts/run-workflow-tests.ps1`: Release publish of the working tree to an isolated folder, a throwaway PostgreSQL database in Podman, free
+  ports (never 5000/5173), Production + Local Tester Mode, one test process per class. Real data from `AIAssisted\testdata` (`M2LB.zip`,
+  `M2LB.Common.zip`); k6 (`-Performance`) and ZAP + node stand-in (`-FrontendQuality`) in Podman.
+- The runner now prints its **run order** and runs **RealM2lbManualTestingTests** only when `-Classes` names it or no `-Classes` is given
+  (before, `-M2lbArchive` added it silently to every run).
+- **No protected environment was reached.** Target Environments are local stand-ins (HttpListener / TLS stand-in / k6 target) or
+  `*.invalid`. No sign-in to M2LB QA, TT02 or Entra ID was made; conditional access was never bypassed. Results recorded by the journeys
+  say «registrert manuelt» or «kjørt av <tool>», never «kjørt i QA».
+- Unit suites were run alone (never alongside a browser run: WebApplicationFactory tests time out under that load).
 
-## Results per part (state at the deadline)
+## Results
 
-| Part | Class | Result | Notes |
+### Browser journeys (Playwright)
+
+| Run | Scope | Build | Result |
 |---|---|---|---|
-| A | TechnicalTestingRealM2lbJourneyTests | **PASSED** (run 4, 9 m 29 s, 0 page errors): import M2LB + M2LB.Common → Teknisk testoversikt (18 modules) → Finn og forstå (4 areas, SkoleService 198 scenarios) → Planlegg og klargjør (new technical plan, case approved, readiness per area) → Kjør (seeded plan case Feilet; new plan case Bestått) → Testrapport 100 % bestått + JSON → round 2 | 3 earlier failures were wrong test expectations (fixed): chip not preselected after an earlier import; multi-module overview needs a module choice; Renovate plan on the hidden «Vis 7 flere» part of the list |
-| B | SeededTestplansInToolsRealM2lbTests | Run 2: **10 of 13 steps PASS, 3 FAIL** | PASS: Pipeline Review Security + «Record in testplans» (3 passed, 2 failed recorded, Testrapport shows them), Dependency Review automation for the Skolenærvær Renovate plan, AQR automated testplans US 52881 / US 51990, AQR «checked by API review», PTR testplans, Testrapport. FAIL: DR-1 (below); IQR Skolenærvær record wait (test fixed); Execution Results needs the workspace switch (test fixed) — re-run **not finished** |
-| C | DependencyAndPipelineReviewRealM2lbTests | Run 1 **PASSED**; run 2 FAILED on DR-2 (fixed after, not re-run) | Dependency Review: 12 sections, KPIs (1 repo, 617 declarations, 94 NuGet, 51 Renovate rules, 3 need review); Pipeline Review: 8 sections + Testplans |
-| C | IntegrationQualityReviewRealM2lbTests | Run 1: every functional step PASS, **failed only at 390 px** → fixed (CSS); run 2 **PASSED** | Review / Setup & evidence / Skolenærvær tabs, 17 subjects, legacy `?view=` (7/7), `/extensions/skolenaervaer` redirect, read-only review «Completed with limitations», HTML export |
-| C | LoggingAndCommonPagesWorkflowTests | Run 1: functional steps PASS, **failed only at 390 px** (Log levels select 473 px) → fixed (kit CSS); run 2 **PASSED** | sidebar order, Log levels change persisted and restored, Live log, Unattended login trace |
-| D | 19 existing classes | 14 classes / 22 tests ran: **15 passed, 7 failed**; 5 classes **not run** by the deadline (PipelineReviewSecurity, SkolenaervaerChain, SkolenaervaerQuickRun, TechnicalTesting, TestData) | Passed: ApiQualityReview, AqrRealCalls ×7, AutomatedTestplanTool (Renovate), ContractTesting (incl. new canonical-address checks), CoreTesterJourney (technical), IntegrationCatalogSeed, IntegrationTesting, Navigation ×2. Failed: 3 (likely 4) from DEF-D1; 4 stale tests fixed but not re-run (AqrUs52881 UUID test data, CoreTesterJourney manual re-render race, FQR kit-table selector, Kode 6/7 test imported nothing) |
-| E | TechnicalTestingViewsWorkflowTests | **PASSED** 17/17 steps | area filters frontend/performance, `?area=e2e`, `?work=`, Discover tabs, Testplaner tabs utviklertester/kildesjekk-graphql/archived/transfer, developer-review redirect, plan panels versions/changes, assess/verify redirects |
-| E | ToolViewsWorkflowTests | **PASSED** 14/14 steps | FQR views + testplans, PTR list/real-calls/testplans, Contract checks modes + chains/coverage/lifecycle |
-| E | SystemSettingsSectionsWorkflowTests | **40/42 steps PASS, 2 FAIL** | every section + all 13 Target Environments tabs at 1440 and 390; FAIL: Configuration Health 392 px at 390 (open), Logging 473 px at 390 (fixed by part C's kit CSS after E's publish — unverified) |
+| 1 — full | 29 classes, 38 tests, real-m2lb first | fresh publish | **21 passed, 17 failed** — every failure analysed below |
+| 2 | the 15 failed classes | fresh publish with the product fixes | **11 passed, 6 failed** (RealM2lbManualTestingTests, A, IQR RealM2lb, Dependency/Pipeline RealM2lb, ATT ×2, CoreTester ×2, Kode 6/7, PTR review, Skolenærvær chain now pass) |
+| 3 | the 6 still failing | same publish (only tests changed) | **1 passed (TechnicalTesting), 5 failed**: 3 test defects (fixed) and 2 failures while the PC slept (API «not reachable», 1 h 55 m) |
+| 4 | the 5 still failing | same publish | **2 passed (B, PerformanceTestplans), 3 failed** on test defects: AQR summary wording, a client-side «load» wait, the review run's project scope |
+| 5 | the last 3 | same publish | **3 passed** (ApiReviewChecked, AqrUs52881 — 13 sent, 12 passed, FR04 failed as designed — PipelineReviewSecurity) |
 
-## Product fixes made from the journeys (committed)
+**Final: every class passed in its latest run — 29 classes, 38 tests, 0 failed, 0 skipped, 0 not run.** The runs were not one single
+all-green run: runs 3–5 reused run 2's publish (only test code changed after it) and ran only the classes still failing.
 
-1. **Logging → stored logs were never saved** (`LogStore.ToRecord`): entries carried local time (+01:00) and PostgreSQL `timestamptz` accepts
-   only UTC — now written as UTC. API compiles; not yet re-run in the browser.
-2. **System Settings**: a developer-only section opened by address outside Development showed a blank page — it now opens General (verified by E run 2).
-3. **390 px**: ReviewDisclosure toggles wrap instead of widening the page (IQR Setup & evidence was 613 px); kit `Select`/text inputs are never
-   wider than their container (Logging was 473 px). Token-only CSS; desktop unchanged.
+#### Final state per class (last run of each)
 
-4. **DEF-D1 fixed**: seeding resume recognises every seeded id shape (`MT-01`, `R52-01`, `K67-API-11`, `US52881-UT01`; all 193 ids in
-   `PermanentPlans/*.json` checked) — an interrupted seeding no longer adds duplicate cases. Backend seeding tests: 161 passed, 1 skipped.
-   Browser re-run of ApiReviewChecked / AutomatedTestplanTool / AqrUs52881 still to do (on a fresh database; plans already duplicated stay so).
-5. **DR-2 fixed**: Dependency Review → Rule check: the Renovate log file input had no button wrapper, so its invisible full-size input covered
-   the section tabs (clicks on «Usage» opened the file picker). Now in its «Choose log file» button like the other file pickers. Not re-run.
-
-## Open defects
-
-| Id | Where | Defect | Evidence |
+| Class | Tests | Result | Run |
 |---|---|---|---|
-| ~~DEF-D1~~ (fixed, see above) | Seeding (`TestPlanSuggestionService.Permanent.cs` ~414, `StableId`) | An interrupted seeding of the US 52881 plan is not recognised on resume: the id regex `^([A-ZÆØÅ]+-\d+) ` does not match `US52881-UT01`, so the plan gets 20 cases (7 empty duplicates without technical values). Breaks ApiReviewChecked, AutomatedTestplanTool (API), likely PerformanceTestplans | plan revision history in the isolated DB (part D) |
-| DR-1 | Dependency Review | `?section=automation&plan=…` opens on Summary when a stored review already exists (second Renovate plan) | part B step 3b-2, screenshot |
-| A-1 | Technical Testing | after a seeded plan's case is set to Feilet, its row on Testplaner shows no «Kjørt x av y» chip; Finn og forstå with SkoleService says «Ingenting funnet i kilden» for api/integration/performance although contracts were found | part A (observations, not asserted) |
-| SS-1 | System Settings → Configuration Health | horizontal scroll at 390 px (scrollWidth 392) | part E |
-| B-3e | IQR Skolenærvær «Registrer i testplaner» | after a dry run with 0 of 5 ready scenarios, no result by Integration Quality Review appeared on the plan — to confirm with the fixed wait (may be correct: nothing ran) | part B step 3e |
-| — | Runner | `-M2lbArchive` always adds RealM2lbManualTestingTests, which failed in every run here (not investigated) | parts A, B |
+| RealM2lbManualTestingTests (reported separately) | 1 | **PASSED** (4 m 37 s) | 2 |
+| TechnicalTestingRealM2lbJourneyTests (A) | 1 | **PASSED** (7 m 24 s) | 2 |
+| SeededTestplansInToolsRealM2lbTests (B) | 1 | **PASSED** 18/18 steps (3 m 26 s) | 4 |
+| IntegrationQualityReviewRealM2lbTests | 1 | **PASSED** (6 m 0 s) | 2 |
+| IntegrationQualityReviewRecordRealM2lbTests (new) | 1 | **PASSED** (4 m 38 s) | 1 |
+| DependencyAndPipelineReviewRealM2lbTests | 1 | **PASSED** (3 m 55 s) | 2 |
+| LoggingAndCommonPagesWorkflowTests | 1 | **PASSED** | 1 |
+| TechnicalTestingViewsWorkflowTests | 1 | **PASSED** | 1 |
+| ToolViewsWorkflowTests (incl. new PTR-without-target step) | 1 | **PASSED** | 1 |
+| SystemSettingsSectionsWorkflowTests (every section at 1440 and 390 px) | 1 | **PASSED** (7 m 23 s) | 1 |
+| TechnicalTestingWorkflowTests | 1 | **PASSED** | 3 |
+| ApiQualityReviewWorkflowTests (incl. new REST/GraphQL/Errors tab steps) | 1 | **PASSED** | 1 |
+| ApiReviewCheckedWorkflowTests | 1 | **PASSED** | 5 |
+| AqrRealCallsWorkflowTests | 7 | **PASSED** 7/7 | 1 |
+| AqrUs52881RunWorkflowTests | 1 | **PASSED** (13 sent, 12 passed, 1 failed by design) | 5 |
+| AutomatedTestplanToolWorkflowTests | 2 | **PASSED** 2/2 | 2 |
+| ContractTestingWorkflowTests | 1 | **PASSED** | 1 |
+| Kode67InApiQualityReviewWorkflowTests | 1 | **PASSED** | 2 |
+| FrontendQualityReviewWorkflowTests (ZAP stand-in) | 1 | **PASSED** | 1 |
+| PerformanceTestReviewWorkflowTests (k6) | 1 | **PASSED** | 2 |
+| PerformanceTestplansWorkflowTests | 1 | **PASSED** | 4 |
+| PipelineReviewSecurityWorkflowTests | 1 | **PASSED** | 5 |
+| IntegrationTestingWorkflowTests | 1 | **PASSED** | 1 |
+| IntegrationCatalogSeedWorkflowTests | 1 | **PASSED** | 1 |
+| SkolenaervaerQuickRunWorkflowTests | 2 | **PASSED** 2/2 | 1 |
+| SkolenaervaerChainWorkflowTests | 1 | **PASSED** | 2 |
+| NavigationWorkflowTests | 2 | **PASSED** 2/2 | 1 |
+| CoreTesterJourneyWorkflowTests | 2 | **PASSED** 2/2 | 2 |
+| TestDataWorkflowTests | 1 | **PASSED** | 1 |
 
-## Not covered / not finished
+### Unit and component tests
 
-- Re-runs after the last fixes (B run 4, C DependencyAndPipeline after DR-2, D's 4 test fixes and 5 classes not started, the DEF-D1 classes, E's Logging 390 px) did not finish before the restart.
-- AQR result tabs rest / graphql / errors; PTR `pt-real-calls-no-target` (a Target Environment is always active in the isolated stack).
-- The overview figure → `?work=` click (the address itself is verified).
+| Suite | Result |
+|---|---|
+| Backend, focused (TestPlanning, ApiCase, RuleCheck, DependencyReview, IntegrationReview, SkoleNaervaer) | 1593 passed, 0 failed, 9 skipped (before the last two backend fixes) |
+| Backend, the two new regression tests | `The_tools_list_the_same_application_plans_as_Testplaner_for_a_newer_import` **fails on the old code** («misses 8 plans»), passes with the fix; with `M03_follows`: 2/2 |
+| Backend, full suite (2026-12-12, run alone, 20 m 51 s) | 8 829 tests: **8 723 passed, 3 failed, 103 skipped**. The 3 failures were stale tests, not product defects (see «Test defects» below: two expected English import texts after 5abf0959 made them Norwegian; one read the Altinn value from the old owner after ae3c4658). After the test fixes the 30 tests of both classes pass (30/30). |
+| Frontend (bUnit), full suite | 11 141 passed / 6 failed / 2 skipped and 11 144 / 3 / 2 in two runs; the failures were *different* AQR page tests each run (WaitFor races under load); all 181 AQR page tests pass when run alone. Pre-existing, not changed. |
+| Frontend, the new race test | `An_earlier_load_without_an_environment_never_overwrites_the_newer_answer` **fails on the old code**, passes with the fix (5/5) |
 
-## Next run (after restart)
+## Defects found and fixed
+
+### Product defects
+
+| # | Where | Defect (what a tester saw) | Root cause | Fix | Regression coverage |
+|---|---|---|---|---|---|
+| P1 | AQR «Automated testplans» / «Testplans checked by API review», PTR and Pipeline Review testplans | For a project imported after another import of the same application, the tools listed **no seeded testplan** (no «Runs as», no run link), while Testplaner listed them | `ProjectPlanRowsAsync` read only the selected import's own plans; seeded plans are one per application, owned by the import that created them | Lists the application's plans (as `ProjectWorkspaceAsync` does), deduplicated, archived only on request | backend test (fails on old code); ApiReviewChecked, AutomatedTestplanTool, Kode67, PerformanceTestplans journeys |
+| P2 | AQR «Testplans checked by API review» | The tab could show «Choose a Target Environment» / no run link although an environment was active | Race: the load started before the environment was known finished last and overwrote the newer answer | Load generation counter; a stale answer is dropped | bUnit test (fails on old code) |
+| P3 | AQR direct runs | An environment that requires sign-in could be called **without** sign-in; unreachable/refused/held cases vanished from the testplan | No fail-closed check; only answered calls were recorded | Held with the reason («Held, not sent …»); refused, held and unreachable cases recorded as «Ikke kjørt» (Blocked); never a pass | backend tests; AqrUs52881, B step 3c/3c-auth |
+| P4 | IQR Skolenærvær | A dry run could be recorded as a result | No dry-run guard | Record disabled on a dry run with the reason; only a real lock is recorded, once | new IntegrationQualityReviewRecordRealM2lbTests |
+| P5 | Testrapport | «Miljø: Ikke oppgitt», and no way to tell the project's environment from the one actually used | Events carried no origin/environment | Events carry Origin (manual/tool) and Environment; report shows «Testmiljø knyttet til prosjektet» separately and says «registrert manuelt» / «kjørt av <tool>» | PlanReportEnvironmentTests, ResultOrigin tests, A and IQR-record journeys |
+| P6 | Testplaner | Seeded plan row showed no «Kjørt x av y» | Chip not rendered for seeded rows before the overview loaded | Chip «Kjørt x av y scenarioer · n feilet» with `data-overview-loaded` | SavedPlansRunChipTests, A step 5 |
+| P7 | Seeding (DEF-D1) | An interrupted seeding gave US 52881 20 cases (7 empty duplicates) | Resume did not recognise every id shape | `RepairInterruptedSeedingAsync` removes the empty duplicates on fresh and existing databases | backend Theory test; B step 2b asserts 13 cases |
+| P8 | Finn og forstå (A-1) | «Ingenting funnet i kilden» for API/Integrasjon/Ytelse on SkoleService | A specification choice removed contract/source work that never cites a specification | Technical work follows the chosen module when the specification choice is valid | Dashboard tests; A step 3 |
+| P9 | Dependency Review | The M2LB.Common Renovate plan was answered from **another repository's** files; `?section=automation` landed on Summary (DR-1) | No repository scope; landing race | Plan answered only from its own repository, otherwise «… is about M2LB.Common» with how to add it; landing fixed | RenovateRuleCheck tests; ATT Renovate, B 3b |
+| P10 | System Settings → Configuration Health (SS-1) | Horizontal scroll at 390 px | Long values without wrapping | `min-width:0; overflow-wrap:anywhere` | SystemSettingsSections at 390 px |
+
+### Test defects (the test was wrong, the product right)
+
+| Class | What the test assumed | Fix |
+|---|---|---|
+| RealM2lbManualTestingTests | `mtd-req-none` with no module; Krav open | d970608a made «Velg modul» the default and Krav collapsed: asserts «Velg en modul ovenfor» and opens Krav as a tester does |
+| AqrUs52881RunWorkflowTests | `authenticationType: 'EntraId'`; a made-up proxy fingerprint; stand-in on `/graphql` only | Valid enum `MicrosoftEntraId` (an invalid value made all settings unreadable); the app's own `LocalHttpsProxyScope.Fingerprint`; stand-in also on M2LB's `/api/skole/graphql/` (cases name it since 0760f21f) |
+| AutomatedTestplanTool (Renovate) | Renovate plan answered from a non-M2LB.Common repository | Asserts the repository note (P9) |
+| CoreTesterJourney ×2 | Every import can be bound to an environment | A documents-only import cannot be bound (product rule `import-without-source`); results are written without binding |
+| Pipeline/IQR/Dependency RealM2lb, A, B | M2LB chip preselected; «current application contains M2LB» means the M2LB import | Shared `RealM2lbImport` helper: selects the chips, then «Vis denne pakken» on the M2LB row when the **import name** is not M2LB (a synthetic import of M2LB's folders belongs to application M2LB too) |
+| PerformanceTestReview | One element `pt-export` | Scoped to the run's «Export HTML» (the page's ExportMenu has the same id since 34e4fe79) |
+| PerformanceTestplans, ApiReviewChecked, B | The seeded plan is fresh | The plan is shared: expects the stored state; stores the review run under the page's own scope (`import:<id>`, read from the tab's request — the project selector's value is an `app:` selection option); counts only results recorded during the step |
+| PipelineReviewSecurity | Choosing the workspace opens Testplaner | It opens the workspace home; opens Testplaner from the sidebar; expands «Vis flere» |
+| SkolenaervaerChain | Integration Suite tab «Review real calls» | 3667d2c8 renamed the AQR tab and changed this unrelated tab by mistake: back to «Review» |
+| ProjectImportSpecificationRouting ×2 (backend) | The format-confirmation reason in English («are not read», «new identit») | 5abf0959 (2026-12-09) made Prosjektkilder Norwegian: asserts «leses ikke modulene i det andre formatet» and «ny identitet» — the same meaning |
+| SetupProfileService RunConfiguration (backend) | The imported Altinn environment is written to the message-flow configuration | Since ae3c4658 (2026-12-11) the value has one owner, Connected Systems → Altinn; without that store nothing is written (by design). The test gives the pack the store (in memory) and asserts what a run reads (`AltinnTestingPolicy.Effective`): environment Test, the explicit app id kept, base URL filled. The assertion now also names the apply detail on failure |
+| TechnicalTesting | The verify stage always shows area cards | A specification-only project without environment has no area in scope: asserts `tt-none` + every hidden area named; never a run claimed |
+
+## Five verification levels
+
+| Level | What is verified | Status |
+|---|---|---|
+| **UI-verifisering** | Every sidebar page, view, tab and redirect opens; 390 px without horizontal scroll (System Settings, IQR, Logging, Teknisk testoversikt) | Verified (journeys C, E, D, A) |
+| **Funksjonell** | Import → discover → plan → run → report; tools run seeded plans and record back; dry run never recorded; unreachable never a pass; held cases say why | Verified against stand-ins (all 38 tests pass) |
+| **Data** | Results persisted with origin/environment/round; reload and API restart keep result, counts, round and binding; logging `time` is `timestamptz` UTC; DEF-D1 13 cases on a fresh database | Verified (IQR-record journey reads the API; restart check on the diag stack — origin fields verified by API, not across a restart on the final build) |
+| **Integrasjon** | AQR ↔ proxy session ↔ stand-in GraphQL; IQR ↔ M2LB period lock (local stand-in); PTR ↔ k6; FQR ↔ ZAP; Dependency/Pipeline Review ↔ real M2LB/M2LB.Common source | Verified **against stand-ins only** |
+| **Miljø** | Real M2LB QA / TT02, Entra ID sign-in, conditional access | **Not verified** — not reached by design (no approval) |
+
+## Limitations
+
+- Every integration was verified against deterministic stand-ins; nothing here proves the behaviour against M2LB QA or TT02.
+- The API restart check (result, counts, round, binding identical after restart) ran on an earlier build; on the final build the origin and
+  environment fields were verified through the API within a run, not across a restart.
+- Frontend bUnit: 3–6 AQR page tests fail under full-suite load (different ones each run); they pass alone. Pre-existing.
+- Open product observations: the banner shows «Attended» for any proxy session, while the server accepts only a session bound to the
+  environment's current configuration (a changed environment then holds the cases — correct, but the banner is optimistic); unreadable saved
+  settings show only «Choose a Target Environment first»; the record button state is not restored after reload (the server answers
+  «already registered»); performance results recorded through the manual endpoint show as manual.
+
+## Functional assessment per page
+
+| Page | Assessment |
+|---|---|
+| Teknisk testoversikt | Works: figures, figure → `?work=` list (count matches), verify results; no run claimed that did not happen |
+| Finn og forstå | Works: areas, module scope (P8 fixed) |
+| Planlegg og klargjør | Works: new technical plan, case approval, readiness per area |
+| Testplaner | Works: seeded/protected badges, «Kjørt x av y», run per case, rounds, Testrapport with origin/environment |
+| API Quality Review | Works against stand-ins; fails closed without sign-in; tool lists fixed (P1, P2) |
+| Integration Quality Review | Works; real lock against a local stand-in recorded once; dry run never recorded |
+| Frontend Quality Review | Works against ZAP stand-in |
+| Performance Test Review | Works with k6; testplans and «no Target Environment» state |
+| Pipeline Review | Works; security checks recorded on the seeded plan |
+| Dependency Review | Works on real M2LB/M2LB.Common source; repository scope (P9) |
+| Logging, All Modules, System Settings | Work; 390 px fixed |
+
+## GO / NO-GO
+
+- **GO for tester use against local stand-ins and for QA-environment trials by a tester** (UI, Funksjonell, Data verified; failures are
+  explicit, never silent passes).
+- **NO-GO for claiming real-environment readiness**: Integrasjon was verified only against stand-ins and Miljø not at all. That needs an
+  approved run against M2LB QA with a real sign-in.
+
+## Next run
 
 ```powershell
-# everything Technical Testing, real data, with k6 and ZAP stand-ins (publish once, ~25 min on a loaded machine)
-powershell -NoProfile -Command "& 'C:\Users\ajaan\source\sdd-repos\BirkNext\scripts\run-workflow-tests.ps1' -Performance -FrontendQuality -M2lbArchive C:\Users\ajaan\source\sdd-repos\BirkNext\AIAssisted\testdata\M2LB.zip -M2lbComponentArchives C:\Users\ajaan\source\sdd-repos\BirkNext\AIAssisted\testdata\M2LB.Common.zip -Classes TechnicalTestingRealM2lbJourneyTests,SeededTestplansInToolsRealM2lbTests,IntegrationQualityReviewRealM2lbTests,DependencyAndPipelineReviewRealM2lbTests,LoggingAndCommonPagesWorkflowTests,TechnicalTestingViewsWorkflowTests,ToolViewsWorkflowTests,SystemSettingsSectionsWorkflowTests,TechnicalTestingWorkflowTests,ApiQualityReviewWorkflowTests,ApiReviewCheckedWorkflowTests,AqrRealCallsWorkflowTests,AqrUs52881RunWorkflowTests,AutomatedTestplanToolWorkflowTests,ContractTestingWorkflowTests,Kode67InApiQualityReviewWorkflowTests,FrontendQualityReviewWorkflowTests,PerformanceTestReviewWorkflowTests,PerformanceTestplansWorkflowTests,PipelineReviewSecurityWorkflowTests,IntegrationTestingWorkflowTests,IntegrationCatalogSeedWorkflowTests,SkolenaervaerQuickRunWorkflowTests,SkolenaervaerChainWorkflowTests,NavigationWorkflowTests,CoreTesterJourneyWorkflowTests,TestDataWorkflowTests"
+powershell -NoProfile -Command "& 'C:\Users\ajaan\source\sdd-repos\BirkNext\scripts\run-workflow-tests.ps1' -Performance -FrontendQuality -M2lbArchive C:\Users\ajaan\source\sdd-repos\BirkNext\AIAssisted\testdata\M2LB.zip -M2lbComponentArchives C:\Users\ajaan\source\sdd-repos\BirkNext\AIAssisted\testdata\M2LB.Common.zip"
 ```
-Fix DEF-D1 first, or ApiReviewChecked / AutomatedTestplanTool (API) / AqrUs52881 stay red.
+Without `-Classes` every class runs, RealM2lbManualTestingTests first. Keep the PC awake: a sleep shows as «… is not reachable».

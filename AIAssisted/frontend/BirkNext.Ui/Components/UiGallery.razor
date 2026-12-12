@@ -141,6 +141,13 @@
         <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
     </Card>
 
+    <Card Title="StepList and Step" Icon="IconName.Table" data-ui-component="StepList">
+        <StepList Color="UiColor.Brand1">
+            <Step Result="«Importert» and the project is selected." Title="Import the project" Where="Prosjektkilder" WhereHref="/project-import">Choose the ZIP and continue through the steps.</Step>
+            <Step Title="Find what to test" Where="Finn og forstå" data-ui-component="Step">Choose the module, then the scenarios.</Step>
+        </StepList>
+    </Card>
+
     <Card Title="Table" Icon="IconName.Table" data-ui-component="Table">
         <Table Caption="Example cases" Zebra="true">
             <thead><tr><th scope="col">Case</th><th scope="col">Status</th><th scope="col">Last run</th></tr></thead>

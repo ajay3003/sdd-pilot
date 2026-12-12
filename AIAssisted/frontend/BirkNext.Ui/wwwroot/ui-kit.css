@@ -297,3 +297,25 @@
 .ui-metric { display: flex; flex-direction: column; gap: var(--ui-space-1); padding: var(--ui-space-2) var(--ui-space-3); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); }
 .ui-metric-label { font-size: 0.8125rem; color: var(--ui-color-neutral-text-subtle); }
 .ui-metric-value { margin: 0; font-size: 1.375rem; font-weight: 600; color: var(--ui-color-neutral-text-default); }
+
+/* StepList / Step: a numbered how-to in the list's colour (ui-color-*): a solid round number, a line down to the next step, and the result in a
+   tinted box. Tokens only, so light and dark themes follow. */
+.ui-steps { list-style: none; counter-reset: ui-step; margin: 0 0 var(--ui-space-4); padding: 0; display: flex; flex-direction: column; gap: var(--ui-space-4); }
+.ui-steps-compact { gap: var(--ui-space-2); }
+.ui-step { counter-increment: ui-step; position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: var(--ui-space-3); align-items: start; }
+.ui-step::before { content: counter(ui-step); position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+    width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--ui-c-base); color: var(--ui-c-on-base); font-weight: 700;
+    box-shadow: 0 0 0 4px var(--ui-c-surface); }
+.ui-step:not(:last-child)::after { content: ""; position: absolute; left: calc(1.125rem - 1px); top: 2.25rem; bottom: calc(-1 * var(--ui-space-4)); width: 2px;
+    background: var(--ui-c-border-subtle); }
+.ui-steps-compact > .ui-step:not(:last-child)::after { bottom: calc(-1 * var(--ui-space-2)); }
+.ui-step-main { min-width: 0; display: flex; flex-direction: column; gap: var(--ui-space-1); padding-top: 0.3rem; overflow-wrap: anywhere; }
+.ui-step-title { font-weight: 650; font-size: 1.0625rem; color: var(--ui-color-neutral-text-default); }
+.ui-step-where { margin: 0; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--ui-space-1); font-size: 0.9375rem; color: var(--ui-color-neutral-text-subtle); }
+.ui-step-where .ui-step-label { padding: 0 var(--ui-space-2); border-radius: 999px; background: var(--ui-c-surface); color: var(--ui-c-text); font-size: 0.8125rem; }
+.ui-step-result { margin: var(--ui-space-1) 0 0; padding: var(--ui-space-2) var(--ui-space-3); border-left: 3px solid var(--ui-c-base); border-radius: var(--ui-radius-md);
+    background: var(--ui-c-bg-tinted); color: var(--ui-color-neutral-text-default); font-size: 0.9375rem; }
+.ui-step-label { font-weight: 600; color: var(--ui-c-text); margin-right: var(--ui-space-1); }
+.ui-step-body { color: var(--ui-color-neutral-text-default); }
+.ui-step-body > :first-child { margin-top: 0; }
+.ui-step-body > :last-child { margin-bottom: 0; }

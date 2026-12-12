@@ -8,6 +8,7 @@ using BirkNext.Api.Tests.Services.AltinnTesting;
 using BirkNext.Api.Tests.Services.IntegrationJourneys;
 using BirkNext.Integrations;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.SetupProfiles;
@@ -73,10 +74,24 @@ public sealed class SetupProfileServiceTests : IAsyncLifetime
         }
     }
 
+    // 2026-12-12: since ae3c4658 (2026-12-11) the pack stores Altinn values in Target Environment → Connected Systems → Altinn (one owner per value);
+    // a test of the run configuration gives the pack that store (in memory). Null elsewhere: then nothing is written, as in older hosts.
+    private BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsCache? _altinnCache;
+    private BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentSettingsStore? _altinnSettings;
+
+    private void UseConnectedSystemsStore()
+    {
+        _altinnCache = new();
+        var db = new BirkNext.Api.Data.AppDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<BirkNext.Api.Data.AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        _altinnSettings = new(db, _altinnCache, TimeProvider.System);
+    }
+
     private SkoleNaervaerJourneyPack Pack()
     {
         var kit = new AltinnTestKit();
-        return new(_harness.MessageFlows, kit.Policy, kit.Contracts(_harness.MessageFlows, _harness.Sources));
+        return new(_harness.MessageFlows, new BirkNext.Api.Services.AltinnTesting.AltinnTestingPolicy(kit.Options, null, _altinnCache), kit.Contracts(_harness.MessageFlows, _harness.Sources),
+            altinnSettings: _altinnSettings);
     }
 
     private SetupProfileService Service() => new(new IntegrationJourneyPackRegistry([Pack()]), _catalog, _bindings, _harness.Sources,
@@ -322,15 +337,19 @@ public sealed class SetupProfileServiceTests : IAsyncLifetime
     [Fact]
     public async Task RunConfiguration_FillsOnlyEmptyFields_AndNeverExplicitOnes()
     {
+        UseConnectedSystemsStore();
         _harness.MessageFlows.Configuration = _harness.MessageFlows.Configuration with { Environment = ExternalTestEnvironment.Unknown, AppIdentifier = "explicit/app", BaseUrlReference = null };
         var content = "version: 1\nprofile:\n  name: \"x\"\n  testPack: \"skolenaervaer\"\njourneys:\n  rapportmottak:\n    altinn:\n      environment: \"Test\"\n      appId: \"buf/skolenaervaer\"\n      baseUrl: \"https://buf.apps.tt02.altinn.no/buf/skolenaervaer\"\n";
         var preview = await Preview(content);
         preview.Changes.Single(c => c.Id == "rapportmottak.altinn.appId").Classification.Should().Be(SetupChangeClassification.Conflict);
         var apply = await Service().ApplyAsync(Env, SkoleNaervaerJourneyPack.Id, new("p.yaml", content, [.. preview.Changes.Select(c => c.Id)]), default);
-        apply.Items.Single(i => i.ChangeId == "rapportmottak.altinn.environment").Outcome.Should().Be(SetupApplyOutcome.Applied);
-        _harness.MessageFlows.Configuration.Environment.Should().Be(ExternalTestEnvironment.Test);
-        _harness.MessageFlows.Configuration.AppIdentifier.Should().Be("explicit/app", "an explicit value is never overwritten");
-        _harness.MessageFlows.Configuration.BaseUrlReference.Should().Be("https://buf.apps.tt02.altinn.no/buf/skolenaervaer");
+        var environment = apply.Items.Single(i => i.ChangeId == "rapportmottak.altinn.environment");
+        environment.Outcome.Should().Be(SetupApplyOutcome.Applied, environment.Detail);
+        // What a run reads: Connected Systems → Altinn over the older message-flow copy.
+        var effective = new BirkNext.Api.Services.AltinnTesting.AltinnTestingPolicy(new(), null, _altinnCache).Effective(_harness.MessageFlows.Configuration, Env);
+        effective.Environment.Should().Be(ExternalTestEnvironment.Test);
+        effective.AppIdentifier.Should().Be("explicit/app", "an explicit value is never overwritten");
+        effective.BaseUrlReference.Should().Be("https://buf.apps.tt02.altinn.no/buf/skolenaervaer");
     }
 
     // ── Export ─────────────────────────────────────────────────────────────────────────────────────────────────────────

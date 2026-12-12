@@ -1,7 +1,7 @@
 @* A surface for one topic. Title becomes a real heading (HeadingLevel, default 2) so the page outline stays right; Icon is decorative;
    Actions sit at the right of the header; Color adds an accent edge (never the only meaning). With Href the whole card is one link. *@
 <DynamicElement Tag="@ElementTag" class="@UiClass.Join("ui-card", Color is { } c ? $"ui-card-accent ui-color-{UiClass.Color(c)}" : null, Href is not null ? "ui-card-link" : null, Compact ? "ui-card-compact" : null, NoPadding ? "ui-card-flush" : null, Class)"
-                aria-labelledby="@(Title is { Length: > 0 } ? HeadingId : null)" Attributes="AdditionalAttributes">
+                id="@Id" aria-labelledby="@(Title is { Length: > 0 } ? HeadingId : null)" Attributes="AdditionalAttributes">
     @if (Title is { Length: > 0 } || Header is not null || Actions is not null)
     {
         <div class="ui-card-header">

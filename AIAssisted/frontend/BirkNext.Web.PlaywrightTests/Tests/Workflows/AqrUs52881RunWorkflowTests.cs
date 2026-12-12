@@ -190,7 +190,7 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
                 throw;
             }
             output.WriteLine(await done.InnerTextAsync());
-            await Assertions.Expect(done).ToContainTextAsync("13 cases sent — 12 passed, 1 failed");
+            await Assertions.Expect(done).ToContainTextAsync("13 sent — 12 passed, 1 failed, 0 not judged") /* 2026-12-12: AutoRunSummary — «sent» counts only answered cases */;
             foreach (var c in await page.GetByTestId("atp-case").AllAsync())
             {
                 var title = await c.InnerTextAsync();

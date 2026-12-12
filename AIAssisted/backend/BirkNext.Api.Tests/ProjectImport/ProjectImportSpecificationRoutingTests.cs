@@ -230,7 +230,7 @@ public sealed class ProjectImportSpecificationRoutingTests : IDisposable
         Settings.Save(key, SpecificationFormat.Mixed, "admin", DateTimeOffset.UtcNow);
         var unconfirmed = (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit), "tester", default))!;
         unconfirmed.ChoiceRequired.Should().BeTrue();
-        unconfirmed.Reason.Should().Contain("are not read");
+        unconfirmed.Reason.Should().Contain("leses ikke modulene i det andre formatet"); // 2026-12-09: Prosjektkilder texts in Norwegian (5abf0959)
         ProjectImportService.NeedsConfirmation(SpecificationFormat.OpenSpec, SpecificationFormat.Mixed).Should().BeFalse();
         ProjectImportService.NeedsConfirmation(SpecificationFormat.SpecKit, SpecificationFormat.Mixed).Should().BeTrue("OpenSpec folders read as Spec Kit before get new identities");
     }
@@ -244,7 +244,7 @@ public sealed class ProjectImportSpecificationRoutingTests : IDisposable
         Settings.Save(key, SpecificationFormat.OpenSpec, "admin", DateTimeOffset.UtcNow);
         var unconfirmed = (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit), "tester", default))!;
         unconfirmed.ChoiceRequired.Should().BeTrue("a flip would give every scenario a new identity");
-        unconfirmed.Reason.Should().Contain("new identit");
+        unconfirmed.Reason.Should().Contain("ny identitet"); // 2026-12-09: Prosjektkilder texts in Norwegian (5abf0959)
         (await service.FormatBlockAsync(preview.StagingId, default)).Should().NotBeNull();
 
         (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit, ConfirmChange: true), "tester", default))!.ChoiceRequired.Should().BeFalse();

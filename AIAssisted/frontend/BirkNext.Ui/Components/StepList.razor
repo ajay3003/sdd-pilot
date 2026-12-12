@@ -1,0 +1,18 @@
+@* A numbered list of steps a person follows in order (a how-to, a set-up, a journey). Each item is a <Step>: its title, optionally where it is
+   done (a page or menu, as a link) and what the person should see when it worked. The numbers are the list's own (an ordered list), so a screen
+   reader announces «step 3 of 7». Not for progress of a running operation (use OperationProgress) or for choices (use Radio). *@
+<ol class="@UiClass.Join("ui-steps", $"ui-color-{UiClass.Color(Color)}", Compact ? "ui-steps-compact" : null, Class)" data-color="@Color" @attributes="AdditionalAttributes"><CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue></ol>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Less space between steps, for short lists inside a card.</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>The colour of the numbers, the line between them and the «You should see» boxes — one colour per journey makes a long guide easy to scan.</summary>
+    [Parameter] public UiColor Color { get; set; } = UiColor.Accent;
+    /// <summary>The label before a step's place («Where»; a Norwegian page: «Hvor»). A Step's own label wins.</summary>
+    [Parameter] public string WhereLabel { get; set; } = "Where";
+    /// <summary>The label before a step's result («You should see»; a Norwegian page: «Du ser»). A Step's own label wins.</summary>
+    [Parameter] public string ResultLabel { get; set; } = "You should see";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

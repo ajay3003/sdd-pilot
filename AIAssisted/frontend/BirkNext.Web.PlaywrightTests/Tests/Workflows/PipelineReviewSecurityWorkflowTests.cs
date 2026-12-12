@@ -76,7 +76,7 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
             // 3. Testplaner: the badge.
             // 2026-12-12: choosing the workspace opens its home (Teknisk testoversikt); Testplaner is opened from the sidebar, as a tester does.
             await page.Locator("nav a[href$='technical-testing/plans']").First.ClickAsync();
-            await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/technical-testing/plans$"), new() { Timeout = 60000 }); // client-side: no «load» event
             // 2026-12-12: with the application's shared plans listed (another import of the application created them), the list is longer than
             // one page: «Vis flere» until every plan is shown, as a tester would.
             await Assertions.Expect(page.GetByTestId("mt-plan").First).ToBeVisibleAsync(new() { Timeout = 240000 });

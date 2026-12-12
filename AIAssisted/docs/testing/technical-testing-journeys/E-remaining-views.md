@@ -105,3 +105,11 @@ named, menu «Target Environments», no horizontal scroll at both widths. Screen
 - `AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/SystemSettingsSectionsWorkflowTests.cs` (new)
 - `AIAssisted/frontend/BirkNext.Web/Pages/Admin/SystemSettings.razor` (developer-only section outside Development → General)
 - `AIAssisted/docs/testing/technical-testing-journeys/E-remaining-views.md` (this report)
+
+## 2026-12-12 — final hardening
+
+| Class | Result | Notes |
+|---|---|---|
+| TechnicalTestingViewsWorkflowTests | **PASSED** (run 1, 3 m 30 s) | unchanged |
+| ToolViewsWorkflowTests | **PASSED** (run 1, 2 m 15 s) | new step: PTR `?view=real-calls` with no active Target Environment → `pt-real-calls-no-target` «No Target Environment», no `pt-real-calls`; the stand-in environment restored afterwards (`tool-ptr-no-target.png`) |
+| SystemSettingsSectionsWorkflowTests | **PASSED** (run 1, 7 m 23 s) | every section and all Target Environments tabs at 1440 and 390 px; Configuration Health (SS-1) and Logging no longer scroll horizontally |

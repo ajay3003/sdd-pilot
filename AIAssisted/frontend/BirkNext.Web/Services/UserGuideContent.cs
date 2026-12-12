@@ -32,12 +32,20 @@ public static class UserGuideContent
     public static string TargetEnvironmentTab(string tab) => $"/admin/system-settings?section=target-environments&tab={tab}";
 
     public const string GettingStarted = "Getting started", ProjectEvidence = "Project & evidence", TestSetup = "Test setup",
-        Testing = "Testing", Reviews = "Code & data reviews", IntegrationE2E = "Integration & E2E", Governance = "Review & governance", VersionsWorkspace = "Versions & workspace", Reference = "Reference";
+        Testing = "Testing", Reviews = "Code & data reviews", IntegrationE2E = "Integration & E2E", Governance = "Review & governance", VersionsWorkspace = "Versions & workspace", Reference = "Reference", HowTo = "Slik tester du";
 
-    public static readonly IReadOnlyList<string> Groups = [GettingStarted, ProjectEvidence, TestSetup, Testing, Reviews, IntegrationE2E, Governance, VersionsWorkspace, Reference];
+    public static readonly IReadOnlyList<string> Groups = [HowTo, GettingStarted, ProjectEvidence, TestSetup, Testing, Reviews, IntegrationE2E, Governance, VersionsWorkspace, Reference];
 
     public static readonly IReadOnlyList<GuideTopic> Topics =
     [
+        // 2026-12-12 (user: «How to manual test and How to technical test … every possible journey … easy to understand … colourful»): step-by-step
+        // journeys from import to export, built with BirkNext.Ui StepList. Keep them current with every change to a page they describe.
+        new("how-to-manual-test", "Slik tester du manuelt", HowTo, "slik tester du manuelt steg for steg testerreise how to manual test step by step journey import find plan write approve run retest report export azure devops share json archive move tester beginner",
+            "mt-import", "mt-find", "mt-plan", "mt-write", "mt-approve", "mt-environment", "mt-run", "mt-retest", "mt-report", "mt-export", "mt-share", "mt-tidy", "mt-changes"),
+        new("how-to-technical-test", "Slik tester du teknisk", HowTo, "slik tester du teknisk steg for steg testerreise verktøy innlogging how to technical test step by step journey verktøy tools api graphql rest sign-in auth client credentials api key token proxy attended unattended integration performance frontend pipeline trivy msdo dependency renovate developer report export",
+            "tt-import", "tt-overview", "tt-find", "tt-plan", "tt-environment", "tt-signin", "tt-plans", "tt-aqr", "tt-iqr", "tt-ptr", "tt-fqr", "tt-pipeline", "tt-dependency", "tt-developer", "tt-results", "tt-export", "tt-trouble"),
+        new("how-to-testplans", "Alle typer testplaner, og slik kjører du de automatiserte", HowTo, "alle typer testplaner automatiserte før etter kjøring testdata testplan kinds seeded protected felles shared archived automated before after run check test data testdata birkid anand us 52881 us 51990 kode 6/7 skolenærvær renovate ytelsestest sikkerhetstest personverntest universell utforming",
+            "tp-kinds", "tp-seeded", "tp-testdata", "tp-automated", "tp-always"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
         new("start-here", "Start here", GettingStarted, "first time onboarding steps order setup path windows tester package zip extract start-birknext exe launcher connection code browser start stop data folder",
             "tester-package"),
@@ -191,6 +199,7 @@ public static class UserGuideContent
     /// <summary>One line per category for the Help Center home (what the group helps with), and its icon key.</summary>
     public static readonly IReadOnlyDictionary<string, (string Icon, string Description)> GroupInfo = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
     {
+        [HowTo] = ("flow", "Testerreiser steg for steg: manuell og teknisk testing og alle typer testplaner, fra import til eksport, med ekte testdata."),
         [GettingStarted] = ("start", "What BirkNext does and the first steps with a project."),
         [ProjectEvidence] = ("source", "Projects, source snapshots, documents and traceability."),
         [TestSetup] = ("setup", "Target environments, connected systems, integrations and Test Data."),
@@ -226,6 +235,12 @@ public static class UserGuideContent
 
     public static readonly IReadOnlyList<GuideTaskCard> TaskCards =
     [
+        new("Test manually, step by step", "Every manual journey from import to the Azure DevOps export, with real QA test data.",
+            "When you are new to Manual Testing, or unsure what comes next.", "/manual-testing", "Open Manual Testing", "how-to-manual-test"),
+        new("Test technically, step by step", "Every technical journey and every tool, with API sign-in kinds and real examples.",
+            "When you are new to Technical Testing or a tool.", "/technical-testing", "Open Technical Testing", "how-to-technical-test"),
+        new("Run an automated testplan", "What to prepare, how to run and what to check after, for every testplan BirkNext brings.",
+            "Before you run a seeded testplan such as US 52881 or Kode 6/7.", "/technical-testing/plans", "Open Testplaner", "how-to-testplans"),
         new("Import a project", "Bring a project ZIP into BirkNext: documents become artifacts, source becomes a Source Analysis snapshot.",
             "First time, or when a new version or another package (docs, contracts, infrastructure) is available.", "/project-import", "Open Prosjektkilder", "getting-started"),
         new("Configure Project", "Tell BirkNext which logical system an environment tests and which imported packages provide its evidence.",

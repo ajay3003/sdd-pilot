@@ -1,0 +1,26 @@
+@* One step of a <StepList>: what to do (Title, then ChildContent), where (Where, linked when WhereHref is given) and what shows that it worked
+   (Result). Labels are parameters so a Norwegian page can say «Hvor» and «Du ser». *@
+<li class="@UiClass.Join("ui-step", Class)" @attributes="AdditionalAttributes">
+    <div class="ui-step-main">
+        <span class="ui-step-title">@Title</span>
+        @if (Where is { Length: > 0 })
+        {
+            <span class="ui-step-where"><span class="ui-step-label">@(WhereLabel ?? List?.WhereLabel ?? "Where")</span> @if (WhereHref is { Length: > 0 }) {<a href="@WhereHref">@Where</a>} else {<span>@Where</span>}</span>
+        }
+        @if (ChildContent is not null) { <div class="ui-step-body">@ChildContent</div> }
+        @if (Result is { Length: > 0 }) { <p class="ui-step-result"><span class="ui-step-label">@(ResultLabel ?? List?.ResultLabel ?? "You should see")</span> @Result</p> }
+    </div>
+</li>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Where { get; set; }
+    [Parameter] public string? WhereHref { get; set; }
+    [Parameter] public string? WhereLabel { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Result { get; set; }
+    [Parameter] public string? ResultLabel { get; set; }
+    [CascadingParameter] private StepList? List { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

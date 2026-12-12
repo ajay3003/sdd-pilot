@@ -98,7 +98,8 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
             var link = page.Locator("a[href$='performance-test-review']").First;
             await Assertions.Expect(link).ToBeVisibleAsync(new() { Timeout = 120000 });
             await link.ClickAsync();
-            await page.WaitForURLAsync(new Regex("performance-test-review"), new() { Timeout = 60000 });
+            // 2026-12-12: polls the address (a client-side navigation fires no «load» event; WaitForURL waited for one and timed out).
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("performance-test-review"), new() { Timeout = 60000 });
             var views = page.GetByTestId("pt-page-views");
             await Assertions.Expect(views).ToBeVisibleAsync(new() { Timeout = 120000 });
             await views.GetByText("Automated testplans").ClickAsync();

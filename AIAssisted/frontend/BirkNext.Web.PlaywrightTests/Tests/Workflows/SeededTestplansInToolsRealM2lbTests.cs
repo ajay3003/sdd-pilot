@@ -55,13 +55,16 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
     }
 
     /// <summary>Every case's latest recorded result in the plan's Testgjennomføring: (case, by, status).</summary>
-    private async Task<List<(string Case, string By, string Status)>> RecordedAsync(string planId)
+    /// <param name="since">2026-12-12: only results recorded from this time — a seeded plan is shared by the application's imports, so a class
+    /// that ran before in the same database may have recorded results on it already.</param>
+    private async Task<List<(string Case, string By, string Status)>> RecordedAsync(string planId, DateTimeOffset? since = null)
     {
         var execution = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}/execution");
         var list = new List<(string, string, string)>();
         foreach (var o in execution["occurrences"]?.AsArray() ?? new JsonArray())
             foreach (var c in o?["cases"]?.AsArray() ?? new JsonArray())
-                if (c?["latest"] is JsonObject latest)
+                if (c?["latest"] is JsonObject latest
+                    && (since is null || (DateTimeOffset.TryParse(latest["at"]?.ToString(), out var at) && at >= since.Value)))
                     list.Add((c["caseId"]?.ToString() ?? "?", latest["by"]?.ToString() ?? "", (latest["status"] ?? latest["result"] ?? latest["outcome"])?.ToString() ?? ""));
         return list;
     }
@@ -323,11 +326,16 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                 await StepAsync(page, $"3c AQR automated testplan - {p.Name}",
                     "the link opens AQR Automated testplans with the plan selected; the automatic run says what it did or why it waits; every case whose «Runs as» is not ready has Run disabled with a reason (held, not run)", async () =>
                 {
+                    var stepStarted = DateTimeOffset.UtcNow.AddSeconds(-2);
                     await page.GotoAsync($"{BrowserTestServers.FrontendUrl}{href}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     var plan = page.Locator("[data-testid=atp-plan]", new() { HasText = p.Name }).First;
                     await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                     await WaitAnyAsync(page, "[data-testid=atp-autorun-done], [data-testid=atp-autorun-waiting]", 240000);
-                    var autorun = await page.Locator("[data-testid=atp-autorun-done], [data-testid=atp-autorun-waiting]").First.InnerTextAsync();
+                    // 2026-12-12: the summary is complete once it says what happened («N sent», «held», or why it waits) — read before that, it
+                    // was only «Automatic run:» and nothing was recorded yet.
+                    var summary = page.Locator("[data-testid=atp-autorun-done], [data-testid=atp-autorun-waiting]").First;
+                    await Assertions.Expect(summary).ToHaveTextAsync(new Regex(@"Automatic run:\s*\S|wait|Choose|sign", RegexOptions.IgnoreCase), new() { Timeout = 240000 });
+                    var autorun = await summary.InnerTextAsync();
                     await page.WaitForTimeoutAsync(1500);
                     var cases = await page.Locator("[data-testid=atp-case][data-case]").EvaluateAllAsync<JsonElement>("""
                         cs => cs.map(c => { const run = c.querySelector('[data-testid=atp-run]'); const as = c.querySelector('[data-testid=atp-case-run-as]');
@@ -352,7 +360,7 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     }
                     // 2026-12-12 (final hardening): the stand-in host does not resolve. Every case that was sent must be recorded on the testplan as
                     // Blocked («Ikke kjørt: målet svarte ikke …») by API Quality Review — never a pass, never silently dropped.
-                    var recorded = await RecordedAsync(p.Id);
+                    var recorded = await RecordedAsync(p.Id, stepStarted);
                     var byTool = recorded.Where(r => r.By == "API Quality Review").ToList();
                     if (byTool.Count > 0) { toolPlans.TryAdd("API Quality Review", []); toolPlans["API Quality Review"].Add(p.Id); }
                     byTool.Should().NotContain(r => r.Status == "Passed" || r.Status == "1", "an unreachable target is never a pass");
