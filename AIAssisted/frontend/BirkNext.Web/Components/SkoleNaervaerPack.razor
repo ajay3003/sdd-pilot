@@ -1302,7 +1302,14 @@
         try
         {
             var result = await api.RecordIntegrationReviewAsync(new IntegrationReviewRecordRequest(project, row.RunId, _profile?.Name ?? _profile?.Id, [row.ToResult()]), _disposed.Token);
-            if (result.Value is { } writes) { (_recordOk, _recordNotice) = (true, SkoleNaervaerHistory.RecordSummary(writes)); _recorded.Add(row.RunId); }
+            // 2026-12-12 (final hardening): a write-back that wrote nothing is a warning with the reason, and the run stays registrable; only a
+            // written (or already written, per the backend) run is marked «Allerede registrert».
+            if (result.Value is { } writes)
+            {
+                var recorded = SkoleNaervaerHistory.RecordedOrAlready(writes);
+                (_recordOk, _recordNotice) = (recorded, SkoleNaervaerHistory.RecordSummary(writes));
+                if (recorded) _recorded.Add(row.RunId);
+            }
             else (_recordOk, _recordNotice) = (false, result.Error ?? "Ingenting ble registrert.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (_recordOk, _recordNotice) = (false, "BirkNext-backenden svarte ikke. Prøv igjen."); }

@@ -289,6 +289,51 @@ public sealed class ApiTestPlansPresentationTests
         P.CannotRun(Row(Case("3", "HEAD /api/x"), Rest("c", "HEAD", "/api/x", T0)), sessionActive: true).Should().BeNull();
     }
 
+    // ── 2026-12-12 (final hardening): held for sign-in, and the automatic run's summary ────────────────────────────────
+
+    private static BirkNext.ExecutionEvidence.ApiServiceCredentialView Credential(string? area) =>
+        new("m2lb-qa", BirkNext.ExecutionEvidence.ExecutionAuthenticationKind.ApiKey, "ref", null, null, null, "X-Api-Key", true, 1, T0, area);
+
+    [Fact]
+    public void A_case_without_a_sign_in_to_an_environment_that_requires_one_is_held_with_the_reason()
+    {
+        var rest = Row(Case("1", "GET /api/skole/v1/utdanning/code-lists"), null);
+        var noSignIn = new P.SignInContext(RequiresSignIn: true, NoSignIn: true, Credentials: []);
+
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn).Should().Be(ApiTestPlans.NoSignInHeld);
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { RequiresSignIn = false }).Should().BeNull("an open environment needs no sign-in");
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { NoSignIn = false }).Should().BeNull("unattended login or the proxy session signs in");
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { Credentials = null }).Should().BeNull("not known here: the backend decides and refuses too");
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { Credentials = [Credential("/api/skole/v1/utdanning")] }).Should().BeNull("an API credential for its area signs in");
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { Credentials = [Credential("/api/skole/v1/utd")] }).Should().Be(ApiTestPlans.NoSignInHeld, "areas match whole segments");
+        P.CannotRun(rest, sessionActive: false, environmentKnown: true, signIn: noSignIn with { Credentials = [Credential(null)] }).Should().BeNull("the environment's own credential");
+        P.CannotRun(rest with { Case = rest.Case with { OwnSignIn = true } }, sessionActive: false, environmentKnown: true, signIn: noSignIn with { Credentials = [Credential(null)] })
+            .Should().Be(ApiTestPlans.NoSignInHeld, "«Egen» never uses an API credential");
+    }
+
+    [Fact]
+    public void The_environment_requires_sign_in_when_configured_or_when_it_uses_Microsoft_Entra_ID()
+    {
+        P.RequiresSignIn(null).Should().BeFalse();
+        P.RequiresSignIn(new BirkNext.Web.Models.FrontendAuthenticationSettings()).Should().BeFalse();
+        P.RequiresSignIn(new BirkNext.Web.Models.FrontendAuthenticationSettings { RequiresAuthentication = true }).Should().BeTrue();
+        P.RequiresSignIn(new BirkNext.Web.Models.FrontendAuthenticationSettings { AuthenticationType = BirkNext.Web.Models.FrontendAuthenticationType.MicrosoftEntraId }).Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_automatic_run_counts_as_sent_only_cases_that_got_an_answer()
+    {
+        ApiCaseRunResult Run(ApiCaseOutcome outcome, int? status, ApiCaseCause cause) =>
+            new(Guid.NewGuid(), "p", "P", Guid.NewGuid().ToString(), "C", "m2lb-qa", outcome, "m", status, [], null, null, T0) { Cause = cause };
+
+        var unreachable = Enumerable.Range(0, 13).Select(_ => Run(ApiCaseOutcome.Refused, null, ApiCaseCause.Unreachable)).ToList();
+        P.AutoRunSummary(unreachable, othersNotSent: false).Should().Be("0 sent — 13 could not reach the target.");
+
+        P.AutoRunSummary([Run(ApiCaseOutcome.Passed, 200, ApiCaseCause.None), Run(ApiCaseOutcome.NotAssessed, 401, ApiCaseCause.SignInRefused),
+                Run(ApiCaseOutcome.Refused, null, ApiCaseCause.SignInNotAvailable), Run(ApiCaseOutcome.Refused, null, ApiCaseCause.Unreachable)], othersNotSent: true)
+            .Should().Be("2 sent — 1 passed, 0 failed, 1 not judged; 1 could not reach the target; 1 held, not sent (see why below). Cases without their own request or a captured call were not sent.");
+    }
+
     // ── Outcome words ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Theory]

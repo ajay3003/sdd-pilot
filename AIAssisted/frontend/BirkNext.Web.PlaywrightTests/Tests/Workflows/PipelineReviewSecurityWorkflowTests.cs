@@ -74,6 +74,17 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
             await page.Locator("nav").First.ScreenshotAsync(new() { Path = Path.Combine(Shots, "pipe-verktoy-menu.png") });
 
             // 3. Testplaner: the badge.
+            // 2026-12-12: choosing the workspace opens its home (Teknisk testoversikt); Testplaner is opened from the sidebar, as a tester does.
+            await page.Locator("nav a[href$='technical-testing/plans']").First.ClickAsync();
+            await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
+            // 2026-12-12: with the application's shared plans listed (another import of the application created them), the list is longer than
+            // one page: «Vis flere» until every plan is shown, as a tester would.
+            await Assertions.Expect(page.GetByTestId("mt-plan").First).ToBeVisibleAsync(new() { Timeout = 240000 });
+            for (var i = 0; i < 20 && await page.GetByTestId("mt-plans-more").CountAsync() > 0 && await page.GetByTestId("mt-plans-more").IsEnabledAsync(); i++)
+            {
+                await page.GetByTestId("mt-plans-more").ClickAsync();
+                await page.WaitForTimeoutAsync(400);
+            }
             var row = page.Locator("[data-testid=mt-plan]", new() { HasText = "Sikkerhetsskanning i pipelines" }).First;
             await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(row.GetByTestId("mt-plan-pipeline-review")).ToHaveTextAsync("Sjekkes av Pipeline Review", new() { Timeout = 120000 });

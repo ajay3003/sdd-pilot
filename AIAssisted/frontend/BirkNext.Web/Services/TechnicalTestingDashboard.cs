@@ -135,8 +135,22 @@ public static class TechnicalTestingDashboard
     /// files lies in the module — except a scenario that crosses modules, which is under «På tvers av moduler» (2026-12-06, the user's choice; before,
     /// it was counted in every module it touches); specification pack = any file of that pack (in the module, when one is chosen); document = that file exactly.
     /// </summary>
-    public static bool InScope(Work w, O.Scope scope)
+    public static bool InScope(Work w, O.Scope scope) => InScope(w, scope, technicalFollowsModule: false);
+
+    /// <summary>
+    /// 2026-12-12 (final hardening, A-1: Finn og forstå said «Ingenting funnet i kilden» for API/Integrasjon/Ytelse on real M2LB with SkoleService
+    /// and its specification chosen): contract operations, page checks and integrations cite contract and source files
+    /// (SkoleService/autodoc/openapi.yaml), never a specification document, so a specification choice removed every one of them although the
+    /// scenario list (<see cref="DiscoveryModuleScope.InModule"/>) keeps them. With <paramref name="technicalFollowsModule"/> (a valid choice, checked
+    /// against the project's specifications by <see cref="TechnicalWorkFollowsModule"/>), work that does not come from a specification follows the
+    /// chosen MODULE, exactly as the scenario list does; specification scenarios stay narrowed to the document/pack. An invalid or stale choice
+    /// never widens (T30, TECH-B26).
+    /// </summary>
+    public static bool InScope(Work w, O.Scope scope, bool technicalFollowsModule)
     {
+        if (technicalFollowsModule && scope.Level == O.Level.Specification && scope.Module is { } chosenModule
+            && w.Candidate.CapabilityId is not ("specification" or "test-specification"))
+            return InScope(w, new O.Scope(O.Level.Module, chosenModule, null), false);
         string Name(string? module) => string.IsNullOrEmpty(module) ? ModuleStructure.ProjectWide : module;
         bool InModule() => scope.Module is null || w.Modules.Contains(Name(scope.Module), StringComparer.Ordinal);
         return scope.Level switch
@@ -180,6 +194,21 @@ public static class TechnicalTestingDashboard
 
     private static bool Affected(OverviewCase c) => c.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.NotCompared or CaseSourceState.SourceUnavailable;
 
+    /// <summary>2026-12-12: whether a specification-level choice is valid — one of the project's specification documents matches it (the document,
+    /// in the pack when both are given) and lies in the chosen module — so technical work may follow the module. Unknown specifications: false.</summary>
+    public static bool TechnicalWorkFollowsModule(O.Scope scope, IReadOnlyCollection<string>? knownSpecificationPaths)
+    {
+        if (scope.Level != O.Level.Specification || scope.Module is not { } module || module == DiscoveryModuleScope.CrossModule) return false;
+        if (scope.SpecificationPath is null && scope.SpecificationPack is null) return false;
+        if (knownSpecificationPaths is not { Count: > 0 } known) return false;
+        var roots = new HashSet<string>(ModuleStructure.RootsOf(known.Select(p => (string?)p)), StringComparer.Ordinal);
+        var wanted = string.IsNullOrEmpty(module) ? ModuleStructure.ProjectWide : module;
+        return known.Any(p =>
+            (scope.SpecificationPath is not { } doc || ManualTestingDrillNavigation.SamePath(p, doc))
+            && (scope.SpecificationPack is not { } pack || string.Equals(Explorers.ArtifactModules.FeatureOf(p), pack, StringComparison.OrdinalIgnoreCase))
+            && string.Equals(ModuleStructure.OverviewModule(p.Replace('\\', '/'), roots), wanted, StringComparison.Ordinal));
+    }
+
     /// <param name="cases">The cases of the scope (the same slice Testoversikt uses: <see cref="O.Of"/>).</param>
     /// <summary>Technical Testing V3 (DEF-V3-01): how many stored candidates the page did NOT receive. 0 only for the server's complete technical
     /// population (<see cref="ScenarioDiscoveryResult.Population"/>) or an uncut result; any cut result is partial — whatever its source, because a
@@ -189,8 +218,10 @@ public static class TechnicalTestingDashboard
     public static Dashboard Build(IEnumerable<DiscoveredScenario> candidates, IEnumerable<OverviewCase> cases, IReadOnlyDictionary<string, ScenarioTestKind>? reviewed = null,
         O.Scope? scope = null, IEnumerable<string>? knownSpecificationPaths = null)
     {
-        var all = Classify(candidates, reviewed, knownSpecificationPaths);
-        var inScope = scope is null ? all : [.. all.Where(w => InScope(w, scope))];
+        var known = knownSpecificationPaths?.ToList();
+        var all = Classify(candidates, reviewed, known);
+        var widen = scope is not null && TechnicalWorkFollowsModule(scope, known);
+        var inScope = scope is null ? all : [.. all.Where(w => InScope(w, scope, widen))];
         var caseList = cases.ToList();
         IReadOnlyList<OverviewCase>? technicalCasesCache = null;
         IReadOnlyList<OverviewCase> technicalCasesOf() => technicalCasesCache ??= TechnicalCases(caseList, all);

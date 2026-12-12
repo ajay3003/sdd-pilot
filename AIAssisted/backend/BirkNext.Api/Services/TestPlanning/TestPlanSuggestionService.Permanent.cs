@@ -284,6 +284,8 @@ public sealed partial class TestPlanSuggestionService
     internal async Task<TestPlanDraft> EnsurePermanentPlanAsync(PermanentTestPlanDefinition d, string projectKey, string application, CancellationToken ct)
     {
         var plan = await PermanentPlanAsync(d.Key, ct);
+        // 2026-12-12 (DEF-D1 recovery): a plan that an interrupted seeding gave empty duplicate cases is repaired first (see RepairInterruptedSeedingAsync).
+        if (plan is not null) plan = await RepairInterruptedSeedingAsync(d, plan, ct);
         // A seeded plan (2026-12-04) belongs to the testers once it exists: nothing is added to it or refreshed again, in any lifecycle.
         if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return await RealignCaseKindsAsync(d, await InitialKindAsync(d, plan, ct), ct);
         if (plan is null)
@@ -409,6 +411,69 @@ public sealed partial class TestPlanSuggestionService
         foreach (var (_, c) in missing.Where(x => x.Case.Clarification is { Length: > 0 }))
             plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, ids[c.Id], TestCaseReviewState.NeedsClarification, "Må avklares: " + c.Clarification), actor, ct);
         return (plan, ids);
+    }
+
+    /// <summary>The last DEF-D1 repair per definition key: what was removed and what was kept for a person to decide (diagnostics and tests).</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SeedingRepair> SeedingRepairs = new(StringComparer.Ordinal);
+
+    /// <summary>What <see cref="RepairInterruptedSeedingAsync"/> did to one plan.</summary>
+    public sealed record SeedingRepair(Guid PlanId, IReadOnlyList<string> Removed, IReadOnlyList<string> KeptForReview);
+
+    /// <summary>
+    /// 2026-12-12 (DEF-D1 recovery, final hardening): before 210030c3 a seeding interrupted between «+ Nytt testtilfelle» (step 4: the case with
+    /// its title only) and the content save (step 5) did not recognise ids such as «US52881-UT01» on resume, so the definition case was added a
+    /// SECOND time — the US 52881 plan had 20 cases, 7 of them empty duplicates without technical values. The fix stops new duplicates; this repairs
+    /// plans that already have them. A case is an empty duplicate of a definition case only when ALL hold: another active case of the plan carries
+    /// the same stable id in its template values (the complete one, kept), the duplicate has no template values of its own, it was written only by
+    /// BirkNext (no person edited or reviewed it), it has no recorded result in any round and was never sent to Azure DevOps. Such a case is deleted
+    /// with the normal save (a new revision; earlier revisions keep it), or in a protected plan removed («Fjernet», with the reason) — a case of a
+    /// protected plan is never deleted. Anything else is kept and listed for a person; nothing a tester wrote, ran or attached is ever touched.
+    /// Runs inside the seeding gate on every seeding pass; a no-op once repaired.
+    /// </summary>
+    internal async Task<TestPlanDraft> RepairInterruptedSeedingAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, CancellationToken ct)
+    {
+        var definitionIds = d.Cases.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        static bool Active(TestCaseDraft c) => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded);
+        static string? Filled(TestCaseDraft c) => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey);
+        var groups = plan.Cases.Where(Active).Select(c => (Case: c, Id: StableId(c))).Where(x => x.Id is not null && definitionIds.Contains(x.Id))
+            .GroupBy(x => x.Id!, StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
+        if (groups.Count == 0) return plan;
+        var events = await EventsAsync(plan.Id, ct);
+        var protectedPlan = plan.PermanentKey is not null;
+        var remove = new List<TestCaseDraft>();
+        var keep = new List<string>();
+        foreach (var g in groups)
+        {
+            var complete = g.Where(x => Filled(x.Case) == g.Key).ToList();
+            foreach (var (c, _) in g.Where(x => Filled(x.Case) is null))
+            {
+                var onlyBirkNext = c.EditHistory.All(e => e.Editor == PermanentActor) && c.ReviewHistory.All(r => r.Reviewer == PermanentActor);
+                var safe = complete.Count == 1 && TestCaseRemoval.IsHandWritten(c) && onlyBirkNext && !TestCaseRemoval.HasResults(c, events)
+                    && string.IsNullOrWhiteSpace(c.VerifiedAzureDevOpsTestCaseId);
+                if (safe) remove.Add(c);
+                else keep.Add($"{g.Key} ({c.Source.ScenarioId}): " + (complete.Count != 1 ? "ingen entydig komplett kopi" : !onlyBirkNext ? "endret av en person"
+                    : TestCaseRemoval.HasResults(c, events) ? "har resultater" : "overført til Azure DevOps"));
+            }
+        }
+        if (remove.Count > 0)
+        {
+            const string reason = "Tom kopi fra en avbrutt seeding (DEF-D1): det komplette testtilfellet med samme id er beholdt.";
+            // Deleted only where the normal delete rule allows it (TestCaseRemoval.DeleteBlocker); otherwise removed («Fjernet») with the reason.
+            List<TestCaseDraft> deletable = protectedPlan ? [] : remove.Where(c => TestCaseRemoval.DeleteBlocker(c, hasResults: false, protectedPlan: false) is null).ToList();
+            foreach (var c in remove.Except(deletable))
+                plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, c.Source.ScenarioId, TestCaseReviewState.Excluded, reason), PermanentActor, ct);
+            if (deletable.Count > 0)
+            {
+                var dropped = deletable.Select(c => c.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
+                plan = await SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+                {
+                    BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+                    ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId).Where(id => !dropped.Contains(id)).Distinct(StringComparer.Ordinal)], Cases = [],
+                }, PermanentActor, ct);
+            }
+        }
+        SeedingRepairs[d.Key] = new(plan.Id, [.. remove.Select(c => $"{StableId(c)} ({c.Source.ScenarioId})")], keep);
+        return plan;
     }
 
     /// <summary>A case's stable definition id («MT-01»), from its template values or (a case added but not yet filled) its hand-written title.</summary>

@@ -70,28 +70,16 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await Assertions.Expect(automation).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.Locator("[data-testid=dr-section][data-section=automation]")).ToHaveAttributeAsync("aria-current", "true");
 
-            // 5. The readable report: each answered case says what the files configure; the others are listed as not answered by the files.
-            var cases = automation.GetByTestId("rc-case");
-            await Assertions.Expect(cases.First).ToBeVisibleAsync(new() { Timeout = 60000 });
-            var answered = await cases.CountAsync();
-            answered.Should().BeGreaterThan(0);
-            foreach (var c in await cases.AllAsync())
-            {
-                var id = await c.GetAttributeAsync("data-case");
-                var answer = (await c.Locator(".rc-case-answer").InnerTextAsync()).Trim();
-                output.WriteLine($"{id}: {answer}");
-                id.Should().StartWith("REN-");
-                answer.Should().NotBeEmpty();
-                (await c.InnerTextAsync()).Should().NotContain("Passed", "an answer from the files is evidence, never a result");
-            }
-            (await cases.EvaluateAllAsync<string[]>("cs => cs.map(c => c.dataset.case)")).Should().Contain("REN-01", "the schedule is in renovate.json");
-            var open = automation.GetByTestId("dr-automation-open-case");
-            output.WriteLine($"Answered from the files: {answered}; not answered by the files: {await open.CountAsync()}");
-            (await open.CountAsync()).Should().BeGreaterThan(0, "pipeline runs and pull requests are not in the files");
+            // 5. 2026-12-12 (final hardening, 1.4): the seeded Renovate plan is about M2LB.Common. This synthetic repository has a renovate.json but is
+            //    not M2LB.Common, so the plan's cases are NOT answered from its files (before, they were — the M2LB.Common plan answered from another
+            //    repository's rules). The page says which repository the plan is about and how to add it. Answering from M2LB.Common's own files is
+            //    covered on the real archive by SeededTestplansInToolsRealM2lbTests (step 3b).
+            var elsewhere = automation.Locator("[data-testid=dr-automation-elsewhere][data-repository='M2LB.Common']");
+            await Assertions.Expect(elsewhere).ToBeVisibleAsync(new() { Timeout = 60000 });
+            await Assertions.Expect(elsewhere).ToContainTextAsync("M2LB.Common");
+            await Assertions.Expect(automation.GetByTestId("rc-case")).ToHaveCountAsync(0);
+            output.WriteLine("Elsewhere: " + await elsewhere.InnerTextAsync());
             await automation.ScreenshotAsync(new() { Path = Path.Combine(Shots, "auto-dependency-review.png") });
-
-            // 6. A case's link goes back to that case in the testplan.
-            (await cases.First.GetByTestId("rc-case-open").GetAttributeAsync("href")).Should().Contain("draft=");
 
             pageErrors.Should().BeEmpty();
         }

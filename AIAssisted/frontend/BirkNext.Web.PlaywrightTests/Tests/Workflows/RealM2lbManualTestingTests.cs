@@ -55,10 +55,14 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
             // 1. Import, and the result leads to Manual Testing.
             await SyntheticProjects.ImportAndUseAsync(page, "M2LB", await File.ReadAllBytesAsync(archive));
 
-            // 2. A monorepo: Finn og forstå asks for the specification first and says why (counts, no silent choice). The home is the
-            //    «Testoversikt» dashboard (a6f64013) and no longer has a «Velg spesifikasjon» step.
+            // 2. A monorepo: Finn og forstå asks for the module first (no silent choice, nothing read for the whole project). Since d970608a
+            //    (2026-12-10) the page opens on an empty «Velg modul» and says so (mtd-choose-module); the requirements block with
+            //    «… specifications in … modules and none is chosen yet» (mtd-req-none) is only shown once a module is chosen. 2026-12-12: this
+            //    expectation was the cause of the line-61 failure (test defect, product behaviour intended).
             await GoAsync(page, "manual-testing/discover", "mtd");
-            await Assertions.Expect(page.GetByTestId("mtd-req-none")).ToContainTextAsync(new Regex(@"\d+ specifications in \d+ modules and none is chosen yet"), new() { Timeout = 120000 });
+            await Assertions.Expect(page.GetByTestId("mtd-choose-module")).ToContainTextAsync("Velg en modul ovenfor", new() { Timeout = 120000 });
+            (await page.GetByTestId("ssp-module").InputValueAsync()).Should().BeEmpty("no module is chosen for the tester");
+            await Assertions.Expect(page.GetByTestId("mtd-scenario")).ToHaveCountAsync(0);
 
             // 3. Choose the module (and its feature or specification when it has several) in Manual Testing's own lists.
             var picker = page.Locator("[data-testid=ssp][aria-busy=false]");
@@ -77,6 +81,9 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
             // 4. Discover & understand lists the chosen specification's requirements as plain statements, without leaving Manual Testing.
             await ReadyAsync(page, "mtd");
             await Assertions.Expect(page.GetByTestId("mtd-req-summary")).ToContainTextAsync(new Regex(@"\d+ krav"), new() { Timeout = 120000 });
+            // The «Krav» block is collapsed supporting context: the tester opens it to read the requirements (2026-12-12: the test read them unopened).
+            if (await page.GetByTestId("mtd-requirement").CountAsync() == 0) await page.GetByTestId("mtd-req-toggle").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("mtd-requirement").First).ToBeVisibleAsync(new() { Timeout = 60000 });
             (await page.GetByTestId("mtd-requirement").First.InnerTextAsync()).Should().NotContain("**", "requirement text is shown without Markdown");
 
             // 5. Discover scenarios: the specification now contributes business scenarios.
@@ -164,6 +171,14 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
             }
             finally { File.Delete(file); }
             pageErrors.Should().BeEmpty();
+        }
+        catch
+        {
+            // Evidence of where it stopped (the runner's step log names only the assertion).
+            var shots = Environment.GetEnvironmentVariable("BIRKNEXT_PLAYWRIGHT_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(Path.GetTempPath(), "birknext-shots");
+            Directory.CreateDirectory(shots);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "real-m2lb-manual-failure.png"), FullPage = true });
+            throw;
         }
         finally { await page.CloseAsync(); }
     }

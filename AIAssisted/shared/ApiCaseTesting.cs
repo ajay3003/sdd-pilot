@@ -531,6 +531,13 @@ public static class ApiCaseRunner
                     : $"Fill in «{field}» for row «{row}» in Test Data «{alias}» (the test child's id in this environment).";
                 return m.Value;
             }
+            // 2026-12-12 (final hardening): a value of a UUID field is checked again when the case runs — a value that is not a UUID makes the case
+            // not runnable with the reason, instead of sending a call the API can only reject as malformed.
+            if (entry?.Type == TestData.TestDataPrimitive.Uuid && !Guid.TryParseExact(value.Trim(), "D", out _))
+            {
+                problem = $"«{field}» for row «{row}» in Test Data «{alias}» is not a UUID (8-4-4-4-12 hexadecimal). Correct it in Test Data; nothing was sent.";
+                return m.Value;
+            }
             return value;
         }, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return problem is null && resolved.Contains("{testdata:", StringComparison.OrdinalIgnoreCase)
@@ -593,6 +600,9 @@ public sealed record ApiCaseDirectRunRequest
     public bool OwnSignIn { get; init; }
     /// <summary>2026-12-11: «Kjør som» — the Test Data row of the person the call is made as (see <see cref="ApiCaseSpec.RunAsKey"/>).</summary>
     public string? RunAs { get; init; }
+    /// <summary>2026-12-12 (final hardening): the selected Target Environment requires sign-in (sign-in required, or Microsoft Entra ID). Then a
+    /// case whose sign-in comes out as none is held — never sent without a sign-in (fail closed) — and says why.</summary>
+    public bool RequiresAuthentication { get; init; }
 }
 
 /// <summary>2026-12-11: whether each «Kjør som» person of the listed cases has a sign-in in the selected Target Environment.</summary>
@@ -620,7 +630,8 @@ public sealed record ApiCaseRunResult(Guid Id, string PlanId, string PlanName, s
     public string? Api { get; init; }
     /// <summary>2026-12-11: the person the call was made as («Saksbehandler B – uten gradert tilgang»), when the case has «Kjør som».</summary>
     public string? RunAs { get; init; }
-    /// <summary>2026-12-11: Passed or Failed was written to the case in its testplan (current round), so Testplaner shows it.</summary>
+    /// <summary>2026-12-11: Passed or Failed was written to the case in its testplan (current round), so Testplaner shows it.
+    /// 2026-12-12 (final hardening): or Blocked, for a run that was not executed (see <see cref="ApiTestPlans.NotExecuted"/>).</summary>
     public bool RecordedInPlan { get; init; }
 }
 
@@ -656,6 +667,27 @@ public static class ApiTestPlans
     /// <summary>2026-12-11: who a result written back from an API case run is by, and the evidence marker that makes it once per run.</summary>
     public const string By = "API Quality Review";
     public const string CaseRunMarker = "aqr-case-run:";
+
+    /// <summary>2026-12-12 (final hardening): why a case is held when the Target Environment requires sign-in and the case would go with none.
+    /// Shown on the case (Run disabled) and returned by the backend, which refuses too.</summary>
+    public const string NoSignInHeld = "Held, not sent: the Target Environment requires sign-in, and this case would be sent with no sign-in. Turn on and validate unattended login in System Settings, add an API credential for this API (Target Environments → Authentication), or start the Local HTTPS proxy and sign in.";
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): a run that was not executed against the case — the target did not answer, no sign-in was available or held
+    /// back, or the API refused the sign-in (HTTP 401, not judged). It is never a pass and never silently dropped: it is recorded as Blocked.
+    /// </summary>
+    public static bool NotExecuted(ApiCaseRunResult run) =>
+        run.Outcome is not (ApiCaseOutcome.Passed or ApiCaseOutcome.Failed)
+        && (run.Cause is ApiCaseCause.Unreachable or ApiCaseCause.SignInNotAvailable or ApiCaseCause.WaitingForSignIn
+            || (run.Cause == ApiCaseCause.SignInRefused && run.Outcome == ApiCaseOutcome.NotAssessed));
+
+    /// <summary>2026-12-12 (final hardening): the testplan comment of a Blocked run — clearly «not executed», with the reason.</summary>
+    public static string NotExecutedComment(ApiCaseRunResult run) => run.Cause switch
+    {
+        ApiCaseCause.Unreachable => $"Ikke kjørt: målet svarte ikke ({run.Message})",
+        ApiCaseCause.SignInRefused => $"Ikke kjørt: API-et avviste påloggingen (HTTP 401), så svaret sier ingenting om testtilfellet ({run.Message})",
+        _ => $"Ikke kjørt: ingen pålogging tilgjengelig ({run.Message})",
+    };
 
     /// <summary>The plan's API Quality Review cases, or null when it has none. 2026-12-11 (user: «We should have common rules engine»): which cases
     /// are in use and which belong to the tool come from <see cref="ToolTestPlans"/>, the rule Performance Test Review uses too; only the

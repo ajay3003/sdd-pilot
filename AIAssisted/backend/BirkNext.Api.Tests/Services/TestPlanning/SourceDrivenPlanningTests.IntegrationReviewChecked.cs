@@ -59,13 +59,31 @@ public sealed partial class SourceDrivenPlanningTests
         (await x.Plans.RecordIntegrationReviewAsync(IqrRun("journey-4", "import:other", new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Rapportmottak, true, "ok")), default)).Should().BeEmpty();
     }
 
+    /// <summary>2026-12-12 (final hardening): the server never writes a verdict from a dry run — named as the dry-run check, or a «dry-…» run id
+    /// carrying another check id.</summary>
+    [Fact]
+    public async Task A_dry_run_is_never_recorded_as_a_test_result()
+    {
+        await using var db = Context();
+        var (x, plan) = await IntegrationReviewCheckedPlanAsync(db, "Skolenærvær tørr", "Tørrkjøring; Rapportmottak");
+
+        var dry = await x.Plans.RecordIntegrationReviewAsync(IqrRun("dry-1", "import:m", new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "Alle klare")), default);
+        dry.Single().Should().Match<ReviewCaseWrite>(w => !w.Recorded && w.Verdict == ReviewCaseVerdictKind.NotChecked && w.Note == IntegrationReviewCaseChecks.DryRunNotRecorded);
+        var disguised = await x.Plans.RecordIntegrationReviewAsync(IqrRun("dry-2", "import:m",
+            new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok"), new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Rapportmottak, true, "ok")), default);
+        disguised.Single().Recorded.Should().BeFalse("a dry-run row is judged as a dry run whatever check id it carries");
+        (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single().Cases.Single().Status.Should().Be(ScenarioExecutionStatus.NotRun);
+    }
+
     [Fact]
     public void The_Integration_review_rule_judges_only_what_the_run_covered()
     {
         string[] names = [IntegrationReviewCaseChecks.DryRun, IntegrationReviewCaseChecks.Utdanningsdata];
-        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok"), new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Utdanningsdata, true, "ok")]).Kind.Should().Be(ReviewCaseVerdictKind.Passed);
-        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok")]).Kind.Should().Be(ReviewCaseVerdictKind.PartlyChecked);
-        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, false, "1 scenario ikke klart")]).Kind.Should().Be(ReviewCaseVerdictKind.Failed, "a failed covered check fails the case");
+        // 2026-12-12 (final hardening): a dry run sends nothing — never judged, so the dry-run check stays not checked.
+        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok"), new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Utdanningsdata, true, "ok")]).Kind.Should().Be(ReviewCaseVerdictKind.PartlyChecked);
+        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok")]).Should().Match<ReviewCaseVerdict>(v => v.Kind == ReviewCaseVerdictKind.NotChecked && v.Summary == IntegrationReviewCaseChecks.DryRunNotRecorded);
+        IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, false, "1 scenario ikke klart")]).Kind.Should().Be(ReviewCaseVerdictKind.NotChecked, "a dry run is never Feilet either");
+        IntegrationReviewCaseChecks.Judge([IntegrationReviewCaseChecks.Utdanningsdata], [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Utdanningsdata, false, "feilet")]).Kind.Should().Be(ReviewCaseVerdictKind.Failed, "a failed covered check fails the case");
         IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Rapportmottak, true, "ok")]).Kind.Should().Be(ReviewCaseVerdictKind.NotChecked);
         IntegrationReviewCaseChecks.Judge(names, [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, null, "kunne ikke vurderes")]).Kind.Should().Be(ReviewCaseVerdictKind.NotChecked, "a run that could not judge proves nothing");
         IntegrationReviewCaseChecks.Judge([], [new IntegrationReviewRunResult(IntegrationReviewCaseChecks.DryRun, true, "ok")]).Kind.Should().Be(ReviewCaseVerdictKind.NotChecked);

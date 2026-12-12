@@ -102,7 +102,10 @@ public sealed partial class TestPlanSuggestionService
 
     /// <summary>Records one scenario result in this plan (a new event; history kept). Refused for an archived plan, an unknown occurrence, or when
     /// a newer result was recorded since the tester looked (409).</summary>
-    public async Task<PlanExecutionView> RecordResultAsync(Guid planId, RecordScenarioResultRequest request, string actor, CancellationToken ct)
+    /// <remarks>2026-12-12 (final hardening): <paramref name="binding"/> is the testmiljø binding the server checked for this write (null when nothing
+    /// was checked); it is stored on the result with Origin = Manual so the Testrapport can name the bound testmiljø («Miljø»), never «Ikke oppgitt».</remarks>
+    public async Task<PlanExecutionView> RecordResultAsync(Guid planId, RecordScenarioResultRequest request, string actor, CancellationToken ct,
+        TestEnvironmentBinding? binding = null)
     {
         var row = await Row(planId, ct);
         if (row.Lifecycle != ActiveState) throw new TestPlanException(409, "plan-archived", "Testplanen er arkivert. Gjenopprett den for å registrere resultater.");
@@ -128,7 +131,10 @@ public sealed partial class TestPlanSuggestionService
         var defect = string.IsNullOrWhiteSpace(request.DefectReference) ? null : request.DefectReference.Trim()[..Math.Min(request.DefectReference.Trim().Length, 300)];
         static string? Cut(string? v, int max) => string.IsNullOrWhiteSpace(v) ? null : v.Trim()[..Math.Min(v.Trim().Length, max)];
         var e = new ScenarioExecutionEvent(Guid.NewGuid(), request.Status, comment, defect, actor, Now, caseId, Cut(request.Environment, 200), row.Revision,
-            Cut(request.Expected, 4000), Cut(request.Actual, 4000), evidence is { Count: > 0 } ? evidence : null, round);
+            Cut(request.Expected, 4000), Cut(request.Actual, 4000), evidence is { Count: > 0 } ? evidence : null, round,
+            // 2026-12-12 (final hardening): a manual registration; Environment stays the tester's free text, the bound testmiljø is stored apart.
+            Origin: ScenarioResultOrigin.Manual, EnvironmentId: binding?.EnvironmentId ?? Cut(request.EnvironmentId, 100),
+            EnvironmentName: Cut(binding?.EnvironmentName, 200), BoundToProject: binding is null ? null : true);
         db.ManualTestRuns.Add(new ManualTestRunRecord
         {
             Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = planId, CaseId = OccurrencePrefix + request.OccurrenceKey,

@@ -14,8 +14,11 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class PlanReportBuilder
 {
+    /// <param name="Origin">2026-12-12 (final hardening): <see cref="ScenarioResultOrigin"/> of the latest result (null = legacy or no result).</param>
+    /// <param name="BoundEnvironment">2026-12-12 (final hardening): the testmiljø bound to the project when a manual result was registered.</param>
+    /// <param name="Basis">2026-12-12 (final hardening): what a tool judged when it is not a testmiljø (e.g. «M2LB.zip (kildegjennomgang, …)»).</param>
     public sealed record Item(string Group, string Scenario, string? Case, ScenarioExecutionStatus Status, string? By, DateTimeOffset? At,
-        string? Comment, string? Defect, string? Environment, int Steps);
+        string? Comment, string? Defect, string? Environment, int Steps, string? Origin = null, string? BoundEnvironment = null, string? Basis = null);
 
     public sealed record Removed(string Case, string? Scenario, string? Reason, ScenarioExecutionStatus Status, string By, DateTimeOffset At, string? Comment, string? Defect);
 
@@ -32,6 +35,87 @@ public static class PlanReportBuilder
         /// <summary>2026-12-08: cases removed from the plan after they were run (status «Fjernet»): not counted, but their results are reported.</summary>
         public List<Removed> RemovedAfterRun { get; init; } = [];
         public int Run => Passed + Failed + Blocked;
+        /// <summary>2026-12-12 (final hardening): the testmiljø(er) the server confirmed bound to the project's source version when results were
+        /// registered manually.</summary>
+        public List<string> BoundEnvironments { get; init; } = [];
+        /// <summary>2026-12-12 (final hardening): the reported results by origin (latest result per testtilfelle): registered by hand, by a tool,
+        /// and older results without a recorded origin.</summary>
+        public int RegisteredManually { get; init; }
+        public int RegisteredByTool { get; init; }
+        public int RegisteredUnknown { get; init; }
+        /// <summary>2026-12-12 (final hardening): each tool that recorded a reported result, with its basis when that is not a testmiljø.</summary>
+        public List<string> ToolSources { get; init; } = [];
+    }
+
+    /// <summary>2026-12-12 (final hardening): tools that write results back (results stored before <see cref="ScenarioExecutionEvent.Origin"/>
+    /// existed are recognised by their author).</summary>
+    private static readonly HashSet<string> ToolAuthors = new(StringComparer.Ordinal)
+    {
+        ApiReviewCaseChecks.By, ApiTestPlans.By, FrontendQualityCaseChecks.By, IntegrationReviewCaseChecks.By, PipelineReviewCaseChecks.By,
+    };
+
+    private const string LegacyPipelineSource = "Pipeline source (";
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): a result as the report reads it. Results stored before Origin existed: a tool's result gets Origin = Tool, and
+    /// Pipeline Review's «Pipeline source (M2LB.zip)» (a source archive, never a testmiljø) moves from Environment to Basis. Anything else stays as stored.
+    /// </summary>
+    public static ScenarioExecutionEvent? Normalize(ScenarioExecutionEvent? e)
+    {
+        if (e is null || e.Origin is not null || !ToolAuthors.Contains(e.By)) return e;
+        if (e.By == PipelineReviewCaseChecks.By && e.Environment is { } env && env.StartsWith(LegacyPipelineSource, StringComparison.Ordinal) && env.EndsWith(')'))
+            return e with { Origin = ScenarioResultOrigin.Tool, Environment = null, Basis = $"{env[LegacyPipelineSource.Length..^1]} (kildegjennomgang, ikke et testmiljø)" };
+        return e with { Origin = ScenarioResultOrigin.Tool };
+    }
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): how one result was registered, in words that never claim more than happened: a manual entry is «registrert
+    /// manuelt» (BirkNext did not execute it), a tool's result «kjørt av &lt;verktøy&gt;» with its basis, an older result without origin shows its
+    /// environment text neutrally, and no result at all is «Ikke registrert».
+    /// </summary>
+    public static string Registration(ScenarioExecutionEvent e) => Registration(Of("", "", null, e.Status, e, 0));
+
+    public static string Registration(Item i)
+    {
+        if (i.At is null) return "Ikke registrert";
+        var parts = new List<string>();
+        switch (i.Origin)
+        {
+            case ScenarioResultOrigin.Manual:
+                parts.Add("registrert manuelt");
+                if (i.BoundEnvironment is { Length: > 0 } bound) parts.Add($"testmiljø knyttet til prosjektet: {bound}");
+                if (i.Environment is { Length: > 0 } stated) parts.Add($"oppgitt miljø: {stated}");
+                break;
+            case ScenarioResultOrigin.Tool:
+                parts.Add($"kjørt av {i.By ?? "verktøy"}");
+                if (i.Environment is { Length: > 0 } env) parts.Add($"miljø: {env}");
+                if (i.Basis is { Length: > 0 } basis) parts.Add($"grunnlag: {basis}");
+                break;
+            default:
+                parts.Add(i.Environment is { Length: > 0 } legacy ? $"oppgitt miljø: {legacy}" : "miljø ikke registrert");
+                break;
+        }
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>2026-12-12 (final hardening): the «Miljø» summary: the bound testmiljø, other stated environments, tool bases and the counts by origin;
+    /// «Ikke registrert» when nothing at all is known.</summary>
+    public static List<string> EnvironmentLines(Report r)
+    {
+        var lines = new List<string>();
+        if (r.BoundEnvironments.Count > 0) lines.Add($"Testmiljø knyttet til prosjektet: {string.Join(", ", r.BoundEnvironments)}");
+        var stated = r.Environments.Where(e => !r.BoundEnvironments.Contains(e, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (stated.Count > 0) lines.Add($"Oppgitt miljø: {string.Join(", ", stated)}");
+        lines.AddRange(r.ToolSources);
+        if (lines.Count == 0) lines.Add("Ikke registrert");
+        var counts = new List<string>();
+        if (r.RegisteredManually > 0) counts.Add($"{r.RegisteredManually} registrert manuelt");
+        if (r.RegisteredByTool > 0) counts.Add($"{r.RegisteredByTool} registrert av verktøy");
+        if (r.RegisteredUnknown > 0) counts.Add($"{r.RegisteredUnknown} uten registrert opprinnelse");
+        if (counts.Count > 0) lines.Add(string.Join(" · ", counts));
+        if (r.RegisteredManually > 0)
+            lines.Add("Manuelt registrerte resultater er testerens egne registreringer; BirkNext har ikke kjørt dem i testmiljøet.");
+        return lines;
     }
 
     private static readonly CultureInfo Nb = CultureInfo.GetCultureInfo("nb-NO");
@@ -49,7 +133,9 @@ public static class PlanReportBuilder
                 items.AddRange(o.Cases.Select(c => Of(group, scenario, c.Title, c.Status, c.Latest, c.Steps.Count)));
         }
         int N(ScenarioExecutionStatus s) => items.Count(i => i.Status == s);
-        var events = v.Occurrences.SelectMany(o => o.History).ToList();
+        // 2026-12-12 (final hardening): read through Normalize, so a legacy tool basis (a source archive) is never listed as a «Miljø».
+        var events = v.Occurrences.SelectMany(o => o.History).Select(e => Normalize(e)!).ToList();
+        var reported = items.Where(i => i.At is not null).ToList();
         var passed = N(ScenarioExecutionStatus.Passed);
         var run = PlanRunPresentation.Of(v);
         return new Report(v.PlanName, v.SprintLabel, now, run.Label, v.Total, items.Count, passed, N(ScenarioExecutionStatus.Failed), N(ScenarioExecutionStatus.Blocked),
@@ -64,11 +150,24 @@ public static class PlanReportBuilder
             Round = v.Round, Rounds = Math.Max(1, v.CurrentRound),
             RoundName = v.Rounds.FirstOrDefault(x => x.Number == v.Round)?.Name ?? $"Testrunde {v.Round}",
             RemovedAfterRun = [.. v.RemovedAfterRun.Select(x => new Removed(x.Title, x.Scenario, x.Reason, x.Latest.Status, x.Latest.By, x.Latest.At, x.Latest.Comment, x.Latest.DefectReference))],
+            // 2026-12-12 (final hardening): «Miljø» tells the bound testmiljø, manual vs tool registrations and a tool's basis apart.
+            BoundEnvironments = [.. events.Where(e => e.Origin == ScenarioResultOrigin.Manual && e.BoundToProject == true).Select(e => e.EnvironmentName)
+                .OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
+            RegisteredManually = reported.Count(i => i.Origin == ScenarioResultOrigin.Manual),
+            RegisteredByTool = reported.Count(i => i.Origin == ScenarioResultOrigin.Tool),
+            RegisteredUnknown = reported.Count(i => i.Origin is null),
+            ToolSources = [.. reported.Where(i => i.Origin == ScenarioResultOrigin.Tool)
+                .Select(i => $"Registrert av {i.By ?? "verktøy"}{(i.Environment is { Length: > 0 } env ? $" i {env}" : "")}{(i.Basis is { Length: > 0 } basis ? $" — grunnlag: {basis}" : "")}")
+                .Distinct(StringComparer.Ordinal)],
         };
     }
 
-    private static Item Of(string group, string scenario, string? caseTitle, ScenarioExecutionStatus status, ScenarioExecutionEvent? e, int steps) =>
-        new(group, scenario, caseTitle, status, e?.By, e?.At, e?.Comment, e?.DefectReference, e?.Environment, steps);
+    private static Item Of(string group, string scenario, string? caseTitle, ScenarioExecutionStatus status, ScenarioExecutionEvent? latest, int steps)
+    {
+        var e = Normalize(latest);
+        return new(group, scenario, caseTitle, status, e?.By, e?.At, e?.Comment, e?.DefectReference, e?.Environment, steps,
+            e?.Origin, e?.BoundToProject == true ? e.EnvironmentName : null, e?.Basis);
+    }
 
     public static string FileName(Report r, string extension)
     {
@@ -94,11 +193,20 @@ public static class PlanReportBuilder
         oppsummering = new { scenarioer = r.Scenarios, testtilfeller = r.Total, bestatt = r.Passed, feilet = r.Failed, blokkert = r.Blocked, ikkeKjort = r.NotRun, bestattProsent = r.PassRate },
         periode = new { forsteResultat = r.FirstResult, sisteResultat = r.LastResult },
         testere = r.Testers, miljoer = r.Environments,
+        // 2026-12-12 (final hardening): the bound testmiljø and registrations by origin, kept apart from the stated environments.
+        miljo = new
+        {
+            knyttetTilProsjektet = r.BoundEnvironments, oppgitt = r.Environments, verktoy = r.ToolSources,
+            registrertManuelt = r.RegisteredManually, registrertAvVerktoy = r.RegisteredByTool, utenOpprinnelse = r.RegisteredUnknown,
+            sammendrag = EnvironmentLines(r),
+        },
         testgrupper = r.Groups.Select(g => new { navn = g.Group, totalt = g.Total, bestatt = g.Passed, feilet = g.Failed, blokkert = g.Blocked, ikkeKjort = g.NotRun }),
         resultater = r.Items.Select(i => new
         {
             testgruppe = i.Group, scenario = i.Scenario, testtilfelle = i.Case, resultat = PlanRunPresentation.Label(i.Status), resultatKode = i.Status,
             registrertAv = i.By, tidspunkt = i.At, kommentar = i.Comment, feil = i.Defect, miljo = i.Environment, steg = i.Steps,
+            // 2026-12-12 (final hardening): how the result was registered (Manual / Tool / null = unknown) and against what.
+            opprinnelse = i.Origin, testmiljoKnyttetTilProsjektet = i.BoundEnvironment, grunnlag = i.Basis, registrering = Registration(i),
         }),
         fjernetEtterKjoring = r.RemovedAfterRun.Select(x => new
         {
@@ -120,7 +228,8 @@ public static class PlanReportBuilder
         sb.AppendLine($"**Laget:** {When(r.GeneratedAt)}  ");
         sb.AppendLine($"**Periode:** {When(r.FirstResult)} – {When(r.LastResult)}  ");
         sb.AppendLine($"**Testere:** {(r.Testers.Count == 0 ? "—" : string.Join(", ", r.Testers))}  ");
-        sb.AppendLine($"**Miljø:** {(r.Environments.Count == 0 ? "Ikke oppgitt" : string.Join(", ", r.Environments))}").AppendLine();
+        // 2026-12-12 (final hardening): bound testmiljø, manual vs tool registrations and tool basis (was «Ikke oppgitt» with QA bound).
+        sb.AppendLine($"**Miljø:** {string.Join("; ", EnvironmentLines(r))}").AppendLine();
         sb.AppendLine("## Oppsummering").AppendLine();
         sb.AppendLine("| Testtilfeller | Bestått | Feilet | Blokkert | Ikke kjørt | Bestått-andel |").AppendLine("|---:|---:|---:|---:|---:|---:|");
         sb.AppendLine($"| {r.Total} | {r.Passed} | {r.Failed} | {r.Blocked} | {r.NotRun} | {r.PassRate} % |").AppendLine();
@@ -133,9 +242,9 @@ public static class PlanReportBuilder
         if (problems.Count == 0) sb.AppendLine("Ingen testtilfeller feilet eller ble blokkert.").AppendLine();
         else foreach (var i in problems) sb.AppendLine($"- **{PlanRunPresentation.Label(i.Status)}:** {i.Case ?? i.Scenario} — {Cell(i.Comment)}{(i.Defect is { } d ? $" (feil: {d})" : "")}");
         sb.AppendLine().AppendLine("## Alle resultater").AppendLine();
-        sb.AppendLine("| Testgruppe | Scenario | Testtilfelle | Resultat | Av | Tidspunkt | Kommentar | Feil |").AppendLine("|---|---|---|---|---|---|---|---|");
+        sb.AppendLine("| Testgruppe | Scenario | Testtilfelle | Resultat | Av | Tidspunkt | Registrering | Kommentar | Feil |").AppendLine("|---|---|---|---|---|---|---|---|---|");
         foreach (var i in r.Items)
-            sb.AppendLine($"| {Cell(i.Group)} | {Cell(i.Scenario)} | {Cell(i.Case)} | {PlanRunPresentation.Label(i.Status)} | {Cell(i.By)} | {When(i.At)} | {Cell(i.Comment)} | {Cell(i.Defect)} |");
+            sb.AppendLine($"| {Cell(i.Group)} | {Cell(i.Scenario)} | {Cell(i.Case)} | {PlanRunPresentation.Label(i.Status)} | {Cell(i.By)} | {When(i.At)} | {Cell(Registration(i))} | {Cell(i.Comment)} | {Cell(i.Defect)} |");
         if (r.RemovedAfterRun.Count > 0)
         {
             sb.AppendLine().AppendLine("## Fjernet etter kjøring").AppendLine();
@@ -219,7 +328,8 @@ public static class PlanReportBuilder
         sb.Append("<div class=\"card\"><h2>Om kjøringen</h2><dl>");
         sb.Append($"<dt>Periode</dt><dd>{E(When(r.FirstResult))} – {E(When(r.LastResult))}</dd>");
         sb.Append($"<dt>Testere</dt><dd>{(r.Testers.Count == 0 ? "—" : E(string.Join(", ", r.Testers)))}</dd>");
-        sb.Append($"<dt>Miljø</dt><dd>{(r.Environments.Count == 0 ? "Ikke oppgitt" : E(string.Join(", ", r.Environments)))}</dd>");
+        // 2026-12-12 (final hardening): bound testmiljø, manual vs tool registrations and tool basis (was «Ikke oppgitt» with QA bound).
+        sb.Append($"<dt>Miljø</dt><dd data-testid=\"btr-environment\">{string.Join("", EnvironmentLines(r).Select(l => $"<div>{E(l)}</div>"))}</dd>");
         sb.Append($"<dt>Scenarioer</dt><dd>{r.Scenarios}</dd><dt>Kjørt</dt><dd>{r.Run} av {r.Total} testtilfeller</dd></dl></div></section>");
         sb.Append("<section class=\"card\"><h2>Per testgruppe</h2>").Append(GroupBars(r)).Append("</section>");
         var problems = r.Items.Where(i => i.Status is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked).ToList();
@@ -234,10 +344,10 @@ public static class PlanReportBuilder
             sb.Append("</ul>");
         }
         sb.Append("</section>");
-        sb.Append("<section class=\"card\"><h2>Alle resultater</h2><table><thead><tr><th>Testgruppe</th><th>Scenario</th><th>Testtilfelle</th><th>Resultat</th><th>Av</th><th>Tidspunkt</th><th>Kommentar</th><th>Feil</th></tr></thead><tbody>");
+        sb.Append("<section class=\"card\"><h2>Alle resultater</h2><table><thead><tr><th>Testgruppe</th><th>Scenario</th><th>Testtilfelle</th><th>Resultat</th><th>Av</th><th>Tidspunkt</th><th>Registrering</th><th>Kommentar</th><th>Feil</th></tr></thead><tbody>");
         foreach (var i in r.Items)
             sb.Append($"<tr><td>{E(i.Group)}</td><td>{E(i.Scenario)}</td><td>{E(i.Case ?? "—")}</td><td><span class=\"chip\" style=\"background:{Colour(i.Status)}\">{PlanRunPresentation.Label(i.Status)}</span></td>"
-                + $"<td>{E(i.By ?? "—")}</td><td>{E(When(i.At))}</td><td>{E(i.Comment ?? "")}</td><td>{E(i.Defect ?? "")}</td></tr>");
+                + $"<td>{E(i.By ?? "—")}</td><td>{E(When(i.At))}</td><td class=\"muted\">{E(Registration(i))}</td><td>{E(i.Comment ?? "")}</td><td>{E(i.Defect ?? "")}</td></tr>");
         sb.Append("</tbody></table></section>");
         if (r.RemovedAfterRun.Count > 0)
         {

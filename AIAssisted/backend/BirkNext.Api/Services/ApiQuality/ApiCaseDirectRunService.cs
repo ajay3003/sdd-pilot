@@ -79,6 +79,14 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             string? signIn = null, double? elapsed = null) =>
             new(Guid.NewGuid(), request.PlanId, request.PlanName, request.CaseId, request.CaseTitle, request.ProfileId, outcome, message, status, checks ?? [],
                 call?.Id, call?.SignedInAs, _clock.GetUtcNow()) { FromCase = true, SignIn = signIn, ElapsedMs = elapsed };
+        // 2026-12-12 (final hardening): stored, then written to the testplan — not only after an answer: a run that could not be executed
+        // (unreachable target, no sign-in, held for sign-in) is recorded as Blocked by the recorder instead of vanishing.
+        async Task<ApiCaseRunResult> Keep(ApiCaseRunResult result)
+        {
+            var stored = store.Add(result);
+            return recorder is not null && Guid.TryParse(request.PlanId, out var planId) && await recorder.RecordAsync(planId, stored, ct)
+                ? stored with { RecordedInPlan = true } : stored;
+        }
 
         // 2026-12-10 (user: «I dont want any hardcoded testdata»): Test Data references are resolved in the changes, the expected answer and
         // the GraphQL variables alike.
@@ -153,10 +161,15 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NeedsCredentialMessage(area)) with { Cause = ApiCaseCause.NeedsApiCredential, Api = area.Area });
         }
         var (kind, label, notPossible) = localRunAs ? (ExecutionAuthenticationKind.None, $"{runAsName} (local development login)", (string?)null) : SignInFor(request, url);
+        // 2026-12-12 (final hardening): the sign-in refusals below go through Keep, so the testplan records them as Blocked («Ikke kjørt: …»).
         if (runAsId is not null && !localRunAs && kind == ExecutionAuthenticationKind.None)
-            return store.Add(Result(ApiCaseOutcome.Refused, $"«Kjør som» {runAsName}: there is no sign-in for this person. {RunAsSignInAdvice}", signIn: label)
+            return await Keep(Result(ApiCaseOutcome.Refused, $"«Kjør som» {runAsName}: there is no sign-in for this person. {RunAsSignInAdvice}", signIn: label)
                 with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url), RunAs = runAsName });
-        if (notPossible is not null) return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
+        if (notPossible is not null) return await Keep(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {notPossible}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
+        // 2026-12-12 (final hardening): fail closed — an environment that requires sign-in (sign-in required / Microsoft Entra ID) never gets a call
+        // without one. The case is held with the reason (the client disables Run with the same text; the server refuses regardless).
+        if (request.RequiresAuthentication && !localRunAs && kind == ExecutionAuthenticationKind.None)
+            return await Keep(Result(ApiCaseOutcome.Refused, ApiTestPlans.NoSignInHeld, signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) });
         var run = new ExecutionRunRequest
         {
             EnvironmentId = request.ProfileId, Authentication = kind, ProfileId = request.ProfileId, ContextFingerprint = request.ContextFingerprint,
@@ -194,7 +207,8 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         if (areaNote is not null && attended is not null && Uri.TryCreate(url, UriKind.Absolute, out var heldApi)
             && TransientAuthenticatedApiContextStore.Area(heldApi.IdnHost, heldApi.AbsolutePath) is { } heldArea
             && attended.Refusals(request.ProfileId).Where(x => string.Equals(x.Area, heldArea, StringComparison.OrdinalIgnoreCase)).Select(x => (DateTimeOffset?)x.At).FirstOrDefault() is { } refusedAt)
-            return store.Add(Result(ApiCaseOutcome.NotAssessed,
+            // 2026-12-12 (final hardening): Keep — recorded on the testplan as Blocked («Ikke kjørt»), not dropped.
+            return await Keep(Result(ApiCaseOutcome.NotAssessed,
                 $"Not sent: waiting for sign-in to {heldApi.AbsolutePath}. A run on this API was refused (HTTP 401) at {refusedAt.ToLocalTime():HH:mm} and the dedicated browser has not signed in to it since, so this case would only be refused too.{areaNote}",
                 signIn: label) with { Cause = ApiCaseCause.WaitingForSignIn, Api = ApiOf(url) });
         try
@@ -229,15 +243,14 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 : signInHint + (sent.StatusCode is 401 ? areaNote ?? "" : ""));
             var cause = PermissionNote(sent.StatusCode, call.GraphQl?.ErrorMessages ?? [], null) is not null ? ApiCaseCause.NotPermitted
                 : sent.StatusCode == 401 ? ApiCaseCause.SignInRefused : ApiCaseCause.None;
-            var stored = store.Add(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs) with { Cause = cause, Api = ApiOf(url), RunAs = runAsName });
-            return recorder is not null && Guid.TryParse(request.PlanId, out var planId) && await recorder.RecordAsync(planId, stored, ct)
-                ? stored with { RecordedInPlan = true } : stored;
+            return await Keep(Result(outcome, message, sent.StatusCode, checks, call, label, sent.TotalMs) with { Cause = cause, Api = ApiOf(url), RunAs = runAsName });
         }
         catch (InvalidOperationException) when (wrongIdentity) { return store.Add(Result(ApiCaseOutcome.Refused, signInProblem!, signIn: label) with { Cause = ApiCaseCause.WrongIdentity, Api = ApiOf(url), RunAs = runAsName }); }
-        catch (InvalidOperationException) when (signInProblem is not null) { return store.Add(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) }); }
+        // 2026-12-12 (final hardening): no sign-in and an unreachable target are recorded on the testplan as Blocked («Ikke kjørt: …») via Keep.
+        catch (InvalidOperationException) when (signInProblem is not null) { return await Keep(Result(ApiCaseOutcome.Refused, $"Sign-in ({label}): {signInProblem}", signIn: label) with { Cause = ApiCaseCause.SignInNotAvailable, Api = ApiOf(url) }); }
         catch (ArgumentException e) { return store.Add(Result(ApiCaseOutcome.Refused, e.Message.StartsWith("Only", StringComparison.Ordinal) ? e.Message : "The address must be an HTTPS address on one of this environment's approved hosts.", signIn: label)); }
-        catch (HttpRequestException) { return store.Add(Result(ApiCaseOutcome.Refused, "The server could not be reached.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return store.Add(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
+        catch (HttpRequestException e) { return await Keep(Result(ApiCaseOutcome.Refused, $"The server could not be reached{(e.HttpRequestError is HttpRequestError.NameResolutionError ? " (its name could not be resolved)" : e.HttpRequestError is HttpRequestError.ConnectionError ? " (no connection)" : "")}.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return await Keep(Result(ApiCaseOutcome.Refused, "The server did not answer in time.", signIn: label) with { Cause = ApiCaseCause.Unreachable, Api = ApiOf(url) }); }
     }
 
     internal const string RunAsSignInAdvice = "Sign in as this person in Target Environments → Authentication (the dedicated browser, or unattended login for that user), then run again. BirkNext never stores a password or token for a person.";

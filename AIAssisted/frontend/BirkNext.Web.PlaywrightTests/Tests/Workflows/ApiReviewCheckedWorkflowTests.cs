@@ -68,7 +68,12 @@ public sealed class ApiReviewCheckedWorkflowTests(ITestOutputHelper output) : IA
             var planId = href!.Split("draft=")[1].Split('&')[0];
 
             var draft = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}");
-            var projectKey = draft["projectKey"]!.GetValue<string>();
+            // 2026-12-12 (final hardening): the seeded plan is shared by the application's imports and owned by the one that created it; a review
+            // run is stored for the SELECTED project (as «Run API Quality Review» does), and the tab reads the selected project's runs.
+            var ownerKey = draft["projectKey"]!.GetValue<string>();
+            var projectKey = await page.GetByTestId("project-selector-select").First.InputValueAsync();
+            projectKey.Should().MatchRegex("^(import|app):", "the selector's value is the selected project's scope (an import, or an application)");
+            output.WriteLine($"Plan owned by {ownerKey}; selected project {projectKey}.");
             var cases = draft["cases"]!.AsArray();
             var first = cases[0]!;
             var caseId = first["source"]!["scenarioId"]!.GetValue<string>();

@@ -53,9 +53,16 @@ public static class SkoleNaervaerHistory
     /// <summary>Why a row cannot be registered in testplaner (the button's tooltip), or null when it can.</summary>
     public static string? CannotRecord(Row row, string? projectKey) =>
         projectKey is not { Length: > 0 } ? "Velg et prosjekt først."
+        // 2026-12-12 (final hardening): a dry run sends nothing, so it is never registered as a test result (the server refuses too).
+        : row.Kind == DryRunKind || row.CheckId == IntegrationReviewCaseChecks.DryRun ? IntegrationReviewCaseChecks.DryRunNotRecorded
         : row.Passed is null ? "Kjøringen har ikke et resultat som kan registreres (pågår, delvis eller avbrutt)."
         : IntegrationReviewCaseChecks.Known.All(k => k.Id != row.CheckId) ? "Ingen testplan kan navngi denne kjøringen."
         : null;
+
+    /// <summary>2026-12-12 (final hardening): the write-back wrote something now, or the backend says it was already recorded for this run. Only
+    /// then is the run marked «Allerede registrert» and the notice a success; otherwise the notice is a warning with the reason.</summary>
+    public static bool RecordedOrAlready(IReadOnlyList<ReviewCaseWrite> writes) =>
+        writes.Any(w => w.Recorded || w.Note.StartsWith("Already recorded", StringComparison.Ordinal));
 
     /// <summary>«Registrert: 2 bestått, 1 feilet …» after a write-back.</summary>
     public static string RecordSummary(IReadOnlyList<ReviewCaseWrite> writes)
@@ -64,12 +71,15 @@ public static class SkoleNaervaerHistory
         var recorded = writes.Where(w => w.Recorded).ToList();
         var already = writes.Count(w => !w.Recorded && w.Note.StartsWith("Already recorded", StringComparison.Ordinal));
         var open = writes.Count(w => !w.Recorded && w.Verdict is ReviewCaseVerdictKind.PartlyChecked or ReviewCaseVerdictKind.NotChecked);
+        // 2026-12-12 (final hardening): nothing written and nothing written before = a warning with the reason, never a count of open cases.
+        if (recorded.Count == 0 && already == 0) return $"Ingenting ble registrert: {writes[0].Note}";
         var parts = new List<string>();
         if (recorded.Count > 0)
             parts.Add($"Registrert {recorded.Count}: {recorded.Count(w => w.Verdict == ReviewCaseVerdictKind.Passed)} bestått, {recorded.Count(w => w.Verdict == ReviewCaseVerdictKind.Failed)} feilet");
         if (already > 0) parts.Add($"{already} var allerede registrert for denne kjøringen");
         if (open > 0) parts.Add($"{open} ikke registrert (kjøringen viser ikke alt testtilfellet navngir)");
-        return parts.Count == 0 ? "Ingenting ble registrert." : string.Join(" · ", parts) + ".";
+        // 2026-12-12 (final hardening): nothing written says why (the first case's reason), not only that nothing happened.
+        return parts.Count == 0 ? $"Ingenting ble registrert: {writes[0].Note}" : string.Join(" · ", parts) + ".";
     }
 
     private static string Journey(string id) => id switch { "rapportmottak" => "Rapportmottak", "periodeavslutning" => "Periodeavslutning", "utdanningsdata" => "Utdanningsdata", _ => id };

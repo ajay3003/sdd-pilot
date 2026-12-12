@@ -105,13 +105,29 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
             await StageReadyAsync(page, "verify");
             // Opened once loading is done: a click while the overview is still reading can be undone by its re-render.
             var verifyPanel = page.Locator("[data-testid=tts][data-stage=verify]");
+            // 2026-12-12 (final run): opened once loading is done. A specification-only project without a Target Environment has no area in
+            // scope (each is «not supported by the project's source»): the stage then says so (tt-none + the hidden areas with their reason)
+            // instead of showing cards — and, either way, it never reports a run that did not happen.
+            await StageReadyAsync(page, "verify");
             if (!await verifyPanel.EvaluateAsync<bool>("e => e.open")) await verifyPanel.Locator("> summary").ClickAsync();
-            try { await Assertions.Expect(page.GetByTestId("tt-area").First).ToBeAttachedAsync(new() { Timeout = 60000 }); } // the areas render after the panel opens
-            catch (PlaywrightException) { output.WriteLine("Verify panel: " + await page.Locator("[data-testid=tts][data-stage=verify]").InnerTextAsync()); throw; }
+            await Assertions.Expect(verifyPanel.Locator("[data-testid=tt-area], [data-testid=tt-none]").First).ToBeAttachedAsync(new() { Timeout = 60000 });
             var verifyAreas = await AreasAsync(page);
-            verifyAreas.Should().NotBeEmpty();
-            await Assertions.Expect(page.GetByTestId("tt-runs-none")).ToHaveCountAsync(verifyAreas.Length);
-            await Assertions.Expect(page.GetByTestId("tt-source-tests")).ToHaveCountAsync(verifyAreas.Length);
+            output.WriteLine("Verify areas: " + (verifyAreas.Length == 0 ? "(none in scope) " + await verifyPanel.InnerTextAsync() : string.Join(", ", verifyAreas)));
+            if (verifyAreas.Length == 0)
+            {
+                await Assertions.Expect(verifyPanel.GetByTestId("tt-none")).ToBeVisibleAsync();
+                var hidden = verifyPanel.GetByTestId("tt-hidden-areas");
+                await Assertions.Expect(hidden).ToBeVisibleAsync();
+                foreach (var title in new[] { "Frontend", "API", "Integra", "Performance" })
+                    (await hidden.InnerTextAsync()).Should().Contain(title, "every area not shown is named with its reason");
+            }
+            else
+            {
+                await Assertions.Expect(page.GetByTestId("tt-runs-none")).ToHaveCountAsync(verifyAreas.Length);
+                await Assertions.Expect(page.GetByTestId("tt-source-tests")).ToHaveCountAsync(verifyAreas.Length);
+            }
+            // No run is claimed: nothing ran in this project.
+            (await verifyPanel.InnerTextAsync()).Should().NotMatchRegex(@"\b[1-9]\d* (bestått|feilet)\b", "no run happened in this project");
             pageErrors.Should().BeEmpty();
         }
         finally { await page.CloseAsync(); }

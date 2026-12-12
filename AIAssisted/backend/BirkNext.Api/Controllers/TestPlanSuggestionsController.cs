@@ -116,7 +116,8 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
             // V4 round 9: only in an environment whose server-side binding is the plan's source version — checked and recorded in one transaction
             // that holds the binding; a refusal records nothing, and recording never changes the binding.
             var plan = await service.DraftAsync(id, ct);
-            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, _ => service.RecordResultAsync(id, request, Actor, ct), ct));
+            // 2026-12-12 (final hardening): the checked binding is stored on the result (was discarded → Testrapport «Miljø: Ikke oppgitt»).
+            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, binding => service.RecordResultAsync(id, request, Actor, ct, binding), ct));
         });
 
     /// <summary>What «Kopier testplan» would copy (read-only).</summary>

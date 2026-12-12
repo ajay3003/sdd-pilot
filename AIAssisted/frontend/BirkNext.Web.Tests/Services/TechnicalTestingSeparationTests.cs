@@ -181,6 +181,36 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         In(new O.Scope(O.Level.Specification, null, null)).Should().BeEmpty();
     }
 
+    /// <summary>2026-12-12 (final hardening, A-1): real M2LB with SkoleService and its specification chosen showed «Ingenting funnet i kilden» for
+    /// API/Integrasjon: contract operations cite contract files, never the specification. A VALID choice keeps the module's technical work (as the
+    /// scenario list does) and narrows only specification scenarios; an invalid or stale choice still never widens.</summary>
+    [Fact]
+    public void A1_a_valid_specification_choice_keeps_the_modules_technical_work_and_narrows_only_specification_scenarios()
+    {
+        var document = new O.Scope(O.Level.Specification, "Skole", SkoleSpec);
+        var pack = new O.Scope(O.Level.Specification, "Skole", null, "001-rapport");
+        D.TechnicalWorkFollowsModule(document, Known).Should().BeTrue();
+        D.TechnicalWorkFollowsModule(pack, Known).Should().BeTrue();
+        D.TechnicalWorkFollowsModule(new O.Scope(O.Level.Specification, "Skole", "Skole/specs/999-gone/spec.md"), Known).Should().BeFalse("T30 a stale choice never widens");
+        D.TechnicalWorkFollowsModule(new O.Scope(O.Level.Specification, "Hendelse", SkoleSpec), Known).Should().BeFalse("a document outside the module");
+        D.TechnicalWorkFollowsModule(new O.Scope(O.Level.Specification, "Skole", "Skole/specs/002-other/spec.md", "001-rapport"), Known).Should().BeFalse("TECH-B26");
+        D.TechnicalWorkFollowsModule(document, null).Should().BeFalse("without the project's specifications nothing is widened");
+
+        var all = D.Classify(Inventory, null, Known);
+        IReadOnlyList<string> In(O.Scope s) => [.. all.Where(w => D.InScope(w, s, technicalFollowsModule: true)).Select(w => w.Candidate.CandidateId).Order(StringComparer.Ordinal)];
+        In(document).Should().Equal(["ac", "guide", "jr-x", "rest", "unknown"], "the module's technical work stays; the specification scenario is the document's");
+        In(document).Should().NotContain(["gql", "dev", "teste", "testi"], "another module's work never appears");
+        // A specification scenario from another document of the same module stays out.
+        var otherDoc = C("ac-other", ScenarioOwnership.Specification, ScenarioCandidateType.BusinessFunctional, canonical: "scenario:other#1", path: "Skole/specs/002-other/spec.md");
+        D.Classify([.. Inventory, otherDoc], null, [.. Known, "Skole/specs/002-other/spec.md"])
+            .Where(w => D.InScope(w, document, technicalFollowsModule: true)).Select(w => w.Candidate.CandidateId).Should().NotContain("ac-other");
+
+        // Build uses it: the REST figure is the module's at a valid specification choice, and empty at a stale one.
+        D.Build(Inventory, [], null, document, Known).Discovered.SelectMany(f => f.Candidates).Select(w => w.Candidate.CandidateId).Should().Contain("rest");
+        D.Build(Inventory, [], null, new O.Scope(O.Level.Specification, "Skole", "Skole/specs/999-gone/spec.md"), Known).Discovered
+            .Sum(f => f.Value).Should().Be(0, "a stale choice shows nothing rather than a broader population");
+    }
+
     [Fact]
     public void T28_clearing_a_selector_widens_exactly_one_level()
     {

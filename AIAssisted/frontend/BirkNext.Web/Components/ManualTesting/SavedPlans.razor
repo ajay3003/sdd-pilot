@@ -104,7 +104,8 @@
     }
     else
     {
-        <ul class="msb-plans">
+        @* 2026-12-12 (final hardening): data-overview-loaded tells tests (and support) whether the execution overview behind «Kjørt …» is in. *@
+        <ul class="msb-plans" data-overview-loaded="@(_overview is null ? "false" : "true")">
             @foreach (var p in plans.Take(_limit))
             {
                 var status = Workspace.PlanStatus is { } st && st.TryGetValue(p.Id, out var s) ? s : null;
@@ -136,10 +137,11 @@
                                 }
                                 @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } run && run.Passed + run.Failed + run.Blocked + run.NotRun > 0)
                                 {
-                                    @* 2026-12-02: execution progress on every row (the overview already loaded; no extra request). *@
+                                    @* 2026-12-02: execution progress on every row (the overview already loaded; no extra request).
+                                       2026-12-12 (final hardening): the counts are per SCENARIO (Testrapport counts testtilfeller), so the chip says «scenarioer». *@
                                     var ran = run.Passed + run.Failed + run.Blocked;
-                                    <span class="msb-status msb-tone-@(run.Failed > 0 ? "bad" : run.Blocked > 0 ? "warn" : ran > 0 ? "ok" : "muted")" title="@($"{run.Passed} bestått · {run.Failed} feilet · {run.Blocked} blokkert · {run.NotRun} ikke kjørt")"
-                                          data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
+                                    <span class="msb-status msb-tone-@(run.Failed > 0 ? "bad" : run.Blocked > 0 ? "warn" : ran > 0 ? "ok" : "muted")" title="@($"Scenarioer: {run.Passed} bestått · {run.Failed} feilet · {run.Blocked} blokkert · {run.NotRun} ikke kjørt. Testrapporten teller testtilfeller.")"
+                                          data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">@RunChipText(ran, ran + run.NotRun, run.Failed)</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
                                 @* 2026-12-06: the tag the plan's cases suggest, when it differs — shown, one click to apply; never applied by itself (protected plans keep theirs). *@
@@ -657,6 +659,10 @@
 
     private ManualTestingOverview? _overview;
 
+    /// <summary>2026-12-12 (final hardening): «Kjørt 1 av 11 scenarioer · 1 feilet» — the unit named, since the Testrapport counts testtilfeller.</summary>
+    public static string RunChipText(int ran, int total, int failed) =>
+        $"Kjørt {ran} av {total} {(total == 1 ? "scenario" : "scenarioer")}{(failed > 0 ? $" · {failed} feilet" : "")}";
+
     // ── 2026-12-04: the project's seeded testplans and their state, read when Arkiverte is shown (for «Hent på nytt fra BirkNext»). ──
     private IReadOnlyList<SeededPlanState>? _seeded;
     private string? _seededFor;
@@ -693,11 +699,20 @@
     private async Task LoadTechnicalAsync(string project)
     {
         if (Api is not { } api) return;
+        // 2026-12-12 (final hardening): «Kjørt x av y» was missing on seeded testplans after a result was recorded: the overview was set, but the row
+        // only re-rendered after the slow technical discovery, and any failure there swallowed the render. The overview now renders as soon as it is
+        // read (its own try/catch; data-overview-loaded on the list says when), and the discovery is a separate step that cannot hide it.
+        ManualTestingOverview overview;
         try
         {
-            var (overview, _) = await api.OverviewAsync(project);
-            if (overview is null) return;
-            _overview = overview;
+            var (read, _) = await api.OverviewAsync(project);
+            if (read is null) return;
+            _overview = overview = read;
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return; }
+        try
+        {
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
             var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
             if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);

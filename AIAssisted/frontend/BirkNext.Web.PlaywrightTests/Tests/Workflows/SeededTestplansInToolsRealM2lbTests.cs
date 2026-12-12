@@ -79,6 +79,12 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
         output.WriteLine($"== {(result.Passed ? "PASS" : "FAIL")} {name} @ {page.Url}\n   asserted: {asserted}\n   observed: {observed}{(error is null ? "" : "\n   error: " + error)}\n   shot: {shot}");
     }
 
+    /// <summary>Switches the QA stand-in between «sign-in required (Microsoft Entra ID)» and «no sign-in» (browser-held Target Environment).</summary>
+    private static Task SetSignInRequiredAsync(IPage page, bool required) => page.EvaluateAsync(
+        "([id, required]) => { const s = JSON.parse(localStorage.getItem('birknext:frontend-analysis-settings')); " +
+        "s.profiles = s.profiles.map(p => p.id === id ? { ...p, authentication: required ? { requiresAuthentication: true, authenticationType: 'MicrosoftEntraId' } : { requiresAuthentication: false, authenticationType: 'None' } } : p); " +
+        "localStorage.setItem('birknext:frontend-analysis-settings', JSON.stringify(s)); }", new object[] { ProfileId, required });
+
     private static Task WaitAnyAsync(IPage page, string selector, int timeout = 240000) => page.Locator(selector).First.WaitForAsync(new() { Timeout = timeout });
 
     [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
@@ -153,7 +159,7 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             var states = await page.GetByTestId("psi-queue-item").EvaluateAllAsync<string[]>("is => is.map(i => i.dataset.file + '=' + i.dataset.state)");
             states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
             await page.GetByTestId("psi-close").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
+            await RealM2lbImport.MakeCurrentAsync(page);
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "b-1-import.png"), FullPage = true });
             _steps.Add(new("1 Import M2LB + components", page.Url, "every queue item Imported/AlreadyImported; current application M2LB", string.Join(" | ", states) + $" ({(DateTimeOffset.Now - started).TotalMinutes:0.0} min)", "b-1-import.png", true, null));
             output.WriteLine("== PASS import: " + string.Join(" | ", states));
@@ -200,6 +206,29 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             });
             plans.Should().NotBeEmpty("without the plan list no tool step can run");
             var toolPlans = new Dictionary<string, List<string>>(); // tool -> plan ids that recorded results (for the report step)
+
+            // 2b. 2026-12-12 (final hardening, DEF-D1 on a fresh database): the seeded US 52881 plan has exactly its 13 defined cases, each with a
+            //     title and steps; no empty duplicate from an interrupted seeding (the 7 empty copies seen before the repair).
+            if (plans.FirstOrDefault(p => p.Name.Contains("US 52881")) is { } us52881)
+            {
+                await StepAsync(page, "2b US 52881 has its 13 cases and no empty duplicates", "13 cases on Testgjennomføring, distinct ids and titles, every case has steps", async () =>
+                {
+                    var exec = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{us52881.Id}/execution");
+                    var cases = (exec["occurrences"]?.AsArray() ?? []).SelectMany(o => o?["cases"]?.AsArray() ?? []).Where(c => c is not null)
+                        .Select(c => (Id: c!["caseId"]!.ToString(), Title: c["title"]?.ToString() ?? "", Steps: c["steps"]?.AsArray().Count ?? 0)).ToList();
+                    cases.Select(c => c.Id).Should().OnlyHaveUniqueItems();
+                    cases.Should().HaveCount(13, "m2lb-us52881-kodemappinger.json defines 13 cases (UT01–UT09, FR01–FR04)");
+                    cases.Should().OnlyContain(c => c.Title.Length > 0 && c.Steps > 0, "no empty case");
+                    cases.Select(c => c.Title).Should().OnlyHaveUniqueItems("an empty duplicate repeats a title");
+                    await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plan-execution?plan={us52881.Id}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await page.GetByTestId("mtx-summary").WaitForAsync(new() { Timeout = 240000 });
+                    return $"{cases.Count} cases: " + string.Join(", ", cases.Select(c => $"{c.Title[..Math.Min(40, c.Title.Length)]} ({c.Steps} steg)"));
+                });
+            }
+            else
+            {
+                _steps.Add(new("2b US 52881 has its 13 cases and no empty duplicates", page.Url, "the US 52881 plan is listed", "not listed", "", false, "US 52881 is not among the plans"));
+            }
 
             // 3a. Pipeline Review: Security, then Testplans → «Record in testplans»; the plan's Testgjennomføring has results by «Pipeline Review».
             foreach (var p in plans.Where(p => p.Badges.Any(b => b.StartsWith("pipeline-review="))))
@@ -252,8 +281,36 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     var open = await automation.GetByTestId("dr-automation-open-case").CountAsync();
                     var recorded = await RecordedAsync(p.Id);
                     var observedDr = $"landed on section «{landed}»; answered from files: {answered.Length} [{string.Join(" | ", answered)}]; not answered by files: {open}; execution latest results on the plan: {recorded.Count} (by: {string.Join(", ", recorded.Select(r => r.By).Distinct())}) — Dependency Review shows evidence, it writes no result";
-                    answered.Should().NotBeEmpty($"the files answer some cases ({observedDr})");
                     landed.Should().Be("automation", $"«Kjør i Dependency Review» links ?section=automation ({observedDr})");
+                    // 2026-12-12 (final hardening): a plan is answered only from the repository it is about. The M2LB.Common plan is not answered
+                    // from M2LB's renovate.json: the page says so, the tester adds M2LB.Common and reviews again, and its own files answer it.
+                    if (p.Name.Contains("M2LB.Common", StringComparison.Ordinal))
+                    {
+                        var shownRepo = (await page.Locator("#dr-automation-h").InnerTextAsync()).Trim();
+                        if (!shownRepo.EndsWith("M2LB.Common", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var elsewhere = automation.Locator("[data-testid=dr-automation-elsewhere][data-repository='M2LB.Common']");
+                            await Assertions.Expect(elsewhere).ToBeVisibleAsync(new() { Timeout = 60000 });
+                            (await automation.Locator("[data-testid=rc-case]", new() { HasText = "REN-0" }).CountAsync()).Should().Be(0,
+                                $"the M2LB.Common plan is never answered from {shownRepo}'s files");
+                            var include = page.Locator("[data-testid=dr-landing-include][data-repository*='M2LB.Common']");
+                            if (await include.CountAsync() > 0)
+                            {
+                                await include.First.ClickAsync();
+                                await page.GetByTestId("dr-landing-run").ClickAsync();
+                                await Assertions.Expect(page.GetByTestId("dr-landing-run")).ToBeEnabledAsync(new() { Timeout = 300000 });
+                            }
+                            var tab = page.Locator("[data-testid=dr-repo-tab][data-repository*='M2LB.Common']");
+                            await Assertions.Expect(tab).ToBeVisibleAsync(new() { Timeout = 60000 });
+                            await tab.ClickAsync();
+                            await Assertions.Expect(page.Locator("#dr-automation-h")).ToContainTextAsync("M2LB.Common", new() { Timeout = 60000 });
+                        }
+                        await Assertions.Expect(automation.GetByTestId("rc-case").First).ToBeVisibleAsync(new() { Timeout = 60000 });
+                        var common = await automation.GetByTestId("rc-case").EvaluateAllAsync<string[]>("cs => cs.map(c => c.dataset.case + ': ' + (c.querySelector('.rc-case-answer')?.textContent || '').trim().slice(0, 90))");
+                        common.Should().NotBeEmpty($"M2LB.Common's own renovate.json answers the plan's REN cases (was: {observedDr})");
+                        observedDr += $" | answered from M2LB.Common: {common.Length} [{string.Join(" | ", common)}]";
+                    }
+                    else answered.Should().NotBeEmpty($"the files answer some cases ({observedDr})");
                     return observedDr;
                 });
             }
@@ -293,12 +350,46 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                             title.Should().NotBeNullOrWhiteSpace("a held case says why");
                         }
                     }
+                    // 2026-12-12 (final hardening): the stand-in host does not resolve. Every case that was sent must be recorded on the testplan as
+                    // Blocked («Ikke kjørt: målet svarte ikke …») by API Quality Review — never a pass, never silently dropped.
                     var recorded = await RecordedAsync(p.Id);
                     var byTool = recorded.Where(r => r.By == "API Quality Review").ToList();
                     if (byTool.Count > 0) { toolPlans.TryAdd("API Quality Review", []); toolPlans["API Quality Review"].Add(p.Id); }
+                    byTool.Should().NotContain(r => r.Status == "Passed" || r.Status == "1", "an unreachable target is never a pass");
+                    if (held < cases.GetArrayLength())
+                    {
+                        byTool.Should().NotBeEmpty($"the cases sent to an unreachable target are recorded as not executed (autorun «{autorun.Trim()}»)");
+                        byTool.Should().OnlyContain(r => r.Status == "Blocked" || r.Status == "3", "not executed = Blocked");
+                        autorun.Should().Contain("0 sent", "nothing reached the target, so nothing was sent");
+                    }
                     return $"autorun: «{autorun.Trim()}» | cases ({cases.GetArrayLength()}, held {held}): {string.Join(" | ", lines)} | execution by API Quality Review: {string.Join(", ", byTool.Select(r => $"{r.Case}={r.Status}"))}";
                 });
             }
+
+            // 3c-auth (2026-12-12, final hardening): the same plan against a Target Environment that REQUIRES sign-in (as real M2LB QA does,
+            // Microsoft Entra ID) with no sign-in, no proxy session and no API credential: every case is held with its reason, nothing is sent.
+            if (plans.FirstOrDefault(p => p.Runs.Any(r => r.Href.Contains("api-quality-review")) && p.Name.Contains("51990", StringComparison.Ordinal)) is { } signInPlan)
+                await StepAsync(page, $"3c-auth AQR holds cases without sign-in - {signInPlan.Name}",
+                    "with a sign-in-required Target Environment and no sign-in, every case's Run is disabled with the reason, the autorun sends nothing and no new result is recorded", async () =>
+                {
+                    var before = (await RecordedAsync(signInPlan.Id)).Count(r => r.By == "API Quality Review");
+                    await SetSignInRequiredAsync(page, true);
+                    try
+                    {
+                        var href = signInPlan.Runs.First(r => r.Href.Contains("api-quality-review")).Href;
+                        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}{href}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                        await WaitAnyAsync(page, "[data-testid=atp-autorun-done], [data-testid=atp-autorun-waiting]", 240000);
+                        var autorun = (await page.Locator("[data-testid=atp-autorun-done], [data-testid=atp-autorun-waiting]").First.InnerTextAsync()).Trim();
+                        var runs = page.Locator("[data-testid=atp-case][data-case] [data-testid=atp-run]");
+                        (await runs.CountAsync()).Should().BeGreaterThan(0);
+                        var titles = await runs.EvaluateAllAsync<string[]>("rs => rs.map(r => (r.disabled ? 'disabled' : 'enabled') + ': ' + (r.getAttribute('title') || ''))");
+                        titles.Should().OnlyContain(t => t.StartsWith("disabled") && t.Contains("requires sign-in"), "a case that would be sent without the sign-in the environment requires is held, with the reason");
+                        autorun.Should().Contain("0 sent");
+                        (await RecordedAsync(signInPlan.Id)).Count(r => r.By == "API Quality Review").Should().Be(before, "a held case records nothing new");
+                        return $"autorun «{autorun}» | {titles.Length} cases: {titles[0]}";
+                    }
+                    finally { await SetSignInRequiredAsync(page, false); }
+                });
 
             // 3d. AQR → «Testplans checked by API review»: the plans with that badge are listed; without a stored review run nothing is recorded.
             var apiChecked = plans.Where(p => p.Badges.Any(b => b.StartsWith("api-review="))).ToList();
@@ -336,7 +427,13 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     var scenarios = await dry.GetByTestId("snt-dry-run-scenario").EvaluateAllAsync<string[]>("ss => ss.map(s => s.dataset.ready + ': ' + s.textContent.trim().slice(0, 100))");
                     var record = dry.GetByTestId("snt-record");
                     await Assertions.Expect(record).ToBeVisibleAsync(new() { Timeout = 60000 });
+                    // 2026-12-12 (final hardening): a dry run sends nothing, so it is never a test result: «Registrer i testplaner» is disabled
+                    // with that reason (before, it was enabled and silently recorded nothing).
+                    await Assertions.Expect(record).ToBeDisabledAsync(new() { Timeout = 30000 });
                     var title = await record.GetAttributeAsync("title");
+                    (title ?? "").Should().Contain("tørrkjøring", "the disabled record button says a dry run is not a test result");
+                    foreach (var p in iqrPlans)
+                        (await RecordedAsync(p.Id)).Should().NotContain(r => r.By == "Integration Quality Review", "nothing is recorded from a dry run");
                     string recordOutcome;
                     if (await record.IsEnabledAsync())
                     {

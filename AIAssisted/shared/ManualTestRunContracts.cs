@@ -292,11 +292,27 @@ public enum ScenarioExecutionStatus { NotRun, Passed, Failed, Blocked }
 /// <param name="Actual">The actual result.</param>
 /// <param name="Evidence">References to evidence (log ids, correlation ids, file names) — never tokens or secrets.</param>
 /// <param name="Round">2026-12-07: the plan's test round the result belongs to (<see cref="TestRound"/>); null = round 1 (results from before rounds).</param>
+/// <param name="Origin">2026-12-12 (final hardening): who recorded the result — <see cref="ScenarioResultOrigin.Manual"/> (a tester registered it
+/// by hand) or <see cref="ScenarioResultOrigin.Tool"/> (a tool's write-back). Null = a result stored before this field existed (legacy).</param>
+/// <param name="EnvironmentId">2026-12-12 (final hardening): the active testmiljø's id when the result was recorded (manual results).</param>
+/// <param name="EnvironmentName">2026-12-12 (final hardening): the name of the testmiljø bound to the project when the result was recorded.</param>
+/// <param name="BoundToProject">2026-12-12 (final hardening): true when the server checked that the testmiljø is bound to the plan's source
+/// version; null when nothing was checked (no imported version, or a tool).</param>
+/// <param name="Basis">2026-12-12 (final hardening): what a tool judged (e.g. a source archive) when that is NOT a testmiljø — never put in
+/// <paramref name="Environment"/>.</param>
 public sealed record ScenarioExecutionEvent(Guid Id, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, string By, DateTimeOffset At,
     string? CaseId = null, string? Environment = null, int? PlanRevision = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null,
-    int? Round = null)
+    int? Round = null, string? Origin = null, string? EnvironmentId = null, string? EnvironmentName = null, bool? BoundToProject = null, string? Basis = null)
 {
     [JsonIgnore] public int RoundNumber => Round ?? 1;
+}
+
+/// <summary>2026-12-12 (final hardening): the values of <see cref="ScenarioExecutionEvent.Origin"/> (strings, so they travel the same with and
+/// without a string-enum converter).</summary>
+public static class ScenarioResultOrigin
+{
+    public const string Manual = "Manual";
+    public const string Tool = "Tool";
 }
 
 /// <summary>

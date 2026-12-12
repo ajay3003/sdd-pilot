@@ -362,8 +362,11 @@ public static class DiscoveryScope
     /// <summary>V4 round 5 (2026-11-29): a discovery of the project's COMPLETE specification input — no document selected (every specification
     /// file is read; the module part only labels it). A discovery of one selected document is partial: it holds that document's scenarios only and
     /// may never stand for the project's population. A result without a recorded scope predates scopes and was always project-wide.</summary>
+    /// <remarks>2026-12-12 (final hardening, A-1): since 2026-12-06 a module's discovery keeps only that module's scenarios
+    /// (<see cref="DiscoveryModuleScope.Keep"/>), so «module skoleservice|*» is partial too: it was stored as the project's complete population and
+    /// «Alle moduler» could then show one module only. Complete = no module and every specification.</remarks>
     public static bool IsComplete(string? selectionScope) =>
-        selectionScope is null || selectionScope.EndsWith("|" + AllSpecifications, StringComparison.Ordinal);
+        selectionScope is null || selectionScope == "|" + AllSpecifications;
 }
 
 /// <summary>

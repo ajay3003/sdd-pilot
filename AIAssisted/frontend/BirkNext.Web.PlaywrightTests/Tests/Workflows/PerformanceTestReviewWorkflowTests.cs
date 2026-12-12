@@ -147,7 +147,7 @@ public sealed class PerformanceTestReviewWorkflowTests : IAsyncLifetime
 
             // 8. The HTML report carries the run, its thresholds and the baseline comparison.
             await TabAsync(page, "results");
-            var download = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("pt-export").ClickAsync());
+            var download = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("pt-result-summary").GetByTestId("pt-export").ClickAsync()); // the run's «Export HTML» (the page's ExportMenu has the same id since 34e4fe79)
             download.SuggestedFilename.Should().MatchRegex(@"^performance-test-[0-9a-f]+\.html$");
             var file = Path.Combine(Path.GetTempPath(), $"pt-e2e-{Guid.NewGuid():N}.html");
             await download.SaveAsAsync(file);

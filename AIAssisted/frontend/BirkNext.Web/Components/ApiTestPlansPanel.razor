@@ -179,7 +179,7 @@
             var shownRows = readable.Where(r => CaseVisible(r)).ToList();
         }
         <div class="atp-toolbar">
-            @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs) is null)))
+            @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null)))
             {
                 <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" Title="Run every listed case that can run, one after the other; a case waiting for a sign-in is not sent" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
             }
@@ -203,7 +203,7 @@
         <ul class="atp-cases">
             @foreach (var row in shownRows)
             {
-                var why = P.CannotRun(row, _sessionActive, EnvironmentKnown, _runAs);
+                var why = P.CannotRun(row, _sessionActive, EnvironmentKnown, _runAs, _signIn);
                 var fromCase = P.FromCase(row, EnvironmentKnown);
                 var last = LastRun(row);
                 var key = RowKey(row);
@@ -227,6 +227,11 @@
                                     <Tag Color="@(runAsStatus is { Ready: false } ? UiColor.Warning : UiColor.Neutral)" Variant="TagVariant.Outline" Size="UiSize.Sm" Icon="IconName.Person" data-testid="atp-case-run-as" data-ready="@(runAsStatus?.Ready.ToString().ToLowerInvariant() ?? "unknown")"
                                          Title="@($"The case's «Kjør som»: the call is made as this person from Test Data ({runAs}). {runAsStatus?.Reason ?? "Checked when the case runs."}")">Runs as @P.RunAsLabel(runAs, _runAs)</Tag>
                                 }
+                                @* 2026-12-12 (final hardening): readiness on the case — held because the environment requires sign-in and there is none. *@
+                                @if (why == ApiTestPlans.NoSignInHeld)
+                                {
+                                    <Tag Color="UiColor.Warning" Variant="TagVariant.Outline" Size="UiSize.Sm" data-testid="atp-case-held" Title="@why">Not ready: no sign-in</Tag>
+                                }
                             </span>
                             <span class="atp-case-http">@if (last?.Status is { } status) { <span class="atp-http atp-http-@(status / 100)" title="@($"HTTP {status} — {CallInspection.StatusMeaning(status)}")">@status</span> }@if (last?.ElapsedMs is { } ms) { <small class="atp-muted" title="Response time of the last run"> @ms.ToString("0") ms</small> }</span>
                             <span class="atp-case-chevron"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
@@ -248,7 +253,7 @@
                                         }
                                     </ul>
                                 }
-                                <p class="atp-result-meta atp-muted">Run @last.At.ToLocalTime().ToString("dd.MM HH:mm:ss")@if (last.SignIn is { } signIn) { <span data-testid="atp-case-signin"> · signed in with: @signIn</span> }@if (last.RunAs is { } ranAs) { <span data-testid="atp-case-ran-as"> · as @ranAs</span> }@if (last.RecordedInPlan) { <span data-testid="atp-case-recorded" title="Passed or Failed was written to the case in its testplan (current round), so Testplaner shows it"> · recorded in the testplan</span> }
+                                <p class="atp-result-meta atp-muted">Run @last.At.ToLocalTime().ToString("dd.MM HH:mm:ss")@if (last.SignIn is { } signIn) { <span data-testid="atp-case-signin"> · signed in with: @signIn</span> }@if (last.RunAs is { } ranAs) { <span data-testid="atp-case-ran-as"> · as @ranAs</span> }@if (last.RecordedInPlan) { <span data-testid="atp-case-recorded" title="@(last.Outcome is ApiCaseOutcome.Passed or ApiCaseOutcome.Failed ? "Passed or Failed was written to the case in its testplan (current round), so Testplaner shows it" : "Recorded as Blocked (not executed) on the case in its testplan (current round), with the reason")"> · recorded in the testplan</span> }
                                     @if (!last.FromCase && last.ResentCallId is { } seen) { <text> · </text><a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(seen)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a> }</p>
                             </div>
                         }
@@ -331,7 +336,8 @@
                                 </div>
                             </dl>
                             @* Without the proxy every row had the same reason; it is said once above (atp-no-session) and stays on the button's tooltip. *@
-                            @if (why is not null && _sessionActive) { <p class="atp-muted" data-testid="atp-case-why">@why</p> }
+                            @* 2026-12-12 (final hardening): a case held for sign-in says why even without the proxy (the reason is not the proxy's). *@
+                            @if (why is not null && (_sessionActive || why == ApiTestPlans.NoSignInHeld)) { <p class="atp-muted" data-testid="atp-case-why">@why</p> }
                         </section>
                     </div>
                 </li>
@@ -570,6 +576,7 @@
             _plans = P.ForAutomatedList(list);
             await LoadTestDataAsync();
             await LoadRunAsAsync();
+            await LoadSignInContextAsync(); // 2026-12-12 (final hardening): held-for-sign-in readiness
             string[]? saved = null;
             try { if (await JS.InvokeAsync<string?>("localStorage.getItem", P.StorageKey(_project)) is { Length: > 0 } json) saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(json); }
             catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }
@@ -591,16 +598,42 @@
             {
                 _autoRan = true;
                 await RunAllAsync();
-                var mine = _runs.Where(r => rows.Any(x => x.Case.CaseId == r.CaseId && x.PlanId.ToString() == r.PlanId)).GroupBy(r => r.CaseId).Select(g => g.First()).ToList();
-                _autoRunSummary = $"{rows.Count} {(rows.Count == 1 ? "case" : "cases")} sent — {mine.Count(r => r.Outcome == ApiCaseOutcome.Passed)} passed, {mine.Count(r => r.Outcome == ApiCaseOutcome.Failed)} failed, "
-                    + $"{mine.Count(r => r.Outcome is ApiCaseOutcome.NotAssessed or ApiCaseOutcome.Refused)} not assessed or refused."
-                    + (P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Count() > rows.Count ? " Cases without their own request or a captured call were not sent." : "");
+                // 2026-12-12 (final hardening): «sent» counts only cases that got an HTTP answer; unreachable and held cases are listed apart.
+                var mine = P.Latest(_runs, rows.Select(r => $"{r.PlanId}|{r.Case.CaseId}").ToHashSet());
+                _autoRunSummary = P.AutoRunSummary(mine, P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Count() > rows.Count);
+                StateHasChanged();
+            }
+            else if (P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Count(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) == ApiTestPlans.NoSignInHeld) is > 0 and var held)
+            {
+                // 2026-12-12 (final hardening): every case held for sign-in — said as such, not as a missing proxy.
+                _autoRan = true;
+                _autoRunSummary = $"0 sent — {held} {(held == 1 ? "case" : "cases")} held, not sent. {ApiTestPlans.NoSignInHeld}";
                 StateHasChanged();
             }
         }
     }
 
-    private List<P.CaseRow> Runnable() => [.. P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs) is null)];
+    /// <summary>2026-12-12 (final hardening): what the client knows about the run's sign-in, so a case that would go without one to an environment
+    /// that requires sign-in is held (null = not known; the backend refuses regardless).</summary>
+    private P.SignInContext? _signIn;
+
+    private async Task LoadSignInContextAsync()
+    {
+        _signIn = null;
+        if (Profile is not { } profile || ProfileId is null || !P.RequiresSignIn(profile.Authentication)) return;
+        try
+        {
+            var unattended = await UnattendedLoginStateCache.GetAsync(Services);
+            LocalHttpsProxyStatus? runtime = Services.GetService<ILocalHttpsProxyApiService>() is { } proxy ? await proxy.GetRuntimeAsync() : null;
+            IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView>? credentials = null;
+            if (Services.GetService<IContractTestingApiService>() is { } contracts) credentials = (await contracts.CredentialsAsync(ProfileId)).Credentials;
+            var none = BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime).Key == "none";
+            _signIn = new(true, none, credentials, profile.GraphQlEndpoint);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or InvalidOperationException) { _signIn = null; }
+    }
+
+    private List<P.CaseRow> Runnable() => [.. P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null)];
 
     private async Task<string?> CurrentProjectAsync()
     {
@@ -636,7 +669,7 @@
 
     /// <summary>A plan with at least one case that can be sent now (its own request, or a captured call).</summary>
     private bool PlanReady(ApiTestPlanView plan) =>
-        P.Groups([plan], new HashSet<Guid> { plan.PlanId }, _calls).SelectMany(g => g.Rows).Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs) is null);
+        P.Groups([plan], new HashSet<Guid> { plan.PlanId }, _calls).SelectMany(g => g.Rows).Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null);
 
     private List<ApiTestPlanView> PlanList()
     {
@@ -706,6 +739,8 @@
                 PlanId = row.PlanId.ToString(), PlanName = row.PlanName, CaseId = row.Case.CaseId, CaseTitle = row.Case.Title,
                 Operation = row.Case.Operation ?? "", Changes = ChangesFor(row) is { Length: > 0 } c ? c : null, Expect = row.Case.Expect,
                 GraphQlQuery = row.Case.GraphQlQuery, GraphQlVariables = row.Case.GraphQlVariables, OwnSignIn = row.Case.OwnSignIn, RunAs = row.Case.RunAs,
+                // 2026-12-12 (final hardening): the backend holds the case (fail closed) when the environment requires sign-in and there is none.
+                RequiresAuthentication = P.RequiresSignIn(profile.Authentication),
             });
             if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
             if (result?.Cause is ApiCaseCause.WrongIdentity or ApiCaseCause.SignInNotAvailable && row.Case.RunAs is not null) await LoadRunAsAsync();

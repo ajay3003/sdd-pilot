@@ -60,7 +60,13 @@ public sealed record RuleCheckReport
     public List<RuleCheckOpenCase> NotCheckable { get; init; } = [];
     /// <summary>Whether the project's testplans could be read (a project chosen).</summary>
     public bool TestplansRead { get; init; }
+    /// <summary>2026-12-12 (final hardening): testplans about another repository (the M2LB.Common Renovate plan while M2LB is shown). Their
+    /// cases are never answered from this repository's files; the tester is told which repository to review instead.</summary>
+    public List<RuleCheckPlanElsewhere> OtherRepositoryPlans { get; init; } = [];
 }
+
+/// <summary>A testplan whose cases are about another repository than the one checked.</summary>
+public sealed record RuleCheckPlanElsewhere(Guid PlanId, string PlanName, string Repository);
 
 /// <summary>
 /// 2026-12-08 «Rule check» (was «Simulation»; user: keep it as a rules check — rename, short summary on top, pick the package, link verdicts as evidence
@@ -124,6 +130,25 @@ public static class RenovateRuleCheck
         ("m2lb-renovate-skolenaervaer", "R52-05", RuleCheckTopic.Automerge),
         ("m2lb-renovate-skolenaervaer", "R52-07", RuleCheckTopic.NeverUpdated),
     ];
+
+    /// <summary>2026-12-12: the repository each repo-held testplan is about. A plan's cases are answered only from that repository's files; the
+    /// M2LB.Common plan was answered from M2LB's renovate.json when only M2LB was reviewed.</summary>
+    public static readonly IReadOnlyDictionary<string, string> DefinitionRepositories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["m2lb-common-renovate"] = "M2LB.Common",
+        ["m2lb-renovate-skolenaervaer"] = "M2LB",
+    };
+
+    /// <summary>Whether a reviewed repository is the one a plan definition is about: its name (or last path segment, without .zip/.git) equals it.</summary>
+    public static bool IsRepositoryFor(string definitionKey, string repository)
+    {
+        if (!DefinitionRepositories.TryGetValue(definitionKey, out var wanted)) return true;
+        var name = (repository ?? "").Replace('\\', '/').TrimEnd('/');
+        name = name[(name.LastIndexOf('/') + 1)..];
+        foreach (var suffix in new[] { ".zip", ".git" })
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) name = name[..^suffix.Length];
+        return string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static readonly DependencyUpdateType[] VersionTypes = [DependencyUpdateType.Patch, DependencyUpdateType.Minor, DependencyUpdateType.Major];
 
@@ -327,12 +352,17 @@ public static class RenovateRuleCheck
 
         var cases = new List<RuleCheckCase>();
         var open = new List<RuleCheckOpenCase>();
+        var elsewhere = new List<RuleCheckPlanElsewhere>();
         if (overview is not null)
         {
             var plans = overview.Plans.Where(p => p.DefinitionKey is not null).ToDictionary(p => p.Id);
+            foreach (var plan in plans.Values.Where(p => CaseTopics.Any(t => t.Definition == p.DefinitionKey) && !IsRepositoryFor(p.DefinitionKey!, repo.Repository)))
+                elsewhere.Add(new(plan.Id, plan.Name, DefinitionRepositories[plan.DefinitionKey!]));
             foreach (var c in overview.Cases)
             {
                 if (!plans.TryGetValue(c.PlanId, out var plan)) continue;
+                // A plan about another repository is never answered from this one's files.
+                if (!IsRepositoryFor(plan.DefinitionKey!, repo.Repository)) continue;
                 // 2026-12-09 (AutomatedTestplanToolWorkflowTests): a seeded plan's case has its own id («manual-…»); the definition's id («REN-01»)
                 // is its stable id. Matching on CaseId alone answered no case of a real seeded plan.
                 var definitionId = c.StableId ?? c.CaseId;
@@ -350,6 +380,7 @@ public static class RenovateRuleCheck
             NotRead = [.. repo.UnsupportedManifests.Select(u => u.Split(':')[0]).Distinct()], Cases = [.. cases.OrderBy(c => c.CaseId, StringComparer.Ordinal)],
             NotCheckable = [.. open.DistinctBy(o => (o.PlanId, o.CaseId)).OrderBy(o => o.PlanName, StringComparer.Ordinal).ThenBy(o => o.CaseId, StringComparer.Ordinal)],
             TestplansRead = overview is not null,
+            OtherRepositoryPlans = [.. elsewhere.OrderBy(e => e.PlanName, StringComparer.Ordinal)],
         };
     }
 }

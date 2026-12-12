@@ -85,6 +85,21 @@ public sealed class ApiQualityReviewWorkflowTests(ITestOutputHelper output) : IA
                 (await page.EvaluateAsync<string?>("() => document.activeElement?.dataset?.testid ?? null")).Should().Be($"aqr-tab-{tab}", "the heading must not take focus");
                 (await page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop")).Should().BeGreaterThan(20, $"clicking {tab} must not jump to the top");
             }
+            // 2026-12-12 (final hardening, coverage gap): the REST, GraphQL and Errors result tabs show this review's content, not only open.
+            await page.GetByTestId("aqr-tab-rest").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("aqr-tabpanel")).ToHaveAttributeAsync("data-tab", "REST");
+            await Assertions.Expect(page.Locator("[data-testid=aqr-protocol-summary][data-protocol=REST]")).ToBeVisibleAsync(new() { Timeout = 30000 });
+            output.WriteLine("REST tab: " + (await page.GetByTestId("aqr-protocol-summary").InnerTextAsync()).Replace('\n', ' '));
+            await page.GetByTestId("aqr-tab-graphql").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("aqr-tabpanel")).ToHaveAttributeAsync("data-tab", "GraphQL");
+            await Assertions.Expect(page.GetByTestId("aqr-tabpanel")).ToContainTextAsync("No GraphQL targets in this review.", new() { Timeout = 30000 });
+            await page.GetByTestId("aqr-tab-errors").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("aqr-tabpanel")).ToHaveAttributeAsync("data-tab", "Errors");
+            var errorRows = page.GetByTestId("aqr-tabpanel").GetByTestId("aqr-check-row");
+            await Assertions.Expect(errorRows.First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            var errorResults = await errorRows.EvaluateAllAsync<string[]>("rs => rs.map(r => r.dataset.checkId + '=' + r.dataset.result)");
+            output.WriteLine("Errors tab: " + string.Join(", ", errorResults));
+            errorResults.Should().Contain(r => r.EndsWith("=Fail") || r.EndsWith("=Warning"), "the unknown route answers 500 with a stack trace, so an error check does not pass");
             var before = await FindingIdsAsync(page);
             output.WriteLine("before: " + string.Join(", ", before));
             before.Should().Contain("rest-5xx", "/health answers 500")

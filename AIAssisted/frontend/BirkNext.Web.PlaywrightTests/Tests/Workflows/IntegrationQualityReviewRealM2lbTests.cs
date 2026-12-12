@@ -244,57 +244,18 @@ internal static class RealM2lb
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         try
         {
-            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 45000 });
+            // The import itself (named M2LB), not only its application: synthetic imports of M2LB's folders belong to application M2LB too.
+            await Assertions.Expect(page.GetByTestId("pi-current-name")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^\\s*M2LB\\s*$"), new() { Timeout = 45000 });
             output.WriteLine("[setup] M2LB is already the current project");
             return;
         }
         catch (PlaywrightException) { }
 
-        var archive = Environment.GetEnvironmentVariable(RealM2lbManualTestingTests.ArchiveVariable)!;
-        var components = Environment.GetEnvironmentVariable(RealM2lbProjectSourcesTests.ComponentsVariable)!.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        File.Exists(archive).Should().BeTrue();
-        Directory.CreateDirectory(folder);
-        File.Copy(archive, Path.Combine(folder, "M2LB.zip"), true);
-        var names = new List<string>();
-        foreach (var c in components)
-        {
-            var name = Regex.Replace(Path.GetFileNameWithoutExtension(c), @"\s*\(\d+\)$", "");
-            names.Add(name);
-            File.Copy(c, Path.Combine(folder, name + ".zip"), true);
-        }
-        var definition = new
-        {
-            project = new
-            {
-                key = "m2lb", projectName = "M2LB", folder,
-                sources = new object[] { new { name = "M2LB", kind = "Project", zipFile = "M2LB.zip", roles = new[] { "PrimaryApplicationSource" }, specFormat = "SpecKit" } }
-                    .Concat(names.Select(n => (object)new { name = n, kind = "Component", zipFile = n + ".zip", roles = new[] { "SupportingSource" }, specFormat = "SpecKit" })).ToArray(),
-            },
-        };
-        var saved = await page.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/project-sources/m2lb", new()
-        {
-            DataString = JsonSerializer.Serialize(definition), Headers = new Dictionary<string, string> { ["Content-Type"] = "application/json", ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" },
-        });
-        saved.Ok.Should().BeTrue(await saved.TextAsync());
+        // 2026-12-12 (final hardening): the shared import (RealM2lbImport) chooses the M2LB chip when another project is current — the chip is then
+        // not preselected («Bruk M2LB.zip som prosjektet» is offered); this helper expected it preselected and failed after other classes had
+        // imported synthetic projects into the same database.
         var started = DateTime.UtcNow;
-        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await page.GetByTestId("pi-header-folder").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("psi-tabs")).ToBeVisibleAsync(new() { Timeout = 60000 });
-        if (await page.GetByTestId("psi-project").CountAsync() > 0) await page.GetByTestId("psi-project").SelectOptionAsync("m2lb");
-        await Assertions.Expect(page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']")).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
-        await page.Locator("[data-testid=psi-tabs] [data-key=Component]").ClickAsync();
-        foreach (var n in names)
-        {
-            var chip = page.Locator($"[data-testid=psi-chip][data-file='{n}.zip']");
-            await Assertions.Expect(chip).ToHaveAttributeAsync("data-found", "true", new() { Timeout = 30000 });
-            if (await chip.GetAttributeAsync("aria-pressed") != "true") await chip.ClickAsync();
-        }
-        await page.GetByTestId("psi-import").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("psi-done")).ToBeVisibleAsync(new() { Timeout = 1200000 });
-        var states = await page.GetByTestId("psi-queue-item").EvaluateAllAsync<string[]>("is => is.map(i => i.dataset.file + '=' + i.dataset.state)");
+        var states = await RealM2lbImport.ImportAsync(page, folder);
         output.WriteLine($"[setup] Project Sources import ({(DateTime.UtcNow - started).TotalSeconds:0} s): {string.Join(" | ", states)}");
-        states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
-        await page.GetByTestId("psi-close").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
     }
 }

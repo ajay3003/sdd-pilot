@@ -135,7 +135,8 @@ public sealed class ReportMonthStandIn : IAsyncDisposable
         var start = lines[0].Split(' ');
         var (method, path) = (start[0].ToUpperInvariant(), start.Length > 1 ? start[1].Split('?')[0] : "/");
         if (method == "GET" && path == "/") return (200, "text/html; charset=utf-8", Page());
-        if (method != "POST" || path != "/graphql") { Interlocked.Increment(ref _refused); return (404, "text/plain", "not found"); }
+        // 2026-12-12: also M2LB's own per-service path (/api/skole/graphql/), which a seeded case names since 0760f21f (2026-12-10).
+        if (method != "POST" || path is not ("/graphql" or "/api/skole/graphql" or "/api/skole/graphql/")) { Interlocked.Increment(ref _refused); return (404, "text/plain", "not found"); }
 
         var authorization = lines.Skip(1).FirstOrDefault(l => l.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))?[14..].Trim();
         if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) || !Valid(authorization[7..].Trim()))

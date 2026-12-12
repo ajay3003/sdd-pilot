@@ -131,12 +131,20 @@
     private string _query = "", _filter = "all";
     private int _page;
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    // 2026-12-12 (final hardening, ApiReviewCheckedWorkflowTests): the page renders this panel before its Target Environment is known and again
+    // with it. The first load (no environment: nothing stored) could answer after the second and overwrite it, so the tab said «No review run is
+    // stored» and «No testplan … has a case with Sjekk i API review» although both were stored. Only the newest load's answer is shown.
+    private int _generation;
+    private (string?, string?) _loadedFor;
+
+    protected override Task OnParametersSetAsync() => (ProfileId, ProjectKey) == _loadedFor && _view is not null ? Task.CompletedTask : LoadAsync();
 
     private void OnSearch(ChangeEventArgs e) { _query = e.Value?.ToString() ?? ""; _page = 0; }
 
     private async Task LoadAsync()
     {
+        var generation = ++_generation;
+        _loadedFor = (ProfileId, ProjectKey);
         _loading = true; _error = null;
         try
         {
@@ -145,9 +153,10 @@
             if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
                 try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
             var (view, error) = await history.ApiReviewCheckedAsync(ProfileId, project);
+            if (generation != _generation) return; // a newer load (other environment or project) answers instead
             if (view is null) { _error = error ?? "The testplans could not be read."; return; }
             _view = view;
         }
-        finally { _loading = false; }
+        finally { if (generation == _generation) _loading = false; }
     }
 }

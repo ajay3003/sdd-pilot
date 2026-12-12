@@ -116,7 +116,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             states[0].Should().StartWith("M2LB.zip=");
             states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
             await page.GetByTestId("psi-close").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
+            await RealM2lbImport.MakeCurrentAsync(page);
             Log("Current application: " + (await page.GetByTestId("pi-current-application").InnerTextAsync()).Replace('\n', ' '));
             await StepDoneAsync(page, "tt-a-1-import.png");
 
@@ -141,6 +141,23 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("ttd-next-action")).ToBeVisibleAsync(new() { Timeout = 240000 });
             Log("Next action: " + (await page.GetByTestId("ttd-next-action").InnerTextAsync()).Replace('\n', ' '));
+            // 2026-12-12 (final hardening, coverage gap): an overview figure is CLICKED on real data (before, only the synthetic project was used and
+            // it fell back to opening ?work= by address). The figure's number is the size of the work list it opens, in the same scope.
+            var figure = page.Locator("a[data-testid=ttd-primary-open][href*='work=']").First;
+            await Assertions.Expect(figure).ToBeVisibleAsync(new() { Timeout = 120000 });
+            var figureHref = (await figure.GetAttributeAsync("href"))!;
+            var figureValue = int.Parse((await figure.InnerTextAsync()).Trim());
+            var work = Uri.UnescapeDataString(Regex.Match(figureHref, "work=([^&#]+)").Groups[1].Value);
+            await figure.ClickAsync();
+            await page.WaitForURLAsync(new Regex("/technical-testing/discover\\?work="), new() { Timeout = 60000 });
+            var workList = page.Locator($"[data-testid=twl][data-work='{work}']");
+            await Assertions.Expect(workList).ToHaveCountAsync(1, new() { Timeout = 120000 });
+            await Assertions.Expect(workList.GetByTestId("twl-total")).ToHaveAttributeAsync("data-total", figureValue.ToString(), new() { Timeout = 240000 });
+            (await workList.GetByTestId("twl-item").CountAsync()).Should().BeGreaterThan(0, "the figure opens the work behind it");
+            Log($"Overview figure {figureValue} ({figureHref}) → work list «{(await workList.GetByTestId("twl-total").InnerTextAsync()).Replace('\n', ' ')}», {await workList.GetByTestId("twl-item").CountAsync()} items");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "tt-a-2-figure-work-list.png"), FullPage = true });
+            await page.GoBackAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page.GetByTestId("ttd-next-action")).ToBeVisibleAsync(new() { Timeout = 240000 });
             await page.SetViewportSizeAsync(390, 844);
             var noScroll = await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1");
             Log($"390 px: scrollWidth {await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")} · no horizontal scroll {noScroll}");
@@ -158,6 +175,12 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.GetByTestId("tts-summary").ClickAsync();
             (await AreasAsync(page)).Should().Equal(Areas);
             await Assertions.Expect(page.GetByTestId("tt-coverage")).ToHaveCountAsync(4);
+            // 2026-12-12 (final hardening, A-1): with SkoleService and its specification chosen, «Hva finnes» counts the module's technical work
+            // (contract operations cite contract files, never the specification) — before, every area said «Ingenting funnet i kilden».
+            var apiFound = page.Locator("[data-testid=tt-area][data-area=api] [data-testid=tt-found-item]");
+            await Assertions.Expect(apiFound.First).ToBeVisibleAsync(new() { Timeout = 240000 });
+            Log("API found: " + string.Join(" | ", await apiFound.AllInnerTextsAsync()));
+            await Assertions.Expect(page.Locator("[data-testid=tt-area][data-area=performance] [data-testid=tt-found-not-counted]")).ToBeVisibleAsync(new() { Timeout = 60000 });
             Log("Coverage: " + string.Join(" | ", (await page.GetByTestId("tt-coverage").AllInnerTextsAsync()).Select(t => t.Replace('\n', ' '))));
             var module = page.GetByTestId("ssp-module");
             await Assertions.Expect(module).ToBeVisibleAsync(new() { Timeout = 300000 });
@@ -316,6 +339,9 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.GetByTestId("mtx-report-link").ClickAsync();
             await page.GetByTestId("mtr-body").WaitForAsync(new() { Timeout = 120000 });
             var reportText = await page.GetByTestId("mtr-body").InnerTextAsync();
+            // 2026-12-12 (final hardening, A-1): «Miljø» tells the project's testmiljø from how the result came about — a manually registered
+            // result is never presented as a test BirkNext ran in QA, and «Ikke oppgitt» is gone when QA is bound to the project.
+            reportText.Should().Contain("Testmiljø knyttet til prosjektet:").And.Contain("registrert manuelt").And.NotContain("Ikke oppgitt").And.NotContain("kjørt i QA");
             Log("Report (first 600): " + reportText[..Math.Min(600, reportText.Length)].Replace('\n', ' '));
             reportText.Should().Contain(caseTitle);
             reportText.Should().Contain("Bestått");
@@ -355,7 +381,12 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             // The plans list shows the runs.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            Log("Seeded row run chip: " + string.Join(" ", await page.Locator($"[data-testid=mt-plan][data-plan='{seededId}'] [data-testid=mt-plan-run]").AllInnerTextsAsync()));
+            // 2026-12-12 (final hardening, A-1): the seeded plan's row shows its run (1 case Feilet), counted per scenario, after the overview loads.
+            await page.Locator("[data-overview-loaded=true]").First.WaitForAsync(new() { Timeout = 240000 });
+            var seededChip = page.Locator($"[data-testid=mt-plan][data-plan='{seededId}'] [data-testid=mt-plan-run]");
+            await Assertions.Expect(seededChip).ToContainTextAsync(new Regex(@"Kjørt 1 av \d+ scenarioer"), new() { Timeout = 120000 });
+            await Assertions.Expect(seededChip).ToContainTextAsync("1 feilet");
+            Log("Seeded row run chip: " + await seededChip.InnerTextAsync());
             await StepDoneAsync(page, "tt-a-5f-plans-after.png");
             _pageErrors.Should().BeEmpty();
         }

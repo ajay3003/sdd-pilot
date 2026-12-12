@@ -334,8 +334,10 @@
 
     private static IconName ChoiceIcon(ScenarioExecutionStatus s) => s switch { ScenarioExecutionStatus.Passed => IconName.CheckmarkCircle, ScenarioExecutionStatus.Failed => IconName.XMarkOctagon, _ => IconName.Pause };
 
+    // 2026-12-12 (final hardening): each history line says how the result was registered (manually with the bound testmiljø, or by a tool with
+    // its basis) — the same words as the Testrapport, never a claim that BirkNext executed a manual entry.
     private static string HistoryLine(ScenarioExecutionEvent h) =>
-        $"{h.At.ToLocalTime():dd.MM.yyyy HH:mm} · {Label(h.Status)} · {h.By}{(h.CaseId is null ? " · hele scenarioet" : "")}{(h.Comment is { } c ? $" · {c}" : "")}{(h.DefectReference is { } d ? $" · {d}" : "")}";
+        $"{h.At.ToLocalTime():dd.MM.yyyy HH:mm} · {Label(h.Status)} · {h.By}{(h.CaseId is null ? " · hele scenarioet" : "")}{(h.Comment is { } c ? $" · {c}" : "")}{(h.DefectReference is { } d ? $" · {d}" : "")} · {BirkNext.Web.Services.PlanReportBuilder.Registration(h)}";
 
     /// <summary>Moves the scenario to the chosen suite, or removes a scenario-only item; checked against the revision this view was built from.
     /// A refusal (stale plan, cases, results) is shown and the view reloads.</summary>

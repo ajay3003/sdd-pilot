@@ -111,4 +111,22 @@ public sealed class ApiReviewCheckedPanelTests : BunitContext
         badge.Find("[data-testid=mt-plan-api-review]").GetAttribute("title").Should().Contain("Run API Quality Review");
         Render<ApiReviewCheckedPlanBadge>(p => p.Add(x => x.Show, false)).Markup.Trim().Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task An_earlier_load_without_an_environment_never_overwrites_the_newer_answer()
+    {
+        // 2026-12-12 (final hardening): the page renders the panel before its Target Environment is known (ProfileId null) and again with it. The
+        // first, empty answer arriving last made the tab say «No review run is stored» although one was (ApiReviewCheckedWorkflowTests).
+        var slowEmpty = new TaskCompletionSource<(ApiReviewCheckedView?, string?)>();
+        _history.Setup(h => h.ApiReviewCheckedAsync(null, "m2lb", It.IsAny<CancellationToken>())).Returns(slowEmpty.Task);
+        Returns(Us52854());
+        var cut = Render<ApiReviewCheckedPanel>(p => p.Add(x => x.ProfileId, null).Add(x => x.ProjectKey, "m2lb"));
+        cut.Render(p => p.Add(x => x.ProfileId, "qa").Add(x => x.ProjectKey, "m2lb"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=arc-run-link]").GetAttribute("href").Should().Be($"/api-quality-review?run={Run}"));
+        slowEmpty.SetResult((new ApiReviewCheckedView([], null, null, null), null));
+        await Task.Delay(300); // let the stale answer's continuation and any render run
+        cut.Find("[data-testid=arc-run-link]").GetAttribute("href").Should().Be($"/api-quality-review?run={Run}", "the stale answer is ignored");
+        cut.FindAll("[data-testid=arc-case]").Should().HaveCount(3);
+        cut.Find("[data-testid=arc-refresh]").HasAttribute("disabled").Should().BeFalse();
+    }
 }

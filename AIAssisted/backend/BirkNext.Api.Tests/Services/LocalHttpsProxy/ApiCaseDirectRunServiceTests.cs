@@ -291,6 +291,62 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
         _handler.LastRequest.Should().NotBeNull();
     }
 
+    // ── 2026-12-12 (final hardening): held for sign-in, unreachable target, both recorded as Blocked on the testplan ──
+
+    private (ApiCaseDirectRunService Service, Mock<IApiCaseResultRecorder> Recorder) WithRecorder()
+    {
+        var recorder = new Mock<IApiCaseResultRecorder>();
+        recorder.Setup(r => r.RecordAsync(It.IsAny<Guid>(), It.IsAny<ApiCaseRunResult>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        return (new ApiCaseDirectRunService(_execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials,
+            recorder: recorder.Object), recorder);
+    }
+
+    [Fact]
+    public async Task A_case_without_a_sign_in_to_an_environment_that_requires_one_is_held_and_never_sent()
+    {
+        var (service, recorder) = WithRecorder();
+        var planId = Guid.NewGuid();
+
+        var result = await service.RunAsync(Request("GET /api/autorisasjon/v1/users/me", expect: "status: 200", query: null)
+            with { RequiresAuthentication = true, PlanId = planId.ToString() }, default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Cause.Should().Be(ApiCaseCause.SignInNotAvailable);
+        result.Message.Should().Be(ApiTestPlans.NoSignInHeld);
+        _handler.LastRequest.Should().BeNull("fail closed: nothing is sent without a sign-in");
+        result.RecordedInPlan.Should().BeTrue();
+        recorder.Verify(r => r.RecordAsync(planId, It.Is<ApiCaseRunResult>(x => ApiTestPlans.NotExecuted(x)), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task With_an_API_credential_a_case_to_an_environment_that_requires_sign_in_is_sent()
+    {
+        _credentials.Save(new() { EnvironmentId = "m2lb-qa", Kind = ExecutionAuthenticationKind.ApiKey, HeaderName = "X-Api-Key", Secret = "k" }, DateTimeOffset.UtcNow).Error.Should().BeNull();
+        Answer("""{"ok":true}""");
+
+        var result = await Service().RunAsync(Request("GET /api/autorisasjon/v1/users/me", expect: "status: 200", query: null) with { RequiresAuthentication = true }, default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed);
+        _handler.LastRequest.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task An_unreachable_target_is_not_a_success_and_is_recorded_as_not_executed()
+    {
+        var (service, recorder) = WithRecorder();
+        var planId = Guid.NewGuid();
+        _handler.Respond = _ => throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.");
+
+        var result = await service.RunAsync(Request("GET /api/autorisasjon/v1/users/me", expect: "status: 200", query: null) with { PlanId = planId.ToString() }, default);
+
+        result.Outcome.Should().Be(ApiCaseOutcome.Refused);
+        result.Cause.Should().Be(ApiCaseCause.Unreachable);
+        result.Status.Should().BeNull("no HTTP answer");
+        result.Message.Should().Contain("could not be reached").And.Contain("name could not be resolved");
+        result.RecordedInPlan.Should().BeTrue();
+        recorder.Verify(r => r.RecordAsync(planId, It.Is<ApiCaseRunResult>(x => x.Cause == ApiCaseCause.Unreachable), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);

@@ -44,6 +44,8 @@
                 <strong>@land.Repository</strong> <span class="dr-muted">· source imported @Utc(land.AnalyzedAt)</span>
                 @if (CurrentSource is { } shown && shown.SourceScope?.Primary.SnapshotId == land.SnapshotId)
                 { <span class="dr-landing-state is-ok" data-testid="dr-landing-reviewed">Reviewed @Utc(shown.CompletedAt)</span> }
+                else if (_landingLoading)
+                { <span class="dr-landing-state" role="status" data-testid="dr-landing-loading">Opening the latest review…</span> }
                 else if (CurrentSource is null)
                 { <span class="dr-landing-state" data-testid="dr-landing-not-reviewed">Not reviewed yet</span> }
             </div>
@@ -1535,6 +1537,9 @@
     private int _simLimit = 40;
     private SourceResultSection _section = SourceResultSection.Summary;
     private SourceResultSection? _linkedSection;
+    private string? _linkedPlan;
+    /// <summary>True while the page opens the project's latest stored review: «Review» stays disabled so a click cannot replace it (DR-1).</summary>
+    private bool _landingLoading;
     private bool _busy;
     private string? _status;
     private string? _error;
@@ -1671,6 +1676,10 @@
     {
         if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("section", out var linked))
             _linkedSection = R.Sections.Cast<SourceResultSection?>().FirstOrDefault(x => R.Slug(x!.Value) == linked.ToString());
+        // 2026-12-12 (final hardening): a testplan's link names its plan (?plan=m2lb-common-renovate): the review opens on the repository that
+        // plan is about when the review includes it.
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var linkedPlan))
+            _linkedPlan = linkedPlan.ToString();
         try { _history = await Api.HistoryAsync(); }
         catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("Stored reviews", ex).UserMessage; }
         await LoadHealthListsAsync();
@@ -1696,6 +1705,14 @@
         if (import?.SourceSnapshotId is not { } bound || _scope.Snapshots.FirstOrDefault(s => s.SnapshotId == bound) is not { } boundSnapshot) return;
         var newest = _scope.Snapshots.Where(s => s.RepositoryKey == boundSnapshot.RepositoryKey && s.HasConsumerEvidence).MaxBy(s => s.AnalyzedAt);
         if (newest is null) return;
+        _landingLoading = true;
+        _busy = true;
+        try { await OpenLandingAsync(lifecycle, import, newest); }
+        finally { _landingLoading = false; _busy = false; }
+    }
+
+    private async Task OpenLandingAsync(BirkNext.Web.Models.SddLifecycleState lifecycle, BirkNext.Web.Models.SddProjectImportRecord import, ReviewSourceSnapshot newest)
+    {
         _landing = newest;
         _landingProject = import.ProjectName is { Length: > 0 } name ? name : null;
         (_landingInfrastructure, _landingUnlinkedInfrastructure) = DependencyLandingInfrastructure.Find(lifecycle.ProjectImports, import, _scope.Snapshots, newest.RepositoryKey);
@@ -1841,6 +1858,9 @@
 
     /// <summary>The Rule check of one repository: computed here at once from the stored review, then replaced by the server's report, which adds
     /// the testplan cases it gives evidence for (read with the project chosen in the workspace).</summary>
+    private static string DefinitionOf(string repository) =>
+        RenovateRuleCheck.DefinitionRepositories.FirstOrDefault(d => string.Equals(d.Value, repository, StringComparison.OrdinalIgnoreCase)).Key ?? "";
+
     private RuleCheckReport RuleCheckFor(DependencyReviewResult result, RepositoryDependencyReview repo)
     {
         var key = (result.RunId, repo.Repository);
@@ -2079,6 +2099,14 @@
     {
         <section class="dr-automation" aria-labelledby="dr-automation-h" data-testid="dr-automation">
             <h3 id="dr-automation-h">Automated testplans · @repo.Repository</h3>
+            @foreach (var other in rc.OtherRepositoryPlans)
+            {
+                var reviewed = result.Repositories.Any(r => RenovateRuleCheck.IsRepositoryFor(DefinitionOf(other.Repository), r.Repository));
+                <p class="dr-muted rc-small" role="note" data-testid="dr-automation-elsewhere" data-plan="@other.PlanId" data-repository="@other.Repository">
+                    «@other.PlanName» is about <strong>@other.Repository</strong>, not @repo.Repository: its cases are not answered from these files.
+                    @(reviewed ? $"Choose {other.Repository} in the repository list above." : $"Add {other.Repository} under «Can be added» and click Review again.")
+                </p>
+            }
             <p class="dr-muted">Testplans whose cases Dependency Review answers from this repository's files (renovate.json, pipeline YAML). An answer says what the rules are configured to do, not that Renovate did it: attach it to the case as evidence and record the result in the testplan. Renovate configuration has no developer tests, so this does not repeat them.</p>
             @RuleCheckCasesCard(result, repo, rc)
             @if (rc.NotCheckable.Count > 0)
@@ -2330,10 +2358,13 @@
         _pkgAllMessage = null;
         _ = LoadPackageInfoAsync(result.RunId);
         _mode = DependencyReviewMode.Source;
-        // 2026-12-09: a testplan's «Kjør i Dependency Review» lands on Automation (?section=automation) the first time a review is shown.
+        // 2026-12-09: a testplan's «Kjør i Dependency Review» lands on Automation (?section=automation).
+        // 2026-12-12 (DR-1): the link's section is kept for every review shown on this visit — the landing's stored review and a review the
+        // tester starts — instead of only the first one (a second Show used to drop it and open Summary).
         _section = _linkedSection ?? SourceResultSection.Summary;
-        _linkedSection = null;
-        _selectedRepository = result.Repositories.FirstOrDefault()?.Repository;
+        _selectedRepository = (_linkedPlan is { Length: > 0 } plan && RenovateRuleCheck.DefinitionRepositories.ContainsKey(plan)
+                ? result.Repositories.FirstOrDefault(r => RenovateRuleCheck.IsRepositoryFor(plan, r.Repository)) : null)?.Repository
+            ?? result.Repositories.FirstOrDefault()?.Repository;
         _filter = null;
         _simType = null;
         _simLimit = 40;

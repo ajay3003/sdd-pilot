@@ -96,18 +96,74 @@ public static class ApiTestPlansPresentation
     }
 
     /// <summary>Why «Run» is not offered for a row, or null when it is.</summary>
-    public static string? CannotRun(CaseRow row, bool sessionActive, bool environmentKnown = false, IReadOnlyDictionary<string, ApiCaseRunAsStatus>? runAs = null)
+    public static string? CannotRun(CaseRow row, bool sessionActive, bool environmentKnown = false, IReadOnlyDictionary<string, ApiCaseRunAsStatus>? runAs = null,
+        SignInContext? signIn = null)
     {
         // 2026-12-11 («Kjør som»): a case run as a person whose sign-in is missing says which person (the backend checks again when it runs).
         if (row.Case.RunAs is { Length: > 0 } who && runAs is not null && runAs.TryGetValue(who, out var status) && !status.Ready) return status.Reason;
         if (!row.Case.Readable) return "This case names no REST route or GraphQL operation (set «REST-rute eller GraphQL-operasjon» in the testplan).";
         if (!row.Case.ReadOnly) return $"A {row.Case.Method} call is never resent by BirkNext. Do the step in the application; the call is judged in Seen in real use.";
-        if (FromCase(row, environmentKnown)) return null;
+        // 2026-12-12 (final hardening): a case sent from the case to an environment that requires sign-in, with no sign-in for it, is held.
+        if (FromCase(row, environmentKnown)) return HeldForSignIn(row, signIn);
         if (!sessionActive) return row.Case.Kind == ApiCallKind.GraphQl
             ? "Start the Local HTTPS proxy in Endpoint Discovery and use the application through it — or fill in «GraphQL-spørring» in the case so it runs on its own."
             : "Start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.";
         if (row.Call is null) return "Not captured yet: do the step in the application through the proxy, then refresh — or fill in «GraphQL-spørring» in the case so it runs on its own.";
         return null;
+    }
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): what the client knows about the run's sign-in. <see cref="RequiresSignIn"/> — the Target Environment requires
+    /// sign-in (sign-in required, or Microsoft Entra ID); <see cref="NoSignIn"/> — neither unattended login nor a signed-in proxy session is in effect
+    /// (the top banner's «Not connected»); <see cref="Credentials"/> — the environment's API credentials (null = not known, then nothing is held
+    /// here and the backend decides; it refuses too).
+    /// </summary>
+    public sealed record SignInContext(bool RequiresSignIn, bool NoSignIn, IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView>? Credentials, string? GraphQlEndpoint = null);
+
+    /// <summary>2026-12-12 (final hardening): the environment requires sign-in — configured as required, or its provider is Microsoft Entra ID.</summary>
+    public static bool RequiresSignIn(BirkNext.Web.Models.FrontendAuthenticationSettings? authentication) =>
+        authentication is not null && (authentication.RequiresAuthentication || authentication.AuthenticationType == BirkNext.Web.Models.FrontendAuthenticationType.MicrosoftEntraId);
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): why a case sent from the case is held — the environment requires sign-in and the case's sign-in would be
+    /// none (no unattended login, no proxy session, no API credential for its API; «Egen» never uses a credential). Null = not held. A «Kjør som»
+    /// case is left to its own readiness.
+    /// </summary>
+    public static string? HeldForSignIn(CaseRow row, SignInContext? signIn)
+    {
+        if (signIn is not { RequiresSignIn: true, NoSignIn: true, Credentials: { } credentials }) return null;
+        if (row.Case.RunAs is { Length: > 0 }) return null;
+        var path = row.Case.Path is { Length: > 0 } p ? p : row.Case.Kind == ApiCallKind.GraphQl ? signIn.GraphQlEndpoint : null;
+        if (!row.Case.OwnSignIn && HasCredentialFor(credentials, path)) return null;
+        return ApiTestPlans.NoSignInHeld;
+    }
+
+    /// <summary>2026-12-12 (final hardening): an API credential applies to the call — the environment's own (no area), or one whose area holds
+    /// the path (whole segments, as the backend matches).</summary>
+    public static bool HasCredentialFor(IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView> credentials, string? pathOrUrl)
+    {
+        var path = (Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.AbsolutePath : (pathOrUrl ?? "").Split('?')[0]).TrimEnd('/');
+        return credentials.Any(c => c.Kind != BirkNext.ExecutionEvidence.ExecutionAuthenticationKind.None && (c.ApiArea is not { Length: > 0 } area
+            || ("/" + area.Trim('/')) is var a && (path.Equals(a, StringComparison.OrdinalIgnoreCase) || path.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase))));
+    }
+
+    /// <summary>
+    /// 2026-12-12 (final hardening): the automatic run's summary — «sent» counts only cases that got an HTTP answer; cases that could not reach
+    /// the target and cases held (no sign-in, waiting for sign-in, refused before sending) are listed apart. «0 sent — 13 could not reach the target».
+    /// </summary>
+    public static string AutoRunSummary(IReadOnlyList<ApiCaseRunResult> latest, bool othersNotSent)
+    {
+        var sent = latest.Where(r => r.Status is not null).ToList();
+        var unreachable = latest.Count(r => r.Status is null && r.Cause == ApiCaseCause.Unreachable);
+        var held = latest.Count(r => r.Status is null && r.Cause != ApiCaseCause.Unreachable);
+        var text = $"{sent.Count} sent";
+        var parts = new List<string>();
+        if (sent.Count > 0)
+            parts.Add($"{sent.Count(r => r.Outcome == ApiCaseOutcome.Passed)} passed, {sent.Count(r => r.Outcome == ApiCaseOutcome.Failed)} failed, {sent.Count(r => r.Outcome is ApiCaseOutcome.NotAssessed or ApiCaseOutcome.Refused)} not judged");
+        if (unreachable > 0) parts.Add($"{unreachable} could not reach the target");
+        if (held > 0) parts.Add($"{held} held, not sent (see why below)");
+        if (parts.Count > 0) text += " — " + string.Join("; ", parts);
+        return text + "." + (othersNotSent ? " Cases without their own request or a captured call were not sent." : "");
     }
 
     /// <summary>2026-12-10 (user: «all the tests run automatically in AQR should not depend on captured calls»): a case that carries its whole

@@ -15,9 +15,10 @@ namespace BirkNext.Api.Services.TestPlanning;
 public sealed partial class TestPlanSuggestionService
 {
     /// <summary>What a tool's write-back needs: who writes, the marker that makes it idempotent, where the evidence opens, the environment text,
-    /// which cases it judges, and its verdict for a case.</summary>
+    /// which cases it judges, and its verdict for a case. 2026-12-12 (final hardening): <c>Basis</c> = what the tool judged when that is not a
+    /// testmiljø (e.g. a source archive); Environment is only ever a real testmiljø.</summary>
     public sealed record ReviewWriteBack(string By, string Marker, string EvidenceHref, string? Environment, Func<TestCaseDraft, bool> Judges,
-        Func<TestCaseDraft, ReviewCaseVerdict> Judge, Func<TestCaseDraft, string?> Expected);
+        Func<TestCaseDraft, ReviewCaseVerdict> Judge, Func<TestCaseDraft, string?> Expected, string? Basis = null);
 
     public async Task<List<ReviewCaseWrite>> RecordReviewVerdictsAsync(string? projectKey, ReviewWriteBack w, CancellationToken ct)
     {
@@ -44,7 +45,9 @@ public sealed partial class TestPlanSuggestionService
                 var evidence = new List<string> { w.Marker, w.EvidenceHref };
                 evidence.AddRange(verdict.Lines.Take(18).Select(l => CutText($"{l.Check} · {l.Target}: {l.Result} — {l.Detail}", 500)!));
                 var e = new ScenarioExecutionEvent(Guid.NewGuid(), status, CutText(verdict.Summary, 2000), null, w.By, Now, caseId,
-                    CutText(w.Environment, 200), row.Revision, CutText(w.Expected(c) ?? c.Edits.ExpectedResult, 4000), CutText(verdict.Summary, 4000), evidence, round);
+                    CutText(w.Environment, 200), row.Revision, CutText(w.Expected(c) ?? c.Edits.ExpectedResult, 4000), CutText(verdict.Summary, 4000), evidence, round,
+                    // 2026-12-12 (final hardening): recorded by a tool (never a manual registration); the basis is kept apart from the testmiljø.
+                    Origin: ScenarioResultOrigin.Tool, Basis: CutText(w.Basis, 300));
                 db.ManualTestRuns.Add(new BirkNext.Api.Models.ManualTestRunRecord
                 {
                     Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = plan.Id, CaseId = OccurrencePrefix + occurrence.Key,
@@ -66,8 +69,13 @@ public sealed partial class TestPlanSuggestionService
     /// </summary>
     public async Task<bool> RecordApiCaseRunAsync(Guid planId, ApiCaseRunResult run, CancellationToken ct)
     {
-        var status = run.Outcome switch { ApiCaseOutcome.Passed => ScenarioExecutionStatus.Passed, ApiCaseOutcome.Failed => ScenarioExecutionStatus.Failed, _ => (ScenarioExecutionStatus?)null };
+        // 2026-12-12 (final hardening): a run that was not executed (target unreachable, no sign-in available or held, sign-in refused with 401)
+        // is recorded as Blocked with «Ikke kjørt: …» — never a pass, and no longer silently dropped. Other unjudged runs are still never written.
+        var notExecuted = ApiTestPlans.NotExecuted(run);
+        var status = run.Outcome switch { ApiCaseOutcome.Passed => ScenarioExecutionStatus.Passed, ApiCaseOutcome.Failed => ScenarioExecutionStatus.Failed,
+            _ when notExecuted => ScenarioExecutionStatus.Blocked, _ => (ScenarioExecutionStatus?)null };
         if (status is null) return false;
+        var comment = status == ScenarioExecutionStatus.Blocked ? ApiTestPlans.NotExecutedComment(run) : run.Message;
         var row = await db.TestPlanDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == planId, ct);
         if (row is null || row.Lifecycle != ActiveState) return false;
         TestPlanDraft plan;
@@ -81,9 +89,13 @@ public sealed partial class TestPlanSuggestionService
         var evidence = new List<string> { marker, $"/api-quality-review?view=testplans&plan={plan.Id}&case={Uri.EscapeDataString(run.CaseId)}" };
         if (run.RunAs is { Length: > 0 } who) evidence.Add(CutText($"Kjør som: {who}", 500)!);
         evidence.AddRange(run.Checks.Take(17).Select(k => CutText($"{k.Label}: {(k.Passed is true ? "holdt" : k.Passed is false ? "holdt ikke" : "ikke vurdert")} — {k.Detail}", 500)!));
-        var e = new ScenarioExecutionEvent(Guid.NewGuid(), status.Value, CutText(run.Message, 2000), null, ApiTestPlans.By, Now, run.CaseId,
+        var e = new ScenarioExecutionEvent(Guid.NewGuid(), status.Value, CutText(comment, 2000), null, ApiTestPlans.By, Now, run.CaseId,
             CutText(run.SignIn is null ? null : $"API Quality Review ({run.SignIn})", 200), row.Revision, CutText(c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? c.Edits.ExpectedResult, 4000),
-            CutText(run.Message, 4000), evidence, round);
+            CutText(comment, 4000), evidence, round)
+        {
+            // 2026-12-12 (final hardening): the API Quality Review result is the tool's (sent by BirkNext to the Target Environment), not a manual entry.
+            Origin = ScenarioResultOrigin.Tool,
+        };
         db.ManualTestRuns.Add(new BirkNext.Api.Models.ManualTestRunRecord
         {
             Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = plan.Id, CaseId = OccurrencePrefix + occurrence.Key,
@@ -99,9 +111,11 @@ public sealed partial class TestPlanSuggestionService
     public Task<List<ReviewCaseWrite>> RecordPipelineReviewAsync(string? projectKey, PipelineReviewResult review, CancellationToken ct) =>
         RecordReviewVerdictsAsync(projectKey, new ReviewWriteBack(PipelineReviewCaseChecks.By,
             $"{PipelineReviewCaseChecks.SnapshotMarker}{review.SourceSnapshotId}:r{review.RulesVersion}", $"/pipeline-review?snapshot={review.SourceSnapshotId}&view=security",
-            $"Pipeline source ({review.ArchiveName})", c => PipelineReviewCaseChecks.IsReviewChecked(c.Edits),
+            // 2026-12-12 (final hardening): a source archive is not a testmiljø — Environment null, the archive goes to Basis.
+            null, c => PipelineReviewCaseChecks.IsReviewChecked(c.Edits),
             c => PipelineReviewCaseChecks.Judge([.. PipelineReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], review.SecurityChecks, review.ArchiveName),
-            c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))), ct);
+            c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
+            Basis: $"{review.ArchiveName} (kildegjennomgang, ikke et testmiljø)"), ct);
 
     /// <summary>Pipeline Review → Testplans: the project's plans with cases naming Pipeline Review checks or using the tool (archived flagged, deleted
     /// left out); each case with its latest result by Pipeline Review and what <paramref name="review"/> says now.</summary>

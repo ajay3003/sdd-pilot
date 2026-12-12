@@ -562,6 +562,24 @@ public sealed class ApiCaseTestingTests
         ApiCaseRunner.ResolveTestData("id = 5", _ => null).Should().Be(("id = 5", (string?)null), "no reference = unchanged");
     }
 
+    /// <summary>2026-12-12 (final hardening): a UUID field's value is checked again when the case runs; one that is not a UUID is never sent.</summary>
+    [Fact]
+    public void A_UUID_Test_Data_value_that_is_not_a_UUID_makes_the_case_not_runnable_with_the_reason()
+    {
+        static BirkNext.TestData.TestDataResourceContent Users(string value) => new()
+        {
+            Kind = BirkNext.TestData.TestDataResourceKind.Dataset,
+            Rows = [new("handler", [new("brukerId", BirkNext.TestData.TestDataPrimitive.Uuid, value, false)])],
+        };
+        var changes = "brukerId = {testdata:users/handler/brukerId}";
+
+        var bad = ApiCaseRunner.ResolveTestData(changes, _ => Users("B022-0059"));
+        bad.Changes.Should().BeNull("nothing is sent");
+        bad.Problem.Should().Contain("«brukerId»").And.Contain("is not a UUID").And.Contain("Test Data «users»").And.NotContain("B022-0059");
+        ApiCaseRunner.ResolveTestData(changes, _ => Users("1b4e28ba-2fa1-11d2-883f-0016d3cca427"))
+            .Should().Be(("brukerId = 1b4e28ba-2fa1-11d2-883f-0016d3cca427", (string?)null));
+    }
+
     [Fact]
     public void Every_US52881_case_resends_GetReportMonth_for_its_own_test_child_and_checks_expectedToReport()
     {

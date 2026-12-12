@@ -38,7 +38,11 @@ public sealed class SkoleNaervaerMergeTests : BunitContext
     [Fact]
     public void A_row_says_why_it_cannot_be_registered()
     {
-        var row = SkoleNaervaerHistory.Build([new SkoleNaervaerDryRun(Guid.NewGuid(), "dev", DateTimeOffset.UnixEpoch, [Scenario(true)])], [], [], []).Single();
+        // 2026-12-12 (final hardening): a dry run is never registrable; a period lock is.
+        var dry = SkoleNaervaerHistory.Build([new SkoleNaervaerDryRun(Guid.NewGuid(), "dev", DateTimeOffset.UnixEpoch, [Scenario(true)])], [], [], []).Single();
+        SkoleNaervaerHistory.CannotRecord(dry, "import:m").Should().Be(IntegrationReviewCaseChecks.DryRunNotRecorded)
+            .And.Be("En tørrkjøring sender ingenting og registreres ikke som testresultat.");
+        var row = SkoleNaervaerHistory.Build([], [new LocalPeriodLockRun(Guid.NewGuid(), "dev", "2026-10", LocalPeriodLockOutcome.Locked, 200, "Låst.", DateTimeOffset.UnixEpoch)], [], []).Single();
         SkoleNaervaerHistory.CannotRecord(row, null).Should().Be("Velg et prosjekt først.");
         SkoleNaervaerHistory.CannotRecord(row, "import:m").Should().BeNull();
         SkoleNaervaerHistory.CannotRecord(row with { Passed = null }, "import:m").Should().Contain("ikke et resultat");
@@ -56,6 +60,19 @@ public sealed class SkoleNaervaerMergeTests : BunitContext
             new(plan, "P", "c3", "C3", ReviewCaseVerdictKind.Passed, false, "Already recorded from this run."),
             new(plan, "P", "c4", "C4", ReviewCaseVerdictKind.PartlyChecked, false, "Partly checked."),
         ]).Should().Be("Registrert 2: 1 bestått, 1 feilet · 1 var allerede registrert for denne kjøringen · 1 ikke registrert (kjøringen viser ikke alt testtilfellet navngir).");
+    }
+
+    /// <summary>2026-12-12 (final hardening): a write-back that wrote nothing is a warning with the reason and does not mark the run registered.</summary>
+    [Fact]
+    public void Only_a_written_or_already_written_run_counts_as_registered_and_nothing_written_says_why()
+    {
+        var plan = Guid.NewGuid();
+        ReviewCaseWrite notChecked = new(plan, "P", "c1", "C1", ReviewCaseVerdictKind.NotChecked, false, IntegrationReviewCaseChecks.DryRunNotRecorded);
+        SkoleNaervaerHistory.RecordedOrAlready([]).Should().BeFalse();
+        SkoleNaervaerHistory.RecordedOrAlready([notChecked]).Should().BeFalse();
+        SkoleNaervaerHistory.RecordSummary([notChecked]).Should().Be($"Ingenting ble registrert: {IntegrationReviewCaseChecks.DryRunNotRecorded}");
+        SkoleNaervaerHistory.RecordedOrAlready([notChecked, new(plan, "P", "c2", "C2", ReviewCaseVerdictKind.Passed, true, "Recorded.")]).Should().BeTrue();
+        SkoleNaervaerHistory.RecordedOrAlready([new(plan, "P", "c3", "C3", ReviewCaseVerdictKind.Passed, false, "Already recorded from this run.")]).Should().BeTrue();
     }
 
     [Fact]

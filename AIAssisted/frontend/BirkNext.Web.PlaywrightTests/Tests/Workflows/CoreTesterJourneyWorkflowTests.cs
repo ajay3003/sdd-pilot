@@ -51,6 +51,9 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
         var bind = await _fixture.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/test-environment-bindings/{environmentId}",
             new() { Headers = headers, DataObject = new { environmentName = name ?? environmentId, importId = projectKey["import:".Length..] } });
         var answer = await bind.TextAsync();
+        // 2026-12-12: a documents-only import has no source analysis, so it can never be bound (product rule «import-without-source», 2026-12-09)
+        // and its results are written without a binding check — nothing to bind; the result steps below still assert the result is stored.
+        if (bind.Status == 400 && answer.Contains("import-without-source", StringComparison.Ordinal)) { output.WriteLine($"Plan project {projectKey} has no source analysis: no binding (results are written without one)."); return; }
         bind.Ok.Should().BeTrue($"binding {environmentId} answered {bind.Status}: {answer[..Math.Min(answer.Length, 300)]}");
         output.WriteLine($"Bound {name ?? environmentId} to {projectKey}.");
     }

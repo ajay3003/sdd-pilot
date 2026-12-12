@@ -8,7 +8,7 @@
   3. Starts the API and the web app on their own free ports (never 5000/5173), the API as a local tester installation
      (Production + Local Tester Mode, loopback only).
   4. Runs the workflow tests (BirkNext.Web.PlaywrightTests, Tests.Workflows) against it. The real-data M2LB test runs first, on the empty
-     database, when -M2lbArchive is given; the Performance Test Review test runs when -Performance is given (needs Podman with the k6 image);
+     database, when -M2lbArchive is given (with -Classes only when RealM2lbManualTestingTests is named); the Performance Test Review test runs when -Performance is given (needs Podman with the k6 image);
      the Frontend Quality Review test runs when -FrontendQuality is given (needs Podman with node:20-bookworm and the ZAP image).
      The API gets its own appsettings.Local.json (every engine allowed, the frontend stand-in registered for ZAP); a developer's
      appsettings.Local.json is never copied.
@@ -245,15 +245,19 @@ try {
     $workflows = 'FullyQualifiedName~BirkNext.Web.PlaywrightTests.Tests.Workflows'
     if ($Filter) { $runs += @{ Name = 'selected'; Filter = $Filter } }
     else {
-        # The real-data test needs the empty database, so it runs first and alone.
-        if ($M2lbArchive) { $runs += @{ Name = 'real-m2lb'; Filter = 'FullyQualifiedName~RealM2lbManualTestingTests' } }
+        # The real-data test needs the empty database, so it runs first and alone. 2026-12-12: explicit, never implied — with -Classes it runs
+        # only when RealM2lbManualTestingTests is named (before, -M2lbArchive always added it, so a -Classes rerun silently imported M2LB into
+        # the database first and changed what the named classes saw). The run order is printed before the tests start.
+        $realM2lb = $M2lbArchive -and (-not $Classes -or ($Classes -contains 'RealM2lbManualTestingTests'))
+        if ($Classes) { $Classes = @($Classes | Where-Object { $_ -ne 'RealM2lbManualTestingTests' }) }
+        if ($realM2lb) { $runs += @{ Name = 'real-m2lb'; Filter = 'FullyQualifiedName~RealM2lbManualTestingTests' } }
         if ($Together) { $runs += @{ Name = 'workflows'; Filter = "$workflows&FullyQualifiedName!~RealM2lbManualTestingTests" } }
         else {
             # One test process per class: its memory is freed when the class ends. A class is a file in Tests\Workflows with browser tests.
             $classDir = Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\Tests\Workflows'
             $all = Get-ChildItem $classDir -Filter *.cs | Where-Object { (Get-Content $_.FullName -Raw) -match '\[Browser(Fact|Theory)' } |
                 ForEach-Object { $_.BaseName } | Where-Object { $_ -ne 'RealM2lbManualTestingTests' } | Sort-Object
-            if ($Classes) {
+            if ($Classes -or $PSBoundParameters.ContainsKey('Classes')) {
                 $unknown = $Classes | Where-Object { $_ -notin $all }
                 if ($unknown) { throw "Unknown workflow test class: $($unknown -join ', '). Known: $($all -join ', ')" }
                 $all = $all | Where-Object { $_ -in $Classes }
@@ -261,6 +265,7 @@ try {
             foreach ($c in $all) { $runs += @{ Name = $c; Filter = "FullyQualifiedName~BirkNext.Web.PlaywrightTests.Tests.Workflows.$c." } }
         }
     }
+    Write-Host ("Run order (" + $runs.Count + "): " + (($runs | ForEach-Object { $_.Name }) -join ' -> '))
     $failed = 0
     $summary = @()
     foreach ($run in $runs) {

@@ -108,7 +108,18 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
             var plan = page.Locator("[data-testid=ptp-plan]", new() { HasText = "US 52881" });
             await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(plan.GetByTestId("ptp-case")).ToHaveCountAsync(1, new() { Timeout = 60000 });
-            await Assertions.Expect(plan.Locator($"[data-testid=ptp-case][data-case='{caseId}']")).ToHaveAttributeAsync("data-recorded", "none");
+            // 2026-12-12 (final hardening): the seeded plan is one per installation, shared by every import of the application — a class that ran
+            // before in the same database may already have recorded a result on this case (AQR now records a held or unreachable case as «Ikke
+            // kjørt»). The badge must say what is stored: none, passed, failed or other.
+            var execution = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}/execution");
+            var stored = (execution["occurrences"]?.AsArray() ?? new JsonArray())
+                .Where(o => o?["scenarioId"]?.ToString() == caseId || (o?["caseIds"]?.AsArray().Any(c => c?.ToString() == caseId) ?? false))
+                .SelectMany(o => o?["history"]?.AsArray() ?? new JsonArray())
+                .OrderBy(e => e!["at"]?.ToString(), StringComparer.Ordinal)
+                .LastOrDefault()?["status"]?.ToString();
+            var expected = stored switch { null => "none", "Passed" => "passed", "Failed" => "failed", _ => "other" };
+            output.WriteLine($"Stored result on {caseId}: {stored ?? "(none)"} → badge {expected}");
+            await Assertions.Expect(plan.Locator($"[data-testid=ptp-case][data-case='{caseId}']")).ToHaveAttributeAsync("data-recorded", expected);
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "ptr-testplans.png"), FullPage = true });
 
             // 4. Archived → disabled with the reason; restored → active again.

@@ -43,7 +43,9 @@ public sealed class ToolViewsWorkflowTests(ITestOutputHelper output) : IAsyncLif
     [BrowserFact]
     public async Task Frontend_Performance_and_Contract_check_views_open_by_address()
     {
+        // 2026-12-12: the settings are written on every page load unless a step keeps its own (sessionStorage pw-own-settings).
         await _fixture.Context.AddInitScriptAsync($$"""
+            if (!sessionStorage.getItem('pw-own-settings'))
             localStorage.setItem('birknext:frontend-analysis-settings', JSON.stringify({ activeProfileId: 'views-standin', profiles: [{ id: 'views-standin',
               name: 'Views stand-in (Development)', environmentType: 'Development', targetUrl: '{{_api.Url}}/',
               authentication: { requiresAuthentication: false, authenticationType: 'None' }, apiAuth: { authType: 'None' }, integrations: [] }] }));
@@ -121,6 +123,36 @@ public sealed class ToolViewsWorkflowTests(ITestOutputHelper output) : IAsyncLif
                 await Assertions.Expect(page.GetByTestId("pt-real-calls-no-target")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.GetByTestId("pt-page-views").Locator("[data-key=real-calls]")).ToHaveAttributeAsync("aria-current", "page");
                 return "pt-real-calls visible (a Target Environment is active, so no pt-real-calls-no-target)";
+            });
+
+            // 2026-12-12 (final hardening, coverage gap): PTR without an active Target Environment says so and offers no calls.
+            await steps.RunAsync("PTR ?view=real-calls without an active Target Environment shows «No Target Environment»", async () =>
+            {
+                await page.EvaluateAsync("""
+                    () => { sessionStorage.setItem('pw-own-settings', '1'); const key = 'birknext:frontend-analysis-settings';
+                      const s = JSON.parse(localStorage.getItem(key)); s.activeProfileId = null; localStorage.setItem(key, JSON.stringify(s)); }
+                    """);
+                try
+                {
+                    await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    var none = page.GetByTestId("pt-real-calls-no-target");
+                    await Assertions.Expect(none).ToBeVisibleAsync(new() { Timeout = 120000 });
+                    await Assertions.Expect(none).ToContainTextAsync("No Target Environment");
+                    await Assertions.Expect(page.GetByTestId("pt-real-calls")).ToHaveCountAsync(0);
+                    var shots = Environment.GetEnvironmentVariable("BIRKNEXT_PLAYWRIGHT_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(Path.GetTempPath(), "birknext-shots");
+                    Directory.CreateDirectory(shots);
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(shots, "tool-ptr-no-target.png"), FullPage = true });
+                    return "pt-real-calls-no-target: «" + (await none.InnerTextAsync()).Replace('\n', ' ') + "»; no pt-real-calls";
+                }
+                finally
+                {
+                    await page.EvaluateAsync("""
+                        () => { const key = 'birknext:frontend-analysis-settings'; const s = JSON.parse(localStorage.getItem(key)); s.activeProfileId = 'views-standin';
+                          localStorage.setItem(key, JSON.stringify(s)); sessionStorage.removeItem('pw-own-settings'); }
+                        """);
+                    await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await Assertions.Expect(page.GetByTestId("pt-real-calls")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                }
             });
 
             await steps.RunAsync("PTR ?view=testplans shows Automated testplans", async () =>

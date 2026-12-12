@@ -696,7 +696,8 @@
     color: #3730a3;
 }
 
-.ss-health-body { flex: 1; }
+/* 2026-12-12 (SS-1): a flex item may shrink below its longest word (ASPNETCORE_ENVIRONMENT=Production widened the page to 392 px at 390). */
+.ss-health-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .ss-health-component {
     color: var(--clr-text-subtle);

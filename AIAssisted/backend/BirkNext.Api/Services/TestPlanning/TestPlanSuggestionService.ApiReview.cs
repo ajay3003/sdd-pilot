@@ -24,13 +24,27 @@ public sealed partial class TestPlanSuggestionService
             .Where(d => (d.Lifecycle == ActiveState || includeArchived && d.Lifecycle == ArchivedState)
                 && (owner == null ? d.GuideKey.StartsWith("project:") : d.GuideKey == owner))
             .OrderBy(d => d.PlanName).ToListAsync(ct);
-        var list = new List<(TestPlanDraftRecord, TestPlanDraft)>();
+        var list = new List<(TestPlanDraftRecord Row, TestPlanDraft Plan)>();
         foreach (var row in rows)
         {
             try { if (Read(row) is { Purpose: null } plan && (key is null || plan.ProjectKey == key)) list.Add((row, plan)); }
             catch (JsonException) { }
         }
-        return list;
+        if (key is null) return list;
+        // 2026-12-12 (final hardening): the tools see the plans Testplaner shows for this import (ProjectWorkspaceAsync): the application's plans
+        // from earlier imports of it (a newer import continues them) and the seeded/protected plans the import matches (one plan per definition in
+        // the installation, owned by the import that created it). Before, only plans owned by this exact import were read, so after a newer import
+        // of M2LB the seeded «US 52881» plan was on Testplaner but API Quality Review's Automated testplans and «Testplans checked by API review»
+        // said there was none, and tool results were never written back to it (AutomatedTestplanTool/ApiReviewChecked/AqrUs52881 journeys).
+        bool Listed(TestPlanDraftRecord r) => r.Lifecycle == ActiveState || includeArchived && r.Lifecycle == ArchivedState;
+        var seen = list.Select(x => x.Plan.Id).ToHashSet();
+        if ((await ImportedApplicationAsync(key, ct) ?? list.Select(x => x.Plan.ApplicationKey).FirstOrDefault(a => a is not null)) is { } application)
+            foreach (var (plan, row) in await ApplicationDraftsAsync(application, key, ct))
+                if (Listed(row) && plan.Purpose is null && seen.Add(plan.Id)) list.Add((row, plan));
+        foreach (var permanent in await EnsurePermanentPlansAsync(key, ct))
+            if (!seen.Contains(permanent.Id) && await db.TestPlanDrafts.AsNoTracking().FirstOrDefaultAsync(r => r.Id == permanent.Id, ct) is { } row && Listed(row) && seen.Add(permanent.Id))
+                list.Add((row, Read(row)));
+        return [.. list.OrderBy(x => x.Row.PlanName, StringComparer.Ordinal)];
     }
 
     /// <summary>Records the review run's verdicts on the project's active plans. Idempotent per run: a case that already has a result from this run

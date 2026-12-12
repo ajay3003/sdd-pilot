@@ -51,7 +51,10 @@
                             </ul>
                         }
                         else if (Area.Static.Count > 0) { <span>Teknologi i kilden (se kildebevis nedenfor), ingen egne kildeelementer å teste.</span> }
-                        else { <span class="mt-muted">Ingenting funnet i kilden for dette området.</span> }
+                        @* 2026-12-12 (final hardening, A-1): Ytelse has no source elements of its own (load tests are built from contracts and
+                           saved calls), so «Ingenting funnet i kilden» was a claim about the source that was never checked. *@
+                        else if ((Area.Found ?? []).Count == 0) { <span class="mt-muted" data-testid="tt-found-not-counted">BirkNext teller ikke egne kildeelementer for dette området. Se oppsett og kildebevis nedenfor.</span> }
+                        else { <span class="mt-muted" data-testid="tt-found-none">Ingenting funnet i kilden for dette området@(ScopeNote is { } note ? $" ({note})" : "").</span> }
                     </dd>
                 </div>
                 <div data-testid="tt-coverage-row" data-row="automated">
@@ -185,6 +188,8 @@
     /// <summary>"home", "assess", "configure" or "verify".</summary>
     [Parameter] public string Stage { get; set; } = "home";
     [Parameter] public string? TargetName { get; set; }
+    /// <summary>2026-12-12: what the «Hva finnes» counts cover (e.g. «modulen SkoleService»), so «Ingenting funnet» names its scope.</summary>
+    [Parameter] public string? ScopeNote { get; set; }
     [Parameter] public int? TestDataAssets { get; set; }
     /// <summary>The workspace facts (target, environment binding) the readiness checks of «Planlegg og klargjør» read.</summary>
     [Parameter] public T.Facts? Facts { get; set; }

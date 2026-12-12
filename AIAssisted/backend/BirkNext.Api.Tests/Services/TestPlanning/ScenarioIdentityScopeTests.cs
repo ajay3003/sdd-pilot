@@ -166,7 +166,8 @@ public sealed class ScenarioIdentityScopeTests : IDisposable
     public void ID18_a_complete_scope_is_only_the_one_without_a_selected_document()
     {
         DiscoveryScope.IsComplete("|*").Should().BeTrue();
-        DiscoveryScope.IsComplete("module lyra/orders|*").Should().BeTrue("a module label does not narrow the specification input");
+        // 2026-12-12: since 2026-12-06 a module's discovery keeps only that module's scenarios, so it is not the project's population.
+        DiscoveryScope.IsComplete("module lyra/orders|*").Should().BeFalse("a module discovery holds only that module's scenarios");
         DiscoveryScope.IsComplete("module lyra/orders|lyra/orders/specs/001-checkout/spec.md").Should().BeFalse();
         DiscoveryScope.IsComplete(null).Should().BeTrue("older results predate scopes and were project-wide");
     }

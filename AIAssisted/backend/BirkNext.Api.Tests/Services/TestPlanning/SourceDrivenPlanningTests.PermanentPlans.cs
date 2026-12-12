@@ -258,10 +258,101 @@ public sealed partial class SourceDrivenPlanningTests
         again.Revision.Should().Be(plan.Revision, "nothing left to add: the plan is not written again");
     }
 
+    /// <summary>
+    /// 2026-12-12 (DEF-D1 recovery): plans that an interrupted seeding gave empty duplicates (before 210030c3) are repaired on the next seeding pass.
+    /// An empty duplicate only BirkNext wrote is deleted (seeded) or removed («Fjernet», protected); one a person edited is kept and listed; the
+    /// complete case, the tester's other edits and the plan's history stay; a second pass changes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_interrupted_seedings_empty_duplicates_are_repaired_and_nothing_a_person_wrote_is_touched(bool protectedPlan)
+    {
+        var project = await ImportApplicationAsync($"import-dup-{protectedPlan}", $"dup-app-{protectedPlan}", "Dup.zip");
+        await using var db = Context();
+        var x = Services(db);
+        PermanentTestCase Case(string id) => new()
+        {
+            Id = id, Title = "Tittel " + id, Priority = "P2", Purpose = "Formål " + id, Preconditions = ["Forutsetning"], TestData = "Data", Evidence = "Bevis",
+            Steps = [new PermanentTestStep("Gjør noe", "Noe skjer")],
+        };
+        var definition = new PermanentTestPlanDefinition
+        {
+            Key = $"dup-test-{protectedPlan}", ApplicationKey = $"dup-app-{protectedPlan}", ApplicationName = "Dup", PlanName = "Dup", Description = ["Beskrivelse"],
+            Protected = protectedPlan,
+            Groups = [new("suite:r:d1", "1. Gruppe", ["US52881-UT01", "US52881-UT02", "US52881-UT03"])],
+            Cases = [Case("US52881-UT01"), Case("US52881-UT02"), Case("US52881-UT03")],
+        };
+        var plan = await x.Plans.EnsurePermanentPlanAsync(definition, project, definition.ApplicationKey, default);
+        plan.Cases.Should().HaveCount(3);
+        var complete = plan.Cases.Select(c => (c.Source.ScenarioId, c.Edits.Purpose)).ToList();
+
+        // The state an interrupted seeding left before the fix: «+ Nytt testtilfelle» with the title only, for UT01 and UT02 a second time.
+        foreach (var id in new[] { "US52881-UT01", "US52881-UT02" })
+            plan = await x.Plans.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, Case(id).DisplayTitle, null, null, SuiteId: "suite:r:d1"),
+                TestPlanSuggestionService.PermanentActor, default);
+        plan.Cases.Should().HaveCount(5);
+        // A person later edited the UT02 duplicate: it is theirs now and is never removed by BirkNext.
+        var editedDup = plan.Cases.Last();
+        plan = await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, Suites = plan.Suites, ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+            Cases = [new TestCaseHumanPart { ScenarioId = editedDup.Source.ScenarioId, SuiteId = editedDup.SuiteId, Edits = editedDup.Edits with { Purpose = "Skrevet av tester" } }],
+        }, "tester", default);
+        var emptyDup = plan.Cases[3].Source.ScenarioId;
+        var revisionBefore = plan.Revision;
+
+        // Next seeding pass (application start, repeated import, reimport): the repair runs.
+        plan = await x.Plans.EnsurePermanentPlanAsync(definition, project, definition.ApplicationKey, default);
+        var repair = TestPlanSuggestionService.SeedingRepairs[definition.Key];
+        repair.Removed.Should().ContainSingle().Which.Should().Contain("US52881-UT01").And.Contain(emptyDup);
+        repair.KeptForReview.Should().ContainSingle().Which.Should().Contain("US52881-UT02").And.Contain("endret av en person");
+        if (protectedPlan)
+        {
+            plan.Cases.Single(c => c.Source.ScenarioId == emptyDup).Review.Should().Be(TestCaseReviewState.Excluded, "a case of a protected plan is never deleted");
+            plan.Cases.Single(c => c.Source.ScenarioId == emptyDup).ReviewHistory.Last().Rationale.Should().Contain("DEF-D1");
+        }
+        else plan.Cases.Should().NotContain(c => c.Source.ScenarioId == emptyDup, "the empty duplicate only BirkNext wrote is deleted");
+        plan.Cases.Should().Contain(c => c.Source.ScenarioId == editedDup.Source.ScenarioId && c.Edits.Purpose == "Skrevet av tester");
+        foreach (var (id, purpose) in complete) plan.Cases.Single(c => c.Source.ScenarioId == id).Edits.Purpose.Should().Be(purpose, "the complete cases are unchanged");
+        plan.Revision.Should().BeGreaterThan(revisionBefore, "the repair is an ordinary new revision; earlier revisions keep the duplicate");
+
+        var again = await x.Plans.EnsurePermanentPlanAsync(definition, project, definition.ApplicationKey, default);
+        again.Revision.Should().Be(plan.Revision, "a repaired plan is not written again");
+        again.Cases.Where(c => c.Review is not TestCaseReviewState.Excluded).Should().HaveCount(4, "3 complete cases + the duplicate a person edited");
+    }
+
     /// <summary>The M2LB services as source project paths, optionally wrapped in one archive folder.</summary>
     private static List<string> M2lbProjects(string root = "") =>
         [.. new[] { "SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService" }
             .Select(service => $"{root}{service}/src/M2LB.{service}.Api")];
+
+    [Fact]
+    public async Task The_tools_list_the_same_application_plans_as_Testplaner_for_a_newer_import()
+    {
+        // 2026-12-12 (final hardening): the seeded/protected plans belong to the import that created them (one per definition). A newer import of
+        // the application lists them on Testplaner; the tools (API Quality Review's Automated testplans and «checked by API review», and the
+        // write-backs that use the same list) must see them too.
+        var first = await ImportApplicationAsync("import-m2lb-tools-a", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(first, null, true, default);
+        var fromFirst = (await x.Plans.ApiTestPlansAsync(first, default)).Select(p => p.PlanId).ToList();
+        fromFirst.Should().NotBeEmpty("M2LB's seeded plans have API Quality Review cases");
+
+        var second = await ImportApplicationAsync("import-m2lb-tools-b", M2lb, "M2LB (2).zip");
+        var listed = (await x.Plans.ProjectWorkspaceAsync(second, null, true, default)).Drafts.Select(d => d.Id).ToHashSet();
+        var fromSecond = (await x.Plans.ApiTestPlansAsync(second, default)).Select(p => p.PlanId).ToList();
+        fromSecond.Should().BeEquivalentTo(fromFirst, "the newer import's tools see the plans its Testplaner lists");
+        fromSecond.Should().OnlyContain(id => listed.Contains(id));
+        (await x.Plans.ApiReviewCheckedPlansAsync(second, null, default)).Select(p => p.PlanId)
+            .Should().BeEquivalentTo((await x.Plans.ApiReviewCheckedPlansAsync(first, null, default)).Select(p => p.PlanId));
+
+        // An unrelated application's import sees none of them.
+        var other = await ImportApplicationAsync("import-other-tools", "other-app", "Other.zip");
+        await x.Plans.ProjectWorkspaceAsync(other, null, true, default);
+        (await x.Plans.ApiTestPlansAsync(other, default)).Select(p => p.PlanId).Should().NotIntersectWith(fromFirst);
+    }
 
     [Fact]
     public async Task M2LB_is_recognised_by_its_content_whatever_the_archive_is_called_and_keeps_one_plan_per_definition()

@@ -172,7 +172,9 @@
 
     private int _scopeVersion;
     /// <summary>The scope picker changed the shared scope: the work list reads it again.</summary>
-    private void OnScopeChanged() => _scopeVersion++;
+    /// <remarks>2026-12-12 (final hardening, A-1): the area cards («Hva finnes», coverage) are read again too — they kept the scope of the page
+    /// load, so a module chosen on Finn og forstå showed the previous scope's counts.</remarks>
+    private void OnScopeChanged() { _scopeVersion++; _ = InvokeAsync(RefreshQuietlyAsync); }
 
     /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
     private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;

@@ -86,8 +86,10 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
         page.PageError += (_, error) => pageErrors.Add(error);
         var project = SyntheticProjects.NewName("PwUs52881");
         JsonNode? runtime = null;
-        // The environment's context fingerprint (64 hex): the proxy session, the AQR panel (it reads it from the runtime) and the stop call share it.
-        var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ProfileId + "|" + ReportMonthStandIn.Host))).ToLowerInvariant();
+        // The environment's context fingerprint: the proxy session, the AQR panel and the stop call share it. 2026-12-12 (final hardening): it is
+        // the app's own LocalHttpsProxyScope.Fingerprint of the saved Target Environment (set in step 3) — a made-up value made the server find
+        // no signed-in session for the environment, and since the sign-in hold (fail closed) such a run is held, not sent without sign-in.
+        var fingerprint = "";
         try
         {
             // 1. The seeded plan, tagged «Automatisert» with API Quality Review, and its Test Data.
@@ -128,8 +130,14 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
             await page.EvaluateAsync($$"""
                 () => localStorage.setItem('birknext:frontend-analysis-settings', JSON.stringify({ activeProfileId: '{{ProfileId}}', profiles: [{ id: '{{ProfileId}}',
                   name: 'M2LB stand-in (Development)', environmentType: 'Development', targetUrl: 'https://{{ReportMonthStandIn.Host}}/',
-                  authentication: { requiresAuthentication: true, authenticationType: 'EntraId', authenticatedTestingMethod: 'LocalHttpsProxy' }, apiAuth: { authType: 'None' }, integrations: [] }] }))
+                  authentication: { requiresAuthentication: true, authenticationType: 'MicrosoftEntraId', authenticatedTestingMethod: 'LocalHttpsProxy' }, apiAuth: { authType: 'None' }, integrations: [] }] }))
                 """);
+
+            var saved = await page.EvaluateAsync<string>("() => localStorage.getItem('birknext:frontend-analysis-settings')");
+            var settings = System.Text.Json.JsonSerializer.Deserialize<BirkNext.Web.Models.FrontendAnalysisSettings>(saved,
+                new System.Text.Json.JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } })!;
+            fingerprint = BirkNext.Web.Models.LocalHttpsProxyScope.Fingerprint(settings.Profiles.Single(p => p.Id == ProfileId));
+            output.WriteLine("Context fingerprint (app's own): " + fingerprint[..12] + "…");
 
             // 4. The Local HTTPS proxy for that environment, «Show real values» on (Endpoint Discovery's own backend calls).
             runtime = await ApiAsync("POST", "/api/local-https-proxy/start", new

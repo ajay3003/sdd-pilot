@@ -29,10 +29,17 @@ public static class IntegrationReviewCaseChecks
     public const string Utdanningsdata = "utdanningsdata";
     public const string PeriodLock = "period-lock";
 
+    /// <summary>2026-12-12 (final hardening): why a dry run is never registered in testplaner (button tooltip, and the server's verdict).</summary>
+    public const string DryRunNotRecorded = "En tørrkjøring sender ingenting og registreres ikke som testresultat.";
+
+    /// <summary>2026-12-12 (final hardening): a dry-run result (nothing was sent).</summary>
+    public static bool IsDryRun(IntegrationReviewRunResult result) => string.Equals(result.CheckId, DryRun, StringComparison.OrdinalIgnoreCase);
+
     public static readonly IReadOnlyList<IntegrationReviewCheckName> Known =
     [
+        // 2026-12-12 (final hardening): a dry run sends nothing, so it is never a test result (see DryRunNotRecorded).
         new(DryRun, "Tørrkjøring", ["dry run", "dry-run", "tørrkjøring", "kjør alle skolenærvær-tester", "kjør alle tester"],
-            "«Kjør alle Skolenærvær-tester»: every scenario is validated and its XML generated from the XSD; nothing is sent to TT02. Bestått when every scenario is ready."),
+            "«Kjør alle Skolenærvær-tester»: every scenario is validated and its XML generated from the XSD; nothing is sent to TT02. Shows readiness only — never registered as Bestått or Feilet."),
         new(Rapportmottak, "Rapportmottak", ["rapportmottak", "report intake", "rapportmottak run", "altinn tt02"],
             "A real Rapportmottak run to Altinn TT02 (after confirmation). Bestått when the Altinn steps are verified; MU and later steps are not observed by BirkNext."),
         new(Utdanningsdata, "Utdanningsdata", ["utdanningsdata", "education cdc", "active event", "cdc"],
@@ -70,6 +77,10 @@ public static class IntegrationReviewCaseChecks
     {
         var names = Known.Where(k => checkIds.Contains(k.Id, StringComparer.OrdinalIgnoreCase)).ToList();
         if (names.Count == 0) return new(ReviewCaseVerdictKind.NotChecked, "The case names no run of Integration Quality Review → Skolenærvær.", []);
+        // 2026-12-12 (final hardening): a dry run sends nothing — its result is never judged (never Bestått, never Feilet); the check it covers
+        // stays not checked. A run with nothing but dry-run results says so.
+        if (results.Count > 0 && results.All(IsDryRun)) return new(ReviewCaseVerdictKind.NotChecked, DryRunNotRecorded, []);
+        results = [.. results.Where(r => !IsDryRun(r))];
         var covered = names.Select(n => (Name: n, Result: results.FirstOrDefault(r => string.Equals(r.CheckId, n.Id, StringComparison.OrdinalIgnoreCase))))
             .Where(x => x.Result is not null).ToList();
         var lines = covered.SelectMany(x => x.Result!.Lines ?? [new ReviewCaseLine("Skolenærvær", x.Name.Label, x.Result.Passed switch { true => "Pass", false => "Fail", _ => "Not judged" }, x.Result.Summary)]).ToList();
