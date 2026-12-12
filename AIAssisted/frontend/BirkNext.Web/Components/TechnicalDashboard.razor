@@ -139,6 +139,7 @@
             <a class="btn btn-primary btn-sm" href="@next.Href" data-testid="ttd-next-action">@next.Label</a>
         </section>
         }
+        @if (StoriesSlot == 0) { @StoriesSection() }
         @* 2026-12-02: test plans live in Manuell testing → Testplaner; «Lag E2E-testplan» opens there with Teknisk E2E chosen (exact counts first). *@
         @if (On("tt.e2ePlan") && _discovered && d.Discovered.FirstOrDefault(f => f.Key == D.E2EFlowsKey) is { Value: > 0 } flows)
         {
@@ -155,6 +156,7 @@
                                                                          Widget="tt.testPlans" Label="Testplaner i Teknisk testing (hele prosjektet)" />
             </section>
         }
+        @if (StoriesSlot == 1) { @StoriesSection() }
         @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». 2026-12-06: a
            group left out that way is not counted either, so «Flere tall» is never an empty heading. *@
         var groups = new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") }
@@ -182,6 +184,7 @@
                 <BirkNext.Web.Pages.TechnicalTestingStage StageSlug="verify" Open="@AreaQuery" />
             </div>
         }
+        @if (StoriesSlot == 2) { @StoriesSection() }
     }
 </section>
 
@@ -223,6 +226,19 @@
     private ManualTestingDashboardSettings? _settings;
     private bool On(string id) => (_settings ?? new ManualTestingDashboardSettings()).IsOn(id);
 
+    /// <summary>«Brukerhistorier» (2026-12-12): the technical part of each user story (StoryOverviewPresentation, Board.Technical).</summary>
+    private IReadOnlyList<StoryOverviewPresentation.Row> _stories = [];
+    private OverviewStoryComparison? _storyChanges;
+    private int StoriesSlot => ManualTestingDashboard.SlotOf(_settings ?? new ManualTestingDashboardSettings(), ManualTestingDashboard.TechnicalStoriesSection);
+
+    private RenderFragment StoriesSection() => __builder =>
+    {
+        if (!On(ManualTestingDashboard.TechnicalStoriesSection)) return;
+        <div class="mto-band ttd-stories" data-testid="ttd-stories" data-widget="@ManualTestingDashboard.TechnicalStoriesSection">
+            <BirkNext.Web.Components.ManualTesting.StoryStatusSection Rows="_stories" Board="StoryOverviewPresentation.Board.Technical" Comparison="_storyChanges" ProjectKey="@ProjectKey" />
+        </div>
+    };
+
     protected override async Task OnParametersSetAsync()
     {
         if (_loadedFor == ProjectKey && !_loading) return;
@@ -247,7 +263,7 @@
     private async Task LoadAsync()
     {
         var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
-        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false; _plans = [];
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false; _plans = []; _stories = []; _storyChanges = null;
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
@@ -286,8 +302,11 @@
             steps.Start("build", "Bygger oversikten");
             if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
             // 2026-12-06: only the testplans Technical Testing lists (tagged Teknisk or Manuell og teknisk) — their cases and their cards.
-            var ov = D.ForTechnical(overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project });
+            var full = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
+            var ov = D.ForTechnical(full);
             _plans = ov.Plans;
+            _stories = StoryOverviewPresentation.Rows(full, ov, _scope, StoryOverviewPresentation.Board.Technical);
+            _storyChanges = full.StoryChanges;
             var slice = O.Of(ov, _scope);
             var specPaths = ov.Specifications.Select(s => s.Path);
             _dashboard = D.Build(candidates, slice.Cases, D.Decisions(ov.MethodDecisions), _scope, specPaths);

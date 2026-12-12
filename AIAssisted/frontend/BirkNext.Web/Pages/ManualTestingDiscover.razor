@@ -1528,8 +1528,7 @@
     private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
     /// <summary>The view a fresh visit starts with: «Teknisk» in Technical Testing, the manual default in Manual Testing.</summary>
     private S.Filter StartView => Technical ? S.WithView(S.DefaultView, S.KindView.Technical) : S.DefaultView;
-    /// <summary>Each workspace remembers its own search and filters.</summary>
-    private string FilterKeyOf(string projectKey) => Technical ? $"technical|{projectKey}" : projectKey;
+    // Each workspace remembers its own search and filters: TabDraftStore.DiscoverFilterKey(project, Technical), the key every drill-through writes.
     private bool? _modeTechnical;
     /// <summary>Opened from an overview figure or an area link (?work=, ?area=): the per-area panel opens.</summary>
     private bool AreaQuery => new Uri(Nav.Uri).Query is { Length: > 1 } q && (q.Contains("work=", StringComparison.Ordinal) || q.Contains("area=", StringComparison.Ordinal));
@@ -1600,7 +1599,7 @@
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
             {
                 _filterRestored = true;
-                if (await TabDraftStore.ReadAsync<S.Filter>(JS, TabDraftStore.DiscoverFilterKey(FilterKeyOf(restoreKey))) is { } kept) _filter = kept;
+                if (await TabDraftStore.ReadAsync<S.Filter>(JS, TabDraftStore.DiscoverFilterKey(restoreKey, Technical)) is { } kept) _filter = kept;
                 if (generation != _loadGeneration) return;
             }
             steps.Start("build", "Bygger listen og filtrene");
@@ -1805,7 +1804,7 @@
     {
         _filter = filter;
         _limit = S.PageSize;
-        if (_ws?.ProjectKey is { } filterKey) _ = TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(FilterKeyOf(filterKey)), filter);
+        if (_ws?.ProjectKey is { } filterKey) _ = TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(filterKey, Technical), filter);
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
         var shown = S.Apply(_items, _filter).Shown;
         _ = SearchBeyondAsync(more: false);

@@ -349,7 +349,9 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-cases-ready]").GetAttribute("data-value").Should().Be("1", "approved is not ready");
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.approved'], [data-testid=mto-kpi][data-widget='metric.ready']").Should().BeEmpty();
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.testPlans']").Should().BeEmpty("off by default");
-        cut.Markup.Should().NotContain("Gjennomført").And.NotContain("Bestått").And.NotContain("Feilet");
+        // 2026-12-12 (user decision): results are shown, in «Brukerhistorier» only (latest result per case in the current round); nowhere else.
+        cut.Find("[data-testid=sto]").TextContent.Should().Contain("Bestått").And.Contain("Feilet");
+        cut.FindAll("[data-testid=mto-band]:not([data-band=stories])").Select(b => b.TextContent).Should().NotContain(t => t.Contains("Gjennomført") || t.Contains("Bestått") || t.Contains("Feilet"));
         cut.FindAll("[data-testid=mto-row]").Select(r => r.GetAttribute("data-key")).Should().Equal("Frontend", "SkoleService", "Uten modultilknytning");
         var skole = cut.Find("[data-testid=mto-row][data-key=SkoleService]");
         skole.QuerySelectorAll("td").Should().HaveCount(7, "2026-12-04: «Testtilfeller» and «Godkjent» are columns, not a «Flere måltall» toggle per row");
@@ -633,17 +635,17 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         ScenarioBrowserPresentation.ResetFilters(f).Identities.Should().BeNull();
     }
 
-    // ── US status and scenario type on Testoversikt (2026-11-26) ───────────────────────────────────────────────────────────
+    // ── Scenario type on Testoversikt (2026-11-26); user story status in «Brukerhistorier» (2026-12-12) ─────────────────────────────
 
     private static ManualTestingOverview TypedOverview() => Overview() with
     {
         Specifications =
         [
-            new(Skole, "SkoleService", "001-skoleservice", [new("tss-1", "k1", "US1", "Report", 1, "P1", "A", ScenarioRequirementType.Functional),
-                new("tss-2", "k1", "US1", "Report", 2, "P1", "B", ScenarioRequirementType.NonFunctional, [QualityAttribute.Performance, QualityAttribute.Reliability]),
-                new("tss-3", "k2", "US2", "Lock", 1, "P2", "C", ScenarioRequirementType.Mixed, [QualityAttribute.Performance]),
+            new(Skole, "SkoleService", "001-skoleservice", [new("tss-1", Skole + "#US1", "US1", "Report", 1, "P1", "A", ScenarioRequirementType.Functional),
+                new("tss-2", Skole + "#US1", "US1", "Report", 2, "P1", "B", ScenarioRequirementType.NonFunctional, [QualityAttribute.Performance, QualityAttribute.Reliability]),
+                new("tss-3", Skole + "#US2", "US2", "Lock", 1, "P2", "C", ScenarioRequirementType.Mixed, [QualityAttribute.Performance]),
                 new("tss-r", null, null, null, null, null, "FR-099", RequirementOnly: true)]),
-            new(Front, "Frontend", "002-child-search-profile", [new("tss-f1", "f1", "US1", "Search", 1, null, "F", ScenarioRequirementType.Functional)]),
+            new(Front, "Frontend", "002-child-search-profile", [new("tss-f1", Front + "#US1", "US1", "Search", 1, null, "F", ScenarioRequirementType.Functional)]),
         ],
         StoryStatusAvailable = true,
         Stories =
@@ -655,41 +657,65 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     };
 
     [Fact]
-    public void Story_and_type_figures_count_unique_stories_and_acceptance_scenarios_once_and_follow_the_scope()
+    public void Type_figures_count_unique_acceptance_scenarios_once_and_follow_the_scope()
     {
         var o = TypedOverview();
         var project = O.Of(o, O.Scope.Project);
-        (O.StoriesInProgress(project), O.StoriesWithOpenTasks(project), O.StoriesTasksCompleted(project), O.StoriesNeedingClarification(project)).Should().Be((1, 2, 1, 1));
-        O.StoryImplementation(project).Select(b => (b.Key, b.Value)).Should().Equal(("InProgress", 1), ("TasksCompleted", 1), ("NeedsClarification", 1));
-        O.StoryImplementation(project).Sum(b => b.Value).Should().Be(3, "mutually exclusive: every story once");
         O.ScenarioTypes(project).Select(b => (b.Key, b.Value)).Should().Equal(("Functional", 2), ("NonFunctional", 1), ("Mixed", 1));
         (O.ScenariosOfType(project, ScenarioRequirementType.Functional), O.ScenariosOfType(project, ScenarioRequirementType.NonFunctional)).Should().Be((2, 1),
             "a mixed scenario is never counted as non-functional; the requirement without a scenario is not a scenario");
         O.NonFunctionalCategories(project).Single(b => b.Key == "Performance").Value.Should().Be(2, "categories overlap: the non-functional and the mixed scenario");
         O.GapsByType(project).Select(b => (b.Key, b.Value)).Should().Equal([("NonFunctional", 1), ("Mixed", 1)], "tss-1 and tss-f1 have saved cases");
-        var front = O.Of(o, new O.Scope(O.Level.Module, "Frontend", null));
-        O.StoryImplementation(front).Select(b => b.Key).Should().Equal("NeedsClarification");
-        O.DrillDown(project, O.Level.Project, "chart.usImplementation", "InProgress")!.Stories.Select(x => x.StoryId).Should().Equal("US1");
         O.DrillDown(project, O.Level.Project, "chart.nfrCategories", "Performance")!.Count.Should().Be(2);
-        O.StoriesInProgress(O.Of(o with { StoryStatusAvailable = false }, O.Scope.Project)).Should().BeNull("unavailable is «—», never 0");
+        O.DrillDown(project, O.Level.Project, "chart.usImplementation", "InProgress").Should().BeNull("the US chart is retired (2026-12-12)");
     }
 
+    /// <summary>2026-12-12: «Brukerhistorier» is on by default and replaces the four US tiles and the US chart; a stored setup that still names
+    /// them shows the section instead (never the old parts); the section follows the scope and its switch.</summary>
     [Fact]
-    public void A_story_status_bar_opens_its_stories_and_Finn_og_forsta_with_that_status_filter()
+    public void Brukerhistorier_is_shown_by_default_and_a_stored_setup_with_the_retired_US_parts_shows_the_section_instead()
     {
         Setup([Summary()], Discovery(3));
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((TypedOverview(), (string?)null));
         _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings
             { Visible = new() { ["chart.usImplementation"] = true, ["metric.usInProgress"] = true } }, (string?)null));
         var cut = Open<ManualTesting>("manual-testing");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.usInProgress'] .mto-kpi-v").TextContent.Should().Be("1");
-        cut.FindAll("[data-testid=mto-kpi][data-widget='metric.functionalScenarios']").Should().BeEmpty("optional figures are off by default");
-        cut.Find("[data-widget='chart.usImplementation'] [data-testid=mto-bar][data-key=InProgress] [data-testid=mto-bar-open]").Click();
-        cut.FindAll("[data-testid=mto-drill-story]").Select(b => b.TextContent.Trim()).Should().Equal("US1 Report");
-        cut.Find("[data-testid=mto-drill-open]").Click();
-        // Without the shared selection nothing opens (the explorer is not registered in this test).
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-drill-error]"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sto]"));
+        cut.FindAll("[data-widget='metric.usInProgress'], [data-widget='chart.usImplementation']").Should().BeEmpty("the retired parts are never drawn");
+        cut.Find("[data-testid=mto-band][data-band=stories]").Should().NotBeNull();
+        var rows = cut.FindAll("[data-testid=sto-row]");
+        rows.Select(r => r.GetAttribute("data-story")).Should().BeEquivalentTo(["US1", "US2", "US1", null], "three spec stories and the closing row for the case without a story");
+        // SkoleService US2: tasks completed, its scenario has no case → no test has passed → red, and «Test nå» is offered.
+        var us2 = cut.Find($"[data-testid=sto-row][data-key='{StoryOverviewPresentation.StoryJoinKey(Skole + "#US2")}']");
+        us2.GetAttribute("data-tone").Should().Be("Red");
+        us2.QuerySelector("[data-testid=sto-status]")!.TextContent.Should().Contain("US-oppgaver fullført");
+        us2.QuerySelector("[data-testid=sto-test-now]").Should().NotBeNull();
+        us2.QuerySelector("[data-testid=sto-change]")!.TextContent.Trim().Should().Be("—", "no previous import to compare with");
+    }
+
+    [Fact]
+    public void Brukerhistorier_stands_where_the_setup_places_it()
+    {
+        Setup([Summary()], Discovery(3));
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((TypedOverview(), (string?)null));
+        _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings
+            { Slots = new() { [ManualTestingDashboard.StoriesSection] = 3 } }, (string?)null));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sto]"));
+        var bands = cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).ToList();
+        bands.Last().Should().Be("stories", "«Nederst»");
+    }
+
+    [Fact]
+    public void Brukerhistorier_is_hidden_when_its_switch_is_off()
+    {
+        Setup([Summary()], Discovery(3));
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((TypedOverview(), (string?)null));
+        _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings
+            { Visible = new() { [ManualTestingDashboard.StoriesSection] = false } }, (string?)null));
+        var off = Open<ManualTesting>("manual-testing");
+        off.WaitForAssertion(() => off.Find("[data-testid=mto-kpis]"));
+        off.FindAll("[data-testid=sto]").Should().BeEmpty();
     }
 
     // ── Hierarchical plans: the structure of a new plan from a selection (2026-11-26) ─────────────────────────────────────────
@@ -743,7 +769,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=mto-kpis] [data-testid=mto-kpi]").Select(k => k.GetAttribute("data-widget")).Should().Equal(
             "metric.scenarios", "metric.testCases", "metric.e2e"); // 2026-12-01: the «Ende-til-ende» core card; 2026-12-04: approved/ready fold into «Testtilfeller»
         // UX-107–111 (2026-11-27): «Testplaner og mer innsikt» right after the key figures and BEFORE the follow-up; detailed analysis last.
-        cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("insight", "action", "readiness", "modules");
+        // 2026-12-12: «Brukerhistorier» right after the key figures by default (System Settings can place it after another section).
+        cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("stories", "insight", "action", "readiness", "modules");
         // 2026-12-04: one heading for plans and readiness, the scope as a chip (was a band heading, a card heading and «(hele prosjektet)»).
         cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().StartWith("Testplaner og klargjøring");
         cut.Find("[data-testid=mto-band][data-band=insight] h2 .ui-tag").TextContent.Should().Be("Hele prosjektet");

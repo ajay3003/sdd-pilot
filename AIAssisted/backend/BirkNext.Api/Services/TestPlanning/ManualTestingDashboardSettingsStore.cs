@@ -20,7 +20,8 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
     {
         lock (_gate)
         {
-            try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<ManualTestingDashboardSettings>(File.ReadAllText(FilePath), Json) ?? new() : new(); }
+            // 2026-12-12: a setup saved before «Brukerhistorier» may name the retired US tiles and chart; they are mapped, never an error.
+            try { return File.Exists(FilePath) ? ManualTestingDashboard.Migrate(JsonSerializer.Deserialize<ManualTestingDashboardSettings>(File.ReadAllText(FilePath), Json) ?? new()) : new(); }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
         }
     }
@@ -28,7 +29,9 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
     /// <summary>Stores the given switches (merged with the saved ones) or resets to defaults. Unknown ids are refused: nothing is written then.</summary>
     public ManualTestingDashboardSettings Save(SaveManualTestingDashboardSettingsRequest request, string actor, DateTimeOffset now)
     {
-        var unknown = (request.Visible?.Keys.AsEnumerable() ?? []).Where(k => !ManualTestingDashboard.IsKnown(k)).ToList();
+        // 2026-12-12: an older client may still send the retired US tiles and chart: mapped to «Brukerhistorier» (an «on») or dropped, never refused.
+        var switches = request.Visible is null ? null : ManualTestingDashboard.MigrateSwitches(request.Visible);
+        var unknown = (switches?.Keys.AsEnumerable() ?? []).Where(k => !ManualTestingDashboard.IsKnown(k)).ToList();
         if (unknown.Count > 0) throw new ArgumentException($"Ukjent del av testoversikten: {string.Join(", ", unknown.Take(5))}.");
         if (request.PlanStructure is { } structure && !PlanStructureTemplates.Known(structure)) throw new ArgumentException($"Ukjent testplanstruktur: {structure}.");
         var tiles = request.Tiles is { } requested ? DashboardKpiTiles.Normalize(requested) : null;
@@ -37,9 +40,14 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
             ? o.Count > 60 || o.Any(id => string.IsNullOrWhiteSpace(id) || id.Length > 64 || !System.Text.RegularExpressions.Regex.IsMatch(id, @"^[A-Za-z0-9][A-Za-z0-9._\-]*$"))
                 ? throw new ArgumentException("Ugyldig rekkefølge for nøkkeltall.") : o.Distinct(StringComparer.Ordinal).ToList()
             : null;
+        var slots = request.Slots is { } sl
+            ? sl.Any(e => e.Key is not (ManualTestingDashboard.StoriesSection or ManualTestingDashboard.TechnicalStoriesSection) || e.Value < 0 || e.Value >= ManualTestingDashboard.SectionSlots(e.Key).Count)
+                ? throw new ArgumentException("Ugyldig plassering av en seksjon.") : sl
+            : null;
         lock (_gate)
         {
             var current = request.ResetToDefaults ? new ManualTestingDashboardSettings() : Read();
+            var priorSlots = current.Slots;
             // 2026-12-06: the two boards share one setup; each board's «Restore defaults» resets only its own parts.
             var technical = current.Visible.Where(e => ManualTestingDashboard.IsTechnical(e.Key)).ToList();
             if (request.ResetLayout)
@@ -47,7 +55,11 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
             if (request.ResetTechnicalLayout)
                 current = current with { Visible = new(current.Visible.Where(e => !ManualTestingDashboard.IsTechnical(e.Key)), StringComparer.Ordinal) };
             var visible = new Dictionary<string, bool>(current.Visible, StringComparer.Ordinal);
-            foreach (var (id, on) in request.Visible ?? []) visible[id] = on;
+            foreach (var (id, on) in switches ?? []) visible[id] = on;
+            var savedSlots = new Dictionary<string, int>(priorSlots ?? [], StringComparer.Ordinal);
+            if (request.ResetLayout) savedSlots.Remove(ManualTestingDashboard.StoriesSection);
+            if (request.ResetTechnicalLayout) savedSlots.Remove(ManualTestingDashboard.TechnicalStoriesSection);
+            foreach (var (id, slot) in slots ?? []) savedSlots[id] = slot;
             var saved = new ManualTestingDashboardSettings
             {
                 Visible = request.ResetToDefaults ? new(StringComparer.Ordinal) : visible, UpdatedAt = now, UpdatedBy = actor,
@@ -55,6 +67,7 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
                 // Tiles: reset → the defaults (null); a list → exactly that list; otherwise kept. Never touches scenarios, plans or cases.
                 Tiles = request.ResetToDefaults || request.ResetTiles ? null : tiles ?? current.Tiles,
                 KpiOrder = request.ResetToDefaults ? null : order ?? current.KpiOrder,
+                Slots = request.ResetToDefaults || savedSlots.Count == 0 ? null : savedSlots,
             };
             Directory.CreateDirectory(directory);
             var temp = FilePath + ".tmp";

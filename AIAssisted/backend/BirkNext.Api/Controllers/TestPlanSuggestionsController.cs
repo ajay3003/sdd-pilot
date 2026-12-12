@@ -502,14 +502,17 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     /// <summary>Testoversikt (2026-11-25): the project's saved test work and its specifications' scenarios, read-only (no discovery, no write).</summary>
     [HttpGet("project/overview")]
-    public Task<ActionResult> Overview([FromQuery] string projectKey, [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusService stories, CancellationToken ct) => Run(async () =>
+    public Task<ActionResult> Overview([FromQuery] string projectKey, [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusService stories,
+        [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusHistory history, CancellationToken ct) => Run(async () =>
     {
         var overview = await service.OverviewAsync(projectKey, ct);
         // User story task status from the shared engine (2026-11-26): the same results Finn og forstå shows on its story cards.
         var status = await stories.StatusAsync(projectKey, null, ct);
+        // 2026-12-12: the change of each story since the previous import of the same application (stored per import; «Brukerhistorier»).
+        var changes = await history.CompareAsync(projectKey, status, ct);
         return Ok(overview with
         {
-            StoryStatusAvailable = status.TasksAvailable,
+            StoryStatusAvailable = status.TasksAvailable, StoryChanges = changes,
             Stories = [.. status.Stories.Select(s => new OverviewStoryStatus(s.StoryKey, s.StoryId, s.Title, s.SpecificationPath, s.Module, s.Status, s.Completed, s.Eligible,
                 s.Open + s.Partial + s.UnknownState))],
         });

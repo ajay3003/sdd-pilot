@@ -30,6 +30,8 @@
         <Button Href="/user-guide#mt-share" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">11 Del og JSON</Button>
         <Button Href="/user-guide#mt-tidy" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">12 Flytt, fjern, arkiver</Button>
         <Button Href="/user-guide#mt-changes" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">13 Når noe endres</Button>
+        <Button Href="/user-guide#mt-stories" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">14 Brukerhistorier</Button>
+        <Button Href="/user-guide#mt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">15 Etter ny import</Button>
     </p>
 
     <Card id="mt-import" Title="1 · Importer prosjektet" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -227,6 +229,47 @@
             </Step>
         </StepList>
     </Card>
+    <Card id="mt-stories" Title="14 · Brukerhistorier i Testoversikt" HeadingLevel="3" Icon="IconName.Tasklist" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Testoversikt" Where="Manual Testing → Testoversikt" WhereHref="/manual-testing" Result="Seksjonen «Brukerhistorier» rett under nøkkeltallene, med én rad per brukerhistorie i spesifikasjonene.">
+                For M2LB står for eksempel «US1 See which reports have arrived for the month» med «Frontend · 009-school-overview-page» under navnet.
+            </Step>
+            <Step Title="Les raden" Result="Implementert · Scenarioer · Med testtilfelle · Bestått · Feilet · Blokkert · Ikke kjørt · Siden forrige import · Neste steg.">
+                «Implementert» er avkryssingene i tasks.md, for eksempel «US-oppgaver fullført». Det er ikke det samme som testet (pek på ordet for å se hvorfor).
+                Resultatene er det siste resultatet per testtilfelle i testplanens gjeldende testrunde. «—» betyr at tallet ikke finnes, aldri 0.
+            </Step>
+            <Step Title="Se fargen" Result="Rød «Må følges opp» øverst, så gul «Testet, ikke ferdig», så grå, og grønn «Ferdig og bestått» nederst.">
+                Rød: oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå. Gul: det er testet, men implementeringen pågår fortsatt.
+                Grønn: oppgavene er fullført og alle testtilfellene har bestått. Grå: statusen er ukjent eller ingenting er testet.
+            </Step>
+            <Step Title="Åpne testtilfellene" Where="Klikk på brukerhistorien" Result="Testplaner åpnes med nøyaktig testtilfellene til brukerhistorien."></Step>
+            <Step Title="Test det som mangler" Where="«Test nå» i kolonnen «Neste steg»" Result="Finn og forstå åpnes med scenarioene som ikke har testtilfelle. Velg ett for «Klargjør AC».">
+                Legg dem i en testplan og forbered testtilfellene som vanlig (<a href="/user-guide#mt-plan">3</a> og <a href="/user-guide#mt-write">4</a>).
+            </Step>
+            <Step Title="Testplaner uten brukerhistorie" Result="Raden «Uten brukerhistorie» nederst, med navnene på testplanene.">
+                Testtilfeller som ikke hører til en brukerhistorie i spesifikasjonene, for eksempel i «US 52881 – kodemappinger …», står der. BirkNext gjetter aldri hvilken brukerhistorie de hører til.
+            </Step>
+            <Step Title="Skjul eller flytt seksjonen" Where="System Settings → Test Planning → Manual Testing dashboard" WhereHref="/admin/system-settings?section=manual-testing&amp;tab=overview" Result="Bryteren «Brukerhistorier» (på som standard) og pilene for plasseringen.">
+                Seksjonen erstatter de fire gamle US-flisene og grafen «Implementeringsframdrift for brukerhistorier».
+            </Step>
+        </StepList>
+    </Card>
+
+    <Card id="mt-after-import" Title="15 · Etter en ny import: hva er nytt?" HeadingLevel="3" Icon="IconName.ArrowsCirclepath" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen" Where="Prosjektkilder" WhereHref="/project-import">Som i <a href="/user-guide#mt-import">1</a>, med den nye ZIP-en for samme prosjekt (for eksempel neste <code>M2LB.zip</code>).</Step>
+            <Step Title="Les banneret" Where="Testoversikt → «Brukerhistorier»" WhereHref="/manual-testing" Result="For eksempel «M2LB (import 19.12): 2 brukerhistorier fullført siden forrige versjon · 1 ny · 0 tilbakegang. 13 av 13 scenarioer i dem har ikke testtilfelle ennå.»">
+                «Forrige import» er forrige ZIP av samme prosjekt. En import av et annet prosjekt i mellomtiden telles ikke. Første gang står det at det ikke er noe å sammenligne med.
+            </Step>
+            <Step Title="Les «Siden forrige import»" Result="Fullført nå · Ny · Pågår videre · Tilbakegang · Uendret · Fjernet.">
+                For M2LB 009 er «US1» og «US4» «Fullført nå» når alle oppgavene deres er avkrysset i den nye versjonen, og «US6» er «Ny» når spesifikasjonen har fått den.
+            </Step>
+            <Step Title="Vis bare det som er endret" Where="«Bare endret siden forrige import»" Result="Bare radene som er fullført, nye, har gått tilbake, har kommet videre eller er fjernet."></Step>
+            <Step Title="Test det som er fullført" Where="«→ Klargjør» i banneret eller «Test nå» på raden" Result="Etter at du har registrert Bestått og Feilet, viser raden tallene. En fullført brukerhistorie med et feilet testtilfelle blir rød.">
+                Finn og forstå åpnes med scenarioene som ikke har testtilfelle ennå. Lag testtilfellene, og kjør dem (<a href="/user-guide#mt-run">7</a>).
+            </Step>
+        </StepList>
+    </Card>
 </section>
 
 <section id="how-to-technical-test" class="ug-section ug-topic" data-topic="how-to-technical-test" aria-labelledby="how-to-technical-test-title">
@@ -259,6 +302,8 @@
         <Button Href="/user-guide#tt-results" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">14 Resultater og rapport</Button>
         <Button Href="/user-guide#tt-export" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">15 Eksport</Button>
         <Button Href="/user-guide#tt-trouble" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">16 Når noe er galt</Button>
+        <Button Href="/user-guide#tt-stories" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">17 Brukerhistorier</Button>
+        <Button Href="/user-guide#tt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">18 Etter ny import</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -510,6 +555,30 @@
             <Step Title="«could not reach the target»">Adressen svarer ikke. Sjekk adressen i Target Environment og at systemet er oppe. Registreres som «Ikke kjørt».</Step>
             <Step Title="«Testmiljøet hører til et annet prosjekt»">Knytt miljøet til dette prosjektet med «Velg eller knytt testmiljø».</Step>
             <Step Title="Se i loggen" Where="Felles → Logging" WhereHref="/logging">Live-loggen og sporet for innlogging uten tilsyn viser hva som skjedde.</Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-stories" Title="17 · Brukerhistorier i Teknisk testoversikt" HeadingLevel="3" Icon="IconName.Tasklist" Color="UiColor.Success" Class="ug-howto-card">
+        <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Åpne Teknisk testoversikt" Where="Technical Testing → Teknisk testoversikt" WhereHref="/technical-testing" Result="Seksjonen «Brukerhistorier» med den tekniske delen av hver brukerhistorie.">
+                Den tekniske delen er scenarioene som er tekniske (en persons valg eller en klassifiseringsregel; for M2LB er for eksempel <code>Proxy/specs/*</code> teknisk)
+                og testtilfellene i testplanene «Teknisk» og «Manuell og teknisk». For M2LB står for eksempel «US1 Developer Onboards and Runs the Service Locally» fra «Proxy · 001-proxy-initial-setup».
+                En brukerhistorie med både manuelle og tekniske scenarioer står på begge oversiktene, hver med sin del.
+            </Step>
+            <Step Title="Les raden og fargen" Result="De samme kolonnene og fargene som i Manual Testing.">Se <a href="/user-guide#mt-stories">Slik tester du manuelt → 14</a>. Resultatene er fra testplanene i Teknisk testing.</Step>
+            <Step Title="Test det som mangler" Where="«Test nå»" Result="Finn og forstå i Teknisk testing åpnes med de tekniske scenarioene uten testtilfelle, klare for «Klargjør AC»."></Step>
+            <Step Title="Skjul eller flytt seksjonen" Where="System Settings → Test Planning → Technical Testing dashboard" WhereHref="/admin/system-settings?section=manual-testing&amp;tab=technical-overview" Result="Bryteren «Brukerhistorier» (på som standard) og pilene for plasseringen."></Step>
+        </StepList>
+    </Card>
+
+    <Card id="tt-after-import" Title="18 · Etter en ny import: hva er nytt?" HeadingLevel="3" Icon="IconName.ArrowsCirclepath" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen" Where="Prosjektkilder" WhereHref="/project-import">Som i <a href="/user-guide#tt-import">1</a>, med den nye ZIP-en for samme prosjekt.</Step>
+            <Step Title="Les banneret" Where="Teknisk testoversikt → «Brukerhistorier»" WhereHref="/technical-testing" Result="For eksempel «M2LB (import 19.12): 1 brukerhistorie fullført siden forrige versjon · 1 ny · 0 tilbakegang.»">
+                Banneret teller bare de tekniske brukerhistoriene. For M2LB Proxy er «US1» «Fullført nå» når den siste oppgaven er avkrysset, og en ny brukerhistorie i spesifikasjonen er «Ny».
+            </Step>
+            <Step Title="Vis bare det som er endret" Where="«Bare endret siden forrige import»" Result="Bare radene som er endret siden forrige import."></Step>
+            <Step Title="Test det som er fullført" Where="«→ Klargjør» eller «Test nå»" Result="Etter Bestått og Feilet viser raden tallene; en fullført brukerhistorie med et feilet testtilfelle blir rød."></Step>
         </StepList>
     </Card>
 </section>

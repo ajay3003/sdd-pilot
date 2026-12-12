@@ -112,6 +112,30 @@ public sealed class TechnicalDashboardTrustTests : BunitContext
         ManualTestingDashboard.TechnicalWidgets.Select(w => w.Id).Should().Contain(["tt.testPlans", "tt.toolResults"], "switched in the same System Settings card as the other «tt.» parts");
     }
 
+    /// <summary>2026-12-12: «Brukerhistorier» is on Technical Testing's board by default with the technical part only: the cases of the Teknisk and
+    /// Felles testplans (never Manual Testing's testplan). This overview stores no specification, so their cases have no spec story and are the
+    /// closing «Uten brukerhistorie» row, named by testplan.</summary>
+    [Fact]
+    public void Brukerhistorier_is_on_Technical_Testings_board_by_default_with_the_technical_part_only()
+    {
+        Host();
+        var cut = Board();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ttd-stories] [data-testid=sto]"));
+        cut.Find("[data-testid=sto]").GetAttribute("data-board").Should().Be("technical");
+        var rows = cut.FindAll("[data-testid=sto-row]");
+        rows.Should().ContainSingle();
+        rows[0].GetAttribute("data-without-story").Should().Be("true");
+        rows[0].QuerySelector("[data-testid=sto-plans]")!.TextContent.Should().Be("Felles testplan · Teknisk testplan");
+    }
+
+    [Fact]
+    public void Brukerhistorier_follows_its_switch_on_Technical_Testings_board()
+    {
+        Host(new ManualTestingDashboardSettings { Visible = new() { [ManualTestingDashboard.TechnicalStoriesSection] = false } });
+        var cut = Board();
+        cut.FindAll("[data-testid=ttd-stories]").Should().BeEmpty();
+    }
+
     [Fact]
     public void Flere_tall_is_not_rendered_when_nothing_would_be_under_it()
     {
