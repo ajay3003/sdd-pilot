@@ -78,6 +78,14 @@ all-green run: runs 3–5 reused run 2's publish (only test code changed after i
 | CoreTesterJourneyWorkflowTests | 2 | **PASSED** 2/2 | 2 |
 | TestDataWorkflowTests | 1 | **PASSED** | 1 |
 
+### New real-data tester journeys (2026-12-12)
+
+`TesterJourneysRealM2lbTests` (real M2LB.zip + M2LB.Common.zip, seeded «Kode 6/7 – manuell test i M2LB», Anand Test Data rows; AQR through a stand-in):
+copy → JSON export → import as own plan → archive → restore; move a case to the technical twin (asks first); Bestått/Feilet, new round, Testrapport;
+Edit and resend B022-0059 → B022-0108; «Del testplan» → another tester imports a read-only «Delt av» copy → «Slutt å dele»; a changed M2LB version →
+«Kildegrunnlaget er endret» → Kildeendringer → «Oppdater planen fra gjeldende kilde». First run: 1 passed, 5 failed — all on product defects P11–P13,
+no test step wrong. After the fixes: **6/6 passed**.
+
 ### Unit and component tests
 
 | Suite | Result |
@@ -85,7 +93,7 @@ all-green run: runs 3–5 reused run 2's publish (only test code changed after i
 | Backend, focused (TestPlanning, ApiCase, RuleCheck, DependencyReview, IntegrationReview, SkoleNaervaer) | 1593 passed, 0 failed, 9 skipped (before the last two backend fixes) |
 | Backend, the two new regression tests | `The_tools_list_the_same_application_plans_as_Testplaner_for_a_newer_import` **fails on the old code** («misses 8 plans»), passes with the fix; with `M03_follows`: 2/2 |
 | Backend, full suite (2026-12-12, run alone, 20 m 51 s) | 8 829 tests: **8 723 passed, 3 failed, 103 skipped**. The 3 failures were stale tests, not product defects (see «Test defects» below: two expected English import texts after 5abf0959 made them Norwegian; one read the Altinn value from the old owner after ae3c4658). After the test fixes the 30 tests of both classes pass (30/30). |
-| Frontend (bUnit), full suite | 11 141 passed / 6 failed / 2 skipped and 11 144 / 3 / 2 in two runs; the failures were *different* AQR page tests each run (WaitFor races under load); all 181 AQR page tests pass when run alone. Pre-existing, not changed. |
+| Frontend (bUnit), full suite (2026-12-12, after the guide change) | 11 150 tests: **11 147 passed, 1 failed, 2 skipped**. The failure, `ApiQualityReviewReadinessLoadingTests.Refresh_keeps_the_last_assessed_readiness_while_evidence_reloads`, is the known AQR page race under full-suite load (earlier runs: 6 and 3 different AQR tests). All 186 AQR page tests pass when run alone (186/186). Not caused by this change. |
 | Frontend, the new race test | `An_earlier_load_without_an_environment_never_overwrites_the_newer_answer` **fails on the old code**, passes with the fix (5/5) |
 
 ## Defects found and fixed
@@ -104,6 +112,9 @@ all-green run: runs 3–5 reused run 2's publish (only test code changed after i
 | P8 | Finn og forstå (A-1) | «Ingenting funnet i kilden» for API/Integrasjon/Ytelse on SkoleService | A specification choice removed contract/source work that never cites a specification | Technical work follows the chosen module when the specification choice is valid | Dashboard tests; A step 3 |
 | P9 | Dependency Review | The M2LB.Common Renovate plan was answered from **another repository's** files; `?section=automation` landed on Summary (DR-1) | No repository scope; landing race | Plan answered only from its own repository, otherwise «… is about M2LB.Common» with how to add it; landing fixed | RenovateRuleCheck tests; ATT Renovate, B 3b |
 | P10 | System Settings → Configuration Health (SS-1) | Horizontal scroll at 390 px | Long values without wrapping | `min-width:0; overflow-wrap:anywhere` | SystemSettingsSections at 390 px |
+| P11 | Testplaner (Manual and Technical Testing) | «… er opprettet», «… er arkivert», «… er gjenopprettet», «… deles nå», «… er fjernet fra delingsmappen» were **never shown** (D1) | After an action the page reloaded with the loading view, which unmounted the plan list and its message | Quiet reload (`ReloadQuietlyAsync`): the loading view only when nothing is shown yet | TesterJourneysRealM2lbTests 1, 2, 3, 5 |
+| P12 | Testplaner → «Importer testplan» | «… er importert som din egen testplan» / «… som en kopi …» lost (D2) | Same reload unmounted the import panel | Same fix | TesterJourneysRealM2lbTests 1, 5 |
+| P13 | Testplan after «Oppdater planen fra gjeldende kilde» | The updated scenario showed again as «Planlagt – ikke klargjort» («2 scenarioer · 1 testtilfelle») (D3) | The refresh moved the case to the scenario's new id but left the planned item on the old id | The planned item follows the case (and a renumbered scenario) | backend `When_a_scenario_gets_a_new_id_…` (fails on the old code: «{"a"} differs», passes with the fix); TesterJourneysRealM2lbTests 6 |
 
 ### Test defects (the test was wrong, the product right)
 

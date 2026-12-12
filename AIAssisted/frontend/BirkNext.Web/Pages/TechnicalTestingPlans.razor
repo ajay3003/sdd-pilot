@@ -60,7 +60,7 @@
             else if (_transferError is { } te) { <p class="mt-alert" role="alert" data-testid="mt-transfer-error">@te</p> }
             @* 2026-12-09 (user: «Technical testing should have its own option»): «Ny testplan» here creates a «Teknisk» plan. *@
             @if (_transfer is null && PlansQuery != "archived" && Api is { } createApi) { <BirkNext.Web.Components.TechnicalTesting.NewTechnicalPlanForm ProjectKey="@(_ws.ProjectKey!)" ProjectName="@_ws.ProjectName" CanWrite="workspace.CanWrite" Api="createApi" Created="RefreshQuietlyAsync" /> }
-            <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
+            <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="ReloadQuietlyAsync" />
             @* 2026-12-06 (user approved): «Resultater fra verktøyene per område» is no longer shown here — it was mostly «Ingen registrert kjøring» and
                repeated the Verktøy pages; the tools' results are on Teknisk testoversikt (TechnicalTestingPresentation.VerifyRoute). *@
         </div>
@@ -144,9 +144,14 @@
     /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
     private BirkNext.Web.Models.LoadingSteps? _steps;
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => LoadAsync(quiet: false);
+
+    /// <summary>2026-12-12 (D1): a reload after an action on a testplan keeps the list mounted, so its confirmation stays visible.</summary>
+    private Task ReloadQuietlyAsync() => LoadAsync(quiet: true);
+
+    private async Task LoadAsync(bool quiet)
     {
-        _loading = true;
+        _loading = !(quiet && _ws is not null);
         var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         // The plan list never needs the discovery or the requirements (the same light read as Manual Testing → Testplaner).
         try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps); }

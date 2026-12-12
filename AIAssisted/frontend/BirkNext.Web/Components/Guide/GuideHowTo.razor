@@ -217,8 +217,14 @@
 
     <Card id="mt-changes" Title="13 · Når prosjektet endres" HeadingLevel="3" Icon="IconName.Bell" Color="UiColor.Danger" Class="ug-howto-card">
         <StepList Color="UiColor.Danger" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Importer den nye versjonen">Arbeidsflyt 1 en gang til. Testplanene dine fortsetter med den nye versjonen.</Step>
-            <Step Title="Se etter «Kilden er endret»">Et testtilfelle der scenarioet er endret, blir merket. BirkNext tilbyr den nye teksten som et forslag; ingenting endres før du godtar det.</Step>
+            <Step Title="Importer den nye versjonen">Arbeidsflyt 1 en gang til, med den nye ZIP-en for samme prosjekt (for eksempel en ny <code>M2LB.zip</code>). Testplanene dine fortsetter med den nye versjonen.</Step>
+            <Step Title="Les kilden på nytt i Finn og forstå" Where="Manual Testing → Finn og forstå" WhereHref="/manual-testing/discover" Result="Testplanen får merket «Kildegrunnlaget er endret».">
+                Testplanen sier «Ny kildeversjon importert … oppdag testscenarier på nytt». Velg modulen igjen, slik at BirkNext leser den nye versjonen. Før det sier panelet «Kilden er ikke endret».
+            </Step>
+            <Step Title="Se hva som er endret" Where="Testplanen → «Kildeendringer»">Panelet viser gammel og ny tekst for hvert scenario som er endret. Ingenting i testplanen er endret ennå.</Step>
+            <Step Title="Godta endringen" Where="«Oppdater planen fra gjeldende kilde»" Result="Testtilfellet har den nye teksten, og scenarioet står fortsatt som klargjort.">
+                Først nå får testtilfellet den nye teksten. Et godkjent testtilfelle går tilbake til gjennomgang.
+            </Step>
         </StepList>
     </Card>
 </section>

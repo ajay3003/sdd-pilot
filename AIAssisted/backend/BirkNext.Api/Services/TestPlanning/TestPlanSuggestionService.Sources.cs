@@ -317,9 +317,18 @@ public sealed partial class TestPlanSuggestionService
             });
         }).ToList();
         var suites = current.Suites.Concat(D.ProjectSuites(cases.Select(c => c.Generated)).Where(s => current.Suites.All(x => x.Id != s.Id))).ToList();
+        // 2026-12-12 (D3, TesterJourneysRealM2lbTests): a case that follows its scenario to a new id takes the plan's planned item with it. Before,
+        // PlannedScenarios kept the old id, so the plan showed the updated scenario again as «Planlagt – ikke klargjort» (2 scenarios · 1 case).
+        var followed = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < cases.Count; i++)
+            if (current.Cases[i].Source.ScenarioId is { Length: > 0 } was && cases[i].Source.ScenarioId is { Length: > 0 } now && was != now) followed.TryAdd(was, now);
+        foreach (var (was, to) in moves) followed.TryAdd(was, to.CandidateId);
+        var planned = current.PlannedScenarios is null ? null
+            : current.PlannedScenarios.Select(p => followed.TryGetValue(p.ScenarioId, out var now) ? p with { ScenarioId = now } : p)
+                .GroupBy(p => p.ScenarioId, StringComparer.Ordinal).Select(g => g.First()).ToList();
         var plan = current with
         {
-            Cases = cases, Suites = suites, SnapshotKey = latest.SnapshotKey, DiscoveryId = latest.DiscoveryId, RuleVersion = E.RuleVersion, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now,
+            Cases = cases, Suites = suites, PlannedScenarios = planned, SnapshotKey = latest.SnapshotKey, DiscoveryId = latest.DiscoveryId, RuleVersion = E.RuleVersion, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now,
             ApplicationKey = latest.Basis?.ApplicationKey ?? current.ApplicationKey, DiscoveryBasis = latest.Basis ?? current.DiscoveryBasis,
         };
         return await WriteAsync(row, plan, ct, "Updated from the current source basis");

@@ -503,7 +503,7 @@
             else if (_mode == CreateMode.E2E) { @E2EPanel() }
             else if (_mode == CreateMode.Import)
             {
-                <BirkNext.Web.Components.ManualTesting.TestPlanImportPanel CurrentProjectKey="@_ws?.ProjectKey" Imported="LoadAsync" Closed="CloseMode" />
+                <BirkNext.Web.Components.ManualTesting.TestPlanImportPanel CurrentProjectKey="@_ws?.ProjectKey" Imported="ReloadQuietlyAsync" Closed="CloseMode" />
             }
 
 
@@ -525,7 +525,7 @@
             @* 2. Saved test plans *@
             @if (_ws.Plans is { } workspace)
             {
-                <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" EditStructure="StructureQuery" Discovery="_ws?.Discovery" LoadDiscovery="EnsureDiscoveryAsync" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
+                <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" EditStructure="StructureQuery" Discovery="_ws?.Discovery" LoadDiscovery="EnsureDiscoveryAsync" ShowArchived="@(PlansQuery == "archived")" Changed="ReloadQuietlyAsync" />
             }
             </div>
 
@@ -1927,9 +1927,16 @@
     /// <summary>2026-12-07: what the page load and the overview are doing (shown with the spinner).</summary>
     private BirkNext.Web.Models.LoadingSteps? _steps, _overviewSteps;
 
-    private async Task LoadAsync()
+    private Task LoadAsync() => LoadAsync(quiet: false);
+
+    /// <summary>2026-12-12 (D1/D2, found by TesterJourneysRealM2lbTests): a reload after an action in Testplaner (copy, archive, restore, share,
+    /// import) keeps the page mounted. The loading view used to replace SavedPlans and the import panel, which then lost the confirmation they had
+    /// just set («… er arkivert», «… er importert som din egen testplan»). The spinner is shown only when there is nothing to show yet.</summary>
+    private Task ReloadQuietlyAsync() => LoadAsync(quiet: true);
+
+    private async Task LoadAsync(bool quiet)
     {
-        _loading = true;
+        _loading = !(quiet && _ws is not null);
         var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         try
         {

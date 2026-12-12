@@ -466,6 +466,27 @@ public sealed partial class SourceDrivenPlanningTests : IAsyncLifetime, IDisposa
         saved.Cases.Should().HaveCount(2, "nothing is lost and saving works");
     }
 
+    [Fact] // 2026-12-12 D3 (TesterJourneysRealM2lbTests): the case follows its scenario to a new id, and so does the plan's planned item
+    public async Task When_a_scenario_gets_a_new_id_a_refresh_moves_the_planned_item_with_the_case_and_nothing_shows_as_not_prepared()
+    {
+        await using var db = Context();
+        var x = Services(db);
+        _discoveries.Store(Result("d-p1", DateTimeOffset.UtcNow.AddHours(-1), DiscoveryBasisKind.Current, Merged("a", "tss-x", "a report from the portal", "f-a")));
+        // As a tester does: plan the scenario («Legg til scenario»), then prepare its case.
+        var planned = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = "import:m", DiscoveryId = "d-p1", CandidateIds = ["a"], ScenarioOnly = true }, "t", default);
+        var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = "import:m", DiscoveryId = "d-p1", CandidateIds = ["a"],
+            DraftId = planned.Id, BaseRevision = planned.Revision }, "t", default);
+        plan.Cases.Should().ContainSingle();
+        plan.PlannedScenarios!.Select(p => p.ScenarioId).Should().Equal(["a"], "the plan plans the scenario its case was prepared from");
+        // The newer source renumbers the same scenario (same identity) and changes its text.
+        _discoveries.Store(Result("d-p2", DateTimeOffset.UtcNow, DiscoveryBasisKind.Current, Merged("a2", "tss-x", "a report from the portal, corrected", "f-a2")));
+
+        var refreshed = await x.Plans.RefreshAsync(plan.Id, plan.Revision, "t", default);
+
+        refreshed.Cases.Single().Source.ScenarioId.Should().Be("a2", "the case follows its scenario");
+        refreshed.PlannedScenarios!.Select(p => p.ScenarioId).Should().Equal(["a2"], "the planned item follows too; the old id would show as «Planlagt – ikke klargjort»");
+    }
+
     // ── Each saved case is compared with its OWN specification, never with the one selected now (2026-11-25) ─────────────────────
 
     private const string SkoleSpec = "SkoleService/specs/001-skoleservice/spec.md", FrontendSpec = "Frontend/specs/002-child-search-profile/spec.md";

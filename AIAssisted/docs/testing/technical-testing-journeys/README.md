@@ -50,13 +50,15 @@ rows); calls that would reach M2LB QA or TT02 go to deterministic stand-ins (no 
 | mt-plan, mt-write, mt-approve | RealM2lbManualTestingTests 6–7; CoreTesterJourney (MT) | Yes / synthetic |
 | mt-environment | CoreTesterJourney (bind environment); SystemSettingsSections | Synthetic |
 | mt-run, mt-report | CoreTesterJourney (pass, Testrapport, JSON) | Synthetic |
-| mt-retest | TechnicalTestingRealM2lbJourney (rounds) | Yes (technical plan) |
+| mt-retest | TechnicalTestingRealM2lbJourney (rounds); TesterJourneysRealM2lb `Own_Kode67_copy_is_run_Bestatt_and_Feilet_…` — **passes** after the D1 fix (failed before only on the lost «… er opprettet» confirmation); Bestått/Feilet, new round «Ikke kjørt», round 1 readable and Testrapport all pass | Yes (technical plan; seeded Kode 6/7 copy) |
 | mt-export | RealM2lbManualTestingTests 8–9 (XLSX, `M2LB\Manuell test`); AzureDevOpsTransfer | Yes |
-| mt-share, mt-tidy, mt-changes | **Gap** — share/import a copy, archive/restore, move case MT→TT with confirmation, «Kilden er endret» after a new version | — |
+| mt-share | TesterJourneysRealM2lb `Del_testplan_another_tester_imports_a_read_only_Delt_av_copy_…` — **passes** after the D1/D2 fix (failed before only on lost confirmations): share file in a temp folder, «Delt av PW Annen Tester» read-only copy, «Kopier testplan» editable, «Slutt å dele» removes the file all pass. The other tester is simulated by a re-keyed copy of the shared file (one installation sees its own file as «Din egen») | Yes (seeded Kode 6/7 copy) |
+| mt-tidy | TesterJourneysRealM2lb `Seeded_Kode67_plan_is_copied_exported_as_JSON_imported_…_archived_and_restored` — **passes** after the D1/D2 fix (failed before only on lost confirmations); copy, JSON export (case title + Anand reference), import as own plan, archive, Gjenopprett pass. `A_case_of_the_own_Kode67_copy_moves_to_the_technical_twin_…` — **passes** after the D1 fix (failed before only on D1); asks first, «Fjernet», twin in Technical Testing with the case pass | Yes |
+| mt-changes | TesterJourneysRealM2lb `A_changed_scenario_in_a_new_M2LB_version_…` (changed copy of the real M2LB.zip, SkoleService scenario 7) — **passes** after the D3 fix (failed before on D3); chip, Kildeendringer old/new text, nothing changed until accepted, accepted text pass. The UI says «Kildegrunnlaget er endret», not «Kilden er endret» as the guide does; the new version must be read in Finn og forstå before Kildeendringer shows it (the chip says so) | Yes |
 | tt-overview, tt-find, tt-plan, tt-plans, tt-results | TechnicalTestingRealM2lbJourney (A) | Yes |
 | tt-environment, tt-signin | AqrUs52881Run (fingerprint, held without sign-in) | Yes (US 52881 rows) |
 | tt-aqr | AqrUs52881Run (13 sent), ApiReviewChecked, Kode67InApiQualityReview, SeededTestplansInTools (B) | Yes |
-| tt-aqr: Edit and resend | AqrRealCalls `Edit_and_resend_…` | **Synthetic call** — gap: resend with the real Anand BirkIds (B022-0059 → B022-0108) |
+| tt-aqr: Edit and resend | AqrRealCalls `Edit_and_resend_…`; TesterJourneysRealM2lb `Edit_and_resend_of_a_GraphQL_barn_call_from_B022_0059_to_B022_0108_…` — **passes** (stand-in answers like the hidden child, difference shown, «edited copy» saved) | Yes (seeded Anand rows; stand-in instead of M2LB QA) |
 | tt-iqr | IntegrationQualityReviewRealM2lb, …RecordRealM2lb | Yes |
 | tt-ptr | PerformanceTestReview (baseline → potential regression), PerformanceTestplans | Stand-in target; seeded Ytelsestest plan |
 | tt-fqr | FrontendQualityReview, B | Stand-in site |
@@ -69,6 +71,14 @@ rows); calls that would reach M2LB QA or TT02 go to deterministic stand-ins (no 
 | tp-testdata | TestData `Kode67_link_edit_delete_and_restore…` | Yes (Kode 6/7 rows) |
 | tp-automated, tp-always | B, AqrUs52881Run, IQR record, Pipeline, PerformanceTestplans | Yes |
 
-**Gaps to close next** (one new class with the real M2LB import): share and import a copy («Delt av»), archive and restore, move a case to the
-technical twin (asks first), a new test round in Manual Testing, «Kilden er endret» after importing a changed version, and Edit and resend with the
-real Anand BirkIds against the stand-in.
+**Result 2026-12-12** (`TesterJourneysRealM2lbTests`, fresh DB `birknext_wf_20261212_085854`, 18 min): 1 passed, 5 failed — every failure is a
+product defect the journeys record and continue past, not a test step:
+
+**Fixed 2026-12-12 (P11–P13 in TEST-REPORT):** D1/D2 — Testplaner and «Importer testplan» reload quietly after an action, so the confirmation stays; D3 — the planned item follows its case to the scenario's new id. Rerun with the real M2LB.zip + M2LB.Common.zip: **6/6 passed** (database birknext_wf_20261212_095425).
+
+D1 Testplaner confirmations («… er opprettet», «… er arkivert», «… er gjenopprettet», «… deles nå», «… er fjernet fra delingsmappen») are never
+shown — `ManualTesting.razor` passes `Changed="LoadAsync"` to SavedPlans, LoadAsync swaps the page for the spinner and the remounted SavedPlans
+loses its message. D2 the same for Importer testplan (`Imported="LoadAsync"`, «… er importert …» lost). D3 after «Oppdater planen fra gjeldende
+kilde» the case follows the new scenario id but the plan's planned-scenario entry keeps the old id
+(`TestPlanSuggestionService.Sources.cs` refresh rewrites `Source.ScenarioId`, not `PlannedScenarios`), so the plan shows «2 scenarioer» and the
+updated scenario again as «Planlagt – ikke klargjort».
