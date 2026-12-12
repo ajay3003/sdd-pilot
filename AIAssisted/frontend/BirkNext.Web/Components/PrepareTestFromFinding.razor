@@ -11,7 +11,7 @@
     }
     else if ((_prepared ?? _context.LinkOf(OriginKey)) is { } link)
     {
-        <p class="ptf-done" data-testid="ptf-prepared">Prepared as a test in «@link.PlanName»: <a href="@FindingTestPreparation.CaseHref(link)" data-testid="ptf-open-case">@link.CaseTitle</a></p>
+        <p class="ptf-done" data-testid="ptf-prepared">Prepared as a test in «@link.PlanName»: <a href="@_context.CaseHref(link)" data-testid="ptf-open-case">@link.CaseTitle</a></p>
     }
     else if (string.IsNullOrWhiteSpace(RunId))
     {

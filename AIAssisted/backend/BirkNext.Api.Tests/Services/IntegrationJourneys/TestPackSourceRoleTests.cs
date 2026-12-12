@@ -244,6 +244,23 @@ public sealed class TestPackSourceRoleTests
         roles.Values.Where(role => role.Requirement == TestPackSourceRequirement.Required).Should().NotContain(role => role.Label.Contains("Terraform", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>D3 (2026-12-12, ToolTabsRealM2lbTests): several M2LB snapshots and none of its integrations (Education CDC, Period Closed) configured:
+    /// IQR Evidence has nothing to bind the source to, so the next step is to add one of those integrations, not «bind one snapshot in IQR Evidence».</summary>
+    [Fact]
+    public async Task SeveralM2lbSnapshots_WithoutAnyOfItsIntegrationsConfigured_LeadToAddingTheIntegrationFirst()
+    {
+        await using var harness = new IntegrationJourneyHarness();
+        harness.Active.Catalog.Extra.Add(Intake);
+        harness.Sources.Snapshots.AddRange([WithFingerprint(M2lb("M2LB.zip"), 'c'), WithFingerprint(M2lb("M2LB (2).zip"), 'b') with { AnalyzedAt = DateTimeOffset.UtcNow.AddDays(-3) }]);
+        var (guidance, _) = await ReadAsync(harness);
+        var m2lb = Source(guidance, "m2lb");
+        m2lb.State.Should().Be(TestPackSourceState.ReviewRequired, "which snapshot is the source is still the tester's choice");
+        m2lb.NextActionTarget.Should().Be("target-environment-integrations");
+        m2lb.Detail.Should().Contain("none of them is configured in this target environment yet");
+        m2lb.NextAction.Should().StartWith("Add ").And.Contain("Review & add");
+        m2lb.Candidates.Should().HaveCount(2, "every matching snapshot is still listed");
+    }
+
     [Fact]
     public async Task SeveralMatchingM2lbSnapshots_AreReviewRequired_UntilOneIsBound_AndTheNewestIsNeverChosen()
     {

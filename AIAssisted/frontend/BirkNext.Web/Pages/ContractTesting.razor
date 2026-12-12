@@ -640,6 +640,7 @@
     private string? _error, _message, _importUrl, _importFileName, _importContent, _importTarget, _importName, _basePath, _environmentName;
     private Guid? _runId;
     private IReadOnlyList<ApiContractSummary>? _contracts;
+    private int _unscopedContracts;
     private ApiContractDetail? _detail;
     private IReadOnlyList<ContractTestView>? _tests;
     private IReadOnlyList<ContractDatasetOption>? _options;
@@ -702,6 +703,9 @@
         if (Api is not { } api) { _error = "Contract Testing is not available in this host."; _loading = false; return; }
         if (_projects is null) (_projects, _) = await api.ProjectsAsync();
         (_contracts, _error) = await api.ProjectContractsAsync(Project);
+        // D5 (2026-12-12): the project's list never holds the contracts that belong to no project, so they are counted from the full list.
+        var (allContracts, _) = await api.ContractsAsync();
+        _unscopedContracts = (allContracts ?? []).Count(c => c.ProjectKey is null);
         if (ShowImport && _importFromSource && (_sourceContracts is null || _sourceProject != Project))
         { (_sourceContracts, var sourceError) = await api.ProjectSourceContractsAsync(Project); _sourceProject = Project; _error ??= sourceError; }
         if (ShowImport && !_deepLinkApplied && FileQuery is { Length: > 0 } && _sourceContracts is not null)
@@ -1857,20 +1861,22 @@
             {
                 <p class="ct-muted" data-testid="ct-configure-noenv">Select an approved Target Environment first (the environment selector of BirkNext); its origin stays authoritative and is never taken from a contract.</p>
             }
-            else if (EffectiveProject is null)
+            else
+            {
+                // 2026-12-12 (ToolTabsStandInTests, D6/D5): contracts imported by file or URL belong to no project by design (a source import adopts them);
+                // say so whether or not a project is chosen, instead of an unexplained «0 contract(s)» or a project list without them.
+                if (_unscopedContracts > 0)
+                {
+                    <p class="ct-muted" role="note" data-testid="ct-configure-unscoped">@_unscopedContracts contract(s) imported from a file or URL are not listed: they belong to no project. Import the contract from the project's source (Import › From Source Analysis) to configure it here.</p>
+                }
+            }
+            @if (_environment is not null && EffectiveProject is null)
             {
                 <p class="ct-muted" data-testid="ct-configure-noproject">Choose the project above: contracts are configured one project at a time.</p>
             }
-            else
+            else if (_environment is not null)
             {
                 var candidates = (_contracts ?? []).Where(c => c.ProjectKey is not null && Matches(_configureFilter ?? "", c.Name, c.Key, c.Module)).ToList();
-                // 2026-12-12 (ToolTabsStandInTests, D6): contracts imported by file or URL belong to no project by design (a source import adopts them);
-                // say so instead of an unexplained «0 contract(s)».
-                var unscoped = (_contracts ?? []).Count(c => c.ProjectKey is null);
-                if (unscoped > 0)
-                {
-                    <p class="ct-muted" role="note" data-testid="ct-configure-unscoped">@unscoped contract(s) imported from a file or URL are not listed: they belong to no project. Import the contract from the project's source (Import › From Source Analysis) to configure it here.</p>
-                }
                 <p class="ct-muted">Environment <strong>@_environmentName</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@_environment.EnvironmentType</Tag> <code>@_environment.TargetUrl</code>. Preview first: nothing is saved or sent until you apply the rows you approve.</p>
                 <div class="ct-filterbar">
                     <input type="search" class="form-control ct-search" placeholder="Search contracts or modules" aria-label="Search contracts" data-testid="ct-configure-search" @bind="_configureFilter" @bind:event="oninput" />

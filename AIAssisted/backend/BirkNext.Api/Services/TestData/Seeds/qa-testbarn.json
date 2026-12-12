@@ -448,7 +448,7 @@
               {
                 "name": "aktivtTiltak",
                 "type": "String",
-                "value": "Paalen (privat)",
+                "value": "Pålen (privat)",
                 "required": false
               },
               {
@@ -628,7 +628,7 @@
               {
                 "name": "aktivtTiltak",
                 "type": "String",
-                "value": "Oppedalen (privat)",
+                "value": "Ospedalen (privat)",
                 "required": false
               },
               {
@@ -898,7 +898,7 @@
               {
                 "name": "aktivtTiltak",
                 "type": "String",
-                "value": "Aashaj avd 2 (privat)",
+                "value": "Asshai avd 2 (privat)",
                 "required": false
               },
               {
@@ -994,7 +994,7 @@
               {
                 "name": "aktivtTiltak",
                 "type": "String",
-                "value": "Themsø bofellesskap (privat)",
+                "value": "Themse bofellesskap (privat)",
                 "required": false
               },
               {

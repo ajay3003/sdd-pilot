@@ -679,6 +679,56 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         page.FindAll("[data-testid=snt-rule-assessment]").Should().OnlyContain(a => a.TextContent == "Not assessed", "missing evidence is never pass or fail");
     }
 
+    /// <summary>D3 (2026-12-12, ToolTabsRealM2lbTests): the M2LB source is bound through Education CDC / Period Closed; when neither is configured the
+    /// summary's action adds one of them first (IQR Evidence offered only «Altinn report intake» — a dead end).</summary>
+    [Fact]
+    public void ArchitectureRules_whose_source_needs_an_unconfigured_integration_lead_to_adding_that_integration_first()
+    {
+        WithTarget();
+        string[] rules = ["mm-no-person", "adapter-forwards"];
+        _journeys.Rules = new ArchitectureRuleReport("skolenaervaer", null, null,
+            [.. rules.Select(id => new ArchitectureRuleFinding(id, id, "A", "B", ArchitectureRuleExpectation.MustDependOn, ArchitectureRuleOutcome.NotAssessed,
+                "Not assessed — this rule requires M2LB source evidence.", [], ""))], [])
+        {
+            RuleSources = [.. rules.Select(id => new ArchitectureRuleSource(id, "m2lb", "M2LB", null, "M2LB.zip", TestPackSourceState.AvailableNotBound))],
+        };
+        _journeys.Guidance = new TestPackSourceGuidance("skolenaervaer", [])
+        {
+            Sources =
+            [
+                new(new TestPackSourceRole("m2lb", "M2LB", "downstream") { Journeys = ["utdanningsdata"], ComponentTokens = ["Skoletjenesten"] }, TestPackSourceState.AvailableNotBound)
+                {
+                    AvailableArchives = ["M2LB.zip"],
+                    Detail = "M2LB source is available (M2LB.zip), but it is bound through Education CDC or Period Closed, and none of them is configured in this target environment yet.",
+                    NextAction = "Add Education CDC or Period Closed in Target Environment → Integrations (Review & add), then bind the source in IQR Evidence",
+                    NextActionTarget = "target-environment-integrations",
+                },
+            ],
+        };
+        var page = Open("architecture-rules");
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-rules-summary-action]").TextContent.Should().Be("Add the integration for M2LB"));
+        page.Find("[data-testid=snt-rules-summary-action]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=integrations");
+        page.Find("[data-testid=snt-rules-summary-reason]").TextContent.Should().Contain("Education CDC or Period Closed").And.Contain("none of them is configured");
+    }
+
+    /// <summary>D2 (2026-12-12, ToolTabsRealM2lbTests): leaving the pack while it still loads crashed the next page — the rest of the load read the
+    /// token of a disposed CancellationTokenSource (ObjectDisposedException). The load now ends quietly.</summary>
+    [Fact]
+    public async Task Leaving_the_pack_while_it_still_loads_ends_the_load_quietly()
+    {
+        WithTarget();
+        _journeys.PacksGate = new TaskCompletionSource();
+        var page = Open();
+        page.WaitForAssertion(() => _journeys.Calls.Should().Contain("packs"));
+
+        await page.InvokeAsync(() => page.Instance.Dispose());
+        _journeys.PacksGate.SetResult();
+        await Task.Delay(200);
+
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("the cut-short load must not surface an error on the next page");
+    }
+
     [Fact]
     public void Rapportmottak_HasNoEditableCopyOfConfiguration()
     {
@@ -881,10 +931,14 @@ public sealed class SkoleNaervaerPackTests : BunitContext
             return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<TestPackDescriptor>>([Descriptor], null, HttpStatusCode.OK));
         }
 
-        public Task<ActiveEventApiResult<IReadOnlyList<IntegrationJourneyPackView>>> PacksAsync(string environmentId, CancellationToken ct = default)
+        /// <summary>When set, the pack read waits for it (a load still in flight when the tester leaves the page).</summary>
+        public TaskCompletionSource? PacksGate { get; set; }
+
+        public async Task<ActiveEventApiResult<IReadOnlyList<IntegrationJourneyPackView>>> PacksAsync(string environmentId, CancellationToken ct = default)
         {
             Calls.Add("packs");
-            return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<IntegrationJourneyPackView>>([Pack], null, HttpStatusCode.OK));
+            if (PacksGate is { } gate) await gate.Task;
+            return new ActiveEventApiResult<IReadOnlyList<IntegrationJourneyPackView>>([Pack], null, HttpStatusCode.OK);
         }
 
         public Task<ActiveEventApiResult<ArchitectureRuleReport>> RulesAsync(string environmentId, string packId, CancellationToken ct = default)

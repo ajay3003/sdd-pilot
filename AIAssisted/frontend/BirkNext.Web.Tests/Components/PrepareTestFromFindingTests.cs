@@ -15,10 +15,10 @@ public sealed class PrepareTestFromFindingTests : BunitContext
     private static readonly Guid PlanId = Guid.NewGuid();
     private readonly Mock<ITestPlanSuggestionsApiService> _api = new();
 
-    private void Host(List<FindingOriginLink>? links = null)
+    private void Host(List<FindingOriginLink>? links = null, ScenarioTestKind planKind = ScenarioTestKind.Manual)
     {
         _api.Setup(a => a.ProjectAsync("proj", "env-qa", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new TestPlanWorkspace { ProjectKey = "proj", Drafts = [new TestPlanDraftSummary(PlanId, "project:proj", "Sprint 12", null, 3, 0, 0, 0, 0, 0, 0, "anna", DateTimeOffset.UtcNow)] }, (string?)null));
+            .ReturnsAsync((new TestPlanWorkspace { ProjectKey = "proj", Drafts = [new TestPlanDraftSummary(PlanId, "project:proj", "Sprint 12", null, 3, 0, 0, 0, 0, 0, 0, "anna", DateTimeOffset.UtcNow) { Kind = planKind }] }, (string?)null));
         _api.Setup(a => a.FindingOriginsAsync("proj", It.IsAny<CancellationToken>())).ReturnsAsync((links ?? [], (string?)null));
         Services.AddSingleton(_api.Object);
         Services.AddScoped(sp => new FindingTestPreparation(sp, () => Task.FromResult<(string?, string?)>(("proj", "env-qa"))));
@@ -39,6 +39,19 @@ public sealed class PrepareTestFromFindingTests : BunitContext
             cut.Find("[data-testid=ptf-open-case]").GetAttribute("href").Should().Be($"manual-testing/plan?draft={PlanId}&case=manual-abc");
             cut.FindAll("[data-testid=ptf-start]").Should().BeEmpty();
         });
+    }
+
+    /// <summary>D1 (2026-12-12, ToolTabsStandInTests): a case prepared in a technical testplan opens in Technical Testing; the Manual Testing editor
+    /// said «Testplanen i lenken finnes ikke (lenger)» for it.</summary>
+    [Theory]
+    [InlineData(ScenarioTestKind.Technical, "technical-testing/plan")]
+    [InlineData(ScenarioTestKind.Both, "technical-testing/plan")]
+    [InlineData(ScenarioTestKind.Manual, "manual-testing/plan")]
+    public void A_prepared_case_opens_in_the_workspace_its_testplan_belongs_to(ScenarioTestKind kind, string route)
+    {
+        Host([new FindingOriginLink($"{TestCaseOrigin.ApiQualityReview}|{Key}", PlanId, "Sprint 12", "manual-abc", "Verify auth")], kind);
+        var cut = Render();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ptf-open-case]").GetAttribute("href").Should().Be($"{route}?draft={PlanId}&case=manual-abc"));
     }
 
     [Fact]

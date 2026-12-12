@@ -424,7 +424,8 @@ public sealed record PlanExecutionView
 /// <summary>Record one scenario result in a plan. <see cref="ExpectedLatestEventId"/> is the latest event the tester saw (null = none): a newer
 /// result recorded meanwhile is a conflict (409), never overwritten silently.</summary>
 public sealed record RecordScenarioResultRequest(string OccurrenceKey, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, Guid? ExpectedLatestEventId,
-    string? CaseId = null, string? Environment = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null, string? EnvironmentId = null);
+    string? CaseId = null, string? Environment = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null, string? EnvironmentId = null,
+    string? RunBy = null);
 
 public sealed record DuplicatePlanRequest(string PlanName, string? SprintLabel = null, string? CreationRequestId = null);
 

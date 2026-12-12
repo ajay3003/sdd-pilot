@@ -135,6 +135,17 @@ public sealed record FrontendQualityCaseVerdict(string CaseId, ReviewCaseVerdict
 /// project's active plans. Only Passed and Failed are written; archived plans never.</summary>
 public sealed record FrontendQualityRecordRequest(string ProjectKey, string RunId, string? Environment, List<FrontendQualityCaseVerdict> Cases);
 
+/// <summary>D4 (2026-12-12): the tools that run a testplan case in the browser and save it through the plan's own «record result» endpoint. A result
+/// they send with <see cref="RecordScenarioResultRequest.RunBy"/> = their name is recorded as run by that tool («kjørt av Performance Test Review»),
+/// like the server-side write-backs of API Quality Review, Frontend Quality Review and Pipeline Review; any other name is ignored (the signed-in user).</summary>
+public static class BrowserToolRunners
+{
+    public const string PerformanceTestReview = "Performance Test Review";
+
+    public static string Actor(string? runBy, string user) =>
+        string.Equals(runBy, PerformanceTestReview, StringComparison.Ordinal) ? PerformanceTestReview : user;
+}
+
 public static class FrontendQualityCaseChecks
 {
     /// <summary>Who a recorded result is by.</summary>

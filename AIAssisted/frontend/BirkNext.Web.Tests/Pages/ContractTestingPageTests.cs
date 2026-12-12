@@ -899,6 +899,18 @@ public sealed class ContractTestingPageTests : BunitContext
         _api.Ran.Should().BeNull();
     }
 
+    /// <summary>D5 (2026-12-12, ToolTabsStandInTests): the note about contracts imported by file or URL (they belong to no project) never showed —
+    /// it counted the project's own list, which never holds them. It is counted from the full list, with or without a chosen project.</summary>
+    [Theory]
+    [InlineData("?mode=configure&project=m2lb")]
+    [InlineData("?mode=configure")]
+    public void Configure_environment_names_contracts_that_belong_to_no_project(string query)
+    {
+        _api.Projects = true;
+        var page = Open(query);
+        page.WaitForAssertion(() => page.Find("[data-testid=ct-configure-unscoped]").TextContent.Should().StartWith("1 contract(s) imported from a file or URL are not listed"));
+    }
+
     [Fact]
     public void Configure_environment_without_a_Target_Environment_explains_instead_of_offering_a_form()
     {

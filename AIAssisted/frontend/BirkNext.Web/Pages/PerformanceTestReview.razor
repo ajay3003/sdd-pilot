@@ -629,7 +629,7 @@
         var occurrence = view?.Occurrences.FirstOrDefault(o => o.CaseIds.Contains(item.CaseId));
         if (occurrence is null) return error ?? "the case is no longer in its testplan";
         var (_, saveError) = await plans.RecordResultAsync(item.PlanId, new RecordScenarioResultRequest(occurrence.Key, status, comment, null, occurrence.Latest?.Id,
-            CaseId: item.CaseId, Environment: _profile?.Name, Actual: comment, EnvironmentId: _profile?.Id));
+            CaseId: item.CaseId, Environment: _profile?.Name, Actual: comment, EnvironmentId: _profile?.Id, RunBy: BrowserToolRunners.PerformanceTestReview));
         return saveError;
     }
 

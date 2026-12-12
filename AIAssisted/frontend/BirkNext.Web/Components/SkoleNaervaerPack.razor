@@ -1137,6 +1137,10 @@
         var (role, label, state) = causes[0];
         var status = _guidance?.Sources.FirstOrDefault(item => item.Role.Key == role);
         var name = label ?? role;
+        // D3 (2026-12-12): when the source is bound through integrations that are not configured yet, the action adds one of them first
+        // (IQR Evidence would have nothing to bind the source to).
+        if (status is { NextActionTarget: "target-environment-integrations" } setup && SourceGuidancePresentation.ActionHref(setup.NextActionTarget) is { } setupHref)
+            return new(blocked.Count, setup.Detail, setup.AvailableArchives, $"Add the integration for {name}", setupHref);
         return state switch
         {
             TestPackSourceState.Missing => new(blocked.Count, $"No {name} source has been imported.", [], $"Import {name} source", "/project-import"),
@@ -1179,7 +1183,9 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // D2 (2026-12-12): leaving the pack while it still loads must not crash the next page: a load cut short by Dispose ends quietly.
         try { await InitializeAsync(); }
+        catch (Exception ex) when (_disposed.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException) { }
         finally { _initialized = true; }
     }
 
@@ -1380,7 +1386,8 @@
 
     public void Dispose()
     {
+        // Cancel only: loads still in flight read _disposed.Token after this, and a disposed source would throw ObjectDisposedException there
+        // (D2, 2026-12-12). A source without a timer holds nothing that needs disposing.
         _disposed.Cancel();
-        _disposed.Dispose();
     }
 }

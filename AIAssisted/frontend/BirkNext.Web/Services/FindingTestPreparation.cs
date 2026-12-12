@@ -10,10 +10,14 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public sealed class FindingTestPreparation(IServiceProvider services, Func<Task<(string? ProjectKey, string? EnvironmentId)>>? project = null)
 {
-    public sealed record Plan(Guid Id, string Name);
+    /// <summary>Technical: the plan lives in Technical Testing, so its case opens there and never in the Manual Testing editor.</summary>
+    public sealed record Plan(Guid Id, string Name, bool Technical = false);
     public sealed record Context(string? ProjectKey, IReadOnlyList<Plan> Plans, IReadOnlyList<FindingOriginLink> Links, string? Problem)
     {
         public FindingOriginLink? LinkOf(string originKey) => Links.FirstOrDefault(l => l.OriginKey == originKey);
+
+        /// <summary>The link's case in the workspace its plan belongs to.</summary>
+        public string CaseHref(FindingOriginLink link) => FindingTestPreparation.CaseHref(link, Plans.FirstOrDefault(p => p.Id == link.DraftId)?.Technical ?? false);
     }
 
     private Task<Context>? _context;
@@ -42,7 +46,7 @@ public sealed class FindingTestPreparation(IServiceProvider services, Func<Task<
         var (workspace, error) = await api.ProjectAsync(key, environment);
         if (workspace is null) return new(key, [], [], error ?? "The application's test plans could not be read.");
         var (links, _) = await api.FindingOriginsAsync(key);
-        return new(key, [.. workspace.Drafts.Select(d => new Plan(d.Id, d.PlanName))], links ?? [], null);
+        return new(key, [.. workspace.Drafts.Select(d => new Plan(d.Id, d.PlanName, TestPlanKinds.InTechnicalTesting(d.Kind)))], links ?? [], null);
     }
 
     /// <summary>Adds one case prepared from <paramref name="origin"/> to the chosen plan (its current revision read first); the same finding again
@@ -61,8 +65,8 @@ public sealed class FindingTestPreparation(IServiceProvider services, Func<Task<
             : (new FindingOriginLink(origin.Key, draft.Id, draft.PlanName, prepared.Source.ScenarioId, prepared.EffectiveTitle), null);
     }
 
-    /// <summary>The exact case of a link in Plan &amp; prepare.</summary>
-    public static string CaseHref(FindingOriginLink link) => $"manual-testing/plan?draft={link.DraftId}&case={Uri.EscapeDataString(link.CaseId)}";
+    /// <summary>The exact case of a link in Plan &amp; prepare of the plan's own workspace (a technical plan opens in Technical Testing).</summary>
+    public static string CaseHref(FindingOriginLink link, bool technical) => $"{TestingWorkspaceRoutes.Plan(technical)}?draft={link.DraftId}&case={Uri.EscapeDataString(link.CaseId)}";
 
     /// <summary>The exact review run a case's origin came from (the review opens that run, or says it is gone — never another).</summary>
     public static string OriginHref(TestCaseOrigin origin) => origin.Review switch

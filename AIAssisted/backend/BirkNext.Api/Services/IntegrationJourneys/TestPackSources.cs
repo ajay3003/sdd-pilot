@@ -158,6 +158,24 @@ public static class TestPackSources
                 NextAction = "Check the binding in IQR Evidence", NextActionTarget = "iqr-evidence",
             };
         var noTarget = string.IsNullOrWhiteSpace(context.EnvironmentId);
+        // D3 (2026-12-12): a role bound through its own integrations, none of which is configured in this target environment, cannot be bound in
+        // IQR Evidence yet (no integration to bind it to): the next step is to add one of those integrations, never a binding page with nothing to offer.
+        if (!noTarget && role.IntegrationRequirementKeys.Count > 0 && names.Length == 0 && candidates.Count > 0)
+        {
+            var needed = pack.Journeys.SelectMany(journey => journey.Integrations)
+                .Where(requirement => role.IntegrationRequirementKeys.Contains(requirement.Key, StringComparer.Ordinal))
+                .Select(requirement => requirement.Label).Distinct(StringComparer.Ordinal).ToArray();
+            var neededText = needed.Length > 0 ? string.Join(" or ", needed) : "the integration that uses it";
+            // Several different snapshots still need the tester's choice (ReviewRequired); only the next step changes.
+            var several = candidates.Select(candidate => candidate.Fingerprint).Distinct(StringComparer.Ordinal).Count() > 1;
+            return new(role, several ? TestPackSourceState.ReviewRequired : TestPackSourceState.AvailableNotBound)
+            {
+                AvailableArchives = available, Integrations = names, Candidates = candidates,
+                Detail = $"{role.Label} source is available ({string.Join(", ", available)}), but it is bound through {neededText}, and none of them is configured in this target environment yet.",
+                NextAction = $"Add {neededText} in Target Environment → Integrations (Review & add), then bind {(several ? "one snapshot" : "the source")} in IQR Evidence",
+                NextActionTarget = "target-environment-integrations",
+            };
+        }
         // Several snapshots of different content match and none is bound: which one is the source is the tester's choice, never the newest.
         if (candidates.Select(candidate => candidate.Fingerprint).Distinct(StringComparer.Ordinal).Count() > 1)
             return new(role, TestPackSourceState.ReviewRequired)
