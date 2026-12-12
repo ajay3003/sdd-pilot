@@ -18,6 +18,26 @@ Used by `ToolTabsStandInTests.Dependency_Review_SBOM_deployed_evidence_and_inven
 The deployed-capture step uses no file: its Blazor boot manifest (`PersonService.Web.wasm`, `MudBlazor.wasm`,
 `System.Text.Json.wasm`) is served by an in-test stand-in site on `localhost`.
 
+## iqr-message-verification/
+
+Used by `IqrLocalVerificationTests.Runtime_message_verification_reads_the_local_stand_in_labels_it_and_stores_delivered_and_rejected_verdicts`.
+`scripts/run-workflow-tests.ps1` points the isolated API at this file (`BirkNext__LocalMessageTelemetryFile`, read only in Local Tester Mode)
+when that class is part of the run; every other run keeps the Azure Log Analytics provider.
+
+| File | What it is | How it was made |
+|------|------------|-----------------|
+| `message-telemetry.json` | Synthetic **local stand-in** events for two MU message ids: `…8d01` with an MM outcome `Mottatt` (attempt 1, receipt `Sendt`) and a Skoletjenesten intake answer `Mottatt`; `…8d02` with an MM outcome `Avvist (UGYLDIG_TIMEVERDI)` and a Skoletjenesten answer `Avvist` with Aarsakskode `UGYLDIG_TIMEVERDI`. Times are relative (`ageMinutes` before the read), so the observation window applies the same way on every run. | Written by hand from the field names of MM's documented `MeldingUtfall` event and Skoletjenesten's intake log line (the shape `LogAnalyticsSkoleNaervaerMessageTelemetry` reads). Not copied from any environment; proves nothing about MM or Skoletjenesten. |
+
+## iqr-prepare-test/
+
+Used by `IqrLocalVerificationTests.A_contract_fault_gives_an_IQR_finding_that_is_prepared_into_a_technical_testplan_whose_case_links_back_to_that_run`
+(uploaded in Target Environment › Integrations as the contracts of a test-owned Event Hub integration).
+
+| File | What it is | How it was made |
+|------|------------|-----------------|
+| `person-cdc.producer.schema.json` | JSON Schema of a synthetic BIRK Person CDC event (complete Debezium envelope `before`/`after`/`source`/`op`; `after` has PersonId, Fornavn, Etternavn). | Written by hand. |
+| `person-cdc.consumer.schema.json` | What a synthetic consumer requires: `after.PersonId` and `after.Fodselsnummer` — a field the producer does not define, so IQR's `contract-incompatible` rule reports REQUIRED_FIELD_MISSING. | Written by hand: a deliberate, realistic contract fault. |
+
 ## story-status/
 
 Used by `StoryStatusRealM2lbTests` (Testoversikt «Brukerhistorier» after a new import, on both boards). Only the build script is committed: the two

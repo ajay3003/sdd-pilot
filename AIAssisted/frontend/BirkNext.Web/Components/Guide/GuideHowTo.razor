@@ -447,6 +447,9 @@
             <Step Result="«N av M scenarioer er klare». En prøvekjøring blir aldri registrert i en testplan." Title="Skolenærvær: prøvekjør først" Where="«Skolenærvær» → «Kjør alle»">
                 Sjekker hvert scenario og lager XML-en uten å sende noe.
             </Step>
+            <Step Result="En dom per påstand (for eksempel «MM delivered» → «Skoletjenesten answered 200 Mottatt») og en samlet dom, lagret under «Earlier verifications». «Not evaluated» betyr at bevisene ikke viser det — aldri at meldingen feilet." Title="Verifiser én melding (bare lesing)" Where="«Skolenærvær» → «Verifisering» → «Runtime Message Verification»">
+                Skriv inn MU-meldings-id-en du har, og velg forventet utfall. MM- og Skoletjenesten-bevis leses bare når integrasjonene deres er satt opp i Target Environment → Integrations, på en plattform med Log Analytics-arbeidsområde (Service Bus: «Configure Azure runtime access»).
+            </Step>
             <Step Title="En ekte handling">For eksempel lås en testperiode i Local M2LB. Svaret vises (Locked, eller Failed når målet ikke svarer).</Step>
             <Step Result="«Registrert 1», deretter «Allerede registrert». Å registrere på nytt gir aldri et resultat til." Title="Registrer det én gang" Where="«Historikk» → raden → «Registrer i testplaner»">
             </Step>

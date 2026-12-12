@@ -1,0 +1,23 @@
+{
+  "about": "SYNTHETIC local stand-in events for BirkNext's Runtime Message Verification journey test (IqrLocalVerificationTests). Not MM or Skoletjenesten telemetry; made up by hand. ageMinutes = minutes before the read.",
+  "messages": [
+    {
+      "messageId": "5b1e2c4d-7a8f-4c3b-9d2e-1f0a6b7c8d01",
+      "mm": [
+        { "ageMinutes": 46, "utfall": "Mottatt", "aarsak": null, "forsoek": 1, "kvittering": "Sendt", "koeMeldingId": "koe-standin-0001", "meldingstype": "Skolenaervaersrapport", "versjon": "2.0.0" }
+      ],
+      "skole": [
+        { "ageMinutes": 46, "utfall": "Mottatt", "aarsakskode": "-", "periode": "2026-11", "tillegg": false }
+      ]
+    },
+    {
+      "messageId": "5b1e2c4d-7a8f-4c3b-9d2e-1f0a6b7c8d02",
+      "mm": [
+        { "ageMinutes": 31, "utfall": "Avvist", "aarsak": "UGYLDIG_TIMEVERDI", "forsoek": 1, "kvittering": "Sendt", "koeMeldingId": "koe-standin-0002", "meldingstype": "Skolenaervaersrapport", "versjon": "2.0.0" }
+      ],
+      "skole": [
+        { "ageMinutes": 31, "utfall": "Avvist", "aarsakskode": "UGYLDIG_TIMEVERDI", "periode": "2026-11", "tillegg": false }
+      ]
+    }
+  ]
+}

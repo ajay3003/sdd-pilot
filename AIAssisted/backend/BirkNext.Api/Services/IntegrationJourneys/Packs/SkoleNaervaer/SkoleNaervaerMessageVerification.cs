@@ -111,6 +111,8 @@ public interface ISkoleNaervaerMessageTelemetry
 {
     Task<MessageTelemetryRead<MmOutcomeEvent>> MmOutcomesAsync(IntegrationPlatform platform, Guid messageId, int windowHours, CancellationToken ct);
     Task<MessageTelemetryRead<SkoleIntakeEvent>> SkoleIntakeAsync(IntegrationPlatform platform, Guid messageId, int windowHours, CancellationToken ct);
+    /// <summary>Null for real telemetry; a short label (e.g. "local stand-in") when the reads come from a local stand-in, shown with every read.</summary>
+    string? StandInLabel => null;
 }
 
 /// <summary>
@@ -219,6 +221,8 @@ public sealed class SkoleNaervaerMessageEvidence(IntegrationJourneyRunStore hist
     public const string SkoleProvider = "skole-telemetry";
     public const string CoverageProvider = "skole-graphql";
     public const string BufdataProvider = "bufdata";
+    /// <summary>The stand-in label of the telemetry provider in use (null for real telemetry), for readiness rows.</summary>
+    public string? TelemetryStandIn => telemetry.StandInLabel;
     internal static readonly string[] MmTokens = ["MM", "Meldingsutvekslermottak", "Meldingsutvekslermottaket"];
     internal static readonly string[] SkoleTokens = ["Skoletjenesten", "Skolenærværsrapport", "Skolenaervaersrapport"];
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
@@ -279,6 +283,10 @@ public sealed class SkoleNaervaerMessageEvidence(IntegrationJourneyRunStore hist
         // MM and Skoletjenesten: only for an MU message id, only through an approved, enrolled IQR integration's telemetry scope.
         const string mmBasis = "MM outcome event MeldingUtfall (contracts/utfallshendelser.md: documented schema, not runtime verified).";
         const string skoleBasis = "Skoletjenesten intake log line (field names from its log template; its deployed telemetry schema is not documented).";
+        // A local stand-in (Local Tester Mode + explicit setting only) is named in the provider's name and basis, never shown as MM/Skoletjenesten telemetry.
+        var standIn = telemetry.StandInLabel;
+        string Named(string name) => standIn is null ? name : $"{name} ({standIn})";
+        string Based(string basis) => standIn is null ? basis : $"Local stand-in: synthetic events from a local file, not Azure telemetry and not runtime evidence of MM or Skoletjenesten. Shape: {basis}";
         MessageEvidenceProviderStatus mm, skole;
         IReadOnlyList<MmOutcomeEvent> mmEvents = [];
         IReadOnlyList<SkoleIntakeEvent> skoleEvents = [];
@@ -299,7 +307,7 @@ public sealed class SkoleNaervaerMessageEvidence(IntegrationJourneyRunStore hist
             {
                 var read = await telemetry.MmOutcomesAsync(mmPlatform, messageId, input.WindowHours, ct);
                 mmEvents = read.Rows;
-                mm = new(MmProvider, "MM outcome events", "MM", read.State, read.Detail, mmBasis, read.CapturedAt, "MM team");
+                mm = new(MmProvider, Named("MM outcome events"), "MM", read.State, read.Detail, Based(mmBasis), read.CapturedAt, "MM team");
             }
             var (skolePlatform, skoleState, skoleDetail) = Scope(catalog, context.Environment, SkoleTokens, "Skoletjenesten");
             if (skolePlatform is null) skole = Status(SkoleProvider, "Skoletjenesten intake log", "Skoletjenesten", skoleState, skoleDetail, skoleBasis, "Skole team");
@@ -307,7 +315,7 @@ public sealed class SkoleNaervaerMessageEvidence(IntegrationJourneyRunStore hist
             {
                 var read = await telemetry.SkoleIntakeAsync(skolePlatform, messageId, input.WindowHours, ct);
                 skoleEvents = read.Rows;
-                skole = new(SkoleProvider, "Skoletjenesten intake log", "Skoletjenesten", read.State, read.Detail, skoleBasis, read.CapturedAt, "Skole team");
+                skole = new(SkoleProvider, Named("Skoletjenesten intake log"), "Skoletjenesten", read.State, read.Detail, Based(skoleBasis), read.CapturedAt, "Skole team");
             }
         }
         return new MessageEvidenceSnapshot(input, source, matches, altinn, mm, mmEvents, skole, skoleEvents, now);
@@ -504,14 +512,16 @@ public static class SkoleNaervaerMessageVerification
         }
         else result.Add(new("Altinn", Stage(s.Altinn.State), s.Altinn.Detail, SkoleNaervaerMessageEvidence.AltinnProvider, null, "—", [], "Nothing is reconstructed without a recorded run."));
 
+        // Events from the local stand-in say so in their own summary (the journey line shows only the summary).
+        string mmTag = StandIn(s.Mm) ? "Local stand-in: " : "", skoleTag = StandIn(s.Skole) ? "Local stand-in: " : "";
         foreach (var e in s.MmEvents)
-            result.Add(new("MM", MessageEvidenceStage.MmProcessingObserved, $"MM outcome {e.Utfall}{(e.Aarsak is { } reason ? $" ({reason})" : "")}, attempt {e.Forsoek?.ToString(CultureInfo.InvariantCulture) ?? "?"}.",
+            result.Add(new("MM", MessageEvidenceStage.MmProcessingObserved, $"{mmTag}MM outcome {e.Utfall}{(e.Aarsak is { } reason ? $" ({reason})" : "")}, attempt {e.Forsoek?.ToString(CultureInfo.InvariantCulture) ?? "?"}.",
                 SkoleNaervaerMessageEvidence.MmProvider, e.At, "MuMeldingId (exact)", MmFacts(e, s.MmEvents.Count),
                 e.Utfall == "Mottatt" ? "Mottatt means Skoletjenesten answered 200 Mottatt; it does not show the internal outcome." : ""));
         if (s.MmEvents.Count == 0) result.Add(new("MM", Stage(s.Mm.State), s.Mm.Detail, SkoleNaervaerMessageEvidence.MmProvider, null, "MuMeldingId", [], "Not observed is not failed."));
         foreach (var e in s.SkoleEvents)
             result.Add(new("Skoletjenesten", e.AcknowledgedWithoutEffect ? MessageEvidenceStage.SkoleProcessingObserved : MessageEvidenceStage.SkoleHttpResponseObserved,
-                e.AcknowledgedWithoutEffect ? "Tillegg acknowledged without effect." : $"Answered {e.Utfall}{(e.Aarsakskode is { } code and not "-" ? $" ({code})" : "")}.",
+                e.AcknowledgedWithoutEffect ? $"{skoleTag}Tillegg acknowledged without effect." : $"{skoleTag}Answered {e.Utfall}{(e.Aarsakskode is { } code and not "-" ? $" ({code})" : "")}.",
                 SkoleNaervaerMessageEvidence.SkoleProvider, e.At, "MeldingId (exact)", SkoleFacts(e), "An HTTP answer is not the internal outcome."));
         if (s.SkoleEvents.Count == 0)
             result.Add(new("Skoletjenesten", Stage(s.Skole.State), s.Skole.Detail, SkoleNaervaerMessageEvidence.SkoleProvider, null, "MeldingId", [], "Not observed is not failed."));
@@ -521,6 +531,8 @@ public static class SkoleNaervaerMessageVerification
             "Prepared delivery rows are not a Bufdata receipt."));
         return result;
     }
+
+    private static bool StandIn(MessageEvidenceProviderStatus provider) => provider.EvidenceBasis.StartsWith("Local stand-in", StringComparison.Ordinal);
 
     private static MessageEvidenceStage Stage(MessageEvidenceProviderState state) => state switch
     {

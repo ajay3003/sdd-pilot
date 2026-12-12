@@ -191,9 +191,19 @@ try {
         Write-Host "AQR stand-in: certificate $($aqrStandIn.Thumbprint), upstream proxy 127.0.0.1:$aqrStandInPort for the isolated API."
     }
     else { Write-Host 'AQR stand-in: no trusted certificate for aqr-standin.birknext.test in CurrentUser\My; AqrUs52881RunWorkflowTests will be skipped.' }
+    # 2026-12-12: IqrLocalVerificationTests runs Runtime Message Verification against a LOCAL STAND-IN for MM / Skoletjenesten telemetry: the
+    # isolated API (Local Tester Mode) reads synthetic events from the committed journey test data instead of Azure Log Analytics, and labels
+    # them as a local stand-in. Set only when that class is part of this run; every other run keeps the Log Analytics provider.
+    $messageTelemetryFile = Join-Path $ai 'testdata\journeys\iqr-message-verification\message-telemetry.json'
+    $localMessageTelemetry = if ($Filter) { $Filter -match 'IqrLocalVerificationTests' } else { -not $Classes -or ($Classes -contains 'IqrLocalVerificationTests') }
+    if ($localMessageTelemetry) {
+        if (-not (Test-Path $messageTelemetryFile)) { throw "Local message telemetry stand-in file not found: $messageTelemetryFile" }
+        $env:BirkNext__LocalMessageTelemetryFile = $messageTelemetryFile
+        Write-Host "Message verification: local stand-in telemetry from $messageTelemetryFile (not Azure) for IqrLocalVerificationTests."
+    }
     $started += Start-Process dotnet -ArgumentList 'BirkNext.Api.dll' -WorkingDirectory $apiDir -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'api.log') -RedirectStandardError (Join-Path $logs 'api-error.log')
-    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR', 'LocalHttpsProxy__UpstreamProxy', 'LocalHttpsProxy__Port') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR', 'LocalHttpsProxy__UpstreamProxy', 'LocalHttpsProxy__Port', 'BirkNext__LocalMessageTelemetryFile') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     $started += Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot 'workflow-tests\serve-web.cjs')`"", "`"$(Join-Path $webDir 'wwwroot')`"", $WebPort -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'web.log') -RedirectStandardError (Join-Path $logs 'web-error.log')
     $ready = $false
@@ -223,6 +233,7 @@ try {
     $env:BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE = $launchCode
     $env:BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT = "$TranslatePort"
     if ($aqrStandIn) { $env:BIRKNEXT_AQR_STANDIN_PORT = "$aqrStandInPort"; $env:BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT = $aqrStandIn.Thumbprint }
+    if ($localMessageTelemetry) { $env:BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE = $messageTelemetryFile }
     if ($M2lbArchive) { $env:BIRKNEXT_M2LB_MANUAL_ARCHIVE = (Resolve-Path $M2lbArchive).Path }
     # 2026-12-09: RealM2lbProjectSourcesTests imports M2LB with these component ZIPs in one go through Project Sources.
     if ($M2lbComponentArchives) { $env:BIRKNEXT_M2LB_COMPONENT_ARCHIVES = (($M2lbComponentArchives | ForEach-Object { (Resolve-Path $_).Path }) -join ';') }
@@ -302,7 +313,7 @@ finally {
     foreach ($p in $started) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
     if ($standinStarted) { podman rm --force --ignore birknext-pt-standin | Out-Null }
     if ($fqrStandinStarted) { podman rm --force --ignore birknext-fqr-standin | Out-Null }
-    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT', 'BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     if ($databaseCreated -and -not $KeepDatabase) {
         Start-Sleep -Seconds 2
         podman exec $PostgresContainer psql -U $PostgresUser -d postgres -c "DROP DATABASE IF EXISTS $Database WITH (FORCE);" | Out-Null

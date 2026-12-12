@@ -382,6 +382,25 @@ public sealed class ServiceBusUiTests : BunitContext
         _api.SavedPlatforms.Should().BeEmpty();
     }
 
+    // 2026-12-12 (regression): a Service Bus platform could not name a telemetry source in the form, so Runtime Message Verification's MM and
+    // Skolenærværsrapport integrations on it stayed «names no telemetry source» with no way forward. The workspace id is now edited and kept.
+    [Fact]
+    public void ServiceBusRuntimeFormSavesTheLogAnalyticsWorkspaceAndRejectsANonGuid()
+    {
+        var cut = Pane(ServiceBusPresentation.Focus);
+        cut.Find("[data-testid=ip-runtime-workspace]").Change("not-a-guid");
+        cut.Find("[data-testid=ip-runtime-save]").Click();
+        cut.Find("[data-testid=ip-runtime-error]").TextContent.Should().Contain("workspace id is a GUID");
+        _api.SavedPlatforms.Should().BeEmpty();
+
+        cut.Find("[data-testid=ip-runtime-workspace]").Change(" 0f3c2b1a-5d4e-4f60-8a7b-9c0d1e2f3a4b ");
+        cut.Find("[data-testid=ip-runtime-save]").Click();
+        cut.WaitForAssertion(() => _api.SavedPlatforms.Should().ContainSingle());
+        _api.SavedPlatforms[0].RuntimeEvidence!.TelemetryWorkspaceId.Should().Be("0f3c2b1a-5d4e-4f60-8a7b-9c0d1e2f3a4b");
+        _api.SavedPlatforms[0].RuntimeEvidence!.TelemetryConfigured.Should().BeTrue();
+        _api.SavedPlatforms[0].ServiceBusTopology.Should().NotBeNull("only the runtime settings change; the topology is kept");
+    }
+
     private IRenderedComponent<IntegrationQualityReview> Iqr()
     {
         var context = new Mock<IFrontendAnalysisContextFactory>();

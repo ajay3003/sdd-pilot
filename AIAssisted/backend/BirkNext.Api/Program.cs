@@ -1122,7 +1122,13 @@ builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.IJourney
 builder.Services.AddSingleton<BirkNext.Api.Services.AltinnTesting.AltinnStorageInstanceReader>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.IJourneyStepObserver, BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerAltinnInstanceObserver>();
 // Message verification (read-only): one observer over BirkNext's run history and approved MM / Skoletjenesten telemetry.
-builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.ISkoleNaervaerMessageTelemetry, BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.LogAnalyticsSkoleNaervaerMessageTelemetry>();
+// 2026-12-12: Log Analytics unless BirkNext:LocalMessageTelemetryFile names a file AND Local Tester Mode is active; then a labelled local stand-in
+// (synthetic events for the isolated workflow stack, never presented as Azure telemetry).
+builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.LogAnalyticsSkoleNaervaerMessageTelemetry>();
+builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.ISkoleNaervaerMessageTelemetry>(sp =>
+    new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SelectingSkoleNaervaerMessageTelemetry(
+        sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTrustedExecution>(), sp.GetRequiredService<IConfiguration>(),
+        sp.GetRequiredService<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.LogAnalyticsSkoleNaervaerMessageTelemetry>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerMessageEvidence>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.IJourneyStepObserver, BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerMessageVerificationObserver>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.IntegrationJourneyRunGate>();

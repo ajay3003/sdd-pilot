@@ -903,7 +903,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
     }
 
     /// <summary>Message verification evidence sources: shown, never gating (a verification records what it could and could not read).</summary>
-    private static IEnumerable<JourneyPrerequisite> VerificationPrerequisites(JourneyPackContext context)
+    private static IEnumerable<JourneyPrerequisite> VerificationPrerequisites(JourneyPackContext context, string? standIn = null)
     {
         string[] only = [MessageVerificationScenario];
         foreach (var (key, label, tokens, component) in new[]
@@ -915,7 +915,9 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
             var (platform, state, detail) = SkoleNaervaerMessageEvidence.Scope(context.Catalog, context.TrustedEnvironment, tokens, component);
             yield return new(key, label, JourneyPrerequisiteCategory.Observation, platform is not null ? JourneyReadinessState.Ready
                     : state == MessageEvidenceProviderState.NotConfigured ? JourneyReadinessState.NotConfigured : JourneyReadinessState.NotReady,
-                platform is not null ? $"Configured: platform {platform.Id} names a telemetry source. Configured is not authorized: the backend identity's access is checked when it is read." : detail,
+                platform is null ? detail
+                : standIn is not null ? $"Configured: platform {platform.Id} names a telemetry source, but this backend reads a {standIn} instead (synthetic events from a local file, Local Tester Mode only): not Azure telemetry, not runtime evidence."
+                : $"Configured: platform {platform.Id} names a telemetry source. Configured is not authorized: the backend identity's access is checked when it is read.",
                 Mandatory: false, Scenarios: only) { Source = TargetEnvironmentSource };
         }
         yield return new("evidence:skole-graphql", "Skoletjenesten GraphQL (coverage)", JourneyPrerequisiteCategory.Observation, JourneyReadinessState.NotAvailable,
@@ -1264,7 +1266,7 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
                     Source("Skolenærværsrapport", ["Skolenærværsrapport", "Skolenaervaersrapport"], M2lbSource) with { Mandatory = false },
                     new JourneyPrerequisite("report-verifier", "Skolenærværsrapport verification", JourneyPrerequisiteCategory.DownstreamVerification, JourneyReadinessState.NotAvailable,
                         "No read contract for the report service exists, so report state, mapping and Person lookup outcome cannot be verified.", Mandatory: false) { Source = BirkNextSource },
-                    .. VerificationPrerequisites(context),
+                    .. VerificationPrerequisites(context, messageEvidence?.TelemetryStandIn),
                 ];
             }
 

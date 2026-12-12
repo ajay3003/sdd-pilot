@@ -1300,6 +1300,7 @@
     {
         public string? SubscriptionId { get; set; }
         public int? ReviewWindowHours { get; set; }
+        public string? TelemetryWorkspaceId { get; set; }
     }
 
     protected override async Task OnParametersSetAsync()
@@ -1530,6 +1531,10 @@
             <label class="ip-field">Azure subscription id (Service Bus namespace metadata) <TextInput Class="form-control ip-mono" @ref="_runtimeFocus" data-testid="ip-runtime-subscription" @bind-Value="_runtime.SubscriptionId" Immediate="false" /></label>
             <p class="ip-muted">Resource group @(platform.ResourceGroup ?? "not configured") · namespace @(platform.Namespace ?? "not configured"). Read-only metadata GETs with the instance's Azure identity (Reader); no message is read.</p>
             <label class="ip-field">Review window (hours) <NumberInput min="1" max="168" Class="form-control" data-testid="ip-runtime-window" @bind-Value="_runtime.ReviewWindowHours" /></label>
+            @* 2026-12-12: the telemetry source of the applications on this namespace (e.g. MM, Skolenærværsrapport). Runtime Message Verification reads
+               their events only through a platform that names one; before, a Service Bus platform could not name one in the form (a dead end). *@
+            <label class="ip-field">Log Analytics workspace id (optional) <TextInput Class="form-control ip-mono" data-testid="ip-runtime-workspace" aria-describedby="ip-sb-workspace-help" @bind-Value="_runtime.TelemetryWorkspaceId" Immediate="false" /></label>
+            <p class="ip-muted" id="ip-sb-workspace-help">The workspace (a GUID) where the applications on this namespace write their logs. Used read-only by Runtime Message Verification; nothing is read when you save.</p>
             @if (_runtimeError is { } runtimeError) { <p class="ip-field-error" role="alert" data-testid="ip-runtime-error">@runtimeError</p> }
             <div class="ip-editor-actions">
                 <Button Variant="ButtonVariant.Primary" data-testid="ip-runtime-save" OnClick="() => SaveRuntimeAsync(platform)">Save runtime access</Button>
@@ -1544,7 +1549,7 @@
         // The Event Hub form focuses its own first field; the Service Bus fields are focused here.
         _focusRuntime = platform.Kind == IntegrationKind.ServiceBus;
         var r = platform.RuntimeEvidence;
-        _runtime = new RuntimeModel { SubscriptionId = r?.SubscriptionId, ReviewWindowHours = r?.ReviewWindowHours };
+        _runtime = new RuntimeModel { SubscriptionId = r?.SubscriptionId, ReviewWindowHours = r?.ReviewWindowHours, TelemetryWorkspaceId = r?.TelemetryWorkspaceId };
         _runtimeError = null;
         _runtimeSaved = null;
         _editingRuntime = platform.Id;
@@ -1562,8 +1567,11 @@
     private async Task SaveRuntimeAsync(IntegrationPlatform platform)
     {
         static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
-        // Service Bus: only the subscription and window are edited here; any other stored value is kept.
-        var settings = (platform.RuntimeEvidence ?? new IntegrationRuntimeEvidenceSettings()) with { SubscriptionId = Clean(_runtime.SubscriptionId), ReviewWindowHours = _runtime.ReviewWindowHours };
+        // Service Bus: only the subscription, window and telemetry workspace are edited here; any other stored value is kept.
+        var settings = (platform.RuntimeEvidence ?? new IntegrationRuntimeEvidenceSettings()) with
+        {
+            SubscriptionId = Clean(_runtime.SubscriptionId), ReviewWindowHours = _runtime.ReviewWindowHours, TelemetryWorkspaceId = Clean(_runtime.TelemetryWorkspaceId),
+        };
         _runtimeError = settings.Validate();
         if (_runtimeError is not null) return;
         if (await TrackAsync($"Runtime access of {platform.Name} updated.", () => Api.UpdatePlatformAsync(Profile.Id, platform with { RuntimeEvidence = settings })))

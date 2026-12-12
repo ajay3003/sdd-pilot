@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic BIRK Person CDC event (Debezium envelope) - producer side",
+  "type": "object",
+  "properties": {
+    "before": { "type": ["object", "null"] },
+    "after": {
+      "type": "object",
+      "properties": {
+        "PersonId": { "type": "string" },
+        "Fornavn": { "type": "string" },
+        "Etternavn": { "type": "string" }
+      }
+    },
+    "source": { "type": "object" },
+    "op": { "type": "string", "enum": ["c", "u", "d", "r"] }
+  },
+  "required": ["op"]
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic BIRK Person CDC event - what the consumer requires",
+  "type": "object",
+  "properties": {
+    "after": {
+      "type": "object",
+      "properties": {
+        "PersonId": { "type": "string" },
+        "Fodselsnummer": { "type": "string" }
+      },
+      "required": ["PersonId", "Fodselsnummer"]
+    },
+    "op": { "type": "string" }
+  }
+}

@@ -399,6 +399,51 @@ public sealed class MessageVerificationTests
         }
     }
 
+    // ── Local stand-in (2026-12-12) ─────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task With_the_local_stand_in_the_record_names_it_on_every_provider_and_observation_and_the_verdict_follows_the_synthetic_events()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "birknext-mv-standin-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "events.json");
+            await File.WriteAllTextAsync(file, $$"""
+                { "messages": [
+                  { "messageId": "{{MessageId:D}}", "mm": [ { "ageMinutes": 30, "utfall": "Mottatt", "forsoek": 1, "kvittering": "Sendt", "koeMeldingId": "koe-1" } ],
+                    "skole": [ { "ageMinutes": 30, "utfall": "Mottatt", "aarsakskode": "-", "periode": "2026-11" } ] },
+                  { "messageId": "{{InstanceGuid:D}}", "mm": [ { "ageMinutes": 20, "utfall": "Avvist", "aarsak": "UGYLDIG_TIMEVERDI", "forsoek": 1 } ],
+                    "skole": [ { "ageMinutes": 20, "utfall": "Avvist", "aarsakskode": "UGYLDIG_TIMEVERDI", "periode": "2026-11" } ] } ] }
+                """);
+            var t = await TestBed.CreateAsync(reads: new SelectingSkoleNaervaerMessageTelemetry(() => true, file, new LogAnalyticsSkoleNaervaerMessageTelemetry(null!, TimeProvider.System,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LogAnalyticsSkoleNaervaerMessageTelemetry>.Instance), TimeProvider.System));
+
+            var delivered = (await t.VerifyAsync(Inputs("valid-report", message: MessageId))).MessageVerification!;
+            foreach (var id in new[] { SkoleNaervaerMessageEvidence.MmProvider, SkoleNaervaerMessageEvidence.SkoleProvider })
+            {
+                var provider = delivered.Providers.Single(item => item.ProviderId == id);
+                provider.State.Should().Be(MessageEvidenceProviderState.Available);
+                provider.DisplayName.Should().EndWith("(local stand-in)");
+                provider.EvidenceBasis.Should().StartWith("Local stand-in:").And.Contain("not Azure telemetry");
+                provider.Detail.Should().StartWith("Local stand-in:");
+            }
+            delivered.Observations.Where(item => item.System is "MM" or "Skoletjenesten").Should().OnlyContain(item => item.Summary.StartsWith("Local stand-in: "));
+            Assertion(delivered, "mm-delivered").Should().Be(MessageVerificationVerdict.Passed);
+            Assertion(delivered, "skole-200").Should().Be(MessageVerificationVerdict.Passed);
+            Assertion(delivered, "receipt-sent").Should().Be(MessageVerificationVerdict.Passed);
+            Assertion(delivered, "skole-accepted").Should().Be(MessageVerificationVerdict.NotEvaluated, "a stand-in does not change what the evidence can prove");
+            delivered.Verdict.Should().Be(MessageVerificationVerdict.NotEvaluated);
+
+            var rejected = (await t.VerifyAsync(Inputs("valid-report", message: InstanceGuid))).MessageVerification!;
+            rejected.Verdict.Should().Be(MessageVerificationVerdict.Failed);
+            rejected.VerdictReason.Should().Contain("Avvist (UGYLDIG_TIMEVERDI)");
+            (await t.VerifyAsync(Inputs("skole-rejection", message: InstanceGuid))).MessageVerification!.Verdict.Should().Be(MessageVerificationVerdict.Passed);
+            t.Telemetry.Calls.Should().BeEmpty("the stand-in replaced the telemetry reads");
+        }
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     private static MessageVerificationVerdict Assertion(MessageVerificationRecord record, string id) => record.Assertions.Single(item => item.Id == id).Verdict;
@@ -445,7 +490,7 @@ public sealed class MessageVerificationTests
         public required FakeTelemetry Telemetry { get; init; }
         public required SkoleNaervaerJourneyPack Pack { get; init; }
 
-        public static async Task<TestBed> CreateAsync(bool enrolTelemetry = true, bool telemetryConfigured = true, bool telemetryEnabled = true)
+        public static async Task<TestBed> CreateAsync(bool enrolTelemetry = true, bool telemetryConfigured = true, bool telemetryEnabled = true, ISkoleNaervaerMessageTelemetry? reads = null)
         {
             var kit = new AltinnTestKit();
             var harness = new IntegrationJourneyHarness();
@@ -466,7 +511,7 @@ public sealed class MessageVerificationTests
 
             var scopes = new ServiceCollection().AddSingleton<IIntegrationCatalogService>(catalog).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
             var telemetry = new FakeTelemetry();
-            var evidence = new SkoleNaervaerMessageEvidence(harness.Store, scopes, telemetry, TimeProvider.System);
+            var evidence = new SkoleNaervaerMessageEvidence(harness.Store, scopes, reads ?? telemetry, TimeProvider.System);
             harness.Observers.Add(new SkoleNaervaerMessageVerificationObserver(evidence));
             harness.Executors.Add(new SkoleNaervaerAltinnExecutor(new ServiceCollection()
                 .AddSingleton<IIntegrationMessageFlowStore>(harness.MessageFlows).AddTransient(_ => kit.Policy).AddTransient(_ => kit.Contracts(harness.MessageFlows, harness.Sources))
