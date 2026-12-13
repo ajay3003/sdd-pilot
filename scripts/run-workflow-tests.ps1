@@ -44,7 +44,7 @@ param(
     [string[]]$M2lbComponentArchives,
     [switch]$Performance,
     [switch]$FrontendQuality,
-    [int]$FrontendTargetPort = 18092,
+    [int]$FrontendTargetPort = 0,
     [string]$Filter,
     [switch]$NoPublish,
     [string[]]$Classes,
@@ -78,6 +78,13 @@ do { $TranslatePort = Get-FreePort } while ($TranslatePort -in $ApiPort, $WebPor
 # port. The isolated API (Local Tester Mode) sends every Azure DevOps call there (DeliveryReporting:AzureDevOps:DevelopmentBaseUrl, loopback
 # only), so no run ever reaches dev.azure.com.
 do { $AdoPort = Get-FreePort } while ($AdoPort -in $ApiPort, $WebPort, $TranslatePort)
+# 2026-12-13: the Podman stand-ins (performance target, frontend target) get a name and a free port of THIS run, so two runs on one machine
+# never remove or reuse each other's container (the start scripts replace a container of the same name).
+$runTag = [guid]::NewGuid().ToString('N').Substring(0, 6)
+$ptStandinName = "birknext-pt-standin-$runTag"
+$fqrStandinName = "birknext-fqr-standin-$runTag"
+do { $PerformanceTargetPort = Get-FreePort } while ($PerformanceTargetPort -in $ApiPort, $WebPort, $TranslatePort, $AdoPort)
+if ($FrontendTargetPort -eq 0) { do { $FrontendTargetPort = Get-FreePort } while ($FrontendTargetPort -in $ApiPort, $WebPort, $TranslatePort, $AdoPort, $PerformanceTargetPort) }
 foreach ($p in $ApiPort, $WebPort, $TranslatePort, $AdoPort) {
     if ($p -in 5000, 5173) { throw "Port $p is a developer port; the workflow tests never use 5000/5173." }
     if (-not (Test-PortFree $p)) { throw "Port $p is in use." }
@@ -160,11 +167,27 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $apiDir 'appsettings.Local.json'), ($localSettings | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
     # Lighthouse runs a pinned Node runner whose packages are not in the publish output: the installed ones are copied next to it.
-    $lighthouseModules = Join-Path $ai 'backend\BirkNext.Api\Tools\LighthouseRunner\node_modules'
+    # 2026-12-13: node_modules is not in git, so a worktree has none: then the main checkout's are used when its package-lock.json is the
+    # same (read only). With -FrontendQuality and no packages at all the run stops here instead of failing the FQR journey on «Not ready».
+    $lighthouseRunner = Join-Path $ai 'backend\BirkNext.Api\Tools\LighthouseRunner'
+    $lighthouseModules = Join-Path $lighthouseRunner 'node_modules'
+    if (-not (Test-Path $lighthouseModules)) {
+        $commonGit = (& git -C $repo rev-parse --path-format=absolute --git-common-dir 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $commonGit) {
+            $mainRunner = Join-Path (Split-Path -Parent $commonGit) 'AIAssisted\backend\BirkNext.Api\Tools\LighthouseRunner'
+            $sameLock = (Test-Path (Join-Path $mainRunner 'package-lock.json')) -and
+                (Get-FileHash (Join-Path $mainRunner 'package-lock.json')).Hash -eq (Get-FileHash (Join-Path $lighthouseRunner 'package-lock.json')).Hash
+            if ($sameLock -and (Test-Path (Join-Path $mainRunner 'node_modules'))) {
+                $lighthouseModules = Join-Path $mainRunner 'node_modules'
+                Write-Host "Lighthouse runner packages: not installed in this worktree; using the main checkout's ($lighthouseModules, same package-lock.json)."
+            }
+        }
+    }
     if (Test-Path $lighthouseModules) {
         robocopy $lighthouseModules (Join-Path $apiDir 'Tools\LighthouseRunner\node_modules') /E /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "Copying the Lighthouse runner packages failed (robocopy $LASTEXITCODE)." }
     }
+    elseif ($FrontendQuality) { throw "-FrontendQuality needs the Lighthouse runner packages: run 'npm ci' in $lighthouseRunner (or in the main checkout's)." }
     else { Write-Host 'Lighthouse runner packages are not installed (npm ci in Tools\LighthouseRunner): Lighthouse will report itself unavailable.' }
 
     # The published web app must call this API, never the developer default (http://localhost:5000). Only the isolated copy is changed.
@@ -252,6 +275,7 @@ try {
     $env:BIRKNEXT_PLAYWRIGHT_BACKEND_URL = $apiUrl
     $env:BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE = $launchCode
     $env:BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT = "$TranslatePort"
+    $env:BIRKNEXT_PLAYWRIGHT_ADO_PORT = "$AdoPort"
     if ($aqrStandIn) { $env:BIRKNEXT_AQR_STANDIN_PORT = "$aqrStandInPort"; $env:BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT = $aqrStandIn.Thumbprint }
     if ($localMessageTelemetry) { $env:BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE = $messageTelemetryFile }
     if ($M2lbArchive) { $env:BIRKNEXT_M2LB_MANUAL_ARCHIVE = (Resolve-Path $M2lbArchive).Path }
@@ -259,16 +283,15 @@ try {
     if ($M2lbComponentArchives) { $env:BIRKNEXT_M2LB_COMPONENT_ARCHIVES = (($M2lbComponentArchives | ForEach-Object { (Resolve-Path $_).Path }) -join ';') }
     if ($Performance) {
         Write-Step 'Starting the performance stand-in target (Podman)'
-        $target = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\performance-target\start-target.ps1')
+        $target = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\performance-target\start-target.ps1') -Port $PerformanceTargetPort -Name $ptStandinName
         if ($LASTEXITCODE -ne 0 -or -not $target) { throw 'The performance stand-in did not start (Podman and node:20-bookworm needed).' }
         $standinStarted = $true
         $env:BIRKNEXT_PERFORMANCE_TARGET_URL = $target
     }
     if ($FrontendQuality) {
         Write-Step 'Starting the frontend stand-in website (Podman)'
-        $fqrTarget = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\frontend-target\start-target.ps1') -Port $FrontendTargetPort
+        $fqrTarget = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\frontend-target\start-target.ps1') -Port $FrontendTargetPort -Name $fqrStandinName
         if ($LASTEXITCODE -ne 0 -or -not $fqrTarget) { throw 'The frontend stand-in did not start (Podman and node:20-bookworm needed).' }
-    $env:BIRKNEXT_PLAYWRIGHT_ADO_PORT = "$AdoPort"
         $fqrStandinStarted = $true
         $env:BIRKNEXT_FQR_TARGET_URL = $fqrTarget
     }
@@ -332,8 +355,8 @@ finally {
     # ── 5. Stop everything this script started ───────────────────────────────────────────────────────────────────────────────
     Write-Step 'Stopping'
     foreach ($p in $started) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
-    if ($standinStarted) { podman rm --force --ignore birknext-pt-standin | Out-Null }
-    if ($fqrStandinStarted) { podman rm --force --ignore birknext-fqr-standin | Out-Null }
+    if ($standinStarted) { podman rm --force --ignore $ptStandinName | Out-Null }
+    if ($fqrStandinStarted) { podman rm --force --ignore $fqrStandinName | Out-Null }
     foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_PLAYWRIGHT_ADO_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT', 'BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     if ($databaseCreated -and -not $KeepDatabase) {
         Start-Sleep -Seconds 2
