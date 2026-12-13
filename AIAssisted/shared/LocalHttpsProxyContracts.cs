@@ -187,7 +187,8 @@ public static class LocalHttpsProxyBindingRules
     /// <param name="sessionFingerprint">The running session's context fingerprint.</param>
     /// <param name="signInFor">The sign-in a run with (<paramref name="profileId"/>, <paramref name="fingerprint"/>) would use: its observed host, or null.</param>
     /// <param name="expired">The session's own sign-in expired.</param>
-    /// <param name="signInExpiresAt">When the sign-in a run would use expires (only reported with Bound).</param>
+    /// <param name="signInExpiresAt">When the sign-in a run would use expires (Bound), or when the session's sign-in expired (Expired: 2026-12-13, the header
+    /// remembers per expiry that it told the tester, so a reload does not repeat the notice and a later sign-in that expires is told again). A time, never the token.</param>
     public static LocalHttpsProxyBinding Decide(string? sessionProfileId, string? sessionFingerprint, string? signInFor, bool expired, string profileId, string fingerprint,
         DateTimeOffset? signInExpiresAt = null)
     {
@@ -205,7 +206,7 @@ public static class LocalHttpsProxyBindingRules
                 "The proxy session was started before this Target Environment was changed, so runs are held: no sign-in. Restart the proxy and sign in again.",
                 sessionProfileId);
         return expired
-            ? new(LocalHttpsProxyBindingState.Expired, "Your proxy sign-in expired: use the application in the dedicated browser to sign in again.", sessionProfileId)
+            ? new(LocalHttpsProxyBindingState.Expired, "Your proxy sign-in expired: use the application in the dedicated browser to sign in again.", sessionProfileId, null, signInExpiresAt)
             : new(LocalHttpsProxyBindingState.NotSignedIn, "The proxy is running but no sign-in was seen yet: sign in in the dedicated browser.", sessionProfileId);
     }
 }

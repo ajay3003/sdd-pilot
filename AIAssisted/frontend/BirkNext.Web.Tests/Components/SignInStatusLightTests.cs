@@ -66,7 +66,7 @@ public sealed class SignInStatusLightTests
     [InlineData(LocalHttpsProxyBindingState.Bound, 4, "attended-expiring", "Attended · expires in 4 min", "warn", "expires at", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
     [InlineData(LocalHttpsProxyBindingState.Expired, 0, "expired", "Session expired · Sign in again", "danger",
         "Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", true)]
-    [InlineData(LocalHttpsProxyBindingState.NotSignedIn, 0, "not-signed-in", "Not signed in", "warn", "no sign-in was seen yet", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
+    [InlineData(LocalHttpsProxyBindingState.NotSignedIn, 0, "not-signed-in", "Not signed in · Sign in", "warn", "no sign-in was seen yet", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
     [InlineData(LocalHttpsProxyBindingState.ConfigurationChanged, 0, "attended-mismatch", "Attended · sign in again", "warn", "held: no sign-in", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
     [InlineData(LocalHttpsProxyBindingState.NoSession, 0, "none", "Not connected", "off", "No sign-in", "/admin/system-settings", false)]
     public void Each_header_state_has_its_own_text_tone_tooltip_and_link(LocalHttpsProxyBindingState state, int minutesLeft, string key, string label, string tone, string tooltip, string href, bool strong)
@@ -97,6 +97,99 @@ public sealed class SignInStatusLightTests
         var s = SignInStatusLight.Decide(null, SignedIn);
         (s.Key, s.Label, s.Tone).Should().Be(("attended-unchecked", "Attended · not checked", "warn"));
         SignInStatusLight.Decide(null, SignedIn, new(LocalHttpsProxyBindingState.NoSession, "No proxy session."), "qa").Key.Should().Be("none");
+    }
+}
+
+/// <summary>2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): with attended
+/// sign-in chosen for the active Target Environment the pill names the next missing step — from the same prerequisites the Authentication
+/// tab's steps come from — and a click opens Authentication at that step. «Not connected» is left for «no environment».</summary>
+public sealed class SignInStatusLightAttendedStepTests
+{
+    private static readonly FrontendAnalysisProfile Qa = new()
+    {
+        Id = "qa", Name = "M2LB QA", TargetUrl = "https://m2lbqa.example.no/", EnvironmentType = FrontendEnvironmentType.Test,
+        Authentication = new() { RequiresAuthentication = true, AuthenticationType = FrontendAuthenticationType.MicrosoftEntraId, AuthenticatedTestingMethod = AuthenticatedTestingMethod.LocalHttpsProxy },
+    };
+    private static readonly ProxyCertificateStatus Trusted = new() { State = ProxyCertificateTrustState.Trusted };
+    private static readonly LocalHttpsProxyStatus Stopped = new() { Certificate = Trusted };
+    private static LocalHttpsProxyStatus Running(DedicatedBrowserVerification edge) => new()
+    {
+        Certificate = Trusted, SessionId = "s1", ProfileId = "qa", ContextFingerprint = LocalHttpsProxyScope.Fingerprint(Qa), State = LocalHttpsProxyState.Listening,
+        RuntimeStatus = LocalHttpsProxyRuntimePhase.Running, Port = 18443, ExpectedProxyPort = 18443,
+        EdgeRunning = edge != DedicatedBrowserVerification.NotRunning, EdgeVerification = edge,
+    };
+    private static readonly LocalHttpsProxyBinding NoSession = new(LocalHttpsProxyBindingState.NoSession, "No proxy session.");
+    private static readonly LocalHttpsProxyBinding NotSignedIn = new(LocalHttpsProxyBindingState.NotSignedIn, "The proxy is running but no sign-in was seen yet: sign in in the dedicated browser.", "qa");
+
+    private static SignInStatusLight.LightState Light(LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding, FrontendAnalysisProfile? profile = null) =>
+        SignInStatusLight.Decide(null, proxy, binding, "qa", profile: profile ?? Qa);
+
+    [Fact]
+    public void Proxy_not_running_is_Sign_in_not_started_and_leads_to_the_proxy_step()
+    {
+        var s = Light(Stopped, NoSession);
+        (s.Key, s.Label, s.Tone).Should().Be(("sign-in-not-started", "Sign-in not started · Start", "warn"));
+        s.Tooltip.Should().Be("You chose attended sign-in for M2LB QA, but the sign-in proxy isn't running. Runs that need your sign-in are held.");
+        s.Href.Should().Be("/admin/system-settings?section=target-environments&tab=auth&profile=qa&focus=step-proxy");
+        SignInStatusLight.NoPersonSignIn(s).Should().BeTrue();
+        SignInStatusLight.FixLabel(s).Should().Be("Start sign-in");
+    }
+
+    [Fact]
+    public void An_untrusted_certificate_comes_first_as_the_Authentication_tab_orders_it()
+    {
+        var s = Light(Stopped with { Certificate = new() { State = ProxyCertificateTrustState.NotTrusted } }, NoSession);
+        (s.Key, s.Label).Should().Be(("sign-in-not-started", "Sign-in not started · Start"));
+        s.Tooltip.Should().Contain("certificate");
+        s.Href.Should().EndWith("&focus=step-certificate");
+    }
+
+    [Fact]
+    public void Proxy_running_and_the_dedicated_browser_not_open_is_Open_dedicated_browser()
+    {
+        var s = Light(Running(DedicatedBrowserVerification.NotRunning), NotSignedIn);
+        (s.Key, s.Label, s.Tone).Should().Be(("browser-not-open", "Open dedicated browser", "warn"));
+        s.Tooltip.Should().Contain("dedicated browser is not open").And.Contain("held");
+        s.Href.Should().EndWith("&focus=step-browser");
+        SignInStatusLight.NoPersonSignIn(s).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Browser_open_without_a_sign_in_is_Not_signed_in_and_signed_in_is_Attended()
+    {
+        var open = Running(DedicatedBrowserVerification.Confirmed);
+        var s = Light(open, NotSignedIn);
+        (s.Key, s.Label).Should().Be(("not-signed-in", "Not signed in · Sign in"));
+        s.Href.Should().EndWith("&focus=step-sign-in");
+        var bound = new LocalHttpsProxyBinding(LocalHttpsProxyBindingState.Bound, "Automated runs use your sign-in from the Local HTTPS proxy (m2lbqa.example.no).", "qa", "m2lbqa.example.no", DateTimeOffset.UtcNow.AddHours(1));
+        Light(open, bound).Key.Should().Be("attended");
+    }
+
+    [Fact]
+    public void An_environment_without_sign_in_needs_none_and_holds_nothing_and_no_environment_is_Not_connected()
+    {
+        var open = new FrontendAnalysisProfile { Id = "pub", Name = "Public site", TargetUrl = "https://public.example.no/", EnvironmentType = FrontendEnvironmentType.Test };
+        var s = Light(Stopped, NoSession, open);
+        (s.Key, s.Label, s.Tone).Should().Be(("no-sign-in-needed", "No sign-in needed", "off"));
+        SignInStatusLight.NoPersonSignIn(s).Should().BeFalse();
+        SignInStatusLight.Decide(null, Stopped, null).Label.Should().Be("Not connected", "only without an environment");
+    }
+
+    [Fact]
+    public void A_method_without_automated_sign_in_says_so_instead_of_Not_connected()
+    {
+        var managed = new FrontendAnalysisProfile { Id = "qa", Name = "M2LB QA", EnvironmentType = FrontendEnvironmentType.Test,
+            Authentication = new() { RequiresAuthentication = true, AuthenticatedTestingMethod = AuthenticatedTestingMethod.ManagedEdgeCdp } };
+        var s = Light(Stopped, NoSession, managed);
+        s.Key.Should().Be("sign-in-not-started");
+        s.Tooltip.Should().Contain("managed browser").And.Contain("Local HTTPS proxy");
+    }
+
+    [Fact]
+    public void Unattended_and_an_expired_or_bound_sign_in_still_win_over_the_steps()
+    {
+        SignInStatusLight.Decide(new() { Enabled = true, Configured = true, State = UnattendedLoginState.Ready }, Stopped, NoSession, "qa", profile: Qa).Key.Should().Be("unattended");
+        Light(Stopped, new(LocalHttpsProxyBindingState.Expired, "expired", "qa")).Key.Should().Be("expired");
     }
 }
 
@@ -145,7 +238,7 @@ public sealed class SignInStatusLightExpiryTests : BunitContext
     {
         _settings.SetupGet(x => x.ActiveProfile).Returns(_profile);
         _settings.SetupGet(x => x.Settings).Returns(new BirkNext.Web.Models.FrontendAnalysisSettings { Profiles = [_profile] });
-        _proxy.Setup(x => x.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { AuthenticatedCredentialAvailable = true });
+        _proxy.Setup(x => x.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { AuthenticatedCredentialAvailable = true, SessionId = "proxy-session-1" });
         _proxy.Setup(x => x.BindingAsync(It.IsAny<LocalHttpsProxyBindingRequest>())).ReturnsAsync(() => { _asked++; return _binding; });
         Services.AddSingleton(_settings.Object);
         Services.AddSingleton(_proxy.Object);
@@ -159,10 +252,18 @@ public sealed class SignInStatusLightExpiryTests : BunitContext
         light.WaitForAssertion(() => _asked.Should().BeGreaterThan(before));
     }
 
+    /// <summary>2026-12-13 (decision, changed ON PURPOSE from «no toast when the page is opened on an expired sign-in»): the app that opens on an
+    /// expired sign-in shows the notice once — once per browser session and expiry, remembered in sessionStorage (environment + proxy session
+    /// ids, the expiry time; no token), so a reload does not repeat it.</summary>
     [Fact]
-    public void An_expired_sign_in_is_a_strong_red_pill_with_the_tooltip_leading_to_Authentication_and_no_toast_when_opened_that_way()
+    public void An_expired_sign_in_is_a_strong_red_pill_and_the_app_opening_on_it_shows_the_notice_once_per_browser_session_and_expiry()
     {
-        _binding = ExpiredBinding;
+        var expiredAt = new DateTimeOffset(2026, 12, 13, 11, 0, 0, TimeSpan.Zero);
+        _binding = ExpiredBinding with { ExpiresAt = expiredAt };
+        var key = SignInStatusLight.ExpiredNoticeKey("qa", "proxy-session-1");
+        JSInterop.Setup<string?>("sessionStorage.getItem", key).SetResult(null);
+        var stored = JSInterop.SetupVoid("sessionStorage.setItem", _ => true);
+        stored.SetVoidResult();
         var light = Render<SignInStatusLight>();
         light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("expired"));
         var pill = light.Find("[data-testid=sign-in-status]");
@@ -172,7 +273,38 @@ public sealed class SignInStatusLightExpiryTests : BunitContext
         pill.GetAttribute("title").Should().Be("Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.");
         pill.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=auth&profile=qa");
         light.Find("[role=status][aria-live=polite]").TextContent.Should().Be("Session expired · Sign in again");
-        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("the page was opened on an expired sign-in: the pill says it, no toast");
+        light.WaitForAssertion(() => light.FindAll("[data-testid=sign-in-expired-toast]").Should().ContainSingle("the app opened on an expired sign-in this browser session was not told about"));
+        light.Find("[data-testid=sign-in-expired-toast]").TextContent.Should().Contain("Your sign-in expired").And.Contain("Sign in again to keep running automated tests");
+        stored.Invocations.Should().ContainSingle().Which.Arguments.Should().Equal(key, expiredAt.ToString("O"));
+        light.Find("[data-testid=sign-in-status]").ClassList.Should().NotContain("ui-status-pill-pulse", "it did not just happen");
+
+        Poll(light);
+        Poll(light);
+        stored.Invocations.Should().ContainSingle("later polls never tell it again");
+    }
+
+    [Fact]
+    public void A_reload_after_the_notice_does_not_repeat_it_but_another_expiry_is_told_again()
+    {
+        var expiredAt = new DateTimeOffset(2026, 12, 13, 11, 0, 0, TimeSpan.Zero);
+        _binding = ExpiredBinding with { ExpiresAt = expiredAt };
+        var key = SignInStatusLight.ExpiredNoticeKey("qa", "proxy-session-1");
+        JSInterop.Setup<string?>("sessionStorage.getItem", key).SetResult(expiredAt.ToString("O")); // told before this reload
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        var light = Render<SignInStatusLight>();
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("expired"));
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("this browser session was already told about this expiry");
+        SignInStatusLight.ExpiredNoticeValue(_binding with { ExpiresAt = expiredAt.AddHours(2) }).Should().NotBe(expiredAt.ToString("O"), "a later sign-in that expires is another notice");
+    }
+
+    [Fact]
+    public void Not_signed_in_or_not_connected_on_page_open_shows_no_notice()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _binding = new(LocalHttpsProxyBindingState.NotSignedIn, "The proxy is running but no sign-in was seen yet: sign in in the dedicated browser.", "qa");
+        var light = Render<SignInStatusLight>();
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().NotBeNullOrEmpty());
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("only an expired sign-in is told; the amber pill says the rest");
     }
 
     [Fact]
@@ -221,5 +353,34 @@ public sealed class SignInStatusLightExpiryTests : BunitContext
         pill.TextContent.Should().Contain("Attended · expires in 4 min");
         pill.ClassList.Should().Contain("ui-color-warning");
         pill.GetAttribute("href").Should().Contain("tab=auth");
+    }
+}
+
+/// <summary>2026-12-13: a run held for sign-in (API Quality Review › Automated testplans) names the same missing step as the header pill, with
+/// the same fix — a button to Authentication at that step.</summary>
+public sealed class SignInNextStepTests : BunitContext
+{
+    [Fact]
+    public void A_held_run_names_the_headers_missing_step_and_its_fix()
+    {
+        var profile = new FrontendAnalysisProfile { Id = "qa", Name = "M2LB QA", EnvironmentType = FrontendEnvironmentType.Test,
+            Authentication = new() { RequiresAuthentication = true, AuthenticatedTestingMethod = AuthenticatedTestingMethod.LocalHttpsProxy } };
+        var step = SignInStatusLight.Decide(null, new LocalHttpsProxyStatus { Certificate = new() { State = ProxyCertificateTrustState.Trusted } },
+            new(LocalHttpsProxyBindingState.NoSession, "No proxy session."), "qa", profile: profile);
+        var cut = Render<SignInNextStep>(p => p.Add(x => x.Step, step).Add(x => x.TestId, "atp-case-sign-in-step"));
+        var line = cut.Find("[data-testid=atp-case-sign-in-step]");
+        line.GetAttribute("data-state").Should().Be("sign-in-not-started");
+        line.TextContent.Should().Contain("Sign-in not started · Start").And.Contain("the sign-in proxy isn't running");
+        var fix = cut.Find("[data-testid=atp-case-sign-in-step-fix]");
+        fix.TextContent.Should().Contain("Start sign-in");
+        fix.GetAttribute("href").Should().Be(step.Href).And.EndWith("&focus=step-proxy");
+    }
+
+    [Fact]
+    public void Nothing_is_shown_when_nothing_is_missing()
+    {
+        var attended = new SignInStatusLight.LightState("attended", "Attended", "ok", "", "/admin/system-settings");
+        Render<SignInNextStep>(p => p.Add(x => x.Step, attended)).Markup.Trim().Should().BeEmpty();
+        Render<SignInNextStep>(p => p.Add(x => x.Step, (SignInStatusLight.LightState?)null)).Markup.Trim().Should().BeEmpty();
     }
 }

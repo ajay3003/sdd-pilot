@@ -134,7 +134,9 @@ public static class ApiTestPlansPresentation
     /// (the top banner's «Not connected»); <see cref="Credentials"/> — the environment's API credentials (null = not known, then nothing is held
     /// here and the backend decides; it refuses too).
     /// </summary>
-    public sealed record SignInContext(bool RequiresSignIn, bool NoSignIn, IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView>? Credentials, string? GraphQlEndpoint = null);
+    /// <param name="Step">2026-12-13: the header's sign-in state for the environment — the missing step a held case names, with its fix.</param>
+    public sealed record SignInContext(bool RequiresSignIn, bool NoSignIn, IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView>? Credentials, string? GraphQlEndpoint = null,
+        BirkNext.Web.Components.SignInStatusLight.LightState? Step = null);
 
     /// <summary>2026-12-12 (final hardening): the environment requires sign-in — configured as required, or its provider is Microsoft Entra ID.</summary>
     public static bool RequiresSignIn(BirkNext.Web.Models.FrontendAuthenticationSettings? authentication) =>

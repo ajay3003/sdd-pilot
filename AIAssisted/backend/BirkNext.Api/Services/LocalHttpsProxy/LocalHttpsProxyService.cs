@@ -119,7 +119,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
                 : store.Describe(request.ProfileId, request.ContextFingerprint);
             var expired = session?.CredentialExpiresAt is { } expiresAt && expiresAt <= _clock();
             return LocalHttpsProxyBindingRules.Decide(session?.Scope.ProfileId, session?.Scope.ContextFingerprint, signIn?.ObservedHost, expired,
-                request.ProfileId ?? "", request.ContextFingerprint ?? "", signIn?.ExpiresAt);
+                request.ProfileId ?? "", request.ContextFingerprint ?? "", signIn?.ExpiresAt ?? (expired ? session!.CredentialExpiresAt : null));
         }
         finally { _gate.Release(); }
     }

@@ -1,0 +1,1 @@
+.sns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2, .5rem); margin: var(--ui-space-1, .25rem) 0 0; }

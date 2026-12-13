@@ -34,11 +34,27 @@
     <p class="ug-lead">Both browser sign-in modes are set up in one place: <a href="@UserGuideContent.TargetEnvironmentTab("auth")">Target Environments → Authentication</a>. Choose <em>Attended login</em> (you sign in, MFA allowed) or <em>Unattended authentication</em> (a test identity signs in without MFA); the unattended login card appears under the second choice. The switch <em>Use unattended login</em> on that card decides which one test runs use.</p>
     <h3 id="attended-login" class="ug-subtitle">Attended login</h3>
     <p>Used when a person must complete login or MFA: the dedicated Edge browser, Managed Edge or the local HTTPS proxy, chosen with <em>Attended login</em> in Target Environments → Authentication. It is unchanged, remains the default for manual and interactive runs, and is the right choice for any identity that requires MFA.</p>
-    <p data-testid="guide-header-sign-in-pill"><strong>The sign-in pill in the header (top right, every page)</strong> asks the server every 20 seconds which sign-in automated runs in the selected Target Environment would use:
-        <em>Attended</em> (green, your sign-in is used); <em>Attended · expires in N min</em> (amber, the last 5 minutes — use the application in the dedicated browser to keep it);
-        <em>Session expired · Sign in again</em> (red, filled — runs that need the sign-in are held); <em>Not signed in</em> (the proxy runs but no sign-in was seen yet);
-        <em>Attended · sign in again</em> (the proxy belongs to another environment or the environment changed); <em>Not connected</em> (no proxy session); <em>Unattended</em> when the unattended login is on.
-        When a sign-in in use expires, a notice appears once at the top right with <em>Sign in again</em>; it is not repeated. Clicking the pill or the notice opens Target Environments → Authentication.</p>
+    <p data-testid="guide-header-sign-in-pill"><strong>The sign-in pill in the header (top right, every page)</strong> asks the server every 20 seconds which sign-in automated runs in the selected Target Environment would use.
+        With attended sign-in it names the <em>next missing step</em>, from the same steps Target Environments → Authentication shows, so the two never disagree; clicking it opens Authentication at that step.
+        The amber states never pop up: the pill is enough.</p>
+    <Table Caption="Header sign-in pill: every state" CaptionVisible="true" Compact="true" data-testid="guide-header-sign-in-states">
+        <thead><tr><th scope="col">Pill</th><th scope="col">Colour</th><th scope="col">Means</th><th scope="col">Click opens</th></tr></thead>
+        <tbody>
+            <tr><td><em>Unattended</em> / <em>Unattended · not ready</em></td><td>green / amber</td><td>The unattended login is on (and validated or not).</td><td>System Settings</td></tr>
+            <tr><td><em>Sign-in not started · Start</em></td><td>amber</td><td>You chose attended sign-in, but the HTTPS inspection certificate is not trusted or the sign-in proxy isn't running (or the method gives runs no sign-in). Runs that need your sign-in are held.</td><td>Authentication › certificate or proxy step</td></tr>
+            <tr><td><em>Open dedicated browser</em></td><td>amber</td><td>The proxy runs, but the dedicated browser is not open (or not ready).</td><td>Authentication › dedicated browser step</td></tr>
+            <tr><td><em>Not signed in · Sign in</em></td><td>amber</td><td>The browser is open, but no sign-in was seen yet.</td><td>Authentication › sign-in step</td></tr>
+            <tr><td><em>Attended</em></td><td>green</td><td>Runs use your sign-in.</td><td>System Settings</td></tr>
+            <tr><td><em>Attended · expires in N min</em></td><td>amber</td><td>The last 5 minutes: use the application in the dedicated browser to keep it.</td><td>Authentication</td></tr>
+            <tr><td><em>Session expired · Sign in again</em></td><td>red, filled</td><td>Your sign-in expired; runs that need it are held.</td><td>Authentication</td></tr>
+            <tr><td><em>Attended · sign in again</em></td><td>amber</td><td>The proxy belongs to another environment, or the environment changed.</td><td>Authentication</td></tr>
+            <tr><td><em>No sign-in needed</em></td><td>grey</td><td>The environment does not require sign-in; nothing is held.</td><td>Authentication</td></tr>
+            <tr><td><em>Not connected</em></td><td>grey</td><td>No Target Environment is selected (or its state is unknown).</td><td>System Settings</td></tr>
+        </tbody>
+    </Table>
+    <p data-testid="guide-header-sign-in-expired-notice">When a sign-in expires, a notice («Your sign-in expired», with <em>Sign in again</em>) appears once: at the moment it expires, or when you open BirkNext on an already expired sign-in.
+        It is shown once per browser session and expiry (remembered in the tab's session storage, never a token), so reloading or moving between pages does not repeat it; a later sign-in that expires is told again.
+        A run held for sign-in (API Quality Review › Automated testplans) names the same missing step with the same fix button.</p>
     <h3 id="sign-in-per-api" class="ug-subtitle">Sign-in per API</h3>
     <p data-testid="guide-sign-in-per-api">Some applications (M2LB among them) sign in once <em>per API</em>: Autorisasjon, Person, Skole and so on each have their own sign-in.
         The dedicated browser only gets an API's sign-in when the application calls that API — opening a page is not always enough (Person is called when you search).

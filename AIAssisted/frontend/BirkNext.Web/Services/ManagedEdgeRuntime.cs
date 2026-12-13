@@ -148,9 +148,11 @@ public sealed class ManagedEdgeRuntime(IManagedEdgeCdpApiService api) : IAsyncDi
         if (_owner is not { } owner || Busy) return;
         var generation = _generation;
         var operation = ++_operation;
+        var before = RuntimeSnapshot.Of(Status);
         try { var result = await api.StatusAsync(owner, false); if (generation == _generation && operation == _operation) Status = result; }
         catch { if (generation == _generation && operation == _operation) Status = new() { State = ManagedEdgeState.Stale, Evidence = "Runtime connection lost. Reconnect and verify again." }; }
-        if (generation == _generation) Changed?.Invoke();
+        // 2026-12-13 (flicker audit): the 3 s poll raises Changed only when the status changed; every subscriber used to re-render every 3 s.
+        if (generation == _generation && RuntimeSnapshot.Of(Status) != before) Changed?.Invoke();
     }
 
     private async Task PollAsync(CancellationToken ct)

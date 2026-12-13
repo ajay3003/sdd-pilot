@@ -1998,12 +1998,25 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             _focusAuthorizationPending = false;
             await _securityEditor.FocusAuthorizationAsync();
         }
+        await FocusAuthStepOnceAsync();
         await LoadAuthorizationSuggestionsAsync();
         await LoadApiSignInsOnceAsync();
         if (_edgeRuntime is not null) await _edgeRuntime.SynchronizeAsync(CurrentProfile);
         if (_proxyRuntime is not null) await _proxyRuntime.SynchronizeAsync(CurrentProfile);
         if (_activeTab == "features" && CurrentProfile is { } engineProfile && _passiveSecurityStatusProfileId != engineProfile.Id)
             await LoadPassiveSecurityServerStatusAsync(engineProfile);
+    }
+
+    /// <summary>2026-12-13: the header's sign-in pill links to …&amp;tab=auth&amp;focus=step-proxy (certificate, browser, sign-in): the step is scrolled to
+    /// and focused once per address, after the Authentication steps are rendered. No re-render: focus is the browser's.</summary>
+    private string? _authStepFocused;
+
+    private async Task FocusAuthStepOnceAsync()
+    {
+        if (_activeTab != "auth" || InitialFocus is not { } focus || !focus.StartsWith("step-", StringComparison.Ordinal) || _authStepFocused == focus
+            || SelectedProfile is null || _authMode != AuthenticationMode.Attended || AuthWorkflowState.Steps.All(s => "step-" + s.Id != focus)) return;
+        _authStepFocused = focus;
+        try { await JS.InvokeVoidAsync("birknextFocusElement", "awf-" + focus); } catch (Exception) { /* focus is a convenience */ }
     }
 
     // Passive Web Security (ZAP) server layers for the engines tab: configuration only (no readiness probe is requested).

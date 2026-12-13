@@ -319,6 +319,7 @@ public sealed class LocalHttpsProxyRuntime(ILocalHttpsProxyApiService api) : IAs
         if (_disposed || Busy) return;
         var generation = _generation;
         var operation = ++_operation;
+        var before = (RuntimeSnapshot.Of(Status), BrowserWasRouted);
         try
         {
             var result = await api.GetRuntimeAsync();
@@ -335,7 +336,8 @@ public sealed class LocalHttpsProxyRuntime(ILocalHttpsProxyApiService api) : IAs
             }
         }
         catch { if (generation == _generation && operation == _operation) Status = Status with { AuthenticatedCredentialAvailable = false, FailureReason = "Proxy status unavailable. Reconnecting to the backend; no stop was requested." }; }
-        if (generation == _generation) Changed?.Invoke();
+        // 2026-12-13 (flicker audit): the 3 s poll raises Changed only when the status changed; every subscriber used to re-render every 3 s.
+        if (generation == _generation && (RuntimeSnapshot.Of(Status), BrowserWasRouted) != before) Changed?.Invoke();
     }
 
     private async Task PollAsync(CancellationToken ct)

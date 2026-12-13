@@ -241,6 +241,24 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                     + string.Join(" · ", people.Select(p => $"{p.Row} [{string.Join(",", p.Operations)}]"));
             });
 
+            // 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): the header names the
+            // next missing step for the active environment (attended, Local HTTPS proxy, sign-in required) — no pop-up, no «Not connected».
+            await steps.RunAsync("Header before the proxy runs: «Sign-in not started · Start» (attended chosen), click → Authentication at the proxy step", async () =>
+            {
+                await GoAsync(page, "api-quality-review");
+                var light = page.GetByTestId("sign-in-status");
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "sign-in-not-started", new() { Timeout = 60000 });
+                var text = Flat(await light.InnerTextAsync());
+                text.Should().Be("Sign-in not started · Start");
+                var title = await light.GetAttributeAsync("title") ?? "";
+                title.Should().Contain("You chose attended sign-in for M2LB PersonService stand-in (Test, local)").And.Contain("Runs that need your sign-in are held.");
+                var href = await light.GetAttributeAsync("href") ?? "";
+                href.Should().Contain("tab=auth").And.Contain($"profile={ProfileId}").And.MatchRegex("focus=step-(certificate|proxy)");
+                await Assertions.Expect(page.GetByTestId("sign-in-expired-toast")).ToHaveCountAsync(0);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "k67-02a-header-sign-in-not-started.png") });
+                return $"«{text}» · {title} · {href}";
+            });
+
             await steps.RunAsync("Target Environment (Test, sign-in required) on the stand-in host; the Local HTTPS proxy runs for it with real values on", async () =>
             {
                 standIn = new PersonServiceStandIn(int.Parse(Environment.GetEnvironmentVariable(AqrUs52881RunWorkflowTests.PortVariable)!), StandInCertificate(), children, people);
@@ -263,9 +281,31 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 return $"proxy port {proxy["port"]} · environment Test {target}";
             });
 
+            await steps.RunAsync("Header after the proxy starts and before any sign-in: «Open dedicated browser» (BirkNext's dedicated browser is not open)", async () =>
+            {
+                var runtime = await ApiAsync("GET", "/api/local-https-proxy/runtime");
+                var certificate = runtime["certificate"]?["state"]?.ToString() ?? "?";
+                await GoAsync(page, "api-quality-review");
+                var light = page.GetByTestId("sign-in-status");
+                // The Authentication tab orders the steps certificate → proxy → dedicated browser; the pill follows it. On a machine where the
+                // HTTPS inspection certificate is not trusted, that step is named first (and said so here).
+                var expected = certificate == "Trusted" ? "browser-not-open" : "sign-in-not-started";
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", expected, new() { Timeout = 60000 });
+                var text = Flat(await light.InnerTextAsync());
+                text.Should().Be(certificate == "Trusted" ? "Open dedicated browser" : "Sign-in not started · Start");
+                var title = await light.GetAttributeAsync("title") ?? "";
+                if (certificate == "Trusted") title.Should().Contain("sign-in proxy").And.Contain("dedicated browser is not open");
+                else title.Should().Contain("certificate");
+                await Assertions.Expect(page.GetByTestId("sign-in-expired-toast")).ToHaveCountAsync(0, new() { Timeout = 1000 });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "k67-02b-header-open-dedicated-browser.png") });
+                return $"certificate {certificate} · «{text}» · {title} · {await light.GetAttributeAsync("href")}";
+            });
+
             await steps.RunAsync("Caseworker A signs in in the dedicated browser; Sign-in per API shows the stand-in's APIs signed in", async () =>
             {
                 var state = await SignInAsync("saksbehandler-a");
+                await GoAsync(page, "api-quality-review");
+                await Assertions.Expect(page.GetByTestId("sign-in-status")).ToHaveAttributeAsync("data-state", "attended", new() { Timeout = 60000 });
                 await TargetEnvironmentSettingsPage.OpenAsync(page);
                 await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Authentication");
                 var check = page.GetByTestId("awf-api-check");
@@ -514,6 +554,44 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 await light.ClickAsync();
                 await page.WaitForURLAsync(u => u.Contains("section=target-environments") && u.Contains("tab=auth"), new() { Timeout = 60000 });
                 return $"ahead «{ahead}» → «{Flat(await light.InnerTextAsync())}» · toast once, not repeated after 2 polls · click → {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}";
+            });
+
+            // 2026-12-13 (decision): the notice is also shown when BirkNext is OPENED on an expired sign-in — once per browser session and expiry
+            // (sessionStorage: environment + proxy session ids and the expiry time, no token).
+            await steps.RunAsync("Expired notice on page open: a new tab opened after the expiry shows it once; reload → not repeated; the tab that saw it stays quiet", async () =>
+            {
+                var fresh = await _fixture.Context.NewPageAsync(); // a new tab: its own sessionStorage, nobody told it yet
+                try
+                {
+                    await GoAsync(fresh, "technical-testing/plans");
+                    var light = fresh.GetByTestId("sign-in-status");
+                    await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired", new() { Timeout = 60000 });
+                    var toast = fresh.GetByTestId("sign-in-expired-toast");
+                    await Assertions.Expect(toast).ToHaveCountAsync(1, new() { Timeout = 30000 });
+                    await Assertions.Expect(toast).ToContainTextAsync("Your sign-in expired");
+                    await Assertions.Expect(toast.GetByTestId("sign-in-expired-toast-action")).ToContainTextAsync("Sign in again");
+                    var stored = await fresh.EvaluateAsync<string>("() => Object.keys(sessionStorage).filter(k => k.startsWith('birknext:sign-in-expired-notice:')).map(k => k + '=' + sessionStorage.getItem(k)).join(' ')");
+                    stored.Should().Contain($"birknext:sign-in-expired-notice:{ProfileId}:").And.NotContainAny("eyJ", "Bearer");
+                    await fresh.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "k67-18-expired-notice-on-open.png") });
+
+                    await fresh.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired", new() { Timeout = 60000 });
+                    await fresh.WaitForTimeoutAsync(3000);
+                    await Assertions.Expect(toast).ToHaveCountAsync(0);
+
+                    await GoAsync(fresh, "api-quality-review");
+                    await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired", new() { Timeout = 60000 });
+                    await fresh.WaitForTimeoutAsync(3000);
+                    await Assertions.Expect(toast).ToHaveCountAsync(0);
+
+                    // The first tab saw it at the moment it expired: a reload there does not tell it again either.
+                    await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await Assertions.Expect(page.GetByTestId("sign-in-status")).ToHaveAttributeAsync("data-state", "expired", new() { Timeout = 60000 });
+                    await page.WaitForTimeoutAsync(3000);
+                    await Assertions.Expect(page.GetByTestId("sign-in-expired-toast")).ToHaveCountAsync(0);
+                    return $"new tab: toast once ({stored}) · reload: none · another page: none · first tab reload: none";
+                }
+                finally { await fresh.CloseAsync(); }
             });
 
             steps.AssertAllPassed();

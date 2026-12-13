@@ -133,6 +133,53 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
         finally { await page.CloseAsync(); }
     }
 
+    /// <summary>
+    /// 2026-12-13 (flicker rule: «every journey asserts pages stay still»): the pages of the main tester journeys, each opened by address with
+    /// the real M2LB current, must go idle and then show no DOM change and no toggle for 2 s (cheap: ≤ 3 s per page after it settles).
+    /// Manual Testing (Testoversikt, Finn og forstå, Planlegg og klargjør, Testplaner), the Technical Testing equivalents, System Settings
+    /// (Feature Visibility, every Target Environments tab, Logging, Live log), Import and the User Guide. Read-only: nothing is run or saved.
+    /// </summary>
+    [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
+    public async Task Main_journey_pages_stay_still_once_loaded()
+    {
+        var page = await OpenAsync();
+        var steps = new JourneySteps(page, output, "stable-journeys").Attach();
+        try
+        {
+            await RealM2lb.EnsureCurrentAsync(page, _folder, output);
+            var pages = new List<(string Name, string Route, string Ready)>
+            {
+                ("Manual Testing › Testoversikt", "manual-testing", "[data-testid=mt][aria-busy=false]"),
+                ("Manual Testing › Finn og forstå", "manual-testing/discover", "[data-testid=mtd][aria-busy=false]"),
+                ("Manual Testing › Planlegg og klargjør", "manual-testing/plan", "[data-testid=mtp][aria-busy=false]"),
+                ("Manual Testing › Testplaner", "manual-testing/plans", "[data-testid=mt][aria-busy=false]"),
+                ("Technical Testing › Testoversikt", "technical-testing", "[data-testid=tt][aria-busy=false]"),
+                ("Technical Testing › Finn og forstå", "technical-testing/discover", "[data-testid=mtd][aria-busy=false]"),
+                ("Technical Testing › Planlegg og klargjør", "technical-testing/plan", "[data-testid=mtp][aria-busy=false]"),
+                ("Technical Testing › Testplaner", "technical-testing/plans", "[data-testid=ttp][aria-busy=false]"),
+                ("System Settings › Feature Visibility", "admin/system-settings?section=feature-visibility", ".ss-content"),
+                ("System Settings › Logging", "admin/system-settings?section=logging", ".ss-content"),
+                ("System Settings › Live log", "admin/system-settings?section=live-log", ".ss-content"),
+                ("Import", "project-import", "[data-testid=pi-header-import]"),
+                ("User Guide", "user-guide", "[data-testid=ug-page]"),
+            };
+            foreach (var tab in BirkNext.Web.Services.DocumentationCatalog.TargetEnvironmentTabDefinitions)
+                pages.Add(($"System Settings › Target Environments › {tab.Label}", $"admin/system-settings?section=target-environments&tab={tab.Key}",
+                    $"[data-testid=fa-profile-detail][data-ready=true] .fa-section-tabs [data-key='{tab.Key}'][aria-selected=true]"));
+            foreach (var (name, route, ready) in pages)
+            {
+                await steps.RunAsync($"{name} stays still once loaded", async () =>
+                {
+                    await page.GotoAsync(Url(route), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await Assertions.Expect(page.Locator(ready).First).ToBeVisibleAsync(new() { Timeout = 240000 });
+                    return (await StableRender.AssertStableAsync(page, name, idleMs: 1000, windowMs: 2000, maxWaitMs: 60000)).ToString();
+                });
+            }
+            steps.AssertAllPassed();
+        }
+        finally { await page.CloseAsync(); }
+    }
+
     [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
     public async Task Sibling_tool_pages_and_workspaces_stay_still_once_loaded()
     {

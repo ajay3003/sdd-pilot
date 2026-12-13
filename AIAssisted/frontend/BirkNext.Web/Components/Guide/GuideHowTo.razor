@@ -384,15 +384,20 @@
                 ber applikasjonen deg logge inn, gjør du det selv. Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
                 kopier adressen og søk selv, så sjekkes innloggingen automatisk likevel.
             </Step>
-            <Step Title="Sjekk lampen øverst til høyre" Result="«Attended» bare når innloggingen i proxyen hører til det valgte Target Environment. «Attended · sign in again» når proxyen ble startet for et annet miljø, eller før miljøet ble endret: da blir kallene holdt tilbake. Klikk lampen, start proxyen for miljøet og logg inn på nytt.">
-                Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får.
+            <Step Title="Sjekk lampen øverst til høyre" Result="Lampen sier hvilket steg som mangler for innloggingen i det valgte Target Environment, og et klikk åpner Authentication på det steget. «Attended» (grønn) når kjøringene bruker innloggingen din.">
+                Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får. Med «Attended login» viser den neste steg som mangler, i samme rekkefølge som Authentication:
+                «Sign-in not started · Start» (gul) når sertifikatet ikke er godkjent eller proxyen ikke kjører; «Open dedicated browser» (gul) når proxyen kjører, men den dedikerte nettleseren ikke er åpen;
+                «Not signed in · Sign in» (gul) når nettleseren er åpen, men ingen innlogging er sett ennå. Disse gir ingen melding som spretter opp: lampen er nok.
+                «Attended · sign in again» når proxyen ble startet for et annet miljø, eller før miljøet ble endret: da blir kallene holdt tilbake. Start proxyen for miljøet og logg inn på nytt.
                 De siste 5 minuttene før innloggingen utløper, står det «Attended · expires in N min» (gul): bruk applikasjonen i den dedikerte nettleseren, så fornyes den.
-                Når den har utløpt, blir lampen rød: «Session expired · Sign in again», på alle sider. I det øyeblikket den utløper, kommer det også én melding øverst til høyre
-                («Your sign-in expired») med «Sign in again»; den kommer ikke igjen. Klikk lampen eller knappen: Authentication åpnes, og du logger inn på nytt i den dedikerte nettleseren.
-                «Not signed in» betyr at proxyen kjører, men at ingen innlogging er sett ennå; «Not connected» at ingen proxy kjører.
+                Når den har utløpt, blir lampen rød: «Session expired · Sign in again», på alle sider. Da kommer det også én melding øverst til høyre («Your sign-in expired») med «Sign in again»:
+                i det øyeblikket den utløper, eller når du åpner BirkNext og innloggingen allerede har utløpt. Meldingen kommer én gang per nettleserøkt og utløp, så den kommer ikke igjen når du laster siden på nytt
+                eller går til en annen side; utløper en ny innlogging senere, kommer den igjen. Klikk lampen eller knappen: Authentication åpnes, og du logger inn på nytt i den dedikerte nettleseren.
+                «No sign-in needed» (grå) betyr at miljøet ikke krever innlogging; «Not connected» at ikke noe Target Environment er valgt.
             </Step>
             <Step Title="Vit hva som skjer uten innlogging">
                 Når miljøet krever innlogging og det ikke finnes noen, blir testtilfellet ikke sendt: det sier «Held, not sent» og hva du skal gjøre.
+                Under står det samme steg som lampen viser («Missing sign-in step»), med knappen som retter det.
             </Step>
         </StepList>
     </Card>

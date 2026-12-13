@@ -523,10 +523,10 @@
     /// </summary>
     private async Task LoadCurrentWorkspaceAsync()
     {
+        var scope = ArtifactContext.CurrentScope;
         try
         {
             _analysisError = null;
-            var scope = ArtifactContext.CurrentScope;
             var spec = await ArtifactContext.GetStateAsync(WorkspaceArtifactType.Specification);
             var tasks = await ArtifactContext.GetStateAsync(WorkspaceArtifactType.Tasks);
             var constitution = await ArtifactContext.GetStateAsync(WorkspaceArtifactType.Constitution);
@@ -568,6 +568,9 @@
             _analysisError = ex;
             _report = null;
             _loaded = true;
+            // 2026-12-13 (flicker audit): the failed scope counts as read. Without it OnAfterRenderAsync saw «scope differs» after every render,
+            // loaded again, failed again and re-rendered for ever.
+            _scope = scope;
             ClearAllArtifacts();
         }
     }

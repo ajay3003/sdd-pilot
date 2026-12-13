@@ -1,0 +1,16 @@
+@* 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): a run held for sign-in names the
+   same missing step as the header's sign-in pill (SignInStatusLight.Decide), with the same fix: a button to Authentication at that step. *@
+@if (Step is { } s && SignInStatusLight.NoPersonSignIn(s))
+{
+    <p class="sns" data-testid="@TestId" data-state="@s.Key">
+        <span>Missing sign-in step: <strong>@s.Label</strong>. @s.Tooltip</span>
+        <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.KeyHorizontal" Href="@s.Href" Title="Opens Authentication for the selected Target Environment at this step."
+                data-testid="@($"{TestId}-fix")">@SignInStatusLight.FixLabel(s)</Button>
+    </p>
+}
+
+@code {
+    /// <summary>The header's state for the active Target Environment (null = not known: nothing is shown).</summary>
+    [Parameter] public SignInStatusLight.LightState? Step { get; set; }
+    [Parameter] public string TestId { get; set; } = "sign-in-next-step";
+}

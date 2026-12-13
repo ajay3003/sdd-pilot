@@ -272,7 +272,8 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
 
         _now = exp.AddSeconds(1);
         var expired = await _service.BindingAsync(new("dev", Fp));
-        (expired.State, expired.ExpiresAt, expired.SessionProfileId).Should().Be((LocalHttpsProxyBindingState.Expired, (DateTimeOffset?)null, "dev"));
+        (expired.State, expired.ExpiresAt, expired.SessionProfileId).Should().Be((LocalHttpsProxyBindingState.Expired, (DateTimeOffset?)exp, "dev"),
+            "2026-12-13: Expired names WHEN it expired (a time, never the token), so the header tells each expiry once per browser session");
         expired.Message.Should().Contain("expired").And.Contain("sign in again");
         _store.IsAuthenticatedApiContextAvailable("dev", Fp).Should().BeFalse("runs get no sign-in either: the banner and the run agree");
         (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.Expired, "a later poll still says Expired (the wiped sign-in does not turn into «not signed in»)");

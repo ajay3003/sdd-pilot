@@ -47,7 +47,7 @@
     <ol class="awf-steps" data-testid="awf-steps">
         @foreach (var (step, index) in State.Steps.Select((s, i) => (s, i + 1)))
         {
-            <li class="awf-step awf-step-@step.State.ToString().ToLowerInvariant()" data-testid="awf-step" data-step="@step.Id" data-state="@step.State" aria-current="@(step == State.Next ? "step" : null)">
+            <li id="@($"awf-step-{step.Id}")" tabindex="-1" class="awf-step awf-step-@step.State.ToString().ToLowerInvariant()" data-testid="awf-step" data-step="@step.Id" data-state="@step.State" aria-current="@(step == State.Next ? "step" : null)">
                 <span class="awf-step-n" aria-hidden="true">@if (step.State == AuthWorkflowStepState.Done) { <Icon Name="IconName.Checkmark" /> } else { @index }</span>
                 <div class="awf-step-body">
                     <p class="awf-step-title"><strong>@step.Title</strong> <SemanticStatusBadge Status="@W.StepStatus(step.State)" QualifiedLabel="@step.StatusLabel" TestId="awf-step-status" /></p>

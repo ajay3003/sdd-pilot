@@ -102,7 +102,8 @@
         }
         else if (_autoRan)
         {
-            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="atp-autorun-done">Automatic run: @_autoRunSummary</Alert>
+            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="atp-autorun-done">Automatic run: @_autoRunSummary
+                @if (_autoRunHeldForSignIn) { <SignInNextStep Step="_signIn?.Step" TestId="atp-autorun-sign-in-step" /> }</Alert>
         }
         @if (!_sessionActive && P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Any(r => !P.FromCase(r, EnvironmentKnown) && r.Case.Readable && r.Case.ReadOnly))
         {
@@ -359,6 +360,7 @@
                             @* Without the proxy every row had the same reason; it is said once above (atp-no-session) and stays on the button's tooltip. *@
                             @* 2026-12-12 (final hardening): a case held for sign-in says why even without the proxy (the reason is not the proxy's). *@
                             @if (why is not null && (_sessionActive || why == ApiTestPlans.NoSignInHeld)) { <p class="atp-muted" data-testid="atp-case-why">@why</p> }
+                            @if (why == ApiTestPlans.NoSignInHeld) { <SignInNextStep Step="_signIn?.Step" TestId="atp-case-sign-in-step" /> }
                         </section>
                     </div>
                 </li>
@@ -433,6 +435,8 @@
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { _signIns = null; }
     }
     private string? _autoRunSummary;
+    /// <summary>2026-12-13: the automatic run sent nothing because the cases were held for sign-in: the summary names the missing step.</summary>
+    private bool _autoRunHeldForSignIn;
     private string? _linkedProblem;
     private readonly Dictionary<string, string> _changes = [];
     private readonly Dictionary<string, ObservedCall?> _exchange = [];
@@ -648,6 +652,7 @@
                 // 2026-12-12 (final hardening): every case held for sign-in — said as such, not as a missing proxy.
                 _autoRan = true;
                 _autoRunSummary = $"0 sent — {held} {(held == 1 ? "case" : "cases")} held, not sent. {ApiTestPlans.NoSignInHeld}";
+                _autoRunHeldForSignIn = true;
                 StateHasChanged();
             }
         }
@@ -669,8 +674,9 @@
             if (Services.GetService<IContractTestingApiService>() is { } contracts) credentials = (await contracts.CredentialsAsync(ProfileId)).Credentials;
             // 2026-12-13: the server's binding for this environment decides (a proxy session of another sign-in is no sign-in for these runs).
             var binding = await BirkNext.Web.Components.SignInStatusLight.BindingForAsync(Services.GetService<ILocalHttpsProxyApiService>(), profile);
-            var none = BirkNext.Web.Components.SignInStatusLight.NoPersonSignIn(BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime, binding, ProfileId));
-            _signIn = new(true, none, credentials, profile.GraphQlEndpoint);
+            // 2026-12-13: the header's own decision (with the environment, so it names the missing attended step) — the held case shows the same step.
+            var light = BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime, binding, ProfileId, profile: profile);
+            _signIn = new(true, BirkNext.Web.Components.SignInStatusLight.NoPersonSignIn(light), credentials, profile.GraphQlEndpoint, light);
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or InvalidOperationException) { _signIn = null; }
     }

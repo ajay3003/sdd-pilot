@@ -139,6 +139,7 @@ public sealed class BrowserCompanionRuntime(IBrowserCompanionApiService api, IEn
     {
         if (_profileId is not { } profileId) return;
         var generation = _generation;
+        var before = (RuntimeSnapshot.Of(Status), RuntimeSnapshot.Of(StatusError), _statusFor);
         try
         {
             var status = await api.StatusAsync(profileId);
@@ -162,7 +163,8 @@ public sealed class BrowserCompanionRuntime(IBrowserCompanionApiService api, IEn
             Status = new BrowserCompanionStatus { ProfileId = profileId, State = BrowserCompanionState.NotPaired, Message = StatusError.UserMessage };
         }
         _statusFor = profileId;
-        Changed?.Invoke();
+        // 2026-12-13 (flicker audit): the 3 s poll raises Changed only when the status changed; every subscriber used to re-render every 3 s.
+        if ((RuntimeSnapshot.Of(Status), RuntimeSnapshot.Of(StatusError), _statusFor) != before) Changed?.Invoke();
     }
 
     private async Task PollAsync(CancellationToken ct)

@@ -3,6 +3,8 @@
 @using BirkNext.Web.Services
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using BirkNext.Web.Models
 @implements IDisposable
 
 @* 2026-12-10 (user: «status light Attended - Unattended and Not connected on top banner on right hand side»): which sign-in automated runs use.
@@ -14,6 +16,12 @@
    it?»): an expired sign-in is a strong red «Session expired · Sign in again» on every page, leading to the Authentication tab; the moment it
    expires (Attended → Expired between two polls) a one-time toast says so with the same action. «Not signed in», «Session expired», «sign in
    again» (another environment / changed configuration) and «Not connected» (no proxy) are told apart. The pill is the kit's StatusPill. *@
+@* 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): with attended sign-in
+   chosen for the active Target Environment the pill names the next missing step, from the same prerequisite model the Authentication tab's
+   steps are built from (AuthenticationReadinessPresentation): «Sign-in not started · Start» (certificate/proxy), «Open dedicated browser»,
+   «Not signed in · Sign in»; a click opens Authentication at that step. «No sign-in needed» for an environment that requires none; «Not
+   connected» only without an environment. No pop-up for these (the amber pill is enough). The expired notice is also shown once when the
+   app opens on an expired sign-in — once per browser session and expiry (sessionStorage, no token), so reloads do not repeat it. *@
 @if (_state is { } s)
 {
     <span class="sil">
@@ -59,7 +67,7 @@
     /// sign-in is «not checked», never «Attended».
     /// </summary>
     public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
-        string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null)
+        string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null, FrontendAnalysisProfile? profile = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
             return u.State == UnattendedLoginState.Ready
@@ -83,22 +91,85 @@
                 return new("attended-mismatch", "Attended · sign in again", "warn", message, signIn);
             case LocalHttpsProxyBindingState.Expired:
                 return new(Expired, "Session expired · Sign in again", "danger", ExpiredTooltip, signIn, IconName.ExclamationmarkTriangleFill, Strong: true);
-            case LocalHttpsProxyBindingState.NotSignedIn:
-                return new("not-signed-in", "Not signed in", "warn", binding.Message, signIn, IconName.Person);
         }
+        // 2026-12-13: an active environment: what attended sign-in still needs there, step by step (or that it needs none).
+        if (profile is not null) return Attended(profile, proxy, binding);
+        if (binding?.State == LocalHttpsProxyBindingState.NotSignedIn)
+            return new(NotSignedIn, "Not signed in · Sign in", "warn", binding.Message, signIn, IconName.Person);
         if (binding is null && proxy is { AuthenticatedCredentialAvailable: true, CredentialExpired: false })
             return new("attended-unchecked", "Attended · not checked", "warn",
                 "The proxy has a sign-in, but BirkNext could not check that runs in the selected Target Environment use it. Choose a Target Environment in System Settings.", Settings);
         return new("none", "Not connected", "off", "No sign-in: turn on unattended login in System Settings, or start the Local HTTPS proxy in Endpoint Discovery and sign in.", Settings);
     }
 
-    /// <summary>2026-12-13: true when automated runs have no person sign-in (the cases that need one are held): Not connected, a proxy session
-    /// bound to another sign-in (the server said so). A sign-in that could not be checked is left to the server, which refuses regardless.</summary>
-    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch" or Expired or "not-signed-in";
+    public const string NotStarted = "sign-in-not-started", BrowserNotOpen = "browser-not-open", NotSignedIn = "not-signed-in", NoSignInNeeded = "no-sign-in-needed";
 
-    /// <summary>2026-12-13: the toast is for the moment a sign-in that was in use expires — not for a page opened on an already expired one,
-    /// and never again on later polls of the same state.</summary>
+    /// <summary>
+    /// 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): attended sign-in for
+    /// <paramref name="profile"/> with no sign-in bound yet — the first missing step, read from the same prerequisites (certificate → proxy →
+    /// dedicated browser) the Authentication tab's steps are built from (AuthenticationWorkflow.FromPrereq: Ok / not needed = done), so the
+    /// header and that tab never disagree. The link opens Authentication at that step (focus=step-…).
+    /// </summary>
+    public static LightState Attended(FrontendAnalysisProfile profile, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding)
+    {
+        var env = string.IsNullOrWhiteSpace(profile.Name) ? profile.Id : profile.Name;
+        var auth = ApiReviewRunEligibility.AuthenticationHref(profile.Id);
+        if (!ApiTestPlansPresentation.RequiresSignIn(profile.Authentication))
+            return new(NoSignInNeeded, "No sign-in needed", "off", $"{env} does not require sign-in: automated runs go without one.", auth);
+        const string held = "Runs that need your sign-in are held.";
+        if (profile.Authentication.AuthenticatedTestingMethod != AuthenticatedTestingMethod.LocalHttpsProxy)
+            return new(NotStarted, "Sign-in not started · Start", "warn",
+                $"You chose attended sign-in for {env}, but its method ({(profile.Authentication.AuthenticatedTestingMethod == AuthenticatedTestingMethod.ManualOnly ? "manual only" : "managed browser")}) gives automated runs no sign-in: choose the Local HTTPS proxy in Authentication. {held}",
+                auth, IconName.KeyHorizontal);
+        var readiness = AuthenticationReadinessPresentation.Summarize(AuthConfigurationState.Configured, AuthenticatedTestingMethod.LocalHttpsProxy, proxy, proxy?.Certificate,
+            loaded: proxy is not null, LocalHttpsProxyScope.Fingerprint(profile), LocalHttpsProxyScope.EnvironmentAllowed(profile), profile.Id);
+        static bool Done(AuthenticationPrerequisite p) => p.State is AuthPrerequisiteState.Ok or AuthPrerequisiteState.NotRequired;
+        AuthenticationPrerequisite? Missing(string id) => readiness.Prerequisites.FirstOrDefault(p => p.Id == id) is { } p && !Done(p) ? p : null;
+        if (Missing(AuthenticationReadinessPresentation.CertificateId) is { } cert)
+            return new(NotStarted, "Sign-in not started · Start", "warn",
+                $"You chose attended sign-in for {env}, but the HTTPS inspection certificate is {cert.StatusLabel.ToLowerInvariant()}, so the sign-in proxy cannot start. {held}",
+                auth + "&focus=step-" + AuthenticationReadinessPresentation.CertificateId, IconName.KeyHorizontal);
+        if (Missing(AuthenticationReadinessPresentation.ProxyId) is { } proxyStep)
+            return new(NotStarted, "Sign-in not started · Start", "warn",
+                proxyStep.State == AuthPrerequisiteState.Idle || proxy is null
+                    ? $"You chose attended sign-in for {env}, but the sign-in proxy isn't running. {held}"
+                    : $"You chose attended sign-in for {env}, but the sign-in proxy is not ready ({proxyStep.StatusLabel}): {proxyStep.Explanation} {held}",
+                auth + "&focus=step-" + AuthenticationReadinessPresentation.ProxyId, IconName.KeyHorizontal);
+        if (Missing(AuthenticationReadinessPresentation.BrowserId) is { } browser)
+            return new(BrowserNotOpen, "Open dedicated browser", "warn",
+                $"The sign-in proxy for {env} is running, but the dedicated browser is {(browser.StatusLabel == "Not running" ? "not open" : $"not ready ({browser.StatusLabel})")}: open it and sign in there. {held}",
+                auth + "&focus=step-" + AuthenticationReadinessPresentation.BrowserId, IconName.Globe);
+        return new(NotSignedIn, "Not signed in · Sign in", "warn",
+            binding?.State == LocalHttpsProxyBindingState.NotSignedIn ? $"{binding.Message} {held}" : $"The dedicated browser for {env} is open, but no sign-in was seen yet: sign in there. {held}",
+            auth + "&focus=step-sign-in", IconName.Person);
+    }
+
+    /// <summary>2026-12-13: the fix for a missing step, on the button next to a held run (SignInNextStep): the same step the pill names.</summary>
+    public static string FixLabel(LightState state) => state.Key switch
+    {
+        NotStarted => "Start sign-in",
+        BrowserNotOpen => "Open dedicated browser",
+        NotSignedIn => "Sign in",
+        Expired or "attended-mismatch" => "Sign in again",
+        _ => "Set up sign-in",
+    };
+
+    /// <summary>2026-12-13: true when automated runs have no person sign-in (the cases that need one are held): Not connected, a proxy session
+    /// bound to another sign-in (the server said so), and every attended step still missing. A sign-in that could not be checked is left to
+    /// the server, which refuses regardless. «No sign-in needed» holds nothing.</summary>
+    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch" or Expired or NotSignedIn or NotStarted or BrowserNotOpen;
+
+    /// <summary>2026-12-13: the toast is for the moment a sign-in that was in use expires — never again on later polls of the same state.
+    /// (A page opened on an already expired sign-in: <see cref="ExpiredNoticeKey"/> decides, once per browser session and expiry.)</summary>
     public static bool JustExpired(string? previousKey, string key) => key == Expired && previousKey is "attended" or "attended-expiring";
+
+    /// <summary>2026-12-13: where the header remembers (sessionStorage) that it told this browser session about this expiry: the environment and
+    /// the proxy session (ids, no token); the value is the expiry time. A reload or another page does not repeat the notice; a later sign-in that
+    /// expires has another expiry and is told again.</summary>
+    public static string ExpiredNoticeKey(string? profileId, string? proxySessionId) => $"birknext:sign-in-expired-notice:{profileId ?? "-"}:{proxySessionId ?? "-"}";
+
+    /// <summary>The value stored under <see cref="ExpiredNoticeKey"/> for one expiry.</summary>
+    public static string ExpiredNoticeValue(LocalHttpsProxyBinding? binding) => binding?.ExpiresAt?.ToUniversalTime().ToString("O") ?? "expired";
 
     /// <summary>The server's binding answer for the active Target Environment (null = no active environment or the server could not answer).</summary>
     public static async Task<LocalHttpsProxyBinding?> BindingForAsync(ILocalHttpsProxyApiService? api, BirkNext.Web.Models.FrontendAnalysisProfile? profile)
@@ -113,14 +184,17 @@
         _settings = Services.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService;
         if (_settings is not null) _settings.Changed += OnSettingsChanged;
         await RefreshAsync();
-        _timer = new Timer(_ => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); }), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+        // 2026-12-13 (flicker rule): a poll re-renders only when what the pill shows changed.
+        _timer = new Timer(_ => _ = InvokeAsync(async () => { if (await RefreshAsync()) StateHasChanged(); }), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
     }
 
     /// <summary>Another Target Environment, or a changed one, is a different binding: the light is read again at once.</summary>
-    private void OnSettingsChanged() => _ = InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
+    private void OnSettingsChanged() => _ = InvokeAsync(async () => { if (await RefreshAsync()) StateHasChanged(); });
 
-    private async Task RefreshAsync()
+    /// <summary>Reads the light again; true when what is shown (state, toast, pulse) changed.</summary>
+    private async Task<bool> RefreshAsync()
     {
+        var before = (_state, _toast, _fresh);
         var unattended = await UnattendedLoginStateCache.GetAsync(Services);
         LocalHttpsProxyStatus? proxy = null;
         var api = Services.GetService(typeof(ILocalHttpsProxyApiService)) as ILocalHttpsProxyApiService;
@@ -129,10 +203,33 @@
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException) { }
         var profile = _settings?.ActiveProfile;
         var binding = await BindingForAsync(api, profile);
+        var opening = binding is not null && !_bindingSeen;
+        _bindingSeen |= binding is not null;
         var previous = _state?.Key;
-        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name);
-        if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; }
+        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile);
+        _noticeKey = ExpiredNoticeKey(profile?.Id, proxy?.SessionId);
+        _noticeValue = ExpiredNoticeValue(binding);
+        if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; await RememberNoticeAsync(); }
+        // 2026-12-13: the app opened (the first binding answer this app load gets) on an expired sign-in: told once per browser session and expiry.
+        else if (opening && _state.Key == Expired && !await NoticeShownAsync()) { _toast = true; await RememberNoticeAsync(); }
         else if (_state.Key != Expired) { _toast = false; _fresh = false; }
+        return before != (_state, _toast, _fresh);
+    }
+
+    private string _noticeKey = "", _noticeValue = "";
+    /// <summary>A binding answer was read since the app loaded (the header lives in the layout: one per app load, not per page).</summary>
+    private bool _bindingSeen;
+
+    private async Task<bool> NoticeShownAsync()
+    {
+        try { return await JS.InvokeAsync<string?>("sessionStorage.getItem", _noticeKey) == _noticeValue; }
+        catch (Exception e) when (e is not OperationCanceledException) { return false; } // storage is a convenience: without it, the notice shows
+    }
+
+    private async Task RememberNoticeAsync()
+    {
+        try { await JS.InvokeVoidAsync("sessionStorage.setItem", _noticeKey, _noticeValue); }
+        catch (Exception e) when (e is not OperationCanceledException) { }
     }
 
     private void DismissToast() { _toast = false; _fresh = false; }
