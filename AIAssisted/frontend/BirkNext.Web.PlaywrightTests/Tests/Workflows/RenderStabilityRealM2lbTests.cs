@@ -188,7 +188,13 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
                     {
                         // The live log is MEANT to change while entries arrive (every 2 s). Paused, it must be still like any page.
                         var auto = page.GetByTestId("lg-auto"); // the kit Switch puts its attributes on the checkbox itself
-                        if (await auto.IsCheckedAsync()) { await auto.UncheckAsync(); paused = " (auto-refresh paused)"; }
+                        if (await auto.IsCheckedAsync())
+                        {
+                            // The checkbox is transparent under the switch's track (which takes the pointer): click the switch as a tester does.
+                            await page.Locator("label.ui-switch", new() { Has = auto }).ClickAsync();
+                            await Assertions.Expect(auto).Not.ToBeCheckedAsync(new() { Timeout = 10000 });
+                            paused = " (auto-refresh paused)";
+                        }
                     }
                     // Idle 2 s first: a page that loads in parts (several reads) is loading, not flickering; then 2 s must stay unchanged.
                     return (await StableRender.AssertStableAsync(page, name, idleMs: 2000, windowMs: 2000, maxWaitMs: 60000)) + paused;
