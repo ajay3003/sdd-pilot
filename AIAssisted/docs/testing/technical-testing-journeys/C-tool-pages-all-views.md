@@ -103,6 +103,13 @@ class runs first) and the runner does not also run the long `RealM2lbManualTesti
 Note: Logging tab clicks do not put `?view=` in the URL (the tabs are buttons), so a reload after a tab *click* returns to Log levels; a
 reload of a `?view=` link keeps the view. Reported as an observation, not changed.
 
+**Update 2026-12-13 (user: move Logging into System Settings).** Logging has no sidebar row any more: it is System Settings → Logging
+(`/admin/system-settings?section=logging&tab=levels|live|trace`), and a tab click now puts `&tab=` in the address, so a reload keeps the
+view. The old `/logging` (with `?view=`) redirects to the same section and tab. `LoggingAndCommonPagesWorkflowTests` now expects Felles =
+all-modules, admin/system-settings, opens Logging from the System Settings menu, checks the address after each tab click and the old-address
+redirects; `SystemSettingsSectionsWorkflowTests` opens each Logging tab by address and by `/logging?view=`. The rows above record the
+2026-12-11 runs.
+
 ## Defects found and fixed
 
 1. **IQR Setup & evidence scrolls horizontally at 390 px.** `ReviewDisclosure`'s toggle is a kit `Button` (`.ui-btn { white-space: nowrap }`),

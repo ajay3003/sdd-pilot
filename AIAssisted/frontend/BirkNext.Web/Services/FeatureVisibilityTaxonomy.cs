@@ -33,9 +33,11 @@ public sealed record RetiredFeature(string Key, string Label, string Now);
 public static class FeatureVisibilityTaxonomy
 {
     /// <summary>2026-12-04: switches for a part of System Settings, not a sidebar entry (Maintenance). They have their own card in Feature
-    /// Visibility and are never reported as «Switch gates nothing».</summary>
+    /// Visibility and are never reported as «Switch gates nothing». 2026-12-13: Logging too — it shows or hides System Settings → Logging
+    /// (no sidebar entry since Logging moved into System Settings); it is listed under «Other switches».</summary>
     public const string MaintenanceKey = "Maintenance";
-    public static readonly IReadOnlySet<string> SettingsSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MaintenanceKey };
+    public const string LoggingKey = "Logging";
+    public static readonly IReadOnlySet<string> SettingsSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MaintenanceKey, LoggingKey };
 
     /// <summary>Switches that are not plain implemented pages. Every other configured switch is <see cref="FeatureLifecycle.Implemented"/>.</summary>
     public static IReadOnlyList<FeatureDeclaration> Declarations { get; } =
@@ -45,6 +47,7 @@ public static class FeatureVisibilityTaxonomy
         new("ImpactAnalysis", FeatureLifecycle.Optional, "Off by default. Relationship Review uses the shared canonical relations.",
             Successor: "correlation-review"),
         new("AiChangeReview", FeatureLifecycle.Optional, "Off by default in every shipped configuration."),
+        new(LoggingKey, FeatureLifecycle.Implemented, "Shows System Settings → Logging (log levels, live log, unattended login trace). On by default."),
         new("LegacyTraceabilityNavigationEnabled", FeatureLifecycle.Legacy,
             "Shows the three legacy traceability entries (Traceability & Coverage, Traceability Suggestions, Code Traceability) when their own switches are on too.",
             Successor: "artifact-traceability", MasterSwitch: true),
@@ -82,6 +85,7 @@ public static class FeatureVisibilityTaxonomy
         new("compare", ContextualRouteKind.Redirect, "documentation-drift", "Retired Spec Comparison; redirects to Documentation Drift."),
         new("compare/reviews", ContextualRouteKind.Redirect, "documentation-drift", "Retired list; redirects to Documentation Drift."),
         new("security-classification-review", ContextualRouteKind.Redirect, "api-quality-review", "Former «M01 – Gradert tilgang (Kode 6/7)» page (2026-12-11): redirects to API Quality Review → Automated testplans with the Kode 6/7 API testplan selected."),
+        new("logging", ContextualRouteKind.Redirect, "admin/system-settings", "Former Logging page (2026-12-11 to 2026-12-13): redirects to System Settings → Logging, keeping ?view= as the tab (levels, live, trace)."),
         new("api-quality-review/contracts", ContextualRouteKind.Redirect, "api-quality-review", "Former Contract Testing page (2026-12-11): redirects to API Quality Review → Contract checks."),
         new("ui-kit", ContextualRouteKind.Contextual, "user-guide", "The UI kit catalogue (2026-12-08), opened from the User Guide's «Shared UI components»."),
         new("compare/reviews/{id}", ContextualRouteKind.Contextual, "documentation-drift", "Detail of one stored comparison review, opened from its list."),

@@ -123,8 +123,8 @@
                                     </li>
                                 }
                             </ol>
-                            @* 2026-12-11: every run leaves a step-by-step trace with screenshots; the Logging page shows it. *@
-                            <Button Variant="ButtonVariant.Link" Href="/logging?view=trace" data-testid="ba-open-trace">See the step-by-step trace with screenshots</Button>
+                            @* 2026-12-11: every run leaves a step-by-step trace with screenshots; System Settings → Logging shows it (2026-12-13: linked there directly). *@
+                            <Button Variant="ButtonVariant.Link" Href="@LoggingRoutes.Href(LoggingRoutes.Trace)" data-testid="ba-open-trace">See the step-by-step trace with screenshots</Button>
                         </Details>
                     }
                     @* Embedded: the validation steps and the facts above already say it; only a requirement they do not cover is listed. *@

@@ -102,6 +102,23 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                 });
             }
 
+            // 2026-12-13 (user: move Logging into System Settings): its three tabs open by address, and the old /logging?view= address redirects.
+            foreach (var (tab, label) in new[] { ("levels", "Log levels"), ("live", "Live log"), ("trace", "Unattended login trace") })
+            {
+                await steps.RunAsync($"Logging tab {tab} by address and by the old /logging?view={tab}", async () =>
+                {
+                    await page.GotoAsync(Url($"section=logging&tab={tab}"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
+                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToContainTextAsync(label);
+                    await Assertions.Expect(page.GetByTestId($"lg-{tab}")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                    (await ActiveNavAsync(page)).Should().StartWith("Logging");
+                    await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/logging?view={tab}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await page.WaitForURLAsync($"**/admin/system-settings?section=logging&tab={tab}", new() { Timeout = 120000 });
+                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
+                    return $"tab «{label}» selected; /logging?view={tab} → {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}";
+                });
+            }
+
             await steps.RunAsync("Retired section=authentication opens Target Environments → Authentication", async () =>
             {
                 await page.GotoAsync(Url("section=authentication"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });

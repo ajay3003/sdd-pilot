@@ -1,7 +1,9 @@
 @* 2026-12-11 (user: «Add new menu for logging in BirkNext where I can set info, warning, debug etc» · «This new menu item page should be used to
    watch unattended problem and other issues in birknext» · «Logging should be saved in database … retention period» · «Use BirkNext.ui»):
-   System Settings → Logging, also its own page (/logging) in every workspace. Three views: Log levels (and how long logs are kept), Live log
-   (stored entries, newest first, refreshed every 2 s) and Unattended login trace (the last run's steps and screenshots). English (System Settings). *@
+   System Settings → Logging. Three views: Log levels (and how long logs are kept), Live log
+   (stored entries, newest first, refreshed every 2 s) and Unattended login trace (the last run's steps and screenshots). English (System Settings).
+   2026-12-13 (user: move Logging into System Settings): no own sidebar page any more; the view is URL state (…?section=logging&tab=levels|live|trace)
+   through View/ViewChanged, and the old /logging address redirects there. *@
 @using BirkNext.Logging
 @using BirkNext.Seeding
 @implements IAsyncDisposable
@@ -200,6 +202,15 @@
     /// <summary>The view to open first (levels, live, trace).</summary>
     [Parameter] public string? View { get; set; }
 
+    /// <summary>Called with the view a tab selects, so the host keeps it in the address (System Settings: <c>&amp;tab=</c>).</summary>
+    [Parameter] public EventCallback<string> ViewChanged { get; set; }
+
+    /// <summary>The view key for a requested value: levels, live or trace (anything else opens Log levels).</summary>
+    public static string NormalizeView(string? view) => view is LiveView or TraceView ? view : LevelsView;
+
+    private bool _initialized;
+    private string _requestedView = LevelsView;
+
     private static readonly IReadOnlyList<Tabs.TabItem> Views =
         [new(LevelsView, "Log levels", IconName.Cog), new(LiveView, "Live log", IconName.FileText), new(TraceView, "Unattended login trace", IconName.Robot)];
     private static readonly IReadOnlyList<Select.Item> LevelItems = [.. LogLevelNames.All.Select(l => new Select.Item(l, $"{l} — {LogLevelNames.Describe(l)}"))];
@@ -236,14 +247,29 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _view = View is LiveView or TraceView ? View : LevelsView;
+        _view = _requestedView = NormalizeView(View);
         await LoadLevelsAsync();
+        await EnterViewAsync();
+        _initialized = true;
+    }
+
+    /// <summary>The host changed the address (Back/Forward, a link to another view): follow it. Only a changed View counts, so a host
+    /// re-render with the old value while its address catches up never undoes a tab click.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        var requested = NormalizeView(View);
+        if (!_initialized || requested == _requestedView) return;
+        _requestedView = requested;
+        if (requested == _view) return;
+        _view = requested;
         await EnterViewAsync();
     }
 
     private async Task SelectViewAsync(string view)
     {
+        if (view == _view) return;
         _view = view;
+        if (ViewChanged.HasDelegate) await ViewChanged.InvokeAsync(view);
         await EnterViewAsync();
     }
 

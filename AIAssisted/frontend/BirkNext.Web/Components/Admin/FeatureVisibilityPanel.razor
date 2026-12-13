@@ -136,7 +136,8 @@
     protected override void OnParametersSet() => _inv = FeatureVisibilityInventory.Build(Settings, IsEditMode ? EditValues : null);
 
     private IEnumerable<FeatureSwitch> LooseSwitches =>
-        _inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)
+        // 2026-12-13: Maintenance has its own card; the other settings switches (Logging) are listed here.
+        _inv.Switches.Where(s => !s.Platform && !string.Equals(s.Key, FeatureVisibilityTaxonomy.MaintenanceKey, StringComparison.OrdinalIgnoreCase)
             && !_inv.Entries.Any(e => string.Equals(e.PrimaryKey, s.Key, StringComparison.OrdinalIgnoreCase)));
 
     private bool Search(params string?[] texts) =>

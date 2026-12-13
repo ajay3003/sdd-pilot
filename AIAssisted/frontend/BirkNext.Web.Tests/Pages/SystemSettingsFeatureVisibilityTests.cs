@@ -63,7 +63,8 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests
 
         cut.FindAll("[data-testid^=fv-metric-]").Should().BeEmpty("no metric tiles");
         cut.FindAll("[data-testid=fv-retired], [data-testid=fv-page], [data-testid=fv-detail-toggle]").Should().BeEmpty("no retired list, no other pages, no Details panels");
-        cut.FindAll("[data-testid=fv-group-switches] [data-testid=fv-switch]").Select(s => s.GetAttribute("data-key")).Should().Equal("LegacyTraceabilityNavigationEnabled");
+        cut.FindAll("[data-testid=fv-group-switches] [data-testid=fv-switch]").Select(s => s.GetAttribute("data-key"))
+            .Should().Equal(["Logging", "LegacyTraceabilityNavigationEnabled"], "2026-12-13: Logging shows or hides the System Settings section, listed here");
         cut.FindAll("[data-testid=fv-issues]").Should().BeEmpty("the shipped navigation is consistent; Maintenance is a settings switch, never «gates nothing»");
     }
 

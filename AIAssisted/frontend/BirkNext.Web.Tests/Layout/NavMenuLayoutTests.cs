@@ -281,7 +281,8 @@ public sealed class NavMenuLayoutTests : BunitContext
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
     [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review" })]
     // 2026-12-11: no «Prosjektutvidelser» section — Skolenærvær is a tab of Integration Quality Review, Kode 6/7 a testplan in API Quality Review.
-    [InlineData("admin", new[] { "user-guide", "admin/system-settings", "logging", "workspace-transfer" })]
+    // 2026-12-13: no «Logging» row — it is System Settings → Logging.
+    [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
     {
         var cut = Render<NavMenu>();

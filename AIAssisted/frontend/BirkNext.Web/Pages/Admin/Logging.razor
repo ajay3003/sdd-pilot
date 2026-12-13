@@ -1,21 +1,17 @@
 @page "/logging"
-@* 2026-12-11 (user: «Add new menu for logging in BirkNext … visible to all workspaces … on in feature visibility»): the Logging page in every
-   workspace's settings group. The same content as System Settings → Logging; ?view=live|trace opens that view. *@
-@inject FeatureVisibilityService Features
+@attribute [BirkNext.Web.Services.RedirectOnlyPage]
+@* 2026-12-11: the Logging page in every workspace's settings group.
+   2026-12-13 (user: move Logging into System Settings): no page of its own any more — Logging is System Settings → Logging. This address only
+   redirects, so old bookmarks and links keep working: /logging?view=live (or ?tab=live) opens …?section=logging&tab=live. *@
+@inject NavigationManager Navigation
 
 <PageTitle>Logging — BirkNext</PageTitle>
 
-<PageHeader Title="Logging" Description="Set how much BirkNext logs, watch the live log, and follow the last unattended login run — no restart needed." />
-
-@if (!Features.Logging)
-{
-    <EmptyState Icon="IconName.Cog" Title="Logging is turned off" Message="Switch Logging on in System Settings → Feature Visibility." data-testid="logging-off" />
-}
-else
-{
-    <BirkNext.Web.Components.Logging.LoggingWorkspace View="@View" />
-}
+<Spinner Label="Opening System Settings → Logging…" data-testid="logging-redirect" />
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    protected override void OnInitialized() => Navigation.NavigateTo(LoggingRoutes.Section(View ?? Tab), replace: true);
 }

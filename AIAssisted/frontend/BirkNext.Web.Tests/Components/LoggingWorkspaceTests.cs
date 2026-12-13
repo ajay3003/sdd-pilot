@@ -12,8 +12,8 @@ namespace BirkNext.Web.Tests.Components;
 /// <summary>
 /// 2026-12-11 System Settings → Logging (user: «Add new menu for logging … set info, warning, debug» · «watch unattended problem» · «Logging
 /// should be saved in database … retention period» · «Use BirkNext.ui»): levels and retention are saved together, the live log is filtered on the
-/// server, «Delete all logs» asks first, the unattended login trace shows its empty state or its screenshots, and Logging is a row of every
-/// workspace view, on by default.
+/// server, «Delete all logs» asks first, the unattended login trace shows its empty state or its screenshots, and Logging is on by default.
+/// 2026-12-13: Logging is a System Settings section (no sidebar row); /logging redirects there and the view is the host's address.
 /// </summary>
 public sealed class LoggingWorkspaceTests : BunitContext
 {
@@ -36,7 +36,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
             .ReturnsAsync(new LogEntriesPage([], 0, 0, 0));
         _seeds.Setup(s => s.SetsAsync(It.IsAny<SeedScope>(), It.IsAny<CancellationToken>())).ReturnsAsync(
         [
-            new SeedSet("logging", "log-levels", "Log settings", "System Settings → Logging", "Seeded when BirkNext starts", SeedScopeKind.Global, "/logging",
+            new SeedSet("logging", "log-levels", "Log settings", "System Settings → Logging", "Seeded when BirkNext starts", SeedScopeKind.Global, "/admin/system-settings?section=logging&tab=levels",
                 "Nothing else is changed.") { Items = 4, Missing = 0, Edited = 0 },
         ]);
         Services.AddSingleton(_api.Object);
@@ -164,11 +164,70 @@ public sealed class LoggingWorkspaceTests : BunitContext
     }
 
     [Fact]
-    public void Logging_is_a_row_of_every_workspace_view_and_on_by_default()
+    public void Logging_is_a_System_Settings_section_on_by_default_and_no_longer_a_sidebar_row()
     {
+        // 2026-12-13 (user: move Logging into System Settings): before, Logging was a row of every workspace view.
         new FeatureVisibilityDto().Logging.Should().BeTrue("on in Feature Visibility unless switched off");
+        DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).Select(i => i.Id).Should().Contain("logging", "a System Settings section");
+        NavigationCatalog.Sections.SelectMany(s => s.Items).Should().NotContain(i => i.Route == "logging", "no Logging row in the sidebar");
         foreach (var view in Enum.GetValues<WorkspaceView>())
-            WorkspaceViews.Ordered(view).SelectMany(s => s.Items).Select(i => i.Route).Should().Contain("logging", $"{view} shows Logging");
-        DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).Select(i => i.Id).Should().Contain("logging", "also a System Settings section");
+            WorkspaceViews.Ordered(view).SelectMany(s => s.Items).Select(i => i.Route).Should().NotContain("logging", $"{view} has no Logging row");
+        NavigationCatalog.Sections.SelectMany(s => s.Items).Single(i => i.Route == "admin/system-settings").SearchTerms
+            .Should().Contain(["Logging", "Log levels", "Unattended login trace"], "searching the menu for Logging finds System Settings");
+        FeatureVisibilityTaxonomy.SettingsSwitches.Should().Contain(FeatureVisibilityTaxonomy.LoggingKey, "the switch hides the System Settings section");
+        FeatureVisibilityTaxonomy.ContextualRoutes.Should().Contain(r => r.Template == "logging" && r.Kind == ContextualRouteKind.Redirect);
+        DocumentationCatalog.Features.Should().NotContain(f => f.Route == "/logging");
+    }
+
+    [Theory]
+    [InlineData("logging", "admin/system-settings?section=logging&tab=levels")]
+    [InlineData("logging?view=live", "admin/system-settings?section=logging&tab=live")]
+    [InlineData("logging?view=trace", "admin/system-settings?section=logging&tab=trace")]
+    [InlineData("logging?view=levels", "admin/system-settings?section=logging&tab=levels")]
+    [InlineData("logging?tab=trace", "admin/system-settings?section=logging&tab=trace")]
+    [InlineData("logging?view=nonsense", "admin/system-settings?section=logging&tab=levels")]
+    public void The_old_Logging_address_redirects_to_the_System_Settings_section_and_tab(string oldAddress, string expected)
+    {
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo(oldAddress);
+        Render<BirkNext.Web.Pages.Admin.Logging>();
+        nav.ToBaseRelativePath(nav.Uri).Should().Be(expected);
+        typeof(BirkNext.Web.Pages.Admin.Logging).GetCustomAttributes(typeof(RedirectOnlyPageAttribute), false).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_host_keeps_the_view_in_its_address_and_an_address_change_switches_the_view()
+    {
+        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync((UnattendedLoginTraceView?)null);
+        var reported = new List<string>();
+        var cut = Render<LoggingWorkspace>(p => p.Add(w => w.View, "live").Add(w => w.ViewChanged, v => reported.Add(v)));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-live]").Should().NotBeNull());
+
+        cut.Find("[data-testid=lg-tab-trace]").Click();
+        reported.Should().Equal("trace");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace]").Should().NotBeNull());
+        cut.Find("[data-testid=lg-tab-trace]").Click();
+        reported.Should().Equal(["trace"], "selecting the open tab again changes nothing");
+
+        // The host re-renders with the old value while its address catches up: the click is not undone.
+        cut.Render(p => p.Add(w => w.View, "live"));
+        cut.Find("[data-testid=lg-tab-trace]").GetAttribute("aria-selected").Should().Be("true");
+        // The address changes (Back, a link): the view follows.
+        cut.Render(p => p.Add(w => w.View, "levels"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-levels]").Should().NotBeNull());
+        cut.Find("[data-testid=lg-tab-levels]").GetAttribute("aria-selected").Should().Be("true");
+    }
+
+    [Fact]
+    public void Every_in_app_link_to_Logging_points_at_System_Settings_directly()
+    {
+        LoggingRoutes.Href(LoggingRoutes.Trace).Should().Be("/admin/system-settings?section=logging&tab=trace");
+        var web = Path.Combine(BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot(), "BirkNext.Web");
+        var offenders = Directory.GetFiles(web, "*.razor", SearchOption.AllDirectories).Concat(Directory.GetFiles(web, "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Where(f => Path.GetFileName(f) != "Logging.razor")
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), "[\"']/logging[?\"'#]|[\"']logging\\?"))
+            .Select(Path.GetFileName).ToList();
+        offenders.Should().BeEmpty("links go to System Settings → Logging; only the redirect page (Pages/Admin/Logging.razor) serves the old address");
     }
 }
