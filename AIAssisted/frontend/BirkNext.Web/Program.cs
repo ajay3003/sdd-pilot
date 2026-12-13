@@ -215,6 +215,8 @@ builder.Services.AddSingleton<IEndpointDiscoveryService, EndpointDiscoveryServic
 builder.Services.AddSingleton<IApiReviewHistoryService, ApiReviewHistoryService>();
 // The stored contract version each API Quality Review service uses: chosen in Contract Testing, shown read-only in API Quality Review.
 builder.Services.AddSingleton<ApiReviewContractChoices>();
+// Dependency Review's related-source choice per project (components it references are included by default; a removal is remembered).
+builder.Services.AddSingleton<DependencyReviewScopeChoices>();
 builder.Services.AddSingleton<ITargetEnvironmentService, TargetEnvironmentService>();
 builder.Services.AddSingleton<ITargetEnvironmentHintExtractor, TargetEnvironmentHintExtractor>();
 builder.Services.AddSingleton<IIntegrationTargetRegistryService, IntegrationTargetRegistryService>();

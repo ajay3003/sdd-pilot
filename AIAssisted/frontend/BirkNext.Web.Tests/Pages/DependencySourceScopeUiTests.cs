@@ -103,20 +103,30 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         cut.Find("[data-testid='dr-primary-status']").TextContent.Should().Contain("Partial").And.Contain("not a review result");
     }
 
+    /// <summary>2026-12-13 (user approved «include by default»): in the «Other evidence» chooser too, a component the primary references is
+    /// included on the project's first setup, says why, and is removable; removed, it is suggested again and included only explicitly.</summary>
     [Fact]
-    public void RelatedSources_AreSuggestedWithEvidence_IncludedOnlyExplicitly_AndRemovable()
+    public void RelatedSources_AreShownWithEvidence_AReferencedComponentIsIncludedByDefault_AndRemovable()
     {
         var cut = Open();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
         var candidate = cut.Find("[data-testid='dr-related-candidate']");
-        candidate.TextContent.Should().Contain("M2LB.Common").And.Contain("Suggested").And.Contain("Snapshot available").And.Contain("Referenced by 15 project(s)");
-        candidate.QuerySelector("[data-testid='dr-related-included']").Should().BeNull("detected is not included");
+        candidate.TextContent.Should().Contain("M2LB.Common").And.Contain("Snapshot available").And.Contain("Referenced by 15 project(s)");
+        candidate.QuerySelector("[data-testid='dr-related-included']").Should().NotBeNull("M2LB references it, so it is included by default");
+        candidate.QuerySelector("[data-testid='dr-related-default-note']")!.TextContent.Should().Be("Added because M2LB references it");
+        cut.Find("[data-testid='dr-related-count']").TextContent.Should().Contain("1 included");
+        cut.FindAll("[data-testid='dr-scope-incomplete']").Should().BeEmpty();
+        _api.LastRequest.Should().BeNull("including by default runs nothing");
+
+        cut.Find("[data-testid='dr-related-remove']").Click();
         cut.Find("[data-testid='dr-related-count']").TextContent.Should().Contain("None included");
+        cut.Find("[data-testid='dr-related-candidate']").TextContent.Should().Contain("Suggested");
         cut.Find("[data-testid='dr-scope-incomplete']").TextContent.Should().Contain("Review scope may be incomplete").And.Contain("M2LB.Common");
         cut.Find("[data-testid='dr-next-action']").HasAttribute("disabled").Should().BeFalse("a suggested source is optional");
 
         cut.Find("[data-testid='dr-related-include']").Click();
         cut.Find("[data-testid='dr-related-count']").TextContent.Should().Contain("1 included");
+        cut.FindAll("[data-testid='dr-related-default-note']").Should().BeEmpty("included again by a click, not by default");
         cut.Find("[data-testid='dr-related-chip']").TextContent.Should().Contain("M2LB.Common").And.Contain("a91c0000…");
         cut.FindAll("[data-testid='dr-scope-incomplete']").Should().BeEmpty();
         cut.Find("[data-testid='dr-ready-row'][data-row='related']").TextContent.Should().Contain("1 included").And.Contain("M2LB.Common · a91c0000…");
@@ -154,6 +164,7 @@ public sealed class DependencySourceScopeUiTests : BunitContext
     {
         var cut = Open();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
+        cut.Find("[data-testid='dr-related-remove']").Click(); // included by default; removed, it is a suggestion the user can continue without
         cut.Find("[data-testid='dr-continue-without']").Click();
         cut.Find("[data-testid='dr-next-action']").Click();
         _api.LastRequest!.ExcludedSuggestions.Should().Equal("M2LB.Common");
@@ -168,7 +179,7 @@ public sealed class DependencySourceScopeUiTests : BunitContext
         var cut = Open();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
         cut.FindAll("[data-testid='dr-add-related'] option").Select(o => o.GetAttribute("value")).Should().Equal("", shared.SnapshotId.ToString());
-        cut.Find("[data-testid='dr-related-include']").Click();
+        cut.FindAll("[data-testid='dr-related-chip']").Should().ContainSingle("M2LB.Common, which M2LB references, is included by default");
         cut.Find("[data-testid='dr-add-related']").Change(shared.SnapshotId.ToString());
         cut.FindAll("[data-testid='dr-related-chip']").Should().HaveCount(2);
         cut.Find("[data-testid='dr-next-action']").Click();
@@ -219,7 +230,7 @@ public sealed class DependencySourceScopeUiTests : BunitContext
     {
         var cut = Open();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
-        cut.Find("[data-testid='dr-related-include']").Click();
+        cut.Find("[data-testid='dr-related-chip']").TextContent.Should().Contain("M2LB.Common", "included by default: M2LB references it");
         cut.Find("[data-testid='dr-next-action']").Click();
         cut.WaitForElement("[data-testid='dr-summary']");
         Section(cut, "scope");

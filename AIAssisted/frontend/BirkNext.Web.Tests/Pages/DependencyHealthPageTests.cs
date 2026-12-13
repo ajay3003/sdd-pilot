@@ -693,7 +693,8 @@ public sealed class DependencyHealthPageTests : BunitContext
         cut.Find("[data-testid='dr-next-action']").Click();
         _api.SourceUploads.Should().Be(1, "the next step calls the panel's own run command");
         _api.LastSourceRequest!.PrimarySnapshotId.Should().Be(SourceScopeFixture.App.SnapshotId);
-        _api.LastSourceRequest.RelatedSnapshotIds.Should().BeEmpty("related sources are never included automatically");
+        // 2026-12-13 (user approved «include by default»): M2LB references M2LB.Common, so the first setup includes it; nothing else is added.
+        _api.LastSourceRequest.RelatedSnapshotIds.Should().Equal(new[] { SourceScopeFixture.Common.SnapshotId }, "only the component the project references is included by default");
     }
 
     [Fact]
@@ -765,7 +766,7 @@ public sealed class DependencyHealthPageTests : BunitContext
         var cut = Render<DependencyReview>();
         cut.Find("[data-testid='dr-mode'][data-mode='Source']").Click();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
-        cut.Find("[data-testid='dr-related-include']").Click();
+        cut.FindAll("[data-testid='dr-related-chip']").Should().ContainSingle("M2LB.Common is included by default: M2LB references it");
         cut.Find("[data-testid='dr-mode'][data-mode='Inventory']").Click();
         cut.Find("[data-testid='dh-inventory']").Change(Build.Id.ToString());
         cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();

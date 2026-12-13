@@ -39,7 +39,7 @@
     {
         <section class="rse-related" aria-labelledby="@($"{Prefix}-related-heading")" data-testid="@($"{Prefix}-related")">
             <h4 id="@($"{Prefix}-related-heading")">Related sources <span class="rse-muted" data-testid="@($"{Prefix}-related-count")">· @(State.Related.Count == 0 ? "None included" : $"{State.Related.Count} included")</span></h4>
-            <p class="rse-muted">@RelatedExplanation A suggestion is never included until you include it, and is never merged into the primary.</p>
+            <p class="rse-muted">@RelatedExplanation @(InclusionRule ?? "A suggestion is never included until you include it, and is never merged into the primary.")</p>
             @if ((State.Options?.Candidates.Count ?? 0) == 0) { <p class="rse-muted" data-testid="@($"{Prefix}-related-none")">@NoRelatedText</p> }
             <ul class="rse-related-list">
                 @foreach (var c in State.Options?.Candidates ?? [])
@@ -48,7 +48,7 @@
                     var choices = c.MatchingSnapshotIds.Select(id => State.Snapshots.FirstOrDefault(s => s.SnapshotId == id)).OfType<ReviewSourceSnapshot>().ToList();
                     var pick = State.Related.TryGetValue(c.RepositoryKey, out var inc) ? inc : State.RelatedChoice.TryGetValue(c.RepositoryKey, out var ch) ? ch : choices.FirstOrDefault()?.SnapshotId;
                     <li class="rse-related-item" data-testid="@($"{Prefix}-related-candidate")" data-repository="@c.Repository" data-state="@c.State">
-                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <Tag Color="UiColor.Neutral">@c.Confidence</Tag> <Tag Color="@UiTone.Color(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" Class='@($"rse-badge rse-badge-{(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")}")' data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</Tag>@if (included) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" data-testid="@($"{Prefix}-related-included")"><Icon Name="IconName.Checkmark" /> Included</Tag> }</p>
+                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <Tag Color="UiColor.Neutral">@c.Confidence</Tag> <Tag Color="@UiTone.Color(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" Class='@($"rse-badge rse-badge-{(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")}")' data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</Tag>@if (included) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" data-testid="@($"{Prefix}-related-included")"><Icon Name="IconName.Checkmark" /> Included</Tag> }@if (included && DefaultNote?.Invoke(c.RepositoryKey) is { } defaultNote) { <Tag Color="UiColor.Neutral" title="@($"{defaultNote}. Remove it if this review should leave it out; it is not added back by itself.")" data-testid="@($"{Prefix}-related-default-note")">@defaultNote</Tag> }</p>
                         <p class="rse-muted" data-testid="@($"{Prefix}-related-reason")">@c.Reason</p>
                         <ul class="rse-list" data-testid="@($"{Prefix}-related-evidence")">@foreach (var e in c.Evidence) { <li><strong>@e.Kind</strong> — @e.Detail@(e.Projects > 0 ? $" ({e.Projects} project(s))" : "")@if (e.Examples.Count > 0) { <br /><span class="rse-muted rse-mono">@string.Join(" · ", e.Examples.Take(3))</span> }</li> }</ul>
                         @if (choices.Count == 0)
@@ -120,6 +120,10 @@
     [Parameter] public bool AllowManualRelated { get; set; }
     [Parameter] public string RelatedExplanation { get; set; } = "Detected from the primary snapshot's evidence.";
     [Parameter] public string NoRelatedText { get; set; } = "No related source detected in the primary snapshot's evidence.";
+    /// <summary>How suggestions become included, when the review includes some by default (null: «never included until you include it»).</summary>
+    [Parameter] public string? InclusionRule { get; set; }
+    /// <summary>Why an included related source was included by default (repository key → «Added because M2LB references it»), else null.</summary>
+    [Parameter] public Func<string, string?>? DefaultNote { get; set; }
     [Parameter] public RenderFragment? PrimaryDetails { get; set; }
     /// <summary>Raised after the scope changed (include/remove/continue without/review newer): the page reloads its options.</summary>
     [Parameter] public EventCallback OnScopeChanged { get; set; }

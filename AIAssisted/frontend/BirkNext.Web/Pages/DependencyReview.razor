@@ -59,19 +59,28 @@
             <div class="dr-landing-sources" data-testid="dr-landing-sources">
                 <span class="dr-landing-label">In this review</span>
                 <Tag Color="UiColor.Info" data-testid="dr-landing-primary">@land.Repository <small>project</small></Tag>
-                @foreach (var rel in _scope.Related.Keys.Select(k => (Key: k, Snapshot: _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k]))).Where(x => x.Snapshot is not null))
+                @* 2026-12-13 (user approved «include by default»): the related rows show once the project's scope is set up, so a default
+                   component never jumps from «Can be added» to «In this review» while the page opens (no flicker). *@
+                @if (!_landingLoading)
                 {
-                    var r = rel;
-                    var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
-                    <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")"
-                          title="@(pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below.")">
-                        @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
-                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@($"Remove {r.Snapshot.Repository} from the review")" Disabled="@_busy" data-testid="dr-landing-remove" OnClick="() => RemoveRelatedAsync(r.Key)" />
-                    </Tag>
+                    var defaultNotes = DefaultNotes();
+                    @foreach (var rel in _scope.Related.Keys.Select(k => (Key: k, Snapshot: _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k]))).Where(x => x.Snapshot is not null))
+                    {
+                        var r = rel;
+                        var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
+                        var note = defaultNotes.GetValueOrDefault(r.Key);
+                        <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")" data-default="@(note is null ? "false" : "true")"
+                              title="@((note is null ? "" : $"{note}. Remove it with × if this review should leave it out. ") + (pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below."))">
+                            @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
+                            @if (note is not null) { <small class="dr-muted" data-testid="dr-landing-default-note">· @FirstLower(note)</small> }
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@($"Remove {r.Snapshot.Repository} from the review")" Title="Remove from this review. It is not added back by itself." Disabled="@_busy" data-testid="dr-landing-remove" OnClick="() => RemoveRelatedAsync(r.Key)" />
+                        </Tag>
+                    }
                 }
             </div>
-            @* A related source (M2LB.Common) is suggested, never included silently: one click here, the full choice under «Other evidence». *@
-            @if (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0)
+            @* 2026-12-13: components the project references and its own infrastructure are included by default (see ApplyScopeChoice); what
+               is offered here is what the user removed, what was imported after the choice, and components that only use the project's packages. *@
+            @if (!_landingLoading && (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0))
             {
                 <div class="dr-landing-related" data-testid="dr-landing-related">
                     <span class="dr-landing-label" title="Imported sources this project uses. Added, their dependencies are reviewed with the project's, and links between them are shown under Dependency mapping.">Can be added</span>
@@ -79,14 +88,14 @@
                        evidence», or a snapshot read as «Infrastructure only») add their providers and modules; offered like a related source, never silently. *@
                     @foreach (var infra in InfrastructureNotIncluded)
                     {
-                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="An infrastructure component of this project: its Terraform providers and modules join the review" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">@infra.Repository <small class="dr-muted">infrastructure</small></Button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="@AddTitle(infra.RepositoryKey, "An infrastructure component of this project: its Terraform providers and modules join the review")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">@infra.Repository <small class="dr-muted">infrastructure</small></Button>
                     }
                     @foreach (var c in NotIncludedAvailable)
                     {
                         var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
                         @if (newest is not null)
                         {
-                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" Title="A component this project uses: its packages join the review" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">@c.Repository <small class="dr-muted">component</small></Button>
+                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" Title="@AddTitle(c.RepositoryKey, ReferencesComponent(c) ? "A component this project references: its packages join the review" : "Uses this project's packages: add it to see the links under Dependency mapping")" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">@c.Repository <small class="dr-muted">component</small></Button>
                         }
                     }
                 </div>
@@ -182,8 +191,9 @@
                                         OtherSectionsNote="Existing inventory, SBOM and deployed evidence modes do not need a source snapshot.">
                 <SourceSnapshotSelector @ref="_selector" State="_scope" Prefix="dr" Busy="_busy" MissingEvidenceLabel="no dependency evidence" OnPrimaryChanged="PrimaryChangedAsync" />
                 <ReviewSourceScopePanel State="_scope" Prefix="dr" Busy="_busy" EvidenceLabel="Dependency evidence" MissingEvidenceLabel="no dependency evidence" AllowManualRelated="true"
-                                        RelatedExplanation="Suggested related sources are detected from the primary snapshot's package and project references (exact package ID or project file). A suggestion is never included until you include it."
-                                        OnScopeChanged="ReloadScopeAsync" OnChangeSnapshot="FocusPrimaryAsync" />
+                                        RelatedExplanation="Related sources are detected from the primary snapshot's package and project references (exact package ID or project file)."
+                                        InclusionRule="@DefaultInclusionRule" DefaultNote="key => DefaultNotes().GetValueOrDefault(key)"
+                                        OnScopeChanged="ScopeChangedAsync" OnChangeSnapshot="FocusPrimaryAsync" />
             </SourceEvidencePrerequisite>
             <ReviewDisclosure Text="Optional Renovate config override" CollapseText="Hide Renovate config override" TestId="dr-override" Class="disclosure-inline" Hint="advanced">
                 <p class="dr-muted">Used only for this review: the supplied file replaces the chosen repository's in-repository configuration for this evaluation; the source snapshot is not changed.</p>
@@ -1803,24 +1813,135 @@
     /// 2026-12-13 (user: «Don't we need COMMON packages selected to make it ready?»): the imported sources offered under «Can be added», as
     /// readiness facts. A component is a limit when the project references it (the server's PackageReference / ProjectReference evidence); one
     /// that only consumes the project's packages is said, not counted. Infrastructure linked to this project (same application, infrastructure
-    /// role — it deploys the project) is a limit; infrastructure not linked to the project is not. Nothing is added without a click.
+    /// role — it deploys the project) is a limit; infrastructure not linked to the project is not. Since 2026-12-13 these are included by default on
+    /// the project's first setup (ApplyScopeChoice), so a limit here is one the user removed or one imported after the choice.
     /// </summary>
     private List<ToolReadinessPresentation.RelatedSourceOption> RelatedNotIncludedOptions()
     {
         var options = new List<ToolReadinessPresentation.RelatedSourceOption>();
+        var removed = Primary is { } p ? ScopeChoices.For(p.RepositoryKey) : null;
+        string Removed(string key, string consequence) => removed?.WasRemoved(key) == true ? $"you removed it from this review; {consequence}" : consequence;
         foreach (var c in NotIncludedAvailable)
         {
             var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
             if (newest is null) continue;
-            var uses = c.Evidence.Any(e => e.Kind is "PackageReference" or "ProjectReference");
+            var uses = ReferencesComponent(c);
             options.Add(new(c.Repository, "component", uses,
-                uses ? "the project uses it, and the dependencies it brings are not reviewed" : "it uses this project's packages; add it to see the links",
+                uses ? Removed(c.RepositoryKey, "the project uses it, and the dependencies it brings are not reviewed") : "it uses this project's packages; add it to see the links",
                 ToolReadinessPresentation.IncludeAction(c.RepositoryKey, newest.SnapshotId), $"+ {c.Repository} component"));
         }
         foreach (var infra in InfrastructureNotIncluded)
-            options.Add(new(infra.Repository, "infrastructure source", true, "it deploys this project; its Terraform providers and modules are not reviewed",
+            options.Add(new(infra.Repository, "infrastructure source", true, Removed(infra.RepositoryKey, "it deploys this project; its Terraform providers and modules are not reviewed"),
                 ToolReadinessPresentation.IncludeAction(infra.RepositoryKey, infra.SnapshotId), $"+ {infra.Repository}"));
         return options;
+    }
+
+    // ── Default related sources (2026-12-13, user approved: «include the components the project references by default») ─────────────
+    // The first time a review scope is set up for a project, every imported component the project references (PackageReference /
+    // ProjectReference evidence) and the infrastructure linked to the same application are included — exactly the sources the readiness
+    // engine would otherwise list as limits. The choice is saved per project (DependencyReviewScopeChoices): a removal is remembered and never
+    // re-added, and a component imported after the choice is not added by itself (it is a limit with the Add fix). Components that only use
+    // the project's packages are never included by default.
+
+    private const string DefaultInclusionRule = "Components the project references, and its own infrastructure, are included the first time; remove any you want to leave out — a removal is remembered. Anything else is included only when you include it, and nothing is merged into the primary.";
+
+    private DependencyReviewScopeChoices ScopeChoices => _scopeChoices ??= ServiceProvider.GetService(typeof(DependencyReviewScopeChoices)) as DependencyReviewScopeChoices ?? new();
+    private DependencyReviewScopeChoices? _scopeChoices;
+    /// <summary>Repositories the stored review shown on open continued without: the first setup respects them (recorded as removed).</summary>
+    private readonly HashSet<string> _runContinuedWithout = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record DefaultSource(string RepositoryKey, string Repository, Guid SnapshotId, string Reason);
+
+    /// <summary>The project references the component (exact package ID or external project file) — the evidence that makes it a readiness limit.</summary>
+    private static bool ReferencesComponent(RelatedSourceCandidate c) => c.Evidence.Any(e => e.Kind is "PackageReference" or "ProjectReference");
+
+    /// <summary>The sources included by default for <paramref name="primary"/>: referenced components (newest snapshot) and linked infrastructure.</summary>
+    private List<DefaultSource> DefaultSources(ReviewSourceSnapshot primary, ReviewSourceOptions options)
+    {
+        var list = new List<DefaultSource>();
+        foreach (var c in options.Candidates.Where(c => c.State == RelatedSourceState.SnapshotAvailable && ReferencesComponent(c) && c.RepositoryKey != primary.RepositoryKey))
+        {
+            var newest = c.MatchingSnapshotIds.Select(id => options.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
+            if (newest is not null) list.Add(new(c.RepositoryKey, c.Repository, newest.SnapshotId, $"Added because {primary.Repository} references it"));
+        }
+        if (_landing?.RepositoryKey == primary.RepositoryKey)
+            foreach (var infra in _landingInfrastructure.Where(s => s.RepositoryKey != primary.RepositoryKey && options.Snapshots.Any(x => x.SnapshotId == s.SnapshotId)))
+                if (list.All(d => d.RepositoryKey != infra.RepositoryKey))
+                    list.Add(new(infra.RepositoryKey, infra.Repository, infra.SnapshotId, $"Added because it deploys {primary.Repository} (same application, infrastructure)"));
+        return list;
+    }
+
+    /// <summary>Included sources that were included by default (not by a click), with why: repository key → «Added because M2LB references it».</summary>
+    private Dictionary<string, string> DefaultNotes()
+    {
+        if (Primary is not { } p || _scope.Options is not { } options || ScopeChoices.For(p.RepositoryKey) is not { } choice) return [];
+        return DefaultSources(p, options).Where(d => choice.IsDefault(d.RepositoryKey) && _scope.Related.ContainsKey(d.RepositoryKey))
+            .ToDictionary(d => d.RepositoryKey, d => d.Reason, StringComparer.Ordinal);
+    }
+
+    private static string FirstLower(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
+
+    private string AddTitle(string repositoryKey, string text) =>
+        Primary is { } p && ScopeChoices.For(p.RepositoryKey)?.WasRemoved(repositoryKey) == true ? $"You removed it from this review; it is not added back by itself. {text}" : text;
+
+    /// <summary>
+    /// Applies the project's saved choice to the scope (options are the backend's answer for the current request). Without a saved choice it is
+    /// the first setup: the default sources are included (except one the stored review continued without) and saved as the choice. With one,
+    /// removed sources are taken out and chosen sources put back at their newest snapshot; nothing else is added. True when the scope changed.
+    /// </summary>
+    private bool ApplyScopeChoice(ReviewSourceOptions options)
+    {
+        if (_scope.PrimaryId is not { } primaryId || options.Snapshots.FirstOrDefault(s => s.SnapshotId == primaryId) is not { } primary) return false;
+        var defaults = DefaultSources(primary, options);
+        var changed = false;
+        if (ScopeChoices.For(primary.RepositoryKey) is not { } saved)
+        {
+            var added = new List<string>();
+            var removed = new List<string>();
+            foreach (var d in defaults.Where(d => !_scope.Related.ContainsKey(d.RepositoryKey)))
+            {
+                if (_runContinuedWithout.Contains(d.Repository) || _scope.Excluded.Contains(d.Repository)) removed.Add(d.RepositoryKey);
+                else if (_scope.Include(d.RepositoryKey, d.SnapshotId)) { added.Add(d.RepositoryKey); changed = true; }
+            }
+            ScopeChoices.Save(primary.RepositoryKey, new([.. _scope.Related.Keys], removed, added));
+            return changed;
+        }
+        foreach (var key in saved.Removed.Where(_scope.Related.ContainsKey).ToList()) { _scope.Remove(key); changed = true; }
+        foreach (var key in saved.Included.Where(k => !_scope.Related.ContainsKey(k)))
+            if (NewestSnapshotOf(key, defaults, options) is { } id && _scope.Include(key, id)) changed = true;
+        ScopeChoices.Record(primary.RepositoryKey, _scope.Related.Keys);
+        return changed;
+    }
+
+    private static Guid? NewestSnapshotOf(string repositoryKey, List<DefaultSource> defaults, ReviewSourceOptions options) =>
+        defaults.FirstOrDefault(d => d.RepositoryKey == repositoryKey)?.SnapshotId
+        ?? options.Candidates.FirstOrDefault(c => c.RepositoryKey == repositoryKey)?.MatchingSnapshotIds
+            .Select(id => options.Snapshots.FirstOrDefault(s => s.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(s => s.AnalyzedAt)?.SnapshotId
+        ?? options.Snapshots.Where(s => s.RepositoryKey == repositoryKey && s.HasConsumerEvidence).MaxBy(s => s.AnalyzedAt)?.SnapshotId;
+
+    /// <summary>Remembers an explicit include/remove for the primary's project (a removal is never undone by itself).</summary>
+    private void RecordScopeChoice() { if (Primary is { } p) ScopeChoices.Record(p.RepositoryKey, _scope.Related.Keys); }
+
+    /// <summary>Reads the scope's options for a (new) primary and applies the project's choice before the options are shown, so a default
+    /// source is never shown as «can be added» first and «included» a moment later.</summary>
+    private async Task ReloadWithChoiceAsync()
+    {
+        if (_environmentId is null) return;
+        try
+        {
+            await ScopeChoices.EnsureLoadedAsync();
+            var options = await Api.SourceScopeAsync(_environmentId, _scope.Request);
+            if (ApplyScopeChoice(options)) options = await Api.SourceScopeAsync(_environmentId, _scope.Request);
+            _scope.Options = options;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _error = BackendRequestClassifier.FromException("Checking related sources", ex).UserMessage; }
+    }
+
+    /// <summary>The chooser's scope panel changed the scope (include, remove, continue without, newer snapshot): remembered, then re-read.</summary>
+    private async Task ScopeChangedAsync()
+    {
+        RecordScopeChoice();
+        await ReloadScopeAsync();
     }
 
     /// <summary>The card's in-place fix: the same as the source's «+» chip.</summary>
@@ -1875,7 +1996,8 @@
         _landingProject = import.ProjectName is { Length: > 0 } name ? name : null;
         (_landingInfrastructure, _landingUnlinkedInfrastructure) = DependencyLandingInfrastructure.Find(lifecycle.ProjectImports, import, _scope.Snapshots, newest.RepositoryKey);
         _mode = DependencyReviewMode.Source;
-        if (_scope.PrimaryId != newest.SnapshotId) { _scope.PickPrimary(newest.SnapshotId); await ReloadScopeAsync(); }
+        if (_scope.PrimaryId != newest.SnapshotId) _scope.PickPrimary(newest.SnapshotId);
+        DependencyReviewResult? shown = null;
         if (_history.FirstOrDefault(r => r.PrimarySnapshotId == newest.SnapshotId) is { } latest)
         {
             try
@@ -1883,14 +2005,20 @@
                 if (await Api.GetAsync(latest.RunId) is { } run)
                 {
                     // «Review again» reviews the same scope: the related sources (M2LB.Common …) the stored review included.
-                    var related = run.SourceScope?.Related.Where(r => _scope.Snapshots.Any(x => x.SnapshotId == r.SnapshotId)).ToList() ?? [];
-                    foreach (var r in related) _scope.Include(_scope.Snapshots.First(x => x.SnapshotId == r.SnapshotId).RepositoryKey, r.SnapshotId);
-                    if (related.Count > 0) await ReloadScopeAsync();
-                    Show(run);
-                    _status = $"Showing the latest review of {newest.Repository}'s current source ({Utc(run.CompletedAt)}).";
+                    foreach (var r in run.SourceScope?.Related.Where(r => _scope.Snapshots.Any(x => x.SnapshotId == r.SnapshotId)) ?? [])
+                        _scope.Include(_scope.Snapshots.First(x => x.SnapshotId == r.SnapshotId).RepositoryKey, r.SnapshotId);
+                    foreach (var without in run.SourceScope?.ExcludedSuggestions ?? []) _runContinuedWithout.Add(without);
+                    shown = run;
                 }
             }
             catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("The latest review", ex).UserMessage; }
+        }
+        // 2026-12-13: the project's saved related-source choice — on the first setup, the components it references and its infrastructure.
+        await ReloadWithChoiceAsync();
+        if (shown is not null)
+        {
+            Show(shown);
+            _status = $"Showing the latest review of {newest.Repository}'s current source ({Utc(shown.CompletedAt)}).";
         }
     }
 
@@ -1904,18 +2032,21 @@
     private async Task RemoveRelatedAsync(string repositoryKey)
     {
         _scope.Remove(repositoryKey);
+        RecordScopeChoice(); // remembered: never added back by itself
         await ReloadScopeAsync();
     }
 
     private async Task IncludeRelatedAsync(string repositoryKey, Guid snapshotId)
     {
-        if (_scope.Include(repositoryKey, snapshotId)) await ReloadScopeAsync();
+        if (!_scope.Include(repositoryKey, snapshotId)) return;
+        RecordScopeChoice();
+        await ReloadScopeAsync();
     }
 
     private async Task ReviewLandingAsync()
     {
         if (_landing is null) return;
-        if (_scope.PrimaryId != _landing.SnapshotId) { _scope.PickPrimary(_landing.SnapshotId); await ReloadScopeAsync(); }
+        if (_scope.PrimaryId != _landing.SnapshotId) { _scope.PickPrimary(_landing.SnapshotId); await ReloadWithChoiceAsync(); }
         await RunAsync();
         _chooserOpen = false;
     }
@@ -2459,7 +2590,7 @@
     private async Task PrimaryChangedAsync(Guid? id)
     {
         if (id is not null) _mode = DependencyReviewMode.Source;
-        await ReloadScopeAsync();
+        await ReloadWithChoiceAsync(); // 2026-12-13: the project's saved choice, or on its first setup the components it references
         if (Primary is { } p && !ScopeRepositories.Contains(_overrideRepository)) _overrideRepository = p.Repository;
     }
 

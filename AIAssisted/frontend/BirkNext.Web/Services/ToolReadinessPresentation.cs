@@ -355,7 +355,8 @@ public static class ToolReadinessPresentation
     /// <summary>
     /// DR: the sources, when they were last reviewed and whether they changed since. «Ready» means every related imported source the project
     /// uses is included and the snapshot is current; a used component (or this project's infrastructure) imported but not included is a limit
-    /// with a one-click fix, never added silently. Nothing runs by itself: the review is a click («Review …» / «Review again»).
+    /// with a one-click fix. The page includes them by default on a project's first setup; one the user removed, or one imported after that
+    /// choice, is never added by itself. Nothing runs by itself: the review is a click («Review …» / «Review again»).
     /// </summary>
     public static ReadinessReport DependencyReview(DependencyInput input, DateTimeOffset? checkedAt)
     {

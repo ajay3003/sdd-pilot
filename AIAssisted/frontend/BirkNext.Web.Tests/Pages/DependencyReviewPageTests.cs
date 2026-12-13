@@ -176,7 +176,8 @@ public sealed partial class DependencyReviewPageTests : BunitContext
     {
         var cut = Render<DependencyReview>();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
-        cut.Find("[data-testid='dr-related-include']").Click();
+        // 2026-12-13: M2LB references M2LB.Common, so the first setup includes it by default (no click).
+        cut.Find("[data-testid='dr-related-chip']").TextContent.Should().Contain("M2LB.Common");
         if (withConfig)
         {
             cut.Find("[data-testid='dr-override'] button").Click();
@@ -211,15 +212,18 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         cut.FindAll("[data-testid='dr-modes']").Should().BeEmpty();
         _api.History.Should().BeEmpty("nothing runs by itself");
 
-        cut.Find("[data-testid='dr-landing-include']").GetAttribute("data-repository").Should().Be("M2LB.Common", "suggested, never included silently");
-        cut.Find("[data-testid='dr-landing-include']").Click();
+        // 2026-12-13 (user approved «include by default»): M2LB references M2LB.Common, so it is in the review from the start, saying why.
+        cut.FindAll("[data-testid='dr-landing-include']").Should().BeEmpty("a referenced component is included by default, not offered");
         cut.Find("[data-testid='dr-landing-included']").TextContent.Should().Contain("M2LB.Common").And.Contain("component");
+        cut.Find("[data-testid='dr-landing-default-note']").TextContent.Should().Contain("added because M2LB references it");
         // 2026-12-09: «In this review» says the project and what was added; an added source is marked until the review reads it, and can be removed.
         cut.Find("[data-testid='dr-landing-primary']").TextContent.Should().Contain("project");
         cut.Find("[data-testid='dr-landing-included']").GetAttribute("data-pending").Should().Be("true");
         cut.Find("[data-testid='dr-landing-remove']").Click();
         cut.FindAll("[data-testid='dr-landing-included']").Should().BeEmpty();
+        cut.Find("[data-testid='dr-landing-include']").GetAttribute("data-repository").Should().Be("M2LB.Common", "removed, it can be added back with one click");
         cut.Find("[data-testid='dr-landing-include']").Click();
+        cut.FindAll("[data-testid='dr-landing-default-note']").Should().BeEmpty("added back by a click, not by default");
         cut.Find("[data-testid='dr-landing-run']").Click();
         cut.WaitForElement("[data-testid='dr-summary']");
         _api.LastSourceRequest!.PrimarySnapshotId.Should().Be(SourceScopeFixture.App.SnapshotId);
@@ -309,7 +313,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
     {
         var cut = Render<DependencyReview>();
         cut.Find("[data-testid='dr-primary']").Change(SourceScopeFixture.App.SnapshotId.ToString());
-        cut.Find("[data-testid='dr-related-include']").Click();
+        cut.FindAll("[data-testid='dr-related-chip']").Should().ContainSingle("M2LB.Common, which M2LB references, is included by default");
 
         cut.Find("[data-testid='dr-readiness-state']").TextContent.Should().Be("Ready to run");
         cut.Find("[data-testid='dr-ready-summary']").TextContent.Should().Contain("M2LB + 1 related source")

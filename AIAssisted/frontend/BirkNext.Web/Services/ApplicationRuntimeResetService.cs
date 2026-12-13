@@ -97,6 +97,7 @@ public sealed class ApplicationRuntimeResetService
         Get<IEndpointDiscoveryService>()?.ResetForLocalDataReset();
         Get<IApiReviewHistoryService>()?.ResetForLocalDataReset();
         Get<ApiReviewContractChoices>()?.ResetForLocalDataReset();
+        Get<DependencyReviewScopeChoices>()?.ResetForLocalDataReset();
         Get<FrontendQualityReviewHistory>()?.ResetForLocalDataReset();
         Get<IIntegrationTargetRegistryService>()?.ResetForLocalDataReset();
         await Step("Browser Companion", async () => { if (Get<BrowserCompanionRuntime>() is { } companion) await companion.FollowAsync(null); });

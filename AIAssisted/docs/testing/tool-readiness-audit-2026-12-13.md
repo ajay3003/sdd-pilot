@@ -317,7 +317,17 @@ The user asked: «Don't we need COMMON packages selected to make it ready?»
 
 «Ready» on DR now means every related imported source the project uses is included and the snapshot is current (no newer snapshot, related sources unchanged since the last review).
 
-Nothing is added by default. **Recommendation, not implemented:** consider pre-including the components the project references (PackageReference or ProjectReference evidence) on the landing. The user still removes them with ×. That would make the common case Ready without a click.
+~~Nothing is added by default. **Recommendation, not implemented:** consider pre-including the components the project references (PackageReference or ProjectReference evidence) on the landing. The user still removes them with ×. That would make the common case Ready without a click.~~
+
+**Update 2026-12-13: the recommendation is now built** (user approved; branch `feature/dr-default-components`). When a review scope is first set up for a project (no saved choice yet), Dependency Review includes every imported component the project references (PackageReference or ProjectReference evidence) and every infrastructure source linked to the same application with the Infrastructure role. These are exactly the sources D1 and D2 list as limits, so the common case is Ready without a click.
+
+- They show under «In this review» with a note and tooltip such as «Added because M2LB references it», and × removes them.
+- The choice is stored per project (keyed by the primary source's repository key) in `DependencyReviewScopeChoices`, in this browser's local storage (`birknext.dr.scope-choices.v1`). The backend stores a review scope only with a run, so this is the frontend store. Local Data Reset clears it.
+- A removal is remembered and never re-added automatically. The removed source is a limit again («you removed it from this review; …») with its Add fix.
+- A component imported after the choice is not added by itself. It is a limit with the Add fix.
+- A component that only consumes the project's packages stays under «Can be added» (Info, not a limit).
+- The same rules apply in the «Other evidence» chooser (Source mode): picking a primary applies the project's saved choice, or its defaults on the first setup.
+- A stored review shown on open keeps its related sources, and a source it continued without is not added by default.
 
 ## Known limits
 

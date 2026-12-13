@@ -606,10 +606,13 @@
             <Step Title="Se om verktøyet er klart" Where="Dependency Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker kildene i prosjektet, når de sist ble gjennomgått og om de er endret siden. En gjennomgang starter bare når du trykker på knappen. Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
-            <Step Title="Ta med komponentene prosjektet bruker" Where="Kortet → «Limits», eller «Can be added»" WhereHref="/user-guide#klarhet" Result="«Ready» når alle importerte kilder prosjektet bruker er med, og øyeblikksbildet er nytt.">
-                Bruker prosjektet en importert komponent som ikke er med (for eksempel M2LB.Common), er kortet «Ready with limits»: avhengighetene den tar med seg blir ikke
-                gjennomgått. Knappen «+ M2LB.Common component» på kortet gjør det samme som knappen under «Can be added». Ingenting legges til av seg selv. Infrastruktur som
-                hører til prosjektet (samme applikasjon, rolle infrastruktur) er også en begrensning. Se <a href="/user-guide#klarhet">Klarhet</a>.
+            <Step Title="Komponentene prosjektet bruker er med fra start" Where="«In this review», kortet → «Limits», eller «Can be added»" WhereHref="/user-guide#klarhet" Result="«Ready» når alle importerte kilder prosjektet bruker er med, og øyeblikksbildet er nytt.">
+                Første gang du åpner Dependency Review for et prosjekt, er komponentene prosjektet refererer til (for eksempel M2LB.Common) og infrastrukturen som hører til
+                prosjektet (samme applikasjon, rolle infrastruktur) allerede med under «In this review». Pek på dem for å se hvorfor, for eksempel «Added because M2LB references it».
+                Vil du ikke ha en av dem med, fjerner du den med ×. Da blir kortet «Ready with limits»: avhengighetene den tar med seg blir ikke gjennomgått. BirkNext husker
+                valget for prosjektet og legger den ikke til igjen av seg selv. En komponent som importeres senere, legges heller ikke til av seg selv; den vises som en begrensning.
+                Knappen «+ M2LB.Common component» på kortet gjør det samme som knappen under «Can be added». En komponent som bare bruker prosjektets pakker, står under
+                «Can be added» og er ingen begrensning. Det samme gjelder under «Other evidence». Se <a href="/user-guide#klarhet">Klarhet</a>.
             </Step>
             <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.</Step>
             <Step Title="Besvar Renovate-testplanene" Where="«Automation»">
