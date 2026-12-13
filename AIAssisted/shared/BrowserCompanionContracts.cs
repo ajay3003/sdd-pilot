@@ -110,7 +110,13 @@ public sealed record BrowserCompanionHeartbeat(
     string? BuildId = null);
 
 /// <summary>One live page as the extension reports it. Small on purpose: this rides on every heartbeat.</summary>
-public sealed record BrowserCompanionLivePageReport(string PageId, string Origin, string Route, string ContentScriptInstanceId);
+/// <param name="ApiAreas">2026-12-13 (sign-in per API, several tabs): the API areas this page called with a 2xx answer, as host + the first two path
+/// segments («app.example.no/api/autorisasjon») — never a query, header, body or token. Tells the tab the tester signed in with (its calls
+/// carried the sign-in) from another tab of the same application. Null from older builds.</param>
+/// <param name="ActivatedAt">2026-12-13: when the tester last switched to this tab (browser clock, epoch ms); only compared between tabs of the same
+/// browser. Null when not known.</param>
+public sealed record BrowserCompanionLivePageReport(string PageId, string Origin, string Route, string ContentScriptInstanceId,
+    List<string>? ApiAreas = null, long? ActivatedAt = null);
 
 /// <summary>Extension → backend: one or more page evidence snapshots (batched; never one message per DOM node or entry).</summary>
 public sealed record BrowserCompanionEvidenceEnvelope
@@ -591,6 +597,14 @@ public sealed record BrowserCompanionLivePage
     /// A reload of the same tab keeps the TabKey and changes the instance.
     /// </summary>
     public string TabKey => PageId.LastIndexOf('-') is > 0 and var dash ? PageId[..dash] : PageId;
+
+    /// <summary>
+    /// 2026-12-13: the API areas this TAB answered 2xx for while it was open (kept across reloads of the same tab), host + first two path segments.
+    /// Compared with the areas the Local HTTPS proxy holds a sign-in for, it identifies the tab the tester signed in with.
+    /// </summary>
+    public List<string> ApiAreas { get; init; } = [];
+    /// <summary>2026-12-13: when the tester last switched to this tab, in the browser's clock (epoch ms); 0 when not reported. Ordering only.</summary>
+    public long ActivatedAt { get; init; }
 }
 
 /// <summary>
@@ -610,6 +624,8 @@ public sealed record BrowserCompanionLiveSession
     /// <summary>The connected extension can let the tester pick an element on the live page.</summary>
     public bool SupportsElementPick => ExtensionConnected && Capabilities.Contains(CriticalE2E.CompanionCapabilities.ElementPick);
     public bool SupportsSelectorVerify => ExtensionConnected && Capabilities.Contains(CriticalE2E.CompanionCapabilities.SelectorVerify);
+    /// <summary>2026-12-13: the connected extension can open a page of an approved origin in a new tab.</summary>
+    public bool SupportsOpenTab => ExtensionConnected && Capabilities.Contains(CriticalE2E.CompanionCapabilities.OpenTab);
 
     public int LiveApprovedPageCount => LivePages.Count;
     /// <summary>A content script is running somewhere we can reach. Without one there is no DOM to read or act on.</summary>

@@ -34,8 +34,8 @@ Paths below are relative to `AIAssisted/`.
 |---|---|---|---|
 | G1 | Each API sign-in needed a manual page visit + search + **Check sign-ins**; nothing polled. | Usability | **Fixed** (one click + automatic checks). |
 | G2 | `PageOf` dropped a Referer of `/` (start page), so APIs called from the start page had no page to open. | Correctness | **Fixed** (`ApiSignInOverview.cs:85`). |
-| G3 | Companion commands are only handed out when the companion reports exactly ONE live page (`BrowserCompanionService.cs:188`); with two tabs a command waits and expires after 45 s (`BrowserCompanionService.Automation.cs:20`). | Correctness | Guarded: the opener refuses with «close all but the one you signed in with» instead of waiting. Root limitation unchanged. |
-| G4 | `Refusals` (`TransientAuthenticatedApiContextStore.cs:88`) are per profile, not per context fingerprint; they are cleared on `Invalidate` (`:105`). A changed environment could briefly show an old «Refused (401)». | Low | Not changed (reported). |
+| G3 | Companion commands are only handed out when the companion reports exactly ONE live page (`BrowserCompanionService.cs:188`); with two tabs a command waits and expires after 45 s (`BrowserCompanionService.Automation.cs:20`). | Correctness | **Fixed** 2026-12-13 (see §6): commands are delivered to the page they are bound to, the opener finds the signed-in tab, else opens a new tab. |
+| G4 | `Refusals` (`TransientAuthenticatedApiContextStore.cs:88`) are per profile, not per context fingerprint; they are cleared on `Invalidate` (`:105`). A changed environment could briefly show an old «Refused (401)». | Low | **Fixed** 2026-12-13 (see §6): kept per profile + context fingerprint, dropped on an environment change; the panel drops a list of another environment/session. |
 | G5 | Tokens never leave the proxy store: `ApiSignInArea` has no token; the new open request carries ids, a path and a search term only. | Security | Confirmed. |
 | G6 | Fail-closed: automation only for Local/Development/QA/Test/RC (`CriticalE2EEnvironmentPolicy`), only on the approved origin, only through a paired companion; no CDP is used, so Edge's `RemoteDebuggingAllowed=0` policy is irrelevant. | Security | Confirmed; the new opener re-checks all of them. |
 
@@ -50,8 +50,7 @@ Paths below are relative to `AIAssisted/`.
 - **Opening** — `backend/BirkNext.Api/Services/LocalHttpsProxy/ApiSignInOpener.cs:31`, `POST /api/local-https-proxy/sign-in-areas/open`:
   Browser Companion `Navigate` (same tab) → wait for the page → `WaitForVisible` + `Fill` on the first single match of the search
   box candidates (aria-label «Søk etter…» first). No Enter, no click, no credentials. Refusals (nothing sent): proxy not running for
-  this session, environment not automatable, no dedicated browser, companion not connected, no page or more than one page of the
-  application open, unsafe route/term (`:83`, `:93`).
+  this session, environment not automatable, no dedicated browser, companion not connected, unsafe route/term. (Several tabs: see §6.)
 - **Automatic checks** — `ApiSignInAssist.cs:68` (`Decide`), `:156` (`WatchAsync`): every 2.5 s, up to 60 s, stops when all asked
   APIs are signed in, when the tester leaves the Authentication tab or changes environment, or on dispose. Also started by **Copy**.
   **Check sign-ins** stays as a fallback.
@@ -71,6 +70,44 @@ Paths below are relative to `AIAssisted/`.
 | Automatic | Still manual |
 |---|---|
 | Opening the API's page in the signed-in dedicated tab; typing the Test Data term in the search box; re-checking sign-ins. | Signing in (password/MFA) if the application asks; anything when the companion is not connected (then: Copy, do it, checks still run); actions other than a page load or search. |
+
+## 6. G3 and G4 fixed (2026-12-13, user: «fix»)
+
+**G3 — several tabs of the application.**
+
+- *Delivery* — `BrowserCompanionService.cs` (`Heartbeat`) and `BrowserCompanionService.Automation.cs` (`ClaimNextCommand`): a queued command is
+  handed out when the live page it was bound to at dispatch is open, however many other tabs are open; with that page gone it is never re-aimed
+  and expires as before. Dispatch is unchanged: a command that names no page still needs exactly one open page.
+- *Which tab* — `ApiSignInOpener.ChooseTab`, among the live pages of the Target Environment's own origin only (a tab of another origin is never a
+  candidate; the companion does not even report unapproved origins):
+  1. the tabs whose calls carried a sign-in the proxy holds — the extension reports per tab the API areas it answered **2xx** for
+     (`content.js` `apiAreasCalled`, from the page's own resource timing: host + first two path segments, never a query, header, body, token or
+     storage value), kept per tab across reloads (`BrowserCompanionLivePage.ApiAreas`); a tab without the sign-in gets 401 from those APIs, so
+     it never matches;
+  2. among those (or among all when none shows it): the tab BirkNext used for the previous sign-in in this proxy session («Sign in to all
+     remaining» stays in one tab), the only tab, or the tab the tester switched to last (`chrome.tabs.onActivated`, `ActivatedAt`; a tie is no answer);
+  3. none can be told apart, or no page of the application is open → **new tab**: `CompanionActionKind.OpenTab` (capability `open-tab`) opens
+     the path on the approved origin in a new tab of the dedicated browser (`background.js` `openTab`); no open tab is touched. Same gates as every
+     command (environment, non-production, approved origin, plain same-origin path, single-use id). An older companion without `open-tab` gets a
+     refusal that says what to do (use the application once in the signed-in tab, or reload the companion).
+- All fail-closed checks stay: proxy session of this environment/session/context, environment allow-list, dedicated browser in use, paired and
+  connected companion, approved origin (opener, dispatch, extension).
+- *Texts* — «close all but the one you signed in with» is gone. The Info box says other tabs can stay open and that BirkNext opens a new tab when
+  it can't tell; a page opened in a new tab says «… in a new tab — waiting for /api/person…».
+- *Other companion commands* — Critical E2E runs, element pick and selector verification still START only with exactly one page open (they are
+  bound to that page; choosing a tab for a click-driving run is deliberately not automatic). They benefit from the delivery fix: a tab opened
+  while a run or pick is in flight no longer stalls its commands until they expire.
+
+**G4 — «Refused (401)» per environment context.** `TransientAuthenticatedApiContextStore`: refusals are keyed `profile|fingerprint|area`;
+`Refusals(profile, fingerprint)` returns only that context's; a sign-in or refusal under a new context drops the profile's older ones; `Invalidate`
+(proxy stop, session end) clears them as before. `ApiCaseDirectRunService` holds cases only on a refusal of the same context. The Authentication
+panel keys its list by environment + proxy session + fingerprint, clears it when that changes and drops a late answer for the previous key.
+
+Tests: backend `ApiSignInOpenerTests` (tab choice 0/1/several, signed-in tab beats the last-used one, other origin ignored, new-tab fallback,
+previous-sign-in tab), `BrowserCompanionSeveralTabsTests` (delivery with two tabs, closed page not re-aimed, OpenTab gates, API areas per tab),
+`ApiSignInOverviewTests` (refusals per fingerprint, dropped on change); extension `background.test.mjs` (API areas, activation, OpenTab); bUnit
+`ApiSignInOpenPanelTests` (texts, new tab, refusal); Playwright `SignInPerApiStandInTests` (two tabs in the dedicated browser — the one click
+searches in the signed-in tab; after an environment change no stale «Refused (401)»), local stand-in only.
 
 Tests: `backend/BirkNext.Api.Tests/Services/LocalHttpsProxy/ApiSignInOpenerTests.cs`,
 `frontend/BirkNext.Web.Tests/Services/ApiSignInAssistTests.cs`, `frontend/BirkNext.Web.Tests/Components/ApiSignInOpenPanelTests.cs`,

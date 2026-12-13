@@ -34,6 +34,8 @@ public sealed record ApiSignInOpenResult(bool Done, string Message)
 {
     /// <summary>One line per step that ran («Opened /person», «Searched for «Anand»»).</summary>
     public List<string> Steps { get; init; } = [];
+    /// <summary>2026-12-13 (G3): the page was opened in a NEW tab of the dedicated browser, because no open tab could be told to be the signed-in one.</summary>
+    public bool NewTab { get; init; }
 }
 
 public static class ApiSignInRecipes

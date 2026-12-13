@@ -94,7 +94,9 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
         box.QuerySelector("[data-testid=awf-api-open]").Should().NotBeNull("the one-click action is in the same box");
         box.QuerySelector("[data-testid=awf-api-assist-advice]")!.TextContent.Should().Be(
             "Not signed in yet. «Open in dedicated browser» opens /person in the tab you signed in with and searches for «Anand»; the application then calls SearchBarn. " +
+            "Other tabs of the application can stay open; if BirkNext can't tell which one you signed in with, it opens the page in a new tab. " +
             "You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.");
+        box.TextContent.Should().NotContain("close all", "several tabs are fine (audit G3)");
         box.QuerySelector("[data-testid=awf-api-fallback]")!.TextContent.Should().Be(
             "If the automatic search can't run: search for «Anand» on /person yourself, in the tab you signed in with.");
         panel.FindAll("[data-api='/api/person'] [data-testid=awf-api-advice]").Should().BeEmpty("the box replaces the old «press Check sign-ins» advice");
@@ -122,6 +124,29 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
         panel.Render(p => p.Add(x => x.ApiSignIns, (IReadOnlyList<ApiSignInArea>)[.. Apis.Select(a => a.Path == "/api/person" ? a with { State = ApiSignInState.SignedIn } : a)]));
         panel.FindAll("[data-api='/api/person'] [data-testid=awf-api-search-info]").Should().BeEmpty();
         panel.Find("[data-api='/api/person'] [data-testid=awf-api-progress]").TextContent.Should().Contain("Waiting for /api/person… signed in");
+    }
+
+    /// <summary>2026-12-13 (audit G3): several tabs are fine. A page BirkNext had to open in a new tab says so; a refusal is shown as the backend said it.</summary>
+    [Fact]
+    public async Task A_page_opened_in_a_new_tab_says_so_and_a_refusal_is_shown_as_given()
+    {
+        var answers = new Queue<ApiSignInOpenResult>(
+        [
+            new(true, "Opened /person and searched for «Anand» in a new tab of the dedicated browser.") { NewTab = true },
+            new(false, "2 tabs of the application are open in the dedicated browser and BirkNext cannot tell which one you signed in with. Use the application once in that tab (then BirkNext knows it), or reload the Browser Companion so BirkNext can open the page in a new tab."),
+        ]);
+        var assistant = await WithTermAsync(new ApiSignInAssistant(() => new LocalHttpsProxySessionRequest("s1", "qa", new string('a', 64)), () => App,
+            _ => Task.FromResult(answers.Dequeue()),
+            () => Task.FromResult<IReadOnlyList<ApiSignInArea>?>(Apis), () => Task.CompletedTask, (_, _) => Task.FromCanceled(new CancellationToken(true))));
+        var panel = Panel(Apis, assistant);
+
+        await panel.InvokeAsync(() => panel.Find("[data-testid=awf-api-open-all]").Click());
+        panel.Render();
+
+        panel.Find("[data-api='/api/person'] [data-testid=awf-api-progress]").TextContent.Should().Contain("Searched for «Anand» in a new tab — waiting for /api/person…");
+        var refused = panel.Find("[data-api='/api/autorisasjon'] [data-testid=awf-api-progress]");
+        refused.GetAttribute("data-state").Should().Be("Failed");
+        refused.TextContent.Should().Contain("cannot tell which one you signed in with").And.NotContain("close all");
     }
 
     [Fact]

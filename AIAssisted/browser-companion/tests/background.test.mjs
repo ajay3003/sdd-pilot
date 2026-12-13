@@ -7,7 +7,7 @@ const origin = 'https://m2lbdev.bufetat.no';
 const session = { sessionId: 'session', profileId: 'm2lb', approvedOrigins: [origin], environmentName: 'M2LB' };
 function harness({ local = {}, transient = {}, denied = false, registrationError = false, grant = null,
                    respond = null, status = 200, offline = false, storageError = false, evidence = null } = {}) {
-  const listeners = {}, posts = [], alarms = new Map();
+  const listeners = {}, posts = [], alarms = new Map(), created = [];
   let registered = [];
   const event = name => ({ addListener(fn) { listeners[name] = fn; } });
   const storage = (data, canFail) => ({ async get(key) { return { [key]: data[key] }; },
@@ -30,6 +30,8 @@ function harness({ local = {}, transient = {}, denied = false, registrationError
     tabs: {
       get: async id => ({ id, url: origin + '/?code=DO-NOT-COLLECT#token', incognito: false }),
       onRemoved: event('tabRemoved'),
+      onActivated: event('tabActivated'),
+      create: async options => { created.push(options); return { id: 99 }; },
     },
   };
   const context = vm.createContext({ chrome, URL, console: { warn() {}, debug() {} }, setTimeout, clearTimeout,
@@ -45,7 +47,8 @@ function harness({ local = {}, transient = {}, denied = false, registrationError
   context.importScripts = (...files) => files.forEach(file => vm.runInContext(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), context));
   vm.runInContext(readFileSync(new URL('../background.js', import.meta.url), 'utf8'), context);
   const sender = { id: 'extension', frameId: 0, tab: { id: 7 }, url: origin + '/' };
-  return { posts, alarms, local, transient, listeners, sender, registered: () => registered,
+  return { posts, alarms, local, transient, listeners, sender, created, registered: () => registered,
+    run: code => vm.runInContext(code, context),
     // What the popup's own chrome.permissions.request() does on Allow, including the browser's onAdded event.
     allow: async () => { granted.value = true; await listeners.permissionAdded?.({}); await new Promise(setImmediate); },
     message: (message, from = {}) => new Promise(resolve => listeners.message(message, from, resolve)),
@@ -309,4 +312,49 @@ test('current-page and evidence report under the same session identity', async (
   // Both describe the same approved application. The heartbeat reports where the browser IS, from live page
   // registration; the envelope reports what was observed. They are produced independently and agree on the origin.
   assert.equal(heartbeat.livePages[0].origin, envelope.pages[0].pageOrigin);
+});
+
+// 2026-12-13 (sign-in per API, several tabs — audit G3): the worker reports per tab the API areas it answered 2xx for and when the tester last
+// switched to it, and can open a path of the approved origin in a NEW tab without touching any open one.
+test('a live page reports its API areas (areas only) and when the tester last switched to its tab', async () => {
+  const h = harness();
+  await h.message({ type: 'popup:pair', pairingCode: 'PAIR' });
+  await h.message({ type: 'content:live', instanceId: 'abc', route: '/',
+    apiAreas: ['m2lbdev.bufetat.no/api/autorisasjon', 'm2lbdev.bufetat.no/api/person?token=secret', 'Bearer eyJ', 'M2LBDEV.bufetat.no/API/Person'] }, h.sender);
+  await new Promise(setImmediate);
+  let page = h.posts.at(-1).body.livePages[0];
+  assert.deepEqual(Array.from(page.apiAreas), ['m2lbdev.bufetat.no/api/autorisasjon', 'm2lbdev.bufetat.no/api/person']);
+
+  // A reload of the same tab keeps what the tab called before; switching to the tab records when.
+  await h.message({ type: 'content:live', instanceId: 'def', route: '/person', apiAreas: [] }, h.sender);
+  await h.listeners.tabActivated({ tabId: 7 });
+  await h.heartbeat();
+  page = h.posts.at(-1).body.livePages[0];
+  assert.equal(page.pageId, 't7-def');
+  assert.deepEqual(Array.from(page.apiAreas), ['m2lbdev.bufetat.no/api/autorisasjon', 'm2lbdev.bufetat.no/api/person']);
+  assert.ok(page.activatedAt > 0);
+});
+
+test('OpenTab opens the path on the approved origin in a new tab and nothing else', async () => {
+  const h = harness();
+  const qa = { ...session, environmentType: 'QA' };
+  const open = (id, extra) => h.run(`runCommand(${JSON.stringify(qa)}, ${JSON.stringify({ commandId: id, stepId: 'OpenTab', profileId: 'm2lb', action: 'OpenTab',
+    targetOrigin: origin, value: '/person', ...extra })})`);
+  const result = id => h.posts.filter(p => p.route === 'command-result').map(p => p.body.result).find(r => r.commandId === id);
+
+  await open('o1');
+  assert.deepEqual(h.created.map(c => c.url), [origin + '/person']);
+  assert.equal(result('o1').status, 'Passed');
+
+  await open('o1');
+  assert.equal(h.created.length, 1, 'a redelivered command never opens a second tab');
+
+  for (const [id, extra] of [['o2', { targetOrigin: 'https://evil.example' }], ['o3', { value: '//evil.example/x' }], ['o4', { value: 'https://evil.example/x' }],
+                             ['o5', { value: '/a\\b' }], ['o6', { profileId: 'other' }]]) {
+    await open(id, extra);
+    assert.equal(result(id).status, 'Blocked', id);
+  }
+  await h.run(`runCommand(${JSON.stringify({ ...qa, environmentType: 'Production' })}, ${JSON.stringify({ commandId: 'o7', profileId: 'm2lb', action: 'OpenTab', targetOrigin: origin, value: '/person' })})`);
+  assert.equal(result('o7').status, 'Blocked');
+  assert.equal(h.created.length, 1, 'only the first, valid command opened a tab');
 });

@@ -149,7 +149,7 @@ public sealed class ApiSignInAssistant(
                 try { result = await open(new ApiSignInOpenRequest(request.SessionId, request.ProfileId, request.ContextFingerprint, area.Path, recipe.Route, term)); }
                 catch (Exception) { result = new ApiSignInOpenResult(false, "BirkNext could not reach the dedicated browser. Open the page by hand (Copy); the sign-in is checked automatically."); }
                 _progress[area.Path] = result.Done
-                    ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»")} — waiting for {area.Path}…")
+                    ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»")}{(result.NewTab ? " in a new tab" : "")} — waiting for {area.Path}…")
                     : new(ApiSignInStepState.Failed, result.Message);
                 await changed();
             }

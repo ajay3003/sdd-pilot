@@ -86,6 +86,11 @@ public enum CompanionActionKind
     /// Nothing on the page is activated and no value, text content or HTML is returned.
     /// </summary>
     VerifySelectors,
+    /// <summary>
+    /// 2026-12-13 (sign-in per API, several tabs): never a flow step. The extension itself opens <c>Value</c> (a path) on the command's approved
+    /// origin in a NEW tab of the paired browser; no existing tab is touched. Used when BirkNext cannot tell which open tab the tester signed in with.
+    /// </summary>
+    OpenTab,
 }
 
 /// <summary>Named companion capabilities. A BirkNext feature that needs one is offered only when the paired extension reports it.</summary>
@@ -95,6 +100,8 @@ public static class CompanionCapabilities
     public const string ElementPick = "element-pick";
     /// <summary>The extension can resolve a bounded list of selectors and report <see cref="CompanionSelectorCheck"/>s.</summary>
     public const string SelectorVerify = "selector-verify";
+    /// <summary>2026-12-13: the extension can open a path of an approved origin in a new tab (<see cref="CompanionActionKind.OpenTab"/>).</summary>
+    public const string OpenTab = "open-tab";
     /// <summary>At most this many selectors per <see cref="CompanionActionKind.VerifySelectors"/> command.</summary>
     public const int MaxSelectorsPerVerify = 16;
 }
@@ -556,6 +563,8 @@ public sealed record CriticalE2EFlowDefinition
             return "Pick element is an authoring action, not a flow step.";
         if (Steps.Any(s => s.BrowserAction == CompanionActionKind.VerifySelectors))
             return "Selector verification is an authoring action, not a flow step.";
+        if (Steps.Any(s => s.BrowserAction == CompanionActionKind.OpenTab))
+            return "Opening a new tab is a sign-in helper, not a flow step.";
         if (Steps.Any(s => s.IsBrowserStep && s.BrowserAction != CompanionActionKind.Navigate
                 && s.BrowserAction != CompanionActionKind.AssertRoute && s.BrowserAction != CompanionActionKind.WaitForRoute
                 && string.IsNullOrWhiteSpace(s.Selector?.Value) && string.IsNullOrWhiteSpace(s.Selector?.Role)))

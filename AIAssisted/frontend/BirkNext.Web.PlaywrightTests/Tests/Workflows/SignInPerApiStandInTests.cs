@@ -21,6 +21,11 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// Chromium with the REAL Browser Companion extension, paired for the stand-in's origin, going through the isolated BirkNext's Local HTTPS proxy.
 /// </para>
 /// Prerequisites as <see cref="Kode67StandInTests"/> (the stand-in certificate; scripts/run-workflow-tests.ps1 sets them only when they hold).
+/// <para>
+/// 2026-12-13 (audit G3/G4, user: «fix»): a SECOND tab of the application is open in the dedicated browser (opened after sign-in, without the
+/// sign-in), and the one click still searches in the tab the tester signed in with. A run on Person before its sign-in is refused (401); after
+/// the environment changes, that «Refused (401)» is not shown for the new environment.
+/// </para>
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncLifetime
@@ -78,6 +83,8 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
             CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
     }
 
+    private const string SearchBarnQuery = "query SearchBarn($criteria: BarnSearchCriteriaInput!) { searchBarn(criteria: $criteria) { totalCount } }";
+
     [BrowserFact(AqrUs52881RunWorkflowTests.PortVariable, AqrUs52881RunWorkflowTests.CertificateVariable)]
     public async Task One_click_opens_person_in_the_dedicated_browser_searches_the_Test_Data_child_and_the_API_signs_in_without_Check_sign_ins()
     {
@@ -94,6 +101,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
         IPlaywright? playwright = null;
         IBrowserContext? dedicated = null;
         IPage? appTab = null;
+        IPage? otherTab = null;
         string? profileDir = null;
         JsonNode? proxy = null;
         var fingerprint = "";
@@ -183,15 +191,45 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 (await appTab.Locator("#state").InnerTextAsync()).Should().Be("Innlogget som saksbehandler-a", "Autorisasjon answered A's token; the person lookup with it was refused");
                 await popup.EvaluateAsync("() => chrome.alarms.create('birknext-heartbeat', { delayInMinutes: 0.01, periodInMinutes: 0.1 })");
                 await popup.CloseAsync();
-                var live = 0;
-                for (var i = 0; i < 60 && live != 1; i++)
+
+                // G3: the tester opens a SECOND tab of the application afterwards (no sign-in in that tab: the tokens are per tab, as MSAL's
+                // sessionStorage cache in M2LB) and switches to it last. Several tabs used to make «Open in dedicated browser» refuse.
+                otherTab = await dedicated.NewPageAsync();
+                await otherTab.GotoAsync($"{Origin}/start", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+                await otherTab.Locator("body[data-done=true]").WaitForAsync(new() { Timeout = 60000 });
+                (await otherTab.Locator("#state").InnerTextAsync()).Should().StartWith("Feil", "the second tab holds no sign-in");
+                await otherTab.BringToFrontAsync();
+
+                static bool CalledAutorisasjon(JsonNode? p) => p?["apiAreas"]?.AsArray().Any(a => a!.GetValue<string>().EndsWith("/api/autorisasjon", StringComparison.Ordinal)) == true;
+                JsonArray pages = [];
+                for (var i = 0; i < 90; i++)
                 {
                     await Task.Delay(500);
                     var companion = await ApiAsync("POST", "/api/browser-companion/status", new { profileId = ProfileId });
-                    live = companion["live"]?["livePages"]?.AsArray().Count ?? 0;
+                    pages = companion["live"]?["livePages"]?.AsArray() ?? [];
+                    if (pages.Count == 2 && pages.Any(CalledAutorisasjon)) break;
                 }
-                live.Should().Be(1, "the companion reports the one open page of the stand-in");
-                return $"extension {extensionId} paired · «{await appTab.Locator("#state").InnerTextAsync()}» · stand-in hits {string.Join(", ", standIn.Hits.Select(h => $"{h.Person}:{h.Operation}:{h.Status}"))} · unauthorized {standIn.Unauthorized}";
+                pages.Count.Should().Be(2, "the companion reports both open tabs of the stand-in");
+                pages.Count(CalledAutorisasjon).Should().Be(1, "only the signed-in tab's call to Autorisasjon answered 2xx");
+                return $"extension {extensionId} paired · «{await appTab.Locator("#state").InnerTextAsync()}» · second tab «{await otherTab.Locator("#state").InnerTextAsync()}» · "
+                    + $"live tabs [{string.Join("; ", pages.Select(p => $"{p!["pageId"]} {p["route"]} areas={p["apiAreas"]?.ToJsonString()}"))}] · "
+                    + $"stand-in hits {string.Join(", ", standIn.Hits.Select(h => $"{h.Person}:{h.Operation}:{h.Status}"))} · unauthorized {standIn.Unauthorized}";
+            });
+
+            await steps.RunAsync("A run on Person before its sign-in is refused (401): Person is «Refused (401)» for this environment", async () =>
+            {
+                var run = await ApiAsync("POST", "/api/local-https-proxy/observed-calls/run-case-direct", new
+                {
+                    profileId = ProfileId, contextFingerprint = fingerprint, environmentType = "Test", targetUrl = target, approvedHosts = new[] { PersonServiceStandIn.Host },
+                    planName = "Sign-in per API (stand-in)", caseId = "pw-person-refused", caseTitle = "Person without its own sign-in",
+                    operation = "POST /api/person/graphql searchBarn", graphQlQuery = SearchBarnQuery, graphQlVariables = "{ \"criteria\": { \"name\": \"zz\" } }",
+                    requiresAuthentication = true,
+                });
+                run["status"]?.GetValue<int>().Should().Be(401, $"the environment's newest sign-in (Autorisasjon's) is refused by Person: {run.ToJsonString()}");
+                var areas = await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId = proxy!["sessionId"]!.GetValue<string>(), profileId = ProfileId, contextFingerprint = fingerprint });
+                var personState = areas.AsArray().Single(a => a!["path"]!.GetValue<string>() == "/api/person")!["state"]!.GetValue<string>();
+                personState.Should().Be("Refused");
+                return $"run {run["outcome"]} {run["status"]} · Person {personState}";
             });
 
             await steps.RunAsync("Authentication → Sign-in per API: Person not signed in; «Open in dedicated browser» says it opens /person and searches the Test Data term", async () =>
@@ -199,7 +237,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 await TargetEnvironmentSettingsPage.OpenAsync(page);
                 await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Authentication");
                 var person = page.Locator("[data-testid=awf-api][data-api='/api/person']");
-                await Assertions.Expect(person).ToHaveAttributeAsync("data-state", "NotSignedIn", new() { Timeout = 60000 });
+                await Assertions.Expect(person).ToHaveAttributeAsync("data-state", "Refused", new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator("[data-testid=awf-api][data-api='/api/autorisasjon']")).ToHaveAttributeAsync("data-state", "SignedIn");
                 var term_ = page.Locator("[data-testid=awf-api-term] input, input[data-testid=awf-api-term]").First;
                 await Assertions.Expect(term_).ToHaveValueAsync(term, new() { Timeout = 30000 });
@@ -214,10 +252,10 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(box.GetByTestId("awf-api-assist-advice")).ToContainTextAsync("checked automatically");
                 await Assertions.Expect(box.GetByTestId("awf-api-fallback")).ToHaveTextAsync($"If the automatic search can't run: search for «{term}» on /person yourself, in the tab you signed in with.");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-01-person-not-signed-in.png"), FullPage = true });
-                return $"Person NotSignedIn · term «{term}» · {Flat(await page.GetByTestId("awf-api-term-source").InnerTextAsync())} · tooltip «{await open.GetAttributeAsync("title")}»";
+                return $"Person Refused (401), not signed in · term «{term}» · {Flat(await page.GetByTestId("awf-api-term-source").InnerTextAsync())} · tooltip «{await open.GetAttributeAsync("title")}»";
             });
 
-            await steps.RunAsync("One click: the dedicated browser opens /person and searches; Person flips to «Signed in» without pressing Check sign-ins", async () =>
+            await steps.RunAsync("One click with two tabs open: /person opens and the search runs in the tab the tester signed in with; Person flips to «Signed in» without Check sign-ins", async () =>
             {
                 var person = page.Locator("[data-testid=awf-api][data-api='/api/person']");
                 var before = checksPressed;
@@ -227,6 +265,9 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(person.GetByTestId("awf-api-progress")).ToContainTextAsync("Waiting for /api/person… signed in");
                 // The dedicated browser's own tab: /person, the term in the child search box, the stand-in answered A's search.
                 appTab!.Url.Should().Be($"{Origin}/person", "the same tab the tester signed in with was taken to /person");
+                otherTab!.Url.Should().Be($"{Origin}/start", "the other tab, though used last, is not touched");
+                dedicated!.Pages.Count(p => p.Url.StartsWith(Origin, StringComparison.Ordinal)).Should().Be(2, "no new tab was needed: the signed-in tab was identified");
+                await Assertions.Expect(person.GetByTestId("awf-api-progress")).Not.ToContainTextAsync("new tab");
                 (await appTab.Locator("#sok").InputValueAsync()).Should().Be(term);
                 (await appTab.Locator("#filter").InputValueAsync()).Should().BeEmpty("the list filter is not the search box");
                 standIn!.Searches.Should().Contain(new PersonServiceStandIn.Search("saksbehandler-a", term), "the application searched as A with its Person sign-in");
@@ -234,7 +275,45 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 (checksPressed - before).Should().BeGreaterThan(0, "the sign-ins were read again by themselves");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-02-person-signed-in.png"), FullPage = true });
                 return $"Person SignedIn · «{Flat(await person.GetByTestId("awf-api-progress").InnerTextAsync())}» · dedicated tab {appTab.Url} «{await appTab.Locator("#result").InnerTextAsync()}» · "
-                    + $"automatic reads {checksPressed - before} · searches [{string.Join(", ", standIn.Searches.Select(s => $"{s.Person}:{s.Name}"))}]";
+                    + $"other tab {otherTab.Url} · automatic reads {checksPressed - before} · searches [{string.Join(", ", standIn.Searches.Select(s => $"{s.Person}:{s.Name}"))}]";
+            });
+
+            await steps.RunAsync("The environment changes: the old «Refused (401)» is not shown for the new environment, not even briefly", async () =>
+            {
+                // The Target Environment is changed (its health endpoint is part of the context fingerprint), as in Kode67StandInTests.
+                var saved = await page.EvaluateAsync<string>("() => localStorage.getItem('birknext:frontend-analysis-settings')");
+                var changed = JsonNode.Parse(saved)!;
+                changed["profiles"]!.AsArray().First(p => p!["id"]!.GetValue<string>() == ProfileId)!["healthEndpoint"] = $"https://{PersonServiceStandIn.Host}/health-changed";
+                var changedFingerprint = BirkNext.Web.Models.LocalHttpsProxyScope.Fingerprint(JsonSerializer.Deserialize<BirkNext.Web.Models.FrontendAnalysisSettings>(changed.ToJsonString(),
+                    new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } })!.Profiles.Single(p => p.Id == ProfileId));
+                changedFingerprint.Should().NotBe(fingerprint);
+
+                // While the old session still runs, the changed environment's list has no refusal (G4: it was kept per profile before).
+                var sessionId = proxy!["sessionId"]!.GetValue<string>();
+                var forChanged = (await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId, profileId = ProfileId, contextFingerprint = changedFingerprint })).AsArray();
+                forChanged.Should().NotContain(a => a!["state"]!.GetValue<string>() == "Refused", "a refusal belongs to the environment context it happened in");
+
+                // The proxy restarts for the changed environment; its Authentication tab shows no stale «Refused (401)».
+                await ApiAsync("POST", "/api/local-https-proxy/stop", new { sessionId, profileId = ProfileId, contextFingerprint = fingerprint });
+                proxy = await ApiAsync("POST", "/api/local-https-proxy/start", new
+                {
+                    profileId = ProfileId, contextFingerprint = changedFingerprint, environmentType = "Test", targetUrl = target, approvedHosts = new[] { PersonServiceStandIn.Host },
+                });
+                fingerprint = changedFingerprint;
+                proxy["sessionId"]?.GetValue<string>().Should().NotBeNullOrEmpty($"the proxy starts for the changed environment ({proxy["failureReason"]})");
+                await using var other = await _fixture.Context.Browser!.NewContextAsync();
+                await BrowserNetworkGuard.InstallAsync(other);
+                await BrowserTestServers.ConnectAsync(other);
+                await other.AddInitScriptAsync($"localStorage.setItem('birknext:frontend-analysis-settings', {JsonSerializer.Serialize(changed.ToJsonString())});");
+                var tab = await other.NewPageAsync();
+                await tab.SetViewportSizeAsync(1440, 900);
+                await TargetEnvironmentSettingsPage.OpenAsync(tab);
+                await TargetEnvironmentSettingsPage.OpenTabAsync(tab, "Authentication");
+                await Assertions.Expect(tab.GetByTestId("awf-api-check")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(tab.Locator("[data-testid=awf-api][data-state=Refused]")).ToHaveCountAsync(0);
+                var lines = await tab.Locator("[data-testid=awf-api]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.api + ':' + e.dataset.state)");
+                await tab.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-03-changed-environment-no-stale-refusal.png"), FullPage = true });
+                return $"changed environment: server [{string.Join(", ", forChanged.Select(a => $"{a!["path"]}:{a["state"]}"))}] · panel [{string.Join(", ", lines)}]";
             });
 
             steps.AssertAllPassed();

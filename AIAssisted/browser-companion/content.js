@@ -31,9 +31,43 @@
     // The page reports its own route: sender.url is the frame's committed URL and does not follow a same-document
     // pushState, so trusting it would freeze the route at whatever the tab first loaded.
     lastAnnouncedAt = Date.now();
-    const response = await send({ type: 'content:live', instanceId, route: announcedRoute });
+    const apiAreas = apiAreasCalled();
+    announcedAreas = apiAreas.length;
+    const response = await send({ type: 'content:live', instanceId, route: announcedRoute, apiAreas });
     if (response?.pageId) livePageId = response.pageId;
   }
+
+  /**
+   * 2026-12-13 (sign-in per API, several tabs): the API areas this page called with a 2xx answer — host and the first two path segments
+   * («app.example.no/api/autorisasjon»), from the page's own resource timing. Never a query, header, body, token or storage value. BirkNext
+   * compares them with the areas its proxy holds a sign-in for, to find the tab the tester signed in with (its calls carried the sign-in).
+   */
+  let announcedAreas = 0;
+  function apiAreasCalled() {
+    const out = new Set();
+    let entries = [];
+    try { entries = performance.getEntriesByType('resource'); } catch { return []; }
+    for (const e of entries) {
+      if (out.size >= 20) break;
+      if (e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest') continue;
+      if (typeof e.responseStatus !== 'number' || e.responseStatus < 200 || e.responseStatus > 299) continue;
+      let url;
+      try { url = new URL(e.name); } catch { continue; }
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+      const segments = url.pathname.split('/').filter(Boolean).slice(0, 2);
+      if (segments.length === 0) continue;
+      out.add(`${url.hostname}/${segments.join('/')}`.toLowerCase());
+    }
+    return [...out];
+  }
+  // A page's calls come after it loads: tell the worker again when a call to a new API area has answered, at most once a second.
+  let areasTimer = null;
+  try {
+    new PerformanceObserver(() => {
+      if (areasTimer || !scope) return;
+      areasTimer = setTimeout(() => { areasTimer = null; if (apiAreasCalled().length > announcedAreas) announceLive().catch(() => {}); }, 1000);
+    }).observe({ type: 'resource', buffered: false });
+  } catch { /* resource timing unavailable: the areas are still sent with every announcement */ }
   let scope = null;           // { profileId, approvedOrigins }
   let visit = null;           // current visit from the navigation tracker
   let snapshotSequence = 0;

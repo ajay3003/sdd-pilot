@@ -66,9 +66,31 @@ public sealed partial class BrowserCompanionService
             if (origin is null || !session.ApprovedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
                 return Refuse(command.CommandId, "The command targets an origin this session has not approved.");
 
+            ExpireLivePages(session, now);
+            // 2026-12-13 (sign-in per API, G3): OpenTab touches no open tab — the extension opens a path of this approved origin in a new one.
+            if (command.Action == CompanionActionKind.OpenTab)
+            {
+                if (!session.Capabilities.Contains(CompanionCapabilities.OpenTab))
+                    return Refuse(command.CommandId, "The paired Browser Companion cannot open a new tab. Reload the extension to update it.");
+                if (!IsOpenTabPath(command.Value))
+                    return Refuse(command.CommandId, "A new tab opens a path of the application («/person»), nothing else.");
+                ExpireCommands(session, now);
+                if (session.Commands.Values.Any(c => !c.Terminal))
+                    return Refuse(command.CommandId, "A browser command is already in flight for this environment.");
+                var opening = new PendingCommand
+                {
+                    Command = command with { TargetOrigin = origin, PageId = null, ContentScriptInstanceId = null, Selector = null, Selectors = null,
+                        TimeoutMs = Math.Clamp(command.TimeoutMs, 500, 60_000) },
+                    QueuedAt = now, ExpiresAt = now + CommandLifetime,
+                };
+                session.Commands[command.CommandId] = opening;
+                _commandOwners[command.CommandId] = session.ProfileId;
+                logger.LogInformation("Browser command {CommandId} queued for environment {ProfileId} (OpenTab)", command.CommandId, session.ProfileId);
+                return new CompanionCommandDispatchResult { Accepted = true, CommandId = command.CommandId, State = CompanionCommandState.Pending, Message = "Queued." };
+            }
+
             // Bind to a LIVE page. Stored evidence never resolves a target: a command must go to a page that exists
             // now, and with several open the caller has to say which one rather than have one chosen for it.
-            ExpireLivePages(session, now);
             var target = command.PageId is { Length: > 0 } requested
                 ? session.LivePages.GetValueOrDefault(requested)
                 : session.CurrentPage;
@@ -131,6 +153,9 @@ public sealed partial class BrowserCompanionService
     {
         ExpireCommands(session, now);
         if (session.Commands.Values.FirstOrDefault(c => c.State == CompanionCommandState.Pending) is not { } pending) return null;
+        // Delivered only to the live page it was bound to (OpenTab is bound to none). With that page gone it stays pending and expires.
+        if (pending.Command.Action != CompanionActionKind.OpenTab
+            && (pending.Command.PageId is not { Length: > 0 } bound || !session.LivePages.ContainsKey(bound))) return null;
         pending.State = CompanionCommandState.Claimed;
         logger.LogInformation("Critical E2E command {CommandId} claimed by the companion", pending.Command.CommandId);
         return pending.Command;
@@ -232,6 +257,11 @@ public sealed partial class BrowserCompanionService
             pending.Completion.TrySetResult(outcome);
         }
     }
+
+    /// <summary>A same-origin path for a new tab: starts with one «/», no scheme, no «//», no backslash or control character, bounded.</summary>
+    internal static bool IsOpenTabPath(string? path) =>
+        path is { Length: > 0 and <= 200 } p && p[0] == '/' && !p.StartsWith("//", StringComparison.Ordinal) && !p.Contains('\\') && !p.Contains("://", StringComparison.Ordinal)
+        && !p.Any(char.IsControl);
 
     private static CompanionCommandDispatchResult Refuse(string commandId, string message) =>
         new() { Accepted = false, CommandId = commandId, State = CompanionCommandState.Blocked, Message = message };

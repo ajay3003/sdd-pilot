@@ -83,6 +83,8 @@ public sealed partial class BrowserCompanionService(BrowserCompanionEvidenceSani
         public bool AwaitingOriginPermission { get; set; }
         /// <summary>Approved pages with a live content script, keyed by PageId. Only the heartbeat writes this.</summary>
         public Dictionary<string, BrowserCompanionLivePage> LivePages { get; } = new(StringComparer.Ordinal);
+        /// <summary>2026-12-13: per open tab (TabKey), the API areas it answered 2xx for, across its reloads. Only the heartbeat writes this.</summary>
+        public Dictionary<string, HashSet<string>> TabApiAreas { get; } = new(StringComparer.Ordinal);
         public DateTimeOffset? LastContentScriptSeenAt { get; set; }
         /// <summary>Derived from LivePages, never from evidence: the single open page, or null when zero or several.</summary>
         public BrowserCompanionLivePage? CurrentPage => LivePages.Count == 1 ? LivePages.Values.First() : null;
@@ -183,9 +185,11 @@ public sealed partial class BrowserCompanionService(BrowserCompanionEvidenceSani
             session.AwaitingOriginPermission = false;
             session.BuildId = Safe(heartbeat.BuildId, 64);
             ReconcileLivePages(session, heartbeat, heartbeatAt);
-            // A queued command rides back on this response. It is only handed out when a live page is actually there to
-            // receive it — a command aimed at a page that is no longer open is a stale click, not a pending one.
-            var command = session.CurrentPage is null ? null : ClaimNextCommand(session, heartbeatAt);
+            // A queued command rides back on this response. It is only handed out when the live page it is bound to is actually there
+            // to receive it — a command aimed at a page that is no longer open is a stale click, not a pending one. 2026-12-13 (sign-in per
+            // API, G3): bound to its page, not to «exactly one page open» — every command names its page at dispatch, so other open tabs no
+            // longer hold it back until it expires (OpenTab names none: it opens a new tab).
+            var command = ClaimNextCommand(session, heartbeatAt);
             var fast = command is not null || heartbeatAt < session.AutomationWindowUntil;
             return new BrowserCompanionAcceptResult { Accepted = true, Message = "OK", PendingCommand = command, NextHeartbeatMs = fast ? 500 : null };
         }
@@ -386,6 +390,7 @@ public sealed partial class BrowserCompanionService(BrowserCompanionEvidenceSani
             reported = [new BrowserCompanionLivePageReport("legacy", legacy, BrowserCompanionEvidenceSanitizer.NormalizePath(heartbeat.CurrentPagePath), "legacy")];
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seenTabs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in reported.Take(BrowserCompanionLimits.MaxLivePages))
         {
             var origin = ApplicationPagePolicy.CanonicalOrigin(page.Origin);
@@ -396,22 +401,41 @@ public sealed partial class BrowserCompanionService(BrowserCompanionEvidenceSani
             seen.Add(pageId);
             var route = BrowserCompanionEvidenceSanitizer.NormalizePath(page.Route);
             var known = session.LivePages.TryGetValue(pageId, out var before) ? before : null;
+            // 2026-12-13 (sign-in per API, several tabs): the API areas a TAB answered 2xx for, kept across its reloads while it stays open.
+            var tabKey = new BrowserCompanionLivePage { PageId = pageId }.TabKey;
+            seenTabs.Add(tabKey);
+            if (!session.TabApiAreas.TryGetValue(tabKey, out var tabAreas))
+                session.TabApiAreas[tabKey] = tabAreas = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var area in (page.ApiAreas ?? []).Take(MaxApiAreasPerTab).Select(SafeApiArea).OfType<string>())
+                if (tabAreas.Count < MaxApiAreasPerTab) tabAreas.Add(area);
+            var activatedAt = Math.Max(0, page.ActivatedAt ?? 0);
             // A tab arriving at a route (opened, reloaded or SPA-navigated) is a visit; a heartbeat on the same route only refreshes it. The visit
             // is kept when the tab moves on, so every page navigated through is in the history without being revisited.
             RecordVisit(session, origin, route, now, arrived: known is null || known.Route != route || known.ContentScriptInstanceId != instance);
             // A new instance on the same tab is a reload: it replaces the page rather than adding one.
             session.LivePages[pageId] = session.LivePages.TryGetValue(pageId, out var existing) && existing.ContentScriptInstanceId == instance
-                ? existing with { Route = route, LastSeenAt = now }
+                ? existing with { Route = route, LastSeenAt = now, ApiAreas = [.. tabAreas.Order(StringComparer.Ordinal)], ActivatedAt = Math.Max(existing.ActivatedAt, activatedAt) }
                 : new BrowserCompanionLivePage
                 {
                     PageId = pageId, Origin = origin, Route = route, ContentScriptInstanceId = instance,
-                    RegisteredAt = now, LastSeenAt = now,
+                    RegisteredAt = now, LastSeenAt = now, ApiAreas = [.. tabAreas.Order(StringComparer.Ordinal)], ActivatedAt = activatedAt,
                 };
         }
         foreach (var gone in session.LivePages.Keys.Where(k => !seen.Contains(k)).ToList()) session.LivePages.Remove(gone);
+        foreach (var closed in session.TabApiAreas.Keys.Where(k => !seenTabs.Contains(k)).ToList()) session.TabApiAreas.Remove(closed);
         if (seen.Count > 0) session.LastContentScriptSeenAt = now;
         ExpireLivePages(session, now);
     }
+
+    /// <summary>At most this many API areas are kept per tab.</summary>
+    public const int MaxApiAreasPerTab = 20;
+
+    private static readonly System.Text.RegularExpressions.Regex ApiAreaPattern =
+        new(@"^[a-z0-9.-]{1,100}/[a-z0-9._~%-]{1,60}(/[a-z0-9._~%-]{1,60})?$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>An API area as the page reported it («host/api/person»), lower case; null for anything else (a query, a credential, a long value).</summary>
+    internal static string? SafeApiArea(string? area) =>
+        area?.Trim().ToLowerInvariant() is { Length: > 0 and <= 160 } a && ApiAreaPattern.IsMatch(a) ? a : null;
 
     private static void RecordVisit(Session session, string origin, string route, DateTimeOffset now, bool arrived)
     {

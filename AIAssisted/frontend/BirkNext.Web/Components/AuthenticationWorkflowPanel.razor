@@ -292,7 +292,8 @@
             : $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with";
         var calls = item.Action is { } act && act.IndexOf("the application then calls ", StringComparison.Ordinal) is var i and >= 0
             ? $"; the application then calls {act[(i + "the application then calls ".Length)..]}" : "";
-        return $"{state} {does}{calls}. You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.";
+        return $"{state} {does}{calls}. Other tabs of the application can stay open; if BirkNext can't tell which one you signed in with, it opens the page in a new tab. "
+            + "You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.";
     }
 
     private static string Fallback(ApiSignInRecipe recipe, string? term) => recipe.Search

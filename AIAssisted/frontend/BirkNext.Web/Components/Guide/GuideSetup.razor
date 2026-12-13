@@ -69,7 +69,9 @@
         Companion in the dedicated browser (typed page actions; no remote debugging, so Edge's <code>RemoteDebuggingAllowed</code> policy does not matter), only to this
         environment's dedicated browser, never in Production, and only a page load and a search: BirkNext never types a password or presses anything that changes data. If the
         application asks you to sign in, you do it yourself. Afterwards the sign-ins are checked by themselves every 2.5 seconds for up to a minute, so <em>Check sign-ins</em>
-        is only a fallback. When BirkNext cannot drive the page (no Browser Companion connected, several tabs of the application open), the line says why: copy the page address,
+        is only a fallback. Other tabs of the application may stay open: BirkNext uses the tab you signed in with (the tab whose calls carried the sign-in, the tab it
+        used for the previous API, or the tab you used last); when it cannot tell, it opens the page in a new tab of the dedicated browser, never in a tab of another site.
+        When BirkNext cannot drive the page (no Browser Companion connected), the line says why: copy the page address,
         do the action yourself, and the sign-in is still checked automatically. If the application says you have no access (as Skolenærvær did for a role
         without SkoleService operations), no clicking helps: the role needs that API, or use another identity. This is needed once per sign-in, not per run.</p>
     <h3 id="api-credentials" class="ug-subtitle">API credentials (client credentials or API key, per API area)</h3>

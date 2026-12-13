@@ -8,7 +8,7 @@ const { pageIdentity, sanitize } = globalThis.BirkNextCompanion;
 const BACKEND_CANDIDATES = ['http://127.0.0.1:5000', 'http://localhost:5000'];
 const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 /** What this build can do, reported on every heartbeat so BirkNext never offers a feature an older build lacks. */
-const CAPABILITIES = ['element-pick', 'selector-verify'];
+const CAPABILITIES = ['element-pick', 'selector-verify', 'open-tab'];
 const CONTENT_SCRIPT_ID = 'birknext-companion-content';
 const MAIN_WORLD_SCRIPT_ID = 'birknext-companion-main';
 const CONTENT_FILES = ['lib/sanitize.js', 'lib/page-identity.js', 'lib/automation.js', 'lib/picker.js', 'lib/recorder.js', 'lib/dom.js', 'lib/wcag.js', 'lib/wcag-interaction.js', 'lib/wcag-keyboard.js', 'lib/a11y.js', 'vendor/axe.min.js', 'lib/axe-evidence.js', 'lib/perf.js', 'lib/navigation.js', 'content.js'];
@@ -317,7 +317,8 @@ async function runCommand(session, command) {
   });
 
   let outcome;
-  if (command.profileId !== session.profileId) outcome = refuse('The step belongs to a different Target Environment.');
+  if (command.action === 'OpenTab') outcome = await openTab(session, command, refuse, started);
+  else if (command.profileId !== session.profileId) outcome = refuse('The step belongs to a different Target Environment.');
   else if (!PROBE_ENVIRONMENTS.includes(session.environmentType)) outcome = refuse('Steps run only against non-production environments.');
   else if (!approved(session, command.targetOrigin)) outcome = refuse('The step targets an origin this session has not approved.');
   else if (!wcagTab || wcagTab.profileId !== session.profileId) outcome = refuse('No approved reporting page is open in this browser.');
@@ -338,6 +339,33 @@ async function runCommand(session, command) {
   executedCommands.set(id, outcome);
   if (executedCommands.size > 200) executedCommands.delete(executedCommands.keys().next().value);
   await reportCommand(session, outcome);
+}
+
+/**
+ * 2026-12-13 (sign-in per API, several tabs): opens a path of the approved origin in a NEW tab of this browser. No existing tab is touched,
+ * nothing is typed or clicked. Same gates as every command: this environment, non-production, an approved origin; the path is a plain
+ * same-origin path. The page's own content script then announces itself, and BirkNext continues on that page.
+ */
+async function openTab(session, command, refuse, started) {
+  if (command.profileId !== session.profileId) return refuse('The step belongs to a different Target Environment.');
+  if (!PROBE_ENVIRONMENTS.includes(session.environmentType)) return refuse('Steps run only against non-production environments.');
+  if (!approved(session, command.targetOrigin)) return refuse('The step targets an origin this session has not approved.');
+  const path = String(command.value || '');
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.includes('://') || path.length > 200 || /[\u0000-\u001f\u007f]/.test(path))
+    return refuse('A new tab opens a path of the application, nothing else.');
+  const url = new URL(path, pageIdentity.originOf(command.targetOrigin) + '/');
+  if (!approved(session, url.href)) return refuse('The step targets an origin this session has not approved.');
+  executedCommands.set(command.commandId, refuse('The new tab did not open.'));
+  try {
+    await chrome.tabs.create({ url: url.href, active: true });
+  } catch {
+    return refuse('The browser did not open a new tab.');
+  }
+  return {
+    commandId: command.commandId, stepId: command.stepId || '', status: 'Passed', startedAt: started,
+    completedAt: new Date().toISOString(), durationMs: Date.now() - Date.parse(started), observedRoute: url.pathname,
+    safeSummary: 'Opened a new tab.',
+  };
 }
 
 async function reportCommand(session, result) {
@@ -377,7 +405,10 @@ async function livePagesFor(session) {
     // A tab that has gone is not live, whatever it last reported. onRemoved normally gets here first; this is the
     // fallback for a worker that was asleep when the tab closed.
     try { await chrome.tabs.get(tabId); } catch { livePages.delete(tabId); continue; }
-    out.push({ pageId: page.pageId, origin: page.origin, route: page.route, contentScriptInstanceId: page.instanceId });
+    // 2026-12-13 (sign-in per API, several tabs): the API areas this tab answered 2xx for and when the tester last switched to it, so BirkNext
+    // can tell the tab the tester signed in with from another tab of the same application. Areas only (host + two path segments), never a value.
+    out.push({ pageId: page.pageId, origin: page.origin, route: page.route, contentScriptInstanceId: page.instanceId,
+      apiAreas: Array.isArray(page.apiAreas) ? page.apiAreas : [], activatedAt: Number(page.activatedAt) || null });
   }
   await persistLivePages();
   return out;
@@ -389,6 +420,29 @@ chrome.tabs.onRemoved.addListener(async tabId => {
   await restoreLivePages();
   if (livePages.delete(tabId)) { await persistLivePages(); heartbeat(); }
 });
+
+// 2026-12-13: when the tester switches to a tab of the application. Needs no "tabs" permission: only the id of a tab we already know.
+chrome.tabs.onActivated?.addListener(async ({ tabId }) => {
+  await restoreLivePages();
+  const page = livePages.get(tabId);
+  if (!page) return;
+  page.activatedAt = Date.now();
+  await persistLivePages();
+});
+
+/**
+ * The API areas a page reported (host + the first two path segments, lower case), merged with what the same tab reported before.
+ * Anything that is not such an area — a query, a value, a long string — is dropped. At most 20.
+ */
+function apiAreasOf(reported, before) {
+  const out = new Set(Array.isArray(before) ? before : []);
+  for (const area of Array.isArray(reported) ? reported : []) {
+    const a = String(area || '').trim().toLowerCase();
+    if (out.size >= 20) break;
+    if (/^[a-z0-9.-]{1,100}\/[a-z0-9._~%-]{1,60}(\/[a-z0-9._~%-]{1,60})?$/.test(a)) out.add(a);
+  }
+  return [...out];
+}
 
 let wcagTab = null;
 // Environments an interactive probe may drive. Production is deliberately absent and must stay absent.
@@ -459,11 +513,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const instanceId = String(message.instanceId || '').slice(0, 32);
         const origin = pageIdentity.originOf(sender.url);
         if (!instanceId || !origin) { sendResponse({ ok: false }); break; }
+        const before = livePages.get(tabId);
         livePages.set(tabId, {
           tabId, pageId: `t${tabId}-${instanceId}`, profileId: session.profileId, origin,
           // Origin comes from sender.url, which the browser controls; the route comes from the page, which is the
           // only side that knows where an SPA has navigated to.
           route: pageIdentity.identityOf(`${origin}${String(message.route || '/')}`)?.path ?? '/', instanceId,
+          // The tab's API areas (see apiAreasOf) and when the tester last switched to it; both survive a reload of the same tab.
+          apiAreas: apiAreasOf(message.apiAreas, before && before.apiAreas),
+          activatedAt: (before && before.activatedAt) || (sender.tab.active ? Date.now() : null),
         });
         await persistLivePages();
         wcagTab = { id: tabId, profileId: session.profileId };

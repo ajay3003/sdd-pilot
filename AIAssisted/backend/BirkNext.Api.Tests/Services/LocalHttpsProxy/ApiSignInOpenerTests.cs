@@ -36,6 +36,8 @@ public sealed class ApiSignInOpenerTests
     {
         public bool Connected = true;
         public List<BrowserCompanionLivePage> Pages = [new() { PageId = "t1-a", Origin = Origin, Route = "/", ContentScriptInstanceId = "a" }];
+        public List<string> Capabilities = [];
+        private int _reloads;
         public List<CompanionAutomationCommand> Sent { get; } = [];
         public int Windows;
         /// <summary>Selector value → found (visible and unique) or not.</summary>
@@ -44,7 +46,7 @@ public sealed class ApiSignInOpenerTests
 
         public BrowserCompanionStatus Status(string profileId) => new()
         {
-            Live = new BrowserCompanionLiveSession { ProfileId = profileId, ExtensionConnected = Connected, LivePages = [.. Pages] },
+            Live = new BrowserCompanionLiveSession { ProfileId = profileId, ExtensionConnected = Connected, LivePages = [.. Pages], Capabilities = [.. Capabilities] },
         };
         public void OpenAutomationWindow(string profileId) => Windows++;
         public CompanionCommandDispatchResult Dispatch(CompanionAutomationCommand command)
@@ -52,12 +54,18 @@ public sealed class ApiSignInOpenerTests
             Sent.Add(command);
             var passed = command.Action switch
             {
-                CompanionActionKind.Navigate => true,
-                CompanionActionKind.WaitForVisible or CompanionActionKind.Fill => Finds(command.Selector!),
+                CompanionActionKind.Navigate or CompanionActionKind.OpenTab => true,
+                CompanionActionKind.WaitForVisible or CompanionActionKind.Fill => Finds(command.Selector!) && Pages.Any(p => p.PageId == command.PageId),
                 _ => false,
             };
-            if (command.Action == CompanionActionKind.Navigate)
-                Pages = [new() { PageId = "t1-b", Origin = Origin, Route = command.Value!, ContentScriptInstanceId = "b" }];
+            // Navigate reloads the bound tab (same TabKey, a new instance «b», «c», …); OpenTab adds tab t9 on the route.
+            if (command.Action == CompanionActionKind.Navigate && Pages.FirstOrDefault(p => p.PageId == command.PageId) is { } bound)
+            {
+                var instance = ((char)('b' + _reloads++)).ToString();
+                Pages = [.. Pages.Select(p => p == bound ? p with { PageId = $"{p.TabKey}-{instance}", Route = command.Value!, ContentScriptInstanceId = instance } : p)];
+            }
+            if (command.Action == CompanionActionKind.OpenTab)
+                Pages = [.. Pages, new() { PageId = "t9-n", Origin = Origin, Route = command.Value!, ContentScriptInstanceId = "n" }];
             _results[command.CommandId] = new CompanionAutomationResult
             {
                 CommandId = command.CommandId, Status = passed ? CriticalE2EStatus.Passed : CriticalE2EStatus.Failed,
@@ -77,8 +85,8 @@ public sealed class ApiSignInOpenerTests
         public BrowserCompanionAcceptResult CompleteCommand(CompanionAutomationResultEnvelope envelope, string extensionOrigin) => throw new NotSupportedException();
     }
 
-    private static ApiSignInOpener Opener(LocalHttpsProxyStatus? status, Companion companion) =>
-        new(new StatusQuery(status), companion, NullLogger<ApiSignInOpener>.Instance) { PollInterval = TimeSpan.FromMilliseconds(1) };
+    private static ApiSignInOpener Opener(LocalHttpsProxyStatus? status, Companion companion, TransientAuthenticatedApiContextStore? attended = null) =>
+        new(new StatusQuery(status), companion, NullLogger<ApiSignInOpener>.Instance, attended) { PollInterval = TimeSpan.FromMilliseconds(1) };
 
     private static ApiSignInOpenRequest Request(string route = "/person", string? term = "Anand", string session = Session) =>
         new(session, Profile, Fingerprint, "/api/person", route, term);
@@ -91,7 +99,7 @@ public sealed class ApiSignInOpenerTests
 
         result.Done.Should().BeTrue(result.Message);
         result.Message.Should().Be("Opened /person and searched for «Anand» in the dedicated browser.");
-        result.Steps.Should().Equal("Opened /person in the dedicated browser.", "Searched for «Anand».");
+        result.Steps.Should().Equal("Opened /person in the dedicated browser (the only tab of the application).", "Searched for «Anand».");
         companion.Windows.Should().Be(1, "the companion is asked to poll quickly");
         companion.Sent.Select(c => c.Action).Should().Equal(CompanionActionKind.Navigate, CompanionActionKind.WaitForVisible, CompanionActionKind.Fill);
         companion.Sent[0].Value.Should().Be("/person");
@@ -135,9 +143,10 @@ public sealed class ApiSignInOpenerTests
         { "Production", () => new Companion(), Proxy("Production"), Request(), "Production" },
         { "no dedicated browser in use", () => new Companion(), Proxy(edge: false, signedInCalls: 0), Request(), "No dedicated browser is in use" },
         { "companion not connected", () => new Companion { Connected = false }, Proxy(), Request(), "Browser Companion in the dedicated browser is not connected" },
-        { "no page of the application", () => new Companion { Pages = [] }, Proxy(), Request(), "No page of https://app.example.test is open" },
-        { "two pages", () => new Companion { Pages = [new() { PageId = "t1-a", Origin = Origin, Route = "/" }, new() { PageId = "t2-a", Origin = Origin, Route = "/x" }] },
-            Proxy(), Request(), "close all but the one you signed in with" },
+        { "no page of the application, and a companion that cannot open a tab", () => new Companion { Pages = [] }, Proxy(), Request(), "No page of https://app.example.test is open" },
+        { "two tabs that cannot be told apart, and a companion that cannot open a tab",
+            () => new Companion { Pages = [new() { PageId = "t1-a", Origin = Origin, Route = "/" }, new() { PageId = "t2-a", Origin = Origin, Route = "/x" }] },
+            Proxy(), Request(), "cannot tell which one you signed in with" },
         { "another origin", () => new Companion(), Proxy(), Request("https://evil.example/person"), "must be a path of the application" },
         { "protocol-relative", () => new Companion(), Proxy(), Request("//evil.example/x"), "must be a path of the application" },
         { "a term that is too long", () => new Companion(), Proxy(), Request(term: new string('x', 81)), "search term must be" },
@@ -161,6 +170,127 @@ public sealed class ApiSignInOpenerTests
         var companion = new Companion();
         var result = await Opener(Proxy(edge: false, signedInCalls: 3), companion).OpenAsync(Request(), CancellationToken.None);
         result.Done.Should().BeTrue(result.Message);
+    }
+
+    // ── 2026-12-13 (audit G3, user: «fix»): several tabs of the application ─────────────────────────────────────────────────────────────────
+
+    private const string Host = "app.example.test";
+
+    private static BrowserCompanionLivePage Tab(string tab, string route = "/", string origin = Origin, List<string>? areas = null, long activatedAt = 0, int registered = 0) =>
+        new() { PageId = $"{tab}-a", Origin = origin, Route = route, ContentScriptInstanceId = "a", ApiAreas = areas ?? [], ActivatedAt = activatedAt,
+            RegisteredAt = new DateTimeOffset(2026, 12, 13, 9, 0, registered, TimeSpan.Zero) };
+
+    /// <summary>The proxy holds the dedicated browser's sign-in for Autorisasjon (the start page's call), as after the tester signed in.</summary>
+    private static TransientAuthenticatedApiContextStore SignedInToAutorisasjon()
+    {
+        var store = new TransientAuthenticatedApiContextStore();
+        var jwt = "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"oid":"a","aud":"api://autorisasjon","exp":4102444800}""")).TrimEnd('=') + ".sig";
+        ((ITransientCredentialSink)store).Store(Profile, Fingerprint, Host, ApprovedHostSet.Create(Origin + "/", null), jwt, DateTimeOffset.UtcNow.AddMinutes(30), "JWT",
+            "hash", observedPath: "/api/autorisasjon/v1/me");
+        return store;
+    }
+
+    [Fact]
+    public async Task With_two_tabs_open_the_tab_whose_calls_carried_the_sign_in_is_used_even_when_another_was_used_later()
+    {
+        var companion = new Companion
+        {
+            Pages = [Tab("t1", areas: [$"{Host}/api/autorisasjon"], activatedAt: 1000), Tab("t2", "/start", activatedAt: 5000)],
+        };
+
+        var result = await Opener(Proxy(), companion, SignedInToAutorisasjon()).OpenAsync(Request(), CancellationToken.None);
+
+        result.Done.Should().BeTrue(result.Message);
+        result.Steps[0].Should().Be("Opened /person in the dedicated browser (the tab you signed in with).");
+        companion.Sent.Select(c => c.Action).Should().Equal(CompanionActionKind.Navigate, CompanionActionKind.WaitForVisible, CompanionActionKind.Fill);
+        companion.Sent[0].PageId.Should().Be("t1-a", "tab 1 called Autorisasjon with the sign-in; tab 2 never did");
+        companion.Sent.Skip(1).Should().OnlyContain(c => c.PageId == "t1-b", "the search is typed in the same tab after it loaded /person");
+        companion.Pages.Single(p => p.TabKey == "t2").PageId.Should().Be("t2-a", "the other tab is not touched");
+    }
+
+    [Fact]
+    public async Task With_two_tabs_and_no_sign_in_shown_the_tab_used_last_is_used()
+    {
+        var companion = new Companion { Pages = [Tab("t1", activatedAt: 1000), Tab("t2", "/start", activatedAt: 5000)] };
+
+        var result = await Opener(Proxy(), companion).OpenAsync(Request(), CancellationToken.None);
+
+        result.Done.Should().BeTrue(result.Message);
+        companion.Sent[0].PageId.Should().Be("t2-a");
+        result.Steps[0].Should().Be("Opened /person in the dedicated browser (the tab of the application you used last).");
+    }
+
+    [Fact]
+    public async Task When_no_tab_can_be_told_apart_the_page_opens_in_a_new_tab_and_no_open_tab_is_touched()
+    {
+        var companion = new Companion { Capabilities = [CompanionCapabilities.OpenTab], Pages = [Tab("t1"), Tab("t2", "/start")] };
+
+        var result = await Opener(Proxy(), companion).OpenAsync(Request(), CancellationToken.None);
+
+        result.Done.Should().BeTrue(result.Message);
+        result.Message.Should().Be("Opened /person and searched for «Anand» in a new tab of the dedicated browser.");
+        result.Steps[0].Should().StartWith("Opened /person in a new tab of the dedicated browser (2 tabs of the application were open and none showed which one you signed in with)");
+        companion.Sent.Select(c => c.Action).Should().Equal(CompanionActionKind.OpenTab, CompanionActionKind.WaitForVisible, CompanionActionKind.Fill);
+        companion.Sent[0].Should().Match<CompanionAutomationCommand>(c => c.PageId == null && c.Value == "/person" && c.TargetOrigin == Origin);
+        companion.Sent.Skip(1).Should().OnlyContain(c => c.PageId == "t9-n", "the search goes to the new tab");
+        companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.Navigate, "no open tab is navigated");
+    }
+
+    [Fact]
+    public async Task With_no_page_of_the_application_open_the_page_opens_in_a_new_tab()
+    {
+        var companion = new Companion { Capabilities = [CompanionCapabilities.OpenTab], Pages = [] };
+        var result = await Opener(Proxy(), companion).OpenAsync(Request(), CancellationToken.None);
+        result.Done.Should().BeTrue(result.Message);
+        companion.Sent[0].Action.Should().Be(CompanionActionKind.OpenTab);
+        result.Steps[0].Should().Be("Opened /person in a new tab of the dedicated browser (no page of the application was open).");
+    }
+
+    [Fact]
+    public async Task A_tab_of_another_origin_is_never_used_however_it_looks()
+    {
+        var companion = new Companion
+        {
+            Pages = [Tab("t7", "/person", origin: "https://other.example.test", areas: [$"{Host}/api/autorisasjon"], activatedAt: 9000), Tab("t1", activatedAt: 1000)],
+        };
+
+        var result = await Opener(Proxy(), companion, SignedInToAutorisasjon()).OpenAsync(Request(), CancellationToken.None);
+
+        result.Done.Should().BeTrue(result.Message);
+        companion.Sent.Should().OnlyContain(c => c.PageId!.StartsWith("t1-", StringComparison.Ordinal) && c.TargetOrigin == Origin);
+    }
+
+    [Fact]
+    public async Task Sign_in_to_all_remaining_keeps_using_the_tab_of_the_previous_sign_in()
+    {
+        var companion = new Companion { Pages = [Tab("t1", activatedAt: 5000), Tab("t2", "/start", activatedAt: 1000)] };
+        var opener = Opener(Proxy(), companion);
+
+        (await opener.OpenAsync(Request(), CancellationToken.None)).Done.Should().BeTrue();
+        // The tester switches to tab 2 in between; the next API still goes to the tab BirkNext used.
+        companion.Pages = [.. companion.Pages.Select(p => p.TabKey == "t2" ? p with { ActivatedAt = 9000 } : p)];
+        companion.Sent.Clear();
+        var second = await opener.OpenAsync(Request("/", null) with { Api = "/api/autorisasjon" }, CancellationToken.None);
+
+        second.Done.Should().BeTrue(second.Message);
+        companion.Sent.Single().PageId.Should().StartWith("t1-");
+        second.Steps[0].Should().Be("Opened / in the dedicated browser (the tab used for the previous sign-in).");
+    }
+
+    [Fact]
+    public void The_tab_choice_in_order()
+    {
+        var signedIn = new HashSet<string>([$"{Host}/api/autorisasjon"], StringComparer.OrdinalIgnoreCase);
+        ApiSignInOpener.ChooseTab([], signedIn, null).Page.Should().BeNull("nothing open: a new tab");
+        ApiSignInOpener.ChooseTab([Tab("t1")], signedIn, null).Page!.TabKey.Should().Be("t1", "one tab: that one");
+        ApiSignInOpener.ChooseTab([Tab("t1"), Tab("t2")], signedIn, null).Page.Should().BeNull("two tabs, nothing tells them apart: a new tab, never a guess");
+        ApiSignInOpener.ChooseTab([Tab("t1", activatedAt: 7), Tab("t2", activatedAt: 7)], signedIn, null).Page.Should().BeNull("a tie is not an answer");
+        ApiSignInOpener.ChooseTab([Tab("t1"), Tab("t2")], signedIn, "t2").Page!.TabKey.Should().Be("t2", "the previous sign-in's tab");
+        ApiSignInOpener.ChooseTab([Tab("t1", areas: [$"{Host}/api/autorisasjon"]), Tab("t2")], signedIn, "t2").Page!.TabKey.Should().Be("t1",
+            "a tab that carried the sign-in beats a remembered one that did not");
+        ApiSignInOpener.ChooseTab([Tab("t1", areas: [$"{Host}/api/other"]), Tab("t2")], signedIn, null).Page.Should().BeNull("a 2xx on an API without a sign-in shows nothing");
+        ApiSignInOpener.ChooseTab([Tab("t1", areas: [$"{Host}/api/autorisasjon"], registered: 5), Tab("t2", areas: [$"{Host}/api/autorisasjon"], registered: 1)], signedIn, null)
+            .Page!.TabKey.Should().Be("t2", "both carry it and none was used later: the one open longest");
     }
 
     [Fact]

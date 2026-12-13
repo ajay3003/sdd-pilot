@@ -387,7 +387,9 @@
                 og søker der etter «Anand» (standard søkeord: etternavnet til QA-testbarnet M2LB Ajaybarn Anand; Test Data kan foreslå et annet). Den blå boksen på linjen
                 viser «Search: Anand» med «Copy» og «Change», hva BirkNext gjør, og hva du gjør hvis søket ikke kan kjøres automatisk.
                 Etterpå sjekker BirkNext innloggingene selv, hvert par sekunder i inntil ett minutt. BirkNext skriver aldri inn passord og trykker aldri på noe som endrer data:
-                ber applikasjonen deg logge inn, gjør du det selv. Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
+                ber applikasjonen deg logge inn, gjør du det selv. Andre faner med applikasjonen kan være åpne: BirkNext bruker fanen du logget inn med, og når den ikke kan se
+                hvilken det er, åpner den siden i en ny fane i den dedikerte nettleseren (linjen sier «in a new tab»).
+                Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
                 kopier adressen og søk selv, så sjekkes innloggingen automatisk likevel.
             </Step>
             <Step Title="Sjekk lampen øverst til høyre" Result="Lampen sier hvilket steg som mangler for innloggingen i det valgte Target Environment, og et klikk åpner Authentication på det steget. «Attended» (grønn) når kjøringene bruker innloggingen din.">

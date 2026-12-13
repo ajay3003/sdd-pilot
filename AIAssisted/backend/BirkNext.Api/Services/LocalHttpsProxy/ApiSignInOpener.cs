@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BirkNext.Api.Services.BrowserCompanion;
 using BirkNext.BrowserCompanion;
 using BirkNext.CriticalE2E;
@@ -14,13 +15,28 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 /// How: typed Browser Companion commands (Navigate, WaitForVisible, Fill), the same channel Critical E2E uses — no CDP and no remote debugging
 /// (Edge's RemoteDebuggingAllowed=0 policy does not apply), no script and no credential crosses it. Fails closed: nothing is sent unless the
 /// proxy session of exactly this environment, session and context fingerprint is running, the environment allows automation (never
-/// Production), a dedicated browser is in use for it (BirkNext started it, or the proxy has seen signed-in traffic), the companion is connected
-/// and exactly one page of the application's origin is open there. Only a page load and a search box are touched: never a button that
-/// changes data. The tester's own sign-in (MFA) is reused; BirkNext never types a credential.
+/// Production), a dedicated browser is in use for it (BirkNext started it, or the proxy has seen signed-in traffic) and the companion is
+/// connected. Only a page load and a search box are touched: never a button that changes data. The tester's own sign-in (MFA) is reused;
+/// BirkNext never types a credential.
+/// </para>
+/// <para>
+/// 2026-12-13 (audit G3, user: «fix»): several tabs of the application may be open. BirkNext acts on the tab the tester signed in with
+/// (<see cref="ChooseTab"/>): the tab whose calls carried the sign-in the proxy holds, the tab it used for the previous sign-in, or the tab the
+/// tester used last — and when none can be told apart, it opens the page in a NEW tab of the dedicated browser on the application's origin.
+/// A tab of another origin is never acted on (the companion does not even report one).
 /// </para>
 /// </summary>
-public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserCompanionService companion, ILogger<ApiSignInOpener> logger)
+public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserCompanionService companion, ILogger<ApiSignInOpener> logger,
+    TransientAuthenticatedApiContextStore? attended = null)
 {
+    /// <summary>The tab (TabKey) BirkNext last opened a sign-in page in, per environment, context and proxy session.</summary>
+    private readonly ConcurrentDictionary<string, string> _signInTabs = new(StringComparer.Ordinal);
+
+    private static string TabMemoryKey(ApiSignInOpenRequest request) => $"{request.ProfileId}|{request.ContextFingerprint}|{request.SessionId}";
+
+    /// <summary>Which open tab of the application to use, and why in plain words; <see cref="Page"/> null = open the page in a new tab.</summary>
+    internal sealed record TabChoice(BrowserCompanionLivePage? Page, string Why);
+
     /// <summary>How long the page may take to show its search box (an application such as M2LB loads its sign-in and data first).</summary>
     public static readonly TimeSpan SearchFieldWait = TimeSpan.FromSeconds(20);
     /// <summary>How long the dedicated browser may take to load the page after it was told to open it.</summary>
@@ -30,7 +46,7 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
 
     public async Task<ApiSignInOpenResult> OpenAsync(ApiSignInOpenRequest request, CancellationToken cancellationToken)
     {
-        if (Refusal(request, out var origin, out var page) is { } refused)
+        if (Refusal(request, out var origin, out var choice) is { } refused)
         {
             logger.LogInformation("Sign-in per API: open refused for {Api}: {Reason}", request.Api, refused);
             return new ApiSignInOpenResult(false, refused);
@@ -40,15 +56,34 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
         // The companion polls every 30 s when idle; this makes it answer within a second for the next minutes.
         companion.OpenAutomationWindow(request.ProfileId);
 
-        var opened = await SendAsync(request, origin!, page!.PageId, CompanionActionKind.Navigate, null, request.Route, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
-        if (opened.Status != CriticalE2EStatus.Passed)
-            return new ApiSignInOpenResult(false, $"The dedicated browser did not open {request.Route}: {Reason(opened)}") { Steps = steps };
-        var loaded = await LoadedPageAsync(request.ProfileId, origin!, page, request.Route, cancellationToken).ConfigureAwait(false);
+        BrowserCompanionLivePage? loaded;
+        string where;
+        if (choice!.Page is { } page)
+        {
+            var opened = await SendAsync(request, origin!, page.PageId, CompanionActionKind.Navigate, null, request.Route, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            if (opened.Status != CriticalE2EStatus.Passed)
+                return new ApiSignInOpenResult(false, $"The dedicated browser did not open {request.Route}: {Reason(opened)}") { Steps = steps };
+            loaded = await LoadedPageAsync(request.ProfileId, p => p.TabKey == page.TabKey && p.PageId != page.PageId, origin!, request.Route, cancellationToken).ConfigureAwait(false);
+            where = "the dedicated browser";
+        }
+        else
+        {
+            // No tab can be told to be the signed-in one: a new tab of the dedicated browser, on the application's origin, touches none of them.
+            var before = companion.Status(request.ProfileId).Live.LivePages.Select(p => p.TabKey).ToHashSet(StringComparer.Ordinal);
+            var opened = await SendAsync(request, origin!, null, CompanionActionKind.OpenTab, null, request.Route, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            if (opened.Status != CriticalE2EStatus.Passed)
+                return new ApiSignInOpenResult(false, $"The dedicated browser did not open {request.Route} in a new tab: {Reason(opened)}") { Steps = steps };
+            loaded = await LoadedPageAsync(request.ProfileId, p => !before.Contains(p.TabKey), origin!, request.Route, cancellationToken).ConfigureAwait(false);
+            where = "a new tab of the dedicated browser";
+        }
         if (loaded is null)
-            return new ApiSignInOpenResult(false, $"{request.Route} did not finish loading in the dedicated browser within {PageLoadWait.TotalSeconds:0} s. Check that tab, then press Check sign-ins.") { Steps = steps };
-        steps.Add($"Opened {request.Route} in the dedicated browser.");
+            return new ApiSignInOpenResult(false, $"{request.Route} did not finish loading in {where} within {PageLoadWait.TotalSeconds:0} s. If the application asks you to sign in, do it in that tab; then press Check sign-ins.") { Steps = steps };
+        // The next sign-in («Sign in to all remaining») goes to the same tab.
+        _signInTabs[TabMemoryKey(request)] = loaded.TabKey;
+        steps.Add($"Opened {request.Route} in {where} ({choice.Why}).");
+        var newTab = choice.Page is null;
         if (term is null)
-            return new ApiSignInOpenResult(true, $"Opened {request.Route} in the dedicated browser.") { Steps = steps };
+            return new ApiSignInOpenResult(true, $"Opened {request.Route} in {where}.") { Steps = steps, NewTab = newTab };
 
         // The page's main search box: the first candidate that resolves to exactly one visible field. The first waits for the page to render.
         string? lastProblem = null;
@@ -59,18 +94,18 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
             if (found.Status != CriticalE2EStatus.Passed) { lastProblem = Reason(found); continue; }
             var typed = await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Fill, field, term, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
             if (typed.Status != CriticalE2EStatus.Passed)
-                return new ApiSignInOpenResult(false, $"Opened {request.Route}, but the search box did not take «{term}»: {Reason(typed)}") { Steps = steps };
+                return new ApiSignInOpenResult(false, $"Opened {request.Route}, but the search box did not take «{term}»: {Reason(typed)}") { Steps = steps, NewTab = newTab };
             steps.Add($"Searched for «{term}».");
             logger.LogInformation("Sign-in per API: opened {Route} and searched for {Api}", request.Route, request.Api);
-            return new ApiSignInOpenResult(true, $"Opened {request.Route} and searched for «{term}» in the dedicated browser.") { Steps = steps };
+            return new ApiSignInOpenResult(true, $"Opened {request.Route} and searched for «{term}» in {where}.") { Steps = steps, NewTab = newTab };
         }
-        return new ApiSignInOpenResult(false, $"Opened {request.Route}, but found no single search box there ({lastProblem ?? "none"}). Search for «{term}» by hand in that tab.") { Steps = steps };
+        return new ApiSignInOpenResult(false, $"Opened {request.Route}, but found no single search box there ({lastProblem ?? "none"}). Search for «{term}» by hand in that tab.") { Steps = steps, NewTab = newTab };
     }
 
-    /// <summary>Why nothing may be sent, or null; also the target origin and the one live page of it.</summary>
-    internal string? Refusal(ApiSignInOpenRequest request, out string? origin, out BrowserCompanionLivePage? page)
+    /// <summary>Why nothing may be sent, or null; also the target origin and the tab to use (or a new one).</summary>
+    internal string? Refusal(ApiSignInOpenRequest request, out string? origin, out TabChoice? choice)
     {
-        origin = null; page = null;
+        origin = null; choice = null;
         if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint))
             return "The environment, its proxy session and its context are required.";
         if (!ApiSignInRecipes.SafeRoute(request.Route)) return "The page must be a path of the application («/person»).";
@@ -87,16 +122,41 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
         var live = companion.Status(request.ProfileId).Live;
         if (!live.ExtensionConnected)
             return "The Browser Companion in the dedicated browser is not connected, so BirkNext cannot open the page there. Open it by hand (Copy), then the sign-in is checked automatically.";
+        // Only pages of the application's own origin: a tab of any other origin is never a candidate.
         var pages = live.LivePages.Where(p => string.Equals(p.Origin, target, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (pages.Count == 0) return $"No page of {target} is open in the dedicated browser: open the application there and sign in first.";
-        // The companion takes commands only while exactly one approved page is open, so it never acts on a tab the tester did not mean.
-        if (live.LivePages.Count > 1) return $"{live.LivePages.Count} pages of the application are open in the dedicated browser: close all but the one you signed in with.";
+        var signedIn = attended?.AreaSignIns(request.ProfileId, request.ContextFingerprint).Where(a => a.ExpiresAt > DateTimeOffset.UtcNow).Select(a => a.Area)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+        var chosen = ChooseTab(pages, signedIn, _signInTabs.GetValueOrDefault(TabMemoryKey(request)));
+        if (chosen.Page is null && !live.SupportsOpenTab)
+            return pages.Count == 0
+                ? $"No page of {target} is open in the dedicated browser, and this Browser Companion cannot open one. Open the application there and sign in, or reload the extension to update it."
+                : $"{pages.Count} tabs of the application are open in the dedicated browser and BirkNext cannot tell which one you signed in with. Use the application once in that tab (then BirkNext knows it), or reload the Browser Companion so BirkNext can open the page in a new tab.";
         origin = target;
-        page = pages[0];
+        choice = chosen;
         return null;
     }
 
-    private async Task<CompanionAutomationResult> SendAsync(ApiSignInOpenRequest request, string origin, string pageId, CompanionActionKind action, CompanionSelector? selector,
+    /// <summary>
+    /// 2026-12-13 (G3): the tab the tester signed in with, among the open pages of the application's origin. In order: the tabs whose calls
+    /// carried a sign-in the proxy holds (a tab without the sign-in gets 401, not 2xx, from those APIs); among them — or among all pages when
+    /// none shows it — the tab BirkNext used for the previous sign-in, the only one, or the one the tester switched to last. Null page = none
+    /// can be told apart (or none is open): open the page in a new tab instead of guessing.
+    /// </summary>
+    internal static TabChoice ChooseTab(IReadOnlyList<BrowserCompanionLivePage> pages, IReadOnlySet<string> signedInAreas, string? previousTab)
+    {
+        if (pages.Count == 0) return new(null, "no page of the application was open");
+        var carrying = pages.Where(p => p.ApiAreas.Any(signedInAreas.Contains)).ToList();
+        var pool = carrying.Count > 0 ? carrying : [.. pages];
+        if (previousTab is not null && pool.FirstOrDefault(p => p.TabKey == previousTab) is { } again) return new(again, "the tab used for the previous sign-in");
+        if (pool.Count == 1) return new(pool[0], carrying.Count > 0 ? "the tab you signed in with" : "the only tab of the application");
+        var latest = pool.Where(p => p.ActivatedAt > 0).OrderByDescending(p => p.ActivatedAt).ToList();
+        if (latest.Count > 0 && (latest.Count == 1 || latest[0].ActivatedAt != latest[1].ActivatedAt))
+            return new(latest[0], carrying.Count > 0 ? "the tab you signed in with and used last" : "the tab of the application you used last");
+        if (carrying.Count > 0) return new(carrying.OrderBy(p => p.RegisteredAt).First(), "the tab you signed in with");
+        return new(null, $"{pages.Count} tabs of the application were open and none showed which one you signed in with");
+    }
+
+    private async Task<CompanionAutomationResult> SendAsync(ApiSignInOpenRequest request, string origin, string? pageId, CompanionActionKind action, CompanionSelector? selector,
         string? value, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var commandId = $"api-sign-in:{Guid.NewGuid():N}";
@@ -115,13 +175,14 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
         }
     }
 
-    /// <summary>The tab's page after the navigation: same tab, a new page instance, on the route. Null when it does not come within <see cref="PageLoadWait"/>.</summary>
-    private async Task<BrowserCompanionLivePage?> LoadedPageAsync(string profileId, string origin, BrowserCompanionLivePage before, string route, CancellationToken cancellationToken)
+    /// <summary>The page after the navigation (the same tab's new page instance, or the new tab), on the origin and the route. Null when it does not
+    /// come within <see cref="PageLoadWait"/>.</summary>
+    private async Task<BrowserCompanionLivePage?> LoadedPageAsync(string profileId, Func<BrowserCompanionLivePage, bool> which, string origin, string route, CancellationToken cancellationToken)
     {
         var attempts = (int)Math.Max(1, PageLoadWait / PollInterval);
         for (var i = 0; i < attempts; i++)
         {
-            var loaded = companion.Status(profileId).Live.LivePages.FirstOrDefault(p => p.TabKey == before.TabKey && p.PageId != before.PageId
+            var loaded = companion.Status(profileId).Live.LivePages.FirstOrDefault(p => which(p)
                 && string.Equals(p.Origin, origin, StringComparison.OrdinalIgnoreCase) && CriticalE2ERoutes.Matches(route, p.Route));
             if (loaded is not null) return loaded;
             await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
