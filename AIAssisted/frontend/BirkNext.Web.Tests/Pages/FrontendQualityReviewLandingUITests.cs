@@ -213,7 +213,8 @@ public sealed class FrontendQualityReviewLandingUITests : BunitContext
 
         var toggle = page.Find("[data-testid=fqr-checks-disclosure-toggle]");
         toggle.GetAttribute("aria-expanded").Should().Be("false");
-        toggle.TextContent.Should().Contain("Review scope")
+        // 2026-12-13: «All checks» (step 2) — «Review scope» is the Public / authenticated choice in step 1.
+        toggle.TextContent.Should().Contain("All checks")
             .And.Contain(FrontendQualityLandingPresentation.ReviewScopeSummary)
             .And.NotContain("checks included");
         page.Find("[data-testid=fqr-checks-disclosure-body]").HasAttribute("hidden").Should().BeTrue();
@@ -581,7 +582,8 @@ public sealed class FrontendQualityReviewLandingUITests : BunitContext
         page.Find("[data-testid=fqr-change-target]").GetAttribute("href").Should().Be(FrontendQualityTargetAccess.TargetEnvironmentsHref);
         page.FindAll("[data-testid=fqr-open-target-environment]").Should().BeEmpty();
         page.Find("[data-testid=fqr-decide]").QuerySelectorAll($"a[href='{FrontendQualityTargetAccess.TargetEnvironmentsHref}']")
-            .Should().ContainSingle("the decision area offers one way to the Target Environment, not two");
+            .Where(a => a.Closest(".disclosure-body") is null)
+            .Should().ContainSingle("the decision area offers one way to the Target Environment, not two (technical details aside)");
     }
 
     // 15. Existing report/export paths are unaffected.

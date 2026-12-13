@@ -37,11 +37,13 @@
                 }
                 else
                 {
-                    <label class="rta-option @(supported ? "" : "rta-off") @(selected ? "rta-selected" : "")" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
+                    <label class="rta-option @(supported ? "" : "rta-off") @(selected ? "rta-selected" : "") @(Compact ? "rta-compact" : "")" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support"
+                           title="@(Compact ? option.Detail : null)">
                         <Radio Name="@($"rta-{_id}")" Value="@option.Mode.ToString()" Checked="@selected" Disabled="@(!supported)" data-testid="@($"rta-mode-{option.Mode.ToString().ToLowerInvariant()}")" OnChange="() => SelectAsync(option.Mode)" />
                         <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)@if (isDefault) { <span class="rta-default" data-testid="rta-default"> · Default</span> }</span>
                         <Tag Color="@UiTone.Color(Tone(option.State))" Class='@($"rta-badge rta-{(Tone(option.State))}")' data-testid="rta-option-state">@SupportLabel(option)</Tag>
-                        <span class="rta-muted rta-detail">@option.Detail</span>
+                        @* Compact: one line per mode; the explanation is the option's tooltip (and still read out by screen readers). *@
+                        <span class="@(Compact ? "rta-detail visually-hidden" : "rta-muted rta-detail")">@option.Detail</span>
                     </label>
                 }
             }
@@ -60,19 +62,31 @@
                         <Tag Color="@UiTone.Color(Tone(r.State))" Class='@($"rta-badge rta-{(Tone(r.State))}")'>@RuntimeAuthenticationPolicy.StateLabel(r.State)</Tag>
                         @if (r.Identity is { } who) { <span class="rta-muted" data-testid="rta-identity"> · as @who</span> }
                     </p>
-                    @if (r.AutoReason is { } auto) { <p class="rta-muted" data-testid="rta-auto-reason">Default: @auto</p> }
-                    else if (_mode != RuntimeAuthenticationMode.Auto)
+                    @if (_mode != RuntimeAuthenticationMode.Auto && r.AutoReason is null)
                     {
                         <p class="rta-muted" data-testid="rta-own-choice">Your choice for this tool and environment.
                             <Button Variant="ButtonVariant.Link" Class="rta-link" OnClick="() => SelectAsync(RuntimeAuthenticationMode.Auto)" data-testid="rta-use-default">Use the default</Button></p>
                     }
-                    <p class="rta-muted" data-testid="rta-reason">@r.Reason</p>
+                    @if (Compact)
+                    {
+                        @* Compact: the reason lines sit behind one «Why?». *@
+                        <Details Summary="Why?" Quiet="true" SummaryTitle="Why this sign-in is used" data-testid="rta-why">
+                            @if (r.AutoReason is { } why) { <p class="rta-muted" data-testid="rta-auto-reason">Default: @why</p> }
+                            <p class="rta-muted" data-testid="rta-reason">@r.Reason</p>
+                            <p class="rta-muted" data-testid="rta-no-fallback">Never switches to another mode or identity if sign-in fails.</p>
+                        </Details>
+                    }
+                    else
+                    {
+                        @if (r.AutoReason is { } auto) { <p class="rta-muted" data-testid="rta-auto-reason">Default: @auto</p> }
+                        <p class="rta-muted" data-testid="rta-reason">@r.Reason</p>
+                    }
                     @if (!r.CanStart && r.Effective != RuntimeAuthenticationMode.None)
                     {
                         <p class="rta-warn" data-testid="rta-blocked">@RuntimeAuthenticationPolicy.ModeLabel(r.Effective) authentication is not usable yet. Runs that need it report it as not assessed.</p>
                     }
                 }
-                <p class="rta-muted" data-testid="rta-no-fallback">Never switches to another mode or identity if sign-in fails.</p>
+                @if (!Compact || ReadOnly) { <p class="rta-muted" data-testid="rta-no-fallback">Never switches to another mode or identity if sign-in fails.</p> }
             }
             else if (_unavailable)
             {
@@ -89,6 +103,8 @@
 @code {
     [Parameter, EditorRequired] public string OperationKey { get; set; } = "";
     [Parameter] public BirkNext.Web.Models.FrontendAnalysisProfile? Profile { get; set; }
+    /// <summary>One line per mode with its explanation as a tooltip, and the reason lines behind «Why?» (Frontend Quality Review's setup step).</summary>
+    [Parameter] public bool Compact { get; set; }
     /// <summary>Show the capability and states only (no choice).</summary>
     [Parameter] public bool ReadOnly { get; set; }
     /// <summary>Raised with the current resolution (null when the backend could not be reached).</summary>

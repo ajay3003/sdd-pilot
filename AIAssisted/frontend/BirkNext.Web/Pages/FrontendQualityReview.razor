@@ -44,7 +44,7 @@
         {
             <Button Disabled="true" Icon="IconName.Download" data-testid="fqr-export-unavailable" Title="Export is available once a review has completed.">Export</Button>
             <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-header-run"
-                    Title="@(_running ? "The review is running; the steps below show how far it has come." : RunDisabledReason ?? "Runs the enabled review engines against the active Target Environment. Nothing is changed on the site.")">@(_running ? "Analysing …" : "Run review")</Button>
+                    Title="@(_running ? "The review is running; the Run bar below shows how far it has come." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@(_running ? "Analysing …" : "Run review")</Button>
         }
         </ChildContent>
     </PageHeader>
@@ -66,328 +66,347 @@
     @if (_report is null)
     {
         var landing = BuildLanding();
-
-        @if (_runError is { } runError)
-        {
-            <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="alert" data-testid="fqr-run-error">
-                <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
-                <strong>Review stopped</strong> — @runError No result was recorded for this run.
-                <Button Class="fqr-banner-dismiss" OnClick="() => _runError = null" aria-label="Dismiss">Dismiss</Button>
-            </div>
-        }
-        @if (_runNotStartedReason is { } notStarted)
-        {
-            <div class="wsr-banner wsr-banner-error wsr-banner-standalone fqr-run-not-started" role="alert" data-testid="fqr-run-not-started">
-                <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
-                <strong>Review not started</strong> — @notStarted
-                <a href="@TargetEnvironmentsHref" class="wsr-banner-action">Open Target Environments</a>
-                <Button Class="fqr-banner-dismiss" OnClick="() => _runNotStartedReason = null" aria-label="Dismiss">Dismiss</Button>
-            </div>
-        }
+        var setupSteps = SetupSteps(landing);
 
         @if (_storedRunError is { } storedError)
         {
             <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="alert" data-testid="fqr-stored-run-error"><span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span> @storedError</div>
         }
-        @if (HistoryRuns.Count > 0 && HistoryRuns[0] is { } newestStored)
-        {
-            @* Stored runs stay reachable without starting a new review: opening one shows it exactly as it completed, labelled historical. *@
-            <section class="fqr-prerun-history" aria-labelledby="fqr-prerun-history-heading" data-testid="fqr-prerun-history">
-                <h2 id="fqr-prerun-history-heading" class="fqr-prerun-history-heading">Previous runs (@HistoryRuns.Count)</h2>
-                <p class="fqr-muted">Stored in this browser for this Target Environment.</p>
-                <Details Summary="Why?" Quiet="true" SummaryTitle="What a stored run is and is not" data-testid="fqr-prerun-history-why">
-                    <p class="fqr-muted">A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
-                </Details>
-                <Button Class="fa-btn-sm" data-testid="fqr-prerun-history-open" OnClick="() => OpenHistoryRun(newestStored)">
-                    Open the newest stored run (@newestStored.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC · @FrontendQualityReviewHistory.DispositionLabel(newestStored.Disposition))
-                </Button>
-            </section>
-        }
 
         <div class="fqr-landing" data-testid="fqr-landing">
 
             @*
-                1. Decide. Everything needed to answer "should I run this review, and against what?" — the target, the
-                criteria it is judged against, whether it can run, and the run action itself. Nothing diagnostic here.
+                2026-12-13 (user: «Should all UI part below "Run Frontend Quality Review" be above the button? … make it user friendly»): everything
+                that sets up or explains the run is ABOVE Run, as four guided steps — 1 Target and sign-in, 2 What to check, 3 Readiness, 4 Pages —
+                then the Run bar; only progress, history and results come after it. A step that is fine folds to its one-line answer with Change;
+                a step that needs the tester is open; Done folds it again. Folded bodies stay in the page (hidden), so every control keeps its state.
+                Audit: AIAssisted/docs/testing/frontend-quality-review-ux-audit.md.
             *@
             <section class="fqr-decide" aria-labelledby="fqr-before-heading" data-testid="fqr-decide">
-                @* 2026-12-11 (overhaul, AQR as the model): «Before you run» — the target, the scope and whether it can run, then Run. *@
                 <h2 id="fqr-before-heading" class="fqr-before-heading">Before you run
-                    <Tooltip Text="Check the target and the scope, then select Run review. The review reads the site; nothing is changed on it." Focusable="true">
+                    <Tooltip Text="Set up the review from top to bottom, then select Run. The review reads the site; nothing is changed on it." Focusable="true">
                         <Icon Name="IconName.InformationSquare" />
                     </Tooltip>
                 </h2>
-                @if (_context is not null)
-                {
-                    @* 2026-12-11 (user: «Needs spinner on Analysing»): while the review runs, the run step says so with a spinner, the stage and the time. *@
-                    <GuidedStepList Steps="@WithRunState(FrontendQualityWorkflow.Derive(_context.TargetUrl, SelectedScope(_context), SelectedWcagProfile, _authentication, landing.Capabilities, landing.Readiness, _evidenceLoaded, RunDisabledReason))"
-                                    TestId="fqr-steps" Label="Frontend Quality Review steps">
-                        <StepContent Context="step">
-                            @if (_running && step.Id == "run")
-                            {
-                                <Spinner Size="UiSize.Sm" Label="@RunProgressText" data-testid="fqr-step-running" />
-                            }
-                        </StepContent>
-                    </GuidedStepList>
-                }
-                <div class="fqr-decide-cards">
-                    @* No technical disclosure here: the exact source values live in the ONE Technical details
-                       disclosure at the end of Review details, so there is a single place to look for them. *@
-                    <FrontendQualityTargetSummary Summary="landing.Target" ChangeHref="@TargetEnvironmentsHref" Verification="@ScopeVerification">
-                        <ScopeControl>
-                            @if (_context is not null)
-                            {
-                                <FrontendQualityScopePicker Selected="@PickerSelection" Recommendation="CurrentRecommendation"
-                                    Notice="@FrontendQualityReviewScopes.ExplicitScopeNotice(_context.ActiveProfile.FrontendReviewScope, CurrentRecommendation)"
-                                    SelectedChanged="ApplyReviewScope" TestingContext="@ScopeTestingContext" Configuration="@(_context.AuthenticationConfiguration ?? "Not assessed")"
-                                    Provider="@FrontendQualityReviewScopes.ConfiguredProviderLabel(_context.AuthenticationType)" Verification="@ScopeVerification" />
-                                @* Shared runtime authentication for the authenticated browser engines (Browser Runtime, Accessibility). None = Public only scope. *@
-                                <RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.FrontendRuntime"
-                                    Profile="@_context.ActiveProfileOrNull" ResolutionChanged="OnAuthenticationResolved" />
-                                @* A configured mode that is not used says why; the saved scope is never changed silently. *@
-                                @if (FrontendQualityWorkflow.ScopeAuthenticationMismatch(SelectedScope(_context), _authentication) is { } mismatch)
-                                {
-                                    <p class="fqr-muted" role="note" data-testid="fqr-auth-scope-note">@mismatch</p>
-                                }
-                            }
-                        </ScopeControl>
-                    </FrontendQualityTargetSummary>
-                    @* Review scope, stated before the run: which criteria accessibility is judged against. *@
-                    <FrontendQualityProfileCard Selected="SelectedWcagProfile" ProfileChanged="OnWcagProfileChanged" />
-                    @if (_evidenceLoaded)
-                    {
-                        <FrontendQualityReadinessPanel Readiness="landing.Readiness" />
-                    }
-                    else
-                    {
-                        @* Never a verdict before the browser evidence query has completed. *@
-                        <section class="fqr-card fqr-readiness-assessing" role="status" aria-live="polite" data-testid="fqr-readiness-assessing">
-                            <h2>Assessing frontend review readiness…</h2>
-                            <p class="fqr-muted">Loading browser evidence (pages, live session, DOM, accessibility and performance evidence).</p>
-                        </section>
-                    }
-                </div>
-                @if (LandingBrowserEvidence is not null)
-                {
-                <FrontendQualityBrowserEvidencePanel Loaded="_evidenceLoaded" Evidence="_browserEvidence" Error="@_browserEvidenceError" RequireLive="_requireLive"
-                    RequireLiveChanged="v => _requireLive = v" CurrentPageOnly="_currentPageOnly" CurrentPageOnlyChanged="v => _currentPageOnly = v" AttendedConfiguration="@AttendedConfiguration"
-                    BrowserDiscoveryHref="@($"{TargetEnvironmentsHref}&tab=browser{(_context is null ? "" : "&profile=" + Uri.EscapeDataString(_context.ActiveProfile.Id))}")" />
-                }
-                <div class="fqr-run-bar" data-testid="fqr-run-bar">
-                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-run"
-                            Title="@(_running ? "The review is running; the steps above show how far it has come." : RunDisabledReason ?? "Runs the enabled review engines against the active Target Environment. Nothing is changed on the site.")">@RunButtonText</Button>
-                    @if (_engineStatusPending)
-                    {
-                        <p class="fqr-run-reason" role="status" aria-live="polite" data-testid="fqr-engine-status-pending">@EngineStatusPendingText</p>
-                    }
-                    else if (RunDisabled && RunDisabledReason is { } disabledReason)
-                    {
-                        <p class="fqr-run-reason" role="status" data-testid="fqr-run-disabled-reason">@disabledReason</p>
-                    }
-                </div>
-            </section>
-
-            @* 2. Scope: the six review domains. Always visible — this is the main explanation of what the review covers. *@
-            <FrontendQualityDimensionCards Cards="landing.Dimensions" />
-
-            @if (landing.AuthenticatedReview is { } auth)
-            {
-                <FrontendQualityAuthenticatedReview Model="auth"
-                                                    ProgressText="@AuthProgressText"
-                                                    Polling="_authPolling"
-                                                    ShowCancel="@(_authSession is not null)"
-                                                    SignIn="StartAuthentication"
-                                                    Cancel="CancelAuthentication"
-                                                    ManageHref="@TargetEnvironmentsHref">
-                    <TechnicalDetails>
-                        @if (_caps is { } caps)
+                <GuidedStepList Steps="@setupSteps" TestId="fqr-steps" StepTestId="fqr-step" Label="Frontend Quality Review setup" TitleLevel="3">
+                    <StepContent Context="step">
+                        <div class="fqr-step-body" id="@($"fqr-step-body-{step.Id}")" data-testid="fqr-step-body" data-step="@step.Id" hidden="@(!StepOpen(step))">
+                        @switch (step.Id)
                         {
-                            <AuthenticatedReviewStatus Capabilities="caps" ShowBrowserSurfaces="true" />
+                            case "target":
+                                <div class="fqr-step-grid">
+                                    @* No technical disclosure here: the exact source values live in Technical details (step 3). *@
+                                    <FrontendQualityTargetSummary Summary="landing.Target" ChangeHref="@TargetEnvironmentsHref" Verification="@ScopeVerification">
+                                        <ScopeControl>
+                                            @if (_context is not null)
+                                            {
+                                                <FrontendQualityScopePicker Selected="@PickerSelection" Recommendation="CurrentRecommendation"
+                                                    Notice="@FrontendQualityReviewScopes.ExplicitScopeNotice(_context.ActiveProfile.FrontendReviewScope, CurrentRecommendation)"
+                                                    SelectedChanged="ApplyReviewScope" TestingContext="@ScopeTestingContext" Configuration="@(_context.AuthenticationConfiguration ?? "Not assessed")"
+                                                    Provider="@FrontendQualityReviewScopes.ConfiguredProviderLabel(_context.AuthenticationType)" Verification="@ScopeVerification" />
+                                            }
+                                        </ScopeControl>
+                                    </FrontendQualityTargetSummary>
+                                    @if (_context is not null)
+                                    {
+                                        <div class="fqr-card fqr-signin" data-testid="fqr-signin">
+                                            @* Shared runtime authentication for the authenticated browser engines (Browser Runtime, Accessibility). None = Public only scope.
+                                               Compact: one line per mode, the explanation in its tooltip. *@
+                                            <RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.FrontendRuntime"
+                                                Profile="@_context.ActiveProfileOrNull" ResolutionChanged="OnAuthenticationResolved" Compact="true" />
+                                            @* A configured mode that is not used says why; the saved scope is never changed silently. *@
+                                            @if (FrontendQualityWorkflow.ScopeAuthenticationMismatch(SelectedScope(_context), _authentication) is { } mismatch)
+                                            {
+                                                <p class="fqr-muted" role="note" data-testid="fqr-auth-scope-note">@mismatch</p>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                                break;
+
+                            case "checks":
+                                <FrontendQualityDimensionCards Cards="landing.Dimensions" />
+                                @* The standard accessibility is judged against: review scope, not engine configuration. *@
+                                <FrontendQualityProfileCard Selected="SelectedWcagProfile" ProfileChanged="OnWcagProfileChanged" />
+                                @if (_activeEngines is not null)
+                                {
+                                    @* The engines with «Include in this run» (per run; the engine stays enabled). Open: it is a run setting. *@
+                                    <ReviewDisclosure Text="Engines" CollapseText="Hide engines"
+                                                      Hint="@(_enginesExpanded ? null : FrontendQualityLandingPresentation.CapabilitySummary(landing.Capabilities).Collapsed)"
+                                                      TestId="fqr-capabilities-disclosure" Class="fqr-detail-disclosure" @bind-Expanded="_enginesExpanded">
+                                        <FrontendQualityCapabilityList Rows="landing.Capabilities" Scope="landing.Scope" SelectionChanged="OnCapabilitySelectionChanged" Compact="true" />
+                                    </ReviewDisclosure>
+                                }
+                                @* Every check the automated and passive review covers, named rather than counted. *@
+                                <ReviewDisclosure Text="All checks" CollapseText="Hide all checks"
+                                                  Hint="@FrontendQualityLandingPresentation.ReviewScopeSummary"
+                                                  TestId="fqr-checks-disclosure" Class="fqr-detail-disclosure">
+                                    <FrontendQualityChecksSection Groups="FrontendQualityLandingPresentation.CheckGroups" />
+                                </ReviewDisclosure>
+                                break;
+
+                            case "readiness":
+                                @if (_evidenceLoaded)
+                                {
+                                    <FrontendQualityReadinessPanel Readiness="landing.Readiness" />
+                                }
+                                else
+                                {
+                                    @* Never a verdict before the browser evidence query has completed. *@
+                                    <section class="fqr-card fqr-readiness-assessing" role="status" aria-live="polite" data-testid="fqr-readiness-assessing">
+                                        <h2>Assessing frontend review readiness…</h2>
+                                        <p class="fqr-muted">Loading the captured pages and what they hold.</p>
+                                    </section>
+                                }
+                                @* What each part of the site gets — the plain answer to «what will NOT be covered, and why». *@
+                                @if (_access is { } landingAccess)
+                                {
+                                    var semanticCapabilities = SemanticCapabilities(landingAccess);
+                                    var coverageRows = FrontendQualityLandingPresentation.Coverage(landingAccess, _caps, landing.Scope, semanticCapabilities);
+                                    var renderedDom = FrontendQualityCapabilityResolver.RenderedDom(semanticCapabilities, landingAccess.RequiresAuthentication);
+                                    <ReviewDisclosure Text="Review access" CollapseText="Hide review access"
+                                                      Hint="@FrontendQualityLandingPresentation.CoverageSummary(coverageRows).Headline"
+                                                      TestId="fqr-coverage-disclosure" Class="fqr-detail-disclosure" @bind-Expanded="_accessExpanded">
+                                        <FrontendQualityCoverageSummary Rows="coverageRows">
+                                            <TechnicalDetails>
+                                                <FrontendQualityTargetAccessPanel Access="landingAccess" ShowActions="true" />
+                                                @* Every rendered-DOM provider considered, live state only; the chosen one is named in the row above. *@
+                                                <dl class="fqr-dom-candidates" data-testid="fqr-dom-candidates">
+                                                    @foreach (var candidate in renderedDom.Candidates)
+                                                    {
+                                                        <div data-testid="fqr-dom-candidate" data-kind="@candidate.Kind">
+                                                            <dt>@(candidate.Provider ?? FrontendQualityExecutionPlanner.CapabilityLabel(candidate.Kind))</dt>
+                                                            <dd>@(candidate.Provider is null ? "" : $"{FrontendQualityExecutionPlanner.CapabilityLabel(candidate.Kind)} · ")@CandidateState(candidate.State)@(candidate.Provider == renderedDom.Provider && renderedDom.Available ? " · selected" : "") — @candidate.Reason</dd>
+                                                        </div>
+                                                    }
+                                                </dl>
+                                            </TechnicalDetails>
+                                        </FrontendQualityCoverageSummary>
+                                    </ReviewDisclosure>
+                                }
+                                @* Signed-in pages: the evidence and the one action that makes them reviewable (Sign in for review / Open Target Environment). *@
+                                @if (landing.AuthenticatedReview is { } auth)
+                                {
+                                    <FrontendQualityAuthenticatedReview Model="auth"
+                                                                        ProgressText="@AuthProgressText"
+                                                                        Polling="_authPolling"
+                                                                        ShowCancel="@(_authSession is not null)"
+                                                                        SignIn="StartAuthentication"
+                                                                        Cancel="CancelAuthentication"
+                                                                        ManageHref="@TargetEnvironmentsHref">
+                                        <TechnicalDetails>
+                                            @if (_caps is { } caps)
+                                            {
+                                                <AuthenticatedReviewStatus Capabilities="caps" ShowBrowserSurfaces="true" />
+                                            }
+                                            else
+                                            {
+                                                <p class="fqr-muted">Authenticated capability status is not available for this environment.</p>
+                                            }
+                                        </TechnicalDetails>
+                                    </FrontendQualityAuthenticatedReview>
+                                }
+                                @* What is outside this review, pipeline quality gates and the technical values — collapsed, one place for each. *@
+                                <section class="fqr-section fqr-details" aria-labelledby="fqr-details-heading" data-testid="fqr-details">
+                                    <div class="fqr-section-head">
+                                        <h2 id="fqr-details-heading">Review details</h2>
+                                        <p class="fqr-section-note">What this review does not cover, pipeline quality gates and technical values.</p>
+                                    </div>
+                                    <div class="fqr-detail-group" data-testid="fqr-detail-group">
+                                        @* 5. Outside this review — scope boundaries, not gaps. *@
+                                        <ReviewDisclosure Text="Outside this review" CollapseText="Hide what is outside this review"
+                                                          Hint="@FrontendQualityLandingPresentation.OutsideReviewSummary"
+                                                          TestId="fqr-not-assessed-disclosure" Class="fqr-detail-disclosure">
+                                            <FrontendQualityNotAssessedList Items="FrontendQualityLandingPresentation.NotAssessed" />
+                                        </ReviewDisclosure>
+
+                                        <ReviewDisclosure Text="Pipeline quality gates" CollapseText="Hide pipeline quality gates" Hint="@DeliveryGateStates.NoSnapshot"
+                                                          TestId="fqr-delivery-gates" Class="fqr-detail-disclosure" @bind-Expanded="_deliveryExpanded">
+                                            @if (_deliveryExpanded)
+                                            {
+                                                <BirkNext.Web.Components.DeliveryEvidencePanel EnvironmentId="@(_context?.ActiveProfile.Id ?? "")" Categories="@([BirkNext.PipelineReview.ValidationCategory.E2E, BirkNext.PipelineReview.ValidationCategory.Frontend, BirkNext.PipelineReview.ValidationCategory.Accessibility, BirkNext.PipelineReview.ValidationCategory.Smoke, BirkNext.PipelineReview.ValidationCategory.Performance])" />
+                                            }
+                                        </ReviewDisclosure>
+
+                                        @* 6. Technical details — the one place engine ids, layer state, runtime reasons, the full target URL,
+                                               approved origins and exact timestamps live. No decision above this line needs them. *@
+                                        <ReviewDisclosure Text="Technical details" CollapseText="Hide technical details"
+                                                          Hint="Engine internals, target and evidence diagnostics"
+                                                          TestId="fqr-technical-disclosure" Class="fqr-detail-disclosure">
+                                            <div class="fqr-technical" data-testid="fqr-technical">
+                                                @if (landing.TechnicalFields.Count > 0)
+                                                {
+                                                    <section class="fqr-technical-block" aria-labelledby="fqr-technical-target-heading">
+                                                        <h3 id="fqr-technical-target-heading">Target environment and configured engine state</h3>
+                                                        <p class="fqr-section-note">Enabled and Disabled below are saved configuration, not runtime availability.</p>
+                                                        <dl class="fqr-technical-list-grid" data-testid="fqr-technical-target">
+                                                            @foreach (var field in landing.TechnicalFields)
+                                                            {
+                                                                <div><dt>@field.Label</dt><dd>@field.Value</dd></div>
+                                                            }
+                                                        </dl>
+                                                    </section>
+                                                }
+
+                                                <section class="fqr-technical-block" aria-labelledby="fqr-technical-engines-heading">
+                                                    <h3 id="fqr-technical-engines-heading">Active runtime-dependent engine capabilities</h3>
+                                                    <p class="fqr-section-note">Only active backend engines are shown. Runtime installation and capability are managed in <a href="@FrontendQualityLandingPresentation.SystemSettingsHref">System Settings — Frontend Engine Capabilities</a>.</p>
+                                                    @if (_readinessPending)
+                                                    {
+                                                        <p class="fqr-muted fqr-engine-progress" role="status" aria-live="polite" data-testid="fqr-readiness-pending"><span class="ui-spinner ui-spinner-inline" aria-hidden="true"></span> Checking runtime readiness of @ActiveBackendEngineIds.Count active engine@(ActiveBackendEngineIds.Count == 1 ? "" : "s")… The review can start meanwhile; readiness is re-validated at execution.</p>
+                                                    }
+                                                    @if (_engineStatus is not null)
+                                                    {
+                                                        var activeBackendIds = ActiveBackendEngineIds;
+                                                        @* 2026-12-11 (overhaul): one compact kit Table instead of a card per engine; every column header says what it means. *@
+                                                        <Table Caption="Active runtime-dependent engines" Compact="true" Class="fqr-engine-grid" data-testid="fqr-engine-grid">
+                                                            <thead>
+                                                                <tr>
+                                                                    <th scope="col">Engine</th>
+                                                                    <th scope="col" title="@FrontendQualityTags.EngineAvailabilityTip">Status</th>
+                                                                    <th scope="col">Engine ID</th>
+                                                                    <th scope="col" title="@FrontendQualityTags.LayerAllowedTip">Deployment policy</th>
+                                                                    <th scope="col" title="Layer 2: whether the engine is enabled in System Settings.">System Settings</th>
+                                                                    <th scope="col" title="@FrontendQualityTags.LayerReadyTip">Runtime</th>
+                                                                    <th scope="col" title="@FrontendQualityTags.AuthModeTip">Authenticated review</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                @foreach (var engine in _engineStatus.Engines.Where(e => activeBackendIds.Contains(e.EngineId)).OrderBy(e => e.EngineId))
+                                                                {
+                                                                    <tr class="fqr-engine-card" data-engine-id="@engine.EngineId">
+                                                                        <th scope="row">@engine.DisplayName</th>
+                                                                        <td><Tag Color="@FrontendQualityTags.Color(engine.Available ? "ready" : "attention")" Class="@($"fqr-pill fqr-pill-{(engine.Available ? "ready" : "attention")}")" Title="@FrontendQualityTags.EngineAvailabilityTip">@(engine.Available ? "Available" : "Unavailable")</Tag></td>
+                                                                        <td><code>@engine.EngineId</code></td>
+                                                                        <td>@(engine.Layer1Allowed ? "Allowed" : "Blocked")</td>
+                                                                        <td>@(engine.Layer2Enabled ? "Enabled" : "Disabled")</td>
+                                                                        <td>@(engine.Layer3Readiness is null || FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine) ? "Not checked yet" : engine.Layer3Readiness.IsAvailable ? "Ready" : "Unavailable")
+                                                                            @if (engine.Layer3Readiness is { IsAvailable: false, StatusReason: { Length: > 0 } statusReason } && !FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine))
+                                                                            {
+                                                                                <span class="fqr-muted"> — @statusReason</span>
+                                                                            }
+                                                                        </td>
+                                                                        <td>@(engine.AuthModeSupported ? "Supported" : "Not supported")</td>
+                                                                    </tr>
+                                                                }
+                                                            </tbody>
+                                                        </Table>
+                                                    }
+                                                    else if (!_readinessPending)
+                                                    {
+                                                        <p class="fqr-muted" data-testid="fqr-engine-grid-empty">No backend engine capability status has been read for this target.</p>
+                                                    }
+                                                </section>
+
+                                                @if (LandingBrowserEvidence is { } technicalEvidence)
+                                                {
+                                                    <section class="fqr-technical-block" aria-labelledby="fqr-technical-evidence-heading">
+                                                        <h3 id="fqr-technical-evidence-heading">Browser evidence</h3>
+                                                        <dl class="fqr-technical-list-grid" data-testid="fqr-technical-evidence">
+                                                            @* Administered in Browser Discovery; shown here because it explains which pages can
+                                                               ever produce evidence, not because this page can change it. *@
+                                                            <div><dt>Current pairing/session approved origins</dt><dd class="fqr-mono">@(technicalEvidence.ApprovedOrigins.Count == 0 ? "None" : string.Join(", ", technicalEvidence.ApprovedOrigins))</dd></div>
+                                                            @* The live page's full identity (origin + route); the evidence block reads out the route. *@
+                                                            <div><dt>Current page identity</dt><dd class="fqr-mono">@technicalEvidence.CurrentPageIdentity</dd></div>
+                                                            <div><dt>Last captured evidence</dt><dd>@technicalEvidence.LastCapturedLabel</dd></div>
+                                                        </dl>
+                                                    </section>
+                                                }
+                                            </div>
+                                        </ReviewDisclosure>
+                                    </div>
+                                </section>
+                                break;
+
+                            case "pages":
+                                @if (LandingBrowserEvidence is { } evidence)
+                                {
+                                    <FrontendQualityBrowserEvidencePanel Loaded="_evidenceLoaded" Evidence="_browserEvidence" Error="@_browserEvidenceError" RequireLive="_requireLive"
+                                        RequireLiveChanged="v => _requireLive = v" CurrentPageOnly="_currentPageOnly" CurrentPageOnlyChanged="v => _currentPageOnly = v" AttendedConfiguration="@AttendedConfiguration"
+                                        BrowserDiscoveryHref="@BrowserDiscoveryHref" />
+                                    @* Browser evidence — consumed, never administered. Browser Discovery owns the session and the setup. *@
+                                    <ReviewDisclosure Text="Browser evidence" CollapseText="Hide browser evidence"
+                                                      Hint="@FrontendQualityBrowserEvidencePresentation.Collapsed(evidence)"
+                                                      TestId="fqr-companion" Class="fqr-detail-disclosure">
+                                        <FrontendQualityBrowserEvidence Model="evidence" />
+                                    </ReviewDisclosure>
+                                }
+                                else
+                                {
+                                    <p class="fqr-muted" data-testid="fqr-pages-url-only">The review reads the Frontend URL. To review captured pages too, turn on Browser Quality for this Target Environment.</p>
+                                }
+                                break;
+                        }
+                        </div>
+                    </StepContent>
+                    <StepActions Context="step">
+                        @if (StepOpen(step))
+                        {
+                            <Button Size="UiSize.Sm" data-testid="fqr-step-done" data-step="@step.Id" aria-expanded="true" aria-controls="@($"fqr-step-body-{step.Id}")"
+                                    Title="Fold this step to its one-line summary." OnClick="() => CloseStep(step.Id)">Done</Button>
                         }
                         else
                         {
-                            <p class="fqr-muted">Authenticated capability status is not available for this environment.</p>
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.Pencil" data-testid="fqr-step-change" data-step="@step.Id" aria-expanded="false"
+                                    aria-controls="@($"fqr-step-body-{step.Id}")" AriaLabel="@($"Change {step.Title}")" Title="Open this step to see or change its settings."
+                                    OnClick="() => OpenStep(step.Id)">Change</Button>
                         }
-                    </TechnicalDetails>
-                </FrontendQualityAuthenticatedReview>
-            }
+                    </StepActions>
+                </GuidedStepList>
 
-            @*
-                3. Review details. Everything technical, collapsed by default, ordered from what the reviewer asks about
-                to what only an engineer asks about: access → scope → engines → evidence → scope boundary → diagnostics.
-                Each row states one fact; expanding it reveals the detail. Nothing here changes the scope stated above.
-            *@
-            <section class="fqr-section fqr-details" aria-labelledby="fqr-details-heading" data-testid="fqr-details">
-                <div class="fqr-section-head">
-                    <h2 id="fqr-details-heading">Review details</h2>
-                    <p class="fqr-section-note">How this review is scoped and what it can reach right now.</p>
-                </div>
-                <div class="fqr-detail-group" data-testid="fqr-detail-group">
-
-                @* 1. Review access — which surfaces of the target this review can reach. *@
-                @if (_access is { } landingAccess)
-                {
-                    var semanticCapabilities = SemanticCapabilities(landingAccess);
-                    var coverageRows = FrontendQualityLandingPresentation.Coverage(landingAccess, _caps, landing.Scope, semanticCapabilities);
-                    var renderedDom = FrontendQualityCapabilityResolver.RenderedDom(semanticCapabilities, landingAccess.RequiresAuthentication);
-                    @* Open by default (it answers "can this review reach what it needs?"), bound so a rerender never
-                       re-opens it after the reader closes it. *@
-                    <ReviewDisclosure Text="Review access" CollapseText="Hide review access"
-                                      Hint="@FrontendQualityLandingPresentation.CoverageSummary(coverageRows).Headline"
-                                      TestId="fqr-coverage-disclosure" Class="fqr-detail-disclosure" @bind-Expanded="_accessExpanded">
-                        <FrontendQualityCoverageSummary Rows="coverageRows">
-                            <TechnicalDetails>
-                                <FrontendQualityTargetAccessPanel Access="landingAccess" ShowActions="true" />
-                                @* Every rendered-DOM provider considered, live state only; the chosen one is named in the row above. *@
-                                <dl class="fqr-dom-candidates" data-testid="fqr-dom-candidates">
-                                    @foreach (var candidate in renderedDom.Candidates)
-                                    {
-                                        <div data-testid="fqr-dom-candidate" data-kind="@candidate.Kind">
-                                            <dt>@(candidate.Provider ?? FrontendQualityExecutionPlanner.CapabilityLabel(candidate.Kind))</dt>
-                                            <dd>@(candidate.Provider is null ? "" : $"{FrontendQualityExecutionPlanner.CapabilityLabel(candidate.Kind)} · ")@CandidateState(candidate.State)@(candidate.Provider == renderedDom.Provider && renderedDom.Available ? " · selected" : "") — @candidate.Reason</dd>
-                                        </div>
-                                    }
-                                </dl>
-                            </TechnicalDetails>
-                        </FrontendQualityCoverageSummary>
-                    </ReviewDisclosure>
-                }
-
-                @* 2. Review scope — the areas the automated and passive review covers, named rather than counted. *@
-                <ReviewDisclosure Text="Review scope" CollapseText="Hide review scope"
-                                  Hint="@FrontendQualityLandingPresentation.ReviewScopeSummary"
-                                  TestId="fqr-checks-disclosure" Class="fqr-detail-disclosure">
-                    <FrontendQualityChecksSection Groups="FrontendQualityLandingPresentation.CheckGroups" />
-                </ReviewDisclosure>
-
-                @* 3. Engines — ONE engine list. The "Active review engines" strip that used to sit inside it listed the
-                       same engines a second time, in a second vocabulary. *@
-                @if (_activeEngines is not null)
-                {
-                    <ReviewDisclosure Text="Engines" CollapseText="Hide engines"
-                                      Hint="@(_enginesExpanded ? null : FrontendQualityLandingPresentation.CapabilitySummary(landing.Capabilities).Collapsed)"
-                                      TestId="fqr-capabilities-disclosure" Class="fqr-detail-disclosure" @bind-Expanded="_enginesExpanded">
-                        <FrontendQualityCapabilityList Rows="landing.Capabilities" Scope="landing.Scope" SelectionChanged="OnCapabilitySelectionChanged" />
-                    </ReviewDisclosure>
-                }
-
-                @* 4. Browser evidence — consumed, never administered. Browser Discovery owns the session and the setup. *@
-                @if (LandingBrowserEvidence is { } evidence)
-                {
-                    <ReviewDisclosure Text="Browser evidence" CollapseText="Hide browser evidence"
-                                      Hint="@FrontendQualityBrowserEvidencePresentation.Collapsed(evidence)"
-                                      TestId="fqr-companion" Class="fqr-detail-disclosure">
-                        <FrontendQualityBrowserEvidence Model="evidence" />
-                    </ReviewDisclosure>
-                }
-
-                @* 5. Outside this review — scope boundaries, not gaps. *@
-                <ReviewDisclosure Text="Outside this review" CollapseText="Hide what is outside this review"
-                                  Hint="@FrontendQualityLandingPresentation.OutsideReviewSummary"
-                                  TestId="fqr-not-assessed-disclosure" Class="fqr-detail-disclosure">
-                    <FrontendQualityNotAssessedList Items="FrontendQualityLandingPresentation.NotAssessed" />
-                </ReviewDisclosure>
-
-                <ReviewDisclosure Text="Pipeline quality gates" CollapseText="Hide pipeline quality gates" Hint="@DeliveryGateStates.NoSnapshot"
-                                  TestId="fqr-delivery-gates" Class="fqr-detail-disclosure" @bind-Expanded="_deliveryExpanded">
-                    @if (_deliveryExpanded)
-                    {
-                        <BirkNext.Web.Components.DeliveryEvidencePanel EnvironmentId="@(_context?.ActiveProfile.Id ?? "")" Categories="@([BirkNext.PipelineReview.ValidationCategory.E2E, BirkNext.PipelineReview.ValidationCategory.Frontend, BirkNext.PipelineReview.ValidationCategory.Accessibility, BirkNext.PipelineReview.ValidationCategory.Smoke, BirkNext.PipelineReview.ValidationCategory.Performance])" />
-                    }
-                </ReviewDisclosure>
-
-                @* 6. Technical details — the one place engine ids, layer state, runtime reasons, the full target URL,
-                       approved origins and exact timestamps live. No decision above this line needs them. *@
-                <ReviewDisclosure Text="Technical details" CollapseText="Hide technical details"
-                                  Hint="Engine internals, target and evidence diagnostics"
-                                  TestId="fqr-technical-disclosure" Class="fqr-detail-disclosure">
-                    <div class="fqr-technical" data-testid="fqr-technical">
-                        @if (landing.TechnicalFields.Count > 0)
+                @* The Run bar: what Run will do in one line, the button, why it is disabled, the progress — sticky while the setup is scrolled. *@
+                <div class="fqr-run-bar" role="region" aria-label="Run the review" data-testid="fqr-run-bar">
+                    <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(landing)</p>
+                    <div class="fqr-run-row">
+                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-run"
+                                Title="@(_running ? "The review is running; the progress is shown next to this button." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@RunButtonText</Button>
+                        @if (_running)
                         {
-                            <section class="fqr-technical-block" aria-labelledby="fqr-technical-target-heading">
-                                <h3 id="fqr-technical-target-heading">Target environment and configured engine state</h3>
-                                <p class="fqr-section-note">Enabled and Disabled below are saved configuration, not runtime availability.</p>
-                                <dl class="fqr-technical-list-grid" data-testid="fqr-technical-target">
-                                    @foreach (var field in landing.TechnicalFields)
-                                    {
-                                        <div><dt>@field.Label</dt><dd>@field.Value</dd></div>
-                                    }
-                                </dl>
-                            </section>
+                            @* 2026-12-11 (user: «Needs spinner on Analysing»): the stage and the time, next to the button. *@
+                            <div class="fqr-run-progress" role="status" aria-live="polite" data-testid="fqr-run-progress"><Spinner Size="UiSize.Sm" Label="@RunProgressText" data-testid="fqr-step-running" /></div>
                         }
-
-                        <section class="fqr-technical-block" aria-labelledby="fqr-technical-engines-heading">
-                            <h3 id="fqr-technical-engines-heading">Active runtime-dependent engine capabilities</h3>
-                            <p class="fqr-section-note">Only active backend engines are shown. Runtime installation and capability are managed in <a href="@FrontendQualityLandingPresentation.SystemSettingsHref">System Settings — Frontend Engine Capabilities</a>.</p>
-                            @if (_readinessPending)
-                            {
-                                <p class="fqr-muted fqr-engine-progress" role="status" aria-live="polite" data-testid="fqr-readiness-pending"><span class="ui-spinner ui-spinner-inline" aria-hidden="true"></span> Checking runtime readiness of @ActiveBackendEngineIds.Count active engine@(ActiveBackendEngineIds.Count == 1 ? "" : "s")… The review can start meanwhile; readiness is re-validated at execution.</p>
-                            }
-                            @if (_engineStatus is not null)
-                            {
-                                var activeBackendIds = ActiveBackendEngineIds;
-                                @* 2026-12-11 (overhaul): one compact kit Table instead of a card per engine; every column header says what it means. *@
-                                <Table Caption="Active runtime-dependent engines" Compact="true" Class="fqr-engine-grid" data-testid="fqr-engine-grid">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Engine</th>
-                                            <th scope="col" title="@FrontendQualityTags.EngineAvailabilityTip">Status</th>
-                                            <th scope="col">Engine ID</th>
-                                            <th scope="col" title="@FrontendQualityTags.LayerAllowedTip">Deployment policy</th>
-                                            <th scope="col" title="Layer 2: whether the engine is enabled in System Settings.">System Settings</th>
-                                            <th scope="col" title="@FrontendQualityTags.LayerReadyTip">Runtime</th>
-                                            <th scope="col" title="@FrontendQualityTags.AuthModeTip">Authenticated review</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var engine in _engineStatus.Engines.Where(e => activeBackendIds.Contains(e.EngineId)).OrderBy(e => e.EngineId))
-                                        {
-                                            <tr class="fqr-engine-card" data-engine-id="@engine.EngineId">
-                                                <th scope="row">@engine.DisplayName</th>
-                                                <td><Tag Color="@FrontendQualityTags.Color(engine.Available ? "ready" : "attention")" Class="@($"fqr-pill fqr-pill-{(engine.Available ? "ready" : "attention")}")" Title="@FrontendQualityTags.EngineAvailabilityTip">@(engine.Available ? "Available" : "Unavailable")</Tag></td>
-                                                <td><code>@engine.EngineId</code></td>
-                                                <td>@(engine.Layer1Allowed ? "Allowed" : "Blocked")</td>
-                                                <td>@(engine.Layer2Enabled ? "Enabled" : "Disabled")</td>
-                                                <td>@(engine.Layer3Readiness is null || FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine) ? "Not checked yet" : engine.Layer3Readiness.IsAvailable ? "Ready" : "Unavailable")
-                                                    @if (engine.Layer3Readiness is { IsAvailable: false, StatusReason: { Length: > 0 } statusReason } && !FrontendQualityLandingPresentation.ReadinessNotYetChecked(engine))
-                                                    {
-                                                        <span class="fqr-muted"> — @statusReason</span>
-                                                    }
-                                                </td>
-                                                <td>@(engine.AuthModeSupported ? "Supported" : "Not supported")</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </Table>
-                            }
-                            else if (!_readinessPending)
-                            {
-                                <p class="fqr-muted" data-testid="fqr-engine-grid-empty">No backend engine capability status has been read for this target.</p>
-                            }
-                        </section>
-
-                        @if (LandingBrowserEvidence is { } technicalEvidence)
+                        else if (_engineStatusPending)
                         {
-                            <section class="fqr-technical-block" aria-labelledby="fqr-technical-evidence-heading">
-                                <h3 id="fqr-technical-evidence-heading">Browser evidence</h3>
-                                <dl class="fqr-technical-list-grid" data-testid="fqr-technical-evidence">
-                                    @* Administered in Browser Discovery; shown here because it explains which pages can
-                                       ever produce evidence, not because this page can change it. *@
-                                    <div><dt>Current pairing/session approved origins</dt><dd class="fqr-mono">@(technicalEvidence.ApprovedOrigins.Count == 0 ? "None" : string.Join(", ", technicalEvidence.ApprovedOrigins))</dd></div>
-                                    @* The live page's full identity (origin + route); the evidence block reads out the route. *@
-                                    <div><dt>Current page identity</dt><dd class="fqr-mono">@technicalEvidence.CurrentPageIdentity</dd></div>
-                                    <div><dt>Last captured evidence</dt><dd>@technicalEvidence.LastCapturedLabel</dd></div>
-                                </dl>
-                            </section>
+                            <p class="fqr-run-reason" role="status" aria-live="polite" data-testid="fqr-engine-status-pending">@EngineStatusPendingText</p>
+                        }
+                        else if (RunDisabled && RunDisabledReason is { } disabledReason)
+                        {
+                            <p class="fqr-run-reason" role="status" data-testid="fqr-run-disabled-reason">@disabledReason</p>
                         }
                     </div>
-                </ReviewDisclosure>
+                    @if (_runError is { } runError)
+                    {
+                        <div class="wsr-banner wsr-banner-error" role="alert" data-testid="fqr-run-error">
+                            <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
+                            <strong>Review stopped</strong> — @runError No result was recorded for this run.
+                            <Button Class="fqr-banner-dismiss" OnClick="() => _runError = null" aria-label="Dismiss">Dismiss</Button>
+                        </div>
+                    }
+                    @if (_runNotStartedReason is { } notStarted)
+                    {
+                        <div class="wsr-banner wsr-banner-error fqr-run-not-started" role="alert" data-testid="fqr-run-not-started">
+                            <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
+                            <strong>Review not started</strong> — @notStarted
+                            <a href="@TargetEnvironmentsHref" class="wsr-banner-action">Open Target Environments</a>
+                            <Button Class="fqr-banner-dismiss" OnClick="() => _runNotStartedReason = null" aria-label="Dismiss">Dismiss</Button>
+                        </div>
+                    }
                 </div>
             </section>
 
-            @if (_running)
+            @if (HistoryRuns.Count > 0 && HistoryRuns[0] is { } newestStored)
             {
-                <div class="fqr-run-progress" role="status" aria-live="polite" data-testid="fqr-run-progress"><Spinner Size="UiSize.Sm" Label="@RunProgressText" /></div>
+                @* After Run: stored runs stay reachable without starting a new review; opening one shows it exactly as it completed, labelled historical. *@
+                <section class="fqr-prerun-history" aria-labelledby="fqr-prerun-history-heading" data-testid="fqr-prerun-history">
+                    <h2 id="fqr-prerun-history-heading" class="fqr-prerun-history-heading">Previous runs (@HistoryRuns.Count)</h2>
+                    <p class="fqr-muted">Stored in this browser for this Target Environment.</p>
+                    <Details Summary="Why?" Quiet="true" SummaryTitle="What a stored run is and is not" data-testid="fqr-prerun-history-why">
+                        <p class="fqr-muted">A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
+                    </Details>
+                    <Button Class="fa-btn-sm" data-testid="fqr-prerun-history-open" OnClick="() => OpenHistoryRun(newestStored)">
+                        Open the newest stored run (@newestStored.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC · @FrontendQualityReviewHistory.DispositionLabel(newestStored.Disposition))
+                    </Button>
+                </section>
             }
         </div>
     }
@@ -1117,9 +1136,31 @@
         _activeEngines is null ? []
         : FrontendQualityActiveEngines.BackendEngineIds.Where(pair => _activeEngines.IsActive(pair.Key)).Select(pair => pair.Value).ToList();
     private string EngineStatusPendingText => $"Checking {ActiveBackendEngineIds.Count} active engine{(ActiveBackendEngineIds.Count == 1 ? "" : "s")}…";
-    /// <summary>The run step while a review runs: current, «Running», no disabled reason.</summary>
-    private IReadOnlyList<GuidedStep> WithRunState(IReadOnlyList<GuidedStep> steps) => !_running ? steps
-        : [.. steps.Select(s => s.Id == "run" ? s with { State = GuidedStepState.Current, StatusLabel = "Running", DisabledReason = null } : s)];
+    // ── Setup steps (2026-12-13): a step that is fine folds to its one-line answer; one that needs the tester is open ────────────────
+    /// <summary>Steps opened with Change.</summary>
+    private readonly HashSet<string> _openedSteps = [];
+    /// <summary>Steps folded with Done although they still need attention (their summary still says so).</summary>
+    private readonly HashSet<string> _closedSteps = [];
+    private bool StepOpen(GuidedStep step) => _openedSteps.Contains(step.Id)
+        || (step.State is GuidedStepState.Current or GuidedStepState.Blocked && !_closedSteps.Contains(step.Id));
+    private void OpenStep(string id) { _openedSteps.Add(id); _closedSteps.Remove(id); }
+    private void CloseStep(string id) { _openedSteps.Remove(id); _closedSteps.Add(id); }
+
+    /// <summary>An engine that reads captured pages is on for this Target Environment.</summary>
+    private bool UsesBrowserEvidence => LandingBrowserEvidence is not null;
+    private string BrowserDiscoveryHref =>
+        $"{TargetEnvironmentsHref}&tab=browser{(_context is null ? "" : "&profile=" + Uri.EscapeDataString(_context.ActiveProfile.Id))}";
+    private FrontendReviewAccessScope ShownScope => _context is null ? FrontendReviewAccessScope.PublicOnly : SelectedScope(_context);
+
+    private IReadOnlyList<GuidedStep> SetupSteps(LandingView landing) =>
+        FrontendQualityWorkflow.Derive(_context?.TargetUrl, ShownScope, SelectedWcagProfile, _authentication, landing.Capabilities, landing.Dimensions, landing.Readiness,
+            FrontendQualityWorkflow.Pages(UsesBrowserEvidence, _evidenceLoaded, _browserEvidence, _browserEvidenceError, _currentPageOnly, LiveRequiredBlocker ?? CurrentPageBlocker),
+            loading: _context is null);
+
+    private string RunSummary(LandingView landing) =>
+        FrontendQualityWorkflow.RunSummary(UsesBrowserEvidence, _browserEvidence, _currentPageOnly,
+            landing.Dimensions.Count(d => d.State != FrontendQualityDimensionState.NotIncluded), landing.Capabilities.Count(r => r.IsActive),
+            ShownScope, landing.Readiness.Title == FrontendQualityLandingPresentation.PartialScopeTitle);
 
     private DateTimeOffset _runStartedAt;
     private string RunProgressText

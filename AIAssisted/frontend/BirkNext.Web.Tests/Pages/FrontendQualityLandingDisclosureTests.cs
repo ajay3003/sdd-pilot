@@ -121,14 +121,15 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
 
     // ── §35. The decision area ──────────────────────────────────────────────────────────────────────────────────────
 
-    // 1, 2, 5. Target, then the profile the review is judged against, then whether it can run — all before the domains.
+    // 2026-12-13 (user: «Should all UI part below "Run Frontend Quality Review" be above the button?»): the setup steps in the tester's
+    // order — target, what is checked (domains, then the standard), readiness with its details — and only then Run.
     [Fact]
-    public void ReadingOrderIsTargetThenProfileThenReadinessThenRunThenScopeThenDetails()
+    public void ReadingOrderIsTheSetupStepsThenRun()
     {
         var page = Page();
 
         Order(page).Should().Equal(
-            "fqr-target-summary", "fqr-profile", "fqr-readiness", "fqr-run-bar", "fqr-dimensions", "fqr-details");
+            "fqr-target-summary", "fqr-dimensions", "fqr-profile", "fqr-readiness", "fqr-details", "fqr-run-bar");
     }
 
     // 2. The profile is part of the primary decision area, not a detail below it.
@@ -141,9 +142,12 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         decide.QuerySelector("[data-testid=fqr-profile]").Should().NotBeNull();
         decide.QuerySelector("[data-testid=fqr-target-summary]").Should().NotBeNull();
         decide.QuerySelector("[data-testid=fqr-readiness]").Should().NotBeNull();
-        // Nothing diagnostic is in there.
-        decide.QuerySelector("[data-testid=fqr-capabilities]").Should().BeNull();
-        decide.QuerySelector("[data-testid=fqr-coverage]").Should().BeNull();
+        // 2026-12-13: the engines (step 2) and the review access (step 3) set up or explain the run, so they are in it too — above Run.
+        var all = decide.QuerySelectorAll("[data-testid]").ToList();
+        var run = all.FindIndex(e => e.GetAttribute("data-testid") == "fqr-run-bar");
+        run.Should().BeGreaterThan(0);
+        foreach (var id in new[] { "fqr-capabilities", "fqr-coverage" })
+            all.FindIndex(e => e.GetAttribute("data-testid") == id).Should().BeInRange(0, run - 1, $"{id} is in the decision area, before Run");
     }
 
     // 3, 6. Readiness is stated once, at review level, and nowhere else at that prominence.
@@ -482,9 +486,9 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
     {
         var page = await BrowserPageAsync(BrowserCompanionState.NotPaired);
 
-        // 28. It sits in Review details, collapsed, and never in the decision area.
-        page.Find("[data-testid=fqr-companion]").Closest("[data-testid=fqr-details]").Should().NotBeNull();
-        page.Find("[data-testid=fqr-decide]").QuerySelector("[data-testid=fqr-companion]").Should().BeNull();
+        // 28. It sits in the Pages step (2026-12-13), collapsed, above Run.
+        page.Find("[data-testid=fqr-companion]").Closest("[data-testid=fqr-step-body][data-step=pages]").Should().NotBeNull();
+        page.Find("[data-testid=fqr-companion]").Closest("[data-testid=fqr-run-bar]").Should().BeNull();
         Collapsed(page, "fqr-companion").Should().BeTrue();
         Toggle(page, "fqr-companion").TextContent.Should().Contain("Browser evidence").And.Contain("Not connected");
 
@@ -579,15 +583,16 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         // Read the titles in their collapsed wording (the two open sections say "Hide …" while open).
         foreach (var id in OpenDisclosures) Toggle(page, id).Click();
 
-        // 2026-12-11: the disclosures are one group (fqr-detail-group) inside Review details, not separate bars.
-        var titles = page.Find("[data-testid=fqr-details] > [data-testid=fqr-detail-group]")
+        // 2026-12-13: each disclosure sits in the setup step it belongs to; Review details (step 3) keeps the boundary and the diagnostics.
+        IReadOnlyList<string> Titles(string scope) => page.Find(scope)
             .QuerySelectorAll(":scope > .disclosure > .disclosure-toggle .disclosure-text")
             .Select(t => t.TextContent.Trim()).ToList();
-
-        // 46. High-level to technical: what the review can reach, what it covers, what runs it, what it reads,
-        // where its scope ends, and only then the diagnostics.
-        titles.Should().Equal("Review access", "Review scope", "Engines", "Outside this review", "Pipeline quality gates", "Technical details");
-        titles.Should().OnlyHaveUniqueItems();
+        Titles("[data-testid=fqr-step-body][data-step=checks]").Should().Equal("Engines", "All checks");
+        Titles("[data-testid=fqr-step-body][data-step=readiness]").Should().Equal("Review access");
+        // 46. High-level to technical: where the scope ends, and only then the diagnostics.
+        Titles("[data-testid=fqr-details] > [data-testid=fqr-detail-group]").Should().Equal("Outside this review", "Pipeline quality gates", "Technical details");
+        Titles("[data-testid=fqr-step-body][data-step=checks]").Concat(Titles("[data-testid=fqr-step-body][data-step=readiness]"))
+            .Concat(Titles("[data-testid=fqr-details] > [data-testid=fqr-detail-group]")).Should().OnlyHaveUniqueItems();
     }
 
     // §20. Disclosure state is component state only — nothing is persisted for an open/closed panel.
@@ -608,8 +613,8 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=fqr-coverage-disclosure-toggle]"));
 
-        // The top cards are one grid that the stylesheet can collapse to a single column.
-        page.Find(".fqr-decide-cards").Children.Length.Should().Be(3);
+        // Target and sign-in are one grid that the stylesheet can collapse to a single column.
+        page.Find("[data-testid=fqr-step-body][data-step=target] .fqr-step-grid").Children.Length.Should().Be(2);
         // Nothing carries a hard-coded width or height inline, so the media queries stay in charge.
         page.FindAll("[data-testid=fqr-landing] *").Should().OnlyContain(e => !e.HasAttribute("style"));
         // A long URL is free to wrap inside its own card.
@@ -685,7 +690,7 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
 
         // "Engines" names the concept exactly once, on the disclosure that opens it (read collapsed).
         Toggle(page, "fqr-capabilities-disclosure").Click();
-        page.Find("[data-testid=fqr-details]").QuerySelectorAll(".disclosure-text")
+        page.Find("[data-testid=fqr-decide]").QuerySelectorAll(".disclosure-text")
             .Count(t => t.TextContent.Trim() == "Engines").Should().Be(1);
         // 15, 45. And the engine set is listed exactly once on the whole pre-run page.
         page.FindAll("[data-testid=fqr-capabilities]").Should().ContainSingle();

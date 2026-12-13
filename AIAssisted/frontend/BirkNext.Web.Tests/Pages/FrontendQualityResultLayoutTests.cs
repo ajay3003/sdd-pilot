@@ -384,7 +384,7 @@ public sealed class FrontendQualityResultLayoutTests : BunitContext
 
         page.FindAll("[data-testid=fqr-target-summary], [data-testid=fqr-profile], [data-testid=fqr-readiness], [data-testid=fqr-run-bar], [data-testid=fqr-dimensions], [data-testid=fqr-details]")
             .Select(e => e.GetAttribute("data-testid"))
-            .Should().Equal("fqr-target-summary", "fqr-profile", "fqr-readiness", "fqr-run-bar", "fqr-dimensions", "fqr-details");
+            .Should().Equal("fqr-target-summary", "fqr-dimensions", "fqr-profile", "fqr-readiness", "fqr-details", "fqr-run-bar");
         page.FindAll("[data-testid=fqr-result-summary]").Should().BeEmpty("results appear only after a run");
         page.FindAll("[data-testid=fqr-domain-result]").Should().BeEmpty();
     }

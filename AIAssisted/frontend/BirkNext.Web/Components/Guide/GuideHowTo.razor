@@ -518,7 +518,10 @@
 
     <Card id="tt-fqr" Title="10 · Test nettsidene (Frontend Quality Review)" HeadingLevel="3" Icon="IconName.Monitor" Color="UiColor.Brand1" Class="ug-howto-card">
         <StepList Color="UiColor.Brand1" Compact="true" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Kjør gjennomgangen" Where="Verktøy → Frontend Quality Review" WhereHref="/frontend-quality-review">Sikkerhetsheadere, universell utforming og feil på nettstedet. Feil stopper releasen til de er rettet.</Step>
+            <Step Title="Sett opp gjennomgangen ovenfra og ned" Where="Verktøy → Frontend Quality Review" WhereHref="/frontend-quality-review" Result="Fire steg: 1 Mål og innlogging, 2 Hva som sjekkes, 3 Klar til kjøring, 4 Sider. Et steg som er i orden viser én linje og «Change»; et steg som trenger deg, er åpent.">
+                Velg «Change» for å åpne et steg og «Done» for å lukke det. I steg 2 velger du standarden og hvilke motorer som tas med («Include in this run»); detaljene ligger under «Advanced». Steg 3 sier hva som ikke blir dekket, og hvorfor, med knappen som retter det (for eksempel «Sign in for review»).
+            </Step>
+            <Step Title="Kjør gjennomgangen" Result="Kjørelinjen nederst sier på én linje hva som kjøres («Reviews 10 pages · 6 checks · …»). Er «Run» grå, står grunnen ved siden av. Under kjørelinjen ligger tidligere kjøringer.">Sikkerhetsheadere, universell utforming og feil på nettstedet. Feil stopper releasen til de er rettet.</Step>
             <Step Title="Se testplanene">«Automated testplans» viser frontend-testtilfellene (for eksempel Universell utforming). Før første kjøring sier den det — ingen resultater blir funnet på.</Step>
             <Step Title="Ekte eksempel: «M2LB – Universell utforming (WCAG 2.1 AA)»">
                 Testtilfellet «Forsiden består automatisert WCAG 2.1 AA-revisjon» får resultatet fra gjennomgangen av M2LB-frontenden i QA. Testtilfellene for tastatur og skjermleser i samme testplan er manuelle.

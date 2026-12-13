@@ -43,11 +43,56 @@
 .fqr-decide-cards > * { min-width: 0; }
 
 
+/* 2026-12-13: the Run bar follows the four setup steps and stays at the bottom of the window while they are scrolled: the one-line
+   summary of what Run does, the button, why it is disabled and the progress. */
 .fqr-run-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--clr-border);
+    border-radius: 8px;
+    background: var(--clr-surface-white);
+    box-shadow: var(--shadow-md);
+}
+
+.fqr-run-summary {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.fqr-run-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 1rem;
+}
+
+.fqr-run-bar .wsr-banner { margin: 0; }
+
+/* The setup steps' bodies: the controls of one step, shown when the step is open. */
+.fqr-step-body {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.6rem;
+}
+
+.fqr-step-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    align-items: start;
+}
+
+.fqr-step-grid > * { min-width: 0; }
+
+.fqr-signin { padding: 0.75rem 1rem; }
+
+@media (max-width: 900px) {
+    .fqr-step-grid { grid-template-columns: 1fr; }
 }
 
 ::deep .fqr-card {
@@ -920,7 +965,7 @@
 
 @media (max-width: 760px) {
     .fqr-decide-cards { grid-template-columns: 1fr; }
-    .fqr-run-bar { align-items: stretch; }
+    .fqr-run-row { align-items: stretch; }
     .fqr-run-reason { max-width: none; }
 
     ::deep .fqr-coverage-row { grid-template-columns: 1fr; gap: 0.25rem; }

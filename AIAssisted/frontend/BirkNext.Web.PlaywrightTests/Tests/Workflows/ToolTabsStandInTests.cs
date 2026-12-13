@@ -1278,9 +1278,42 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 return $"plan {planId} · case {caseId}";
             });
 
-            await steps.RunAsync("Run against the stand-in site (broken mode) → Summary: the key issues; one is opened", async () =>
+            await steps.RunAsync("Before the run: the review page, everything that sets up the run above Run", async () =>
             {
                 await FrontendQualityReviewPage.OpenAsync(page);
+                await FrontendQualityReviewPage.WaitUntilRunnableAsync(page, 180000);
+                // 2026-12-13 (user: «Should all UI part below "Run Frontend Quality Review" be above the button?»): four setup steps, then Run.
+                var stepIds = await page.GetByTestId("fqr-steps").GetByTestId("fqr-step").EvaluateAllAsync<string[]>("es => es.map(e => e.dataset.step)");
+                stepIds.Should().Equal("target", "checks", "readiness", "pages");
+                var after = await page.EvaluateAsync<string[]>("""
+                    () => {
+                      const run = document.querySelector('[data-testid=fqr-run]');
+                      const ids = ['fqr-target-summary','rta','fqr-dimensions','fqr-profile','fqr-capabilities','fqr-readiness','fqr-coverage','fqr-details'];
+                      // Pages: its step is always there (the page choice itself only when an engine reads captured pages).
+                      if (!document.querySelector('[data-testid=fqr-step-body][data-step=pages]')) return ['pages step'];
+                      return ids.filter(id => { const e = document.querySelector('[data-testid=' + id + ']');
+                        return !e || (run.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); });
+                    }
+                    """);
+                after.Should().BeEmpty("every setup section is on the page and above Run");
+                var summary = (await page.GetByTestId("fqr-run-summary").InnerTextAsync()).Trim();
+                summary.Should().MatchRegex(@"^Reviews .+ · \d+ checks? · \d+ engines? · ");
+                // What to check: Change opens it with the engine list (and «Include in this run» where an engine can be left out), Done folds it.
+                var checks = page.Locator("[data-testid=fqr-step][data-step=checks]");
+                await checks.GetByTestId("fqr-step-change").ClickAsync();
+                await Assertions.Expect(page.Locator("[data-testid=fqr-step-body][data-step=checks]")).ToBeVisibleAsync();
+                var engines = page.Locator("[data-testid=fqr-step-body][data-step=checks] [data-testid=fqr-capability]");
+                await Assertions.Expect(engines.First).ToBeVisibleAsync();
+                (await engines.CountAsync()).Should().BeGreaterThanOrEqualTo(6, "the six engines of this Target Environment are listed in What to check");
+                var includes = await page.Locator("[data-testid=fqr-step-body][data-step=checks] [data-testid=fqr-capability-include]").CountAsync();
+                await page.GetByTestId("fqr-capabilities").ScrollIntoViewIfNeededAsync();
+                await checks.GetByTestId("fqr-step-done").ClickAsync();
+                await Assertions.Expect(page.Locator("[data-testid=fqr-step-body][data-step=checks]")).ToBeHiddenAsync();
+                return $"steps {string.Join(" → ", stepIds)} then Run · «{summary}» · {await engines.CountAsync()} engines, {includes} include toggle(s) in What to check";
+            });
+
+            await steps.RunAsync("Run against the stand-in site (broken mode) → Summary: the key issues; one is opened", async () =>
+            {
                 await FrontendQualityReviewPage.WaitUntilRunnableAsync(page, 180000);
                 await FrontendQualityReviewPage.Run(page).ClickAsync();
                 await page.GetByTestId("fqr-tab-summary").WaitForAsync(new() { Timeout = 600000 });

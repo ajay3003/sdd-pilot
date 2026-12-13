@@ -62,9 +62,9 @@ public sealed class FrontendQualityRunProgressTests : BunitContext
             var run = page.Find("[data-testid=fqr-run]");
             run.GetAttribute("aria-busy").Should().Be("true");
             run.QuerySelector(".ui-spinner").Should().NotBeNull("the kit Button shows its spinner while busy");
-            page.Find("[data-testid=fqr-steps] [data-step=run] [data-testid=fqr-step-running]").ClassList.Should().Contain("ui-spinner-wrap");
-            page.Find("[data-testid=fqr-steps] [data-step=run]").TextContent.Should().Contain("Running");
-            page.Find("[data-testid=fqr-run-progress]").TextContent.Should().MatchRegex(@"\d+ s");
+            // 2026-12-13: the progress sits in the Run bar, next to the button (Run is no longer a step of the setup list).
+            page.Find("[data-testid=fqr-run-bar] [data-testid=fqr-step-running]").ClassList.Should().Contain("ui-spinner-wrap");
+            page.Find("[data-testid=fqr-run-bar] [data-testid=fqr-run-progress]").TextContent.Should().MatchRegex(@"\d+ s");
         });
         _run.TrySetCanceled();
     }

@@ -223,7 +223,8 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
             await FrontendQualityReviewPage.OpenAsync(page);
 
             // The dimension cards render once the landing has loaded the active target (8-10 s on a cold WASM start; 5 s was too short).
-            await page.Locator("article.fqr-dimension-card").First.WaitForAsync(new LocatorWaitForOptions { Timeout = 120000 });
+            // 2026-12-13: they sit in the folded «What to check» step (attached, shown with Change).
+            await page.Locator("article.fqr-dimension-card").First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached, Timeout = 120000 });
 
             foreach (var (width, height) in viewports)
             {
@@ -235,7 +236,7 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
                 scrollWidth.Should().BeLessThanOrEqualTo(clientWidth, $"No horizontal overflow at {width}x{height}");
 
                 var cards = await page.Locator("article.fqr-dimension-card").CountAsync();
-                cards.Should().BeGreaterThan(0, "Analysis cards must be visible");
+                cards.Should().BeGreaterThan(0, "Analysis cards must be on the page");
             }
         }
         finally
