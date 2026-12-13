@@ -1192,7 +1192,7 @@
                         {
                             <BirkNext.Web.Components.ManualTesting.ScenarioPreparationPanel ProjectKey="@prepKey" Scenario="c" OnSaved="PreparationSavedAsync" />
                         }
-                        <details class="mtw-more" data-testid="mtd-detail-design" open="@_designOpen" @ontoggle="() => _designOpen = !_designOpen">
+                        <details class="mtw-more" data-testid="mtd-detail-design" open="@_designOpen" @ondetailstoggle="e => _designOpen = e.Open">
                             <summary>Vis teknisk analyse (testdesign og forslag til flere tester)</summary>
                             <BirkNext.Web.Components.ManualTesting.TestDesignPanel Facts="TestDesignAdvisor.FactsOf(c)" Scenario="TestDesignAdvisor.AsDraft(c)" Suitability="active.Suitability" />
                         </details>

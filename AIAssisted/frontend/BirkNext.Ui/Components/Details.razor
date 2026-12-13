@@ -1,5 +1,5 @@
 @* A disclosure (native details/summary: keyboard and screen readers for free) with the kit's chevron. *@
-<details class="@UiClass.Join("ui-details", Quiet ? "ui-details-quiet" : null, Class)" open="@Open" @ontoggle="ToggledAsync" @attributes="AdditionalAttributes">
+<details class="@UiClass.Join("ui-details", Quiet ? "ui-details-quiet" : null, Class)" open="@Open" @ondetailstoggle="ToggledAsync" @attributes="AdditionalAttributes">
     <summary class="@UiClass.Join("ui-details-summary", SummaryClass)" data-testid="@SummaryTestId" aria-label="@SummaryAriaLabel" title="@SummaryTitle"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
     <div class="ui-details-body">@ChildContent</div>
 </details>
@@ -21,5 +21,8 @@
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private Task ToggledAsync() => OpenChanged.InvokeAsync(!Open);
+    /// <summary>Reports the element's real state, and only when it differs from <see cref="Open"/>: the browser also fires toggle when a render
+    /// adds or removes the open attribute (and when an open element is created), and reporting that echo as «!Open» made a bound parent flip
+    /// back, re-render, and toggle again for ever (the Pipeline Review › Flow flicker, 2026-12-13).</summary>
+    private Task ToggledAsync(DetailsToggleEventArgs e) => e.Open == Open ? Task.CompletedTask : OpenChanged.InvokeAsync(e.Open);
 }

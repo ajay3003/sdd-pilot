@@ -287,6 +287,26 @@ public sealed class UiKitComponentTests : BunitContext
         cut.Find("summary").TextContent.Should().Contain("What is checked");
     }
 
+    /// <summary>The browser fires toggle for its render's own open-attribute change too. Details reports only a real change, with the element's
+    /// real state; guessing «!Open» answered each echo with the opposite value and a bound parent flickered for ever (Pipeline Review › Flow).</summary>
+    [Fact]
+    public async Task Details_report_the_real_state_and_ignore_the_echo_of_their_own_render()
+    {
+        var reported = new List<bool>();
+        var cut = Render<Details>(p => p.Add(d => d.Summary, "Flow").Add(d => d.Open, true)
+            .Add(d => d.OpenChanged, EventCallback.Factory.Create<bool>(this, v => reported.Add(v))).AddChildContent("x"));
+        var renders = cut.RenderCount;
+
+        await cut.Find("details").TriggerEventAsync("ondetailstoggle", new DetailsToggleEventArgs { Open = true }); // echo: created open
+        reported.Should().BeEmpty("the element is in the state the parent asked for");
+
+        await cut.Find("details").TriggerEventAsync("ondetailstoggle", new DetailsToggleEventArgs { Open = false }); // the user closes it
+        reported.Should().Equal(false);
+        await cut.Find("details").TriggerEventAsync("ondetailstoggle", new DetailsToggleEventArgs { Open = false }); // a second event for the same state
+        reported.Should().Equal([false, false], "a still-open parameter means the parent has not caught up; the real state is reported, never flipped");
+        cut.RenderCount.Should().BeLessThanOrEqualTo(renders + 3, "one render per event, never a loop");
+    }
+
     [Fact]
     public void A_spinner_announces_what_is_loading_and_a_skeleton_is_hidden()
     {

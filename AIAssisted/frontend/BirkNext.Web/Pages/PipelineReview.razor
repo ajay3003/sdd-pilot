@@ -809,7 +809,7 @@
                 var stages = r.Nodes.Where(n => n.Kind == PipelineNodeKind.Stage && n.PipelineId == p.Id).ToList();
                 var tests = r.Tests.Count(t => t.Pipeline == p.Id);
                 var gaps = r.Findings.Count(f => f.Pipelines.Contains(p.Id) && f.Severity is PipelineFindingSeverity.High or PipelineFindingSeverity.Medium);
-                <Details Class="prv-pipeline" data-testid="pr-flow-pipeline" data-pipeline="@p.Id" Open="@(_openPipeline == p.Id)" OpenChanged="@((bool _) => OnPipelineToggle(p.Id))"><SummaryContent>
+                <Details @key="p.Id" Class="prv-pipeline" data-testid="pr-flow-pipeline" data-pipeline="@p.Id" Open="@(_openPipeline == p.Id)" OpenChanged="@((bool open) => SetPipelineOpen(p.Id, open))"><SummaryContent>
                         <span class="prv-pipeline-name">@p.Name</span>
                         <span class="prv-pipeline-facts">
                             <span><span class="prv-fact-label">Trigger</span> @string.Join(", ", G.TriggerLabels(p))</span>
@@ -888,8 +888,13 @@
 
     private string _flowSearch = "", _flowEnvironment = "", _flowTrigger = "";
     private string? _openPipeline;
-    /// <summary>One expanded pipeline at a time: opening one closes the previously open one.</summary>
-    private void OnPipelineToggle(string id) => _openPipeline = _openPipeline == id ? null : id;
+    /// <summary>One expanded pipeline at a time: opening one closes the previously open one. Sets the reported state, never flips it:
+    /// a flip turned the browser's toggle for the pipeline being closed into «open it again» — the Flow flicker (2026-12-13).</summary>
+    private void SetPipelineOpen(string id, bool open)
+    {
+        if (open) _openPipeline = id;
+        else if (_openPipeline == id) _openPipeline = null;
+    }
     private bool MatchesFlow(PipelineReviewResult r, ReviewedPipeline p) =>
         (_flowSearch.Trim() is not { Length: > 0 } term || p.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || p.File.Contains(term, StringComparison.OrdinalIgnoreCase)
             || r.Nodes.Any(n => n.PipelineId == p.Id && n.Label.Contains(term, StringComparison.OrdinalIgnoreCase)) || p.Artifacts.Any(a => a.Contains(term, StringComparison.OrdinalIgnoreCase)))

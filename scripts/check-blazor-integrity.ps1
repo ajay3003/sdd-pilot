@@ -42,11 +42,14 @@ $boot = Get-Content -LiteralPath $bootPath -Raw | ConvertFrom-Json
 $brotli = $null -ne ('System.IO.Compression.BrotliStream' -as [type])
 
 # Every (relative file, integrity) pair: sections map file → "sha256-…"; satellite sections map culture → { file → "sha256-…" }.
+# Paths are relative to _framework, except libraryInitializers (a library's JS initializer, e.g. _content/BirkNext.Ui/BirkNext.Ui.<hash>.lib.module.js),
+# which the browser loads relative to the app's base: wwwroot.
 $entries = New-Object System.Collections.Generic.List[object]
 foreach ($section in $boot.resources.PSObject.Properties) {
     if ($section.Value -isnot [System.Management.Automation.PSCustomObject]) { continue }
     foreach ($item in $section.Value.PSObject.Properties) {
-        if ($item.Value -is [string]) { $entries.Add([pscustomobject]@{ File = $item.Name; Integrity = $item.Value }) }
+        if ($item.Value -is [string] -and $section.Name -eq 'libraryInitializers') { $entries.Add([pscustomobject]@{ File = $item.Name; Integrity = $item.Value; Root = $Wwwroot; Label = '' }) }
+        elseif ($item.Value -is [string]) { $entries.Add([pscustomobject]@{ File = $item.Name; Integrity = $item.Value }) }
         elseif ($item.Value -is [System.Management.Automation.PSCustomObject]) {
             foreach ($nested in $item.Value.PSObject.Properties) {
                 if ($nested.Value -is [string]) { $entries.Add([pscustomobject]@{ File = "$($item.Name)/$($nested.Name)"; Integrity = $nested.Value }) }
@@ -59,14 +62,16 @@ $problems = New-Object System.Collections.Generic.List[string]
 $checked = 0
 foreach ($e in $entries) {
     if ($e.Integrity -notlike 'sha256-*') { continue }
-    $path = Join-Path $framework ($e.File -replace '/', [IO.Path]::DirectorySeparatorChar)
-    if (-not (Test-Path -LiteralPath $path)) { $problems.Add("missing: _framework/$($e.File)"); continue }
-    if ((Get-Sri ([IO.File]::ReadAllBytes($path))) -ne $e.Integrity) { $problems.Add("integrity mismatch: _framework/$($e.File)") }
+    $root = if ($e.Root) { $e.Root } else { $framework }
+    $label = if ($null -ne $e.Label) { $e.Label } else { '_framework/' }
+    $path = Join-Path $root ($e.File -replace '/', [IO.Path]::DirectorySeparatorChar)
+    if (-not (Test-Path -LiteralPath $path)) { $problems.Add("missing: $label$($e.File)"); continue }
+    if ((Get-Sri ([IO.File]::ReadAllBytes($path))) -ne $e.Integrity) { $problems.Add("integrity mismatch: $label$($e.File)") }
     foreach ($kind in @('gz', 'br')) {
         $compressed = "$path.$kind"
         if (-not (Test-Path -LiteralPath $compressed)) { continue }
         if ($kind -eq 'br' -and -not $brotli) { continue }
-        if ((Get-Sri (Expand-Bytes $compressed $kind)) -ne $e.Integrity) { $problems.Add("integrity mismatch: _framework/$($e.File).$kind") }
+        if ((Get-Sri (Expand-Bytes $compressed $kind)) -ne $e.Integrity) { $problems.Add("integrity mismatch: $label$($e.File).$kind") }
     }
     $checked++
 }

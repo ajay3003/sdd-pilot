@@ -3,6 +3,7 @@ using BirkNext.Parquet;
 using BirkNext.Web.Models;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
+using BirkNext.Web.Tests.TestInfrastructure;
 using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components.Forms;
@@ -268,6 +269,31 @@ public sealed class ParquetViewerPageTests : BunitContext
         cut.Find("[data-testid=pq-rule-kind]").Change(ParquetRuleKind.AllowedValues.ToString());
         cut.Find("[data-testid=pq-rule-values]");
         cut.FindAll("[data-testid=pq-editor] input[type=checkbox]").Should().BeEmpty();
+    }
+
+    /// <summary>Applying a filter closes «Add filter» from code. The browser's toggle for that close used to flip the state back open, which
+    /// closed it again, for ever (the same flicker as Pipeline Review › Flow, 2026-12-13). It closes once and stays closed.</summary>
+    [Fact]
+    public void Applying_a_filter_closes_the_filter_editor_once_without_flicker()
+    {
+        var cut = OpenPage();
+        cut.Find("[data-testid=pq-tab-explore]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pq-grid]"));
+        var browser = new DetailsToggleBrowser<ParquetViewer>(cut, "details.pq-filter-add", "class");
+        browser.Click("pq-filter-add").Should().Be(0);
+        cut.Find("details.pq-filter-add").HasAttribute("open").Should().BeTrue();
+
+        cut.Find("[data-testid=pq-filter-column]").Change("id");
+        cut.Find("[data-testid=pq-filter-value]").Change("10");
+        cut.Find("[data-testid=pq-filter-apply]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pq-filter-chip]"));
+
+        browser.Settle().Should().BeLessThanOrEqualTo(1, "one echo for the close, and the echo changes nothing");
+        var settled = cut.RenderCount;
+        browser.Settle().Should().Be(0);
+        cut.RenderCount.Should().Be(settled);
+        cut.Find("details.pq-filter-add").HasAttribute("open").Should().BeFalse();
+        browser.Dom["pq-filter-add"].Should().BeFalse();
     }
 
     [Fact]

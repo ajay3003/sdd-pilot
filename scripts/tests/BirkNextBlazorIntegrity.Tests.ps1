@@ -57,6 +57,19 @@ try {
     $r = Run $w
     Check "a listed file that is missing fails" (@($r.Problems | Where-Object { $_ -eq 'missing: _framework/App.wasm' }).Count -eq 1) ($r.Problems -join '; ')
 
+    # 2026-12-13: a library's JS initializer (BirkNext.Ui.lib.module.js) is listed relative to wwwroot, not _framework.
+    $w = New-Wwwroot "init"; $initBytes = $enc.GetBytes('export function afterStarted() {}')
+    New-Item -ItemType Directory -Force (Join-Path $w '_content/Lib') | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $w '_content/Lib/Lib.abc.lib.module.js'), $initBytes)
+    $bootFile = Join-Path $w '_framework/blazor.boot.json'
+    $json = [IO.File]::ReadAllText($bootFile).Replace('"assembly":', '"libraryInitializers": { "_content/Lib/Lib.abc.lib.module.js": "' + (Sri $initBytes) + '" }, "assembly":')
+    [IO.File]::WriteAllText($bootFile, $json, $enc)
+    $r = Run $w
+    Check "a library initializer is found under wwwroot" ($r.Problems.Count -eq 0 -and $r.Checked -eq 4) (($r.Problems -join '; ') + " checked=$($r.Checked)")
+    Remove-Item (Join-Path $w '_content/Lib/Lib.abc.lib.module.js')
+    $r = Run $w
+    Check "a missing library initializer fails by its wwwroot path" (@($r.Problems | Where-Object { $_ -eq 'missing: _content/Lib/Lib.abc.lib.module.js' }).Count -eq 1) ($r.Problems -join '; ')
+
     # Exit codes through a separate process (as the build script calls it).
     $hostExe = (Get-Process -Id $PID).Path
     $w = New-Wwwroot "exit-ok"; & $hostExe -NoProfile -ExecutionPolicy Bypass -File $check -Wwwroot $w | Out-Null

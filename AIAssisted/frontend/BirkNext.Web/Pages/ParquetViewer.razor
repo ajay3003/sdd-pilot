@@ -379,7 +379,7 @@
                 var filter = f;
                 <span class="pq-chip-static" data-testid="pq-filter-chip">@FilterText(f) <button type="button" class="pq-chip-x" aria-label="@($"Remove filter {FilterText(f)}")" @onclick="() => RemoveFilterAsync(filter)">×</button></span>
             }
-            <details class="pq-filter-add" open="@_filterOpen" @ontoggle="() => _filterOpen = !_filterOpen">
+            <details class="pq-filter-add" open="@_filterOpen" @ondetailstoggle="e => _filterOpen = e.Open">
                 <summary data-testid="pq-filter-add">Add filter</summary>
                 <div class="pq-filter-editor">
                     <label class="pq-field">Column <select value="@(_fColumn ?? "")" @onchange="e => { _fColumn = e.Value?.ToString(); _fOp = ParquetFilterOperator.Equals; }" data-testid="pq-filter-column"><option value="">—</option>@foreach (var c in o.Columns.Where(c => c.Readable)) { <option value="@c.Path">@c.Path</option> }</select></label>

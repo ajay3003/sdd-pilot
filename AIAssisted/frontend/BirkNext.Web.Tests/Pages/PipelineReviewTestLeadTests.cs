@@ -3,6 +3,7 @@ using BirkNext.PipelineReview;
 using BirkNext.SourceArchitecture;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
+using BirkNext.Web.Tests.TestInfrastructure;
 using Bunit;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -158,15 +159,62 @@ public sealed class PipelineReviewTestLeadTests : BunitContext
         var page = Page("flow");
         var pipelines = page.FindAll("[data-testid=pr-flow-pipeline]");
         pipelines.Should().OnlyContain(p => !p.HasAttribute("open"), "compact summary rows first");
+        pipelines.Count.Should().BeGreaterThan(1, "the fixture has several runnable pipelines");
+        var ids = pipelines.Select(p => p.GetAttribute("data-pipeline")!).ToList();
+        var browser = new DetailsToggleBrowser<BirkNext.Web.Pages.PipelineReview>(page, "[data-testid=pr-flow-pipeline]", "data-pipeline");
 
-        pipelines[0].Toggle();
-        page.FindAll("[data-testid=pr-flow-pipeline][open]").Should().ContainSingle();
-        if (pipelines.Count > 1)
+        browser.Click(ids[0]).Should().Be(0, "opening the first pipeline needs no further render");
+        page.FindAll("[data-testid=pr-flow-pipeline][open]").Select(p => p.GetAttribute("data-pipeline")).Should().Equal(ids[0]);
+
+        browser.Click(ids[1]).Should().BeLessThanOrEqualTo(1, "closing the previous pipeline is one echo, and that echo changes nothing");
+        page.FindAll("[data-testid=pr-flow-pipeline][open]").Select(p => p.GetAttribute("data-pipeline")).Should().Equal(ids[1]);
+        browser.Dom.Where(d => d.Value).Select(d => d.Key).Should().Equal(ids[1]);
+    }
+
+    /// <summary>The flicker (2026-12-13, «Pipeline Review › Flow › aspire-validation»): the browser fires toggle for the pipeline a render closes;
+    /// the page used to read it as «open that one» and the two pipelines took turns for ever. After the click the page renders a bounded number of
+    /// times and then not at all.</summary>
+    [Fact]
+    public void Flow_SwitchingPipelines_SettlesAndStopsRendering()
+    {
+        var page = Page("flow");
+        var ids = page.FindAll("[data-testid=pr-flow-pipeline]").Select(p => p.GetAttribute("data-pipeline")!).ToList();
+        var browser = new DetailsToggleBrowser<BirkNext.Web.Pages.PipelineReview>(page, "[data-testid=pr-flow-pipeline]", "data-pipeline");
+
+        foreach (var (from, to) in new[] { (ids[0], ids[1]), (ids[1], ids[^1]), (ids[^1], ids[0]) })
         {
-            page.FindAll("[data-testid=pr-flow-pipeline]")[1].Toggle();
-            page.FindAll("[data-testid=pr-flow-pipeline][open]").Select(p => p.GetAttribute("data-pipeline")).Should().ContainSingle()
-                .Which.Should().Be(page.FindAll("[data-testid=pr-flow-pipeline]")[1].GetAttribute("data-pipeline"));
+            if (!browser.Dom.GetValueOrDefault(from)) browser.Click(from);
+            browser.Click(to).Should().BeLessThan(2, $"switching {from} → {to} settles");
+            browser.Events.Should().BeLessThanOrEqualTo(2, "the click and at most one echo for the closed pipeline");
+
+            var settled = page.RenderCount;
+            browser.Settle().Should().Be(0);
+            page.RenderCount.Should().Be(settled, "nothing renders once the flow is open");
+            page.FindAll("[data-testid=pr-flow-pipeline][open]").Select(p => p.GetAttribute("data-pipeline")).Should().Equal(to);
         }
+    }
+
+    [Fact]
+    public void Flow_ReturningToTheTab_KeepsTheOpenPipelineWithoutFlicker()
+    {
+        var page = Page("flow");
+        var ids = page.FindAll("[data-testid=pr-flow-pipeline]").Select(p => p.GetAttribute("data-pipeline")!).ToList();
+        new DetailsToggleBrowser<BirkNext.Web.Pages.PipelineReview>(page, "[data-testid=pr-flow-pipeline]", "data-pipeline").Click(ids[1]);
+
+        page.Find("[data-testid=pr-tabs] [data-key=overview]").Click();
+        page.Find("[data-testid=pr-tabs] [data-key=flow]").Click();
+        // The pipeline is created open again: the browser fires toggle for it, which used to read as «close it» and start the loop.
+        var browser = new DetailsToggleBrowser<BirkNext.Web.Pages.PipelineReview>(page, "[data-testid=pr-flow-pipeline]", "data-pipeline");
+        browser.Settle().Should().BeLessThanOrEqualTo(1);
+        browser.Events.Should().BeLessThanOrEqualTo(1, "one toggle for the pipeline created open, and it changes nothing");
+        var settled = page.RenderCount;
+        browser.Settle().Should().Be(0);
+        page.RenderCount.Should().Be(settled);
+        page.FindAll("[data-testid=pr-flow-pipeline][open]").Select(p => p.GetAttribute("data-pipeline")).Should().Equal(ids[1]);
+
+        page.Find("[data-testid=pr-flow-search]").Input(ids[1][..Math.Min(3, ids[1].Length)]);
+        browser.Settle().Should().BeLessThanOrEqualTo(1, "filtering re-uses keyed rows; no echo loop");
+        browser.Settle().Should().Be(0);
     }
 
     [Fact]
