@@ -14,7 +14,8 @@
         </div>
         @if (Selected is { } shown)
         {
-            <span class="gsx-pill @(shown.Format == SpecificationFormat.OpenSpec ? "gsx-pill-pending" : "gsx-pill-ok")" role="status" data-testid="sfx-active">Active format: @SpecificationFormatMarker.Label(shown.Format)@(shown.IsDefault ? " (default)" : "")</span>
+            @* 2026-12-13 (status honesty): which format is active is a choice, not a result: neutral for every valid format (OpenSpec was amber, Spec Kit green). *@
+            <BirkNext.Ui.Tag Color="BirkNext.Ui.UiColor.Neutral" role="status" Title="The specification format BirkNext reads for this application. Every supported format is valid." data-testid="sfx-active">Active format: @SpecificationFormatMarker.Label(shown.Format)@(shown.IsDefault ? " (default)" : "")</BirkNext.Ui.Tag>
         }
     </header>
 

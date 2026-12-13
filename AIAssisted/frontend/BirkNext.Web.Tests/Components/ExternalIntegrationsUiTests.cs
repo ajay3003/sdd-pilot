@@ -330,7 +330,9 @@ public sealed class ExternalIntegrationsUiTests : BunitContext
     public void Skolenaervaer_light_rows_name_one_owner_per_unresolved_dimension()
     {
         static JourneyPrerequisite Row(string key, JourneyReadinessState state) => new(key, key, JourneyPrerequisiteCategory.Integration, state, $"{key} detail");
-        var ready = new[] { "altinn-environment", "altinn-app", "integration:report-intake", "synthetic-reporter", "reporter-profile", "synthetic-data", "submission-contract", "process-contract" }
+        // 2026-12-13 (status honesty): the Contract row covers every contract input; an input the backend did not return is «Not assessed».
+        var ready = new[] { "altinn-environment", "altinn-app", "integration:report-intake", "synthetic-reporter", "reporter-profile", "synthetic-data", "submission-contract", "process-contract",
+            "public-metadata", "contract-impact" }
             .Select(key => Row(key, JourneyReadinessState.Ready)).ToList();
         SkoleNaervaerReadinessPresentation.LightRows(ready, Env).Where(r => r.Key != "mu-receipt").Should().OnlyContain(r => r.State == "Ready" && r.OwnerHref == null);
         SkoleNaervaerReadinessPresentation.LightRows(ready, Env).Single(r => r.Key == "mu-receipt").State.Should().Be("Not verified", "a submission is never MU receipt");

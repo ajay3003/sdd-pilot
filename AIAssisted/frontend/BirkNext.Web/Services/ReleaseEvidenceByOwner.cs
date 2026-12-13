@@ -117,11 +117,11 @@ public static class ReleaseEvidenceByOwner
         _ => "Not run",
     };
 
-    /// <summary>Tone for styling: evidence is neutral (never the «ready» green) — this overview reports, it does not approve.</summary>
+    /// <summary>Tone for styling: evidence is neutral (never the «ready» green) — this overview reports, it does not approve. 2026-12-13 (status
+    /// honesty): «Could not be read» is a limit (warn), not a failure — nothing failed, the read was unavailable.</summary>
     public static string Tone(OwnerEvidenceState s) => s switch
     {
-        OwnerEvidenceState.Problems => "warn",
-        OwnerEvidenceState.Unavailable => "bad",
+        OwnerEvidenceState.Problems or OwnerEvidenceState.Unavailable => "warn",
         OwnerEvidenceState.Evidence => "neutral",
         _ => "muted",
     };

@@ -6,7 +6,9 @@ using BirkNext.Web.Models;
 namespace BirkNext.Web.Services.ProjectImport;
 
 /// <summary>What happened to one source of a queued import.</summary>
-public enum QueueItemState { Waiting, Reading, Checking, Importing, Imported, AlreadyImported, Failed, Skipped }
+/// <summary>ImportedWithNotes (2026-12-13, status honesty): imported, but the same import result names something to follow up (a partial source
+/// analysis, skipped documents, an OpenSpec specification not read, a format the ZIP does not look like) — never a green «Importert».</summary>
+public enum QueueItemState { Waiting, Reading, Checking, Importing, Imported, AlreadyImported, Failed, Skipped, ImportedWithNotes }
 
 /// <summary>One chosen source: its definition and the ZIP file in the project's folder.</summary>
 public sealed class ProjectSourcesQueueItem(ProjectSourceDefinition source)
@@ -14,7 +16,7 @@ public sealed class ProjectSourcesQueueItem(ProjectSourceDefinition source)
     public ProjectSourceDefinition Source { get; } = source;
     public QueueItemState State { get; set; } = QueueItemState.Waiting;
     public string? Detail { get; set; }
-    public bool Done => State is QueueItemState.Imported or QueueItemState.AlreadyImported or QueueItemState.Failed or QueueItemState.Skipped;
+    public bool Done => State is QueueItemState.Imported or QueueItemState.ImportedWithNotes or QueueItemState.AlreadyImported or QueueItemState.Failed or QueueItemState.Skipped;
 }
 
 /// <summary>A ZIP file offered for one tab: a seeded source's file (found in the folder or not) or another ZIP file in the folder.</summary>
@@ -147,7 +149,7 @@ public static class ProjectSourcesQueue
         if (session.Phase is ProjectImportPhase.Preview) session.Reset();
         // 2026-12-09 bug («Modul combobox shows no components»): every import of the queue became the current one, so the LAST component stayed
         // current and the pages read that component instead of the project with its components. The project's own import is shown again.
-        if (queue.Any(i => i.State == QueueItemState.Imported) && ProjectImportToShow(activation.Lifecycle, view) is { } shown)
+        if (queue.Any(i => i.State is QueueItemState.Imported or QueueItemState.ImportedWithNotes) && ProjectImportToShow(activation.Lifecycle, view) is { } shown)
             activation.UseAsCurrent(shown);
     }
 
@@ -226,7 +228,21 @@ public static class ProjectSourcesQueue
             if (session.Phase == ProjectImportPhase.Preview) await AbandonAsync(session, preview);
             return;
         }
-        Set(QueueItemState.Imported, $"Importert til {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}" + (formatNote is null ? "" : ". " + formatNote));
+        var notes = session.Preview is { } donePreview && session.Discovery is { } doneDiscovery
+            ? ProjectImportPresentation.Notes(donePreview, doneDiscovery, session.Commit.Source).ToList() : [];
+        if (session.Commit.Specification is { IsOpenSpec: true, Problem: { } specProblem }) notes.Insert(0, $"OpenSpec: ingen spesifikasjon ble lest. {specProblem}");
+        var (state, detail) = Completed($"Importert til {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}", formatNote, notes);
+        Set(state, detail);
+    }
+
+    /// <summary>2026-12-13 (status honesty): a finished import is «Importert» only when its result names nothing to follow up; otherwise
+    /// «Importert med merknader» with the format note and the first note in the detail (the rest are on Prosjektkilder after the queue).</summary>
+    public static (QueueItemState State, string Detail) Completed(string importedTo, string? formatNote, IReadOnlyList<string> notes)
+    {
+        var detail = importedTo + (formatNote is null ? "" : ". " + formatNote);
+        if (formatNote is null && notes.Count == 0) return (QueueItemState.Imported, detail);
+        if (notes.Count > 0) detail += ". " + notes[0].TrimEnd('.') + (notes.Count > 1 ? $" (+{notes.Count - 1} merknader til)" : "") + ".";
+        return (QueueItemState.ImportedWithNotes, detail);
     }
 
     private static async Task AbandonAsync(ProjectImportSession session, ProjectImportPreview preview)

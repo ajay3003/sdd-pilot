@@ -216,7 +216,7 @@
                 <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")@if (P.Estimate(plan) is { Minutes: > 0 } estimate)
                     {<span data-testid="mtp-plan-estimate" data-minutes="@estimate.Minutes" title="@(estimate.Estimated < estimate.Cases ? $"{estimate.Estimated} av {estimate.Cases} testtilfeller har estimat" : null)"> · estimert @P.Duration(estimate.Minutes)</span>}</span>
                 @* 2026-12-07: the plan's status, worked out from its cases (never set by hand). *@
-                <BirkNext.Web.Components.ManualTesting.PlanReadinessBadge Readiness="@TestPlanReadiness.Of(plan.Cases)" TestId="mtp-plan-readiness" />
+                <BirkNext.Web.Components.ManualTesting.PlanReadinessBadge Readiness="@TestPlanReadiness.Of(plan.Cases, PlanOccurrences.Of(plan).Count(o => o.ScenarioOnly))" TestId="mtp-plan-readiness" />
                 @* 2026-12-03: the plan's estimated test effort (the cases' own estimates; says how many are estimated when not all are). *@
                 @if (plan.PermanentKey is not null)
                 {
@@ -2488,8 +2488,12 @@
                         @if (c is null) { <p data-testid="mtp-preview-status-text">Scenario – ikke klargjort. Ikke klart til kjøring.</p> }
                         else
                         {
-                            var problems = P.ReadyProblems(c);
-                            <p data-testid="mtp-preview-status-text">@(c.Review == TestCaseReviewState.Accepted ? "Godkjent for kjøring (ikke kjørt ennå)" : "Ikke godkjent") · @(problems.Count == 0 ? "ingen kjente mangler (lagret versjon)" : $"{problems.Count} mangler (lagret versjon)")</p>
+                            var problems = P.PreviewProblems(c);
+                            <p data-testid="mtp-preview-status-text" title="@(problems.Count == 0 ? null : string.Join(" ", problems))">@P.PreviewStatus(c, problems)</p>
+                            @if (problems.Count > 0)
+                            {
+                                <ul class="msb-small" data-testid="mtp-preview-problems">@foreach (var pr in problems) { <li>@pr</li> }</ul>
+                            }
                         }
                         <p class="mt-muted msb-small">Forhåndsvisningen lagrer ingenting og endrer ikke status, godkjenning eller oversettelse. Testgjennomføring skjer i Testplaner.</p>
                     </section>

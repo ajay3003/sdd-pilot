@@ -51,7 +51,9 @@ public sealed class EventHubRuntimeEvidenceUiTests : BunitContext
         var cut = Open();
         Text(cut, "ip-runtime-sources-status").Should().Be("Sources configured: 4/4");
         Text(cut, "ip-runtime-execution-status").Should().Be("Runtime execution: Not available");
-        Text(cut, "ip-summary-runtime").Should().Be("Sources configured · read during review", "the compact summary states configuration only; execution availability is its own statement");
+        // 2026-12-13 (status honesty): changed ON PURPOSE — «read during review» was green while Azure reading was off, so nothing is read.
+        Text(cut, "ip-summary-runtime").Should().Be("Sources configured · Azure reading off", "configured sources that this instance does not read are not «read during review»");
+        cut.Find("[data-testid=ip-summary-runtime]").ClassList.Should().NotContain("ui-color-success");
         Text(cut, "ip-summary-azure").Should().Be("Azure runtime reading: Not enabled for this BirkNext instance");
         Text(cut, "ip-runtime-execution-value").Should().Be("Not available");
         Text(cut, "ip-runtime-execution-summary").Should().Be("Azure access is not enabled for this BirkNext instance.");

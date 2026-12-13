@@ -170,6 +170,16 @@ public sealed class ScimEvidenceService(AppDbContext db, IIntegrationCatalogServ
         return new ScimMutationCapability { State = ScimMutationState.NotImplemented, Reasons = [.. reasons, "Executing the synthetic lifecycle (create → activate → deactivate → read back → cleanup) is not part of this version; nothing is mutated."] };
     }
 
+    /// <summary>The overall SCIM state: an issue first (a High finding or a network probe that found one), then End-to-end verified only when
+    /// every stage was observed and no finding is Medium or higher, then Not testable, else Partial.</summary>
+    public static ScimOverallState Overall(bool allStagesObserved, IEnumerable<ScimFindingSeverity> findings, bool probeIssue, bool nothingToTest)
+    {
+        var severities = findings.ToList();
+        if (probeIssue || severities.Contains(ScimFindingSeverity.High)) return ScimOverallState.IssueDetected;
+        if (allStagesObserved && !severities.Contains(ScimFindingSeverity.Medium)) return ScimOverallState.EndToEndVerified;
+        return nothingToTest ? ScimOverallState.NotTestable : ScimOverallState.Partial;
+    }
+
     public static ScimEvidenceCheck Evaluate(IntegrationPlatform platform, ScimProvisioningSettings settings, ScimSourceEvidence? source, ScimRuntimeEvidence runtime,
         IntegrationPlatform? outbound, ServiceBusEvidenceCheck? bus, string? environmentType, DateTimeOffset started, DateTimeOffset completed)
     {
@@ -350,9 +360,10 @@ public sealed class ScimEvidenceService(AppDbContext db, IIntegrationCatalogServ
         missing.Add("Application Insights telemetry for the SCIM adapter (requests, dependency calls) — not read by this check.");
 
         var runtimeStages = stages.Count(s => ScimLabels.IsRuntime(s.Runtime));
-        var overall = stages.All(s => s.Runtime == ScimEvidenceState.Verified || s.Runtime == ScimEvidenceState.Observed) ? ScimOverallState.EndToEndVerified
-            : findings.Any(f => f.Severity == ScimFindingSeverity.High) || checks.Any(c => c.State == ScimEvidenceState.IssueDetected && c.Provenance is IntegrationEvidenceSource.NetworkProbe) ? ScimOverallState.IssueDetected
-            : source is null && runtimeStages == 0 ? ScimOverallState.NotTestable : ScimOverallState.Partial;
+        // 2026-12-13 (status honesty): an issue is decided first — every stage observed never hides a High finding (e.g. a SCIM route answering
+        // without a valid token); and «End-to-end verified» needs no finding of Medium or higher, otherwise it is Partial.
+        var overall = Overall(stages.All(s => s.Runtime == ScimEvidenceState.Verified || s.Runtime == ScimEvidenceState.Observed), findings.Select(f => f.Severity),
+            checks.Any(c => c.State == ScimEvidenceState.IssueDetected && c.Provenance is IntegrationEvidenceSource.NetworkProbe), source is null && runtimeStages == 0);
         return new ScimEvidenceCheck
         {
             RunId = Guid.NewGuid(), EnvironmentId = platform.EnvironmentId, PlatformId = platform.Id, PlatformName = platform.Name, StartedAt = started, CompletedAt = completed,

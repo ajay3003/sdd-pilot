@@ -223,9 +223,13 @@
         <li><em>Under arbeid · 1 av 2 godkjent</em>: some cases are not «Godkjent for kjøring» yet.</li>
         <li><em>Venter på svar · N testtilfeller</em>: someone else must answer before those cases can be approved.</li>
         <li><em>Kan ikke kjøres ennå</em>: every case is approved, but one has a hindrance (for example a missing precondition).</li>
-        <li><em>Klar for kjøring · N testtilfeller</em>: every active case is approved and nothing stops the run.</li>
+        <li data-testid="guide-mt-plan-limited"><em>Godkjent – ikke klar · N mangler</em> (amber): every case is approved and none has a hindrance, but something the
+            plan's details show still limits the run — an approved case with testability gaps (for example required Test Data not linked), a case whose source changed,
+            or scenarios in the testplan without a test case. Hover over it to see the list. The plan never says «Klar for kjøring» next to those.</li>
+        <li><em>Klar for kjøring · N testtilfeller</em>: every active case is approved, nothing stops the run and nothing limits it.</li>
     </ul>
-    <p>When the run has started, the card shows how it goes instead, and its colour changes: <em>Kjøres · X av Y scenarioer</em> (blue), and when every scenario has a result
+    <p>When the run has started, the card shows how it goes instead, and its colour changes: <em>Kjøres · X av Y scenarioer</em> (blue; <em>Kjøres · X av Y testtilfeller</em>
+        when every scenario has a result but some of its test cases are still «Ikke kjørt»), and when every test case has a result
         the plan is marked as finished with a ✓ badge: <em>Gjennomført · alle bestått</em> (green), <em>Gjennomført · N blokkert</em> (amber) or <em>Gjennomført med feil · N feilet</em> (red).</p>
     <h3 id="case-execution" class="ug-subtitle">Running the test cases: Testgjennomføring</h3>
     <p data-testid="guide-mt-case-execution"><em>Testgjennomføring</em> (the <em>Kjør</em> stage, <code>/manual-testing/plan-execution</code>) lists the plan's scenarios, and under each

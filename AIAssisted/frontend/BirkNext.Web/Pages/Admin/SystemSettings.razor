@@ -146,7 +146,8 @@ else if (_settings is not null)
             @* ══ General ══════════════════════════════════════════════════════════════ *@
             @if (_activeSection == "general")
             {
-                <BirkNext.Web.Components.Admin.SettingsOverview ConfigIssueCount="_configHealthIssueCount" GitPrerequisites="_gitPrerequisites" OnOpenSection="SetSection" OnRefresh="RefreshOverviewAsync" />
+                <BirkNext.Web.Components.Admin.SettingsOverview ConfigIssueCount="_configHealthIssueCount" ConfigFailCount="_configHealthFailCount"
+                    ConfigUnavailableCount="@(_configHealthReport?.UnavailableCount ?? 0)" ConfigHealth="@ConfigHealthReadState" GitPrerequisites="_gitPrerequisites" OnOpenSection="SetSection" OnRefresh="RefreshOverviewAsync" />
                 <BirkNext.Web.Components.Admin.ApplicationBuildCard />
                 <BirkNext.Web.Components.Admin.RuntimeEnvironmentCard />
                 <div class="settings-card settings-card-full-width ss-general" role="region" aria-label="General" data-testid="ss-general">
@@ -193,9 +194,11 @@ else if (_settings is not null)
                     {
                         <!-- Summary cards -->
                         <div class="ss-status-bar" style="margin-bottom:1.5rem">
-                            <span class="ss-status-pill @(_configHealthReport.OverallStatus == SystemSettingsStatus.Pass ? "ss-status-pill-ok" : _configHealthReport.OverallStatus == SystemSettingsStatus.Fail ? "ss-status-pill-error" : "ss-status-pill-warn")">
+                            @* 2026-12-13 (status honesty): the backend counts Unavailable as Warning in the overall status; with no warning and no failure the
+                               headline says «Some checks unavailable» in neutral, as the Unavailable pill beside it does (nothing is known to be wrong). *@
+                            <span class="ss-status-pill @OverallPillClass(_configHealthReport)" data-testid="ss-config-overall" title="@OverallTooltip(_configHealthReport)">
                                 <span class="ss-status-label">Overall Status</span>
-                                <span class="ss-status-value">@_configHealthReport.OverallStatus</span>
+                                <span class="ss-status-value">@OverallText(_configHealthReport)</span>
                             </span>
                             <span class="ss-status-pill">
                                 <span class="ss-status-label">Passed</span>
@@ -217,7 +220,7 @@ else if (_settings is not null)
                             }
                             @if (_configHealthReport.UnavailableCount > 0)
                             {
-                                <span class="ss-status-pill ss-status-pill-warn">
+                                <span class="ss-status-pill" title="These checks could not read what they need; they are not known to pass or fail.">
                                     <span class="ss-status-label">Unavailable</span>
                                     <span class="ss-status-value">@_configHealthReport.UnavailableCount</span>
                                 </span>
@@ -870,6 +873,7 @@ else if (_settings is not null)
                     Title="ReviewContext Validation"
                     Description="Developer-only diagnostic that builds a ReviewContext from the current project's documents and validates its canonical metrics. ReviewContext feeds the analysis Flow and Traceability views and Implementation Review; other reviews read their own sources."
                     Message="@_reviewContextValidationMessage"
+                    MessageSeverity="@_reviewContextValidationSeverity"
                     HasRun="@(_reviewContextReport is not null)"
                     RunAreaTitle="Run Validation"
                     RunLabel="Run Validation"
@@ -1079,7 +1083,15 @@ else if (_settings is not null)
     private bool _docHealthComputed;
     private List<DocHealthFinding> _docHealthFindings = [];
     /// <summary>2026-12-06: the findings that need attention (passed checks are findings too, but not issues).</summary>
-    private int _docHealthIssueCount => _docHealthFindings.Count(f => f.Severity != "Pass");
+    // 2026-12-13 (status honesty): a check that could not run (Unavailable) is not an issue: not counted in the badge, not shown as a warning.
+    private int _docHealthIssueCount => _docHealthFindings.Count(f => f.Severity is not ("Pass" or "Unavailable" or "Info"));
+
+    /// <summary>A Documentation Health finding's row status: Error → Fail, Pass → Pass, Unavailable → Unavailable, Info → Info, else Warning.</summary>
+    internal static SystemSettingsStatus DocHealthStatus(string severity) => severity switch
+    {
+        "Error" => SystemSettingsStatus.Fail, "Pass" => SystemSettingsStatus.Pass, "Unavailable" => SystemSettingsStatus.Unavailable, "Info" => SystemSettingsStatus.Info,
+        _ => SystemSettingsStatus.Warning,
+    };
 
     // Runtime Diagnostics
     private ExtractionSessionSnapshot? _extractionSnapshot;
@@ -1155,6 +1167,8 @@ else if (_settings is not null)
     private EnvironmentDiagnosticsReportDto? _envDiagReport;
     private bool _envDiagRunning;
     private string? _envDiagMessage;
+    /// <summary>2026-12-13 (status honesty): the ReviewContext message was always green, also for «nothing was evaluated» and for failed findings.</summary>
+    private AlertSeverity _reviewContextValidationSeverity = AlertSeverity.Info;
     private AlertSeverity _envDiagMessageSeverity = AlertSeverity.Success;
     private string? _envDiagErrorDetails;
     private string? _envDiagStackTrace;
@@ -1249,6 +1263,28 @@ else if (_settings is not null)
     /// it could say «2 issues» next to «Overall Pass».</summary>
     private int _configHealthIssueCount =>
         (_configHealthReport is { } report ? report.FailCount + report.WarningCount : 0) + OtherConfigurationIssues.Count;
+
+    /// <summary>2026-12-13 (status honesty): the failing part of <see cref="_configHealthIssueCount"/> (red on the overview); the report's warnings
+    /// stay amber. The other checks (Git Sources failures, navigation, Azure DevOps token, migrations) count as failures, as before.</summary>
+    private int _configHealthFailCount => (_configHealthReport?.FailCount ?? 0) + OtherConfigurationIssues.Count;
+
+    /// <summary>Configuration Health is being read (the overview says «Checking…», not «Could not be read», until the answer is in).</summary>
+    private bool _configHealthReading;
+
+    private string ConfigHealthReadState => _configHealthReport is not null ? BirkNext.Web.Components.Admin.SettingsOverview.ConfigHealthRead
+        : _configHealthLoaded && !_configHealthReading ? BirkNext.Web.Components.Admin.SettingsOverview.ConfigHealthFailed : BirkNext.Web.Components.Admin.SettingsOverview.ConfigHealthLoading;
+
+    /// <summary>True when the overall «Warning» comes only from checks that could not be read (no warning, no failure).</summary>
+    internal static bool OnlyUnavailable(ConfigurationHealthReport r) =>
+        r.OverallStatus == SystemSettingsStatus.Warning && r.WarningCount == 0 && r.FailCount == 0 && r.UnavailableCount > 0;
+    internal static string OverallText(ConfigurationHealthReport r) => OnlyUnavailable(r) ? "Some checks unavailable" : r.OverallStatus.ToString();
+    internal static string OverallPillClass(ConfigurationHealthReport r) => OnlyUnavailable(r) ? "" : r.OverallStatus switch
+    {
+        SystemSettingsStatus.Pass => "ss-status-pill-ok", SystemSettingsStatus.Fail => "ss-status-pill-error", SystemSettingsStatus.Info => "", _ => "ss-status-pill-warn",
+    };
+    internal static string OverallTooltip(ConfigurationHealthReport r) => OnlyUnavailable(r)
+        ? $"No check failed or warned; {r.UnavailableCount} could not be read, so they are not known to pass."
+        : $"{r.PassCount} passed, {r.WarningCount} warnings, {r.FailCount} failures, {r.UnavailableCount} unavailable.";
 
     /// <summary>Configuration checks the backend report does not hold (Git Sources, navigation, Azure DevOps token, migrations), each named.</summary>
     private List<(string Name, string Detail)> OtherConfigurationIssues
@@ -1390,32 +1426,32 @@ else if (_settings is not null)
     [
         DiagnosticSection("Application", "Application identity and package metadata",
         [
-            DiagnosticItem("Name", OrUnknown(_settings.Application.ApplicationName), SystemSettingsStatus.Pass, "Configured application name.", ""),
-            DiagnosticItem("Environment", OrUnknown(_settings.Application.Environment), SystemSettingsStatus.Pass, "Configured application environment.", ""),
-            DiagnosticItem("Version", OrUnknown(_settings.Application.Version), SystemSettingsStatus.Pass, "Application version.", ""),
+            DiagnosticItem("Name", OrUnknown(_settings.Application.ApplicationName), Present(_settings.Application.ApplicationName), "Configured application name.", ""),
+            DiagnosticItem("Environment", OrUnknown(_settings.Application.Environment), Present(_settings.Application.Environment), "Configured application environment.", ""),
+            DiagnosticItem("Version", OrUnknown(_settings.Application.Version), Present(_settings.Application.Version), "Application version.", ""),
             DiagnosticItem("Build", OrUnknown(_settings.Application.BuildNumber), string.IsNullOrWhiteSpace(_settings.Application.BuildNumber) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Build number.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Commit", OrUnknown(_settings.Application.CommitSha), string.IsNullOrWhiteSpace(_settings.Application.CommitSha) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Source commit SHA.", "", DiagnosticInfoKind.Empty),
-            DiagnosticItem("Package Mode", OrUnknown(_settings.Application.PackageMode), SystemSettingsStatus.Pass, "Application package mode.", "")
+            DiagnosticItem("Package Mode", OrUnknown(_settings.Application.PackageMode), Present(_settings.Application.PackageMode), "Application package mode.", "")
         ]),
         DiagnosticSection("Frontend", "Frontend endpoint and hosting configuration",
         [
             DiagnosticItem("Frontend URL", OrUnknown(_settings.Frontend.FrontendBaseUrl), string.IsNullOrWhiteSpace(_settings.Frontend.FrontendBaseUrl) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured frontend base URL.", ""),
             DiagnosticItem("API Base URL", OrUnknown(_settings.Frontend.ApiBaseUrl), string.IsNullOrWhiteSpace(_settings.Frontend.ApiBaseUrl) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured API base URL.", ""),
             DiagnosticItem("GraphQL", OrUnknown(_settings.Frontend.GraphQlEndpoint), string.IsNullOrWhiteSpace(_settings.Frontend.GraphQlEndpoint) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured GraphQL endpoint.", ""),
-            DiagnosticItem("Environment", OrUnknown(_settings.Frontend.EnvironmentName), SystemSettingsStatus.Pass, "Frontend environment name.", ""),
+            DiagnosticItem("Environment", OrUnknown(_settings.Frontend.EnvironmentName), Present(_settings.Frontend.EnvironmentName), "Frontend environment name.", ""),
             DiagnosticItem("Hosting", _settings.Frontend.StaticHostingMode ? "Blazor WASM" : "Server-side", SystemSettingsStatus.Pass, "Frontend hosting mode.", "")
         ]),
         DiagnosticSection("Backend", "Backend endpoint and runtime configuration",
         [
             DiagnosticItem("Base URL", OrUnknown(_settings.Backend.BackendBaseUrl), string.IsNullOrWhiteSpace(_settings.Backend.BackendBaseUrl) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured backend base URL.", ""),
-            DiagnosticItem("Environment", OrUnknown(_settings.Backend.AspNetCoreEnvironment), SystemSettingsStatus.Pass, "ASP.NET Core environment.", ""),
+            DiagnosticItem("Environment", OrUnknown(_settings.Backend.AspNetCoreEnvironment), Present(_settings.Backend.AspNetCoreEnvironment), "ASP.NET Core environment.", ""),
             DiagnosticItem("Listening URLs", OrUnknown(_settings.Backend.ListeningUrls), string.IsNullOrWhiteSpace(_settings.Backend.ListeningUrls) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Backend listening URLs.", ""),
             DiagnosticItem("CORS Origins", OrUnknown(_settings.Backend.CorsAllowedOrigins), string.IsNullOrWhiteSpace(_settings.Backend.CorsAllowedOrigins) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured CORS origins.", "")
         ]),
         DiagnosticSection("Database", "Database connection metadata without sensitive values",
         [
-            DiagnosticItem("Mode", OrUnknown(_settings.Database.Mode), SystemSettingsStatus.Pass, "Database mode.", ""),
-            DiagnosticItem("Provider", OrUnknown(_settings.Database.Provider), SystemSettingsStatus.Pass, "Database provider.", ""),
+            DiagnosticItem("Mode", OrUnknown(_settings.Database.Mode), _settings.Database.Mode is "Unknown" or "Unverified" ? SystemSettingsStatus.Warning : Present(_settings.Database.Mode), "Database mode.", ""),
+            DiagnosticItem("Provider", OrUnknown(_settings.Database.Provider), Present(_settings.Database.Provider), "Database provider.", ""),
             DiagnosticItem("Host", OrUnknown(_settings.Database.Host), string.IsNullOrWhiteSpace(_settings.Database.Host) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Database host.", ""),
             DiagnosticItem("Port", _settings.Database.Port > 0 ? _settings.Database.Port.ToString() : "Not configured", _settings.Database.Port > 0 ? SystemSettingsStatus.Pass : SystemSettingsStatus.Unavailable, "Database port.", ""),
             DiagnosticItem("Database", OrUnknown(_settings.Database.DatabaseName), string.IsNullOrWhiteSpace(_settings.Database.DatabaseName) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Database name.", ""),
@@ -1428,7 +1464,7 @@ else if (_settings is not null)
         [
             DiagnosticItem("Compose Project", OrUnknown(_settings.Runtime.ComposeProjectName), string.IsNullOrWhiteSpace(_settings.Runtime.ComposeProjectName) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Docker Compose project name.", ""),
             DiagnosticItem("Expected Volume", OrUnknown(_settings.Runtime.ExpectedDatabaseVolume), string.IsNullOrWhiteSpace(_settings.Runtime.ExpectedDatabaseVolume) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Expected database volume.", ""),
-            DiagnosticItem("Package Mode", OrUnknown(_settings.Runtime.PackageMode), SystemSettingsStatus.Pass, "Runtime package mode.", ""),
+            DiagnosticItem("Package Mode", OrUnknown(_settings.Runtime.PackageMode), Present(_settings.Runtime.PackageMode), "Runtime package mode.", ""),
             DiagnosticItem("Package Root", OrUnknown(_settings.Runtime.LocalPackageRoot), string.IsNullOrWhiteSpace(_settings.Runtime.LocalPackageRoot) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Local package root.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Published", _settings.Runtime.RunningFromPublishedArtifact ? "Yes" : "No", SystemSettingsStatus.Pass, "Whether the app is running from a published artifact.", "")
         ]),
@@ -1461,7 +1497,7 @@ else if (_settings is not null)
                     group.Select(finding => DiagnosticItem(
                         finding.Description,
                         finding.Detail ?? "",
-                        finding.Severity switch { "Error" => SystemSettingsStatus.Fail, "Pass" => SystemSettingsStatus.Pass, _ => SystemSettingsStatus.Warning },
+                        DocHealthStatus(finding.Severity),
                         finding.Description,
                         ""))))
                 .ToList();
@@ -1484,10 +1520,10 @@ else if (_settings is not null)
             AnalysisSessionRows.Select(row => RuntimeItem(row.Name, row.Reason, row.Status, row.Prerequisites))),
         DiagnosticSection("Application", "Application runtime details",
         [
-            DiagnosticItem("Build version", OrUnavailable(_settings?.Application.Version), SystemSettingsStatus.Pass, "Configured application version.", ""),
-            DiagnosticItem("Build number", OrUnavailable(_settings?.Application.BuildNumber), SystemSettingsStatus.Pass, "Configured application build number.", ""),
-            DiagnosticItem("Environment", OrUnavailable(_settings?.Application.Environment), SystemSettingsStatus.Pass, "Configured application environment.", ""),
-            DiagnosticItem("Host environment", OrUnavailable(HostEnvironment.Environment), SystemSettingsStatus.Pass, "Current frontend host environment.", ""),
+            DiagnosticItem("Build version", OrUnavailable(_settings?.Application.Version), Present(_settings?.Application.Version), "Configured application version.", ""),
+            DiagnosticItem("Build number", OrUnavailable(_settings?.Application.BuildNumber), string.IsNullOrWhiteSpace(_settings?.Application.BuildNumber) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Configured application build number.", ""),
+            DiagnosticItem("Environment", OrUnavailable(_settings?.Application.Environment), Present(_settings?.Application.Environment), "Configured application environment.", ""),
+            DiagnosticItem("Host environment", OrUnavailable(HostEnvironment.Environment), Present(HostEnvironment.Environment), "Current frontend host environment.", ""),
             DiagnosticItem("Current project", OrNone(Workspace.CurrentProject), string.IsNullOrWhiteSpace(Workspace.CurrentProject) ? SystemSettingsStatus.Info : SystemSettingsStatus.Pass, "Current browser/session project.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Feature flags", FeatureFlagSummary, AllEditableFeatures.Any() ? SystemSettingsStatus.Pass : SystemSettingsStatus.Unavailable, "Feature visibility summary.", "")
         ])
@@ -1620,7 +1656,8 @@ else if (_settings is not null)
     {
         get
         {
-            yield return new("Empty workspace reset works", WorkspaceArtifacts.Count == 0 ? StatusPass : StatusNotAvailable, WorkspaceArtifacts.Count == 0 ? "Verified by current empty state" : "Workspace loaded", WorkspaceArtifacts.Count == 0 ? "No workspace is loaded and no release state is available." : "Load-state reset cannot be observed while a workspace is active.");
+            // 2026-12-13 (status honesty): an empty workspace is a fact, not a verified reset (nothing was reset and checked): Info, never Passed.
+            yield return new("Empty workspace reset works", WorkspaceArtifacts.Count == 0 ? StatusInfo : StatusNotAvailable, WorkspaceArtifacts.Count == 0 ? "Not checked: no workspace is loaded" : "Workspace loaded", WorkspaceArtifacts.Count == 0 ? "No workspace is loaded and no release state is available." : "Load-state reset cannot be observed while a workspace is active.");
         }
     }
 
@@ -1847,6 +1884,7 @@ else if (_settings is not null)
         if (!_configHealthLoaded)
         {
             _configHealthLoaded = true;
+            _configHealthReading = true;
             try
             {
                 _configHealthReport = await AdminApi.GetConfigurationHealthAsync();
@@ -1855,6 +1893,7 @@ else if (_settings is not null)
             {
                 _configHealthReport = null;
             }
+            _configHealthReading = false;
             StateHasChanged();
         }
 
@@ -2235,6 +2274,7 @@ else if (_settings is not null)
             _reviewContextValidationMessage = _projectDocuments is null
                 ? "No current project is selected and no artifacts are imported, so nothing was evaluated."
                 : $"No documents found for {_projectDocuments.Source}, so nothing was evaluated.";
+            _reviewContextValidationSeverity = AlertSeverity.Info;
             StateHasChanged();
             return;
         }
@@ -2253,6 +2293,7 @@ else if (_settings is not null)
             OrUnavailable(Workspace.CurrentProject));
 
         _reviewContextValidationMessage = $"Validation complete for {_projectDocuments.Source}: {_reviewContextReport.Summary}.";
+        _reviewContextValidationSeverity = DiagnosticMessageSeverity(ReviewContextValidationSummary);
         StateHasChanged();
     }
 
@@ -2265,6 +2306,7 @@ else if (_settings is not null)
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         await CopyAsync(json);
         _reviewContextValidationMessage = "ReviewContext validation JSON copied to clipboard.";
+        _reviewContextValidationSeverity = AlertSeverity.Success;
         StateHasChanged();
     }
 
@@ -2274,6 +2316,7 @@ else if (_settings is not null)
 
         await CopyAsync(BuildReviewContextValidationHtml(_reviewContextReport));
         _reviewContextValidationMessage = "ReviewContext validation HTML copied to clipboard.";
+        _reviewContextValidationSeverity = AlertSeverity.Success;
         StateHasChanged();
     }
 
@@ -2318,7 +2361,8 @@ else if (_settings is not null)
                 _envDiagStackTrace = null;
                 _envDiagMessage = BuildEnvironmentDiagnosticsSummary(_envDiagReport);
                 // A run that returned no checks is not a success: it says so in a neutral tone (never green, never red).
-                _envDiagMessageSeverity = (_envDiagReport.Summary?.TotalCount ?? 0) == 0 ? AlertSeverity.Info : AlertSeverity.Success;
+                // 2026-12-13 (status honesty): the tone follows the counts the message names — green only when nothing failed, warned or was unavailable.
+                _envDiagMessageSeverity = DiagnosticMessageSeverity(_envDiagReport.Summary);
             }
             else
             {
@@ -2407,6 +2451,20 @@ else if (_settings is not null)
         sb.AppendLine("</body></html>");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): the tone of a diagnostics result message, from the same counts the message and the summary show. Failed → red;
+    /// warnings → amber; only unavailable or no checks → neutral (nothing is known to be wrong, nothing is known to pass); green only when every
+    /// check passed.
+    /// </summary>
+    internal static AlertSeverity DiagnosticMessageSeverity(StatusSummaryDto? summary) => summary switch
+    {
+        null or { TotalCount: 0 } => AlertSeverity.Info,
+        { FailCount: > 0 } => AlertSeverity.Danger,
+        { WarningCount: > 0 } => AlertSeverity.Warning,
+        { UnavailableCount: > 0 } => AlertSeverity.Info,
+        _ => AlertSeverity.Success,
+    };
 
     internal static string BuildEnvironmentDiagnosticsSummary(EnvironmentDiagnosticsReportDto report)
     {
@@ -2504,7 +2562,7 @@ else if (_settings is not null)
         var items = new List<SettingsItemDto>
         {
             DiagnosticItem("Provider", OrUnknown(_settings.Logging.Provider), string.IsNullOrWhiteSpace(_settings.Logging.Provider) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Logging provider.", ""),
-            DiagnosticItem("Level", OrUnknown(_settings.Logging.MinimumLevel), SystemSettingsStatus.Pass, "Minimum logging level.", ""),
+            DiagnosticItem("Level", OrUnknown(_settings.Logging.MinimumLevel), Present(_settings.Logging.MinimumLevel), "Minimum logging level.", ""),
             DiagnosticItem("Sinks", _settings.Logging.Sinks.Count > 0 ? string.Join(", ", _settings.Logging.Sinks) : "Not configured", _settings.Logging.Sinks.Count > 0 ? SystemSettingsStatus.Pass : SystemSettingsStatus.Unavailable, "Configured logging sinks.", ""),
             DiagnosticItem("Log Path", OrUnknown(_settings.Logging.LogPath), string.IsNullOrWhiteSpace(_settings.Logging.LogPath) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Configured log path.", ""),
             DiagnosticItem("Structured", _settings.Logging.StructuredLogging ? "Enabled" : "Disabled", _settings.Logging.StructuredLogging ? SystemSettingsStatus.Pass : SystemSettingsStatus.Warning, "Structured logging state.", _settings.Logging.StructuredLogging ? "" : "Enable structured logging for richer diagnostics.")
@@ -2667,6 +2725,10 @@ else if (_settings is not null)
 
     private static string FormatTimestamp(DateTimeOffset? value) =>
         value.HasValue ? value.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "Not available";
+
+    /// <summary>2026-12-13 (status honesty): a configuration value row passes only when there is a value; «Not configured» / «Not available» is
+    /// Unavailable, never a «Passed» row counted in «All N checks passed».</summary>
+    internal static SystemSettingsStatus Present(string? value) => string.IsNullOrWhiteSpace(value) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass;
 
     private static string OrUnknown(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "Not configured" : value;

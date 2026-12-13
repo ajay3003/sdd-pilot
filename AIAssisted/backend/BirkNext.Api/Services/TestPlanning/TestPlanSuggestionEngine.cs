@@ -284,6 +284,12 @@ public static partial class TestPlanSuggestionEngine
         if (observation != TestabilityFact.Known) blockers.Add("The actual outcome cannot be observed (no observation method)");
         var (readiness, readinessReason) = Readiness(draft, behaviour == TestabilityFact.Known
             || !string.IsNullOrWhiteSpace(expected) && draft.Generated.ExpectedBasis != ExpectedResultBasis.NeedsClarification);
+        // 2026-12-13 (status honesty): a guide-sourced case with a registered hindrance or an open question was counted «Klar til testing» while the
+        // same case was counted under «Hindring registrert» / «Venter på svar». The same blockers as a project case (AssessProjectCase) apply.
+        if (draft.Edits.BlockedBy is { Length: > 0 } hindrance) blockers.Add($"Blocked by a prerequisite: {hindrance}");
+        if (draft.Review == TestCaseReviewState.NeedsClarification) blockers.Add("A reviewer asked for clarification.");
+        if (draft.HasUnresolvedConflict && !blockers.Contains(ConflictReason)) blockers.Add(ConflictReason);
+        if (draft.SourceState == CaseSourceState.Removed) blockers.Add("Utgått scenario: finnes ikke lenger i gjeldende kildeversjon");
         var testability = new TestCaseTestability
         {
             InputMethod = input, TestData = data, ExpectedBehavior = behaviour, Observation = observation,

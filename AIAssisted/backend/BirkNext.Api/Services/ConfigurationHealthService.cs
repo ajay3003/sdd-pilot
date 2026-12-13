@@ -253,6 +253,7 @@ public sealed class ConfigurationHealthService : IConfigurationHealthService
         "Warning" => SystemSettingsStatus.Warning,
         "Fail" => SystemSettingsStatus.Fail,
         "Unavailable" => SystemSettingsStatus.Unavailable,
-        _ => SystemSettingsStatus.Pass
+        // 2026-12-13 (status honesty): a status word this mapping does not know is not a pass: it is neutral (Info, never counted as passed).
+        _ => SystemSettingsStatus.Info
     };
 }

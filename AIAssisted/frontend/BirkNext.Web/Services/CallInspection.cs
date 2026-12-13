@@ -82,6 +82,21 @@ public static class CallInspection
         _ => Tone.Neutral,
     };
 
+    /// <summary>2026-12-13 (status honesty): the tone of a whole answer — the HTTP status, lowered when a 2xx GraphQL answer carries errors
+    /// (Warn) or no data (Neutral), so a green «200 OK» never sits above «N errors» or «No data returned».</summary>
+    public static Tone ResponseTone(ObservedCall c)
+    {
+        var tone = StatusTone(c.StatusCode);
+        if (tone != Tone.Good || c.GraphQl is not { } g) return tone;
+        return g.ErrorCount > 0 ? Tone.Warn : !g.HasData ? Tone.Neutral : Tone.Good;
+    }
+
+    /// <summary>The GraphQL result tag: «N errors» (red), «No errors» green only when data came back; with no data it is neutral.</summary>
+    public static (string Text, BirkNext.Ui.UiColor Color) GraphQlTag(ObservedGraphQlResult g) =>
+        g.ErrorCount > 0 ? ($"{g.ErrorCount} error{(g.ErrorCount == 1 ? "" : "s")}", BirkNext.Ui.UiColor.Danger)
+        : g.HasData ? ("No errors", BirkNext.Ui.UiColor.Success)
+        : ("No errors · no data", BirkNext.Ui.UiColor.Neutral);
+
     /// <summary>2026-12-07 («OK OK: …»): the meaning without its own label when that label is the server's reason phrase already shown beside it.</summary>
     public static string StatusMeaning(int status, string? reason)
     {
@@ -223,6 +238,16 @@ public static class CallInspection
     public sealed record FieldDiff(DiffKind Kind, string Path, string? A, string? B);
 
     public sealed record CallComparison(List<(string Label, string A, string B)> Facts, List<FieldDiff> Fields, int SameFields, bool BodiesCompared, string? Note);
+
+    /// <summary>2026-12-13 (status honesty): what a comparison may claim. Same = status and every body field compared and equal; SameNotCompared
+    /// = nothing differs in what could be compared, but the bodies (or their values) were not compared; Differs = something differs.</summary>
+    public enum CompareVerdict { Same, SameNotCompared, Differs }
+
+    /// <summary>The verdict from the facts shown (<paramref name="shownFacts"/>) and the field differences of the same comparison.</summary>
+    public static CompareVerdict Verdict(CallComparison cmp, int shownFacts) =>
+        shownFacts + cmp.Fields.Count > 0 ? CompareVerdict.Differs
+        : !cmp.BodiesCompared || cmp.Note is not null ? CompareVerdict.SameNotCompared
+        : CompareVerdict.Same;
 
     public static CallComparison Compare(ObservedCall a, ObservedCall b)
     {

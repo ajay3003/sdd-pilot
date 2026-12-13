@@ -1,4 +1,5 @@
 using BirkNext.LocalHttpsProxy;
+using BirkNext.Readiness;
 using BirkNext.Web.Models;
 
 namespace BirkNext.Web.Services;
@@ -15,7 +16,7 @@ public enum AuthWorkflowStepState { Done, Current, Waiting, Blocked, NotApplicab
 /// <summary>One step of the guided flow: its state, one sentence, and at most one action (an existing prerequisite action id, or one of
 /// the workflow's own: verify, discovery, check, review).</summary>
 public sealed record AuthWorkflowStep(string Id, string Title, AuthWorkflowStepState State, string StatusLabel, string Explanation,
-    string? ActionLabel = null, string? ActionId = null, string? DisabledReason = null);
+    string? ActionLabel = null, string? ActionId = null, string? DisabledReason = null, int Pending = 0);
 
 /// <summary>The unattended identity as the Authentication tab can see it (System Settings owns it). Never a secret.</summary>
 public sealed record UnattendedIdentityStatus(bool Configured, string IdentityType, string? CredentialReference, string? LastVerification, bool? LastVerificationPassed);
@@ -203,7 +204,8 @@ public static class AuthenticationWorkflow
         return new("api-sign-ins", title, refused ? AuthWorkflowStepState.Blocked : AuthWorkflowStepState.Current, label,
             "BirkNext signs in each API for you: «Open in dedicated browser» on a line (or «Sign in to all remaining») opens the API's page in the dedicated browser, " +
             "in the tab you signed in with, and searches there (Person: /person, search «Anand»). You only sign in (with MFA) if the application asks. " +
-            "Sign-ins are then checked automatically; «Check sign-ins» is only a fallback. Until an API is signed in, its runs are refused (HTTP 401) and not judged.");
+            "Sign-ins are then checked automatically; «Check sign-ins» is only a fallback. Until an API is signed in, its runs are refused (HTTP 401) and not judged.",
+            Pending: needed.Count - signedIn);
     }
 
     /// <summary>
@@ -248,6 +250,9 @@ public static class AuthenticationWorkflow
         var (status, detail) = (configuration, session, testing) switch
         {
             (AuthConfigurationDimension.Conflict, _, _) => ("Configuration needs review", "A detected value differs from the saved configuration. Nothing was changed."),
+            // 2026-12-13 (status honesty): a verified session with APIs still not signed in says so in the title; the box is not green (Readiness).
+            (_, AuthSessionDimension.Authenticated, AuthTestingDimension.Verified) when PendingApis(steps) is > 0 and var n =>
+                ($"Signed in — Session verified · {n} API{(n == 1 ? "" : "s")} not signed in", "Runs for the APIs that are not signed in are refused (HTTP 401): see «Sign-in per API»."),
             (_, AuthSessionDimension.Authenticated, AuthTestingDimension.Verified) => ("Signed in — Session verified", "Authenticated testing can use this session."),
             (_, AuthSessionDimension.Authenticated, _) => ("Signed in — Verify the session", "A session was observed; verify it before relying on it."),
             (_, AuthSessionDimension.Expired, _) => ("Session expired — Sign in again", "The captured session is no longer valid."),
@@ -258,6 +263,31 @@ public static class AuthenticationWorkflow
             _ => ($"{ConfigLabel(configuration)} — Sign-in not started", ""),
         };
         return new(mode, configuration, session, testing, status, detail, steps);
+    }
+
+    private static int PendingApis(IEnumerable<AuthWorkflowStep> steps) => steps.FirstOrDefault(s => s.Id == "api-sign-ins")?.Pending ?? 0;
+
+    /// <summary>
+    /// 2026-12-13 (status honesty: the status box was green «Signed in — Session verified» above «1 of 3 APIs signed in»): whether the attended
+    /// sign-in is fully ready, decided by the readiness engine from the steps the tab lists. A configuration conflict or a blocked step blocks;
+    /// a session that is not verified blocks the green state; APIs not signed in are a limit (their runs are refused). Green only when Ready.
+    /// </summary>
+    public static ReadinessEvaluation Readiness(AuthenticationWorkflowState state)
+    {
+        var facts = new List<ReadinessFact>();
+        if (state.Configuration == AuthConfigurationDimension.Conflict)
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, "Configuration needs review", "a detected value differs from the saved configuration"));
+        foreach (var blocked in state.Steps.Where(s => s.State == AuthWorkflowStepState.Blocked))
+            facts.Add(ReadinessFact.Blocker(ReadinessAreas.SignIn, blocked.Title, blocked.StatusLabel));
+        var verified = state.Mode == AuthenticationMode.Unattended
+            ? state.Steps.Any(s => s.Id == "verify" && s.State == AuthWorkflowStepState.Done)
+            : state.Testing == AuthTestingDimension.Verified;
+        facts.Add(verified ? ReadinessFact.Ok(ReadinessAreas.SignIn, "Session verified")
+            : ReadinessFact.Blocker(ReadinessAreas.SignIn, "Session not verified", state.PrimaryStatus));
+        if (PendingApis(state.Steps) is > 0 and var n)
+            facts.Add(ReadinessFact.Limit(ReadinessAreas.SignIn, $"{n} API{(n == 1 ? "" : "s")} not signed in", "runs for those APIs are refused (HTTP 401)",
+                new ReadinessFix("Sign in per API", ActionId: ApiSignInsAction)));
+        return ReadinessEngine.Evaluate(facts, new ReadinessLines(Ready: "Authenticated testing can use this session"));
     }
 
     public static string ConfigLabel(AuthConfigurationDimension c) => c switch

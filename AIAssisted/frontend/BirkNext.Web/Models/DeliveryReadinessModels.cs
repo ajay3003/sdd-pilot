@@ -40,6 +40,9 @@ public sealed class DeliveryGate
     public double Score             { get; init; }    // 0–100
     public List<string> PassedChecks { get; init; } = [];
     public List<string> FailedChecks { get; init; } = [];
+    /// <summary>2026-12-13 (status honesty): checks that could not be assessed (an input was not loaded). Never counted as passed or failed, left out
+    /// of the score, and they keep the gate from «Ready».</summary>
+    public List<string> SkippedChecks { get; init; } = [];
     public List<ReadinessBlocker> Blockers { get; init; } = [];
 }
 

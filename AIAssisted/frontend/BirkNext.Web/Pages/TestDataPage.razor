@@ -227,7 +227,8 @@
                                                         </span>
                                                         @if (_rowStatus is { } rowStatus && rowStatus.Alias == asset.Alias) { <span class="td-row-status" role="status" data-testid="td-row-status">@rowStatus.Text</span> }</th>
                                                     <td data-label="Type" data-testid="td-data-type">@TestDataDataTypes.Label(P.DataType(asset))</td>
-                                                    <td data-label="Status"><Tag Color="@BirkNext.Web.Services.TestDataPresentation.ToneColor(P.StatusTone(status))" Class="@($"td-pill-{(P.StatusTone(status))}")" data-testid="td-status">@TestDataCatalogRules.Label(status)</Tag></td>
+                                                    @{ var statusCell = P.RowStatus(status, asset, asset.Ownership == TestDataOwnership.Generated && TestDataValueVersions.Changed(asset, catalog.Assets).Count > 0); }
+                                                    <td data-label="Status"><Tag Color="@BirkNext.Web.Services.TestDataPresentation.ToneColor(statusCell.Tone)" Class="@($"td-pill-{statusCell.Tone}")" Title="@statusCell.Tooltip" data-testid="td-status">@statusCell.Text</Tag></td>
                                                     <td data-label="Used by" data-testid="td-consumers"><span data-testid="td-used-count">@P.UsedBy(consumerCount, PlanCaseCount(asset))</span>
                                                         @if (consumerCount > 0) { <Button Variant="ButtonVariant.Link" data-testid="td-view-usages" aria-label="@($"View usages of {asset.Alias}")" OnClick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Usages)">View usages</Button> }</td>
                                                     <td class="td-row-action"><div class="td-row-actions">

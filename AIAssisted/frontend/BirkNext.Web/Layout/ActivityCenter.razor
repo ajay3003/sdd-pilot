@@ -10,7 +10,8 @@
 {
 <div class="ac" data-testid="activity-center">
     @* 2026-12-13: the header pill is the kit's StatusPill (as the sign-in pill beside it); blue and pulsing while work runs. *@
-    <StatusPill Color="@(_active.Count > 0 ? UiColor.Info : UiColor.Neutral)" Pulse="_active.Count > 0" OnClick="Toggle" Tooltip="Activity"
+    @* 2026-12-13 (status honesty): with nothing running, a failed operation the panel still lists turns the pill amber («Activity · 1 failed»). *@
+    <StatusPill Color="@PillColor(_active.Count, Failed)" Pulse="_active.Count > 0" OnClick="Toggle" Tooltip="@PillTooltip(_active.Count, Failed)"
                 data-testid="activity-toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="activity-panel">
         <span data-testid="activity-summary">@Summary</span>
     </StatusPill>
@@ -113,9 +114,20 @@
     }
 
     /// <summary>"M2LB — Importing project · 65%", "2 operations running", or "Activity" when nothing runs.</summary>
+    private int Failed => _all.Count(o => o.Status == OperationStatus.Failed);
+
+    /// <summary>Blue while work runs; amber when nothing runs and an operation in the list failed; neutral otherwise.</summary>
+    public static UiColor PillColor(int active, int failed) => active > 0 ? UiColor.Info : failed > 0 ? UiColor.Warning : UiColor.Neutral;
+
+    public static string PillTooltip(int active, int failed) => active == 0 && failed > 0
+        ? $"{failed} operation{(failed == 1 ? "" : "s")} failed. Open Activity to see the error."
+        : "Activity";
+
+    public static string SummaryText(int active, int failed) => active == 0 && failed > 0 ? $"Activity · {failed} failed" : "Activity";
+
     private string Summary => _active.Count switch
     {
-        0 => "Activity",
+        0 => SummaryText(0, Failed),
         1 when _active[0] is var op => $"{op.Context.ProjectLabel} — {op.Stage}{(op.Percent is { } p && op.Unit != "stages" ? $" · {p}%" : "")}",
         var n => $"{n} operations running",
     };

@@ -547,7 +547,8 @@ public sealed class AltinnSubmissionUiTests : BunitContext
         {
             Parts = [.. Contract.Parts.Take(3), new(AltinnContractPartKind.ProcessDefinition, true, AltinnContractSourceKind.DeployedOpenApi,
                 "Confirmed for the current operation: process/next × 1 from Task_1 (data), then the process must have ended.")],
-            Complete = true, Missing = [], ProcessTasks = [new("Task_1", "data")],
+            // 2026-12-13 (status honesty): a contract confirmed from the deployed contract was read from TT02 (Current); «Contract complete» is green only then.
+            Complete = true, Missing = [], ProcessTasks = [new("Task_1", "data")], Freshness = AltinnContractFreshness.Current,
             Process = new()
             {
                 Status = AltinnProcessContractStatus.ConfirmedForCurrentOperation, Summary = "Confirmed for the current operation.", Sources = ["TT02 deployed OpenAPI contract"],

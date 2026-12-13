@@ -149,7 +149,8 @@ public static class GovernanceGate
     /// <summary>
     /// The gate decision for one action. Effective level = override (with its source) ?? policy default. Modules, when given, keep findings of those
     /// modules plus global findings (no module): an unrelated module's finding never blocks this scope. An unwaived Blocking finding blocks; a waived one
-    /// passes WITH the exception shown; warnings give Ready with limitations; a Not assessed finding (nothing interpreted) gives Not assessed.
+    /// passes WITH the exception shown; warnings or an analysis limitation give Ready with limitations; a Not assessed finding (nothing
+    /// interpreted) gives Not assessed unless something blocks.
     /// </summary>
     public static GateResult Evaluate(GateAction action, IReadOnlyList<GovernanceFinding> findings, Guid? interpretationId, DateTimeOffset now,
         IReadOnlyCollection<string>? modules = null, IReadOnlyList<GovernanceWaiver>? waivers = null, IReadOnlyList<GovernanceOverride>? overrides = null)
@@ -171,11 +172,17 @@ public static class GovernanceGate
         var blocking = weighed.Count(w => w.Level == FindingLevel.Blocking && w.Waiver is null);
         var waived = weighed.Count(w => w.Waiver is not null);
         var warnings = weighed.Count(w => w.Level == FindingLevel.Warning);
+        // 2026-12-13 (status honesty): an analysis limitation stays Informational (nobody's review task), but it limits what the gate can
+        // conclude, so the gate never says plain «Ready» next to it. A blocking finding is decided before «Not assessed», so a gate never
+        // reads a neutral «Not assessed» while blocking findings are listed under it.
+        var limitations = weighed.Count(w => w.Finding.PolicyId == GovernancePolicies.Limitation.Id && w.Level == FindingLevel.Informational);
+        string Limits() => limitations > 0 ? $" {limitations} analysis limitation{(limitations == 1 ? "" : "s")} limit{(limitations == 1 ? "s" : "")} what this gate can conclude." : "";
         var (decision, reason) =
-            weighed.Any(w => w.Level == FindingLevel.NotAssessed) ? (GateDecision.NotAssessed, weighed.First(w => w.Level == FindingLevel.NotAssessed).Finding.WhyItMatters)
-            : blocking > 0 ? (GateDecision.Blocked, $"{blocking} blocking finding{(blocking == 1 ? "" : "s")} for {GovernancePolicies.ActionLabel(action).ToLowerInvariant()}.")
-            : waived > 0 ? (GateDecision.PassedWithException, $"{waived} blocking finding{(waived == 1 ? " is" : "s are")} accepted by a reviewed exception; the evidence is unchanged.")
-            : warnings > 0 ? (GateDecision.ReadyWithLimitations, $"{warnings} non-blocking warning{(warnings == 1 ? "" : "s")}.")
+            blocking > 0 ? (GateDecision.Blocked, $"{blocking} blocking finding{(blocking == 1 ? "" : "s")} for {GovernancePolicies.ActionLabel(action).ToLowerInvariant()}.")
+            : weighed.Any(w => w.Level == FindingLevel.NotAssessed) ? (GateDecision.NotAssessed, weighed.First(w => w.Level == FindingLevel.NotAssessed).Finding.WhyItMatters)
+            : waived > 0 ? (GateDecision.PassedWithException, $"{waived} blocking finding{(waived == 1 ? " is" : "s are")} accepted by a reviewed exception; the evidence is unchanged.{Limits()}")
+            : warnings > 0 ? (GateDecision.ReadyWithLimitations, $"{warnings} non-blocking warning{(warnings == 1 ? "" : "s")}.{Limits()}")
+            : limitations > 0 ? (GateDecision.ReadyWithLimitations, $"No policy needs attention for this action.{Limits()}")
             : (GateDecision.Ready, "No policy needs attention for this action.");
         return new(action, decision, reason, weighed, GovernancePolicies.PolicySetVersion, interpretationId, now, moduleSet is null ? [] : [.. moduleSet.Order(StringComparer.OrdinalIgnoreCase)]);
     }

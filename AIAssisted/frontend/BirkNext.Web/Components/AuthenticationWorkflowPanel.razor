@@ -401,8 +401,11 @@
         AuthConfigurationDimension.Detected => "Partially configured",
         _ => "Not configured",
     };
+    // 2026-12-13 (status honesty): green («ready») only when the readiness engine finds nothing missing in the steps below; APIs not signed in
+    // keep a verified session amber («review»), with the limit in the title and the tooltip.
+    private BirkNext.Readiness.ReadinessEvaluation Readiness => W.Readiness(State);
     private string Tone => State.Configuration == AuthConfigurationDimension.Conflict || State.Steps.Any(s => s.State == AuthWorkflowStepState.Blocked) ? "review"
-        : State.Testing == AuthTestingDimension.Verified ? "ready" : "info";
+        : Readiness.State switch { BirkNext.Readiness.ReadinessState.Ready => "ready", BirkNext.Readiness.ReadinessState.ReadyWithLimits => "review", _ => "info" };
     private SemanticStatus ConfigStatus => State.Configuration switch
     {
         AuthConfigurationDimension.Validated => SemanticStatus.Validated,

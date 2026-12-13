@@ -1,4 +1,5 @@
 using BirkNext.Web.Models;
+using RE = BirkNext.Readiness;
 
 namespace BirkNext.Web.Services;
 
@@ -60,10 +61,14 @@ public sealed class QAReadinessService : IQAReadinessService
         gaps.Sort((a, b) => a.Severity.CompareTo(b.Severity));
         recs.Sort((a, b) => a.Priority.CompareTo(b.Priority));
 
+        // 2026-12-13 (status honesty): the overall status never reads «Ready» while a category is not loaded — the score only covers what was
+        // assessed, so a missing category is a limit (the shared readiness engine decides; at most «Mostly Ready»).
+        var overallStatus = CapByAssessment(ToStatus(overall), [specScore, planScore, taskScore, traceScore, compScore]);
+
         return new QAReadinessReport
         {
             OverallScore   = overall,
-            OverallStatus  = ToStatus(overall),
+            OverallStatus  = overallStatus,
             Scores         = [specScore, planScore, taskScore, traceScore, compScore],
             Gaps           = gaps,
             Recommendations = recs,
@@ -76,7 +81,7 @@ public sealed class QAReadinessService : IQAReadinessService
                 TraceabilityScore  = traceScore.Score,
                 ComplianceScore    = compScore.Score,
                 OverallScore       = overall,
-                OverallStatus      = ToStatus(overall),
+                OverallStatus      = overallStatus,
             },
             HasConstitution  = constitution is not null,
             HasSpecification = spec         is not null,
@@ -428,39 +433,57 @@ public sealed class QAReadinessService : IQAReadinessService
         double overall = ComputeOverall(spec, plan, task, trace, comp);
         bool compOk    = !hasConstitution || (comp.IsAssessed && comp.Score >= 70);
         bool hasCritical = hasConstitution && compliance.Violations.Any(v => v.Severity == ViolationSeverity.Critical);
-        bool relReady  = overall >= 75 && compOk && !hasCritical;
         string? relBlock = overall < 75   ? $"Overall score too low ({overall:0.#}/100, need 75)" :
                            hasCritical    ? "Critical constitution violations must be resolved" :
                            !compOk        ? $"Compliance score too low ({comp.Score:0.#}/100, need 70)" : null;
 
+        // 2026-12-13 (status honesty): each gate is decided by the shared readiness engine from facts, so a gate is never «Ready» next to a
+        // card that says «Not loaded». Release needs the two gates before it (a feature whose tasks are not loaded is not ready for release),
+        // and a category that was not assessed is a limit the gate names.
+        const string area = "documents";
+        var notLoaded = new[] { spec, plan, task, trace, comp }.Where(s => !s.IsAssessed).Select(s => RE.ReadinessFact.Limit(area, $"{s.Category} not assessed", "not loaded, so not in the score")).ToList();
+        RE.ReadinessFact[] traceLimit = trace.IsAssessed ? [] : [ RE.ReadinessFact.Limit(area, "Traceability not assessed", "no traceability report, so links between documents were not checked")];
+
+        var impl = RE.ReadinessEngine.Evaluate(implBlock is null ? [] : [RE.ReadinessFact.Blocker(area, implBlock)]);
+        var test = RE.ReadinessEngine.Evaluate(testBlock is null ? traceLimit : [RE.ReadinessFact.Blocker(area, testBlock)]);
+        var releaseFacts = new List<RE.ReadinessFact>();
+        if (implBlock is not null) releaseFacts.Add(RE.ReadinessFact.Blocker(area, "Not ready for implementation", implBlock));
+        if (testBlock is not null) releaseFacts.Add(RE.ReadinessFact.Blocker(area, "Not ready for testing", testBlock));
+        if (relBlock is not null) releaseFacts.Add(RE.ReadinessFact.Blocker(area, relBlock));
+        releaseFacts.AddRange(notLoaded);
+        if (!hasConstitution) releaseFacts.Add(RE.ReadinessFact.Limit(area, "No constitution loaded", "compliance was not checked"));
+        var release = RE.ReadinessEngine.Evaluate(releaseFacts);
+
         return
         [
-            new ReadinessGate
-            {
-                Name        = "Ready for Implementation",
-                Question    = "Is the feature ready to begin implementation?",
-                IsReady     = implReady,
-                Status      = implReady ? ReadinessStatus.Ready : ReadinessStatus.NeedsWork,
-                BlockReason = implBlock,
-            },
-            new ReadinessGate
-            {
-                Name        = "Ready for Testing",
-                Question    = "Is the feature ready for testing?",
-                IsReady     = testReady,
-                Status      = testReady ? ReadinessStatus.Ready : ReadinessStatus.NeedsWork,
-                BlockReason = testBlock,
-            },
-            new ReadinessGate
-            {
-                Name        = "Ready for Release",
-                Question    = "Is the feature ready for release?",
-                IsReady     = relReady,
-                Status      = relReady ? ReadinessStatus.Ready
-                            : overall < 50 ? ReadinessStatus.NotReady : ReadinessStatus.NeedsWork,
-                BlockReason = relBlock,
-            },
+            Gate("Ready for Implementation", "Is the feature ready to begin implementation?", impl, ReadinessStatus.NeedsWork),
+            Gate("Ready for Testing", "Is the feature ready for testing?", test, ReadinessStatus.NeedsWork),
+            Gate("Ready for Release", "Is the feature ready for release?", release, overall < 50 ? ReadinessStatus.NotReady : ReadinessStatus.NeedsWork),
         ];
+    }
+
+    /// <summary>A gate from the engine's evaluation: Ready only without limits; with limits it can proceed but says what it does not cover.</summary>
+    internal static ReadinessGate Gate(string name, string question, RE.ReadinessEvaluation evaluation, ReadinessStatus notReadyStatus) => new()
+    {
+        Name        = name,
+        Question    = question,
+        IsReady     = evaluation.CanRun,
+        Status      = evaluation.State switch
+        {
+            RE.ReadinessState.Ready => ReadinessStatus.Ready,
+            RE.ReadinessState.ReadyWithLimits => ReadinessStatus.MostlyReady,
+            _ => notReadyStatus,
+        },
+        BlockReason = evaluation.State == RE.ReadinessState.NotReady ? evaluation.Missing[0].Text : null,
+        Limits      = evaluation.State == RE.ReadinessState.ReadyWithLimits ? evaluation.Summary : null,
+    };
+
+    /// <summary>The overall status from the score, capped at «Mostly Ready» while any category was not assessed (the engine's «with limits»).</summary>
+    internal static ReadinessStatus CapByAssessment(ReadinessStatus fromScore, IEnumerable<ReadinessScore> scores)
+    {
+        var facts = scores.Where(s => !s.IsAssessed).Select(s => RE.ReadinessFact.Limit("documents", $"{s.Category} not assessed")).ToList();
+        var state = RE.ReadinessEngine.Evaluate(facts).State;
+        return fromScore == ReadinessStatus.Ready && state != RE.ReadinessState.Ready ? ReadinessStatus.MostlyReady : fromScore;
     }
 
     // ── Gaps ─────────────────────────────────────────────────────────────────

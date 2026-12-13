@@ -298,6 +298,9 @@
 
 .dr-check-item.is-passed .dr-check-item-icon { color: var(--clr-success); }
 .dr-check-item.is-failed .dr-check-item-icon { color: var(--clr-danger); }
+/* 2026-12-13 (status honesty): not assessed is neither passed nor failed. */
+.dr-check-section.is-skipped .dr-check-section-title { color: var(--clr-text-muted); }
+.dr-check-item.is-skipped .dr-check-item-icon { color: var(--clr-text-muted); }
 
 /* ── See-more link row ────────────────────────────────────────────────────── */
 

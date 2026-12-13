@@ -244,7 +244,7 @@ public static class PlanReportBuilder
         sb.AppendLine();
         var problems = r.Items.Where(i => i.Status is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked).ToList();
         sb.AppendLine("## Feil og hindringer").AppendLine();
-        if (problems.Count == 0) sb.AppendLine("Ingen testtilfeller feilet eller ble blokkert.").AppendLine();
+        if (problems.Count == 0) sb.AppendLine(NoProblemsNote(r).Text).AppendLine();
         else foreach (var i in problems) sb.AppendLine($"- **{PlanRunPresentation.Label(i.Status)}:** {i.Case ?? i.Scenario} — {Cell(i.Comment)}{(i.Defect is { } d ? $" (feil: {d})" : "")}");
         sb.AppendLine().AppendLine("## Alle resultater").AppendLine();
         sb.AppendLine("| Testgruppe | Scenario | Testtilfelle | Resultat | Av | Tidspunkt | Registrering | Kommentar | Feil |").AppendLine("|---|---|---|---|---|---|---|---|---|");
@@ -267,6 +267,16 @@ public static class PlanReportBuilder
     // file is self-contained, so the hex values are written in; TestStatusStyle.Hex is the same as the --ui-status-* tokens the app draws with).
     private static readonly string Green = TestStatusStyle.Hex(TestStatus.Passed), Red = TestStatusStyle.Hex(TestStatus.Failed),
         Amber = TestStatusStyle.Hex(TestStatus.Blocked), Grey = TestStatusStyle.Hex(TestStatus.NotRun);
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): the line under «Feil og hindringer» when nothing failed or was blocked. Green («ok-note») only when every test
+    /// case has a result; with nothing run it is a neutral «Ingen resultater registrert ennå», and with some not run it says how many.
+    /// </summary>
+    public static (string Text, string Class) NoProblemsNote(Report r) =>
+        r.Total > 0 && r.Run == 0 ? ("Ingen resultater registrert ennå.", "muted")
+        : r.NotRun > 0 ? ($"Ingen testtilfeller feilet eller ble blokkert så langt · {r.NotRun} ikke kjørt.", "muted")
+        : r.Total == 0 ? ("Ingen testtilfeller i testplanen.", "muted")
+        : ("Ingen testtilfeller feilet eller ble blokkert.", "ok-note");
 
     /// <summary>A result's colour in the report: the kit's TestStatus colour (light theme).</summary>
     public static string Colour(ScenarioExecutionStatus s) => TestStatusStyle.Hex(s switch
@@ -344,7 +354,7 @@ public static class PlanReportBuilder
         sb.Append("<section class=\"card\"><h2>Per testgruppe</h2>").Append(GroupBars(r)).Append("</section>");
         var problems = r.Items.Where(i => i.Status is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked).ToList();
         sb.Append("<section class=\"card\"><h2>Feil og hindringer</h2>");
-        if (problems.Count == 0) sb.Append("<p class=\"ok-note\">Ingen testtilfeller feilet eller ble blokkert.</p>");
+        if (problems.Count == 0) { var note = NoProblemsNote(r); sb.Append($"<p class=\"{note.Class}\" data-testid=\"btr-no-problems\">{E(note.Text)}</p>"); }
         else
         {
             sb.Append("<ul class=\"problems\">");

@@ -90,7 +90,7 @@
                 var selected = c.Id == _selectedId;
                 <li>
                     <Button Variant="ButtonVariant.Plain" Class='@($"ci-call {(selected ? "ci-call-active" : "")}")' aria-pressed="@(selected ? "true" : "false")" data-testid="ci-call" OnClick="() => Select(c.Id)">
-                        @StatusPill(c.StatusCode)
+                        @StatusPill(c.StatusCode, ResponseTone(c))
                         <span class="ci-mono">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span>
                         <span class="ci-muted">@Ms(c.Timing.TotalMs) · @Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</span>
                         @* 2026-12-07 (noise): the sign-in chip only when the calls were made by different sign-ins; one sign-in is said once, under the request. *@
@@ -413,10 +413,10 @@
             </section>
             <section class="ci-card ci-both-side" data-testid="ci-both-response">
                 <h6>Response</h6>
-                <p>@StatusPill(c.StatusCode) <strong>@c.ReasonPhrase</strong> <span class="ci-muted">@StatusMeaning(c.StatusCode, c.ReasonPhrase)</span></p>
+                <p>@StatusPill(c.StatusCode, ResponseTone(c)) <strong>@c.ReasonPhrase</strong> <span class="ci-muted">@StatusMeaning(c.StatusCode, c.ReasonPhrase)</span></p>
                 @if (c.GraphQl is { } g)
                 {
-                    <p data-testid="ci-both-graphql">@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</Tag> } else { <Tag Color="UiColor.Success" Class="ci-chip ci-chip-good">No errors</Tag> }</p>
+                    <p data-testid="ci-both-graphql">@(g.HasData ? "Data returned." : "No data returned.") @GraphQlResultTag(g)</p>
                     @if (g.ErrorMessages.Count > 0) { <ul>@foreach (var m in g.ErrorMessages) { <li>@m</li> }</ul> }
                 }
                 @if (c.ResponseShape is { DeclaredTotals.Count: > 0 } shape)
@@ -467,7 +467,7 @@
 
     private RenderFragment ResponseView(ObservedCall c) => __builder =>
     {
-        var tone = StatusTone(c.StatusCode);
+        var tone = ResponseTone(c);
         <div class="ci-status ci-tone-@tone.ToString().ToLowerInvariant()" data-testid="ci-status">
             <span class="ci-status-code">@c.StatusCode</span>
             <div><strong>@c.ReasonPhrase</strong><p>@StatusMeaning(c.StatusCode, c.ReasonPhrase)</p></div>
@@ -476,7 +476,7 @@
         {
             <section class="ci-card" data-testid="ci-graphql-result">
                 <h6>GraphQL result</h6>
-                <p>@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <Tag Color="UiColor.Danger" Class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</Tag> } else { <Tag Color="UiColor.Success" Class="ci-chip ci-chip-good">No errors</Tag> }</p>
+                <p>@(g.HasData ? "Data returned." : "No data returned.") @GraphQlResultTag(g)</p>
                 @if (g.ErrorCodes.Count > 0) { <p>Codes: @foreach (var errorCode in g.ErrorCodes) { <code class="ci-mono">@errorCode</code> }</p> }
                 @if (g.ErrorMessages.Count > 0) { <ul>@foreach (var m in g.ErrorMessages) { <li>@m</li> }</ul> }
             </section>
@@ -684,9 +684,15 @@
         "(?<key>\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:))|(?<str>\"(?:[^\"\\\\]|\\\\.)*\")|(?<num>-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|(?<lit>\\btrue\\b|\\bfalse\\b|\\bnull\\b)|(?<ph>‹[^›]*›)|(?<cm>//[^\\n]*)|(?<other>[^\"\\d\\-tfn‹/]+|.)",
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private static RenderFragment StatusPill(int status) => __builder =>
+    private static RenderFragment StatusPill(int status, Tone? tone = null) => __builder =>
     {
-        <Tag Class='@($"ci-pill ci-tone-{(StatusTone(status))}.ToString().ToLowerInvariant()")'>@(status > 0 ? status : "—")</Tag>
+        <Tag Class='@($"ci-pill ci-tone-{(tone ?? StatusTone(status)).ToString().ToLowerInvariant()}")' data-testid="ci-status-pill">@(status > 0 ? status : "—")</Tag>
+    };
+
+    private static RenderFragment GraphQlResultTag(ObservedGraphQlResult g) => __builder =>
+    {
+        var (text, color) = GraphQlTag(g);
+        <Tag Color="@color" Class='@($"ci-chip {(color == UiColor.Danger ? "ci-chip-bad" : color == UiColor.Success ? "ci-chip-good" : "")}")' data-testid="ci-graphql-tag">@text</Tag>
     };
 
     private static RenderFragment Kpi(string label, string value, bool alert = false) => __builder =>

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using BirkNext.Web.Models;
+using RE = BirkNext.Readiness;
 
 namespace BirkNext.Web.Services;
 
@@ -128,6 +129,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
     {
         var passed   = new List<string>();
         var failed   = new List<string>();
+        var skipped  = new List<string>();
         var blockers = new List<ReadinessBlocker>();
 
         // Check 1: Specification quality
@@ -172,9 +174,9 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
 
         // Check 3: Constitution compliance
         bool hasConstitution = compReport.HasConstitution;
-        double compPct = hasConstitution ? compReport.Coverage.CompliancePercentage : 100;
+        double compPct = hasConstitution ? compReport.Coverage.CompliancePercentage : 0;
         if (!hasConstitution)
-            passed.Add("Constitution not loaded — compliance check skipped");
+            skipped.Add("Constitution not loaded — compliance not assessed");
         else if (compPct >= 70)
             passed.Add($"Constitution compliance: {compPct:0.#}%");
         else
@@ -212,17 +214,19 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
         else
             passed.Add("No critical QA findings in specification or plan");
 
-        double rawScore = specScore * 0.40 + planScore * 0.40 + compPct * 0.20;
+        // 2026-12-13 (status honesty): a part that was not assessed is left out of the score (was: compliance counted as 100 % with no constitution).
+        double rawScore = Weighted((specScore, 0.40, true), (planScore, 0.40, true), (compPct, 0.20, hasConstitution));
         double penalty  = Math.Min(rawScore, critViol * 15.0 + critSpecPlanFindings.Count * 10.0);
         double score    = Math.Round(Math.Min(100, Math.Max(0, rawScore - penalty)), 1);
 
         return new DeliveryGate
         {
             Phase        = "Development",
-            State        = DetermineState(score, blockers),
+            State        = DetermineState(score, blockers, skipped),
             Score        = score,
             PassedChecks = passed,
             FailedChecks = failed,
+            SkippedChecks = skipped,
             Blockers     = blockers,
         };
     }
@@ -236,6 +240,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
     {
         var passed   = new List<string>();
         var failed   = new List<string>();
+        var skipped  = new List<string>();
         var blockers = new List<ReadinessBlocker>();
 
         // Check 1: Specification has acceptance criteria
@@ -243,7 +248,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
         bool hasACFinding = audit.Findings.Any(f => f.RuleCode == "SPEC-001");
         if (!specLoaded)
         {
-            failed.Add("Specification not loaded — AC coverage unknown");
+            skipped.Add("Specification not loaded — acceptance criteria not assessed");
         }
         else if (hasACFinding)
         {
@@ -261,9 +266,9 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
             : 0;
         bool traceAssessed = readiness.HasSpecification && readiness.HasPlan && traceReport.SpecificationCoverage.HasApplicablePopulation;
         if (!traceAssessed)
-            passed.Add(readiness.HasSpecification && readiness.HasPlan
-                ? "Traceability check skipped — no applicable Requirements were available"
-                : "Traceability check skipped — need Spec + Plan");
+            skipped.Add(readiness.HasSpecification && readiness.HasPlan
+                ? "Traceability not assessed — no applicable Requirements were available"
+                : "Traceability not assessed — needs a specification and a plan");
         else if (tracePct >= 60 || !traceReport.Policy.RequireSpecToPlan)
             passed.Add(traceReport.Policy.RequireSpecToPlan
                 ? $"Spec→Plan explicit references: {tracePct:0.#}%"
@@ -282,7 +287,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
         bool tasksLoaded = readiness.HasTasks;
         if (!tasksLoaded)
         {
-            failed.Add("Tasks not loaded — testing task coverage unknown");
+            skipped.Add("Tasks not loaded — testing task coverage not assessed");
             blockers.Add(B("No task file loaded",
                 "Task file is needed to verify testing task coverage.",
                 GateSeverity.Medium, "Task", "Testing"));
@@ -314,19 +319,20 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
 
         // Score: task 40%, traceability 35%, spec AC proxy 25%
         double specScore = GetReadinessScore(readiness, "Specification Quality");
+        // 2026-12-13 (status honesty): parts not assessed are left out of the score (was: traceability counted as 50 when not assessed).
         double acProxy   = specLoaded ? specScore * 0.50 : 0;
-        double traceContrib = traceAssessed ? tracePct : 50;  // neutral when not assessed
-        double rawScore = taskScore * 0.40 + traceContrib * 0.35 + acProxy * 0.25;
+        double rawScore = Weighted((taskScore, 0.40, tasksLoaded), (tracePct, 0.35, traceAssessed), (acProxy, 0.25, specLoaded));
         double penalty  = Math.Min(rawScore, critTestFindings.Count * 10.0);
         double score    = Math.Round(Math.Min(100, Math.Max(0, rawScore - penalty)), 1);
 
         return new DeliveryGate
         {
             Phase        = "Testing",
-            State        = DetermineState(score, blockers),
+            State        = DetermineState(score, blockers, skipped),
             Score        = score,
             PassedChecks = passed,
             FailedChecks = failed,
+            SkippedChecks = skipped,
             Blockers     = blockers,
         };
     }
@@ -340,6 +346,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
     {
         var passed   = new List<string>();
         var failed   = new List<string>();
+        var skipped  = new List<string>();
         var blockers = new List<ReadinessBlocker>();
 
         // Check 1: Development gate passed
@@ -368,9 +375,9 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
 
         // Check 3: Compliance coverage ≥ 80%
         bool hasConstitution = compReport.HasConstitution;
-        double compPct = hasConstitution ? compReport.Coverage.CompliancePercentage : 100;
+        double compPct = hasConstitution ? compReport.Coverage.CompliancePercentage : 0;
         if (!hasConstitution)
-            passed.Add("Constitution not loaded — compliance check skipped");
+            skipped.Add("Constitution not loaded — compliance not assessed");
         else if (compPct >= 80)
             passed.Add($"Compliance coverage: {compPct:0.#}%");
         else
@@ -415,9 +422,11 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
 
         // Check 6: Overall readiness score ≥ 75
         double overallScore = readiness.Health.OverallScore;
-        if (overallScore >= 75)
+        if (overallScore <= 0)
+            skipped.Add("Overall readiness score not available — not assessed");
+        else if (overallScore >= 75)
             passed.Add($"Overall readiness score: {overallScore:0.#}/100");
-        else if (overallScore > 0)
+        else
         {
             failed.Add($"Overall readiness score too low ({overallScore:0.#}/100 — need ≥75)");
             if (overallScore < 50)
@@ -427,7 +436,7 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
         }
 
         // Score: weighted combination of upstream gate scores + compliance
-        double relScore = devGate.Score * 0.30 + testGate.Score * 0.30 + compPct * 0.25 + overallScore * 0.15;
+        double relScore = Weighted((devGate.Score, 0.30, true), (testGate.Score, 0.30, true), (compPct, 0.25, hasConstitution), (overallScore, 0.15, overallScore > 0));
         double penalty  = Math.Min(relScore,
             critViol * 20.0 + highViol * 10.0 + critAuditCount * 10.0);
         double score = Math.Round(Math.Min(100, Math.Max(0, relScore - penalty)), 1);
@@ -435,10 +444,11 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
         return new DeliveryGate
         {
             Phase        = "Release",
-            State        = DetermineState(score, blockers),
+            State        = DetermineState(score, blockers, skipped),
             Score        = score,
             PassedChecks = passed,
             FailedChecks = failed,
+            SkippedChecks = skipped,
             Blockers     = blockers,
         };
     }
@@ -534,15 +544,31 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
             RuleCode    = ruleCode,
         };
 
-    private static ReadinessState DetermineState(double score, List<ReadinessBlocker> blockers)
+    /// <summary>A weighted score over the parts that were assessed only (weights renormalised); 0 when nothing was assessed.</summary>
+    private static double Weighted(params (double Score, double Weight, bool Assessed)[] parts)
     {
-        if (blockers.Any(b => b.Severity == GateSeverity.Critical))
+        var assessed = parts.Where(p => p.Assessed).ToList();
+        var total = assessed.Sum(p => p.Weight);
+        return total <= 0 ? 0 : assessed.Sum(p => p.Score * p.Weight) / total;
+    }
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): the gate state. The shared readiness engine decides from the gate's own facts — a critical blocker blocks;
+    /// any other blocker (e.g. a High violation, missing testing tasks) or a check that was not assessed is a limit — and the score only grades
+    /// what is left: «Ready» needs score ≥ 80 AND no limit (was: Ready at ≥ 80 with High blockers listed, and skipped checks counted as passed).
+    /// </summary>
+    internal static ReadinessState DetermineState(double score, List<ReadinessBlocker> blockers, IReadOnlyList<string>? skipped = null)
+    {
+        var facts = blockers.Select(b => b.Severity == GateSeverity.Critical
+                ? RE.ReadinessFact.Blocker(b.Category, b.Title, b.Description)
+                : RE.ReadinessFact.Limit(b.Category, b.Title, b.Description))
+            .Concat((skipped ?? []).Select(s => RE.ReadinessFact.Limit(RE.ReadinessAreas.Evidence, s)));
+        var evaluation = RE.ReadinessEngine.Evaluate(facts);
+        if (evaluation.State == RE.ReadinessState.NotReady)
             return ReadinessState.Blocked;
-        if (score >= 80)
-            return ReadinessState.Ready;
-        if (score >= 60)
-            return ReadinessState.MostlyReady;
-        return ReadinessState.NotReady;
+        if (score < 60)
+            return ReadinessState.NotReady;
+        return score >= 80 && evaluation.State == RE.ReadinessState.Ready ? ReadinessState.Ready : ReadinessState.MostlyReady;
     }
 
     private static ReadinessDecision MakeDecision(string name, DeliveryGate gate) =>
@@ -556,7 +582,8 @@ public sealed class DeliveryReadinessService : IDeliveryReadinessAssessmentServi
                 ReadinessState.Ready =>
                     $"{name} readiness confirmed ({gate.Score:0.#}/100)",
                 ReadinessState.MostlyReady =>
-                    $"Mostly ready for {name.ToLowerInvariant()} — {gate.FailedChecks.Count} check(s) need attention",
+                    $"Mostly ready for {name.ToLowerInvariant()} — {gate.FailedChecks.Count} check(s) need attention"
+                    + (gate.SkippedChecks.Count > 0 ? $", {gate.SkippedChecks.Count} not assessed" : ""),
                 ReadinessState.NotReady =>
                     $"Not ready for {name.ToLowerInvariant()} — {gate.FailedChecks.Count} check(s) failed",
                 ReadinessState.Blocked =>

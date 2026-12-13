@@ -233,7 +233,7 @@ public sealed partial class TestPlanSuggestionService
             {
                 SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null, Seeded = plan.SeedKey is not null, DefinitionKey = plan.PermanentKey ?? plan.SeedKey,
                 SharedBy = plan.SharedFrom?.Owner, SharedRevision = plan.SharedFrom?.Revision, Published = plan.Published is not null,
-                Generated = plan.PermanentKey is null && !string.IsNullOrEmpty(plan.DiscoveryId), Kind = plan.Kind, Readiness = TestPlanReadiness.Of(plan.Cases),
+                Generated = plan.PermanentKey is null && !string.IsNullOrEmpty(plan.DiscoveryId), Kind = plan.Kind, Readiness = TestPlanReadiness.Of(plan.Cases, Occurrences(plan).Count(o => o.ScenarioOnly)),
                 NewerSharedRevision = plan.SharedFrom is { } from && NewerSharedRevision(from) is { } newer && newer > from.Revision ? newer : null,
                 SharedMissing = plan.SharedFrom is null || specifications.Count == 0 ? null : MissingHere(plan, specifications),
                 Execution = ExecutionCounts(plan, eventsByOccurrence),
@@ -362,9 +362,17 @@ public sealed partial class TestPlanSuggestionService
     /// <summary>2026-12-07: each scenario's status rolled up from its cases' results (ScenarioExecutionRollup), as Testgjennomføring shows it.</summary>
     private static PlanExecutionCounts ExecutionCounts(TestPlanDraft plan, IReadOnlyDictionary<(Guid, string), List<ScenarioExecutionEvent>> events)
     {
-        var statuses = Occurrences(plan).Select(o => ScenarioExecutionRollup.Status(events.TryGetValue((plan.Id, o.Key), out var h) ? h : [], o.CaseIds)).ToList();
+        var occurrences = Occurrences(plan);
+        IReadOnlyList<ScenarioExecutionEvent> History(ScenarioOccurrence o) => events.TryGetValue((plan.Id, o.Key), out var h) ? h : [];
+        var statuses = occurrences.Select(o => ScenarioExecutionRollup.Status(History(o), o.CaseIds)).ToList();
         int N(ScenarioExecutionStatus s) => statuses.Count(x => x == s);
-        return new(statuses.Count, N(ScenarioExecutionStatus.NotRun), N(ScenarioExecutionStatus.Passed), N(ScenarioExecutionStatus.Failed), N(ScenarioExecutionStatus.Blocked));
+        // 2026-12-13 (status honesty): the case counts behind the scenarios, so a plan is «Gjennomført» only when every case has a result.
+        var cases = occurrences.Sum(o => o.CaseIds.Count);
+        var casesRun = occurrences.Sum(o => o.CaseIds.Count(id => (ScenarioExecutionRollup.LatestForCase(History(o), id)?.Status ?? ScenarioExecutionStatus.NotRun) != ScenarioExecutionStatus.NotRun));
+        return new(statuses.Count, N(ScenarioExecutionStatus.NotRun), N(ScenarioExecutionStatus.Passed), N(ScenarioExecutionStatus.Failed), N(ScenarioExecutionStatus.Blocked))
+        {
+            Cases = cases, CasesRun = casesRun,
+        };
     }
 
     /// <summary>The module a specification belongs to: «SkoleService» for «SkoleService/specs/001-…/spec.md»; «Prosjektnivå» for a specification at the root.</summary>

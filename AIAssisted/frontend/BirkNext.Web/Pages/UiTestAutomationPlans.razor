@@ -319,7 +319,7 @@
     {
         var id = status.Link.Id;
         <div class="uta-status-block" data-testid="uta-link-@id">
-            <span class="uta-pill uta-tone-@AutomationLinkRules.Tone(status.State)" data-testid="uta-state-@id">@AutomationLinkRules.Label(status.State)</span>
+            <span class="uta-pill uta-tone-@AutomationLinkRules.Tone(status)" title="@status.Reason" data-testid="uta-state-@id">@AutomationLinkRules.Label(status.State)</span>
             <span class="uta-reason" data-testid="uta-reason-@id">@status.Reason</span>
             @if (status.Link.FlowId is { } flowId)
             {

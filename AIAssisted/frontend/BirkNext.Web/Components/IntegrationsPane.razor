@@ -45,7 +45,7 @@
                     <div><dt>Need decisions</dt><dd data-testid="ip-summary-decisions">@packProposals.Count(p => !p.Ready)</dd></div>
                 }
                 <div><dt>Technical relationships</dt><dd data-testid="ip-summary-suggestions" title="Relationships Source Analysis detected in source — evidence, not proposals.">@(sourceSummary.Available ? sourceSummary.Total.ToString() : "Unavailable")</dd></div>
-                <div><dt>Runtime evidence</dt><dd><Tag Color="@UiTone.Color(IntegrationsOverviewPresentation.Tone(runtime))" Class='@($"ip-pill ip-pill-{(IntegrationsOverviewPresentation.Tone(runtime))}")' data-testid="ip-summary-runtime" Title="@IntegrationsOverviewPresentation.Meaning(runtime)">@IntegrationsOverviewPresentation.OverviewRuntimeLabel(_catalog, runtime)</Tag></dd></div>
+                <div><dt>Runtime evidence</dt><dd><Tag Color="@UiTone.Color(IntegrationsOverviewPresentation.OverviewTone(_catalog, runtime))" Class='@($"ip-pill ip-pill-{(IntegrationsOverviewPresentation.OverviewTone(_catalog, runtime))}")' data-testid="ip-summary-runtime" Title="@IntegrationsOverviewPresentation.OverviewMeaning(_catalog, runtime)">@IntegrationsOverviewPresentation.OverviewRuntimeLabel(_catalog, runtime)</Tag></dd></div>
             </dl>
             @* Guided steps: discover → review → resolve → save → validate. Step actions are secondary; the page keeps its own primary action. *@
             <GuidedStepList Steps="@IntegrationCatalogWorkflow.Derive(summary, packProposals, sourceSummary, IntegrationsOverviewPresentation.OverviewRuntimeLabel(_catalog, runtime))"

@@ -84,7 +84,7 @@ public sealed class ApiServiceCredentialsPanelTests : BunitContext
         cut.FindAll("[data-testid=asc-areas-seeded]").Should().ContainSingle("«Seeded» is said once, not on every row");
         cut.Find("[data-testid=asc-attention]").TextContent.Should().Contain("Needs attention").And.Contain("/api/skole/v1/utdanning").And.NotContain("/scim/v2");
         cut.Find("[data-testid=asc-group-attention]").TextContent.Should().Be("1 needs attention");
-        cut.Find("[data-group=person] [data-testid=asc-group-ok]").TextContent.Should().Be("Ready · uses your sign-in", "a person area needs nothing: green");
+        cut.Find("[data-group=person] [data-testid=asc-group-ok]").TextContent.Should().Be("Nothing to add · uses your sign-in", "a person area needs no credential: green, but it never claims the sign-in is ready (2026-12-13)");
         cut.FindAll("[data-group=not-supported] [data-testid=asc-group-ok]").Should().BeEmpty();
         rows["/api/skole/v1/utdanning"].ClassList.Should().Contain("asc-row-attention");
 

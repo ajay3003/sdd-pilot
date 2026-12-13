@@ -313,6 +313,9 @@ public static class TechnicalTestingPresentation
         AreaRuntime.Incomplete or AreaRuntime.ReviewRequired or AreaRuntime.Running => "warn", _ => "neutral",
     };
 
+    /// <summary>2026-12-13 (status honesty): a run's tone with its freshness — a pass that «kan være utdatert» is «warn», never green.</summary>
+    public static string Tone(AreaRuntime r, string? stale) => r == AreaRuntime.Passed && stale is not null ? "warn" : Tone(r);
+
     // ---- workspace ----------------------------------------------------------------------------------------------------------------------
 
     /// <summary>What the home and the stages are derived from.</summary>
@@ -470,8 +473,11 @@ public static class TechnicalTestingPresentation
             checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.NotChecked, $"Ingen tekniske testtilfeller for området i testplanene. {tool} kan likevel kjøre egne kontroller.", "Åpne Testplaner", PlansRoute));
         else if (cov.Ready == 0)
             checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.MissingSetup, $"{cov.Cases} teknisk{(cov.Cases == 1 ? "" : "e")} testtilfelle{(cov.Cases == 1 ? "" : "r")}, ingen klare til kjøring.", "Gjør klar i Testplaner", PlansRoute));
+        // 2026-12-13 (status honesty): «Klar» only when every technical case is ready; «2 av 10 klare» is not a green check.
+        else if (cov.Ready < cov.Cases)
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.MissingSetup, $"{cov.Ready} av {cov.Cases} tekniske testtilfeller er klare til kjøring; {cov.Cases - cov.Ready} er ikke klare.", "Gjør klar i Testplaner", PlansRoute));
         else
-            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.Ready, $"{cov.Ready} av {cov.Cases} tekniske testtilfeller er klare til kjøring."));
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.Ready, $"Alle {cov.Cases} tekniske testtilfeller er klare til kjøring."));
         return checks;
     }
 

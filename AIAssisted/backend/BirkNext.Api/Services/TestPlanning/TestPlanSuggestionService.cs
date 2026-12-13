@@ -1736,7 +1736,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         Scenarios = PlanOccurrences.Of(p).Count,
         ApplicationKey = p.ApplicationKey, ProjectName = p.ProjectName, Permanent = p.PermanentKey is not null, Seeded = p.SeedKey is not null, SeedKey = p.SeedKey, Automation = p.Automation,
         SharedBy = p.SharedFrom?.Owner, Published = p.Published is not null,
-        Readiness = TestPlanReadiness.Of(p.Cases),
+        Readiness = TestPlanReadiness.Of(p.Cases, PlanOccurrences.Of(p).Count(o => o.ScenarioOnly)),
         AutomatedCases = p.Cases.Count(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && c.EffectiveExecutionMethod == TestExecutionMethod.Automated), ApiReviewChecked = ApiReviewCaseChecks.PlanIsReviewChecked(p), PipelineReviewChecked = PipelineReviewCaseChecks.PlanIsReviewChecked(p),
         IntegrationReviewChecked = IntegrationReviewCaseChecks.PlanIsReviewChecked(p),
     };

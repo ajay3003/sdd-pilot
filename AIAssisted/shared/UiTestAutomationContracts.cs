@@ -148,6 +148,9 @@ public static class AutomationLinkRules
         var latest = current.FirstOrDefault();
         if (latest is { Status: CriticalE2EStatus.Failed }) return (AutomationLinkState.NeedsCheck, "The latest run of the linked flow failed.");
         if (current.Any(r => r.Status == CriticalE2EStatus.Passed)) return (AutomationLinkState.Automated, $"The linked flow passed on version {flow.Version}.");
+        // 2026-12-13 (status honesty): a confirmation never outranks a flow that cannot run.
+        if (link.ConfirmedAt is not null && flow.ConfigurationProblem() is { } blocked)
+            return (AutomationLinkState.NeedsCheck, $"Confirmed as automated by {link.ConfirmedBy ?? "a person"}, but the flow cannot run: {blocked}");
         if (link.ConfirmedAt is not null) return (AutomationLinkState.Automated, $"Confirmed as automated by {link.ConfirmedBy ?? "a person"}; no passing run is recorded yet.");
         return (AutomationLinkState.InProgress, flow.ConfigurationProblem() is { } problem
             ? $"A flow is linked but cannot run yet: {problem}"
@@ -170,6 +173,11 @@ public static class AutomationLinkRules
         AutomationLinkState.Automated => "Automatisert",
         _ => "Automatisering må sjekkes",
     };
+
+    /// <summary>2026-12-13 (status honesty): the tone of a link as UI Test Automation shows it. «Automated» is green only when the latest run
+    /// passed; when it rests on a person's confirmation alone (no passing run recorded), it is info, not green.</summary>
+    public static string Tone(AutomationLinkStatus status) =>
+        status.State == AutomationLinkState.Automated && status.LastRunStatus != CriticalE2EStatus.Passed ? "info" : Tone(status.State);
 
     public static string Tone(AutomationLinkState state) => state switch
     {

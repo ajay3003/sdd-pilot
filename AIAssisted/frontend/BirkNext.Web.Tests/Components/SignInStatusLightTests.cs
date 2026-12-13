@@ -14,7 +14,9 @@ namespace BirkNext.Web.Tests.Components;
 public sealed class SignInStatusLightTests
 {
     private static readonly UnattendedLoginView Ready = new() { Enabled = true, Configured = true, State = UnattendedLoginState.Ready, TestIdentity = "testbruker01@example.no" };
-    private static readonly LocalHttpsProxyStatus SignedIn = new() { AuthenticatedCredentialAvailable = true, CredentialObservedHost = "m2lbqa.example.no" };
+    /// <summary>2026-12-13 (status honesty): a fully signed-in session — the sign-in was verified by an authenticated request seen through the proxy, which a green «Attended» needs.</summary>
+    internal static readonly IReadOnlyList<ObservedAuthenticatedEndpoint> Verified = [new() { EndpointType = ObservedEndpointType.Rest, Confidence = ObservedEndpointConfidence.Verified, Origin = "https://m2lbqa.example.no", Path = "/api/person", Method = "GET", ResponseStatus = 200 }];
+    private static readonly LocalHttpsProxyStatus SignedIn = new() { AuthenticatedCredentialAvailable = true, CredentialObservedHost = "m2lbqa.example.no", ObservedEndpoints = Verified };
 
     [Fact]
     public void Unattended_wins_when_switched_on_and_says_who_signs_in()
@@ -162,7 +164,7 @@ public sealed class SignInStatusLightAttendedStepTests
         (s.Key, s.Label).Should().Be(("not-signed-in", "Not signed in · Sign in"));
         s.Href.Should().EndWith("&focus=step-sign-in");
         var bound = new LocalHttpsProxyBinding(LocalHttpsProxyBindingState.Bound, "Automated runs use your sign-in from the Local HTTPS proxy (m2lbqa.example.no).", "qa", "m2lbqa.example.no", DateTimeOffset.UtcNow.AddHours(1));
-        Light(open, bound).Key.Should().Be("attended");
+        Light(open with { ObservedEndpoints = SignInStatusLightTests.Verified }, bound).Key.Should().Be("attended");
     }
 
     [Fact]
@@ -238,7 +240,7 @@ public sealed class SignInStatusLightExpiryTests : BunitContext
     {
         _settings.SetupGet(x => x.ActiveProfile).Returns(_profile);
         _settings.SetupGet(x => x.Settings).Returns(new BirkNext.Web.Models.FrontendAnalysisSettings { Profiles = [_profile] });
-        _proxy.Setup(x => x.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { AuthenticatedCredentialAvailable = true, SessionId = "proxy-session-1" });
+        _proxy.Setup(x => x.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { AuthenticatedCredentialAvailable = true, SessionId = "proxy-session-1", ObservedEndpoints = SignInStatusLightTests.Verified });
         _proxy.Setup(x => x.BindingAsync(It.IsAny<LocalHttpsProxyBindingRequest>())).ReturnsAsync(() => { _asked++; return _binding; });
         Services.AddSingleton(_settings.Object);
         Services.AddSingleton(_proxy.Object);

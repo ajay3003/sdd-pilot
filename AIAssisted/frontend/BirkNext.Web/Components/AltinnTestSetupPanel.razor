@@ -176,7 +176,8 @@
                 (@string.Join(", ", contract.RequiredUnboundFields.Take(8).Select(field => field.Path))@(contract.RequiredUnboundFields.Count > 8 ? ", …" : "")).
                 Altinn's own validation step will show whether the app fills them.</p>
         }
-        <p data-testid="atp-contract-state"><Tag Color="@UiTone.Color(contract.Complete ? "ready" : "attention")" Class='@($"atp-pill atp-pill-{(contract.Complete ? "ready" : "attention")}")'>@(contract.Complete ? "Contract complete" : "Contract incomplete")</Tag></p>
+        var contractState = ContractState(contract);
+        <p data-testid="atp-contract-state"><Tag Color="@UiTone.Color(contractState.Tone)" Class='@($"atp-pill atp-pill-{(contractState.Tone)}")' Title="@contractState.Tooltip" data-tone="@contractState.Tone">@contractState.Label</Tag></p>
         @if (!contract.Complete)
         {
             <ul class="atp-list atp-missing" data-testid="atp-missing" aria-label="Missing contract information">@foreach (var item in contract.Missing) { <li>@item</li> }</ul>
@@ -460,6 +461,19 @@
         AltinnContractChangeImpact.NeedsReview => "Needs review",
         AltinnContractChangeImpact.Compatible => "Informational",
         _ => "No change",
+    };
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): «Contract complete» was green while the deployed contract beside it read «Refresh recommended» or «Not read».
+    /// Green only when the contract is complete AND the deployed contract is current; otherwise the label names what limits it.
+    /// </summary>
+    internal static (string Label, string Tone, string Tooltip) ContractState(AltinnAppContractView contract) => (contract.Complete, contract.Freshness) switch
+    {
+        (false, _) => ("Contract incomplete", "attention", "Something the run needs is missing; see the list below."),
+        (true, AltinnContractFreshness.Current) => ("Contract complete", "ready", "Every part the run needs is present, and the deployed contract was read recently."),
+        (true, AltinnContractFreshness.NotRead) => ("Complete from source only", "attention", "Complete as far as the sources show, but the deployed contract has not been read from TT02."),
+        (true, AltinnContractFreshness.RefreshRecommended) => ("Contract complete · refresh recommended", "attention", "Complete, but the deployed contract was read a while ago: read it again before relying on it."),
+        _ => ("Contract complete · changed", "attention", "The deployed contract changed since it was confirmed: review the changes."),
     };
 
     private static string FreshnessLabel(AltinnContractFreshness freshness) => freshness switch

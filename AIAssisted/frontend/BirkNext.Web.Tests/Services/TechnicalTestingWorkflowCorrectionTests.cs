@@ -100,7 +100,9 @@ public sealed class TechnicalTestingWorkflowCorrectionTests
         AreaReadinessCheck Selection(AreaCoverage c) { var f = Facts(Resolve("m2lb"), Api(coverage: c)); return T.ReadinessChecks(f.Areas[0], f, 0).Single(x => x.Key == "selection"); }
         Selection(new(10, 0, 0, 10, 0, 0, 0, 0, 0, 0)).State.Should().Be(AreaReadiness.NotChecked, "the module can run its own checks without cases");
         Selection(new(10, 0, 3, 7, 3, 0, 0, 0, 0, 0)).State.Should().Be(AreaReadiness.MissingSetup);
-        Selection(new(10, 0, 3, 7, 3, 2, 0, 0, 0, 0)).State.Should().Be(AreaReadiness.Ready);
+        // 2026-12-13 (status honesty): 2 of 3 ready is not «Klar» — the detail says one is not ready.
+        Selection(new(10, 0, 3, 7, 3, 2, 0, 0, 0, 0)).State.Should().Be(AreaReadiness.MissingSetup, "1 of the 3 cases is not ready");
+        Selection(new(10, 0, 3, 7, 3, 3, 0, 0, 0, 0)).State.Should().Be(AreaReadiness.Ready);
     }
 
     [Fact]

@@ -132,7 +132,7 @@
                 Velg «Venter på svar» og skriv spørsmålet og hvem som skal svare. Når spesifikasjonen og applikasjonen er uenige, vinner spesifikasjonen:
                 endre aldri forventet resultat så det passer med applikasjonen. Se <a href="@UserGuideContent.Href("manual-testing")">Manuell testing</a> for hva du skal gjøre.
             </Step>
-            <Step Result="«Godkjent for kjøring». Når alle testtilfellene er godkjent, sier testplanen «Klar for kjøring»." Title="Godkjenn">
+            <Step Result="«Godkjent for kjøring». Når alle testtilfellene er godkjent og ingenting mangler, sier testplanen «Klar for kjøring». Mangler et godkjent testtilfelle noe for å kjøres (for eksempel testdata), er kilden endret, eller har testplanen scenarioer uten testtilfelle, sier den «Godkjent – ikke klar» og lister det som mangler." Title="Godkjenn">
                 Den som går gjennom, velger «Godkjenn for kjøring». En tester som jobber alene, kan godkjenne rett fra «Utkast».
             </Step>
         </StepList>
@@ -262,8 +262,9 @@
                 Når minst ett testtilfelle har et resultat, står en tynn farget stolpe med fargeforklaring under teksten.
             </Step>
             <Step Title="Se fargen" Result="Rød «Må følges opp», gul «Testet, ikke ferdig», grå «Ikke vurdert» og grønn «Ferdig og bestått».">
-                Rød: oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå. Gul: det er testet, men implementeringen pågår fortsatt.
-                Grønn: oppgavene er fullført og alle testtilfellene har bestått. Grå: statusen er ukjent eller ingenting er testet.
+                Rød: oppgavene er fullført, men et testtilfelle feilet. Gul: det er testet, men implementeringen pågår fortsatt, ikke alt er kjørt eller noen scenarioer mangler testtilfelle.
+                Grønn: oppgavene er fullført, alle testtilfellene har bestått og alle scenarioene har testtilfelle. Grå: statusen er ukjent eller ingenting er testet ennå
+                (en fullført brukerhistorie uten testresultater er grå, ikke rød, men står under «Må følges opp»).
             </Step>
             <Step Title="Åpne testtilfellene" Where="Klikk på brukerhistorien" Result="Testplaner åpnes med nøyaktig testtilfellene til brukerhistorien."></Step>
             <Step Title="Test det som mangler" Where="«Test nå» i kolonnen «Neste steg»" Result="Finn og forstå åpnes med scenarioene som ikke har testtilfelle. Velg ett for «Klargjør AC».">
@@ -395,7 +396,7 @@
                 Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
                 kopier adressen og søk selv, så sjekkes innloggingen automatisk likevel.
             </Step>
-            <Step Title="Sjekk lampen øverst til høyre" Result="Lampen sier hvilket steg som mangler for innloggingen i det valgte Target Environment, og et klikk åpner Authentication på det steget. «Attended» (grønn) når kjøringene bruker innloggingen din.">
+            <Step Title="Sjekk lampen øverst til høyre" Result="Lampen sier hvilket steg som mangler for innloggingen i det valgte Target Environment, og et klikk åpner Authentication på det steget. «Attended» (grønn) når kjøringene bruker innloggingen din, økten er verifisert og alle API-ene er logget inn; «Attended · N APIs not signed in» eller «Attended · verify session» (gul) når noe av det mangler.">
                 Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får. Med «Attended login» viser den neste steg som mangler, i samme rekkefølge som Authentication:
                 «Sign-in not started · Start» (gul) når sertifikatet ikke er godkjent eller proxyen ikke kjører; «Open dedicated browser» (gul) når proxyen kjører, men den dedikerte nettleseren ikke er åpen;
                 «Not signed in · Sign in» (gul) når nettleseren er åpen, men ingen innlogging er sett ennå. Disse gir ingen melding som spretter opp: lampen er nok.

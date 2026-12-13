@@ -31,11 +31,13 @@ public static class SkoleNaervaerHistory
     {
         var rows = new List<Row>();
         rows.AddRange(dryRuns.Select(run => new Row($"dry-{run.Id:N}", run.At, DryRunKind, "Kjør alle Skolenærvær-tester",
-            run.BlockedCount == 0 ? "Alle klare" : $"{run.BlockedCount} mangler", run.BlockedCount == 0 ? UiColor.Success : UiColor.Warning,
+            // 2026-12-13 (status honesty): a dry run with no scenarios is not «Alle klare».
+            run.Scenarios.Count == 0 ? "Ingen scenarioer" : run.BlockedCount == 0 ? "Alle klare" : $"{run.BlockedCount} mangler",
+            run.Scenarios.Count == 0 ? UiColor.Neutral : run.BlockedCount == 0 ? UiColor.Success : UiColor.Warning,
             $"{run.ReadyCount} av {run.Scenarios.Count} scenarioer klare · ingen innsending til TT02", IntegrationReviewCaseChecks.DryRun,
             run.Scenarios.Count == 0 ? null : run.BlockedCount == 0)));
         rows.AddRange(journeyRuns.Select(run => new Row($"journey-{run.RunId:N}", run.StartedAt, run.JourneyId == "rapportmottak" ? JourneyKind : run.JourneyId,
-            $"{Journey(run.JourneyId)} · {run.ScenarioId}", JourneyState(run.State), JourneyTone(run.State),
+            $"{Journey(run.JourneyId)} · {run.ScenarioId}", JourneyResult(run), JourneyResultTone(run),
             $"{run.VerifiedSteps} av {run.TotalSteps} steg verifisert{(run.LimitationCount > 0 ? $" · {run.LimitationCount} begrensninger" : "")}",
             run.JourneyId == "rapportmottak" ? IntegrationReviewCaseChecks.Rapportmottak : run.JourneyId,
             run.State switch { JourneyRunState.Completed => true, JourneyRunState.Failed => false, _ => null },
@@ -94,6 +96,15 @@ public static class SkoleNaervaerHistory
         JourneyRunState.Blocked => "Blokkert",
         _ => "Avbrutt",
     };
+
+    /// <summary>2026-12-13 (status honesty): a completed run (every mandatory step verified) whose detail shows unverified steps or limitations
+    /// reads «Fullført · med begrensninger» in amber, never a plain green «Fullført» next to «3 av 5 steg verifisert · 2 begrensninger».</summary>
+    internal static bool CompletedWithLimits(IntegrationJourneyRunSummary run) =>
+        run.State == JourneyRunState.Completed && (run.LimitationCount > 0 || run.VerifiedSteps < run.TotalSteps);
+
+    internal static string JourneyResult(IntegrationJourneyRunSummary run) => CompletedWithLimits(run) ? "Fullført · med begrensninger" : JourneyState(run.State);
+
+    internal static UiColor JourneyResultTone(IntegrationJourneyRunSummary run) => CompletedWithLimits(run) ? UiColor.Warning : JourneyTone(run.State);
 
     private static UiColor JourneyTone(JourneyRunState state) => state switch
     {

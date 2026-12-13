@@ -77,8 +77,8 @@ public static class StoryOverviewPresentation
 
     public static string ToneExplanation(Tone t) => t switch
     {
-        Tone.Red => "Oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå.",
-        Tone.Amber => "Det er registrert resultater, men implementeringen pågår fortsatt eller ikke alle testtilfeller er kjørt.",
+        Tone.Red => "Oppgavene er fullført, men et testtilfelle feilet.",
+        Tone.Amber => "Det er registrert resultater, men implementeringen pågår fortsatt, ikke alle testtilfeller er kjørt eller noen scenarioer mangler testtilfelle.",
         Tone.Green => "Oppgavene er fullført og alle testtilfellene har bestått.",
         _ => "Statusen er ukjent, eller ingenting er testet ennå.",
     };
@@ -275,7 +275,7 @@ public static class StoryOverviewPresentation
     {
         Filter.NeedsTest => r.Uncovered.Count > 0 || r.Results is { NotRun: > 0 },
         Filter.Failed => r.Results is { Failed: > 0 },
-        Filter.FollowUp => r.Tone == Tone.Red,
+        Filter.FollowUp => r.Tone == Tone.Red || (r.Status == UserStoryTaskStatus.TasksCompleted && (r.Results?.Passed ?? 0) == 0),
         _ => true,
     };
 
@@ -362,7 +362,7 @@ public static class StoryOverviewPresentation
     {
         var results = cases.Count == 0 ? null : new Results(cases.Count(c => c.Execution == ScenarioExecutionStatus.Passed), cases.Count(c => c.Execution == ScenarioExecutionStatus.Failed),
             cases.Count(c => c.Execution == ScenarioExecutionStatus.Blocked), cases.Count(c => c.Execution is null or ScenarioExecutionStatus.NotRun));
-        var tone = ToneOf(status, results);
+        var tone = ToneOf(status, results, uncovered.Count);
         var (next, text) = NextOf(results, uncovered.Count, status, change);
         return new Row(key, storyId, title, path, module, status, scenarios, withCase, results, change, tone)
         {
@@ -370,15 +370,18 @@ public static class StoryOverviewPresentation
         };
     }
 
-    /// <summary>The verdict: red = tasks completed but a failure or no pass; amber = tested while still in progress (or completed, partly tested);
-    /// green = tasks completed and every case passed; neutral = status unknown or nothing tested yet.</summary>
-    public static Tone ToneOf(UserStoryTaskStatus? status, Results? results)
+    /// <summary>The verdict: red = tasks completed and a case failed; amber = tested while still in progress (or completed, partly tested, or with
+    /// scenarios without a test case); green = tasks completed, every case passed and every scenario has a test case; neutral = status unknown or
+    /// nothing tested yet. 2026-12-13 (status honesty): «Ferdig og bestått» never sits next to «Uten testtilfelle», and «Må følges opp» (red) is
+    /// only for a real failure — a story with nothing run is «Ikke vurdert», not a failure (it is still in the «Må følges opp» filter).</summary>
+    public static Tone ToneOf(UserStoryTaskStatus? status, Results? results, int uncovered = 0)
     {
         if (status is null or UserStoryTaskStatus.Unknown) return Tone.Neutral;
         if (status == UserStoryTaskStatus.TasksCompleted)
         {
-            if (results is null || results.Failed > 0 || results.Passed == 0) return Tone.Red;
-            return results.Passed == results.Passed + results.Failed + results.Blocked + results.NotRun ? Tone.Green : Tone.Amber;
+            if (results is { Failed: > 0 }) return Tone.Red;
+            if (results is null || results.Recorded == 0) return Tone.Neutral;
+            return uncovered == 0 && results.Passed == results.Passed + results.Failed + results.Blocked + results.NotRun ? Tone.Green : Tone.Amber;
         }
         return results is { Recorded: > 0 } ? Tone.Amber : Tone.Neutral;
     }

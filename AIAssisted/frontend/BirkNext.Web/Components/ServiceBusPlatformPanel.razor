@@ -180,8 +180,9 @@
     @if (_result is { } result)
     {
         var stale = ServiceBusPresentation.IsStale(result, DateTimeOffset.UtcNow);
+        var overall = ServiceBusPresentation.Overall(result, DateTimeOffset.UtcNow);
         <section class="sb-result" tabindex="-1" @ref="_resultRef" aria-labelledby="sb-result-heading" data-testid="sb-result" data-state="@result.OverallState">
-            <h4 id="sb-result-heading">Service Bus evidence <Tag Color="@UiTone.Color(ServiceBusPresentation.Tone(result.OverallState))" Class='@($"sb-badge sb-badge-{(ServiceBusPresentation.Tone(result.OverallState))}")' data-testid="sb-overall">@ServiceBusLabels.Overall(result.OverallState)</Tag>
+            <h4 id="sb-result-heading">Service Bus evidence <Tag Color="@UiTone.Color(overall.Tone)" Class='@($"sb-badge sb-badge-{(overall.Tone)}")' Title="@overall.Tooltip" data-testid="sb-overall">@overall.Label</Tag>
                 @if (stale) { <Tag Color="UiColor.Warning" Class="sb-badge sb-badge-attention" data-testid="sb-stale">Stale</Tag> }</h4>
             <p class="sb-muted">Checked @result.CompletedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC · read-only; nothing was sent, received or changed.</p>
 
@@ -214,7 +215,8 @@
                         <li><Tag Color="@UiTone.Color(missing > 0 ? "fail" : "info")" Class='@($"sb-badge sb-badge-{(missing > 0 ? "fail" : "info")}")'>@(missing > 0 ? "Not found" : "Observed")</Tag> @seen of @all @(type.ToString().ToLowerInvariant())s observed@(missing > 0 ? $"; not found: {string.Join(", ", result.RuntimeChecks.Where(c => c.CheckId == "sb-entity" && c.EntityType == type && c.State == ServiceBusCheckState.NotFound).Select(c => c.Entity))}" : "")</li>
                     }
                     @{ var mismatches = result.RuntimeChecks.Where(c => c.CheckId.StartsWith("sb-property-") && c.State == ServiceBusCheckState.Mismatch).ToList(); }
-                    <li><Tag Color="@UiTone.Color(mismatches.Count > 0 ? "fail" : "ready")" Class='@($"sb-badge sb-badge-{(mismatches.Count > 0 ? "fail" : "ready")}")'>@(mismatches.Count > 0 ? "Mismatch" : "Pass")</Tag> Properties: @result.RuntimeChecks.Count(c => c.CheckId.StartsWith("sb-property-") && c.State == ServiceBusCheckState.Pass) match the expectation@(mismatches.Count > 0 ? $"; {string.Join("; ", mismatches.Select(m => $"{m.Title}: expected {m.Expected}, observed {m.Observed}"))}" : "")</li>
+                    @{ var (propertyLabel, propertyTone) = ServiceBusPresentation.PropertyStatus(result); }
+                    <li><Tag Color="@UiTone.Color(propertyTone)" Class='@($"sb-badge sb-badge-{(propertyTone)}")' data-testid="sb-result-properties">@propertyLabel</Tag> Properties: @result.RuntimeChecks.Count(c => c.CheckId.StartsWith("sb-property-") && c.State == ServiceBusCheckState.Pass) match the expectation@(mismatches.Count > 0 ? $"; {string.Join("; ", mismatches.Select(m => $"{m.Title}: expected {m.Expected}, observed {m.Observed}"))}" : "")</li>
                 </ul>
                 var (active, dead, scheduled) = ServiceBusPresentation.Counts(result);
                 <h5>Operational evidence</h5>

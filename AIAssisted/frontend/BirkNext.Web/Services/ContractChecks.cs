@@ -80,7 +80,9 @@ public static class ContractRunPresentation
     public const int ConfirmAbove = 10;
     public const string NoArea = "No API area matched";
 
-    public enum Outcome { Passed, Failed, NotRun }
+    /// <summary>2026-12-13 (status honesty): Blocked (stopped before sending) and NotJudged (no expected outcome, cancelled, skipped,
+    /// interrupted or still running) are their own outcomes — never counted or coloured as Failed.</summary>
+    public enum Outcome { Passed, Failed, Blocked, NotJudged, NotRun }
     public sealed record SignInGroup(string Area, string SignIn, bool Ok, int Tests);
     public sealed record Row(Guid TestId, string Test, string Operation, Outcome Outcome, string Why, string? Href);
     public sealed record Group(string Area, IReadOnlyList<Row> Rows)
@@ -88,7 +90,33 @@ public static class ContractRunPresentation
         public int Passed => Rows.Count(r => r.Outcome == Outcome.Passed);
         public int Failed => Rows.Count(r => r.Outcome == Outcome.Failed);
         public int NotRun => Rows.Count(r => r.Outcome == Outcome.NotRun);
+        public int Blocked => Rows.Count(r => r.Outcome == Outcome.Blocked);
+        public int NotJudged => Rows.Count(r => r.Outcome == Outcome.NotJudged);
+
+        /// <summary>«Area — 2 passed, 1 failed, 1 blocked, 3 not run»: blocked and not judged are named only when there are any.</summary>
+        public string Summary => $"{Area} — {Passed} passed, {Failed} failed{(Blocked > 0 ? $", {Blocked} blocked" : "")}{(NotJudged > 0 ? $", {NotJudged} not judged" : "")}, {NotRun} not run";
     }
+
+    /// <summary>The tag text of an outcome.</summary>
+    public static string OutcomeText(Outcome o) => o switch
+    {
+        Outcome.Passed => "Passed", Outcome.Failed => "Failed", Outcome.Blocked => "Blocked", Outcome.NotJudged => "Not judged", _ => "Not run",
+    };
+
+    /// <summary>The kit colour of an outcome: only Failed is red; Blocked is amber; Not judged and Not run are neutral.</summary>
+    public static BirkNext.Ui.UiColor OutcomeColor(Outcome o) => o switch
+    {
+        Outcome.Passed => BirkNext.Ui.UiColor.Success, Outcome.Failed => BirkNext.Ui.UiColor.Danger, Outcome.Blocked => BirkNext.Ui.UiColor.Warning, _ => BirkNext.Ui.UiColor.Neutral,
+    };
+
+    /// <summary>The outcome a stored execution state reads as.</summary>
+    public static Outcome OutcomeOf(BirkNext.ExecutionEvidence.ExecutionState state) => state switch
+    {
+        BirkNext.ExecutionEvidence.ExecutionState.Passed => Outcome.Passed,
+        BirkNext.ExecutionEvidence.ExecutionState.Failed or BirkNext.ExecutionEvidence.ExecutionState.Error or BirkNext.ExecutionEvidence.ExecutionState.TimedOut => Outcome.Failed,
+        BirkNext.ExecutionEvidence.ExecutionState.Blocked => Outcome.Blocked,
+        _ => Outcome.NotJudged,
+    };
 
     /// <summary>The API area a test's call belongs to («Barn lookup (barn)»), from its readiness; tests outside every area share one group.</summary>
     public static string Area(ContractTestView v) =>
@@ -119,7 +147,7 @@ public static class ContractRunPresentation
     /// <summary>One row per test: its latest result in Execution Results, or why it has not run (the first readiness problem).</summary>
     public static IReadOnlyList<Group> Results(IEnumerable<ContractTestView> tests) =>
         [.. tests.Select(t => (Area: Area(t), Row: ToRow(t))).GroupBy(x => x.Area).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new Group(g.Key, [.. g.Select(x => x.Row).OrderBy(r => r.Outcome == Outcome.Failed ? 0 : r.Outcome == Outcome.NotRun ? 2 : 1).ThenBy(r => r.Operation, StringComparer.Ordinal)]))];
+            .Select(g => new Group(g.Key, [.. g.Select(x => x.Row).OrderBy(r => r.Outcome == Outcome.Failed ? 0 : r.Outcome == Outcome.Blocked ? 1 : r.Outcome == Outcome.NotRun ? 3 : 2).ThenBy(r => r.Operation, StringComparer.Ordinal)]))];
 
     private static Row ToRow(ContractTestView v)
     {
@@ -133,7 +161,7 @@ public static class ContractRunPresentation
                 BirkNext.ExecutionEvidence.ExecutionState.Blocked => "Blocked before sending",
                 _ => last.State.ToString(),
             }) + (last.HttpStatus is { } code ? $" (HTTP {code})" : "") + $" · {last.At.ToLocalTime():dd.MM HH:mm}";
-            return new(v.Test.Id, v.Test.Name, v.Test.Operation, passed ? Outcome.Passed : Outcome.Failed, why, $"execution-results?run={last.RunId}&call={last.CallId}");
+            return new(v.Test.Id, v.Test.Name, v.Test.Operation, OutcomeOf(last.State), why, $"execution-results?run={last.RunId}&call={last.CallId}");
         }
         var problem = v.Readiness.Items.FirstOrDefault(i => i.State is ReadinessItemState.Blocked or ReadinessItemState.Missing);
         return new(v.Test.Id, v.Test.Name, v.Test.Operation, Outcome.NotRun, problem is null ? "Ready; not run yet." : $"{problem.Area}: {problem.Text}", null);

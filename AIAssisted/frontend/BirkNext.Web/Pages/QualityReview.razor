@@ -2150,9 +2150,10 @@
         var notPassed = report.Results.Where(r => r.Status != CheckStatus.Passed).ToList();
         if (notPassed.Count == 0)
         {
+            // 2026-12-13 (status honesty): «All checks passed.» only when there were checks; nothing evaluated is said as such.
             __builder.OpenComponent<EmptyState>(seq++);
-            __builder.AddAttribute(seq++, "Icon", IconName.CheckmarkCircle);
-            __builder.AddAttribute(seq++, "Title", "All checks passed.");
+            __builder.AddAttribute(seq++, "Icon", report.Results.Count == 0 ? IconName.InformationSquareFill : IconName.CheckmarkCircle);
+            __builder.AddAttribute(seq++, "Title", report.Results.Count == 0 ? "No checks were evaluated." : "All checks passed.");
             __builder.CloseComponent();
             return;
         }
@@ -2288,15 +2289,19 @@
         <div class="qr-gate-grid">
             @foreach (var gate in report.Gates)
             {
-                <div class='qr-gate-card @(gate.IsReady ? "is-ready" : "is-blocked")'>
+                <div class='qr-gate-card @(gate.Limits is not null ? "is-limited" : gate.IsReady ? "is-ready" : "is-blocked")' data-testid="qa-gate" data-state="@(gate.Limits is not null ? "limited" : gate.IsReady ? "ready" : "blocked")' title="@(gate.Limits ?? gate.BlockReason)">
                     <div class="qr-gate-header">
-                        <span class="qr-gate-icon" aria-hidden="true">@(gate.IsReady ? "✅" : "🚫")</span>
+                        <span class="qr-gate-icon" aria-hidden="true">@(gate.Limits is not null ? "⚠️" : gate.IsReady ? "✅" : "🚫")</span>
                         <span class="qr-gate-name">@gate.Name</span>
                     </div>
                     <div class="qr-gate-question">@gate.Question</div>
                     @if (!gate.IsReady && !string.IsNullOrEmpty(gate.BlockReason))
                     {
                         <div class="qr-gate-reason">@gate.BlockReason</div>
+                    }
+                    else if (gate.Limits is { } gateLimits)
+                    {
+                        <div class="qr-gate-reason" data-testid="qa-gate-limits">@gateLimits</div>
                     }
                 </div>
             }
@@ -2799,8 +2804,9 @@
             <div class="dr-gate-info">
                 <h3>@gate.Phase Readiness Gate</h3>
                 <StatusChip Status="@DrStateChip(gate.State)" Label="@($"{DrStateIcon(gate.State)} {DrStateLabel(gate.State)}")" />
-                <div class="dr-gate-meta">
+                <div class="dr-gate-meta" data-testid="dr-gate-meta">
                     @gate.PassedChecks.Count passed · @gate.FailedChecks.Count failed
+                    @if (gate.SkippedChecks.Count > 0) { <span title="Not assessed: @string.Join("; ", gate.SkippedChecks)"> · @gate.SkippedChecks.Count not assessed</span> }
                     @if (gate.Blockers.Count > 0) { <span> · @gate.Blockers.Count blocker(s)</span> }
                 </div>
             </div>
@@ -2821,7 +2827,10 @@
             <div class="dr-check-section is-failed">
                 <div class="dr-check-section-title">Failed Checks (@gate.FailedChecks.Count)</div>
                 @if (gate.FailedChecks.Count == 0)
-                { <div class="dr-hint-text">All checks passed.</div> }
+                {
+                    @* 2026-12-13 (status honesty): no failed check is not «all passed» when checks were not assessed or none ran. *@
+                    <div class="dr-hint-text" data-testid="dr-no-failed">@(gate.PassedChecks.Count == 0 && gate.SkippedChecks.Count == 0 ? "No checks evaluated." : gate.SkippedChecks.Count > 0 ? $"No failed checks · {gate.SkippedChecks.Count} not assessed." : "No failed checks.")</div>
+                }
                 else
                 {
                     <ul class="dr-check-list">
@@ -2830,6 +2839,17 @@
                     </ul>
                 }
             </div>
+            @if (gate.SkippedChecks.Count > 0)
+            {
+                @* 2026-12-13 (status honesty): checks that could not be assessed are neither passed nor failed — neutral, and they keep the gate from Ready. *@
+                <div class="dr-check-section is-skipped" data-testid="dr-skipped-checks">
+                    <div class="dr-check-section-title" title="These checks could not run because an input is not loaded. They are left out of the score and keep the gate from Ready.">Not Assessed (@gate.SkippedChecks.Count)</div>
+                    <ul class="dr-check-list">
+                        @foreach (var ch in gate.SkippedChecks)
+                        { <li class="dr-check-item is-skipped"><span class="dr-check-item-icon">–</span><span>@ch</span></li> }
+                    </ul>
+                </div>
+            }
         </div>
         @if (gate.Blockers.Count > 0)
         {

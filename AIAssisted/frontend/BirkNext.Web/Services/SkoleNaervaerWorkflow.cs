@@ -1,4 +1,5 @@
 using BirkNext.Integrations;
+using BirkNext.Readiness;
 
 namespace BirkNext.Web.Services;
 
@@ -47,9 +48,25 @@ public static class SkoleNaervaerWorkflow
             $"{string.Join(", ", journeys.Select(j => j.Journey.DisplayName))}: each has its own prerequisites and blockers (Journeys).",
             ActionLabel: "Open journeys", Href: tabHref("utdanningsdata")));
 
-        steps.Add(new("execution", "Execution readiness", executionConfiguration == "Blocked" ? GuidedStepState.Blocked : executable > 0 ? GuidedStepState.Done : GuidedStepState.Waiting,
-            executionConfiguration, executable > 0 ? "Executable journeys still need their own confirmation; safety rules are never relaxed to get a green status."
-                : "Blocked by root cause: see what needs attention under Journeys (grouped by owner)."));
+        // 2026-12-13 (status honesty): the readiness engine decides the step from every journey — Done only when each journey can run; when
+        // only some can, the step stays open and names the ones that cannot (one executable journey no longer reads as «Done»).
+        var execution = ReadinessEngine.Evaluate(journeys.Select(j => j.CanRun
+            ? ReadinessFact.Ok(ReadinessAreas.Configuration, j.Journey.DisplayName)
+            : executable > 0
+                ? ReadinessFact.Limit(ReadinessAreas.Configuration, j.Journey.DisplayName, "not executable yet", new("Open journeys", tabHref("utdanningsdata")))
+                : ReadinessFact.Blocker(ReadinessAreas.Configuration, j.Journey.DisplayName, "not executable yet", new("Open journeys", tabHref("utdanningsdata")))));
+        var executionCount = journeys.Count == 0 ? executionConfiguration : $"{executionConfiguration} · {executable} of {journeys.Count} journeys executable";
+        steps.Add(executionConfiguration == "Blocked" || (journeys.Count > 0 && executable == 0)
+            ? new("execution", "Execution readiness", executionConfiguration == "Blocked" ? GuidedStepState.Blocked : GuidedStepState.Waiting, executionCount,
+                "Blocked by root cause: see what needs attention under Journeys (grouped by owner).")
+            : journeys.Count == 0
+                ? new("execution", "Execution readiness", GuidedStepState.Waiting, executionConfiguration, "Journeys are loading.")
+                : execution.State == ReadinessState.Ready
+                    ? new("execution", "Execution readiness", GuidedStepState.Done, executionCount,
+                        "Executable journeys still need their own confirmation; safety rules are never relaxed to get a green status.")
+                    : new("execution", "Execution readiness", GuidedStepState.Current, executionCount,
+                        $"Not every journey can run: {string.Join("; ", execution.Limits.Select(f => f.Text))}. Executable journeys still need their own confirmation.",
+                        ActionLabel: "Open journeys", Href: tabHref("utdanningsdata"), StateKey: "with-limits"));
 
         steps.Add(new("verify", "Execute and verify", GuidedStepState.Waiting, "Explicit only",
             "A journey runs only after you confirm it on its tab; executed is not verified, and no live journey runs from this overview.", ActionLabel: "Open Verify", Href: tabHref("message-verification")));

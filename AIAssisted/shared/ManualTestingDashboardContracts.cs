@@ -512,6 +512,13 @@ public static class OverviewPlanGroups
 }
 
 /// <summary>A plan's scenario occurrences by their current execution status in that plan.</summary>
-public sealed record PlanExecutionCounts(int Scenarios, int NotRun, int Passed, int Failed, int Blocked);
+public sealed record PlanExecutionCounts(int Scenarios, int NotRun, int Passed, int Failed, int Blocked)
+{
+    /// <summary>2026-12-13 (status honesty): the plan's test cases and how many have a result. A scenario rolls up to Feilet/Blokkert as soon as one
+    /// of its cases does, so «every scenario has a result» does not mean every case ran; the run is finished only when <see cref="CasesRun"/> equals
+    /// <see cref="Cases"/>. 0/0 from an older server means «not known».</summary>
+    public int Cases { get; init; }
+    public int CasesRun { get; init; }
+}
 
 public sealed record OverviewRevision(Guid PlanId, string PlanName, int Revision, string Reason, string SavedBy, DateTimeOffset SavedAt);

@@ -1449,7 +1449,7 @@
                             @EditField(c, "Preconditions", c.Generated.Preconditions, c.EffectivePreconditions, v => c with { Edits = c.Edits with { Preconditions = P.TextEdit(c.Generated.Preconditions, v) } }, true, "preconditions")
                         </div>
                         <div class="tps-steps" data-testid="tps-steps-@sid">
-                            <span class="tps-k">Steps @if (c.Edits.Steps is not null) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (c.Generated.Steps.Count == 0) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">Not in source</Tag> }</span>
+                            <span class="tps-k">Steps @if (c.Edits.Steps is not null) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (c.Generated.Steps.Count == 0) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="The source has no steps for this case; add them here.">Not in source</Tag> }</span>
                             <ol class="tps-step-list">
                                 @for (var i = 0; i < c.EffectiveSteps.Count; i++)
                                 {
@@ -1795,7 +1795,7 @@
     {
         var edited = !string.Equals(generated ?? "", effective ?? "", StringComparison.Ordinal);
         var sid = c.Source.ScenarioId;
-        <label class="tps-field @(multi || key == "title" ? "tps-field-wide" : null)"><span class="tps-k">@label @if (edited) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (string.IsNullOrWhiteSpace(generated) && key is "expected" or "preconditions") { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">Not in source</Tag> }</span>
+        <label class="tps-field @(multi || key == "title" ? "tps-field-wide" : null)"><span class="tps-k">@label @if (edited) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (string.IsNullOrWhiteSpace(generated) && key is "expected" or "preconditions") { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="The source does not state this; add it here.">Not in source</Tag> }</span>
             @if (multi) { <textarea class="tps-input" rows="@Math.Max(2, C.Rows(effective))" value="@effective" @onchange="e => Change(P.WithCase(_draft!, sid, _ => apply(e.Value?.ToString())))" data-testid="@($"tps-edit-{key}-{sid}")"></textarea> }
             else { <input class="tps-input" value="@effective" @onchange="e => Change(P.WithCase(_draft!, sid, _ => apply(e.Value?.ToString())))" data-testid="@($"tps-edit-{key}-{sid}")" /> }
             @if (edited && generated is not null) { <span class="tps-muted tps-small">From the evidence: @generated</span> }
@@ -2635,7 +2635,8 @@
         <dl class="tps-lifecycle" data-testid="@($"tps-case-lifecycle-{sid}")" aria-label="Status of this test case">
             <div><dt>Content</dt><dd data-testid="tps-case-content-state">@C.ContentState(c, Unsaved(c))</dd></div>
             <div><dt>Review</dt><dd data-testid="tps-case-review-state"><span class="tps-tone tps-tone-@review.Tone">@review.Text</span></dd></div>
-            <div><dt>Testability</dt><dd data-testid="tps-case-testability-state">@(c.Testability.Ready ? "Ready" : "Needs action")</dd></div>
+            @{ var testability = C.TestabilityState(c); }
+            <div><dt>Testability</dt><dd data-testid="tps-case-testability-state" data-tone="@testability.Tone" ><Tag Color="@UiTone.Color(testability.Tone)" Title="@testability.Tooltip" Text="@testability.Text" /></dd></div>
             <div><dt>Export</dt><dd data-testid="tps-case-export-state">@C.ExportState(c)</dd></div>
             @if (d.ProjectKey is not null) { <div><dt>Translations</dt><dd data-testid="tps-case-language-state">@C.Languages(c)</dd></div> }
             @if (c.DuplicatedFrom is { } from) { <div><dt>Copied from</dt><dd data-testid="tps-case-copied-from">@(d.Cases.FirstOrDefault(x => x.Source.ScenarioId == from)?.EffectiveTitle ?? from)</dd></div> }

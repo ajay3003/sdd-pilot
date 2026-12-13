@@ -35,7 +35,10 @@ public static class ManualTestingNextStep
         if (fig.Ready < fig.Cases)
             return new(Kind.Prepare, $"{fig.Cases - fig.Ready} av {fig.Cases} testtilfeller er ikke klare til kjøring.", "Gjør klar i Planlegg og klargjør",
                 ManualTestingPresentation.PlanRoute);
-        return new(Kind.Run, $"Alle {fig.Cases} testtilfeller er klare til kjøring.", "Kjør testene", ManualTestingPresentation.PlansRoute);
+        // 2026-12-13 (status honesty): «Alle … klare» is about the test cases; scenarios (P2/P3 …) still without a test case are said in the same line.
+        var uncovered = Math.Max(0, eligible - (basis.EligibleCovered ?? eligible));
+        var gaps = uncovered > 0 ? $" {uncovered:N0} scenario{(uncovered == 1 ? "" : "er")} mangler fortsatt testtilfelle." : "";
+        return new(Kind.Run, $"Alle {fig.Cases} testtilfeller er klare til kjøring.{gaps}", "Kjør testene", ManualTestingPresentation.PlansRoute);
     }
 
     /// <summary>«65 akseptansescenarioer», «1 akseptansescenario og 2 dokumenterte tester» — the eligible units by their own names.</summary>

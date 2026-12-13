@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 @inject Microsoft.JSInterop.IJSRuntime JS
 @using BirkNext.Web.Models
+@using BirkNext.Readiness
 @implements IDisposable
 
 @* 2026-12-10 (user: «status light Attended - Unattended and Not connected on top banner on right hand side»): which sign-in automated runs use.
@@ -68,7 +69,7 @@
     /// </summary>
     public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
         string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null, FrontendAnalysisProfile? profile = null,
-        bool? signInRequired = null)
+        bool? signInRequired = null, IReadOnlyList<ApiSignInArea>? apiSignIns = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
             return u.State == UnattendedLoginState.Ready
@@ -86,7 +87,7 @@
                         $"Your sign-in in the dedicated browser expires at {expiresAt.ToLocalTime():HH:mm}. Use the application there to keep it; otherwise automated runs that need it are held.",
                         signIn, IconName.Clock);
                 }
-                return new("attended", "Attended", "ok", binding.Message, Settings);
+                return Bound(binding, proxy, apiSignIns, signIn);
             case LocalHttpsProxyBindingState.OtherEnvironment or LocalHttpsProxyBindingState.ConfigurationChanged:
                 var message = binding.SessionProfileId is { } other && profileName?.Invoke(other) is { Length: > 0 } name ? binding.Message.Replace($"({other})", $"({name})") : binding.Message;
                 return new("attended-mismatch", "Attended · sign in again", "warn", message, signIn);
@@ -101,6 +102,43 @@
             return new("attended-unchecked", "Attended · not checked", "warn",
                 "The proxy has a sign-in, but BirkNext could not check that runs in the selected Target Environment use it. Choose a Target Environment in System Settings.", Settings);
         return new("none", "Not connected", "off", "No sign-in: turn on unattended login in System Settings, or start the Local HTTPS proxy in Endpoint Discovery and sign in.", Settings);
+    }
+
+    public const string AttendedLimited = "attended-limited";
+
+    /// <summary>
+    /// 2026-12-13 (status honesty: «Attended» was green while the Authentication tab said «Signed in — Verify the session» or «1 of 3 APIs signed
+    /// in»): a bound sign-in is green «Attended» only when the readiness engine finds no limit in the same facts that tab shows — the session was
+    /// verified (an authenticated request was observed through the proxy) and every API the dedicated browser has called is signed in. Otherwise
+    /// amber, naming the limit and opening the step that fixes it. Proxy status not read = not judged (the server's Bound answer stands).
+    /// </summary>
+    public static ReadinessEvaluation BoundReadiness(LocalHttpsProxyStatus? proxy, IReadOnlyList<ApiSignInArea>? apiSignIns, string authenticationHref)
+    {
+        var facts = new List<ReadinessFact>();
+        if (proxy is not null)
+            facts.Add(proxy.AuthenticatedRestObserved || proxy.AuthenticatedGraphQlQueryObserved
+                ? ReadinessFact.Ok(ReadinessAreas.SignIn, "Session verified")
+                : ReadinessFact.Limit(ReadinessAreas.SignIn, "Session not verified", "no authenticated request was seen through the proxy yet; verify it before relying on it",
+                    new("Verify session", authenticationHref + "&focus=step-verify")));
+        var pending = PendingApiSignIns(apiSignIns);
+        if (pending > 0)
+            facts.Add(ReadinessFact.Limit(ReadinessAreas.SignIn, $"{pending} API{(pending == 1 ? "" : "s")} not signed in",
+                "runs for those APIs are refused (HTTP 401) until the dedicated browser signs in to them", new("Sign in per API", authenticationHref + "&focus=step-api-sign-ins")));
+        return ReadinessEngine.Evaluate(facts, new ReadinessLines(Ready: "Automated runs use your sign-in"));
+    }
+
+    /// <summary>APIs the dedicated browser has called that need a sign-in and do not have one (the Authentication tab's «Sign-in per API»).</summary>
+    public static int PendingApiSignIns(IReadOnlyList<ApiSignInArea>? areas) =>
+        areas?.Count(a => a.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded)) ?? 0;
+
+    private static LightState Bound(LocalHttpsProxyBinding binding, LocalHttpsProxyStatus? proxy, IReadOnlyList<ApiSignInArea>? apiSignIns, string signIn)
+    {
+        var readiness = BoundReadiness(proxy, apiSignIns, signIn);
+        if (readiness.State == BirkNext.Readiness.ReadinessState.Ready) return new("attended", "Attended", "ok", binding.Message, Settings);
+        var pending = PendingApiSignIns(apiSignIns);
+        var first = readiness.Limits[0];
+        return new(AttendedLimited, pending > 0 ? $"Attended · {pending} API{(pending == 1 ? "" : "s")} not signed in" : "Attended · verify session", "warn",
+            $"{binding.Message} {readiness.Summary}", first.Fix?.Href ?? signIn, IconName.ExclamationmarkTriangle);
     }
 
     public const string NotStarted = "sign-in-not-started", BrowserNotOpen = "browser-not-open", NotSignedIn = "not-signed-in", NoSignInNeeded = "no-sign-in-needed";
@@ -163,7 +201,7 @@
 
     /// <summary>2026-12-13: the toast is for the moment a sign-in that was in use expires — never again on later polls of the same state.
     /// (A page opened on an already expired sign-in: <see cref="ExpiredNoticeKey"/> decides, once per browser session and expiry.)</summary>
-    public static bool JustExpired(string? previousKey, string key) => key == Expired && previousKey is "attended" or "attended-expiring";
+    public static bool JustExpired(string? previousKey, string key) => key == Expired && previousKey is "attended" or "attended-expiring" or AttendedLimited;
 
     /// <summary>2026-12-13: where the header remembers (sessionStorage) that it told this browser session about this expiry: the environment and
     /// the proxy session (ids, no token); the value is the expiry time. A reload or another page does not repeat the notice; a later sign-in that
@@ -210,7 +248,9 @@
         var previous = _state?.Key;
         // 2026-12-13: the effective requirement (a provider detected from the target counts, as on the Authentication tab), not only the saved one.
         bool? required = profile is null || _settings is null ? null : EffectiveAuthentication.Resolve(profile, _settings.GetDetectionSnapshot(profile.Id)).SignInRequired;
-        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile, signInRequired: required);
+        var apiSignIns = await ApiSignInsAsync(api, proxy, binding);
+        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile, signInRequired: required,
+            apiSignIns: apiSignIns);
         _noticeKey = ExpiredNoticeKey(profile?.Id, proxy?.SessionId);
         _noticeValue = ExpiredNoticeValue(binding);
         if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; await RememberNoticeAsync(); }
@@ -218,6 +258,16 @@
         else if (opening && _state.Key == Expired && !await NoticeShownAsync()) { _toast = true; await RememberNoticeAsync(); }
         else if (_state.Key != Expired) { _toast = false; _fresh = false; }
         return before != (_state, _toast, _fresh);
+    }
+
+    /// <summary>2026-12-13: the per-API sign-ins of the bound proxy session (the APIs the dedicated browser has called), so a partly signed-in
+    /// session is not a green «Attended». Read only while bound; a failed read is «not judged» (null), never «all signed in».</summary>
+    private static async Task<IReadOnlyList<ApiSignInArea>?> ApiSignInsAsync(ILocalHttpsProxyApiService? api, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding)
+    {
+        if (api is null || binding?.State != LocalHttpsProxyBindingState.Bound
+            || proxy is not { SessionId: { Length: > 0 } session, ProfileId: { Length: > 0 } profile, ContextFingerprint: { Length: > 0 } fingerprint }) return null;
+        try { return await api.SignInAreasAsync(new LocalHttpsProxySessionRequest(session, profile, fingerprint)); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException) { return null; }
     }
 
     private string _noticeKey = "", _noticeValue = "";

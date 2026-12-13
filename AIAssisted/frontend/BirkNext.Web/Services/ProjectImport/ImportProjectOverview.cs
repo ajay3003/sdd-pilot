@@ -387,7 +387,10 @@ public static class ImportProjectOverview
         + (gap.Journeys.Count > 0 ? $"Testscenarioene for {string.Join(", ", gap.Journeys)} trenger også kilden til {gap.MissingLabel}. " : "")
         + $"Importer {gap.ExpectedArtifact ?? $"kilden til {gap.MissingLabel}"} også — rekkefølgen spiller ingen rolle. Gjenkjent ut fra komponentene og prosjektene i koden, ikke filnavnet.";
 
-    public static IReadOnlyList<ImportAttentionItem> Attention(CurrentWorkspaceSnapshot? workspace, SourceSetupView? setup, ProjectImportCurrentSource? source, bool environmentSelected)
+    /// <param name="analysis">2026-12-13 (status honesty): the Kildeanalyse badge the same card shows. A partial or failed analysis is something to
+    /// follow up, so «Trenger oppfølging» never says «ingenting å løse» next to a red «Feilet» or amber «Delvis».</param>
+    public static IReadOnlyList<ImportAttentionItem> Attention(CurrentWorkspaceSnapshot? workspace, SourceSetupView? setup, ProjectImportCurrentSource? source, bool environmentSelected,
+        ImportSourceAnalysis? analysis = null)
     {
         var items = new List<ImportAttentionItem>();
         var partners = PartnerSourceGaps(setup, source?.SnapshotId);
@@ -429,6 +432,9 @@ public static class ImportProjectOverview
         if (source is { SnapshotId: null, SourceDetected: true })
             items.Add(new("source-analysis", "Kildeanalysen ble ikke laget for dette prosjektet", source.Detail, source.CanRetry ? "Prøv igjen" : "Vis detaljer", "#pi-current-heading",
                 Group: ImportAttentionGroup.SourceAnalysis));
+        else if (source?.SnapshotId is { } analysedSnapshot && analysis is { State: ImportAnalysisState.Partial or ImportAnalysisState.Failed or ImportAnalysisState.NoApplicationCode, Tone: not ProjectImportTone.Available } partial)
+            items.Add(new("source-analysis", partial.State == ImportAnalysisState.Failed ? "Kildeanalysen feilet" : $"Kildeanalysen er {partial.Status.ToLowerInvariant()}",
+                partial.Explanation, "Se detaljene i analysen", ProjectImportPresentation.SourceAnalysisHref(analysedSnapshot), Group: ImportAttentionGroup.SourceAnalysis));
         if (!environmentSelected)
             items.Add(new("test-environment", "Ingen testmiljø valgt", "Integrasjonsgjennomganger og kjøringer trenger et testmiljø. Gjennomgang av dokumenter gjør ikke det.",
                 "Velg testmiljø", NavigationCatalog.TargetEnvironmentsRoute, Informational: true, Group: ImportAttentionGroup.Environment));

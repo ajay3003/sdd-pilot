@@ -7,7 +7,7 @@
 <dl class="tes" aria-label="Target Environment state" data-testid="te-state">
     <div data-dimension="environment"><dt>Environment state</dt><dd><Tag Color="@UiTone.Color(IsActive ? "ok" : "muted")" Class='@($"tes-pill tes-{(IsActive ? "ok" : "muted")}")' data-testid="te-state-environment">@(IsActive ? "Active" : "Not active")</Tag></dd></div>
     <div data-dimension="configuration"><dt>Target URL</dt><dd><Tag Color="@UiTone.Color(Configured ? "ok" : "attention")" Class='@($"tes-pill tes-{(Configured ? "ok" : "attention")}")' data-testid="te-state-configuration">@(Configured ? "Configured" : "Not configured")</Tag></dd></div>
-    <div data-dimension="detection"><dt>Target reachability</dt><dd><Tag Color="@UiTone.Color(DetectionTone)" Class='@($"tes-pill tes-{(DetectionTone)}")' data-testid="te-state-detection">@Detection</Tag></dd></div>
+    <div data-dimension="detection"><dt>Target reachability</dt><dd><Tag Color="@UiTone.Color(DetectionTone)" Class='@($"tes-pill tes-{(DetectionTone)}")' Title="@DetectionTooltip" data-testid="te-state-detection">@Detection</Tag></dd></div>
     <div data-dimension="runtime"><dt>Runtime evidence</dt><dd><Tag Color="@UiTone.Color(RuntimeObserved ? "ok" : "muted")" Class='@($"tes-pill tes-{(RuntimeObserved ? "ok" : "muted")}")' data-testid="te-state-runtime">@(RuntimeObserved ? "Observed" : "Not verified")</Tag></dd></div>
 </dl>
 
@@ -20,6 +20,10 @@
     [Parameter] public bool RuntimeObserved { get; set; }
 
     private bool Configured => !string.IsNullOrWhiteSpace(Profile.TargetUrl);
-    private string DetectionTone => Detection.StartsWith("Reachable", StringComparison.Ordinal) ? "ok"
+    // 2026-12-13 (status honesty): «Reachable (last check)» is a result from an earlier check, not this session's: neutral, not green.
+    private bool FromEarlierCheck => Detection.EndsWith("(last check)", StringComparison.Ordinal);
+    private string? DetectionTooltip => FromEarlierCheck ? "The result of an earlier check; reachability was not checked in this session." : null;
+    private string DetectionTone => FromEarlierCheck ? (Detection.StartsWith("Unreachable", StringComparison.Ordinal) ? "attention" : "muted")
+        : Detection.StartsWith("Reachable", StringComparison.Ordinal) ? "ok"
         : Detection.StartsWith("Unreachable", StringComparison.Ordinal) || Detection == "Needs re-check" ? "attention" : "muted";
 }

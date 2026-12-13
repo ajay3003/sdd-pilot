@@ -319,7 +319,8 @@ public sealed class RealCallsWorkspaceTests : BunitContext
     [Fact]
     public void Saved_calls_are_searched_and_filtered_by_last_run()
     {
-        var call = Rest("r2", "/api/a", 200);
+        // 2026-12-13 (status honesty): «Same as saved» needs answers whose bodies were compared, so the calls carry a JSON body.
+        var call = Rest("r2", "/api/a", 200) with { ResponseBody = new ObservedBody { Kind = ObservedBodyKind.Json, Text = "{\"count\":1}", ValuesShown = true } };
         _saved = [Saved("same", "same one", call), Saved("diff", "differing one", call, "k67") with { LastRun = call with { StatusCode = 500 } },
                   Saved("never", "never run", call) with { Note = "check monthly" }];
         _saved[0] = _saved[0] with { LastRun = call };
@@ -415,7 +416,7 @@ public sealed class RealCallsWorkspaceTests : BunitContext
     [Fact]
     public void Run_selected_again_runs_the_read_calls_and_says_how_many_differ()
     {
-        var a = Rest("r2", "/api/a", 200);
+        var a = Rest("r2", "/api/a", 200) with { ResponseBody = new ObservedBody { Kind = ObservedBodyKind.Json, Text = "{\"count\":1}", ValuesShown = true } };
         _saved = [Saved("a", "one", a), Saved("b", "two", a with { Path = "/api/b" })];
         _proxy.Setup(p => p.RunSavedCallAsync(It.IsAny<string>(), It.IsAny<SavedCallRunRequest>())).ReturnsAsync((string id, SavedCallRunRequest _) =>
         {

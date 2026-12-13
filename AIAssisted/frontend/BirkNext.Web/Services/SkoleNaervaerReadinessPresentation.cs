@@ -1,4 +1,5 @@
 using BirkNext.Integrations;
+using BirkNext.Readiness;
 
 namespace BirkNext.Web.Services;
 
@@ -73,22 +74,57 @@ public static class SkoleNaervaerReadinessPresentation
     public static IReadOnlyList<LightRow> LightRows(IReadOnlyList<JourneyPrerequisite> rows, string? profileId)
     {
         JourneyPrerequisite? Row(string key) => rows.FirstOrDefault(row => row.Key == key);
-        bool Ready(params string[] keys) => keys.All(key => Row(key) is null or { State: JourneyReadinessState.Ready });
-        string First(params string[] keys) => keys.Select(Row).FirstOrDefault(row => row is { State: not JourneyReadinessState.Ready })?.Detail ?? "";
         var external = profileId is null ? "/admin/system-settings?section=target-environments" : ExternalIntegrationPresentation.ExternalHref(profileId, "altinn");
-        // Not configured is Missing; configured but not usable yet (e.g. not enabled for active runs) is Partial — never collapsed.
-        LightRow Make(string key, string label, string source, string owner, string href, params string[] keys) => Ready(keys)
-            ? new(key, label, "Ready", "ok", source, null, null, "")
-            : new(key, label, keys.Select(Row).Any(row => row is { State: JourneyReadinessState.NotConfigured }) ? "Missing" : "Partial", "warn", source, owner, href, First(keys));
+        // 2026-12-13 (status honesty): the readiness engine decides each row from the same prerequisite rows the details list. A row the
+        // backend did not return is «Not assessed» (never Ready); not configured is Missing; configured but not usable yet is Partial.
+        LightRow Make(string key, string label, string source, string owner, string href, params string[] keys)
+        {
+            var evaluation = ReadinessEngine.Evaluate(DimensionFacts(keys.Select(k => (k, Row(k)))));
+            if (evaluation.State == ReadinessState.Ready) return new(key, label, "Ready", "ok", source, null, null, "");
+            var present = keys.Select(Row).Where(row => row is not null).Select(row => row!).ToList();
+            var state = present.Any(row => row.State == JourneyReadinessState.NotConfigured) ? "Missing"
+                : present.Any(row => row.State != JourneyReadinessState.Ready) ? "Partial" : "Not assessed";
+            return new(key, label, state, state == "Not assessed" ? "muted" : "warn", source, owner, href, string.Join(" ", evaluation.Missing.Select(f => f.Text)));
+        }
+        // The contract dimension covers every contract input the «App-kontrakt» details list, not only the submission and process contracts.
+        string[] contractKeys = [.. new[] { "submission-contract", "public-metadata", "process-contract", "contract-impact" }
+            .Concat(rows.Where(row => row.Category == JourneyPrerequisiteCategory.Contract).Select(row => row.Key)).Distinct(StringComparer.Ordinal)];
         return
         [
             Make("environment", "Environment", "Target Environment → Connected Systems", "Open Connected Systems", external, "altinn-environment", "altinn-app"),
             Make("integration", "Integration", "Target Environment → Integration Catalog", "Open Integration Catalog", profileId is null ? "/integration-quality-review" : IntegrationReviewPresentation.IntegrationsHref(profileId), "integration:report-intake"),
             Make("reporter", "Reporter", "Test Data", "Open Test Data", "/test-data", "synthetic-reporter", "reporter-profile"),
             Make("child", "Child", "Test Data", "Open Test Data", "/test-data", "synthetic-data"),
-            Make("contract", "Contract", "IQR / Source Analysis", "Open IQR", "/integration-quality-review?view=evidence", "submission-contract", "process-contract"),
+            Make("contract", "Contract", "IQR / Source Analysis", "Open IQR", "/integration-quality-review?view=evidence", contractKeys),
             new("mu-receipt", "MU receipt", "Not verified", "muted", "Runtime evidence", null, null, "A TT02 submission is not MU receipt; downstream receipt needs runtime evidence."),
         ];
+    }
+
+    /// <summary>The facts behind one light row: a missing row is a limit (not assessed), an open mandatory row blocks, an open optional row limits.</summary>
+    private static IEnumerable<ReadinessFact> DimensionFacts(IEnumerable<(string Key, JourneyPrerequisite? Row)> rows) =>
+        rows.Select(item => item.Row switch
+        {
+            null => ReadinessFact.Limit(ReadinessAreas.Evidence, $"{item.Key} not assessed", "the readiness check returned no result for it"),
+            { State: JourneyReadinessState.Ready } row => ReadinessFact.Ok(ReadinessAreas.Configuration, row.Label),
+            { Mandatory: false } row => ReadinessFact.Limit(ReadinessAreas.Configuration, row.Label, row.Detail),
+            var row => ReadinessFact.Blocker(ReadinessAreas.Configuration, row.Label, row.Detail),
+        });
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): the TT02 decision as the header shows it. The root cause (B–F) still comes from <see cref="Decision"/>;
+    /// when nothing blocks, the readiness engine adds the open optional contract inputs (and contract inputs the backend did not return) as
+    /// limits, so the header never says a plain «Ready» while the App-kontrakt details list inputs that are not ready.
+    /// </summary>
+    public static (string Code, string Label, IReadOnlyList<string> Limits) HeaderDecision(IReadOnlyList<JourneyPrerequisite> rows, string scenarioId = "valid-report")
+    {
+        var decision = Decision(NeedsAttention(rows, scenarioId));
+        if (decision.Code != "A") return (decision.Code, decision.Label, []);
+        string[] contractKeys = [.. new[] { "submission-contract", "public-metadata", "process-contract", "contract-impact" }
+            .Concat(rows.Where(row => row.Category == JourneyPrerequisiteCategory.Contract).Select(row => row.Key)).Distinct(StringComparer.Ordinal)];
+        var evaluation = ReadinessEngine.Evaluate(DimensionFacts(contractKeys.Select(key => (key, rows.FirstOrDefault(row => row.Key == key)))));
+        return evaluation.State == ReadinessState.Ready
+            ? (decision.Code, decision.Label, [])
+            : (decision.Code, "Ready with limits for first supervised TT02 submission", evaluation.Missing.Select(f => f.Text).ToList());
     }
 
     /// <summary>Where an unresolved input is resolved: its owner, never the run page (which stores no copy).</summary>

@@ -140,7 +140,8 @@
                                     @* 2026-12-02: execution progress on every row (the overview already loaded; no extra request).
                                        2026-12-12 (final hardening): the counts are per SCENARIO (Testrapport counts testtilfeller), so the chip says «scenarioer». *@
                                     var ran = run.Passed + run.Failed + run.Blocked;
-                                    <span class="msb-status msb-tone-@(run.Failed > 0 ? "bad" : run.Blocked > 0 ? "warn" : ran > 0 ? "ok" : "muted")" title="@($"Scenarioer: {run.Passed} bestått · {run.Failed} feilet · {run.Blocked} blokkert · {run.NotRun} ikke kjørt. Testrapporten teller testtilfeller.")"
+                                    @* 2026-12-13 (status honesty): green only when every scenario has a result; a partial run is in progress (info), never «ok». *@
+                                    <span class="msb-status msb-tone-@(SavedPlanFilters.RunChipTone(run.Passed, run.Failed, run.Blocked, run.NotRun))" title="@($"Scenarioer: {run.Passed} bestått · {run.Failed} feilet · {run.Blocked} blokkert · {run.NotRun} ikke kjørt. Testrapporten teller testtilfeller.")"
                                           data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">@RunChipText(ran, ran + run.NotRun, run.Failed)</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }

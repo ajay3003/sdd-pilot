@@ -18,6 +18,16 @@ public static class PlanSourcePresentation
         _ => "Gjeldende kildegrunnlag",
     };
 
+    /// <summary>
+    /// 2026-12-13 (status honesty): the tone of the basis dot, from the same facts the line beside it shows: green («ok») only for a complete
+    /// current basis where no source needs attention; «info» for a historical view; otherwise «warn» (documents only, a source missing, not
+    /// chosen, an older version or a newer one exists).
+    /// </summary>
+    public static string BasisTone(DiscoverySourceBasis basis) =>
+        basis.Kind == DiscoveryBasisKind.Historical ? "info"
+        : basis.Kind != DiscoveryBasisKind.DocumentsOnly && basis.Complete && !basis.Members.Any(NeedsAttention) ? "ok"
+        : "warn";
+
     public static string BasisSources(DiscoverySourceBasis basis) => basis.Members.Count == 0 ? "Ingen kildeversjon."
         : string.Join(" · ", basis.Members.Select(MemberText));
 

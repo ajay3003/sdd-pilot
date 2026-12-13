@@ -44,6 +44,29 @@ public static class ProjectImportPresentation
         return Notes(preview, discovery, source).Count == 0 ? ProjectImportOutcome.Imported : ProjectImportOutcome.ImportedWithNotes;
     }
 
+    /// <summary>
+    /// 2026-12-13 (status honesty): the result card's outcome from everything the card shows, not only the archive notes. <paramref name="pageNotes"/>
+    /// are the other limits the same card lists (an OpenSpec specification that was not read, a partner source still to import, XML test data that
+    /// was not created, a workspace that could not be saved); any of them makes it «Importert med merknader», never a green «Importert».
+    /// </summary>
+    public static ProjectImportOutcome Outcome(ProjectImportPreview preview, ProjectImportArtifactDiscovery discovery, ProjectImportSourceResult? source,
+        IReadOnlyCollection<string> pageNotes)
+    {
+        var outcome = Outcome(preview, discovery, source);
+        return outcome == ProjectImportOutcome.Imported && pageNotes.Count > 0 ? ProjectImportOutcome.ImportedWithNotes : outcome;
+    }
+
+    /// <summary>The other limits on the result card, in plain sentences (see <see cref="Outcome(ProjectImportPreview, ProjectImportArtifactDiscovery, ProjectImportSourceResult?, IReadOnlyCollection{string})"/>).</summary>
+    public static IReadOnlyList<string> PageNotes(bool openSpecNotRead, IEnumerable<string> missingPartnerSources, int testDataNotCreated, bool saveFailed)
+    {
+        var notes = new List<string>();
+        if (openSpecNotRead) notes.Add("OpenSpec: ingen spesifikasjon ble lest.");
+        foreach (var partner in missingPartnerSources) notes.Add($"Kilden {partner} er ikke importert ennå.");
+        if (testDataNotCreated > 0) notes.Add($"{Count(testDataNotCreated, "XML-testdatautkast", "XML-testdatautkast")} ble ikke laget.");
+        if (saveFailed) notes.Add("Arbeidsområdet kunne ikke lagres.");
+        return notes;
+    }
+
     public static string OutcomeTitle(ProjectImportOutcome outcome) => outcome switch
     {
         ProjectImportOutcome.Imported => "Prosjektet er importert",
@@ -72,8 +95,9 @@ public static class ProjectImportPresentation
             notes.Add($"{Count(discovery.NeedsReview.Count, "dokument", "dokumenter")} kan passe til mer enn én rolle og ble ikke importert som prosjektdokumenter.");
         if (discovery.Skipped.Count > 0)
             notes.Add($"{Count(discovery.Skipped.Count, "dokument", "dokumenter")} kunne ikke leses (for stort, binært eller over grensen for antall dokumenter).");
-        if (source is { State: ProjectImportSourceState.NotCreated or ProjectImportSourceState.Failed } && !string.IsNullOrWhiteSpace(source.Message))
-            notes.Add(source.Message!);
+        // 2026-12-13 (status honesty): a source analysis that was not made is a note even when the server gave no message.
+        if (source is { State: ProjectImportSourceState.NotCreated or ProjectImportSourceState.Failed })
+            notes.Add(string.IsNullOrWhiteSpace(source.Message) ? "Kildekode ble funnet, men ingen kildeanalyse ble laget." : source.Message!);
         else if (source is null && preview.Source.Detected)
             notes.Add("Kildekode ble funnet, men ingen kildeanalyse ble laget.");
         if (source is { State: ProjectImportSourceState.Created or ProjectImportSourceState.Reused, SnapshotStatus: { } status } && status != SourceAnalysisStatus.Ready)

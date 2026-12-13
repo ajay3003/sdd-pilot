@@ -205,13 +205,16 @@
                             <dd><span class="pi-badge pi-badge-@(role.Identified ? "available" : "neutral")" data-testid="pi-current-role-status">@role.Status</span>@if (PackageRoleNote(currentPackage, application) is { } note) { <span class="pi-muted" data-testid="pi-current-role-note"> @note</span> } else if (role.Detail is { } roleDetail) { <span class="pi-muted" data-testid="pi-current-role-detail"> @roleDetail</span> }</dd>
                         </div>
                     }
-                    <div data-testid="pi-current-environment"><dt>Testmiljø</dt><dd><span class="pi-badge pi-badge-@(_hasTarget ? "available" : "partial")">@(_environmentName ?? "Ikke valgt")</span></dd></div>
+                    @* 2026-12-13 (status honesty): the same row as the target fact below — selected but unreadable is «Ikke tilgjengelig», never «Ikke valgt»;
+                       selected without a name is «Valgt», never a green «Ikke valgt». *@
+                    @{ var environmentRow = ProjectImportPresentation.TargetEnvironment(_hasTarget, _environmentName, _targetUnavailable, null); }
+                    <div data-testid="pi-current-environment"><dt>Testmiljø</dt><dd><span class="pi-badge pi-badge-@ProjectImportPresentation.ToneClass(environmentRow.Tone)" title="@environmentRow.Detail" data-testid="pi-current-environment-status">@environmentRow.Status</span></dd></div>
                 </dl>
                 @if (_currentRetryMessage is { } retryMessage) { <p class="pi-warning" role="status" data-testid="pi-current-retry-message">@retryMessage</p> }
             </section>
 
             @* ── B · Needs attention, grouped by who resolves it (documents ≠ testing setup ≠ source analysis ≠ environment) ── *@
-            @{ var attention = ImportProjectOverview.Attention(_workspace, _setup, currentSource, _hasTarget); var open = attention.Count(a => !a.Informational); }
+            @{ var attention = ImportProjectOverview.Attention(_workspace, _setup, currentSource, _hasTarget, analysis); var open = attention.Count(a => !a.Informational); }
             <section class="pi-card pi-attention" aria-labelledby="pi-attention-heading" data-testid="pi-attention">
                 <h2 id="pi-attention-heading">Trenger oppfølging <span class="pi-muted" data-testid="pi-attention-count">@(open > 0 ? $"· {open} {(open == 1 ? "ting" : "ting")} må følges opp" : "· ingenting å løse")</span></h2>
                 @if (attention.Count == 0)
@@ -693,11 +696,17 @@
     }
     else if (_phase == Phase.Result && _preview is { } done && _discovery is { } doneDiscovery)
     {
-        var outcome = ProjectImportPresentation.Outcome(done, doneDiscovery, _commit?.Source);
+        @* 2026-12-13 (status honesty): the headline counts every limit this card lists, so «Importert» is never green above a warning. *@
+        var partnerGaps = ImportProjectOverview.PartnerSourceGaps(_setup, Activation.Current is { } justImported ? ProjectImportPresentation.CurrentSource(justImported, DateTimeOffset.UtcNow).SnapshotId : null).ToList();
+        var pageNotes = ProjectImportPresentation.PageNotes(_commit?.Specification is { IsOpenSpec: true, Problem: not null }, partnerGaps.Select(g => g.MissingLabel),
+            Session.AutoDrafts.Count(d => !d.Created && d.Kind != XmlFixtureAutoDraftKind.AlreadyCurrent && d.Kind != XmlFixtureAutoDraftKind.NotApplicable), _saveWarning);
+        var outcome = ProjectImportPresentation.Outcome(done, doneDiscovery, _commit?.Source, pageNotes);
+        var outcomeLimits = ProjectImportPresentation.Notes(done, doneDiscovery, _commit?.Source).Concat(pageNotes).ToList();
         var tone = ProjectImportPresentation.ToneClass(ProjectImportPresentation.OutcomeTone(outcome));
         @* 2026-12-09 overhaul: the result is the flow's last step done — one card with what was imported where, and the next steps right under it. *@
         <section class="pi-card pi-outcome pi-tone-@tone" aria-labelledby="pi-outcome-heading" data-testid="pi-result" data-outcome="@outcome">
-            <h2 id="pi-outcome-heading" tabindex="-1"><Tag Color="@(outcome == ProjectImportOutcome.Imported ? UiColor.Success : UiColor.Warning)" Icon="@(outcome == ProjectImportOutcome.Imported ? IconName.CheckmarkCircle : IconName.ExclamationmarkTriangle)">@(outcome == ProjectImportOutcome.Imported ? "Importert" : "Importert med merknader")</Tag> @ProjectImportPresentation.OutcomeTitle(outcome)</h2>
+            <h2 id="pi-outcome-heading" tabindex="-1"><Tag Color="@(outcome == ProjectImportOutcome.Imported ? UiColor.Success : UiColor.Warning)" Icon="@(outcome == ProjectImportOutcome.Imported ? IconName.CheckmarkCircle : IconName.ExclamationmarkTriangle)"
+                Title="@(outcomeLimits.Count == 0 ? "Alt i arkivet ble importert." : "Trenger oppfølging: " + string.Join(" ", outcomeLimits))" data-testid="pi-outcome-tag">@(outcome == ProjectImportOutcome.Imported ? "Importert" : "Importert med merknader")</Tag> @ProjectImportPresentation.OutcomeTitle(outcome)</h2>
             <p class="pi-muted"><strong>@done.ProjectName</strong> er importert. Import betyr at BirkNext har funnet og registrert innholdet — ingenting er gjennomgått eller testet ennå.</p>
             @if (Session.KeptSelectionNote is { } kept) { <p class="pi-muted" role="status" data-testid="pi-kept-selection">@kept</p> }
             <dl class="pi-facts" data-testid="pi-result-association">
@@ -732,7 +741,7 @@
             }
             @if (Session.RoleOutcome is { Length: > 0 } roleOutcome) { <p class="pi-muted" role="status" data-testid="pi-result-roles">@roleOutcome</p> }
             @* A source of a multi-system test pack whose partner source is not imported: said right after the import, with the one action that fixes it. *@
-            @foreach (var gap in ImportProjectOverview.PartnerSourceGaps(_setup, Activation.Current is { } justImported ? ProjectImportPresentation.CurrentSource(justImported, DateTimeOffset.UtcNow).SnapshotId : null))
+            @foreach (var gap in partnerGaps)
             {
                 <div class="pi-warning pi-partner-source" role="status" data-testid="pi-partner-source" data-pack="@gap.PackId" data-role="@gap.RoleKey">
                     <strong>Importer også kilden @gap.MissingLabel.</strong> @ImportProjectOverview.PartnerSourceText(gap)

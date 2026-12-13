@@ -264,6 +264,26 @@ public static class ScenarioCentricPresentation
     /// The case's testability, one fact per line. Ready only for what the case states (never because it was approved); environment and access are
     /// "Not assessed" until the tester describes them — BirkNext cannot verify an environment from here.
     /// </summary>
+    /// <summary>
+    /// 2026-12-13 (status honesty): the case's Testability line, from the same checklist the case shows under it — «Ready» only when the
+    /// backend has no blocker and no checklist item needs action or is not assessed; «Prepared · N not assessed» when only descriptions are
+    /// missing (BirkNext cannot verify an environment); «Needs action» otherwise. The tooltip names what limits it.
+    /// </summary>
+    public static (string Text, string Tone, string Tooltip) TestabilityState(TestCaseDraft c)
+    {
+        var items = Checklist(c);
+        var action = items.Where(i => i.State == Check.NeedsAction).Select(i => i.Label).ToList();
+        var notAssessed = items.Where(i => i.State == Check.NotAssessed).Select(i => i.Label).ToList();
+        if (!c.Testability.Ready || action.Count > 0)
+        {
+            var why = c.Testability.Blockers.Concat(action).Distinct().ToList();
+            return ("Needs action", "warn", why.Count == 0 ? "Something must be done before it can be run." : "Needs action: " + string.Join("; ", why) + ".");
+        }
+        if (notAssessed.Count > 0)
+            return ($"Prepared · {notAssessed.Count} not assessed", "info", "Not assessed: " + string.Join("; ", notAssessed) + ". Describe them under More fields.");
+        return ("Ready", "ok", "Every checklist item is ready.");
+    }
+
     public static List<ChecklistItem> Checklist(TestCaseDraft c)
     {
         static Check Stated(string? v) => string.IsNullOrWhiteSpace(v) ? Check.NotAssessed : Check.Ready;

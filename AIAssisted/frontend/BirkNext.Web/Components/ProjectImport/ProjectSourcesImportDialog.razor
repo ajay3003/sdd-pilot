@@ -245,21 +245,21 @@
     {
         var q = _queue ?? [];
         string Count(QueueItemState s, string label) => q.Count(i => i.State == s) is var n and > 0 ? $"{n} {label}" : "";
-        var parts = new[] { Count(QueueItemState.Imported, "importert"), Count(QueueItemState.AlreadyImported, "allerede importert"),
+        var parts = new[] { Count(QueueItemState.Imported, "importert"), Count(QueueItemState.ImportedWithNotes, "importert med merknader"), Count(QueueItemState.AlreadyImported, "allerede importert"),
             Count(QueueItemState.Failed, "feilet"), Count(QueueItemState.Skipped, "ikke importert") }.Where(p => p.Length > 0);
         return string.Join(" · ", parts) + ". Importert betyr ikke gjennomgått eller testet.";
     }
 
     private static UiColor StateColor(QueueItemState state) => state switch
     {
-        QueueItemState.Imported => UiColor.Success, QueueItemState.Failed => UiColor.Danger, QueueItemState.Skipped => UiColor.Warning,
+        QueueItemState.Imported => UiColor.Success, QueueItemState.ImportedWithNotes => UiColor.Warning, QueueItemState.Failed => UiColor.Danger, QueueItemState.Skipped => UiColor.Warning,
         QueueItemState.Reading or QueueItemState.Checking or QueueItemState.Importing => UiColor.Info, _ => UiColor.Neutral,
     };
 
     private static string StateLabel(QueueItemState state) => state switch
     {
         QueueItemState.Waiting => "Venter", QueueItemState.Reading => "Leser", QueueItemState.Checking => "Sjekker", QueueItemState.Importing => "Importerer",
-        QueueItemState.Imported => "Importert", QueueItemState.AlreadyImported => "Allerede importert", QueueItemState.Failed => "Feilet", _ => "Ikke importert",
+        QueueItemState.Imported => "Importert", QueueItemState.ImportedWithNotes => "Importert med merknader", QueueItemState.AlreadyImported => "Allerede importert", QueueItemState.Failed => "Feilet", _ => "Ikke importert",
     };
 
     private async Task CloseAsync()

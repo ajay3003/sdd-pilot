@@ -202,10 +202,21 @@ public sealed class GovernanceGateTests
     }
 
     [Fact]
+    public void A_blocking_finding_is_decided_before_not_assessed()
+    {
+        // 2026-12-13 (status honesty): a neutral «Not assessed» never sits above blocking findings (e.g. an override sets one policy to Not assessed).
+        var gate = GovernanceGate.Evaluate(GateAction.ReleaseReadiness, [F(GovernancePolicies.IdentityConflict, "SkoleService"), F(GovernancePolicies.NoTest)], null, Now,
+            overrides: [new("gov.coverage.requirement-without-test", GateAction.ReleaseReadiness, FindingLevel.NotAssessed, "Project override")]);
+        gate.Decision.Should().Be(GateDecision.Blocked);
+    }
+
+    [Fact]
     public void Limitations_are_informational_and_policies_have_stable_unique_ids()
     {
         var gate = GovernanceGate.Evaluate(GateAction.ReleaseReadiness, [F(GovernancePolicies.Limitation)], null, Now);
-        gate.Decision.Should().Be(GateDecision.Ready);
+        // 2026-12-13 (status honesty): still Informational (never review work), but the gate never says plain «Ready» next to a limitation.
+        gate.Decision.Should().Be(GateDecision.ReadyWithLimitations, "a limitation limits what the gate can conclude");
+        gate.Reason.Should().Contain("1 analysis limitation");
         gate.Findings.Single().Level.Should().Be(FindingLevel.Informational);
         GovernancePolicies.Limitation.Actionable.Should().BeFalse("nobody can resolve it, so it is never review work");
         GovernancePolicies.All.Select(p => p.Id).Should().OnlyHaveUniqueItems().And.OnlyContain(id => id.StartsWith("gov."));

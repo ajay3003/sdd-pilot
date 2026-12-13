@@ -121,7 +121,7 @@
                     </Actions>
                     <ChildContent>
                         <div class="dq-summary" aria-label="Result" data-testid="dq-summary">
-                            <StatusPill Text="@outcome.Text" Color="outcome.Color" Strong="true" data-testid="dq-outcome" />
+                            <StatusPill Text="@outcome.Text" Color="outcome.Color" Strong="true" Tooltip="@OutcomeTooltip(report)" data-testid="dq-outcome" />
                             @foreach (var s in Statuses)
                             {
                                 <Tag Color="@(report.Count(s) == 0 ? UiColor.Neutral : StatusColor(s))" Icon="StatusIcon(s)" Title="@StatusHelp(s)" data-testid="dq-count" data-status="@s">@StatusText(s) <strong>@report.Count(s)</strong></Tag>
@@ -138,7 +138,7 @@
                         }
                         else
                         {
-                            <p class="dq-muted" data-testid="dq-next">@(report.Count(DataQualityStatus.Fail) > 0 ? "Open the failed checks below to see the records that differ." : "Nothing to do: no check found a difference.")</p>
+                            <p class="dq-muted" data-testid="dq-next">@NextLine(report.Count(DataQualityStatus.Pass), report.Count(DataQualityStatus.Fail), report.Count(DataQualityStatus.Warning), report.Count(DataQualityStatus.Inconclusive), report.Count(DataQualityStatus.NotVerified))</p>
                         }
 
                         <div class="dq-filters">
@@ -153,11 +153,11 @@
                             @foreach (var group in VisibleChecks(report).GroupBy(c => c.Category).OrderBy(g => Array.FindIndex(Categories, o => o.Category == g.Key)))
                             {
                                 var key = group.Key;
-                                var problems = group.Count(c => c.Status is DataQualityStatus.Fail or DataQualityStatus.Warning or DataQualityStatus.Inconclusive);
+                                var groupTag = GroupTag(group.Select(c => c.Status));
                                 <Details Open="IsGroupOpen(key)" OpenChanged="v => SetGroupOpen(key, v)" data-testid="dq-group" data-category="@key">
                                     <SummaryContent>
                                         <span class="dq-group-summary"><strong>@CategoryLabel(key)</strong>
-                                            <Tag Color="@(problems > 0 ? UiColor.Danger : UiColor.Success)" Text="@(problems > 0 ? $"{problems} to look at" : "No differences")" />
+                                            <Tag Color="@groupTag.Color" Text="@groupTag.Text" Title="@groupTag.Tooltip" data-testid="dq-group-tag" />
                                             <span class="dq-muted">@group.Count() checks</span></span>
                                     </SummaryContent>
                                     <ChildContent>
@@ -551,9 +551,44 @@
         _ when fail > 0 => new("Failed", UiColor.Danger),
         _ when warning + inconclusive > 0 => new("Needs a look", UiColor.Warning),
         _ when pass == 0 => new("Not verified", UiColor.Neutral),
-        _ when notVerified > 0 => new("Passed · some not verified", UiColor.Success),
+        _ when notVerified > 0 => new($"Passed with {notVerified} not verified", UiColor.Warning),
         _ => new("Passed", UiColor.Success),
     };
+
+    /// <summary>2026-12-13 (status honesty): the outcome pill's tooltip names what keeps it from a plain «Passed».</summary>
+    private static string OutcomeTooltip(DataQualityReport report)
+    {
+        var limits = new List<string>();
+        if (report.Count(DataQualityStatus.Fail) is > 0 and var f) limits.Add($"{f} failed");
+        if (report.Count(DataQualityStatus.Warning) is > 0 and var w) limits.Add($"{w} warning");
+        if (report.Count(DataQualityStatus.Inconclusive) is > 0 and var i) limits.Add($"{i} inconclusive");
+        if (report.Count(DataQualityStatus.NotVerified) is > 0 and var n) limits.Add($"{n} not verified (never counts as passed)");
+        if (!report.Consistent) limits.Add("the data changed during the check");
+        return limits.Count == 0 ? "Every check matched the independent count." : "Not a clean pass: " + string.Join(", ", limits) + ".";
+    }
+
+    /// <summary>The line under the result when there are no follow-ups: «Nothing to do» only when every check passed.</summary>
+    internal static string NextLine(int pass, int fail, int warning, int inconclusive, int notVerified) =>
+        fail > 0 ? "Open the failed checks below to see the records that differ."
+        : warning + inconclusive > 0 ? "No check failed. Open the checks marked Warning or Inconclusive below."
+        : notVerified > 0 ? $"No check found a difference, but {notVerified} could not be verified. Open them below to see why."
+        : pass == 0 ? "No check could be run."
+        : "Nothing to do: every check matched.";
+
+    internal sealed record GroupOutcome(string Text, UiColor Color, string Tooltip);
+
+    /// <summary>A check group's tag, from the same statuses as its rows: green «No differences» only when every check passed.</summary>
+    internal static GroupOutcome GroupTag(IEnumerable<DataQualityStatus> statuses)
+    {
+        var list = statuses.ToList();
+        var fail = list.Count(s => s == DataQualityStatus.Fail);
+        var look = list.Count(s => s is DataQualityStatus.Warning or DataQualityStatus.Inconclusive);
+        var notVerified = list.Count(s => s == DataQualityStatus.NotVerified);
+        if (fail > 0) return new($"{fail + look} to look at", UiColor.Danger, $"{fail} failed{(look > 0 ? $", {look} warning or inconclusive" : "")}.");
+        if (look > 0) return new($"{look} to look at", UiColor.Warning, "No check failed; some are Warning or Inconclusive.");
+        if (notVerified > 0) return new($"{notVerified} not verified", UiColor.Neutral, "No difference found, but these checks could not be verified.");
+        return new("No differences", UiColor.Success, "Every check in this group matched.");
+    }
 
     public static string StatusText(DataQualityStatus s) => s switch
     {
@@ -582,7 +617,8 @@
     };
     private static UiColor StateColor(DataQualityRunState s) => s switch
     {
-        DataQualityRunState.Running => UiColor.Info, DataQualityRunState.Completed => UiColor.Success, DataQualityRunState.Cancelled => UiColor.Neutral, _ => UiColor.Danger,
+        // The run pill is a lifecycle state («Completed» means it finished, not that it passed): the result pill below says how it went.
+        DataQualityRunState.Running => UiColor.Info, DataQualityRunState.Completed => UiColor.Neutral, DataQualityRunState.Cancelled => UiColor.Neutral, _ => UiColor.Danger,
     };
     private static string StageText(DataQualityStage s) => s switch
     {

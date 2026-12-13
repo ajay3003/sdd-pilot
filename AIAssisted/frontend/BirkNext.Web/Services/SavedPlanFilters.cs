@@ -20,7 +20,7 @@ public static class SavedPlanFilters
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Value, string Label)>> Options = new Dictionary<string, IReadOnlyList<(string, string)>>
     {
-        [Status] = [("in-progress", "Under arbeid"), ("waiting", "Venter på svar"), ("hindered", "Kan ikke kjøres ennå"), ("ready", "Klar for kjøring"), ("empty", "Tom")],
+        [Status] = [("in-progress", "Under arbeid"), ("waiting", "Venter på svar"), ("hindered", "Kan ikke kjøres ennå"), ("limited", "Godkjent – ikke klar"), ("ready", "Klar for kjøring"), ("empty", "Tom")],
         [Run] = [("not-run", "Ikke kjørt"), ("running", "Pågår"), ("failed", "Feilet"), ("done", "Ferdig")],
         [Execution] = [("automated", "Automatisert"), ("manual", "Manuell"), ("mixed", "Blandet")],
         [Origin] = [("own", "Egne"), ("seeded", "Fra BirkNext"), ("protected", "Fra BirkNext · felles"), ("shared", "Delt med meg")],
@@ -43,6 +43,7 @@ public static class SavedPlanFilters
             TestPlanReadinessState.InProgress => "in-progress",
             TestPlanReadinessState.WaitingForAnswer => "waiting",
             TestPlanReadinessState.Hindered => "hindered",
+            TestPlanReadinessState.ApprovedWithLimits => "limited",
             TestPlanReadinessState.ReadyToRun => "ready",
             _ => null,
         };
@@ -131,7 +132,12 @@ public static class SavedPlanFilters
     }
 
     /// <summary>Work first: waiting, then in progress, hindered, ready, empty.</summary>
-    private static int StatusRank(string? status) => status switch { "waiting" => 0, "in-progress" => 1, "hindered" => 2, "ready" => 3, "empty" => 4, _ => 5 };
+    /// <summary>2026-12-13 (status honesty): the Testplaner row's run chip tone, from the same counts as its text: red on a failure, orange on a
+    /// block, green only when every scenario has a result, otherwise info (a partial run is still going) or muted (nothing run).</summary>
+    public static string RunChipTone(int passed, int failed, int blocked, int notRun) =>
+        failed > 0 ? "bad" : blocked > 0 ? "warn" : passed + failed + blocked == 0 ? "muted" : notRun > 0 ? "info" : "ok";
+
+    private static int StatusRank(string? status) => status switch { "waiting" => 0, "in-progress" => 1, "hindered" => 2, "limited" => 3, "ready" => 4, "empty" => 5, _ => 6 };
 
     /// <summary>How many plans would be shown with this option on, given the other filters (an option is hidden when no plan has it).</summary>
     public static int Count(State state, IEnumerable<TestPlanDraftSummary> plans, Func<TestPlanDraftSummary, Facets> facets, string filter, string value) =>

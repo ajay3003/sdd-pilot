@@ -438,6 +438,44 @@ public static partial class PlanPreparePresentation
         return problems;
     }
 
+    /// <summary>
+    /// 2026-12-13 (status honesty): what the preview's «Klargjøringsstatus» counts — the approval problems (<see cref="ReadyProblems"/>) and what
+    /// keeps an approved case from running: a hindrance, a changed or removed source, and the open testability items (e.g. required Test Data
+    /// not linked). «ingen kjente mangler» only when this list is empty.
+    /// </summary>
+    public static List<string> PreviewProblems(TestCaseDraft c)
+    {
+        var problems = ReadyProblems(c);
+        if (c.Edits.BlockedBy is { Length: > 0 } hindrance) problems.Add($"Hindring: {hindrance.Trim()}");
+        if (c.SourceState == CaseSourceState.Changed) problems.Add("Kilden er endret siden testtilfellet ble skrevet.");
+        if (c.SourceState == CaseSourceState.Removed) problems.Add("Utgått scenario: finnes ikke lenger i gjeldende kildeversjon.");
+        if (c.EffectiveTestDataNeed == TestDataNeed.Required && c.TestData.Count == 0) problems.Add("Testdata kreves, men ingen er koblet.");
+        foreach (var b in c.Testability.Blockers.Where(b => !string.IsNullOrWhiteSpace(b)))
+            if (TestabilityBlocker(b) is { } text) problems.Add(text);
+        return [.. problems.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>A backend testability blocker in plain Norwegian; null when the preview already says it in its own words.</summary>
+    private static string? TestabilityBlocker(string b) => b.Trim() switch
+    {
+        "No approved Test Data linked" => "Testdata kreves, men ingen er koblet.",
+        "Linked Test Data is not approved or no longer exists" => "Koblet testdata er ikke godkjent eller finnes ikke lenger.",
+        "Test Data need not assessed" => "Det er ikke avgjort om testtilfellet trenger testdata.",
+        "Expected behaviour is not established by a reviewed source" => "Forventet resultat er ikke bekreftet av en gjennomgått kilde.",
+        "No test steps" => null,
+        "Verification method not identified" => "Det er ikke beskrevet hvordan testeren ser resultatet.",
+        "The actual outcome cannot be observed (no observation method)" => "Det er ikke beskrevet hvordan testeren ser resultatet.",
+        "No authorized input method linked (confirm an executable scenario or input channel)" => "Ingen bekreftet måte å utføre testen på er koblet.",
+        "A reviewer asked for clarification." => "Venter på svar fra en som gjennomgår.",
+        var x when x.StartsWith("Blocked by a prerequisite:", StringComparison.Ordinal) || x.StartsWith("Utgått scenario", StringComparison.Ordinal) => null,
+        var x => x,
+    };
+
+    /// <summary>The preview's status line, from <see cref="PreviewProblems"/>: never «Godkjent for kjøring … ingen kjente mangler» while something is open.</summary>
+    public static string PreviewStatus(TestCaseDraft c, IReadOnlyCollection<string> problems) =>
+        (c.Review == TestCaseReviewState.Accepted ? problems.Count == 0 ? "Godkjent for kjøring (ikke kjørt ennå)" : "Godkjent for kjøring – ikke klar" : "Ikke godkjent")
+        + " · " + (problems.Count == 0 ? "ingen kjente mangler (lagret versjon)" : $"{problems.Count} {(problems.Count == 1 ? "mangel" : "mangler")} (lagret versjon)");
+
     // ── Editor working copy ────────────────────────────────────────────────────────────────────────────────
 
     public sealed class StepRow

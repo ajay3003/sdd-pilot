@@ -82,7 +82,40 @@ public static class ServiceBusPresentation
         if (check.RouteAnalysis == ServiceBusRouteAnalysis.NeedsReanalysis) return (ServiceBusRouteAnalysis.NeedsReanalysis, "attention");
         if (check.RouteAnalysis == ServiceBusRouteAnalysis.NotAnalyzed) return ("Not analyzed", "muted");
         var routes = check.Routes.Where(r => r.Direction != nameof(MessagingRouteDirection.Reference)).ToList();
-        return routes.Any(r => r.Configuration == ServiceBusCheckState.Mismatch) ? ("Mismatch", "fail") : routes.Count == 0 ? ("Not assessed", "muted") : ("Matched", "ready");
+        // 2026-12-13 (status honesty): «Matched» (green) only when every route matched — not when some (or all) are decided at runtime.
+        var matched = routes.Count(r => r.Configuration == ServiceBusCheckState.Matched);
+        return routes.Any(r => r.Configuration == ServiceBusCheckState.Mismatch) ? ("Mismatch", "fail")
+            : routes.Count == 0 || matched == 0 ? ("Not assessed", "muted")
+            : matched < routes.Count ? ("Partly matched", "attention")
+            : ("Matched", "ready");
+    }
+
+    /// <summary>
+    /// 2026-12-13 (status honesty): the evidence headline. «Consistent» (green) only when nothing on the card limits it: a stale runtime snapshot,
+    /// code routes decided at runtime (not compared) or entities without a code reference make it «Consistent with limits» (amber), named in the
+    /// tooltip. Other states keep their label and tone.
+    /// </summary>
+    public static (string Label, string Tone, string Tooltip) Overall(ServiceBusEvidenceCheck check, DateTimeOffset now)
+    {
+        var label = ServiceBusLabels.Overall(check.OverallState);
+        if (check.OverallState != ServiceBusEvidenceState.Consistent) return (label, Tone(check.OverallState), label);
+        var limits = new List<string>();
+        if (IsStale(check, now)) limits.Add("the runtime snapshot is older than the review window (stale)");
+        var notAssessed = check.Routes.Count(r => r.Direction != nameof(MessagingRouteDirection.Reference) && r.Configuration == ServiceBusCheckState.NotAssessed);
+        if (notAssessed > 0) limits.Add($"{notAssessed} code route{(notAssessed == 1 ? " is" : "s are")} decided at runtime and not compared");
+        var unreferenced = check.Configuration.Count(c => c.CheckId == "sb-code-reference" && c.State == ServiceBusCheckState.NotReferenced);
+        if (unreferenced > 0) limits.Add($"{unreferenced} entit{(unreferenced == 1 ? "y has" : "ies have")} no code reference");
+        return limits.Count == 0
+            ? (label, Tone(check.OverallState), "Nothing found that disagrees, and every part was compared.")
+            : ($"{label} with limits", "attention", $"No inconsistency found, but {string.Join("; ", limits)}.");
+    }
+
+    /// <summary>The runtime-properties line: «Pass» only when at least one property was compared and none differ.</summary>
+    public static (string Label, string Tone) PropertyStatus(ServiceBusEvidenceCheck check)
+    {
+        var properties = check.RuntimeChecks.Where(c => c.CheckId.StartsWith("sb-property-", StringComparison.Ordinal)).ToList();
+        return properties.Any(c => c.State == ServiceBusCheckState.Mismatch) ? ("Mismatch", "fail")
+            : properties.Any(c => c.State == ServiceBusCheckState.Pass) ? ("Pass", "ready") : ("Not assessed", "muted");
     }
 
     /// <summary>A metric value as observed ("Not reported" when Azure returned none — never 0 for unknown).</summary>

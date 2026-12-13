@@ -14,6 +14,11 @@
     {
         <InlineLoading Text="Loading Test Data readiness…" Class="tdr-muted" />
     }
+    else if (_context is not null && Assets is null && _catalogError is { } catalogError)
+    {
+        @* 2026-12-13 (status honesty): a catalog that could not be read is «could not be read», never «Missing / Needs attention» for every role. *@
+        <Alert Severity="AlertSeverity.Info" Live="false" data-testid="@($"{TestId}-unavailable")">Test Data readiness could not be checked: the Test Data catalog could not be read (@catalogError). Nothing is known to be missing; reload the page to try again.</Alert>
+    }
     else if (_context is null || _status is null)
     {
         <p class="tdr-muted" data-testid="@($"{TestId}-none")">No Altinn test is set up for this environment, so there is nothing to check here.</p>
@@ -103,6 +108,8 @@
     private IReadOnlyList<TestDataAssetSummary> _loaded = [];
     private TestDataTesterStatus? _status;
     private bool _loading = true;
+    /// <summary>The catalog load failed: readiness is unknown, not missing.</summary>
+    private string? _catalogError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -123,15 +130,21 @@
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _context = null; }
         // Consumers load the catalog themselves; a host without an API client (no registered service, no HTTP setup) shows no readiness.
         if (Assets is null && (Services.GetService(typeof(ITestDataApiService)) is not null || Services.GetService(typeof(IHttpClientFactory)) is not null))
-            try { _loaded = (await TestDataApiService.Resolve(Services).CatalogAsync()).Catalog?.Assets ?? []; }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException) { _loaded = []; }
+            try
+            {
+                var (catalog, error) = await TestDataApiService.Resolve(Services).CatalogAsync();
+                _loaded = catalog?.Assets ?? [];
+                _catalogError = catalog is null && !string.IsNullOrWhiteSpace(error) ? error : null;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or ArgumentException) { _loaded = []; _catalogError = ex.Message; }
         _loading = false;
         await ComputeAsync();
     }
 
     protected override async Task OnParametersSetAsync() { if (!_loading) await ComputeAsync(); }
 
-    private void Compute() => _status = _context is null ? null : XmlFixturePresentation.Tester(Assets ?? _loaded, _context);
+    // A catalog that could not be read gives no status (unknown), so consumers do not count its roles as missing.
+    private void Compute() => _status = _context is null || (Assets is null && _catalogError is not null) ? null : XmlFixturePresentation.Tester(Assets ?? _loaded, _context);
 
     private async Task ComputeAsync()
     {

@@ -165,6 +165,21 @@ public static class TestDataPresentation
         _ => "attention",
     };
 
+    /// <summary>
+    /// 2026-12-13 (status honesty): the catalog row's Status cell. «Approved» is green only when nothing on the same row needs a look: when the
+    /// validation needs attention (Invalid for a positive fixture) or the mapped Test Data changed, it reads «Approved · needs a look» in amber,
+    /// with a tooltip naming why. The lifecycle state itself is unchanged.
+    /// </summary>
+    public static (string Text, string Tone, string? Tooltip) RowStatus(TestDataAssetStatus status, TestDataAssetSummary asset, bool mappedChanged)
+    {
+        var text = TestDataCatalogRules.Label(status);
+        if (status != TestDataAssetStatus.Approved) return (text, StatusTone(status), null);
+        var reasons = new List<string>();
+        if (ValidationTone(asset) == "attention") reasons.Add($"validation: {ValidationLabel(asset)}");
+        if (mappedChanged) reasons.Add("the mapped Test Data changed since approval");
+        return reasons.Count == 0 ? (text, "ready", null) : ($"{text} · needs a look", "attention", $"Approved, but {string.Join("; ", reasons)}.");
+    }
+
     public static string Scope(TestDataAssetSummary asset) => TestDataCatalogRules.ScopeLabel(asset.Environment);
 
     public static TestDataDataType DataType(TestDataAssetSummary asset) => asset.DataType ?? TestDataDataTypes.Of(asset);

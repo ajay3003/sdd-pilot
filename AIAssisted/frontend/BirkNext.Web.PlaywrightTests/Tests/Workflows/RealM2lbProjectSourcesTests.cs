@@ -100,7 +100,7 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             output.WriteLine("Queue: " + string.Join(" | ", states));
             states.Should().HaveCount(1 + componentNames.Count);
             states[0].Should().StartWith("M2LB.zip=", "the project is imported first");
-            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
+            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
             await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
 

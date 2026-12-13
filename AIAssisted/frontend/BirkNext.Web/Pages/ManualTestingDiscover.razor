@@ -78,7 +78,7 @@
             <div class="msb-context-source">
                 @if (discovery?.Basis is { } basis)
                 {
-                    <span class="msb-dot @(basis.Kind == DiscoveryBasisKind.Historical ? "is-info" : basis.Complete ? "is-ok" : "is-warn")" aria-hidden="true"></span>
+                    <span class="msb-dot is-@PlanSourcePresentation.BasisTone(basis)" aria-hidden="true" data-testid="mtd-basis-dot" data-tone="@PlanSourcePresentation.BasisTone(basis)"></span>
                     @if (basis.Members.Count > 1)
                     {
                         @* 2026-12-09 (user: «too much text»): one line; the sources open one per line. *@

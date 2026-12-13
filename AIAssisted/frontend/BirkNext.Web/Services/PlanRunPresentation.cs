@@ -18,7 +18,7 @@ public static class PlanRunPresentation
         {
             RunState.Empty => "Ingen scenarioer å kjøre",
             RunState.NotStarted => "Ikke startet",
-            RunState.Running => $"Kjøres · {Scenarios - NotRun} av {Scenarios} scenarioer",
+            RunState.Running => NotRun == 0 && Cases > 0 ? $"Kjøres · {CasesRun} av {Cases} testtilfeller" : $"Kjøres · {Scenarios - NotRun} av {Scenarios} scenarioer",
             RunState.Passed => "Gjennomført · alle bestått",
             RunState.PassedWithBlocked => $"Gjennomført · {Blocked} blokkert",
             _ => $"Gjennomført med feil · {Failed} feilet",
@@ -44,9 +44,11 @@ public static class PlanRunPresentation
 
     public static Run Of(int scenarios, int notRun, int passed, int failed, int blocked, int cases = 0, int casesRun = 0)
     {
+        // 2026-12-13 (status honesty): a scenario rolls up to Feilet/Blokkert as soon as one of its cases does, so every scenario can have a
+        // result while test cases are still «Ikke kjørt». «Gjennomført» needs every case run too (when the case counts are known).
         var state = scenarios == 0 ? RunState.Empty
             : notRun == scenarios ? RunState.NotStarted
-            : notRun > 0 ? RunState.Running
+            : notRun > 0 || (cases > 0 && casesRun < cases) ? RunState.Running
             : failed > 0 ? RunState.Failed
             : blocked > 0 ? RunState.PassedWithBlocked
             : RunState.Passed;
@@ -56,7 +58,7 @@ public static class PlanRunPresentation
     public static Run Of(PlanExecutionView v) => Of(v.Total, v.NotRun, v.Passed, v.Failed, v.Blocked,
         v.Occurrences.Sum(o => o.Cases.Count), v.Occurrences.Sum(o => o.Cases.Count(c => c.Status != ScenarioExecutionStatus.NotRun)));
 
-    public static Run? Of(PlanExecutionCounts? c) => c is null ? null : Of(c.Scenarios, c.NotRun, c.Passed, c.Failed, c.Blocked);
+    public static Run? Of(PlanExecutionCounts? c) => c is null ? null : Of(c.Scenarios, c.NotRun, c.Passed, c.Failed, c.Blocked, c.Cases, c.CasesRun);
 
     public static string Label(ScenarioExecutionStatus s) => s switch
     {

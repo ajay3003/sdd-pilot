@@ -1464,12 +1464,12 @@
             @foreach (var g in RP.Results(tests))
             {
                 <Details Open="true" Class="ct-result-group" data-testid="ct-result-group" data-area="@g.Area"
-                         Summary="@($"{g.Area} — {g.Passed} passed, {g.Failed} failed, {g.NotRun} not run")">
+                         Summary="@g.Summary">
                     <ul class="ct-result-rows">
                         @foreach (var r in g.Rows)
                         {
                             <li data-testid="ct-result-row" data-outcome="@r.Outcome">
-                                <Tag Color="@(r.Outcome switch { RP.Outcome.Passed => UiColor.Success, RP.Outcome.Failed => UiColor.Danger, _ => UiColor.Neutral })">@(r.Outcome == RP.Outcome.NotRun ? "Not run" : r.Outcome.ToString())</Tag>
+                                <Tag Color="@RP.OutcomeColor(r.Outcome)" Title="@r.Why">@RP.OutcomeText(r.Outcome)</Tag>
                                 <code class="ct-result-op">@r.Operation</code> <span>@r.Test</span>
                                 <span class="ct-muted" data-testid="ct-result-why">@r.Why</span>
                                 @if (r.Href is { } href) { <a href="@href" data-testid="ct-result-open" title="What was sent and received for this call.">Execution Results →</a> }

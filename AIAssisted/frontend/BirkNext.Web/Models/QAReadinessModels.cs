@@ -51,6 +51,8 @@ public sealed class ReadinessGate
     public bool IsReady       { get; init; }
     public ReadinessStatus Status { get; init; }
     public string? BlockReason { get; init; }   // why it is blocked, if not ready
+    /// <summary>2026-12-13 (status honesty): set when the gate can proceed but with limits (a category not assessed); the card says them.</summary>
+    public string? Limits { get; init; }
 }
 
 // ── Health snapshot (used by the health section) ──────────────────────────────

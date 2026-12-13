@@ -289,6 +289,12 @@
     border-color: color-mix(in srgb, var(--clr-success, #059669) 30%, var(--clr-border));
 }
 
+/* 2026-12-13 (status honesty): can proceed, but a category was not assessed. */
+.qr-gate-card.is-limited {
+    background: color-mix(in srgb, var(--clr-warning, #d97706) 6%, var(--clr-surface));
+    border-color: color-mix(in srgb, var(--clr-warning, #d97706) 30%, var(--clr-border));
+}
+
 .qr-gate-card.is-blocked {
     background: color-mix(in srgb, var(--clr-danger, #dc2626) 5%, var(--clr-surface));
     border-color: color-mix(in srgb, var(--clr-danger, #dc2626) 25%, var(--clr-border));

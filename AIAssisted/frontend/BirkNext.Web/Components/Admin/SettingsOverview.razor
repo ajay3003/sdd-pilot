@@ -21,7 +21,7 @@
             <span class="sov-k">Configuration</span>
             <span class="sov-v"><span class="sov-dot" aria-hidden="true">@Glyph(ConfigTone)</span>
                 <span data-testid="ss-config-health" data-state="@ConfigState">@ConfigLabel</span></span>
-            <span class="sov-d">@ConfigDetail</span>
+            <span class="sov-d" title="@ConfigDetail">@ConfigDetail</span>
             @if (OnOpenSection.HasDelegate) { <button type="button" class="sov-link" data-testid="ss-ov-open-health" @onclick='() => OnOpenSection.InvokeAsync("config-health")'>Open Configuration Health</button> }
         </li>
     </ul>
@@ -30,6 +30,15 @@
 @code {
     /// <summary>Failing configuration checks (from the page's own Configuration Health evaluation; never recalculated here).</summary>
     [Parameter] public int ConfigIssueCount { get; set; }
+    /// <summary>2026-12-13 (status honesty): of <see cref="ConfigIssueCount"/>, the checks that FAILED (red). Null = every issue is a failure (callers
+    /// that only know the total). The rest are warnings (amber, e.g. an optional AI provider not configured).</summary>
+    [Parameter] public int? ConfigFailCount { get; set; }
+    /// <summary>Configuration checks that could not be read (Unavailable): never «All clear».</summary>
+    [Parameter] public int ConfigUnavailableCount { get; set; }
+    /// <summary>Whether Configuration Health was read: <c>loading</c>, <c>failed</c> (could not be loaded) or <c>read</c>. A report that was not read
+    /// is never «All clear».</summary>
+    [Parameter] public string ConfigHealth { get; set; } = ConfigHealthRead;
+    public const string ConfigHealthRead = "read", ConfigHealthLoading = "loading", ConfigHealthFailed = "failed";
     /// <summary>Optional Git Sources setup steps not done (not a failure).</summary>
     [Parameter] public int GitPrerequisites { get; set; }
     [Parameter] public EventCallback<string> OnOpenSection { get; set; }
@@ -96,7 +105,8 @@
             var schemaBad = _build?.Database?.Any(d => d.Status is SchemaCompatibility.AheadOfBuild or SchemaCompatibility.PendingMigrations) == true;
             var connected = r.DatabaseStatus == "Connected";
             return new(connected ? $"PostgreSQL {r.DatabaseServerVersion?.Split(' ')[0] ?? ""} connected".Replace("  ", " ") : $"PostgreSQL {r.DatabaseStatus.ToLowerInvariant()}", schema,
-                !connected ? "bad" : schemaBad ? "warn" : "ok");
+                // 2026-12-13 (status honesty): a schema that was not checked is not «ok» — connected, but the detail says «schema not checked».
+                !connected ? "bad" : schemaBad || _build?.Database is not { Count: > 0 } ? "warn" : "ok");
         }
     }
 
@@ -105,12 +115,34 @@
             r.PerformanceRunnerAvailability == "Available" ? r.PerformanceRunner : r.PerformanceRunnerDetail, r.PerformanceRunnerAvailability == "Available" ? "ok" : "warn")
         : new("Unknown", _runtimeError ?? "", "warn");
 
-    private string ConfigState => ConfigIssueCount > 0 ? "issues" : GitPrerequisites > 0 ? "setup" : "clear";
-    private string ConfigTone => ConfigIssueCount > 0 ? "bad" : GitPrerequisites > 0 ? "warn" : "ok";
-    private string ConfigLabel => ConfigIssueCount > 0 ? $"{ConfigIssueCount} issue{(ConfigIssueCount != 1 ? "s" : "")}{(GitPrerequisites > 0 ? " · Git Sources not set up" : "")}"
-        : GitPrerequisites > 0 ? "No failures · Git Sources not set up" : "All clear";
-    private string ConfigDetail => ConfigIssueCount > 0 ? "Required configuration is failing; see Configuration Health."
-        : GitPrerequisites > 0 ? "Optional: Git Sources needs Git for Windows on this computer before repositories can be linked." : "Platform configuration, migrations and Git Sources prerequisites.";
+    // 2026-12-13 (status honesty): the tile follows what Configuration Health can show. Not read (loading / could not be loaded) is never «All
+    // clear»; red only for failing checks; warnings only (optional checks) and unavailable checks are amber and say so.
+    private int Failures => Math.Min(ConfigFailCount ?? ConfigIssueCount, ConfigIssueCount);
+    private int Warnings => ConfigIssueCount - Failures;
+    private string ConfigState => ConfigHealth == ConfigHealthLoading ? "checking" : ConfigHealth == ConfigHealthFailed ? "unread"
+        : Failures > 0 ? "issues" : Warnings > 0 ? "warnings" : ConfigUnavailableCount > 0 ? "unavailable" : GitPrerequisites > 0 ? "setup" : "clear";
+    private string ConfigTone => ConfigState switch { "clear" => "ok", "issues" => "bad", "checking" => "neutral", _ => "warn" };
+    private string GitSuffix => GitPrerequisites > 0 ? " · Git Sources not set up" : "";
+    private string ConfigLabel => ConfigState switch
+    {
+        "checking" => "Checking…",
+        "unread" => "Could not be read",
+        "issues" => $"{ConfigIssueCount} issue{(ConfigIssueCount != 1 ? "s" : "")}{GitSuffix}",
+        "warnings" => $"{Warnings} warning{(Warnings != 1 ? "s" : "")} · no failures{GitSuffix}",
+        "unavailable" => $"Some checks unavailable{GitSuffix}",
+        "setup" => "No failures · Git Sources not set up",
+        _ => "All clear",
+    };
+    private string ConfigDetail => ConfigState switch
+    {
+        "checking" => "Reading Configuration Health…",
+        "unread" => "Configuration Health could not be loaded; open it to retry. Nothing is known to be fine.",
+        "issues" => $"{Failures} failing check{(Failures != 1 ? "s" : "")}{(Warnings > 0 ? $" and {Warnings} warning{(Warnings != 1 ? "s" : "")}" : "")}; see Configuration Health.",
+        "warnings" => "No check failed; some are warnings (often optional, such as an AI provider or Azure DevOps). See Configuration Health.",
+        "unavailable" => $"{ConfigUnavailableCount} check{(ConfigUnavailableCount != 1 ? "s" : "")} could not be read, so they are not known to pass. See Configuration Health.",
+        "setup" => "Optional: Git Sources needs Git for Windows on this computer before repositories can be linked.",
+        _ => "Platform configuration, migrations and Git Sources prerequisites.",
+    };
 
     private static string Glyph(string tone) => tone switch { "ok" => "●", "bad" => "■", "warn" => "▲", _ => "○" };
 

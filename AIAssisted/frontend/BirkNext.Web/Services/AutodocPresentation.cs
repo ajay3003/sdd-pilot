@@ -63,8 +63,11 @@ public static class AutodocPresentation
     /// <summary>"Generated docs: Configured / Partial / Error / Not configured" — the column value; "Not configured" is neutral.</summary>
     public static string Usage(AutodocUsage usage) => GeneratedDocumentationText.Label(usage);
 
-    /// <summary>A module is a review item when its health suggests review or its generated output does not parse.</summary>
-    public static bool IsReviewItem(AutodocModuleInventory module) => module.Health == GeneratedDocumentationHealthStatus.Warning || module.ParseErrors > 0 || module.Usage == AutodocUsage.Error;
+    /// <summary>A module is a review item when its health suggests review or fails, its generated output does not parse, or it has
+    /// source-consistency candidates (2026-12-13, status honesty: «0 review items» never sits next to a module whose reasons list candidates).</summary>
+    public static bool IsReviewItem(AutodocModuleInventory module) =>
+        module.Health is GeneratedDocumentationHealthStatus.Warning or GeneratedDocumentationHealthStatus.Fail || module.ParseErrors > 0 || module.Usage == AutodocUsage.Error
+        || module.DiscrepancyCandidates > 0;
 
     public static IReadOnlyList<AutodocModuleInventory> ReviewItems(AutodocDiagnostics diagnostics) => [.. diagnostics.Modules.Where(IsReviewItem)];
 
@@ -104,12 +107,15 @@ public static class AutodocPresentation
         : diagnostics.Modules.Any(m => m.Usage == AutodocUsage.Partial) ? "Partial"
         : "Available";
 
-    /// <summary>Overall health: Neutral (nothing configured), Error (parse failures), Review suggested, Partial, Available. Deterministic precedence.</summary>
+    /// <summary>Overall health: Neutral (nothing configured), Error (parse failures), Review suggested, Partial, Available. Deterministic precedence.
+    /// 2026-12-13 (status honesty): computed from the same module facts the rows show — a module whose health is Fail is an Error, one with
+    /// source-consistency candidates suggests review, and one whose health is Partial (no generator or freshness unknown) makes it Partial, so
+    /// a green «Available» never sits above a module row that says otherwise.</summary>
     public static string OverallHealth(AutodocDiagnostics diagnostics) =>
         diagnostics.ModulesUsingAutodoc == 0 && diagnostics.ParseErrors == 0 ? "Neutral"
-        : diagnostics.ParseErrors > 0 || diagnostics.Modules.Any(m => m.Usage == AutodocUsage.Error) ? "Error"
-        : diagnostics.Modules.Any(m => m.Health == GeneratedDocumentationHealthStatus.Warning) ? "Review suggested"
-        : diagnostics.Modules.Any(m => m.Usage == AutodocUsage.Partial) ? "Partial"
+        : diagnostics.ParseErrors > 0 || diagnostics.Modules.Any(m => m.Usage == AutodocUsage.Error || m.Health == GeneratedDocumentationHealthStatus.Fail) ? "Error"
+        : diagnostics.Modules.Any(m => m.Health == GeneratedDocumentationHealthStatus.Warning || m.DiscrepancyCandidates > 0) ? "Review suggested"
+        : diagnostics.Modules.Any(m => m.Usage == AutodocUsage.Partial || m.Health == GeneratedDocumentationHealthStatus.Partial) ? "Partial"
         : "Available";
 
     public static string OverallTone(string health) => health switch

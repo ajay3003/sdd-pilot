@@ -440,6 +440,11 @@
         return cmp.Facts.Count(f => f.Label is not ("URL" or "Signed in as")) + cmp.Fields.Count;
     }
 
+    /// <summary>2026-12-13 (status honesty): true when nothing differs only because the bodies (or their values) could not be compared.</summary>
+    internal static bool BodyNotCompared(SavedCall s) =>
+        s.LastRun is { } last && CallInspection.Compare(s.Call, last) is var cmp
+        && CallInspection.Verdict(cmp, cmp.Facts.Count(f => f.Label is not ("URL" or "Signed in as"))) == CallInspection.CompareVerdict.SameNotCompared;
+
     internal bool SavedVisible(SavedCall s)
     {
         if (_tag.Length > 0 && !s.Tags.Contains(_tag, StringComparer.OrdinalIgnoreCase)) return false;
@@ -568,6 +573,7 @@
                     @Kind(s.Call)
                     <span class="rcw-name"><strong>@s.Name</strong><small>@(s.Name == Label(s.Call) ? "" : ShortLabel(s.Call) + " · ")saved @s.SavedAt.ToLocalTime().ToString("dd.MM HH:mm")@(s.Edited ? " · edited copy" : "")@(s.Tags.Count > 0 ? " · " + string.Join(", ", s.Tags) : "")</small></span>
                     @if (diff is null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Size="UiSize.Sm" Title="Press «Run again» to compare today's answer with the saved one">Not run again</Tag> }
+                    else if (diff == 0 && BodyNotCompared(s)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm" Title="The status is the same, but the answers could not be compared field by field (open the call to see why)" data-testid="rcw-not-compared">Same status · body not compared</Tag> }
                     else if (diff == 0) { <Tag Color="UiColor.Success" Size="UiSize.Sm" Title="The last run gave the same status and the same fields as the saved answer" data-testid="rcw-same">Same as saved</Tag> }
                     else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" Title="Open the call to see what differs from the saved answer" data-testid="rcw-differs">@diff @(diff == 1 ? "difference" : "differences")</Tag> }
                     <Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" />
@@ -633,9 +639,13 @@
         var cmp = CallInspection.Compare(a, b);
         var facts = cmp.Facts.Where(f => f.Label != "URL" || aLabel == "Original").ToList();
         <div class="rcw-compare" data-testid="rcw-compare">
-            @if (facts.Count == 0 && cmp.Fields.Count == 0)
+            @if (CallInspection.Verdict(cmp, facts.Count) == CallInspection.CompareVerdict.SameNotCompared)
             {
-                <p><Tag Color="UiColor.Success" Size="UiSize.Sm">Same answer</Tag> <span class="rcw-muted">@bLabel gave the same status and the same @(cmp.SameFields) fields as @aLabel.ToLowerInvariant().</span></p>
+                <p><Tag Color="UiColor.Neutral" Size="UiSize.Sm" Title="@cmp.Note" data-testid="rcw-compare-verdict">Same status · body not compared</Tag> <span class="rcw-muted">@bLabel gave the same status as @aLabel.ToLowerInvariant(). @cmp.Note</span></p>
+            }
+            else if (facts.Count == 0 && cmp.Fields.Count == 0)
+            {
+                <p><Tag Color="UiColor.Success" Size="UiSize.Sm" data-testid="rcw-compare-verdict">Same answer</Tag> <span class="rcw-muted">@bLabel gave the same status and the same @(cmp.SameFields) fields as @aLabel.ToLowerInvariant().</span></p>
             }
             else
             {

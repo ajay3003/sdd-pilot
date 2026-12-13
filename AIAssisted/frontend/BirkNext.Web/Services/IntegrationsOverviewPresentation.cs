@@ -120,6 +120,7 @@ public static class IntegrationsOverviewPresentation
         ? "None — no configured integrations"
         : status switch
         {
+            RuntimeEvidenceStatus.Configured when AzureExecutionOff(catalog) => "Sources configured · Azure reading off",
             RuntimeEvidenceStatus.Configured => "Sources configured · read during review",
             RuntimeEvidenceStatus.Partial => "Partly set up",
             RuntimeEvidenceStatus.Unavailable => "Not applicable to these integrations",
@@ -300,7 +301,11 @@ public static class IntegrationsOverviewPresentation
     {
         if (catalog.Integrations.Count > 0 && !catalog.Integrations.Any(i => HasRuntimeProvider(i.Kind)) && !catalog.Platforms.Any(p => p.Kind == IntegrationKind.IdentityProvisioning))
             return RuntimeEvidenceStatus.Unavailable;
-        var used = catalog.Platforms.Where(p => catalog.Integrations.Any(i => i.PlatformId == p.Id) || p.Kind == IntegrationKind.IdentityProvisioning).Select(Runtime).ToList();
+        // 2026-12-13 (status honesty): the overview is computed from the same per-row answers the table shows — an integration with a runtime
+        // provider but no (or an unknown) platform is «Not configured» in its row, so it keeps the overview from «Sources configured».
+        var used = catalog.Integrations.Where(i => i.PlatformId is not { Length: > 0 } pid || !catalog.Platforms.Any(p => p.Id == pid))
+            .Where(i => HasRuntimeProvider(i.Kind)).Select(i => Runtime(i, null))
+            .Concat(catalog.Platforms.Where(p => catalog.Integrations.Any(i => i.PlatformId == p.Id) || p.Kind == IntegrationKind.IdentityProvisioning).Select(Runtime)).ToList();
         if (catalog.Integrations.Count == 0 || used.Count == 0 || used.All(s => s == RuntimeEvidenceStatus.NotConfigured)) return RuntimeEvidenceStatus.NotConfigured;
         return used.All(s => s == RuntimeEvidenceStatus.Configured) ? RuntimeEvidenceStatus.Configured : RuntimeEvidenceStatus.Partial;
     }
@@ -323,6 +328,21 @@ public static class IntegrationsOverviewPresentation
             : "No configured integration has a runtime evidence provider; nothing is observed at runtime.",
         _ => "The platform's runtime evidence sources are not configured, so runtime evidence cannot be read. This is not a health result.",
     };
+
+    /// <summary>2026-12-13 (status honesty): configured Azure sources (Event Hubs, Service Bus) that this BirkNext instance does not read
+    /// (IntegrationReview:Azure:Enabled is off): «configured» is not «read during review».</summary>
+    public static bool AzureExecutionOff(IntegrationCatalog catalog) => !catalog.AzureRuntimeEnabled
+        && catalog.Platforms.Any(p => p.Kind is IntegrationKind.EventHub or IntegrationKind.ServiceBus && catalog.Integrations.Any(i => i.PlatformId == p.Id) && Runtime(p) != RuntimeEvidenceStatus.NotConfigured);
+
+    /// <summary>The overview pill's tone: green only when the sources are configured AND read during review.</summary>
+    public static string OverviewTone(IntegrationCatalog catalog, RuntimeEvidenceStatus status) =>
+        status == RuntimeEvidenceStatus.Configured && AzureExecutionOff(catalog) ? "warn" : Tone(status);
+
+    /// <summary>The overview pill's tooltip, naming what keeps it from green.</summary>
+    public static string OverviewMeaning(IntegrationCatalog catalog, RuntimeEvidenceStatus status) =>
+        status == RuntimeEvidenceStatus.Configured && AzureExecutionOff(catalog)
+            ? "Runtime evidence sources are configured, but Azure runtime reading is not enabled for this BirkNext instance (IntegrationReview:Azure:Enabled), so a review run does not read Event Hubs or Service Bus. Not an integration misconfiguration."
+            : Meaning(status);
 
     public static string Tone(RuntimeEvidenceStatus status) => status switch
     {
