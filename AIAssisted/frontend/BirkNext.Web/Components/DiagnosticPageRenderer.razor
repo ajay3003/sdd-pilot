@@ -17,7 +17,7 @@
 
     @if (!string.IsNullOrWhiteSpace(Message))
     {
-        <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="diag-message">@Message</Alert>
+        <Alert Severity="@MessageSeverity" Compact="true" data-testid="diag-message">@Message</Alert>
     }
 
     @if (ShowRunArea && OnRun.HasDelegate)
@@ -82,6 +82,8 @@
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string Description { get; set; } = "";
     [Parameter] public string? Message { get; set; }
+    /// <summary>The tone of <see cref="Message"/>: green only for a result; a run with no checks or a failed run must not read as success.</summary>
+    [Parameter] public AlertSeverity MessageSeverity { get; set; } = AlertSeverity.Success;
     [Parameter] public bool HasRun { get; set; }
     [Parameter] public bool IsRunning { get; set; }
     [Parameter] public bool ShowRunArea { get; set; } = true;

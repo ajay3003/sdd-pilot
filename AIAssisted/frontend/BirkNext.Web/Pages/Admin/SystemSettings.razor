@@ -831,6 +831,7 @@ else if (_settings is not null)
                     Title="Environment Diagnostics"
                     Description="Comprehensive system health check: database connectivity, migrations, required tables/columns, backend API status, workspace artifacts, and ReviewContext availability."
                     Message="@_envDiagMessage"
+                    MessageSeverity="@_envDiagMessageSeverity"
                     HasRun="@(_envDiagReport is not null)"
                     IsRunning="@_envDiagRunning"
                     OverallStatus="@(_envDiagReport?.OverallStatus ?? SystemSettingsStatus.Unavailable)"
@@ -1154,6 +1155,7 @@ else if (_settings is not null)
     private EnvironmentDiagnosticsReportDto? _envDiagReport;
     private bool _envDiagRunning;
     private string? _envDiagMessage;
+    private AlertSeverity _envDiagMessageSeverity = AlertSeverity.Success;
     private string? _envDiagErrorDetails;
     private string? _envDiagStackTrace;
     private bool _envDiagShowStackTrace;
@@ -2315,6 +2317,8 @@ else if (_settings is not null)
                 _envDiagErrorDetails = null;
                 _envDiagStackTrace = null;
                 _envDiagMessage = BuildEnvironmentDiagnosticsSummary(_envDiagReport);
+                // A run that returned no checks is not a success: it says so in a neutral tone (never green, never red).
+                _envDiagMessageSeverity = (_envDiagReport.Summary?.TotalCount ?? 0) == 0 ? AlertSeverity.Info : AlertSeverity.Success;
             }
             else
             {
@@ -2323,6 +2327,7 @@ else if (_settings is not null)
                 _envDiagErrorDetails = errorMessage ?? "Unknown error occurred";
                 _envDiagStackTrace = errorStack;
                 _envDiagMessage = "Diagnostics failed — see details below.";
+                _envDiagMessageSeverity = AlertSeverity.Danger;
             }
         }
         catch (Exception ex)
@@ -2331,6 +2336,7 @@ else if (_settings is not null)
             _envDiagErrorDetails = $"{ex.GetType().Name}: {ex.Message}";
             _envDiagStackTrace = ex.StackTrace ?? "No stack trace available";
             _envDiagMessage = "Diagnostics failed with exception.";
+            _envDiagMessageSeverity = AlertSeverity.Danger;
         }
         finally
         {
@@ -2345,6 +2351,7 @@ else if (_settings is not null)
         var json = System.Text.Json.JsonSerializer.Serialize(_envDiagReport, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         await CopyAsync(json);
         _envDiagMessage = "Environment diagnostics JSON copied to clipboard.";
+        _envDiagMessageSeverity = AlertSeverity.Success;
         StateHasChanged();
     }
 
@@ -2353,6 +2360,7 @@ else if (_settings is not null)
         if (_envDiagReport is null) return;
         await CopyAsync(BuildEnvironmentDiagnosticsHtml(_envDiagReport));
         _envDiagMessage = "Environment diagnostics HTML copied to clipboard.";
+        _envDiagMessageSeverity = AlertSeverity.Success;
         StateHasChanged();
     }
 
@@ -2405,7 +2413,8 @@ else if (_settings is not null)
         var summary = report.Summary;
         if (summary is null || summary.TotalCount == 0)
         {
-            return "Diagnostics completed: 0 checks executed - 0 passed, 0 warnings, 0 failed, 0 unavailable.";
+            // The backend answered but returned no checks: the environment checks are Unavailable here, which is not a failure.
+            return "Diagnostics completed: 0 checks executed — no results came back, so the environment checks are Unavailable. Nothing failed.";
         }
 
         // Not-evaluated rows are not checks: they are listed apart and never part of "checks executed".

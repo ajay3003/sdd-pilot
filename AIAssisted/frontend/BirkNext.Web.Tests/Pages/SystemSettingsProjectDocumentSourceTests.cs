@@ -71,8 +71,11 @@ public sealed class SystemSettingsProjectDocumentSourceTests : BunitContext
 
     private static string Text(IRenderedComponent<SystemSettings> cut) => string.Concat(cut.Nodes.Select(n => n.TextContent));
 
+    // 2026-12-13 (Diagnostics overhaul): a check is a kit CheckRow — the label sits in its own .ui-check-row-name div, so a match inside a
+    // CheckRow is widened to the whole row (label, value and status tag).
     private static string Row(IRenderedComponent<SystemSettings> cut, string label) =>
         cut.FindAll(".diag-item, tr, li, .ss-health-row, div").Where(e => e.Children.Length > 0 && e.TextContent.Contains(label))
+            .Select(e => e.Closest(".ui-check-row") ?? e)
             .OrderBy(e => e.TextContent.Length).First().TextContent;
 
     // The key case: a selected Sample Project with all five documents, nothing imported into the session.
@@ -200,7 +203,12 @@ public sealed class SystemSettingsProjectDocumentSourceTests : BunitContext
         Row(cut, "Build").Should().Contain("Not configured").And.NotContain("Unavailable");
         Row(cut, "Commit").Should().Contain("Not configured").And.NotContain("Unavailable");
         Row(cut, "Package Root").Should().NotContain("Unavailable");
-        Text(cut).Should().Contain("Not loaded / not evaluated");
+        // 2026-12-13 (Diagnostics overhaul): an empty backend store is an empty fact — «Empty» with the neutral «Info» status (was the
+        // «Not loaded / not evaluated» badge) — and it never raises its group.
+        var stored = cut.FindAll("[data-testid=diag-group]").Single(g => g.GetAttribute("data-group") == "Stored Project Documents (backend store)");
+        stored.GetAttribute("data-status").Should().Be("Info");
+        stored.QuerySelectorAll(".ui-check-row").Should().HaveCount(3).And.OnlyContain(r =>
+            r.QuerySelector(".ui-check-row-value-text")!.TextContent == "Empty" && r.QuerySelector(".ui-check-row-status")!.TextContent.Trim() == "Info");
     }
 
     // A published artifact is expected to carry packaging metadata, so its absence there is still a real gap.

@@ -35,7 +35,8 @@
         var targetReviews = ApiReviewPreRunPresentation.TargetReviews(_targets, _selected, access.Availability, _schemaArtifacts, _history?.LastReport, _contractBindings);
         // 2026-12-13: the tool readiness (kit ReadinessCard above Run + ReadinessPill in the title row), from the same read-only assessment.
         var toolReadiness = ToolReadinessPresentation.ApiQualityReview(readiness, _evaluated, _assessing, _assessmentError,
-            readiness.Level == ApiReviewReadinessLevel.Blocked ? ApiReviewPreRunPresentation.Blockers(targetReviews) : [], _readinessCheckedAt);
+            readiness.Level == ApiReviewReadinessLevel.Blocked ? ApiReviewPreRunPresentation.Blockers(targetReviews) : [], _readinessCheckedAt,
+            actionInRunDecision: true);
     }
     <PageHeader Title="API Quality Review"
                 Description="Review discovered REST and GraphQL APIs for security, contract quality, robustness, error handling, and response timing. Read-only.">

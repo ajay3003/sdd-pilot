@@ -101,6 +101,9 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
         cut.Markup.Should().Contain("Unavailable");
         cut.Markup.Should().Contain("No diagnostics returned for this section.");
         cut.Markup.Should().NotContain(">Fail<");
+        // 2026-12-13 (Diagnostics overhaul): no checks is neither a pass nor a failure — not a green «completed» alert, not a red headline.
+        cut.Find("[data-testid=diag-message]").GetAttribute("data-severity").Should().Be("Info");
+        cut.Find("[data-testid=diag-summary]").GetAttribute("data-status").Should().NotBe("Passed").And.NotBe("Failed");
     }
 
     [Fact]

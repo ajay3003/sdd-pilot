@@ -38,7 +38,9 @@ public sealed class PageLayoutOrderTests
         { "Pages/CorrelationReview.razor", ["data-testid=\"cr-customize\"", "id=\"cr-source-list\"", "data-testid=\"cr-reset-sources\"", "data-testid=\"cr-interpret-run\""] },
         { "Pages/DeliveryReporting.razor", ["@PreviewPanel()", "data-testid=\"dlr-suggestion\"", "data-testid=\"dlr-generate-period\"", "data-testid=\"dlr-generate-run\""] },
         { "Pages/SchemaStudio.razor", ["data-testid=\"ss-test-semantics\"", "TestId=\"ss-test-how\"", "data-testid=\"ss-run-scope\"", "data-testid=\"ss-run-tests\""] },
-        { "Pages/Admin/SystemSettings.razor", ["Sections=\"@MaintenanceDiagnosticSections\"", "ContentAfterStatus=\"true\"", "<DataResetPanel"] },
+        // 2026-12-13 (Diagnostics overhaul): Runtime Diagnostics also renders its content after the status, so the Maintenance marker is the
+        // one that closes its DiagnosticPageRenderer tag («ContentAfterStatus="true">»).
+        { "Pages/Admin/SystemSettings.razor", ["Sections=\"@MaintenanceDiagnosticSections\"", "ContentAfterStatus=\"true\">", "<DataResetPanel"] },
         // Second round (2026-12-13, the rows the first round left open).
         { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
         { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },

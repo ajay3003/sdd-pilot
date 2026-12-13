@@ -20,9 +20,14 @@ public static class ToolReadinessPresentation
 
     // ── API Quality Review ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>AQR: the read-only assessment that runs on open (target, runtime evidence, API targets, sign-in capabilities, contracts).</summary>
+    /// <summary>
+    /// AQR: the read-only assessment that runs on open (target, runtime evidence, API targets, sign-in capabilities, contracts).
+    /// <paramref name="actionInRunDecision"/>: the page's run decision directly under the card already holds the one corrective action
+    /// (<see cref="ApiReviewReadinessModel.ActionHref"/>, «Open Authentication setup»), so the card lists what is missing without repeating
+    /// the link — the action is said once.
+    /// </summary>
     public static ReadinessReport ApiQualityReview(ApiReviewReadinessModel? readiness, bool evaluated, bool assessing, string? assessmentError,
-        IReadOnlyList<string> targetBlockers, DateTimeOffset? checkedAt)
+        IReadOnlyList<string> targetBlockers, DateTimeOffset? checkedAt, bool actionInRunDecision = false)
     {
         if (!evaluated && assessmentError is not null)
             return ReadinessReport.From([new(assessmentError, FixHref: TargetEnvironmentsHref, FixLabel: "Open Target Environments")],
@@ -30,20 +35,23 @@ public static class ToolReadinessPresentation
         if (!evaluated || readiness is null || readiness.Level == ApiReviewReadinessLevel.Loading)
             return ReadinessReport.Checking(assessing ? "Checking the target, the captured calls and the sign-in (read-only)." : null);
 
+        var saidBelow = actionInRunDecision && readiness.ActionHref is not null && readiness.ActionText is not null;
+        var fixHref = saidBelow ? null : readiness.ActionHref;
+        var fixLabel = saidBelow ? null : readiness.ActionText;
         switch (readiness.Level)
         {
             case ApiReviewReadinessLevel.Blocked:
             {
                 var blockers = targetBlockers.Count > 0 ? targetBlockers : [readiness.RunUnavailableReason ?? readiness.Message];
-                return ReadinessReport.From(blockers.Select((b, i) => new ReadinessNeed(b, true, i == 0 ? readiness.ActionHref : null, i == 0 ? readiness.ActionText : null)),
+                return ReadinessReport.From(blockers.Select((b, i) => new ReadinessNeed(b, true, i == 0 ? fixHref : null, i == 0 ? fixLabel : null)),
                     "Ready to run.", checkedAt, notReadyLine: readiness.Message);
             }
             case ApiReviewReadinessLevel.Limited:
             case ApiReviewReadinessLevel.NeedsReview:
             {
                 var limits = readiness.Items.Where(i => i.State == ApiReviewReadinessItemState.Warning)
-                    .Select(i => new ReadinessNeed(i.Label, false, readiness.ActionHref, readiness.ActionText)).ToList();
-                if (limits.Count == 0) limits.Add(new(readiness.Title, false, readiness.ActionHref, readiness.ActionText));
+                    .Select(i => new ReadinessNeed(i.Label, false, fixHref, fixLabel)).ToList();
+                if (limits.Count == 0) limits.Add(new(readiness.Title, false, fixHref, fixLabel));
                 return ReadinessReport.From(limits, readiness.Message, checkedAt, limitsLine: readiness.Message);
             }
             default:

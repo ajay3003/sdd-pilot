@@ -25,6 +25,10 @@ public sealed class ToolReadinessPresentationTests
         report.State.Should().Be(ToolReadinessState.NotReady);
         report.Line.Should().Be("No API target selected.");
         report.Missing.Single().FixHref.Should().Be("#targets");
+        // On the AQR page the run decision under the card holds that action: the card names the blocker without repeating the link.
+        var onPage = R.ApiQualityReview(blocked, true, false, null, [], At, actionInRunDecision: true);
+        onPage.State.Should().Be(ToolReadinessState.NotReady);
+        onPage.Missing.Single().FixHref.Should().BeNull();
         var limited = new ApiReviewReadinessModel(ApiReviewReadinessLevel.Limited, "Can run with limits", "Public targets only.", 2,
             [new("Authenticated access", ApiReviewReadinessItemState.Warning), new("Target", ApiReviewReadinessItemState.Ok)], null, null);
         R.ApiQualityReview(limited, true, false, null, [], At).Should().Match<ReadinessReport>(r => r.State == ToolReadinessState.ReadyWithLimits && r.Limits.Count == 1);
