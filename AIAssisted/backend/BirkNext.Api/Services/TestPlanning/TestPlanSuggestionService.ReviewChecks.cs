@@ -63,6 +63,23 @@ public sealed partial class TestPlanSuggestionService
     }
 
     /// <summary>
+    /// 2026-12-13 (TEST-REPORT open observation: «the record button state is not restored after reload»): the runs whose result <paramref name="by"/>
+    /// already recorded on the project's active plans in their current round — the marker suffix after <paramref name="markerPrefix"/> of every
+    /// result by the tool. The page reads it on load, so «Allerede registrert» comes from the server instead of memory lost on reload.
+    /// </summary>
+    public async Task<List<string>> RecordedReviewRunsAsync(string? projectKey, string by, string markerPrefix, CancellationToken ct)
+    {
+        var runs = new SortedSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(projectKey)) return [];
+        foreach (var (_, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
+            foreach (var e in InRound(await EventsAsync(plan.Id, ct), CurrentRound(await RoundsAsync(plan.Id, ct))).Values.SelectMany(x => x))
+                if (e.By == by)
+                    foreach (var marker in e.Evidence ?? [])
+                        if (marker.StartsWith(markerPrefix, StringComparison.Ordinal) && marker.Length > markerPrefix.Length) runs.Add(marker[markerPrefix.Length..]);
+        return [.. runs];
+    }
+
+    /// <summary>
     /// 2026-12-11 (Kode 6/7 → API Quality Review: «pass/fail written back per case»): one API case run from Automated testplans, Passed or Failed,
     /// onto that case in its plan's current round, once per run. Not judged, refused and not assessed runs are never written; archived and
     /// deleted plans never.

@@ -17,6 +17,11 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     [HttpGet("runtime")]
     public Task<IActionResult> Runtime() => Run(async () => Ok(await proxy.GetRuntimeAsync()));
 
+    /// <summary>2026-12-13: whether runs in one Target Environment (its id and context fingerprint, as a run sends them) would use the proxy
+    /// sign-in, and if not why. The top banner reads this instead of «any session with a sign-in».</summary>
+    [HttpPost("binding")]
+    public Task<IActionResult> Binding(LocalHttpsProxyBindingRequest request) => Run(async () => Ok(await proxy.BindingAsync(request)));
+
     [HttpPost("compatibility")]
     public Task<IActionResult> Compatibility(LocalHttpsProxyScopeRequest request, CancellationToken ct) => Run(async () => Ok(await proxy.CheckCompatibilityAsync(request, ct)));
 

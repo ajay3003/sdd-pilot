@@ -10,6 +10,9 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 public interface ILocalHttpsProxyService
 {
     Task<LocalHttpsProxyStatus> GetRuntimeAsync();
+    /// <summary>2026-12-13: what the running session means for runs in one Target Environment (the same sign-in lookup a run makes).</summary>
+    Task<LocalHttpsProxyBinding> BindingAsync(LocalHttpsProxyBindingRequest request) =>
+        Task.FromResult(LocalHttpsProxyBindingRules.Decide(null, null, null, false, request.ProfileId, request.ContextFingerprint));
     /// <summary>Transient compatibility check: deployment mode, environment gate, port, certificate trust, approved hosts. Nothing is persisted.</summary>
     Task<LocalHttpsProxyStatus> CheckCompatibilityAsync(LocalHttpsProxyScopeRequest scope, CancellationToken cancellationToken = default);
     Task<LocalHttpsProxyStatus> StartAsync(LocalHttpsProxyScopeRequest scope, CancellationToken cancellationToken = default);
@@ -96,6 +99,26 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             var status = _session is { } session ? Describe(session.Scope, session) : _last;
             logger?.LogDebug("ProxyStateQueried {RuntimeId} {ProfileId} {Port}", status.RuntimeId, status.ProfileId, status.Port);
             return status;
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// 2026-12-13 (TEST-REPORT open observation): the top banner said «Attended» for any proxy session with a sign-in, while a run reads the
+    /// sign-in bound to its environment's (profile, context fingerprint) and is held «no sign-in» otherwise. Bound only when that same lookup
+    /// finds a sign-in; otherwise why not (another environment, a changed configuration, expired, not signed in, no session).
+    /// </summary>
+    public async Task<LocalHttpsProxyBinding> BindingAsync(LocalHttpsProxyBindingRequest request)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var session = _session is { Stopped: false } live ? live : null;
+            var signIn = string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint) ? null
+                : store.Describe(request.ProfileId, request.ContextFingerprint)?.ObservedHost;
+            var expired = session?.CredentialExpiresAt is { } expiresAt && expiresAt <= _clock();
+            return LocalHttpsProxyBindingRules.Decide(session?.Scope.ProfileId, session?.Scope.ContextFingerprint, signIn, expired,
+                request.ProfileId ?? "", request.ContextFingerprint ?? "");
         }
         finally { _gate.Release(); }
     }

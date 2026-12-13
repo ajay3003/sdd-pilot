@@ -117,7 +117,8 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
             // that holds the binding; a refusal records nothing, and recording never changes the binding.
             var plan = await service.DraftAsync(id, ct);
             // 2026-12-12 (final hardening): the checked binding is stored on the result (was discarded → Testrapport «Miljø: Ikke oppgitt»).
-            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, binding => service.RecordResultAsync(id, request, BrowserToolRunners.Actor(request.RunBy, Actor), ct, binding), ct));
+            // 2026-12-13: Actor is the signed-in user; the service makes the result a tool's (By + Origin) only for an allow-listed RunBy.
+            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, binding => service.RecordResultAsync(id, request, Actor, ct, binding), ct));
         });
 
     /// <summary>What «Kopier testplan» would copy (read-only).</summary>

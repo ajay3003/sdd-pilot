@@ -24,4 +24,9 @@ public sealed partial class TestPlanSuggestionService
             c => IntegrationReviewCaseChecks.Judge([.. IntegrationReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], results),
             c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))), ct);
     }
+
+    /// <summary>2026-12-13: the Skolenærvær runs already registered in testplaner (current round, active plans) — «Allerede registrert» after a
+    /// reload comes from here.</summary>
+    public Task<List<string>> RecordedIntegrationReviewRunsAsync(string? projectKey, CancellationToken ct) =>
+        RecordedReviewRunsAsync(projectKey, IntegrationReviewCaseChecks.By, IntegrationReviewCaseChecks.RunMarker, ct);
 }

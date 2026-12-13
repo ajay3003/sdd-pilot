@@ -143,7 +143,11 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
     }
 
     /// <summary>The newest stored result of <paramref name="caseId"/> in the plan's execution (status and who recorded it), or null.</summary>
-    private async Task<(string Status, string By)?> LatestAsync(string planId, string caseId)
+    private async Task<(string Status, string By)?> LatestAsync(string planId, string caseId) =>
+        await LatestEventAsync(planId, caseId) is { } e ? (e["status"]!.ToString(), e["by"]?.ToString() ?? "") : null;
+
+    /// <summary>The newest stored result event of <paramref name="caseId"/> (as the API returns it), or null.</summary>
+    private async Task<System.Text.Json.Nodes.JsonNode?> LatestEventAsync(string planId, string caseId)
     {
         var execution = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}/execution");
         var events = (execution["occurrences"]?.AsArray() ?? [])
@@ -153,7 +157,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             .Where(e => e is not null && e["status"] is not null)
             .OrderBy(e => e!["at"]?.ToString(), StringComparer.Ordinal)
             .LastOrDefault();
-        return events is null ? null : (events["status"]!.ToString(), events["by"]?.ToString() ?? "");
+        return events;
     }
 
     /// <summary>Testgjennomføring and Testrapport of the plan: both name <paramref name="tool"/> as who ran the case.</summary>
@@ -944,6 +948,13 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             {
                 planId = await SkolePlanAsync(page, "PwPtr");
                 caseId = await MakeToolCaseAsync(planId, "Performance", caseTitle, 2);
+                // The seeded US 52881 plan is one per installation: when API Quality Review's journey in this class ran first, this case already has
+                // its result (run 2026-12-13: «Bestått · API Quality Review»). As a tester does, start a new test round so this run starts empty.
+                if (await LatestAsync(planId, caseId) is not null)
+                {
+                    var execution = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}/execution");
+                    await ApiAsync("POST", $"/api/test-plan-suggestions/drafts/{planId}/execution/rounds", new { expectedRound = execution["currentRound"]!.GetValue<int>(), name = $"PTR {_suffix}" });
+                }
                 await GoAsync(page, "performance-test-review?view=testplans");
                 var item = page.Locator($"[data-testid=ptp-case][data-case='{caseId}']");
                 await Assertions.Expect(item).ToBeVisibleAsync(new() { Timeout = 240000 });
@@ -1020,6 +1031,22 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 // As API Quality Review, Frontend Quality Review and Pipeline Review do: the tool that ran the case is named, not the local user.
                 text.Should().Contain("Performance Test Review", $"the result was recorded by the tool's run (row «{text}»)");
                 return $"«{text}»";
+            });
+
+            // 2026-12-13 (TEST-REPORT open observation: «performance results recorded through the manual endpoint show as manual»): stored as the
+            // tool's result (Origin = Tool), and Testgjennomføring and the Testrapport say «kjørt av Performance Test Review», never «registrert manuelt».
+            await steps.RunAsync("Testrapport: the performance result is «kjørt av Performance Test Review», stored as a tool result, never manual", async () =>
+            {
+                var latest = await LatestEventAsync(planId, caseId);
+                latest.Should().NotBeNull();
+                (latest!["by"]?.ToString(), latest["origin"]?.ToString()).Should().Be(("Performance Test Review", "Tool"), "a tool's result, not a manual registration");
+                var row = page.GetByTestId("mtx-row").Filter(new() { HasText = caseTitle }).First;
+                Flat(await row.InnerTextAsync()).Should().NotContain("registrert manuelt");
+                var shown = await PlanExecutionShowsAsync(page, planId, "Performance Test Review", caseTitle);
+                var report = Flat(await page.GetByTestId("mtr-body").InnerTextAsync());
+                var at = report.IndexOf(caseTitle, StringComparison.Ordinal);
+                report[at..Math.Min(report.Length, at + 400)].Should().NotContain("registrert manuelt", "the case's line in the report names the tool");
+                return shown;
             });
 
             steps.AssertAllPassed();

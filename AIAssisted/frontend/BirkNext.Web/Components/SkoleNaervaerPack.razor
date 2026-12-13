@@ -1290,6 +1290,21 @@
             try { _projectKey = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; }
             catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException) { }
         }
+        await LoadRecordedAsync(api);
+    }
+
+    /// <summary>2026-12-13 (TEST-REPORT open observation: «the record button state is not restored after reload»): «Allerede registrert» came
+    /// only from memory, so after a reload the button was enabled again and the server answered «allerede registrert». The server's list of
+    /// registered runs is read with the history (load, reload, after a run) and replaces what the page held (a new test round frees the run
+    /// again); a failed read keeps what the page knew.</summary>
+    private async Task LoadRecordedAsync(IIntegrationJourneysApiService api)
+    {
+        if (_projectKey is not { Length: > 0 } project) return;
+        try
+        {
+            if ((await api.RecordedIntegrationReviewRunsAsync(project, _disposed.Token)).Value is { } runs) { _recorded.Clear(); _recorded.UnionWith(runs); }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
     }
 
     /// <summary>«Registrer i testplaner» for one run: disabled with the reason when it cannot be registered.</summary>

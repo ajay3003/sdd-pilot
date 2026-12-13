@@ -223,6 +223,7 @@ All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–
 - Testgjennomføring shows «… Bestått · local-user», while API Quality Review, Frontend Quality Review and Pipeline Review record «kjørt av {tool}».
 - Where: `Pages/PerformanceTestReview.razor:625-633`. `RecordOnCaseAsync` uses the manual `RecordResultAsync`, not a tool write-back.
 - Proof: `%TEMP%\birknext-wf-tooltabs-standin\shots-run8\E\tt-ptr-14-*.png`; the row reads «… Bestått 12.12.2026 17:34 · local-user».
+- 2026-12-13 follow-up (TEST-REPORT F3): D4 fixed «By» but the result was still stored as Origin = Manual, so Testgjennomføring and the Testrapport said «registrert manuelt». The server now stores an allow-listed tool's result as Origin = Tool; PTR step 15 asserts it (run 2, `birknext_wf_20261213_110015`: «kjørt av Performance Test Review», origin Tool). The PTR journey now starts a new test round when the shared seeded US 52881 plan's case already has another tool's result (run 1 failed steps 10–15 on «Bestått · API Quality Review» from the AQR journey of the same class).
 
 **D5. The new Configure-environment note for file/URL contracts (`ct-configure-unscoped`) can never show.** — **Fixed** (2135b6a8: counted from the full contract list; run 10 Contract step 2 shows the note with M2LB chosen).
 - Where: `Pages/ContractTesting.razor:704` loads `_contracts` per selected project (`ProjectContractsAsync(Project)`). So `unscoped` (`:1866-1872`) is always 0 once a project is chosen. With «All projects», the «Choose the project above» branch shows instead.

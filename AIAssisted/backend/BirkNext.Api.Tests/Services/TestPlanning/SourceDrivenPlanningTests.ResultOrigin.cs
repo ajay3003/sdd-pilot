@@ -69,6 +69,34 @@ public sealed partial class SourceDrivenPlanningTests
         (unbound.Origin, unbound.BoundToProject, unbound.EnvironmentName).Should().Be((ScenarioResultOrigin.Manual, (bool?)null, (string?)null));
     }
 
+    /// <summary>2026-12-13 (TEST-REPORT open observation): a Performance Test Review result sent through the record-result endpoint was stored
+    /// as Origin = Manual, so Testgjennomføring and the Testrapport said «registrert manuelt». It is the tool's result (By and Origin); a client
+    /// naming any other tool, or a person, still records a manual result by the signed-in user (D4's allow-list).</summary>
+    [Fact]
+    public async Task A_result_sent_by_Performance_Test_Review_through_the_record_endpoint_is_a_tool_result_and_no_other_name_is_accepted()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-origin", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var plan = (await SeededPlansAsync(db)).Single(p => p.SeedKey == "m2lb-common-renovate");
+        var (occ, caseId) = await FirstCaseAsync(x, plan.Id);
+
+        await x.Plans.RecordResultAsync(plan.Id, new RecordScenarioResultRequest(occ.Key, ScenarioExecutionStatus.Passed, "k6: 0 feil", null, null, CaseId: caseId,
+            Environment: "QA", EnvironmentId: "env-qa", RunBy: BrowserToolRunners.PerformanceTestReview), "local-user", default, QaBinding);
+        var tool = (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single(o => o.Key == occ.Key).Cases.Single(c => c.CaseId == caseId).Latest!;
+        (tool.By, tool.Origin, tool.Environment).Should().Be((BrowserToolRunners.PerformanceTestReview, ScenarioResultOrigin.Tool, "QA"));
+
+        foreach (var claimed in new[] { "API Quality Review", "Integration Quality Review", "performance test review", "Kari Nordmann" })
+        {
+            var latest = (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single(o => o.Key == occ.Key).Cases.Single(c => c.CaseId == caseId).Latest!;
+            await x.Plans.RecordResultAsync(plan.Id, new RecordScenarioResultRequest(occ.Key, ScenarioExecutionStatus.Failed, null, null, latest.Id, CaseId: caseId,
+                RunBy: claimed), "local-user", default, QaBinding);
+            var manual = (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single(o => o.Key == occ.Key).Cases.Single(c => c.CaseId == caseId).Latest!;
+            (manual.By, manual.Origin).Should().Be(("local-user", ScenarioResultOrigin.Manual), $"«{claimed}» is not an allowed browser tool");
+        }
+    }
+
     [Fact]
     public async Task A_Pipeline_Review_write_back_on_a_seeded_testplan_counts_is_by_a_tool_and_keeps_the_archive_as_its_basis()
     {

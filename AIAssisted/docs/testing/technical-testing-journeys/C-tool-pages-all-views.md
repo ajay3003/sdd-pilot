@@ -189,7 +189,7 @@ Real M2LB + M2LB.Common imported through Project Sources; a Local Target Environ
 | 2 | «Kjør alle» is a dry run: `snt-record` inside `snt-dry-run` disabled, title mentions «tørrkjøring» (P4) | as asserted | `snt-dry-run.png` |
 | 3 | lock period 2026-11 → `snt-lock-entry` `data-outcome=Locked`; the stand-in ledger holds the POST | as asserted | `iqr-rec-4-locked.png` |
 | 4 | History → «Periodelås» row → Registrer → «Registrert 1», button disabled «Allerede registrert»; API: exactly 1 event by Integration Quality Review, Passed, origin Tool | as asserted | `iqr-rec-5-recorded.png` |
-| 5 | reload → still 1 event; registering again says «allerede registrert» (no duplicate) | as asserted | — |
+| 5 | reload → still 1 event; the button is restored from the server: disabled, «Allerede registrert» (2026-12-13, F2 in TEST-REPORT; before: enabled again and the server answered «allerede registrert») | as asserted (run 2026-12-13 10:48, birknext_wf_20261213_103845) | `iqr-rec-6-after-reload.png` |
 | 6 | lock against a dead port (2026-10) → Failed; registered → 2 events, one Failed — an unreachable target is never a pass | as asserted | — |
 | 7 | Testrapport: «kjørt av Integration Quality Review», never «kjørt i QA» | as asserted | `iqr-rec-8-report.png` |
 

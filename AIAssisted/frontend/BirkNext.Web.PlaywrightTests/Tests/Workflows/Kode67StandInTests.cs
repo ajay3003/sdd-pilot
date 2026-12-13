@@ -433,6 +433,55 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 return await RunAllAsAsync("saksbehandler-a", ["K67-API-01", "K67-API-03"]);
             });
 
+            // 2026-12-13 (TEST-REPORT open observation: the banner said «Attended» for any proxy session, while the server binds a run to the
+            // sign-in of the environment's context fingerprint and holds it «no sign-in» otherwise). The light follows the server's binding.
+            await steps.RunAsync("Top banner: «Attended» while the proxy session belongs to this Target Environment", async () =>
+            {
+                await GoAsync(page, "api-quality-review");
+                var light = page.GetByTestId("sign-in-status");
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "attended", new() { Timeout = 60000 });
+                return $"«{Flat(await light.InnerTextAsync())}» · {await light.GetAttributeAsync("title")}";
+            });
+
+            await steps.RunAsync("Top banner after the Target Environment is changed: «Attended · sign in again», runs held, back to «Attended» when restored", async () =>
+            {
+                // This test's browser context writes the environment on every page load (init script), so the changed environment is opened in a
+                // second context of the same browser — another tab of a tester whose saved Target Environment was changed (health endpoint).
+                var saved = await page.EvaluateAsync<string>("() => localStorage.getItem('birknext:frontend-analysis-settings')");
+                var changed = JsonNode.Parse(saved)!;
+                var profile = changed["profiles"]!.AsArray().First(p => p!["id"]!.GetValue<string>() == ProfileId)!;
+                profile["healthEndpoint"] = $"https://{PersonServiceStandIn.Host}/health-changed";
+                var changedProfile = JsonSerializer.Deserialize<BirkNext.Web.Models.FrontendAnalysisSettings>(changed.ToJsonString(),
+                    new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } })!.Profiles.Single(p => p.Id == ProfileId);
+                var changedFingerprint = BirkNext.Web.Models.LocalHttpsProxyScope.Fingerprint(changedProfile);
+                changedFingerprint.Should().NotBe(fingerprint, "the health endpoint is part of the environment's context fingerprint");
+
+                await using var other = await _fixture.Context.Browser!.NewContextAsync();
+                await BrowserNetworkGuard.InstallAsync(other);
+                await BrowserTestServers.ConnectAsync(other);
+                await other.AddInitScriptAsync($"localStorage.setItem('birknext:frontend-analysis-settings', {JsonSerializer.Serialize(changed.ToJsonString())});");
+                var tab = await other.NewPageAsync();
+                await GoAsync(tab, "api-quality-review");
+                var light = tab.GetByTestId("sign-in-status");
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "attended-mismatch", new() { Timeout = 60000 });
+                await Assertions.Expect(light).ToContainTextAsync("Attended · sign in again");
+                var title = await light.GetAttributeAsync("title") ?? "";
+                title.Should().Contain("held: no sign-in").And.Contain("sign in again");
+                (await light.GetAttributeAsync("href") ?? "").Should().Contain("tab=auth");
+                await tab.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "k67-16b-banner-sign-in-again.png"), FullPage = true });
+
+                // The server answers runs the same way: the changed environment gets no sign-in (held); the session's own stays bound.
+                (await ApiAsync("POST", "/api/local-https-proxy/binding", new { profileId = ProfileId, contextFingerprint = changedFingerprint }))["state"]!.GetValue<string>()
+                    .Should().Be("ConfigurationChanged");
+                (await ApiAsync("POST", "/api/local-https-proxy/binding", new { profileId = ProfileId, contextFingerprint = fingerprint }))["state"]!.GetValue<string>()
+                    .Should().Be("Bound");
+
+                // The unchanged environment (this test's tab) is still «Attended».
+                await GoAsync(page, "api-quality-review");
+                await Assertions.Expect(page.GetByTestId("sign-in-status")).ToHaveAttributeAsync("data-state", "attended", new() { Timeout = 60000 });
+                return $"changed: «{Flat(await light.InnerTextAsync())}» · {title} | unchanged: attended";
+            });
+
             steps.AssertAllPassed();
         }
         finally

@@ -149,10 +149,30 @@ no test step wrong. After the fixes: **6/6 passed**.
 - The API restart check (result, counts, round, binding identical after restart) ran on an earlier build; on the final build the origin and
   environment fields were verified through the API within a run, not across a restart.
 - Frontend bUnit: 3–6 AQR page tests fail under full-suite load (different ones each run); they pass alone. Pre-existing.
-- Open product observations: the banner shows «Attended» for any proxy session, while the server accepts only a session bound to the
-  environment's current configuration (a changed environment then holds the cases — correct, but the banner is optimistic); unreadable saved
-  settings show only «Choose a Target Environment first»; the record button state is not restored after reload (the server answers
-  «already registered»); performance results recorded through the manual endpoint show as manual.
+- Open product observation: unreadable saved settings show only «Choose a Target Environment first».
+- **Fixed 2026-12-13** (three earlier open observations; see «Fixes 2026-12-13» below): the «Attended» banner, the record button after a
+  reload, and performance results shown as manual.
+
+## Fixes 2026-12-13
+
+| # | Observation | Root cause | Fix | Regression tests (fail before the fix) | Proving journey |
+|---|---|---|---|---|---|
+| F1 | Banner said «Attended» for any proxy session, while a run is held «no sign-in» when the session is bound to another sign-in | `SignInStatusLight.Decide` read only `GET /api/local-https-proxy/runtime` (`AuthenticatedCredentialAvailable`); a run reads `TransientAuthenticatedApiContextStore.Describe(profileId, contextFingerprint)` (`ApiCaseDirectRunService.SignInFor`) | New `POST /api/local-https-proxy/binding` (`LocalHttpsProxyService.BindingAsync`, shared `LocalHttpsProxyBindingRules`): the same lookup a run makes, with the active Target Environment's id and `LocalHttpsProxyScope.Fingerprint`. Banner: «Attended» only when Bound; «Attended · sign in again» (amber, link to Target Environments → Authentication) for another environment or a changed configuration; «Not connected» with the reason when expired / not signed in; «Attended · not checked» when the server cannot answer. API Quality Review holds cases on «sign in again» as the server would | `LocalHttpsProxyServiceTests.The_binding_is_Bound_only_for_the_sessions_own_environment_and_configuration`; `SignInStatusLightTests` (mismatch, unchecked) and `SignInStatusLightRenderTests` | Kode67StandInTests steps 15–16 (run 3, 11:14): «Attended», then in a second tab with the environment's health endpoint changed «Attended · sign in again» + «… runs are held: no sign-in …»; binding API ConfigurationChanged for the changed fingerprint, Bound for the session's own |
+| F2 | IQR › Skolenærvær › Historikk: «Registrer i testplaner» enabled again after a reload; the server then said «allerede registrert» | «Allerede registrert» lived only in `SkoleNaervaerPack._recorded` (client memory) | New `GET /api/integration-review/testplans/recorded?projectKey=` (`RecordedReviewRunsAsync`: run markers by Integration Quality Review on active plans, current round); the pack reads it with the history (load, reload, after a run) and replaces its memory with it | `SourceDrivenPlanningTests.The_server_lists_the_runs_already_registered_…`; bUnit `SkoleNaervaerPackTests.After_a_reload_a_run_the_server_already_registered_shows_Allerede_registrert_…` | IntegrationQualityReviewRecordRealM2lbTests step 6 (run 1, 10:48): after reload the button is disabled, title «Allerede registrert for denne kjøringen.», still 1 event |
+| F3 | A Performance Test Review result recorded through the record-result endpoint read «registrert manuelt» | D4 (2135b6a8) set `By` from the allow-listed `RunBy`, but `RecordResultAsync` always stored `Origin = Manual` (`TestPlanSuggestionService.Execution.cs`) | The service resolves `BrowserToolRunners.Tool(request.RunBy)` (same allow-list): By and `Origin = Tool` for an allowed tool, a manual result by the signed-in user otherwise. `PlanReportBuilder.Normalize` reads results stored between D4 and this fix (By = the tool, Origin = Manual) as the tool's. The other tools (AQR, FQR, IQR, Pipeline Review) already write back server-side with Origin = Tool; PTR is the only browser tool on the manual endpoint | `SourceDrivenPlanningTests.A_result_sent_by_Performance_Test_Review_through_the_record_endpoint_is_a_tool_result_…` (verified failing on the old `Execution.cs`); `BrowserToolRunnersTests.Only_an_allowed_browser_tool_is_a_tool`; `PlanReportEnvironmentTests.A_Performance_Test_Review_result_reads_as_run_by_the_tool_…` | ToolTabsStandInTests PTR step 15 (run 2, 11:05): API latest by «Performance Test Review», origin «Tool»; Testgjennomføring and Testrapport «kjørt av Performance Test Review», never «registrert manuelt» |
+
+Runs (fresh publish in run 1; runs 2–3 `-NoPublish` on the same build, journey changes only), OutDir `%TEMP%\birknext-wf-small3`, isolated stack, stand-ins only, no QA/TT02:
+
+| Run | Class | Outcome | Duration | Database |
+|---|---|---|---|---|
+| 1 (10:38) | IntegrationQualityReviewRecordRealM2lbTests | Passed | 2 m 01 s | birknext_wf_20261213_103845 |
+| 1 | AqrUs52881RunWorkflowTests | Failed (timeout waiting for «load» after the automated-run link; URL had changed) — passed in run 2 | 1 m 20 s | same |
+| 1 | Kode67StandInTests | Failed step 16 only (journey: the context's init script rewrote the edited settings) — fixed in the journey, passed in run 3 | 2 m 38 s | same |
+| 1 | ToolTabsStandInTests PTR | Failed steps 10–15 (journey: the shared seeded US 52881 plan's case already had AQR's result) — journey now starts a new round, passed in run 2 | 2 m 56 s | same |
+| 2 (11:00) | AqrUs52881RunWorkflowTests | Passed | 24 s | birknext_wf_20261213_110015 |
+| 2 | ToolTabsStandInTests (5 tests incl. PTR 15/15) | Passed; FQR NotExecuted (needs `-FrontendQuality`) | 6 m 11 s | same |
+| 2 | Kode67StandInTests | Failed step 16 (same journey issue) | 2 m 38 s | same |
+| 3 (11:11) | Kode67StandInTests (16/16) | Passed | 1 m 41 s | birknext_wf_20261213_111112 |
 
 ## Functional assessment per page
 

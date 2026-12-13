@@ -7,6 +7,8 @@ namespace BirkNext.Web.Services;
 public interface ILocalHttpsProxyApiService
 {
     Task<LocalHttpsProxyStatus> GetRuntimeAsync();
+    /// <summary>2026-12-13: whether runs in one Target Environment would use the proxy sign-in, as the server decides it (null = not available).</summary>
+    Task<LocalHttpsProxyBinding?> BindingAsync(LocalHttpsProxyBindingRequest request) => Task.FromResult<LocalHttpsProxyBinding?>(null);
     Task<LocalHttpsProxyStatus> LaunchEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request);
     /// <summary>Closes only the browser this runtime launched, then opens it again on the current proxy port.</summary>
     Task<LocalHttpsProxyStatus> RestartEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request);
@@ -64,6 +66,7 @@ public interface ILocalHttpsProxyApiService
 public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProxyApiService
 {
     public async Task<LocalHttpsProxyStatus> GetRuntimeAsync() => (await http.GetFromJsonAsync<LocalHttpsProxyStatus>("api/local-https-proxy/runtime"))!;
+    public async Task<LocalHttpsProxyBinding?> BindingAsync(LocalHttpsProxyBindingRequest request) => await PostAsync<LocalHttpsProxyBinding>("api/local-https-proxy/binding", request);
     public Task<LocalHttpsProxyStatus> LaunchEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request) => PostAsync<LocalHttpsProxyStatus>("api/local-https-proxy/launch-edge", request);
     public Task<LocalHttpsProxyStatus> RestartEdgeAsync(LocalHttpsProxyEdgeLaunchRequest request) => PostAsync<LocalHttpsProxyStatus>("api/local-https-proxy/edge/restart", request);
     /// <summary>2026-12-10: a case run the backend refuses because its plan was archived or deleted in Testplaner (409) says so.</summary>

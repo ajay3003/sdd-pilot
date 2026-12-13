@@ -869,6 +869,32 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         _journeys.Calls.Should().Contain("history");
     }
 
+    /// <summary>2026-12-13 (TEST-REPORT open observation: «the record button state is not restored after reload»): «Allerede registrert» lived
+    /// only in the page's memory, so after a reload the button was enabled again and the server answered «allerede registrert». The page now reads
+    /// the server's registered runs with the history: a registered run is disabled with the reason, another run stays registrable.</summary>
+    [Fact]
+    public void After_a_reload_a_run_the_server_already_registered_shows_Allerede_registrert_and_another_run_stays_registrable()
+    {
+        WithTarget();
+        _context = new FrontendAnalysisContext { ActiveProfile = new FrontendAnalysisProfile { Id = "dev", Name = "DEV", EnvironmentType = FrontendEnvironmentType.Local } };
+        var registered = new LocalPeriodLockRun(Guid.NewGuid(), "dev", "2026-11", LocalPeriodLockOutcome.Locked, 200, "Låst.", DateTimeOffset.UnixEpoch.AddDays(2));
+        var fresh = new LocalPeriodLockRun(Guid.NewGuid(), "dev", "2026-10", LocalPeriodLockOutcome.Locked, 200, "Låst.", DateTimeOffset.UnixEpoch.AddDays(1));
+        _journeys.Locks.AddRange([registered, fresh]);
+        _journeys.RecordedRuns.Add($"lock-{registered.Id:N}");
+        var projection = new Mock<ICurrentWorkspaceProjection>();
+        projection.Setup(p => p.GetAsync()).ReturnsAsync(BirkNext.Web.Tests.Services.WorkspaceSnapshots.AllRoles(project: "import:m"));
+        Services.AddSingleton(projection.Object);
+
+        var page = Open("history");
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-record]").Should().HaveCount(2));
+        var first = page.Find($"[data-testid=snt-record][data-run=lock-{registered.Id:N}]");
+        first.HasAttribute("disabled").Should().BeTrue("the server says this run is already registered");
+        first.GetAttribute("title").Should().StartWith("Allerede registrert");
+        page.Find($"[data-testid=snt-record][data-run=lock-{fresh.Id:N}]").HasAttribute("disabled").Should().BeFalse("a run the server has not registered stays registrable");
+        _journeys.Calls.Should().Contain("recorded:import:m");
+    }
+
     [Fact]
     public void ReturningFromIdPortenTest_OpensTheRapportmottakRun()
     {
@@ -1001,6 +1027,15 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         {
             Calls.Add("sn-locks");
             return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>([.. Locks], null, HttpStatusCode.OK));
+        }
+
+        /// <summary>2026-12-13: the runs the server has registered in testplaner.</summary>
+        public List<string> RecordedRuns { get; } = [];
+
+        public Task<ActiveEventApiResult<IReadOnlyList<string>>> RecordedIntegrationReviewRunsAsync(string projectKey, CancellationToken ct = default)
+        {
+            Calls.Add($"recorded:{projectKey}");
+            return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<string>>([.. RecordedRuns], null, HttpStatusCode.OK));
         }
 
         public Task<ActiveEventApiResult<SkoleNaervaerCleanupResult>> SkoleNaervaerCleanupAsync(string environmentId, CancellationToken ct = default)

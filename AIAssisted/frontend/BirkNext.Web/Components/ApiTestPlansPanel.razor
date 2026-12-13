@@ -661,7 +661,9 @@
             LocalHttpsProxyStatus? runtime = Services.GetService<ILocalHttpsProxyApiService>() is { } proxy ? await proxy.GetRuntimeAsync() : null;
             IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView>? credentials = null;
             if (Services.GetService<IContractTestingApiService>() is { } contracts) credentials = (await contracts.CredentialsAsync(ProfileId)).Credentials;
-            var none = BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime).Key == "none";
+            // 2026-12-13: the server's binding for this environment decides (a proxy session of another sign-in is no sign-in for these runs).
+            var binding = await BirkNext.Web.Components.SignInStatusLight.BindingForAsync(Services.GetService<ILocalHttpsProxyApiService>(), profile);
+            var none = BirkNext.Web.Components.SignInStatusLight.NoPersonSignIn(BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime, binding, ProfileId));
             _signIn = new(true, none, credentials, profile.GraphQlEndpoint);
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or InvalidOperationException) { _signIn = null; }

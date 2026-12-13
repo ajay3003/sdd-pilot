@@ -19,4 +19,15 @@ public sealed class IntegrationReviewTestplansController : ControllerBase
             is not BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService plans) return Ok(new List<ReviewCaseWrite>());
         return Ok(await plans.RecordIntegrationReviewAsync(request, ct));
     }
+
+    /// <summary>2026-12-13 (TEST-REPORT: «the record button state is not restored after reload»): the run ids already registered for the project,
+    /// so the page shows «Allerede registrert» from the server after a reload or a reconnect.</summary>
+    [HttpGet("recorded")]
+    public async Task<ActionResult<List<string>>> Recorded([FromQuery] string? projectKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(projectKey)) return BadRequest(new { message = "Velg et prosjekt først." });
+        if (HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService))
+            is not BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService plans) return Ok(new List<string>());
+        return Ok(await plans.RecordedIntegrationReviewRunsAsync(projectKey, ct));
+    }
 }

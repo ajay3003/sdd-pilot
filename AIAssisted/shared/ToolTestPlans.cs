@@ -142,8 +142,14 @@ public static class BrowserToolRunners
 {
     public const string PerformanceTestReview = "Performance Test Review";
 
-    public static string Actor(string? runBy, string user) =>
-        string.Equals(runBy, PerformanceTestReview, StringComparison.Ordinal) ? PerformanceTestReview : user;
+    /// <summary>The allow-list: only these names may be claimed by a client through the record-result endpoint.</summary>
+    public static readonly IReadOnlyList<string> All = [PerformanceTestReview];
+
+    /// <summary>2026-12-13: the tool a result is by when <paramref name="runBy"/> names an allowed browser tool (exact name), else null — a manual
+    /// registration by the signed-in user. Decides both who the result is by and its <see cref="ScenarioExecutionEvent.Origin"/>.</summary>
+    public static string? Tool(string? runBy) => All.FirstOrDefault(t => string.Equals(runBy, t, StringComparison.Ordinal));
+
+    public static string Actor(string? runBy, string user) => Tool(runBy) ?? user;
 }
 
 public static class FrontendQualityCaseChecks

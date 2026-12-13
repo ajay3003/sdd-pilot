@@ -176,17 +176,16 @@ public sealed class IntegrationQualityReviewRecordRealM2lbTests(ITestOutputHelpe
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "iqr-rec-5-recorded.png"), FullPage = true });
             output.WriteLine($"[5] notice «{noticeText}» | events: {string.Join(", ", events.Select(e => $"{e.Case}={e.Status}"))}");
 
-            // 6. After a reload the button is offered again, but the server refuses a second registration of the same run.
+            // 6. After a reload the button state comes from the server (2026-12-13, TEST-REPORT open observation: it was offered again and the
+            //    server then answered «allerede registrert»): still disabled «Allerede registrert», and still one result.
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             row = await HistoryRowAsync(page, "Periodelås");
             record = row.GetByTestId("snt-record");
-            if (await record.IsEnabledAsync())
-            {
-                await record.ClickAsync();
-                await Assertions.Expect(page.GetByTestId("snt-record-notice")).ToContainTextAsync("allerede registrert", new() { Timeout = 60000, IgnoreCase = true });
-            }
+            await Assertions.Expect(record).ToBeDisabledAsync(new() { Timeout = 60000 });
+            (await record.GetAttributeAsync("title") ?? "").Should().StartWith("Allerede registrert", "restored from the server after the reload");
             (await IqrEventsAsync(planId)).Should().HaveCount(1, "the same run is never registered twice");
-            output.WriteLine($"[6] after reload: «{(await page.GetByTestId("snt-record-notice").CountAsync() > 0 ? await page.GetByTestId("snt-record-notice").InnerTextAsync() : "(button disabled)")}» | events still 1");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "iqr-rec-6-after-reload.png"), FullPage = true });
+            output.WriteLine($"[6] after reload: button disabled, title «{await record.GetAttributeAsync("title")}» | events still 1");
 
             // 7. A lock against an address where nothing answers: Feilet, never Bestått; registered as Feilet.
             int dead;

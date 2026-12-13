@@ -52,6 +52,7 @@ public static class PlanReportBuilder
     private static readonly HashSet<string> ToolAuthors = new(StringComparer.Ordinal)
     {
         ApiReviewCaseChecks.By, ApiTestPlans.By, FrontendQualityCaseChecks.By, IntegrationReviewCaseChecks.By, PipelineReviewCaseChecks.By,
+        BrowserToolRunners.PerformanceTestReview,
     };
 
     private const string LegacyPipelineSource = "Pipeline source (";
@@ -62,6 +63,9 @@ public static class PlanReportBuilder
     /// </summary>
     public static ScenarioExecutionEvent? Normalize(ScenarioExecutionEvent? e)
     {
+        // 2026-12-13: a browser tool's result stored between D4 (By = the tool) and the server fix (Origin = Tool) carries Origin = Manual. Only an
+        // allow-listed tool can be By on that path (BrowserToolRunners), so it is the tool's result, never «registrert manuelt».
+        if (e is { Origin: ScenarioResultOrigin.Manual } && BrowserToolRunners.Tool(e.By) is not null) return e with { Origin = ScenarioResultOrigin.Tool };
         if (e is null || e.Origin is not null || !ToolAuthors.Contains(e.By)) return e;
         if (e.By == PipelineReviewCaseChecks.By && e.Environment is { } env && env.StartsWith(LegacyPipelineSource, StringComparison.Ordinal) && env.EndsWith(')'))
             return e with { Origin = ScenarioResultOrigin.Tool, Environment = null, Basis = $"{env[LegacyPipelineSource.Length..^1]} (kildegjennomgang, ikke et testmiljø)" };

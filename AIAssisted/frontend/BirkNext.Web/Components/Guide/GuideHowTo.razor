@@ -357,6 +357,9 @@
             <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication»">
                 Din egen innloggede økt gjennom Local HTTPS proxy (topplinjen sier «Attended»), innlogging uten tilsyn (slås på i System Settings), eller en API-legitimasjon per API-område. BirkNext lagrer aldri passordet til en person.
             </Step>
+            <Step Title="Sjekk lampen øverst til høyre" Result="«Attended» bare når innloggingen i proxyen hører til det valgte Target Environment. «Attended · sign in again» når proxyen ble startet for et annet miljø, eller før miljøet ble endret: da blir kallene holdt tilbake. Klikk lampen, start proxyen for miljøet og logg inn på nytt.">
+                Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får.
+            </Step>
             <Step Title="Vit hva som skjer uten innlogging">
                 Når miljøet krever innlogging og det ikke finnes noen, blir testtilfellet ikke sendt: det sier «Held, not sent» og hva du skal gjøre.
             </Step>
@@ -453,7 +456,7 @@
                 Skriv inn MU-meldings-id-en du har, og velg forventet utfall. MM- og Skoletjenesten-bevis leses bare når integrasjonene deres er satt opp i Target Environment → Integrations, på en plattform med Log Analytics-arbeidsområde (Service Bus: «Configure Azure runtime access»).
             </Step>
             <Step Title="En ekte handling">For eksempel lås en testperiode i Local M2LB. Svaret vises (Locked, eller Failed når målet ikke svarer).</Step>
-            <Step Result="«Registrert 1», deretter «Allerede registrert». Å registrere på nytt gir aldri et resultat til." Title="Registrer det én gang" Where="«Historikk» → raden → «Registrer i testplaner»">
+            <Step Result="«Registrert 1», deretter «Allerede registrert» — også etter at du laster siden på nytt (BirkNext spør serveren). Å registrere på nytt gir aldri et resultat til." Title="Registrer det én gang" Where="«Historikk» → raden → «Registrer i testplaner»">
             </Step>
             <Step Result="Den manuelle kjeden ligger i «M03 – Manuell integrasjonstest» (Fra BirkNext · felles): kjør den for hånd i Manual Testing." Title="Ekte eksempel: «Skolenærvær – API-kall ende til ende»">
                 «Kjør alle» sjekker kjeden Altinn TT02 → Meldingsutveksler → SkoleService for testbarna i QA (Test Data → «M2LB QA – testbarn») uten å sende.
@@ -479,6 +482,7 @@
                 men utenfor toleransen → «Potential regression». Kjør to ganger til; hvis de stemmer overens, er det en «Regression»: rapporter den med «Export report». Hvis tregheten er godtatt, godkjenner du den nye kjøringen som baseline.
             </Step>
             <Step Title="Rapport og testplaner">«Export HTML» på kjøringen. «Automated testplans» viser ytelsestilfellene og det registrerte resultatet. Mens siden leser inn lasttestene, er «Prepare run» og «Run» slått av og sier hvorfor; etterpå åpner «Prepare run» den nye lasttesten for testtilfellet.</Step>
+            <Step Result="Testgjennomføring og Testrapport sier «kjørt av Performance Test Review», aldri «registrert manuelt»." Title="Resultatet på testtilfellet">«Run» i «Automated testplans» registrerer Bestått eller Feilet på testtilfellet som verktøyets resultat.</Step>
             <Step Result="p95 under 2 sekunder og ingen feil → Passed på testtilfellet." Title="Ekte eksempel: «M2LB – Ytelsestest»">
                 Testtilfellet «Søk i PersonService svarer innen p95 &lt; 2 sekunder»: lag en lasttest av de ekte søkekallene (søketeksten «Anand» fra Test Data → «Kode 6/7 – søk på testbarna») og kjør den mot QA.
             </Step>

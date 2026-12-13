@@ -17,6 +17,7 @@ using BirkNext.LocalHttpsProxy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using FluentAssertions;
 using Moq;
 
 namespace BirkNext.Api.Tests.Services.LocalHttpsProxy;
@@ -219,6 +220,35 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         Assert.Equal(0, status.InterceptedRequests);
         Assert.False(status.AuthenticatedCredentialAvailable);
         Assert.Equal(LocalHttpsProxyState.WaitingForCertificateTrust, status.State);
+    }
+
+    /// <summary>2026-12-13 (TEST-REPORT open observation): the top banner said «Attended» for any proxy session with a sign-in, while a run
+    /// reads the sign-in bound to its environment's context fingerprint and is held «no sign-in» otherwise. The server's binding answer uses
+    /// the same lookup: Bound only for the session's own environment and configuration; another environment or a changed configuration says so.</summary>
+    [Fact]
+    public async Task The_binding_is_Bound_only_for_the_sessions_own_environment_and_configuration()
+    {
+        (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.NoSession);
+        _authority.Install();
+        var port = await StartAsync(Scope());
+        (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.NotSignedIn);
+
+        var response = await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/me HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {Jwt(_now.AddHours(1))}\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 200", response);
+        await WaitForAsync(() => _store.IsAuthenticatedApiContextAvailable("dev", Fp));
+        (await _service.GetRuntimeAsync()).AuthenticatedCredentialAvailable.Should().BeTrue("the runtime status alone is what the banner used to read");
+
+        var bound = await _service.BindingAsync(new("dev", Fp));
+        (bound.State, bound.ObservedHost).Should().Be((LocalHttpsProxyBindingState.Bound, ApiHost));
+        var changed = await _service.BindingAsync(new("dev", Fp2));
+        changed.State.Should().Be(LocalHttpsProxyBindingState.ConfigurationChanged, "a changed Target Environment cannot use the session's sign-in");
+        changed.Message.Should().Contain("held: no sign-in").And.Contain("sign in again");
+        var other = await _service.BindingAsync(new("qa", Fp));
+        (other.State, other.SessionProfileId).Should().Be((LocalHttpsProxyBindingState.OtherEnvironment, "dev"));
+        other.Message.Should().Contain("another Target Environment (dev)");
+
+        _now = _now.AddHours(2);
+        (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.Expired, "an expired sign-in is never Bound");
     }
 
     [Fact]

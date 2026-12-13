@@ -148,6 +148,63 @@ public sealed record LocalHttpsProxyScopeRequest(string ProfileId, string Contex
 
 public sealed record LocalHttpsProxySessionRequest(string SessionId, string ProfileId, string ContextFingerprint);
 
+/// <summary>2026-12-13: «is the proxy sign-in the one runs in this Target Environment will use?» — the environment's id and its context fingerprint,
+/// exactly as a run sends them.</summary>
+public sealed record LocalHttpsProxyBindingRequest(string ProfileId, string ContextFingerprint);
+
+/// <summary>2026-12-13: how the running proxy session relates to one Target Environment, as the server decides it for runs.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum LocalHttpsProxyBindingState
+{
+    /// <summary>No proxy session is running.</summary>
+    NoSession,
+    /// <summary>The server holds a sign-in for exactly this environment and configuration: runs use it.</summary>
+    Bound,
+    /// <summary>The session serves this environment and configuration, but no sign-in was observed yet.</summary>
+    NotSignedIn,
+    /// <summary>The session serves this environment and configuration, but its sign-in expired.</summary>
+    Expired,
+    /// <summary>The session was started for another Target Environment: runs here are held («no sign-in»).</summary>
+    OtherEnvironment,
+    /// <summary>The session was started for this environment before its configuration changed: runs are held («no sign-in»).</summary>
+    ConfigurationChanged,
+}
+
+/// <summary>2026-12-13: the server's answer to <see cref="LocalHttpsProxyBindingRequest"/>. Never a credential.</summary>
+public sealed record LocalHttpsProxyBinding(LocalHttpsProxyBindingState State, string Message, string? SessionProfileId = null, string? ObservedHost = null);
+
+/// <summary>
+/// 2026-12-13 (TEST-REPORT open observation: the top banner said «Attended» for any proxy session, while a run is bound to one sign-in by the
+/// environment's context fingerprint and is held «no sign-in» when it does not match). ONE decision of what a proxy session means for one
+/// Target Environment; the server applies it to its live session and the sign-in store a run reads. Pure logic.
+/// </summary>
+public static class LocalHttpsProxyBindingRules
+{
+    /// <param name="sessionProfileId">The running session's environment id (null = no running session).</param>
+    /// <param name="sessionFingerprint">The running session's context fingerprint.</param>
+    /// <param name="signInFor">The sign-in a run with (<paramref name="profileId"/>, <paramref name="fingerprint"/>) would use: its observed host, or null.</param>
+    /// <param name="expired">The session's own sign-in expired.</param>
+    public static LocalHttpsProxyBinding Decide(string? sessionProfileId, string? sessionFingerprint, string? signInFor, bool expired, string profileId, string fingerprint)
+    {
+        // The sign-in a run would read decides «Bound» — the same lookup as the run, so the banner can never claim more than the run gets.
+        if (signInFor is { } host)
+            return new(LocalHttpsProxyBindingState.Bound, $"Automated runs use your sign-in from the Local HTTPS proxy ({host}).", sessionProfileId, host);
+        if (sessionProfileId is null)
+            return new(LocalHttpsProxyBindingState.NoSession, "No proxy session: start the Local HTTPS proxy for this Target Environment and sign in.");
+        if (!string.Equals(sessionProfileId, profileId, StringComparison.Ordinal))
+            return new(LocalHttpsProxyBindingState.OtherEnvironment,
+                $"The proxy session belongs to another Target Environment ({sessionProfileId}), so runs here are held: no sign-in. Start the proxy for this Target Environment and sign in again.",
+                sessionProfileId);
+        if (!string.Equals(sessionFingerprint, fingerprint, StringComparison.Ordinal))
+            return new(LocalHttpsProxyBindingState.ConfigurationChanged,
+                "The proxy session was started before this Target Environment was changed, so runs are held: no sign-in. Restart the proxy and sign in again.",
+                sessionProfileId);
+        return expired
+            ? new(LocalHttpsProxyBindingState.Expired, "Your proxy sign-in expired: use the application in the dedicated browser to sign in again.", sessionProfileId)
+            : new(LocalHttpsProxyBindingState.NotSignedIn, "The proxy is running but no sign-in was seen yet: sign in in the dedicated browser.", sessionProfileId);
+    }
+}
+
 /// <summary>
 /// The attended session (the credential the proxy observed from the tester's own sign-in) as BirkNext may show it: where and when it was
 /// observed, when it expires, which generation it is (renewals increase it) and a non-reversible identity reference. Never the credential.

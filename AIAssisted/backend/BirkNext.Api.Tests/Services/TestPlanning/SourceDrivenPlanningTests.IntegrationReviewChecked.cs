@@ -59,6 +59,26 @@ public sealed partial class SourceDrivenPlanningTests
         (await x.Plans.RecordIntegrationReviewAsync(IqrRun("journey-4", "import:other", new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Rapportmottak, true, "ok")), default)).Should().BeEmpty();
     }
 
+    /// <summary>2026-12-13 (TEST-REPORT open observation): after a reload «Registrer i testplaner» was enabled again for a run already registered
+    /// (the server then said «allerede registrert»). The server lists the registered runs, per project and in the current round only.</summary>
+    [Fact]
+    public async Task The_server_lists_the_runs_already_registered_so_the_page_can_restore_the_button_after_a_reload()
+    {
+        await using var db = Context();
+        var (x, plan) = await IntegrationReviewCheckedPlanAsync(db, "Skolenærvær låst", "Periodelås");
+        (await x.Plans.RecordedIntegrationReviewRunsAsync("import:m", default)).Should().BeEmpty();
+
+        (await x.Plans.RecordIntegrationReviewAsync(IqrRun("lock-a", "import:m", new IntegrationReviewRunResult(IntegrationReviewCaseChecks.PeriodLock, true, "Låst")), default)).Single().Recorded.Should().BeTrue();
+        // A run that wrote nothing (partly checked elsewhere / not covered) is not registered.
+        await x.Plans.RecordIntegrationReviewAsync(IqrRun("journey-b", "import:m", new IntegrationReviewRunResult(IntegrationReviewCaseChecks.Rapportmottak, true, "ok")), default);
+
+        (await x.Plans.RecordedIntegrationReviewRunsAsync("import:m", default)).Should().Equal("lock-a");
+        (await x.Plans.RecordedIntegrationReviewRunsAsync("import:other", default)).Should().BeEmpty("another project's plans");
+
+        await x.Plans.StartRoundAsync(plan.Id, new StartTestRoundRequest(1), "anna", default);
+        (await x.Plans.RecordedIntegrationReviewRunsAsync("import:m", default)).Should().BeEmpty("a new round can register the run again");
+    }
+
     /// <summary>2026-12-12 (final hardening): the server never writes a verdict from a dry run — named as the dry-run check, or a «dry-…» run id
     /// carrying another check id.</summary>
     [Fact]

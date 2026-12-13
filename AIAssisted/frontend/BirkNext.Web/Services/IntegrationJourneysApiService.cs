@@ -62,6 +62,10 @@ public interface IIntegrationJourneysApiService
     /// <summary>2026-12-11: «Registrer i testplaner» after a run on Integration Quality Review → Skolenærvær (shared review write-back).</summary>
     Task<ActiveEventApiResult<IReadOnlyList<BirkNext.TestPlanning.ReviewCaseWrite>>> RecordIntegrationReviewAsync(BirkNext.TestPlanning.IntegrationReviewRecordRequest request, CancellationToken ct = default) =>
         Task.FromResult(new ActiveEventApiResult<IReadOnlyList<BirkNext.TestPlanning.ReviewCaseWrite>>(null, "Ikke tilgjengelig i denne versjonen.", System.Net.HttpStatusCode.NotImplemented));
+    /// <summary>2026-12-13: the Skolenærvær runs the server has already registered in testplaner for the project (restores «Allerede registrert»
+    /// after a reload).</summary>
+    Task<ActiveEventApiResult<IReadOnlyList<string>>> RecordedIntegrationReviewRunsAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<IReadOnlyList<string>>(null, "Ikke tilgjengelig i denne versjonen.", System.Net.HttpStatusCode.NotImplemented));
 }
 
 public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegrationJourneysApiService
@@ -166,6 +170,9 @@ public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegratio
         using var response = await http.PostAsJsonAsync("api/integration-review/testplans/record", request, Json, ct);
         return List(await ReadAsync<List<BirkNext.TestPlanning.ReviewCaseWrite>>(response, ct));
     }
+
+    public async Task<ActiveEventApiResult<IReadOnlyList<string>>> RecordedIntegrationReviewRunsAsync(string projectKey, CancellationToken ct = default) =>
+        List(await GetAsync<List<string>>($"api/integration-review/testplans/recorded?projectKey={E(projectKey)}", ct));
 
     private async Task<ActiveEventApiResult<T>> GetAsync<T>(string url, CancellationToken ct)
     {

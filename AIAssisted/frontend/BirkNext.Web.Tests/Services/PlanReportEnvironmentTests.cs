@@ -97,6 +97,25 @@ public sealed class PlanReportEnvironmentTests
         PlanReportBuilder.EnvironmentLines(r).Should().Contain("Oppgitt miljø: QA").And.NotContain(l => l.Contains("registrert manuelt"));
     }
 
+    /// <summary>2026-12-13 (TEST-REPORT open observation): a Performance Test Review result recorded through the record-result endpoint showed as
+    /// «registrert manuelt». The server now stores it as Origin = Tool; results stored before that (By = the tool, Origin = Manual) read the same.</summary>
+    [Fact]
+    public void A_Performance_Test_Review_result_reads_as_run_by_the_tool_also_when_stored_as_manual_before_the_fix()
+    {
+        ScenarioExecutionEvent Ptr(string caseId, string origin) =>
+            new(Guid.NewGuid(), ScenarioExecutionStatus.Passed, "k6: 0 feil", null, BrowserToolRunners.PerformanceTestReview, Now.AddMinutes(-4), caseId, "QA",
+                Origin: origin, EnvironmentId: "env-qa", EnvironmentName: "QA", BoundToProject: true);
+        var r = PlanReportBuilder.Build(View(("c1", Ptr("c1", ScenarioResultOrigin.Tool)), ("c2", Ptr("c2", ScenarioResultOrigin.Manual))), Now);
+
+        foreach (var c in new[] { "c1", "c2" })
+            PlanReportBuilder.Registration(r.Items.Single(i => i.Case == c)).Should().Be("kjørt av Performance Test Review · miljø: QA");
+        (r.RegisteredManually, r.RegisteredByTool).Should().Be((0, 2));
+        PlanReportBuilder.EnvironmentLines(r).Should().Contain("Registrert av Performance Test Review i QA").And.NotContain(l => l.Contains("registrert manuelt"));
+        PlanReportBuilder.Registration(Ptr("c3", ScenarioResultOrigin.Manual)).Should().StartWith("kjørt av Performance Test Review", "Testgjennomføring's history line");
+        // A person's manual result is still manual.
+        PlanReportBuilder.Registration(Manual("c4")).Should().StartWith("registrert manuelt");
+    }
+
     [Fact]
     public void Nothing_known_is_Ikke_registrert()
     {
