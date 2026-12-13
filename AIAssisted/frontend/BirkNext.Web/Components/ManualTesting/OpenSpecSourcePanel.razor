@@ -54,7 +54,7 @@
                     </ul>
                 </details>
             }
-            <details class="osp-fold" data-testid="osp-source-changes" @ontoggle="LoadChangesAsync">
+            <details class="osp-fold" data-testid="osp-source-changes" @ondetailstoggle="e => e.Open ? LoadChangesAsync() : Task.CompletedTask">
                 <summary>Kildeendringer (OpenSpec)</summary>
                 @if (_changesError is not null) { <p class="osp-warn" role="alert">@_changesError</p> }
                 @if (_changes is { } ch)

@@ -267,7 +267,7 @@
             </section>
         }
 
-        <details class="act-details" data-testid="act-history" @ontoggle="LoadHistoryAsync"><summary>Run history</summary>
+        <details class="act-details" data-testid="act-history" @ondetailstoggle="HistoryToggledAsync"><summary>Run history</summary>
             <p class="act-muted">Stored runs are immutable; history mixes every provider (and read-only legacy CDC runs).</p>
             <div class="act-filters" data-testid="act-history-filters">
                 <label for="@($"{_runnerId}-filter-provider")">Provider</label>
@@ -559,6 +559,16 @@
         try { if (!await Api!.CancelAsync(_run.RunId, _disposed.Token)) _error = "The run is no longer in flight."; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { _error = BackendRequestClassifier.FromException("Requesting cancellation", ex).UserMessage; }
     }
+
+    /// <summary>Loads the history when the browser reports the section open (not on close, not on a second report of the same state).</summary>
+    private Task HistoryToggledAsync(DetailsToggleEventArgs e)
+    {
+        if (e.Open == _historyOpen) return Task.CompletedTask;
+        _historyOpen = e.Open;
+        return e.Open ? LoadHistoryAsync() : Task.CompletedTask;
+    }
+
+    private bool _historyOpen;
 
     private async Task LoadHistoryAsync()
     {

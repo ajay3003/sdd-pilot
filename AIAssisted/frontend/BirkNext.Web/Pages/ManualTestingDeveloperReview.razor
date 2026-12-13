@@ -404,7 +404,7 @@
                 @FollowUps(v, g)
             </div>
 
-            <details class="dtr-section dtr-evidence" @ontoggle="() => ToggleEvidenceAsync(v, g)" data-testid="dtr-evidence"><summary class="msb-link">Vis kildebevis (tekniske detaljer og de @g.Planned.Tests testene)</summary>
+            <details @key="g.Planned.GroupId" class="dtr-section dtr-evidence" open="@_evidenceOpen" @ondetailstoggle="e => SetEvidenceOpenAsync(v, g, e.Open)" data-testid="dtr-evidence"><summary class="msb-link">Vis kildebevis (tekniske detaljer og de @g.Planned.Tests testene)</summary>
                 @if (current is not null)
                 {
                     <p class="msb-small mt-muted" data-testid="dtr-basis">@current.GroupingBasis Kategori: @current.Category. Klasse: <code>@current.ClassName</code>.</p>
@@ -581,9 +581,12 @@
         _cqQuestion = _cqOwner = _comment = _resolution = _fuTitle = _fuPurpose = _fuLinkCase = ""; _fuKind = "Manual";
     }
 
-    private async Task ToggleEvidenceAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    /// <summary>Sets the state the browser reports (never flips): the toggle event also fires when a render writes «open», and a flip
+    /// turned that echo into the opposite state (2026-12-13 flicker rule; guarded by FlickerGuardSourceScanTests).</summary>
+    private async Task SetEvidenceOpenAsync(DevReviewPlanView v, DevReviewPlanGroupState g, bool open)
     {
-        _evidenceOpen = !_evidenceOpen;
+        if (open == _evidenceOpen) return;
+        _evidenceOpen = open;
         if (!_evidenceOpen || _ws?.SnapshotId is not { } snapshot) return;
         (_evidence, var error) = await Api.GroupAsync(v.ProjectKey, snapshot, g.Planned.GroupId, 0, 50);
         _error = error;

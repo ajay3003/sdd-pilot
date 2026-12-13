@@ -143,6 +143,29 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     }
 
     [Fact]
+    public void The_evidence_disclosure_follows_the_reported_state_and_a_render_echo_changes_nothing()
+    {
+        // 2026-12-13 flicker rule: the browser also fires «toggle» when a render writes «open». The handler used to flip, so an echo (or a
+        // details element the browser kept open across a group change) turned into the opposite state and loaded the evidence again.
+        Setup(View(State(Reports), State(Hendelse)));
+        _api.Setup(x => x.GroupAsync("library", Snapshot, "g1", 0, 50, It.IsAny<CancellationToken>())).ReturnsAsync(((DevReviewGroupPage?)null, (string?)null));
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
+
+        void Report(bool open) => cut.InvokeAsync(() => cut.Find("[data-testid=dtr-evidence]").TriggerEventAsync("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = open })).GetAwaiter().GetResult();
+        Report(true);
+        cut.Find("[data-testid=dtr-evidence]").HasAttribute("open").Should().BeTrue("the user opened it");
+        Report(true); // the echo of the render that wrote «open»
+        cut.Find("[data-testid=dtr-evidence]").HasAttribute("open").Should().BeTrue("an echo of the same state must not close it");
+        _api.Verify(x => x.GroupAsync("library", Snapshot, "g1", 0, 50, It.IsAny<CancellationToken>()), Times.Once());
+        Report(false);
+        cut.Find("[data-testid=dtr-evidence]").HasAttribute("open").Should().BeFalse("the user closed it");
+        Report(false); // echo again
+        _api.Verify(x => x.GroupAsync("library", Snapshot, "g1", 0, 50, It.IsAny<CancellationToken>()), Times.Once(), "closing never loads");
+    }
+
+    [Fact]
     public void A_decision_needs_a_rationale_and_is_recorded_with_its_status_never_passed_or_failed()
     {
         var decided = new DevReviewDecision { GroupId = "g1", Status = DevReviewStatus.PossibleGap, Rationale = "Tilgang er ikke testet mot ekte tjeneste", Reviewer = "anna", At = DateTimeOffset.UtcNow };

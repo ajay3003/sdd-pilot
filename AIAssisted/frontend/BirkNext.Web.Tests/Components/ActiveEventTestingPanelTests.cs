@@ -71,7 +71,7 @@ public sealed class ActiveEventTestingPanelTests : BunitContext
     public void Run_RequiresConfirmation_SendsOnlyIdsAndChecks_AndShowsNeutralStages()
     {
         var cut = Render();
-        cut.Find("[data-testid=act-history]").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find("[data-testid=act-history]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=act-check]").Single(c => c.GetAttribute("data-key") == "authorization").GetAttribute("data-state").Should().Be("Ready"));
         cut.Find("[data-testid=act-start]").Click();
 
@@ -100,10 +100,25 @@ public sealed class ActiveEventTestingPanelTests : BunitContext
     }
 
     [Fact]
+    public void History_LoadsWhenOpened_NotOnClose_NorOnAnEchoOfTheSameState()
+    {
+        // 2026-12-13 flicker rule: the plain toggle event carries no state; every toggle (close and render echoes too) reloaded the history.
+        var cut = Render();
+        void Report(bool open) => cut.Find("[data-testid=act-history]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = open });
+        var before = _api.Filters.Count;
+        Report(true);
+        cut.WaitForAssertion(() => _api.Filters.Count.Should().Be(before + 1));
+        Report(true);
+        Report(false);
+        Report(false);
+        _api.Filters.Count.Should().Be(before + 1, "only opening loads");
+    }
+
+    [Fact]
     public void History_MixesProviders_FiltersOnTheBackend_AndShowsSignInFailuresAsAuthorization()
     {
         var cut = Render();
-        cut.Find("[data-testid=act-history]").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find("[data-testid=act-history]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=act-history-item]").Select(i => i.GetAttribute("data-provider")).Should().Equal("skolenaervaer.cdc", "m2lb.person"));
         cut.Find("[data-testid=act-filter-provider]").Change("skolenaervaer.cdc");
         cut.WaitForAssertion(() => _api.Filters.Last().ExtensionId.Should().Be("skolenaervaer.cdc"));
