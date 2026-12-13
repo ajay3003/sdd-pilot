@@ -2291,7 +2291,7 @@
             {
                 <div class='qr-gate-card @(gate.Limits is not null ? "is-limited" : gate.IsReady ? "is-ready" : "is-blocked")' data-testid="qa-gate" data-state="@(gate.Limits is not null ? "limited" : gate.IsReady ? "ready" : "blocked")' title="@(gate.Limits ?? gate.BlockReason)">
                     <div class="qr-gate-header">
-                        <span class="qr-gate-icon" aria-hidden="true">@(gate.Limits is not null ? "⚠️" : gate.IsReady ? "✅" : "🚫")</span>
+                        <Icon Name="@(gate.Limits is not null ? IconName.ExclamationmarkTriangleFill : gate.IsReady ? IconName.CheckmarkCircleFill : IconName.XMarkOctagonFill)" Class="qr-gate-icon" />
                         <span class="qr-gate-name">@gate.Name</span>
                     </div>
                     <div class="qr-gate-question">@gate.Question</div>

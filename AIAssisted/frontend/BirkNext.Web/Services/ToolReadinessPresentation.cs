@@ -82,7 +82,9 @@ public static class ToolReadinessPresentation
         // Public calls only on an environment that is not known to be public: a limit unless an auth limit already says it.
         if (signIn is { Kind: ReadinessFactKind.Limit } && !facts.Any(f => f.Area == ReadinessAreas.SignIn && f.Kind == ReadinessFactKind.Limit))
             facts.Add(saidBelow ? signIn with { Fix = null } : signIn);
-        return ReadinessReport.Evaluate(facts, new(Ready: readiness.Message, Limits: readiness.Title), checkedAt);
+        // The run decision directly under the card already states the title (e.g. «… · authenticated access unavailable for some targets»): the
+        // card then says only «ready to run» and names its limits, so the unavailability is not repeated across the decision area.
+        return ReadinessReport.Evaluate(facts, new(Ready: readiness.Message, Limits: actionInRunDecision ? "Ready to run." : readiness.Title), checkedAt);
     }
 
     /// <summary>AQR's latest saved run (this browser's review history): «2026-12-13 14:02 UTC · 4 targets · 2 high, 3 medium».</summary>

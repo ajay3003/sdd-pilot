@@ -226,7 +226,7 @@ public sealed class ManualTestingDashboardSettingsCardTests : BunitContext
         }
         cut.Markup.Should().NotContain("Position:", "the «Position:» line on every row is gone");
         cut.FindAll("[data-testid=mtds-intro]").Should().ContainSingle().Which.TextContent.Should().Be("Choose what Manual Testing's Testoversikt shows, and in what order.");
-        cut.Find("[data-testid=mtds-how-body] details").HasAttribute("open").Should().BeFalse("«How it works» starts closed");
+        cut.Find("details[data-testid=mtds-how-body]").HasAttribute("open").Should().BeFalse("«How it works» starts closed (without Actions the kit Details carries the data-testid itself)");
     }
 
     [Fact]

@@ -112,7 +112,7 @@ public sealed class StoryOverviewPresentationTests : BunitContext
 
     [Theory]
     [InlineData(UserStoryTaskStatus.TasksCompleted, 1, 1, 0, 0, S.Tone.Red)]
-    [InlineData(UserStoryTaskStatus.TasksCompleted, 0, 0, 0, 2, S.Tone.Red)]
+    [InlineData(UserStoryTaskStatus.TasksCompleted, 0, 0, 0, 2, S.Tone.Neutral)]
     [InlineData(UserStoryTaskStatus.TasksCompleted, 2, 0, 0, 0, S.Tone.Green)]
     [InlineData(UserStoryTaskStatus.TasksCompleted, 1, 0, 0, 1, S.Tone.Amber)]
     [InlineData(UserStoryTaskStatus.InProgress, 1, 0, 0, 0, S.Tone.Amber)]
@@ -122,9 +122,13 @@ public sealed class StoryOverviewPresentationTests : BunitContext
         S.ToneOf(status, new S.Results(passed, failed, blocked, notRun)).Should().Be(expected);
 
     [Fact]
-    public void A_completed_story_without_any_case_is_red_and_an_unavailable_status_is_neutral_and_shown_as_a_dash()
+    // 2026-12-13 (status honesty, user: «nothing run → grey, not red»): red «Må følges opp» is only for a real failure; a completed story with
+    // nothing run is grey «Ikke vurdert» (it still offers «Test nå» and stays in the «Må følges opp» filter).
+    public void A_completed_story_without_any_case_is_not_assessed_and_an_unavailable_status_is_neutral_and_shown_as_a_dash()
     {
-        S.ToneOf(UserStoryTaskStatus.TasksCompleted, null).Should().Be(S.Tone.Red, "no test has passed");
+        S.ToneOf(UserStoryTaskStatus.TasksCompleted, null).Should().Be(S.Tone.Neutral, "no test has run, and nothing failed");
+        S.ToneOf(UserStoryTaskStatus.TasksCompleted, null, uncovered: 1).Should().Be(S.Tone.Neutral, "a scenario without a test case has not run either");
+        S.ToneLabel(S.ToneOf(UserStoryTaskStatus.TasksCompleted, null)).Should().Be("Ikke vurdert");
         var rows = ManualRows(Full(storiesAvailable: false));
         rows.Where(r => !r.WithoutStory).Should().OnlyContain(r => r.Status == null && r.Tone == S.Tone.Neutral);
         S.StatusLabel(null).Should().Be("—");

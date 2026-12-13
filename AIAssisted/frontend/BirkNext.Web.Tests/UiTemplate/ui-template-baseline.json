@@ -87,7 +87,7 @@
     "Pages/ObservedJourneyPanel.razor": 3,
     "Pages/PerformanceTestReview.razor": 15,
     "Pages/PipelineReview.razor": 5,
-    "Pages/QualityReview.razor": 10,
+    "Pages/QualityReview.razor": 8,
     "Pages/SampleProjects.razor": 12,
     "Pages/SchemaStudio.razor": 2,
     "Pages/TestDataPage.razor": 2
@@ -120,7 +120,6 @@
     "Components/Admin/ApplicationBuildCard.razor": 6,
     "Components/Admin/PackageInfoSettingsCard.razor": 10,
     "Components/Admin/RuntimeEnvironmentCard.razor": 3,
-    "Components/Admin/SpecificationFormatSettingsCard.razor": 1,
     "Components/Admin/TranslationSettingsCard.razor": 3,
     "Components/AdoExportWizard.razor": 2,
     "Components/AltinnEnvironmentStatus.razor": 3,

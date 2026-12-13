@@ -130,7 +130,7 @@ public sealed class MenuAndReorderKitTests : BunitContext
         cut.FindAll(".ui-reorder-handle")[3].KeyDown(new KeyboardEventArgs { Key = "Home" });
         Rows(cut).Should().Equal("C", "A", "B", "D");
         cut.FindAll(".ui-reorder-handle")[0].KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
-        Rows(cut).Should().Equal("C", "A", "B", "D", "the top row cannot move further up");
+        Rows(cut).Should().Equal(new[] { "C", "A", "B", "D" }, "the top row cannot move further up");
     }
 
     [Fact]

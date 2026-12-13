@@ -311,6 +311,11 @@
     flex-shrink: 0;
 }
 
+/* The kit Icon is currentColor: the gate's state gives it its colour. */
+.qr-gate-card.is-ready .qr-gate-icon { color: var(--ui-color-success-text-default); }
+.qr-gate-card.is-limited .qr-gate-icon { color: var(--ui-color-warning-text-default); }
+.qr-gate-card.is-blocked .qr-gate-icon { color: var(--ui-color-danger-text-default); }
+
 .qr-gate-name {
     font-size: 0.85rem;
     font-weight: 600;

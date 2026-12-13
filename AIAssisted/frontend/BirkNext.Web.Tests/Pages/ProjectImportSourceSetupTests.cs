@@ -527,9 +527,11 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         cut.Find("[data-testid=pi-contents-contracts]").TextContent.Should().Be("Funnet · delvis analysert");
 
         var groups = cut.FindAll("[data-testid=pi-attention-group]");
-        groups.Select(g => g.GetAttribute("data-group")).Should().Equal("TestingSetup", "Environment");
+        // 2026-12-13 (status honesty, P3): the partial analysis the card shows is followed up too, never «ingenting å løse» beside «Delvis».
+        groups.Select(g => g.GetAttribute("data-group")).Should().Equal("TestingSetup", "SourceAnalysis", "Environment");
         groups[0].TextContent.Should().Contain("Kilden Demo application mangler").And.Contain("Terraform-iac-meldingsutveksler.zip ble sjekket, men passer ikke");
-        cut.Find("[data-testid=pi-attention-count]").TextContent.Should().Be("· 1 ting må følges opp", "the environment is a note, not a problem");
+        groups[1].TextContent.Should().Contain("Kildeanalysen er").And.Contain("Se detaljene i analysen");
+        cut.Find("[data-testid=pi-attention-count]").TextContent.Should().Be("· 2 ting må følges opp", "the environment is a note, not a problem");
         cut.FindAll("[data-testid=pi-current-open-integrations]").Should().ContainSingle("a testing setup exists");
     }
 

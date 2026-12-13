@@ -685,9 +685,10 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-band][data-band=stories]").Should().NotBeNull();
         var rows = cut.FindAll("[data-testid=sto-row]");
         rows.Select(r => r.GetAttribute("data-story")).Should().BeEquivalentTo(["US1", "US2", "US1", null], "three spec stories and the closing row for the case without a story");
-        // SkoleService US2: tasks completed, its scenario has no case → no test has passed → red, and «Test nå» is offered.
+        // SkoleService US2: tasks completed, its scenario has no case → nothing has run → grey «Ikke vurdert», not red (2026-12-13 status honesty:
+        // red is only for a failure), and «Test nå» is offered.
         var us2 = cut.Find($"[data-testid=sto-row][data-key='{StoryOverviewPresentation.StoryJoinKey(Skole + "#US2")}']");
-        us2.GetAttribute("data-tone").Should().Be("Red");
+        us2.GetAttribute("data-tone").Should().Be("Neutral", "nothing has run and nothing failed");
         us2.QuerySelector("[data-testid=sto-status]")!.TextContent.Should().Contain("US-oppgaver fullført");
         us2.QuerySelector("[data-testid=sto-test-now]").Should().NotBeNull();
         us2.QuerySelector("[data-testid=sto-change]")!.TextContent.Trim().Should().Be("—", "no previous import to compare with");

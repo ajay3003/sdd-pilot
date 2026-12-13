@@ -1606,7 +1606,8 @@ else if (_settings is not null)
         get
         {
             // 2026-12-13 (status honesty): an empty workspace is a fact, not a verified reset (nothing was reset and checked): Info, never Passed.
-            yield return new("Empty workspace reset works", WorkspaceArtifacts.Count == 0 ? StatusInfo : StatusNotAvailable, WorkspaceArtifacts.Count == 0 ? "Not checked: no workspace is loaded" : "Workspace loaded", WorkspaceArtifacts.Count == 0 ? "No workspace is loaded and no release state is available." : "Load-state reset cannot be observed while a workspace is active.");
+            // Worded as the session («nothing is imported»), not «no workspace is loaded»: a selected project is still a workspace (Session artifacts row).
+            yield return new("Empty workspace reset works", WorkspaceArtifacts.Count == 0 ? StatusInfo : StatusNotAvailable, WorkspaceArtifacts.Count == 0 ? "Not checked: nothing is imported in this session" : "Workspace loaded", WorkspaceArtifacts.Count == 0 ? "Nothing is imported into this session, so no reset was observed and no release state is available." : "Load-state reset cannot be observed while a workspace is active.");
         }
     }
 

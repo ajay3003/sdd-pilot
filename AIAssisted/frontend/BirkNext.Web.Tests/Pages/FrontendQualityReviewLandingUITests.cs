@@ -419,8 +419,10 @@ public sealed class FrontendQualityReviewLandingUITests : BunitContext
 
         var page = Render<FrontendQualityReview>();
 
-        page.WaitForAssertion(() => page.Find("[data-testid=fqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready"));
-        page.Find("[data-testid=fqr-readiness]").GetAttribute("role").Should().Be("status");
+        // 2026-12-13 (readiness engine, user: «Readiness: Ready» next to «partial» is contradictory): Limited («Ready with limits»), never Ready
+        // and never Blocked — the run starts, the result is partial.
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-readiness]").GetAttribute("data-readiness").Should().Be("Limited"));
+        page.Find("[data-testid=fqr-readiness]").GetAttribute("role").Should().Be("status", "a limitation is not an alert");
         page.Find("[data-testid=fqr-readiness-title]").TextContent.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
         // 2. The unavailable capability is NAMED in the message itself. "1 enabled optional capability is currently
         // unavailable" is true and useless: the reader still has to expand and scroll to learn which one.

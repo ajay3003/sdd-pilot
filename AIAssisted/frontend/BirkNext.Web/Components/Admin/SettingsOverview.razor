@@ -126,7 +126,8 @@
     private string ConfigLabel => ConfigState switch
     {
         "checking" => "Checking…",
-        "unread" => "Could not be read",
+        // Git Sources is read separately: its missing prerequisites stay visible even when Configuration Health could not be read.
+        "unread" => $"Could not be read{GitSuffix}",
         "issues" => $"{ConfigIssueCount} issue{(ConfigIssueCount != 1 ? "s" : "")}{GitSuffix}",
         "warnings" => $"{Warnings} warning{(Warnings != 1 ? "s" : "")} · no failures{GitSuffix}",
         "unavailable" => $"Some checks unavailable{GitSuffix}",

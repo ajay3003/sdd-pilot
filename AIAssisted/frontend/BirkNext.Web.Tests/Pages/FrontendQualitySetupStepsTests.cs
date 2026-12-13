@@ -192,7 +192,9 @@ public sealed class FrontendQualitySetupStepsTests : BunitContext
         page.WaitForAssertion(() => page.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeFalse());
 
         var summary = page.Find("[data-testid=fqr-run-bar] [data-testid=fqr-run-summary]").TextContent;
-        summary.Should().MatchRegex(@"^Reviews the Frontend URL · \d+ checks? · 2 engines · Public only$");
+        // 2026-12-13 (readiness engine): the fixture's environment has no observed or overridden sign-in requirement, so «Public only» may miss
+        // signed-in pages: a limit, and the Run bar says «(partial)» exactly as the readiness card says «Ready with limits».
+        summary.Should().MatchRegex(@"^Reviews the Frontend URL · \d+ checks? · 2 engines · Public only \(partial\)$");
         page.Find("[data-testid=fqr-run]").GetAttribute("title").Should().Be(FrontendQualityWorkflow.RunNote);
         page.Find("[data-testid=fqr-run-bar]").GetAttribute("role").Should().Be("region");
     }
