@@ -10,50 +10,59 @@
     <header class="gsx-header">
         <div>
             <h2 id="mtpt-title" class="gsx-title">Empty test plan templates</h2>
-            <p class="gsx-subtitle">Used when a tester starts an <strong>empty</strong> test plan (Testplaner → «Ny testplan» → «Fra mal»): the test plan gets these suites
-                (groups) and <strong>no test cases</strong> — the tester adds them. Built-in templates come with BirkNext: you can edit or archive them, and get them back with the seed panel below.
-                Changing or archiving a template never changes existing test plans. Names are in Norwegian, as testers see them.</p>
+            <p class="gsx-subtitle" data-testid="mtpt-intro">The suites a new empty test plan starts with («Ny testplan», then «Fra mal»).</p>
         </div>
         <div class="gsx-header-actions">
-            <label class="mtds-switch msb-small"><input type="checkbox" role="switch" checked="@_showArchived" @onchange="ToggleArchivedAsync" data-testid="mtpt-show-archived" /> <span>Show archived</span></label>
-            <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="NewTemplate" data-testid="mtpt-new">New template</Button>
+            <Switch Checked="_showArchived" CheckedChanged="ToggleArchivedAsync" Label="Show archived" data-testid="mtpt-show-archived" />
+            <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="NewTemplate" Title="Start a new template with no suites" data-testid="mtpt-new">New template</Button>
         </div>
     </header>
+    @* 2026-12-13 (Test Planning overhaul): one line above; the explanation folded away. *@
+    <Details Quiet="true" Summary="How it works" SummaryTestId="mtpt-how" Class="mtds-how">
+        <p>A tester who starts an <strong>empty</strong> test plan from a template gets these suites (groups) and <strong>no test cases</strong> — the tester adds them.
+            Built-in templates come with BirkNext: you can edit or archive them, and get them back with the seed panel below. Changing or archiving a template never
+            changes existing test plans. Names are in Norwegian, as testers see them.</p>
+    </Details>
 
     @if (_templates is null)
     {
-        <p class="gsx-muted" role="status" data-testid="mtpt-loading">@(_error ?? "Reading the templates…")</p>
-        @if (_error is not null) { <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mtpt-retry">Retry</Button> }
+        @if (_error is null) { <Spinner Label="Reading the templates" data-testid="mtpt-loading" /> }
+        else { <Alert Severity="AlertSeverity.Danger" data-testid="mtpt-loading">@_error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mtpt-retry">Retry</Button></Alert> }
     }
     else
     {
         @* 2026-12-09 (Seeding workflow test): keyed, so an archive, restore, duplicate or save in the list below re-reads the seed state (it stayed «0 missing»). *@
         <BirkNext.Web.Components.Seeding.SeedActions @key="_seedVersion" Source="@BirkNext.Seeding.SeedSources.TestplanTemplates" ShowName="false" TestId="mtpt-seed" OnChanged="_ => LoadAsync()" />
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="mtpt-notice">@n</p> }
-        @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mtpt-error">@e</p> }
-        <ul class="mtpt-list">
+        @if (_error is { } e) { <Alert Severity="AlertSeverity.Danger" data-testid="mtpt-error">@e</Alert> }
+        @* 2026-12-13: one collapsible row per template (name, kind, suite count); its actions in the row's menu, the suites inside. *@
+        <ul class="mtpt-list" role="list">
             @foreach (var t in _templates)
             {
                 var template = t;
-                <li class="gsx-panel mtpt-item @(template.Archived ? "is-archived" : null)" data-testid="mtpt-template" data-template="@template.Id" data-builtin="@(template.BuiltIn ? "true" : "false")">
-                    <div class="gsx-panel-head">
-                        <h3 class="gsx-panel-title">@template.Name</h3>
-                        @if (template.BuiltIn) { <SeedTag Text="@(template.Archived ? "Built-in · archived" : "Built-in")" Title="Seeded when BirkNext starts. You can edit or archive it; an archived built-in stays archived until Restore missing." data-testid="mtpt-kind" /> }
-                        else { <span class="msb-status msb-tone-@(template.Archived ? "muted" : "ok")" data-testid="mtpt-kind">@(template.Archived ? "Archived" : "Custom")</span> }
-                    </div>
-                    @if (template.Description is { Length: > 0 } d) { <p class="gsx-muted msb-small">@d</p> }
-                    <p class="gsx-muted msb-small" data-testid="mtpt-count">@template.Suites.Count suite@(template.Suites.Count == 1 ? "" : "s")@(template.UpdatedBy is { } by ? $" · updated by {by}" : "")@(template.SavedFromPlan is not null ? " · saved from a test plan" : "")</p>
-                    <ul class="mt-structure-tree" data-testid="mtpt-preview">
-                        @foreach (var (suite, depth) in PlanStructure.Flatten(TestPlanTemplateRules.Instantiate(template)))
-                        {
-                            <li style="padding-left:@(depth * 1.1)rem" data-testid="mtpt-suite">@suite.Name@(LevelNote(suite.Name, suite.TestLevel))</li>
-                        }
-                    </ul>
-                    <div class="mtpt-actions">
-                        <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, TemplateAction.Duplicate)" data-testid="mtpt-duplicate">Duplicate</Button>
-                        @if (!template.Archived) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="() => Edit(template)" data-testid="mtpt-edit">Edit</Button> }
-                        <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, template.Archived ? TemplateAction.Restore : TemplateAction.Archive)" data-testid="mtpt-archive">@(template.Archived ? "Restore" : "Archive")</Button>
-                    </div>
+                <li class="@(template.Archived ? "mtpt-item is-archived" : "mtpt-item")" data-testid="mtpt-template" data-template="@template.Id" data-builtin="@(template.BuiltIn ? "true" : "false")">
+                    <Details Open="@(_open.Contains(template.Id))" OpenChanged="v => SetOpen(template.Id, v)" SummaryTestId="mtpt-summary" SummaryTitle="@template.Description">
+                        <SummaryContent>
+                            <span class="mtds-group-name">@template.Name</span>
+                            @if (template.BuiltIn) { <SeedTag Text="@(template.Archived ? "Built-in · archived" : "Built-in")" Title="Seeded when BirkNext starts. You can edit or archive it; an archived built-in stays archived until Restore missing." data-testid="mtpt-kind" /> }
+                            else { <Tag Text="@(template.Archived ? "Archived" : "Custom")" Color="@(template.Archived ? UiColor.Neutral : UiColor.Success)" data-testid="mtpt-kind" /> }
+                            <Tag Text="@($"{template.Suites.Count} suite{(template.Suites.Count == 1 ? "" : "s")}")" Variant="TagVariant.Outline"
+                                 Title="@(CountTip(template))" data-testid="mtpt-count" />
+                        </SummaryContent>
+                        <Actions>
+                            <MenuButton AriaLabel="@($"Actions for «{template.Name}»")" Disabled="@_busy" TriggerTestId="mtpt-actions" Items="@TemplateMenu(template)"
+                                        OnSelect="choice => TemplateChoiceAsync(template, choice)" />
+                        </Actions>
+                        <ChildContent>
+                            @if (template.Description is { Length: > 0 } d) { <p class="gsx-muted msb-small">@d</p> }
+                            <ul class="mt-structure-tree" data-testid="mtpt-preview">
+                                @foreach (var (suite, depth) in PlanStructure.Flatten(TestPlanTemplateRules.Instantiate(template)))
+                                {
+                                    <li style="padding-left:@(depth * 1.1)rem" data-testid="mtpt-suite">@suite.Name@(LevelNote(suite.Name, suite.TestLevel))</li>
+                                }
+                            </ul>
+                        </ChildContent>
+                    </Details>
                     @if (_editing is { } ed && ed.Id == template.Id) { @Editor(ed) }
                 </li>
             }
@@ -69,6 +78,32 @@
     private int _seedVersion;
     private string? _error, _notice;
     private Draft? _editing;
+    /// <summary>Templates shown open (2026-12-13: all start closed; the reported state is kept, never flipped on events).</summary>
+    private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private void SetOpen(string id, bool open) { if (open) _open.Add(id); else _open.Remove(id); }
+
+    private static string CountTip(TestPlanTemplate t) =>
+        $"{t.Suites.Count} suite{(t.Suites.Count == 1 ? "" : "s")}{(t.UpdatedBy is { } by ? $" · updated by {by}" : "")}{(t.SavedFromPlan is not null ? " · saved from a test plan" : "")}";
+
+    /// <summary>The row menu: Edit (not for an archived template), Duplicate, Archive or Restore.</summary>
+    private static IReadOnlyList<MenuButton.MenuItem> TemplateMenu(TestPlanTemplate t) =>
+    [
+        new("edit", "Edit", IconName.Pencil, t.Archived, "Restore the template first to edit it", TestId: "mtpt-edit"),
+        new("duplicate", "Duplicate", IconName.Files, TestId: "mtpt-duplicate", Tip: "Make an editable copy"),
+        new("archive", t.Archived ? "Restore" : "Archive", t.Archived ? IconName.ArrowUndo : IconName.Archive, TestId: "mtpt-archive",
+            Tip: t.Archived ? "Offer the template for new test plans again" : "Stop offering it for new test plans; existing test plans are unchanged"),
+    ];
+
+    private Task TemplateChoiceAsync(TestPlanTemplate t, string choice)
+    {
+        switch (choice)
+        {
+            case "edit": Edit(t); return Task.CompletedTask;
+            case "duplicate": return ActAsync(t, TemplateAction.Duplicate);
+            case "archive": return ActAsync(t, t.Archived ? TemplateAction.Restore : TemplateAction.Archive);
+            default: return Task.CompletedTask;
+        }
+    }
 
     /// <summary>The template being edited (a working copy; nothing is saved until «Save template»).</summary>
     private sealed class Draft
@@ -96,7 +131,7 @@
         _templates = list;
     }
 
-    private async Task ToggleArchivedAsync(ChangeEventArgs e) { _showArchived = e.Value is true; await LoadAsync(); }
+    private async Task ToggleArchivedAsync(bool on) { _showArchived = on; await LoadAsync(); }
 
     private void NewTemplate() { _editing = new Draft(); _notice = null; _error = null; }
 
@@ -130,10 +165,12 @@
                 </select>
                 <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(d.NewSuite.Trim().Length == 0)" OnClick="() => AddSuite(d)" data-testid="mtpt-new-suite-add">Add suite</Button>
             </div>
-            <div class="mtpt-actions">
-                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || d.Name.Trim().Length == 0)" OnClick="() => SaveAsync(d)" data-testid="mtpt-save">Save template</Button>
-                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _editing = null" data-testid="mtpt-cancel">Cancel</Button>
-            </div>
+            @* 2026-12-13: the kit ActionBar; a disabled Save says why. *@
+            <ActionBar Label="Save the template" Summary="Existing test plans are not changed." DisabledReason="@(_busy ? "Saving…" : d.Name.Trim().Length == 0 ? "Give the template a name first." : null)"
+                       WhyTestId="mtpt-save-why" Class="mtpt-actions">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Busy="@_busy" Disabled="@(d.Name.Trim().Length == 0)" OnClick="() => SaveAsync(d)" data-testid="mtpt-save">Save template</Button>
+                <Button Size="UiSize.Sm" Icon="IconName.XMark" Disabled="@_busy" OnClick="() => _editing = null" data-testid="mtpt-cancel">Cancel</Button>
+            </ActionBar>
         </div>
     };
 

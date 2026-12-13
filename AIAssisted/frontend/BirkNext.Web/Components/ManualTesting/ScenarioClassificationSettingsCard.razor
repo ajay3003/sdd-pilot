@@ -11,9 +11,14 @@
     <header class="scc-hero" data-state="@(_draft?.Enabled == false ? "off" : "on")">
         <div class="scc-hero-text">
             <h2 id="scc-title" class="scc-title">Manual vs technical rules</h2>
-            <p class="scc-sub">Decides which suggestions are for <strong>manual testing</strong> and which are <strong>technical</strong> — in Finn og forstå,
-                Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing. A tester's own choice on a scenario always wins.
-                <a href="@UserGuideContent.Href("manual-technical-rules")" data-testid="scc-guide">How the rules work (User Guide)</a></p>
+            @* 2026-12-13 (Test Planning overhaul): one line; the explanation folded away under «How it works». *@
+            <p class="scc-sub" data-testid="scc-intro">Per project: which suggestions are for manual testing and which are technical.</p>
+            <Details Quiet="true" Summary="How it works" SummaryTestId="scc-how" Class="scc-how">
+                <p class="scc-sub">The rules decide which suggestions are for <strong>manual testing</strong> and which are <strong>technical</strong> — in Finn og forstå,
+                    Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing. A tester's own choice on a scenario always wins. Nothing applies until
+                    <strong>Save</strong>; <strong>Restore default rules</strong> goes back to the rules BirkNext ships for the application.
+                    <a href="@UserGuideContent.Href("manual-technical-rules")" data-testid="scc-guide">How the rules work (User Guide)</a></p>
+            </Details>
             <div class="scc-project-choice" data-testid="scc-project-choice"><BirkNext.Web.Components.ProjectSelector OfferImport="false" /></div>
             @if (_project is { } project)
             {
@@ -66,27 +71,31 @@
         @Advanced(draft)
         @ChangeLog(draft)
 
-        <footer class="scc-actions" data-testid="scc-actions">
-            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</Button>
-            <Button Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="DiscardAsync" data-testid="scc-discard">Discard changes</Button>
-            <span class="scc-actions-gap"></span>
-            @if (draft.Seed is not null && _project is { } seedProject)
-            {
-                @* 2026-12-09 (shared seed engine): BirkNext's rules are seeded content — the same panel and actions as every other seed. *@
-                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.Classification" Scope="@(new BirkNext.Seeding.SeedScope(seedProject.Key))" ShowName="false" TestId="scc-seed"
-                    OnChanged="_ => LoadAsync()" />
-            }
-            else if (_confirmReset)
-            {
-                <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules?@(draft.Seed is null ? "" : " BirkNext's rules come back as shipped.") Your own rules are kept; words, source-type choices and module scope go back to their defaults — the change log is kept.
-                    <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</Button>
-                    <Button Size="UiSize.Sm" OnClick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</Button></span>
-            }
-            else
-            {
-                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _confirmReset = true" data-testid="scc-reset" Title="Back to the default rules BirkNext ships for this application (or no rules when there are none)">Restore default rules</Button>
-            }
-        </footer>
+        @* 2026-12-13: the kit ActionBar (sticky at the bottom): what Save does, or why it is disabled. *@
+        <div class="scc-actions" data-testid="scc-actions">
+            <ActionBar Label="Save the classification rules" WhyTestId="scc-save-why"
+                       Summary="@(Dirty ? $"Unsaved changes for {_project?.Name}. Save applies them on every page." : null)"
+                       DisabledReason="@(_busy ? "Saving…" : Dirty ? null : "Nothing to save: no changes yet.")">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Busy="@_busy" Disabled="@(!Dirty)" OnClick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</Button>
+                <Button Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="DiscardAsync" Title="@(Dirty ? "Forget the changes that are not saved" : "Nothing to discard")" data-testid="scc-discard">Discard changes</Button>
+                @if (draft.Seed is not null && _project is { } seedProject)
+                {
+                    @* 2026-12-09 (shared seed engine): BirkNext's rules are seeded content — the same panel and actions as every other seed. *@
+                    <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.Classification" Scope="@(new BirkNext.Seeding.SeedScope(seedProject.Key))" ShowName="false" TestId="scc-seed"
+                        OnChanged="_ => LoadAsync()" />
+                }
+                else if (_confirmReset)
+                {
+                    <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules?@(draft.Seed is null ? "" : " BirkNext's rules come back as shipped.") Your own rules are kept; words, source-type choices and module scope go back to their defaults — the change log is kept.
+                        <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</Button>
+                        <Button Size="UiSize.Sm" OnClick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</Button></span>
+                }
+                else
+                {
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowUndo" Disabled="@_busy" OnClick="() => _confirmReset = true" data-testid="scc-reset" Title="Back to the default rules BirkNext ships for this application (or no rules when there are none)">Restore default rules</Button>
+                }
+            </ActionBar>
+        </div>
     }
 </section>
 

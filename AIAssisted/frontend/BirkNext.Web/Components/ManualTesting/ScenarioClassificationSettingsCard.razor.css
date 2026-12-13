@@ -165,8 +165,10 @@
 .scc-log-when { font-variant-numeric: tabular-nums; color: var(--scc-muted); }
 .scc-log-who { font-weight: 600; }
 
-.scc-actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem 1rem; border-radius: 12px;
-    background: color-mix(in srgb, var(--scc-card) 92%, transparent); backdrop-filter: blur(6px); border: 1px solid var(--scc-line); box-shadow: 0 -4px 16px rgba(15,23,42,.06); }
+/* 2026-12-13: the kit ActionBar inside a sticky wrapper (scoped CSS reaches the kit's root only through ::deep). */
+.scc-actions { position: sticky; bottom: 0; z-index: 2; }
+.scc-actions ::deep .ui-action-bar { margin: 0; box-shadow: 0 -4px 16px rgba(15,23,42,.06); }
+.scc-how { margin-top: .25rem; }
 .scc-actions-gap { flex: 1 1 auto; }
 .scc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .84rem; padding: .4rem .6rem; border-radius: 8px;
     background: color-mix(in srgb, var(--clr-danger, #cf222e) 8%, var(--scc-card)); border: 1px solid color-mix(in srgb, var(--clr-danger, #cf222e) 35%, var(--scc-line)); }

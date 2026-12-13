@@ -59,6 +59,7 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             var template = page.Locator($"[data-testid=mtpt-template][data-template='{templateId}']");
             await Assertions.Expect(template.GetByTestId("mtpt-kind")).ToContainTextAsync("Built-in");
             await Assertions.Expect(page.GetByTestId("mtpt-seed-set")).ToHaveAttributeAsync("data-missing", "0", new() { Timeout = 60000 });
+            await template.GetByTestId("mtpt-actions").ClickAsync(); // 2026-12-13: the row's actions are in its menu
             await template.GetByTestId("mtpt-archive").ClickAsync();
             await page.Locator("[data-testid=mtpt-notice], [data-testid=mtpt-error]").First.WaitForAsync(new() { Timeout = 30000 });
             output.WriteLine("After Archive: " + string.Join(" | ", await page.Locator("[data-testid=mtpt-notice], [data-testid=mtpt-error]").AllInnerTextsAsync()));
@@ -140,10 +141,11 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             var builtIn = page.Locator("[data-testid=mtpt-template][data-builtin=true]").First;
             await Assertions.Expect(builtIn).ToBeVisibleAsync(new() { Timeout = 120000 });
             var builtInId = await builtIn.GetAttributeAsync("data-template");
-            var builtInName = (await builtIn.Locator(".gsx-panel-title").TextContentAsync())!.Trim(); // the title is upper-cased by CSS
+            var builtInName = (await builtIn.Locator(".mtds-group-name").First.TextContentAsync())!.Trim(); // 2026-12-13: the name in the row's summary
 
             // 1. Duplicate: an editable copy opens in the editor, marked Custom (not seeded).
             var before = await page.Locator("[data-testid=mtpt-template][data-builtin=false]").CountAsync();
+            await builtIn.GetByTestId("mtpt-actions").ClickAsync(); // 2026-12-13: the row's actions are in its menu
             await builtIn.GetByTestId("mtpt-duplicate").ClickAsync();
             await Assertions.Expect(page.GetByTestId("mtpt-notice")).ToContainTextAsync("Copied as", new() { Timeout = 30000 });
             output.WriteLine(await page.GetByTestId("mtpt-notice").InnerTextAsync());
@@ -161,11 +163,13 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             await Assertions.Expect(copy.Locator(".ui-seed-tag")).ToHaveCountAsync(0); // a person's own template never wears the seed mark
 
             // 3. Archive → gone; Show archived → listed as Archived; Restore → Custom again.
+            await copy.GetByTestId("mtpt-actions").ClickAsync(); // 2026-12-13: the row's actions are in its menu
             await copy.GetByTestId("mtpt-archive").ClickAsync();
             await Assertions.Expect(page.GetByTestId("mtpt-notice")).ToContainTextAsync("is archived", new() { Timeout = 30000 });
             await Assertions.Expect(copy).ToHaveCountAsync(0);
-            await page.GetByTestId("mtpt-show-archived").CheckAsync();
+            await page.GetByTestId("mtpt-show-archived").CheckAsync(new() { Force = true }); // the kit Switch
             await Assertions.Expect(copy.GetByTestId("mtpt-kind")).ToHaveTextAsync("Archived", new() { Timeout = 30000 });
+            await copy.GetByTestId("mtpt-actions").ClickAsync(); // 2026-12-13: the row's actions are in its menu
             await copy.GetByTestId("mtpt-archive").ClickAsync(); // «Restore» on an archived template
             await Assertions.Expect(page.GetByTestId("mtpt-notice")).ToContainTextAsync("is restored", new() { Timeout = 30000 });
             await Assertions.Expect(copy.GetByTestId("mtpt-kind")).ToHaveTextAsync("Custom");
@@ -173,9 +177,10 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             // 4. The built-in it came from is unchanged, and still marked as seeded.
             var original = page.Locator($"[data-testid=mtpt-template][data-template='{builtInId}']");
             await Assertions.Expect(original.GetByTestId("mtpt-kind")).ToHaveTextAsync("Built-in");
-            (await original.Locator(".gsx-panel-title").TextContentAsync())!.Trim().Should().Be(builtInName);
+            (await original.Locator(".mtds-group-name").First.TextContentAsync())!.Trim().Should().Be(builtInName);
 
             // Clean up: the copy is archived again (templates are global settings shared by the run).
+            await copy.GetByTestId("mtpt-actions").ClickAsync(); // 2026-12-13: the row's actions are in its menu
             await copy.GetByTestId("mtpt-archive").ClickAsync();
             await Assertions.Expect(page.GetByTestId("mtpt-notice")).ToContainTextAsync("is archived", new() { Timeout = 30000 });
             pageErrors.Should().BeEmpty();

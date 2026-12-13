@@ -1,8 +1,18 @@
 @* A disclosure (native details/summary: keyboard and screen readers for free) with the kit's chevron. *@
-<details class="@UiClass.Join("ui-details", Quiet ? "ui-details-quiet" : null, Class)" open="@Open" @ondetailstoggle="ToggledAsync" @attributes="AdditionalAttributes">
-    <summary class="@UiClass.Join("ui-details-summary", SummaryClass)" data-testid="@SummaryTestId" aria-label="@SummaryAriaLabel" title="@SummaryTitle"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
-    <div class="ui-details-body">@ChildContent</div>
-</details>
+@if (Actions is null)
+{
+    @Disclosure(AdditionalAttributes)
+}
+else
+{
+    @* 2026-12-13: Actions (e.g. a group's «All on / All off» menu) sit at the summary's end but OUTSIDE <summary>: a button inside it would also
+       open or close the group, and the body of a closed <details> is not shown. The extra attributes (data-testid …) go on the wrapper, so the
+       group's rows and its menu are both inside the element they name. *@
+    <div class="ui-details-wrap" data-ui-details-actions @attributes="AdditionalAttributes">
+        @Disclosure(null)
+        <div class="ui-details-actions">@Actions</div>
+    </div>
+}
 
 @code {
     [Parameter] public string? Summary { get; set; }
@@ -20,6 +30,18 @@
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>2026-12-13: controls at the end of the summary line, outside it (a menu, a count): always visible, open or closed. With Actions the
+    /// extra attributes are on the wrapper around the details and the actions.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private RenderFragment Disclosure(Dictionary<string, object>? attributes) => __builder =>
+    {
+        <details class="@UiClass.Join("ui-details", Quiet ? "ui-details-quiet" : null, Class)" open="@Open" @ondetailstoggle="ToggledAsync" @attributes="attributes">
+            <summary class="@UiClass.Join("ui-details-summary", SummaryClass)" data-testid="@SummaryTestId" aria-label="@SummaryAriaLabel" title="@SummaryTitle"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
+            <div class="ui-details-body">@ChildContent</div>
+        </details>
+    };
 
     /// <summary>Reports the element's real state, and only when it differs from <see cref="Open"/>: the browser also fires toggle when a render
     /// adds or removes the open attribute (and when an open element is created), and reporting that echo as «!Open» made a bound parent flip

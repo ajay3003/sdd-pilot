@@ -493,3 +493,35 @@
 .ui-page-title-row { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
 .ui-page-title-row > h1 { margin-bottom: 0; }
 .ui-page-title-status { margin-left: auto; display: inline-flex; align-items: center; gap: var(--ui-space-2); }
+
+/* ── Details actions (2026-12-13): controls at the end of a summary line, outside <summary> ── */
+.ui-details-wrap { position: relative; margin: 0 0 var(--ui-space-3); }
+.ui-details-wrap > .ui-details { margin: 0; }
+.ui-details-wrap > .ui-details > .ui-details-summary { padding-right: 3rem; }
+.ui-details-actions { position: absolute; top: 0.25rem; right: var(--ui-space-2); display: inline-flex; align-items: center; gap: var(--ui-space-1); }
+
+/* ── MenuButton (2026-12-13) ── */
+.ui-menu { position: relative; display: inline-flex; }
+.ui-menu-backdrop { position: fixed; inset: 0; z-index: 40; }
+.ui-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 41; min-width: 11rem; max-width: min(20rem, calc(100vw - 2rem)); margin: 0; padding: var(--ui-space-1);
+    list-style: none; background: var(--ui-color-neutral-surface-default); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md); box-shadow: var(--ui-shadow-md, 0 4px 12px rgb(0 0 0 / 0.15)); }
+.ui-menu-start > .ui-menu-list { right: auto; left: 0; }
+.ui-menu-list[hidden] { display: none; }
+.ui-menu-item { display: flex; align-items: center; gap: var(--ui-space-2); width: 100%; min-height: 2.25rem; padding: 0 var(--ui-space-3); border: 0; border-radius: var(--ui-radius-sm);
+    background: transparent; color: var(--ui-color-neutral-text-default); font: inherit; font-size: var(--ui-font-size-sm, 0.875rem); text-align: left; cursor: pointer; }
+.ui-menu-item:hover:not(.is-disabled), .ui-menu-item:focus-visible { background: var(--ui-color-accent-surface-tinted); outline: none; }
+.ui-menu-item:focus-visible { box-shadow: var(--ui-focus-ring); }
+.ui-menu-item.is-disabled { color: var(--ui-color-neutral-text-subtle); cursor: not-allowed; opacity: 0.7; }
+.ui-menu-item.ui-color-danger { color: var(--ui-color-danger-text-default); }
+.ui-menu-check { display: inline-block; width: 1em; flex: 0 0 1em; }
+
+/* ── ReorderList (2026-12-13) ── */
+.ui-reorder-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ui-space-1); }
+.ui-reorder-item { display: flex; align-items: center; gap: var(--ui-space-2); min-height: 2.5rem; padding: 0 var(--ui-space-2); border: 1px solid var(--ui-color-neutral-border-subtle);
+    border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); }
+.ui-reorder-item.is-dragging { opacity: 0.5; }
+.ui-reorder-item.is-drop-target { border-color: var(--ui-color-accent-base-default); box-shadow: inset 0 2px 0 var(--ui-color-accent-base-default); }
+.ui-reorder-handle .ui-menu-trigger { cursor: grab; }
+.ui-reorder.is-disabled .ui-reorder-handle .ui-menu-trigger { cursor: not-allowed; }
+.ui-reorder-content { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); overflow-wrap: anywhere; }
+.ui-reorder-handle .ui-menu-list { left: 0; right: auto; }

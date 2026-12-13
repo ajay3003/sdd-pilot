@@ -871,20 +871,27 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mto-table th:first-child, .mto-table td:first-child { text-align: left; }
 .mto-table thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--clr-text-muted, #57606a); }
 .mtds-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
-/* 2026-12-04: System Settings → Test Planning redesign — tabs, the groups side by side, a save bar that stays visible. */
-.ss-subtabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--clr-border, #d0d7de); }
-.ss-subtab { border: 0; background: none; padding: .5rem .9rem; font-weight: 600; color: var(--clr-text-muted, #57606a); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
-.ss-subtab:hover { color: var(--clr-text, #1f2328); }
-.ss-subtab.is-active { color: var(--clr-primary, #0969da); border-bottom-color: var(--clr-primary, #0969da); }
-.ss-subtab:focus-visible { outline: 2px solid var(--clr-primary, #0969da); outline-offset: 2px; }
+/* 2026-12-13: System Settings → Test Planning overhaul — kit tabs, one list of collapsible groups, compact rows, a sticky kit ActionBar.
+   Fits 390 px: rows wrap, nothing has a fixed width. */
 .gsx.is-wide { max-width: none; }
-.mtds-groups { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
-.mtds-group .gsx-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
-.mtds-count { font-size: .8rem; font-weight: 400; margin-left: .35rem; }
-.mtds-group-tools { display: inline-flex; gap: .3rem; }
-.mtds-list li.is-changed { background: var(--clr-warning-bg, #fff8c5); border-radius: 4px; }
-.mtds-actions.is-sticky { position: sticky; bottom: 0; z-index: 5; background: var(--clr-surface-white, #fff); padding: .6rem 0; border-top: 1px solid var(--clr-border, #d0d7de); display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.mtds-unsaved { font-weight: 600; color: var(--clr-warning-text, #9a6700); }
+.mt-settings-tabs { margin: 0 0 1rem; }
+.mtds-how { margin: 0 0 .75rem; }
+.mtds-how-list { margin: 0 0 .5rem; padding-left: 1.1rem; display: grid; gap: .25rem; }
+.mtds-preview { margin: 0 0 .75rem; }
+.mtds-groups { display: grid; gap: 0; }
+.mtds-group-name { font-weight: 600; margin-right: .4rem; }
+.mtds-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; min-height: 2.25rem; padding: .15rem .35rem; border-radius: 4px; }
+.mtds-row .ui-switch { flex: 0 1 auto; min-width: 0; }
+.mtds-row-end, .mtds-slot { margin-left: auto; }
+.mtds-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.mtds-list li.is-changed { background: var(--ui-color-warning-surface-tinted, #fff8c5); }
+.mtds-info { color: var(--ui-color-neutral-text-subtle); }
+.mtds-kpi-order { margin-top: .5rem; }
+.mtds-kpi-name { font-weight: 600; }
+.mtds-save-bar { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -4px 10px -6px rgb(0 0 0 / 0.25); }
+.mtds-unsaved { font-weight: 600; }
+.mtds-choices { border: 0; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.mtds-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; cursor: pointer; }
 .mtds-switch { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; }
 .mtds-switch input { margin-top: 0.2rem; }
 .mtds-desc { display: block; font-size: 0.82rem; }
@@ -1308,8 +1315,6 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .kte-preview { display: grid; gap: 0.35rem; }
 .kte-preview-tile { max-width: 18rem; }
 .kte-foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
-.mtds-tile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; }
-.mtds-tile-tools { display: flex; gap: 0.3rem; flex-wrap: wrap; }
 
 /* ── Klargjør AC (adaptive readiness, 2026-11-26) ── */
 .spp { border: 1px solid var(--msb-border); border-radius: var(--msb-radius); background: var(--msb-surface); padding: 0.75rem 0.9rem; display: grid; gap: 0.55rem; }

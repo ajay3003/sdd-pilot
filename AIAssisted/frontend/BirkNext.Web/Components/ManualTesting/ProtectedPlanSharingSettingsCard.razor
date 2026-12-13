@@ -8,54 +8,69 @@
 <section class="gsx ppsh" aria-labelledby="ppsh-title" data-testid="ppsh">
     <header class="gsx-header">
         <div>
-            <h2 id="ppsh-title" class="gsx-title">Manual Testing — Shared and protected test plans</h2>
-            <p class="gsx-subtitle">The folder for sharing test plans. Saving a protected plan (M03, M2LB Admin) or a plan you share («Del testplan») writes it here.</p>
+            <h2 id="ppsh-title" class="gsx-title">Shared and protected test plans</h2>
+            <p class="gsx-subtitle" data-testid="ppsh-intro">The folder where shared and protected test plans are written.</p>
         </div>
     </header>
+    @* 2026-12-13 (Test Planning overhaul): one line above; the explanation folded away. *@
+    <Details Quiet="true" Summary="How it works" SummaryTestId="ppsh-how" Class="mtds-how">
+        <p>Saving a protected test plan (M03, M2LB Admin) or a test plan a tester shares («Del testplan») writes it to this folder. An empty folder turns sharing off.
+            BirkNext never creates the folder.</p>
+        <p data-testid="ppsh-import-link">Test plans are imported where the plans are: <a href="manual-testing/plans?create=import">Manuell testing → Testplaner → Importer testplan</a>.</p>
+    </Details>
 
     @if (_view is null)
     {
         @if (_error is not null)
         {
-            <p class="mt-alert msb-small" role="alert" data-testid="ppsh-loading">@_error
-                <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="ppsh-retry">Retry</Button></p>
+            <Alert Severity="AlertSeverity.Danger" data-testid="ppsh-loading">@_error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="ppsh-retry">Retry</Button></Alert>
         }
-        else { <InlineLoading Text="Reading the sharing settings…" Class="gsx-muted" TestId="ppsh-loading" /> }
+        else { <Spinner Label="Reading the sharing settings" data-testid="ppsh-loading" /> }
     }
     else
     {
         var view = _view;
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="ppsh-notice">@n</p> }
-        @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="ppsh-error">@e</p> }
+        @if (_error is { } e) { <Alert Severity="AlertSeverity.Danger" data-testid="ppsh-error">@e</Alert> }
 
         <div class="gsx-panel">
             <div class="gsx-panel-head">
-                <h3 class="gsx-panel-title">Sharing folder</h3>
-                <span class="msb-status msb-tone-@(view.FolderState switch { "ok" => "ok", "off" => "muted", _ => "pending" })" data-testid="ppsh-state">@(view.FolderState switch { "ok" => "Reachable", "off" => "Off", _ => "Not reachable" })</span>
+                <label class="gsx-panel-title" for="ppsh-folder">Sharing folder</label>
+                <Tag Text="@(view.FolderState switch { "ok" => "Reachable", "off" => "Off", _ => "Not reachable" })"
+                     Color="@(view.FolderState switch { "ok" => UiColor.Success, "off" => UiColor.Neutral, _ => UiColor.Warning })"
+                     Title="@(view.FolderState switch { "ok" => "This PC can read and write the folder", "off" => "Sharing is off: no file is written", _ => "This PC cannot reach the folder right now" })"
+                     data-testid="ppsh-state" />
             </div>
-            <label class="msb-small" for="ppsh-folder">Folder (a full path; leave empty to turn sharing off)</label>
-            <input id="ppsh-folder" class="form-control form-control-sm" value="@_folder" @oninput="e => _folder = e.Value?.ToString() ?? string.Empty" data-testid="ppsh-folder" />
-            <p class="gsx-muted msb-small" data-testid="ppsh-origin">@(view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}." : "Default folder.") Default: @view.DefaultFolder. Used for protected and shared plans alike.@(view.FolderState == "ok" ? $" {view.Files.Count} plan file{(view.Files.Count == 1 ? "" : "s")} in the folder." : "")</p>
-            @if (view.FolderProblem is { } problem) { <p class="mt-alert msb-small" role="status" data-testid="ppsh-problem">@problem</p> }
-            <div class="mtpt-actions">
-                @if (_confirm is { } confirm)
-                {
-                    @* 2026-12-06: turning sharing off and going back to the default folder ask first (the System Settings inline confirmation). *@
-                    <span class="ppsh-confirm" role="alert" data-testid="ppsh-confirm">@(confirm == "off"
-                        ? "Turn sharing off? Saving a protected or shared plan no longer writes a file. Files already in the folder stay."
-                        : $"Go back to the default folder {view.DefaultFolder}? Plans are written there from now on; files in {view.Folder} stay.")
-                        <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick='() => SaveAsync(confirm == "off" ? "" : null)' data-testid="ppsh-confirm-yes">@(confirm == "off" ? "Turn sharing off" : "Use the default")</button>
-                        <Button Size="UiSize.Sm" OnClick="() => _confirm = null" data-testid="ppsh-confirm-no">Cancel</Button></span>
-                }
-                else
-                {
-                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || _folder.Trim() == view.Folder)" OnClick="SaveFolderAsync" data-testid="ppsh-save">Save</Button>
-                    @if (view.Origin == "saved") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick='() => _confirm = "default"' data-testid="ppsh-default">Use the default…</button> }
-                    <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="LoadAsync" data-testid="ppsh-refresh">Check again</Button>
-                }
-            </div>
-            <p class="gsx-muted msb-small" data-testid="ppsh-import-link">Test plans are imported where the plans are: <a href="manual-testing/plans?create=import">Manuell testing → Testplaner → Importer testplan</a>.</p>
+            <input id="ppsh-folder" class="form-control form-control-sm" value="@_folder" placeholder="Empty = sharing off" aria-describedby="ppsh-origin"
+                   @oninput="e => _folder = e.Value?.ToString() ?? string.Empty" data-testid="ppsh-folder" />
+            <p id="ppsh-origin" class="gsx-muted msb-small" data-testid="ppsh-origin" title="@($"Default: {view.DefaultFolder}")">@Origin(view)</p>
+            @if (view.FolderProblem is { } problem) { <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" data-testid="ppsh-problem">@problem</Alert> }
         </div>
+
+        @if (_confirm is { } confirm)
+        {
+            @* 2026-12-06: turning sharing off and going back to the default folder ask first (the System Settings inline confirmation). *@
+            <Alert Severity="AlertSeverity.Warning" Class="ppsh-confirm" data-testid="ppsh-confirm">
+                @(confirm == "off"
+                    ? "Turn sharing off? Saving a protected or shared plan no longer writes a file. Files already in the folder stay."
+                    : $"Go back to the default folder {view.DefaultFolder}? Plans are written there from now on; files in {view.Folder} stay.")
+                <span class="ppsh-confirm-actions">
+                    <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick='() => SaveAsync(confirm == "off" ? "" : null)' data-testid="ppsh-confirm-yes">@(confirm == "off" ? "Turn sharing off" : "Use the default")</Button>
+                    <Button Size="UiSize.Sm" OnClick="() => _confirm = null" data-testid="ppsh-confirm-no">Cancel</Button>
+                </span>
+            </Alert>
+        }
+        else
+        {
+            @* 2026-12-13: the kit ActionBar; a disabled Save says why. *@
+            <ActionBar Label="Save the sharing folder" Class="ppsh-actions" WhyTestId="ppsh-save-why"
+                       Summary="@(_folder.Trim() == view.Folder ? null : _folder.Trim().Length == 0 ? "Saving turns sharing off (asks first)." : $"Plans will be written to {_folder.Trim()}.")"
+                       DisabledReason="@(_busy ? "Saving…" : _folder.Trim() == view.Folder ? "Nothing to save: the folder is unchanged." : null)">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Busy="@_busy" Disabled="@(_folder.Trim() == view.Folder)" OnClick="SaveFolderAsync" data-testid="ppsh-save">Save</Button>
+                @if (view.Origin == "saved") { <Button Size="UiSize.Sm" Disabled="@_busy" Icon="IconName.ArrowUndo" OnClick='() => _confirm = "default"' Title="@($"Back to {view.DefaultFolder}")" data-testid="ppsh-default">Use the default…</Button> }
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowCirclepath" Disabled="@_busy" OnClick="LoadAsync" Title="Check whether the folder can be reached" data-testid="ppsh-refresh">Check again</Button>
+            </ActionBar>
+        }
     }
 </section>
 
@@ -69,6 +84,11 @@
     private string? _confirm;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>One short line: where the folder comes from and how many plan files it holds (the default path is the tooltip).</summary>
+    private static string Origin(ProtectedPlanSharingView view) =>
+        (view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}" : "Default folder")
+        + (view.FolderState == "ok" ? $" · {view.Files.Count} plan file{(view.Files.Count == 1 ? "" : "s")}" : "") + ".";
 
     private async Task LoadAsync()
     {

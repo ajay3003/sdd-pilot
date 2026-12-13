@@ -231,6 +231,25 @@
         <div data-ui-component="Checkbox" style="margin-top: 1rem;"><Checkbox Label="Include background calls" Description="Calls the page makes on its own." @bind-Checked="_check" /></div>
         <div data-ui-component="Radio" style="margin-top: 1rem;" role="radiogroup" aria-label="Sign-in"><Radio Name="gallery-radio" Value="attended" Label="Attended" Checked="@(_radio == "attended")" OnChange="@(() => _radio = "attended")" /> <Radio Name="gallery-radio" Value="unattended" Label="Unattended" Checked="@(_radio == "unattended")" OnChange="@(() => _radio = "unattended")" /></div>
         <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
+        @* 2026-12-13: Actions — a group's menu at the end of the summary line, outside <summary> (it never opens or closes the group). *@
+        <Details Summary="Charts · 6 of 12 on" Open="_galleryGroupOpen" OpenChanged="v => _galleryGroupOpen = v" data-testid="ui-gallery-details-actions">
+            <Actions><MenuButton AriaLabel="Charts: all on or all off" Items="_groupMenu" OnSelect="k => _menuChoice = k" /></Actions>
+            <ChildContent><p>Rows of the group.</p></ChildContent>
+        </Details>
+    </Card>
+
+    <Card Title="MenuButton" Icon="IconName.MenuElipsisHorizontal" Description="A short list of actions behind one button (WAI-ARIA menu button): arrows move, Enter chooses, Escape closes. A disabled item says why." data-ui-component="MenuButton">
+        <div class="ui-gallery-row">
+            <MenuButton AriaLabel="More actions" Items="_groupMenu" OnSelect="k => _menuChoice = k" TriggerTestId="ui-gallery-menu" />
+            <MenuButton Text="Move" Icon="IconName.ArrowsUpDown" ShowChevron="true" Items="_positionMenu" OnSelect="k => _menuChoice = k" AlignStart="true" />
+            <span data-testid="ui-gallery-menu-choice">@(_menuChoice is null ? "Nothing chosen yet." : $"Chosen: {_menuChoice}")</span>
+        </div>
+    </Card>
+
+    <Card Title="ReorderList" Icon="IconName.ArrowsUpDown" Description="An ordered list with one handle per row: drag it, press Arrow Up/Down on it, or click it for the Move menu. The move is announced and focus stays on the row." data-ui-component="ReorderList">
+        <ReorderList TItem="string" Items="_order" ItemsChanged="v => _order = v" ItemKey="s => s" ItemName="s => s" Label="Order of the top row" data-testid="ui-gallery-reorder">
+            <ItemTemplate>@context</ItemTemplate>
+        </ReorderList>
     </Card>
 
     <Card Title="StepList and Step" Icon="IconName.Table" data-ui-component="StepList">
@@ -335,6 +354,19 @@
     ];
     private readonly IReadOnlyList<string> _checkTags = ["Browser Runtime", "Accessibility"];
     private readonly IReadOnlyList<StatusCount> _capabilityCounts = [new("5 available", CheckState.Passed), new("2 set up per target", CheckState.Info)];
+    // 2026-12-13: MenuButton, ReorderList and Details actions.
+    private bool _galleryGroupOpen = true;
+    private string? _menuChoice;
+    private IReadOnlyList<string> _order = ["Testgrunnlag", "Testtilfeller", "Godkjente", "Klar til testing"];
+    private static readonly IReadOnlyList<MenuButton.MenuItem> _groupMenu =
+    [
+        new("all-on", "All on", IconName.Eye), new("all-off", "All off", IconName.EyeSlash),
+        new("export", "Export", IconName.Download, Disabled: true, DisabledReason: "Nothing to export yet."),
+    ];
+    private static readonly IReadOnlyList<MenuButton.MenuItem> _positionMenu =
+    [
+        new("0", "After the key figures", Checked: true), new("1", "After «Test plans»", Checked: false), new("2", "At the bottom", Checked: false),
+    ];
     private string _search = "";
     private bool? _answer;
     private string _name = "Iterasjon 14";

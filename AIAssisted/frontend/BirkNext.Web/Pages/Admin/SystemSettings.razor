@@ -537,15 +537,11 @@ else if (_settings is not null)
 
             @if (_activeSection == "manual-testing")
             {
-                @* 2026-12-04: three tabs instead of one long page — the dashboard layout, how new plans are structured, and the sharing folder. *@
-                <div class="ss-subtabs" role="tablist" aria-label="Test Planning settings" data-testid="mt-settings-tabs">
-                    @foreach (var (tabId, tabLabel) in ManualTestingSettingsTabs)
-                    {
-                        var id = tabId;
-                        <button type="button" role="tab" class="ss-subtab @(MtTab == id ? "is-active" : null)" aria-selected="@(MtTab == id ? "true" : "false")"
-                                @onclick="() => SetMtTab(id)" data-testid="mt-settings-tab" data-tab="@id">@tabLabel</button>
-                    }
-                </div>
+                @* 2026-12-04: tabs instead of one long page. 2026-12-13 («See the long tab names. Too much text.»): the kit's Tabs with short labels;
+                   what each tab holds is in its tooltip. The tab keys in the address (…&tab=overview) are unchanged. *@
+                <Tabs Label="Test Planning settings" Items="ManualTestingSettingsTabItems" Selected="@MtTab" SelectedChanged="SetMtTab" IdPrefix="mt-tab-" PanelId="mt-settings-panel"
+                      TestIdPrefix="mt-settings-tab-" Class="mt-settings-tabs" data-testid="mt-settings-tabs" />
+                <div id="mt-settings-panel" role="tabpanel" aria-labelledby="@("mt-tab-" + MtTab)" data-testid="mt-settings-panel" data-tab="@MtTab">
                 @if (MtTab == "overview")
                 {
                     <BirkNext.Web.Components.ManualTesting.ManualTestingDashboardSettingsCard Part="overview" />
@@ -569,6 +565,7 @@ else if (_settings is not null)
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanSharingSettingsCard />
                 }
+                </div>
             }
 
             @if (_activeSection == "azure-devops-test-plans")
@@ -1117,10 +1114,25 @@ else if (_settings is not null)
     /// <summary>2026-12-10: «Authentication Type» moved into Target Environments → Authentication; the old address redirects there.</summary>
     private const string RetiredAuthenticationSection = "authentication";
 
-    /// <summary>System Settings → Test Planning's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
-    public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
-        [("overview", "Manual Testing dashboard (Testoversikt)"), ("technical-overview", "Technical Testing dashboard (Testoversikt)"), ("plans", "Test plan grouping and templates"), ("sharing", "Shared and protected test plans"),
-         ("classification", "Manual vs technical rules")];
+    /// <summary>System Settings → Test Planning's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly. 2026-12-13: short labels, the details in
+    /// each tab's tooltip; the keys never change (links, bookmarks and tests use them).</summary>
+    public static readonly IReadOnlyList<(string Id, string Label, string Tip)> ManualTestingSettingsTabs =
+    [
+        ("overview", "Manual dashboard", "What Manual Testing's Testoversikt shows, in what order, and its KPI tiles"),
+        ("technical-overview", "Technical dashboard", "What Technical Testing's Testoversikt (Teknisk testoversikt) shows"),
+        ("plans", "Grouping & templates", "How generated test plans are grouped, and the templates for empty test plans"),
+        ("sharing", "Shared plans", "The folder where shared and protected test plans are written"),
+        ("classification", "Classification rules", "Per project: which suggestions are for manual testing and which are technical"),
+    ];
+    private static readonly IReadOnlyList<Tabs.TabItem> ManualTestingSettingsTabItems = [.. ManualTestingSettingsTabs.Select(t => new Tabs.TabItem(t.Id, t.Label, Tip: t.Tip))];
+    /// <summary>2026-12-13: the short names also work in the address (…&amp;tab=shared); they open the tab with its stable key.</summary>
+    private static readonly IReadOnlyDictionary<string, string> ManualTestingTabAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["manual"] = "overview", ["manual-dashboard"] = "overview", ["technical"] = "technical-overview", ["technical-dashboard"] = "technical-overview",
+        ["grouping"] = "plans", ["templates"] = "plans", ["shared"] = "sharing", ["shared-plans"] = "sharing", ["rules"] = "classification",
+    };
+    /// <summary>2026-12-13: «section=test-planning» (the menu's name) opens Test Planning, whose section key stays «manual-testing».</summary>
+    private const string TestPlanningSectionAlias = "test-planning";
     private string? _mtTab;
     /// <summary>The word typed in Feature Visibility's Maintenance card to switch Maintenance on.</summary>
     private string _maintenanceWord = "";
@@ -1142,7 +1154,11 @@ else if (_settings is not null)
         }
         finally { _switchingOff = false; }
     }
-    private string MtTab => _mtTab ?? (ManualTestingSettingsTabs.Any(t => t.Id == _initialTab) ? _initialTab! : "overview");
+    private string MtTab => _mtTab ?? ResolveMtTab(_initialTab);
+    private static string ResolveMtTab(string? tab) =>
+        tab is null ? "overview"
+        : ManualTestingSettingsTabs.Any(t => t.Id == tab) ? tab
+        : ManualTestingTabAliases.TryGetValue(tab, out var key) ? key : "overview";
     private void SetMtTab(string id) => _mtTab = id;
     /// <summary>2026-12-13: Logging and Live log with the Logging switch off: what it hides and where to switch it on.</summary>
     private RenderFragment LoggingOff() => __builder =>
@@ -1736,6 +1752,7 @@ else if (_settings is not null)
                         var value = part.Substring("section=".Length);
                         if (!string.IsNullOrWhiteSpace(value))
                             _activeSection = Uri.UnescapeDataString(value);
+                        if (string.Equals(_activeSection, TestPlanningSectionAlias, StringComparison.OrdinalIgnoreCase)) _activeSection = "manual-testing";
                         // 2026-12-10: «Authentication Type» merged into Target Environments → Authentication; old links and bookmarks open it there.
                         if (_activeSection == RetiredAuthenticationSection)
                         {

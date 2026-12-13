@@ -1,0 +1,149 @@
+@* MenuButton (kit, 2026-12-13, Test Planning settings overhaul): a button that opens a short list of actions (WAI-ARIA menu button). Enter,
+   Space or Arrow Down on the button open it with focus on the first enabled item (Arrow Up: the last); in the menu Arrow Up/Down move (wrapping),
+   Home/End jump, Enter/Space choose, Escape and Tab close and give focus back to the button. A click outside closes it (transparent backdrop).
+   The items stay in the page while closed (hidden), so their test ids and state are the same open or closed. An item that cannot be chosen
+   is aria-disabled and says why in its tooltip. With OnTriggerKey the closed button's arrow keys go to the caller instead (ReorderList: the
+   handle moves its row with the arrows and opens the Move menu on click). Texts are the caller's, in the page's language. *@
+<span class="@UiClass.Join("ui-menu", _open ? "is-open" : null, AlignStart ? "ui-menu-start" : null, Class)" @onkeydown="KeyAsync" @onkeydown:preventDefault="_open"
+      @attributes="AdditionalAttributes">
+    @if (Text is { Length: > 0 })
+    {
+        <Button @ref="_trigger" Variant="@Variant" Size="@Size" Icon="@Icon" IconAfter="@(ShowChevron ? IconName.ChevronDown : null)" AriaLabel="@AriaLabel" Title="@Title"
+                Disabled="@Disabled" OnClick="ToggleAsync" Class="ui-menu-trigger" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_id"
+                data-testid="@TriggerTestId">@Text</Button>
+    }
+    else
+    {
+        <Button @ref="_trigger" Variant="@Variant" Size="@Size" Icon="@(Icon ?? IconName.MenuElipsisHorizontal)" AriaLabel="@AriaLabel" Title="@(Title ?? AriaLabel)"
+                Disabled="@Disabled" OnClick="ToggleAsync" Class="ui-menu-trigger" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_id"
+                data-testid="@TriggerTestId" />
+    }
+    @if (_open) { <span class="ui-menu-backdrop" aria-hidden="true" @onclick="() => CloseAsync(false)"></span> }
+    <ul id="@_id" class="ui-menu-list" role="menu" aria-label="@(MenuLabel ?? AriaLabel ?? Text)" hidden="@(!_open)">
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var index = i;
+            var item = Items[i];
+            <li role="none">
+                <button type="button" role="@(item.Checked is null ? "menuitem" : "menuitemradio")" aria-checked="@(item.Checked is { } c ? (c ? "true" : "false") : null)"
+                        aria-disabled="@(item.Disabled ? "true" : null)" class="@UiClass.Join("ui-menu-item", item.Disabled ? "is-disabled" : null, item.Danger ? "ui-color-danger" : null)"
+                        tabindex="-1" title="@(item.Disabled ? item.DisabledReason ?? item.Tip : item.Tip)" data-testid="@item.TestId" data-key="@item.Key"
+                        @ref="_itemRefs[index]" @onclick="() => ChooseAsync(item)">
+                    @if (item.Checked == true) { <Icon Name="IconName.Checkmark" Class="ui-menu-check" /> }
+                    else if (item.Icon is { } icon) { <Icon Name="icon" /> }
+                    else { <span class="ui-menu-check" aria-hidden="true"></span> }
+                    <span>@item.Text</span>
+                </button>
+            </li>
+        }
+    </ul>
+</span>
+
+@code {
+    /// <summary>One action: a stable key (passed to OnSelect), its text, an optional icon and test id. Checked makes it a menuitemradio (a choice of
+    /// one, e.g. a position); Disabled items stay visible and say why (DisabledReason). Tip is a one-line tooltip.</summary>
+    public sealed record MenuItem(string Key, string Text, IconName? Icon = null, bool Disabled = false, string? DisabledReason = null, bool? Checked = null,
+        string? TestId = null, string? Tip = null, bool Danger = false);
+
+    [Parameter, EditorRequired] public IReadOnlyList<MenuItem> Items { get; set; } = [];
+    /// <summary>Called with the chosen item's key; the menu closes first.</summary>
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+    /// <summary>The button's text; leave empty for an icon-only button (then AriaLabel is required).</summary>
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public IconName? Icon { get; set; } = IconName.MenuElipsisHorizontal;
+    [Parameter] public bool ShowChevron { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Title { get; set; }
+    /// <summary>The menu's accessible name (default: AriaLabel, then Text).</summary>
+    [Parameter] public string? MenuLabel { get; set; }
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Tertiary;
+    [Parameter] public UiSize Size { get; set; } = UiSize.Sm;
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Opens the list from the button's left edge (default: right-aligned, so a menu at the end of a row stays on screen).</summary>
+    [Parameter] public bool AlignStart { get; set; }
+    [Parameter] public string? TriggerTestId { get; set; }
+    /// <summary>Arrow Up/Down, Home and End on the CLOSED button go here instead of opening the menu.</summary>
+    [Parameter] public EventCallback<KeyboardEventArgs> OnTriggerKey { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-menu-" + Guid.NewGuid().ToString("N")[..8];
+    private readonly Dictionary<int, ElementReference> _itemRefs = new();
+    private Button? _trigger;
+    private bool _open;
+    private int _active = -1;
+    private int? _focusAfterRender;
+
+    public bool IsOpen => _open;
+
+    /// <summary>Moves keyboard focus to the menu's button (e.g. back to a row's handle after it moved).</summary>
+    public Task FocusAsync() => _trigger?.FocusAsync(preventScroll: true) ?? Task.CompletedTask;
+
+    private Task ToggleAsync() => _open ? CloseAsync(true) : OpenAsync(first: true);
+
+    private Task OpenAsync(bool first)
+    {
+        _open = true;
+        _active = first ? Next(-1, 1) : Next(Items.Count, -1);
+        _focusAfterRender = _active;
+        return Task.CompletedTask;
+    }
+
+    private async Task CloseAsync(bool focusTrigger)
+    {
+        _open = false;
+        _active = -1;
+        _focusAfterRender = null;
+        if (focusTrigger) { StateHasChanged(); await FocusAsync(); }
+    }
+
+    private async Task ChooseAsync(MenuItem item)
+    {
+        if (item.Disabled) return;
+        await CloseAsync(true);
+        await OnSelect.InvokeAsync(item.Key);
+    }
+
+    /// <summary>The next enabled item from <paramref name="from"/> in direction <paramref name="step"/>, wrapping; -1 when none is enabled.</summary>
+    private int Next(int from, int step)
+    {
+        for (var n = 1; n <= Items.Count; n++)
+        {
+            var i = ((from + step * n) % Items.Count + Items.Count) % Items.Count;
+            if (!Items[i].Disabled) return i;
+        }
+        return -1;
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (Disabled || Items.Count == 0) return;
+        if (!_open)
+        {
+            if (e.Key is "ArrowDown" or "ArrowUp" or "Home" or "End" && OnTriggerKey.HasDelegate) { await OnTriggerKey.InvokeAsync(e); return; }
+            if (e.Key == "ArrowDown") await OpenAsync(first: true);
+            else if (e.Key == "ArrowUp") await OpenAsync(first: false);
+            return;
+        }
+        switch (e.Key)
+        {
+            case "Escape" or "Tab": await CloseAsync(true); break;
+            case "ArrowDown": _active = Next(_active, 1); _focusAfterRender = _active; break;
+            case "ArrowUp": _active = Next(_active < 0 ? Items.Count : _active, -1); _focusAfterRender = _active; break;
+            case "Home": _active = Next(-1, 1); _focusAfterRender = _active; break;
+            case "End": _active = Next(Items.Count, -1); _focusAfterRender = _active; break;
+            // Default actions are prevented while open (no page scroll), so Enter and Space choose here.
+            case "Enter" or " " or "Spacebar":
+                if (_active >= 0 && _active < Items.Count) await ChooseAsync(Items[_active]);
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_open || _focusAfterRender is not { } index || index < 0 || !_itemRefs.TryGetValue(index, out var element)) return;
+        _focusAfterRender = null;
+        try { await element.FocusAsync(preventScroll: true); }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
+    }
+}

@@ -1,0 +1,131 @@
+@typeparam TItem
+@* ReorderList (kit, 2026-12-13, Test Planning settings overhaul): an ordered list the user rearranges — one handle per row instead of ↑/↓ on
+   every row. The handle is the only control: drag the row (pointer), press Arrow Up/Down on the handle (one place), Home/End (to the top or the
+   bottom), or click it for a «Move» menu (touch and pointer users without dragging). A move is announced politely («Testtilfeller: position 2 of
+   5») and focus stays on the moved row's handle. The list never reorders itself: it reports the new order (ItemsChanged) and shows what the
+   caller passes back, so it cannot flip on its own events. Texts follow Norwegian (default English). *@
+<div class="@UiClass.Join("ui-reorder", Disabled ? "is-disabled" : null, Class)" @attributes="AdditionalAttributes">
+    <ol class="ui-reorder-list" aria-label="@Label" aria-describedby="@(_id + "-hint")">
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var index = i;
+            var item = Items[i];
+            var key = KeyOf(item);
+            var name = NameOf(item);
+            <li @key="key" class="@UiClass.Join("ui-reorder-item", _dragKey == key ? "is-dragging" : null, _overIndex == index && _dragKey is not null && _dragKey != key ? "is-drop-target" : null)"
+                draggable="@(Disabled ? "false" : "true")" data-key="@key" data-index="@index"
+                @ondragstart="() => _dragKey = key" @ondragend="() => { _dragKey = null; _overIndex = null; }"
+                @ondragenter="() => _overIndex = index" @ondragover:preventDefault="true" @ondrop="() => DropAsync(index)">
+                <MenuButton @ref="_handles[key]" Icon="IconName.ArrowsUpDown" AriaLabel="@HandleLabel(name, index)" Title="@HandleTip" MenuLabel="@MoveMenuLabel(name)"
+                            Disabled="@Disabled" Items="@MoveItems(index)" OnSelect="k => MoveByChoiceAsync(key, k)" OnTriggerKey="e => KeyAsync(e, key)"
+                            Class="ui-reorder-handle" TriggerTestId="@HandleTestId" data-key="@key" />
+                <div class="ui-reorder-content">@ItemTemplate(item)</div>
+            </li>
+        }
+    </ol>
+    <span id="@(_id + "-hint")" class="ui-visually-hidden">@HandleTip</span>
+    <span class="ui-visually-hidden" role="status" aria-live="polite" data-testid="@AnnouncementTestId">@_announcement</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    /// <summary>The new order after a move; pass it back as Items.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<TItem>> ItemsChanged { get; set; }
+    /// <summary>A stable key per item (the row's identity while it moves).</summary>
+    [Parameter, EditorRequired] public Func<TItem, string> ItemKey { get; set; } = default!;
+    /// <summary>The item's name in handle labels and announcements.</summary>
+    [Parameter, EditorRequired] public Func<TItem, string> ItemName { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    /// <summary>The list's accessible name, e.g. «Order of the top row».</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Norwegian { get; set; }
+    [Parameter] public string? HandleTestId { get; set; }
+    [Parameter] public string? AnnouncementTestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-reorder-" + Guid.NewGuid().ToString("N")[..8];
+    private readonly Dictionary<string, MenuButton> _handles = new(StringComparer.Ordinal);
+    private string? _dragKey, _focusKey, _announcement;
+    private int? _overIndex;
+
+    private string KeyOf(TItem item) => ItemKey(item);
+    private string NameOf(TItem item) => ItemName(item);
+
+    private string HandleTip => Norwegian
+        ? "Dra raden, eller bruk pil opp/ned (Home/End: øverst/nederst). Klikk for menyen «Flytt»."
+        : "Drag the row, or press Arrow Up/Down (Home/End: top/bottom). Click for the Move menu.";
+
+    private string HandleLabel(string name, int index) => Norwegian
+        ? $"Flytt «{name}», nummer {index + 1} av {Items.Count}"
+        : $"Move «{name}», position {index + 1} of {Items.Count}";
+
+    private string MoveMenuLabel(string name) => Norwegian ? $"Flytt «{name}»" : $"Move «{name}»";
+
+    private IReadOnlyList<MenuButton.MenuItem> MoveItems(int index)
+    {
+        var first = index == 0;
+        var last = index == Items.Count - 1;
+        string AtTop() => Norwegian ? "Står allerede øverst" : "Already at the top";
+        string AtBottom() => Norwegian ? "Står allerede nederst" : "Already at the bottom";
+        return
+        [
+            new("up", Norwegian ? "Flytt opp" : "Move up", IconName.ArrowUp, first, AtTop(), TestId: "ui-reorder-up"),
+            new("down", Norwegian ? "Flytt ned" : "Move down", IconName.ArrowDown, last, AtBottom(), TestId: "ui-reorder-down"),
+            new("top", Norwegian ? "Flytt øverst" : "Move to the top", null, first, AtTop(), TestId: "ui-reorder-top"),
+            new("bottom", Norwegian ? "Flytt nederst" : "Move to the bottom", null, last, AtBottom(), TestId: "ui-reorder-bottom"),
+        ];
+    }
+
+    private int IndexOf(string key)
+    {
+        for (var i = 0; i < Items.Count; i++) if (KeyOf(Items[i]) == key) return i;
+        return -1;
+    }
+
+    private Task KeyAsync(KeyboardEventArgs e, string key)
+    {
+        var from = IndexOf(key);
+        if (from < 0) return Task.CompletedTask;
+        var to = e.Key switch { "ArrowUp" => from - 1, "ArrowDown" => from + 1, "Home" => 0, "End" => Items.Count - 1, _ => from };
+        return MoveAsync(from, to, focus: true);
+    }
+
+    private Task MoveByChoiceAsync(string key, string choice)
+    {
+        var from = IndexOf(key);
+        var to = choice switch { "up" => from - 1, "down" => from + 1, "top" => 0, "bottom" => Items.Count - 1, _ => from };
+        return MoveAsync(from, to, focus: true);
+    }
+
+    private Task DropAsync(int target)
+    {
+        var from = _dragKey is { } k ? IndexOf(k) : -1;
+        _dragKey = null; _overIndex = null;
+        return MoveAsync(from, target, focus: false);
+    }
+
+    /// <summary>Moves one item from <paramref name="from"/> to <paramref name="to"/> (clamped) and reports the new order.</summary>
+    private async Task MoveAsync(int from, int to, bool focus)
+    {
+        if (Disabled || from < 0 || from >= Items.Count) return;
+        to = Math.Clamp(to, 0, Items.Count - 1);
+        if (to == from) return;
+        var list = Items.ToList();
+        var item = list[from];
+        list.RemoveAt(from);
+        list.Insert(to, item);
+        var name = NameOf(item);
+        _announcement = Norwegian ? $"«{name}» er nå nummer {to + 1} av {list.Count}." : $"«{name}»: position {to + 1} of {list.Count}.";
+        if (focus) _focusKey = KeyOf(item);
+        await ItemsChanged.InvokeAsync(list);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusKey is not { } key || !_handles.TryGetValue(key, out var handle)) return;
+        _focusKey = null;
+        await handle.FocusAsync();
+    }
+}
