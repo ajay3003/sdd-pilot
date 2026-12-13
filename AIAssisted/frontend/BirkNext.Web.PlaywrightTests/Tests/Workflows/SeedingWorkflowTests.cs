@@ -43,7 +43,11 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             sources.Should().Contain(s => s.StartsWith("testplan-templates/")).And.Contain(s => s.StartsWith("test-data/"));
             var templatesRow = page.Locator("[data-testid=seeded-content-row][data-source=testplan-templates]");
             await Assertions.Expect(templatesRow.GetByTestId("seeded-content-mark")).ToBeVisibleAsync();
-            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-restore")).ToBeVisibleAsync();
+            // 2026-12-11 (user: «looks like 2 buttons do same job»): «Restore missing» is offered only while something IS missing; with every
+            // built-in template present the row says «Everything is present» and offers only the reset. Step 2 sees it appear after a delete.
+            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-set")).ToHaveAttributeAsync("data-missing", "0", new() { Timeout = 60000 });
+            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-state")).ToContainTextAsync("Everything is present");
+            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-restore")).ToHaveCountAsync(0);
             await Assertions.Expect(templatesRow.GetByTestId("seeded-content-reset")).ToBeVisibleAsync();
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "seeding-overview.png"), FullPage = true });
 
@@ -63,6 +67,12 @@ public sealed class SeedingWorkflowTests(ITestOutputHelper output) : IAsyncLifet
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("mtpt-seed-set")).ToHaveAttributeAsync("data-missing", "1", new() { Timeout = 120000 });
             await Assertions.Expect(template).ToHaveCountAsync(0, new() { Timeout = 30000 }); // a delete (archive) stays after a reload
+            // The same set in System Settings → Seeded content now offers «Restore missing (1)» (shown only while something is missing).
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=seeded-content", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-set")).ToHaveAttributeAsync("data-missing", "1", new() { Timeout = 120000 });
+            await Assertions.Expect(templatesRow.GetByTestId("seeded-content-restore")).ToContainTextAsync("Restore missing (1)");
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=manual-testing&tab=plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page.GetByTestId("mtpt-seed-set")).ToHaveAttributeAsync("data-missing", "1", new() { Timeout = 120000 });
             await page.GetByTestId("mtpt-seed-restore").ClickAsync();
             await Assertions.Expect(template).ToHaveCountAsync(1, new() { Timeout = 30000 });
             await Assertions.Expect(template.GetByTestId("mtpt-kind")).ToHaveTextAsync("Built-in");
