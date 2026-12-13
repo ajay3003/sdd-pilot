@@ -10,7 +10,8 @@
    (closed), the check is a compact «Klar for eksport» / «N ting må rettes» with blocking problems always visible and the details in
    «Kontroller før overføring» (closed), and the import guide is behind «Vis importveiledning» (closed). *@
 
-<section class="adx" data-testid="adx" aria-label="Eksporter til fil" aria-busy="@(_busy || _working ? "true" : "false")">
+@* aria-busy until the first check has answered too (2026-12-13): the fields' state and whether «Felt» opens depend on it. *@
+<section class="adx" data-testid="adx" aria-label="Eksporter til fil" aria-busy="@(_busy || _working || (_api is not null && _preview is null && _error is null) ? "true" : "false")">
     @if (_api is null)
     {
         <p class="adx-muted" data-testid="adx-unavailable">Eksport til Azure DevOps er ikke tilgjengelig her.</p>

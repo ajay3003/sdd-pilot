@@ -87,7 +87,11 @@ public sealed class ManualTestingReloadTests : IAsyncLifetime
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
             await ReadyAsync(page, "adx");
             var area = $@"{project}\Reload";
-            await page.GetByTestId("adx-fields-edit").Locator(":scope > summary").ClickAsync(); // its own summary, not the nested «Avansert»
+            // «Felt» opens by itself when a field needs a fix (here the empty Area Path); otherwise the tester opens it. ReadyAsync waits for the
+            // first check, which decides that, so a click never closes a fold the page has just opened.
+            var fields = page.GetByTestId("adx-fields-edit");
+            if (await fields.GetAttributeAsync("open") is null) await fields.Locator(":scope > summary").ClickAsync(); // its own summary, not the nested «Avansert»
+            await Assertions.Expect(page.GetByTestId("adx-area")).ToBeVisibleAsync();
             await page.GetByTestId("adx-area").FillAsync(area);
             await page.GetByTestId("adx-area").DispatchEventAsync("change");
             await Assertions.Expect(page.GetByTestId("adx-settings-unsaved")).ToBeVisibleAsync(new() { Timeout = 30000 });
