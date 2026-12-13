@@ -2,8 +2,11 @@
    it matches «Flip a switch…» and the rule «settings use switches only». Before: a plain checkbox in edit mode, «Enabled/Disabled» badges otherwise. *@
 <div class="fv-row">
     <span class="fv-label">@Label</span>
-    @{ var locked = IsLocked || !IsEditMode; }
-    <label class="fv-switch @(locked ? "is-locked" : null)" title="@(IsLocked ? "Always on" : IsEditMode ? null : "Choose Edit to change this setting")">
+    @* 2026-12-13 (user: «Execute manual tests in BirkNext is DISABLED. Why? I cant enable it»): with OnRequestEdit the switch flips
+       outside edit mode like the Feature Visibility grid — the flip starts editing, nothing changes until Save Settings. *@
+    @{ var flipStartsEdit = OnRequestEdit.HasDelegate && string.IsNullOrWhiteSpace(EditDeniedReason);
+       var locked = IsLocked || (!IsEditMode && !flipStartsEdit); }
+    <label class="fv-switch @(locked ? "is-locked" : null)" title="@SwitchTitle(flipStartsEdit)">
         <input type="checkbox" role="switch" checked="@(IsLocked || Enabled)" disabled="@locked" aria-label="@(string.IsNullOrWhiteSpace(Label) ? AriaLabel : Label)"
                data-testid="@TestId" @onchange="HandleToggle" />
         <span class="fv-switch-track" aria-hidden="true"></span>
@@ -20,7 +23,21 @@
     [Parameter] public bool IsLocked { get; set; }
     [Parameter] public bool IsEditMode { get; set; }
     [Parameter] public EventCallback<bool> OnToggle { get; set; }
+    /// <summary>Starts edit mode when the switch is flipped outside it (then the flip is applied to the edited value).</summary>
+    [Parameter] public EventCallback OnRequestEdit { get; set; }
+    /// <summary>Why this session may not change settings; the switch then stays locked and says so.</summary>
+    [Parameter] public string? EditDeniedReason { get; set; }
 
-    private Task HandleToggle(ChangeEventArgs e) =>
-        OnToggle.InvokeAsync(e.Value is bool b ? b : false);
+    private string? SwitchTitle(bool flipStartsEdit) =>
+        IsLocked ? "Always on"
+        : IsEditMode ? null
+        : EditDeniedReason is { Length: > 0 } denied ? $"Editing is not available: {denied}"
+        : flipStartsEdit ? "Flip to change; nothing changes until you choose Save Settings."
+        : "Choose Edit to change this setting";
+
+    private async Task HandleToggle(ChangeEventArgs e)
+    {
+        if (!IsEditMode && OnRequestEdit.HasDelegate) await OnRequestEdit.InvokeAsync();
+        await OnToggle.InvokeAsync(e.Value is bool b ? b : false);
+    }
 }

@@ -312,7 +312,7 @@ else if (_settings is not null)
                                         Enabled="@(_isEditMode ? _editShowDiagnostics : _editableSettings.Admin.ShowDiagnostics)"
                                         IsLocked="false"
                                         IsEditMode="@_isEditMode"
-                                        OnToggle="@(v => _editShowDiagnostics = v)" />
+                                        OnToggle="@(v => _editShowDiagnostics = v)" OnRequestEdit="EnterEditMode" EditDeniedReason="@(_configAccess?.Allowed == false ? _configAccess.Reason : null)" />
                         </div>
                         @* Manual test execution (2026-11-25): where manual tests are executed. Azure DevOps Test Plans is the default; executing in
                            BirkNext is optional. Applies immediately; recorded runs stay readable when it is switched off. English like the rest of
@@ -323,7 +323,7 @@ else if (_settings is not null)
                                         Enabled="@(_isEditMode ? _editManualExecution : _editableSettings.ManualExecution?.BirkNextEnabled == true)"
                                         IsLocked="false"
                                         IsEditMode="@_isEditMode"
-                                        OnToggle="@(v => _editManualExecution = v)" />
+                                        OnToggle="@(v => _editManualExecution = v)" OnRequestEdit="EnterEditMode" EditDeniedReason="@(_configAccess?.Allowed == false ? _configAccess.Reason : null)" />
                             <p class="settings-card-note" data-testid="manual-execution-note">Off: manual tests are executed in Azure DevOps Test Plans (default). On: testers can also start a test in «Planlegg og klargjør» and record Passed, Failed or Blocked with evidence and history in BirkNext. Results are kept apart and labelled with where the test was executed. Recorded runs can always be read.</p>
                             <h3 class="settings-card-subtitle">Azure DevOps Test Plans</h3>
                             <p class="settings-card-note" data-testid="ado-export-note">Test plans are transferred from Manual Testing → Overfør testplan: as a file (XLSX or CSV, the default) to import in Azure DevOps Test Plans, or sent directly after the test lead approval is confirmed.
