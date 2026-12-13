@@ -108,7 +108,9 @@
 .ui-card-heading { flex: 1 1 auto; min-width: 0; }
 .ui-card-title { margin: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.3; color: var(--ui-color-neutral-text-default); }
 .ui-card-description { margin: var(--ui-space-1) 0 0; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
-.ui-card-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); flex: 0 0 auto; }
+/* 2026-12-13: the actions may shrink (their buttons then wrap onto more rows), so a card with actions fits a 390 px phone; wide screens
+   are unchanged (they shrink only when they would not fit). */
+.ui-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-space-2); flex: 0 1 auto; min-width: 0; }
 .ui-card-body { min-width: 0; }
 .ui-card-footer { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-4); padding-top: var(--ui-space-3); border-top: 1px solid var(--ui-color-neutral-border-subtle); }
 

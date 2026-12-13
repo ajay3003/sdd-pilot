@@ -3,7 +3,9 @@
 .dq-lead { margin: 0 0 var(--ui-space-2); color: var(--ui-color-neutral-text-default); }
 .dq-muted { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
 .dq-how-list, .dq-list { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--ui-space-1); }
-.dq-setup { display: grid; gap: var(--ui-space-3); margin-top: var(--ui-space-3); min-width: 0; }
+/* minmax(0, 1fr): an auto grid track grows to its widest child's min-content — a native select is as wide as its longest option
+   («M2LB · imported dd.MM.yyyy HH:mm · open now») — and pushed the setup past the card at 390 px. The track is the card's width instead. */
+.dq-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3); margin-top: var(--ui-space-3); min-width: 0; }
 .dq-setup ::deep .dq-project { width: min(32rem, 100%); }
 .dq-setup ::deep .ui-select-field { width: min(32rem, 100%); }
 .dq-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); margin-top: var(--ui-space-1); }
@@ -11,7 +13,7 @@
 .dq-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin-bottom: var(--ui-space-2); }
 .dq-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin: var(--ui-space-3) 0 var(--ui-space-2); }
 .dq-filters ::deep .ui-search { flex: 1 1 14rem; min-width: 0; }
-.dq-results { display: grid; gap: var(--ui-space-2); min-width: 0; }
+.dq-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); min-width: 0; }
 .dq-group-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); }
 .dq-detail td { background: var(--ui-color-neutral-background-tinted); }
 .dq-records { margin: var(--ui-space-1) 0; padding-left: 1.25rem; max-height: 24rem; overflow-y: auto; }
@@ -19,4 +21,4 @@
 .dq-recent { margin-top: var(--ui-space-4); min-width: 0; }
 .dq-recent-title { font-size: var(--ui-font-size-md); margin: 0 0 var(--ui-space-2); }
 .dq-recent ::deep .dq-recent-current td { background: var(--ui-color-accent-surface-tinted); }
-.dq-after { display: grid; gap: var(--ui-space-3); min-width: 0; }
+.dq-after { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-3); min-width: 0; }

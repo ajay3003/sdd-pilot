@@ -37,6 +37,25 @@ public sealed class DataQualityRealM2lbTests(ITestOutputHelper output) : IAsyncL
     private static Task Shot(IPage page, string name) => page.ScreenshotAsync(new() { Path = Path.Combine(RealM2lb.Shots, name), FullPage = true });
     private static Task<bool> HorizontalScrollAsync(IPage page) => page.EvaluateAsync<bool>("document.documentElement.scrollWidth > document.documentElement.clientWidth");
 
+    /// <summary>When the page scrolls sideways: the innermost elements past the right edge (outside any scroll box), with their parents, so a
+    /// failure names what is too wide.</summary>
+    private static async Task<string> TooWideAsync(IPage page) => !await HorizontalScrollAsync(page) ? "" : " — too wide: " + await page.EvaluateAsync<string>("""
+        () => {
+          const w = document.documentElement.clientWidth, out = [];
+          const name = e => e.tagName.toLowerCase() + (e.dataset.testid ? `[${e.dataset.testid}]` : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+          const scrolls = e => { for (let p = e.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden') return true; } return false; };
+          for (const e of document.querySelectorAll('body *')) {
+            const r = e.getBoundingClientRect();
+            if (r.width === 0 || r.right <= w + 1 || scrolls(e)) continue;
+            if ([...e.children].some(c => c.getBoundingClientRect().right > w + 1)) continue;
+            const path = []; for (let p = e; p && p !== document.body && path.length < 5; p = p.parentElement) path.push(name(p));
+            out.push(`${path.join(' < ')} (right ${Math.round(r.right)} px, width ${Math.round(r.width)} px)`);
+            if (out.length >= 6) break;
+          }
+          return out.join(' | ');
+        }
+        """);
+
     [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
     public async Task Run_all_Data_Quality_checks_on_M2LB_and_read_the_result_by_project_name()
     {
@@ -86,7 +105,7 @@ public sealed class DataQualityRealM2lbTests(ITestOutputHelper output) : IAsyncL
             output.WriteLine($"[DQ{++step}] Summary «{(await page.GetByTestId("dq-workload").InnerTextAsync()).Trim()}»");
             await Shot(page, "dq-01-setup.png");
             await page.SetViewportSizeAsync(390, 844);
-            (await HorizontalScrollAsync(page)).Should().BeFalse("the setup fits a 390 px phone");
+            (await HorizontalScrollAsync(page)).Should().BeFalse("the setup fits a 390 px phone" + await TooWideAsync(page));
             await Shot(page, "dq-02-setup-390.png");
             await page.SetViewportSizeAsync(1440, 900);
 
@@ -135,7 +154,7 @@ public sealed class DataQualityRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await StableRender.AssertStableAsync(page, "Data Quality result");
             await Shot(page, "dq-03-result.png");
             await page.SetViewportSizeAsync(390, 844);
-            (await HorizontalScrollAsync(page)).Should().BeFalse("the result fits a 390 px phone (wide tables scroll inside their own box)");
+            (await HorizontalScrollAsync(page)).Should().BeFalse("the result fits a 390 px phone (wide tables scroll inside their own box)" + await TooWideAsync(page));
             await Shot(page, "dq-04-result-390.png");
 
             pageErrors.Should().BeEmpty();
