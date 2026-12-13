@@ -21,7 +21,7 @@
     <p>A multi-package project is normal: for example application source in one package, authored documentation in another, and contracts or infrastructure in a third.</p>
 
     <h3 id="project-tab" class="ug-subtitle">Evidence roles on the Project tab</h3>
-    <div class="ug-table-scroll" role="region" aria-label="Project evidence roles" tabindex="0"><table class="ug-table">
+    <Table Caption="Project evidence roles" Zebra="true" Compact="true" role="region" aria-label="Project evidence roles" tabindex="0">
         <thead><tr><th scope="col">Role</th><th scope="col">Default</th><th scope="col">Used by</th></tr></thead>
         <tbody>
             <tr><th scope="row">Application source</th><td>Required · one package</td><td>Project definition (main application)</td></tr>
@@ -31,7 +31,7 @@
             <tr><th scope="row">Supporting/shared source</th><td>Optional</td><td>Integration discovery and source reviews</td></tr>
             <tr><th scope="row">Generated documentation</th><td>Optional · one package</td><td>Generated Documentation Health and Documentation Drift</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <ul class="ug-list">
         <li><strong>1 · Target Application first:</strong> choose the application on the Target Application tab — detected applications, documentation projects and names already used by a Target Environment. Infrastructure, contract, shared-library and generated-docs packages are evidence, never an application. <em>+ Add application manually</em> names one before any evidence exists. Without a Target Application, the Project tab shows <em>Target Application required</em>. Changing the application archives the previous application's evidence (never deletes it); choosing it again restores it.</li>
         <li><strong>2 · Confirm its evidence:</strong> a checklist per role. <em>Strong match</em> (the project's own package, an existing binding, an import recorded under the project's name) is selected by default; <em>Possible match</em> (name similarity only) never is. Each suggestion says why. Deselect anything; a deselection is remembered and never silently undone. <em>+ Add imported package</em> adds another compatible import.</li>

@@ -168,7 +168,7 @@
     <p data-testid="guide-mt-status-lead">In <em>Planlegg og klargjør</em>, each test case has one status. The action bar at the bottom of the case shows it as a chip. Next to the chip is
         the usual next step, and <em>?</em> opens the flow. Click the chip to choose another status. Each choice says when to use it. A status says how far the <em>text</em> of the case
         has come. It never says the test has been run: results are recorded in <em>Testgjennomføring</em>.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Test case status" tabindex="0" data-testid="guide-mt-status"><table class="ug-table">
+    <Table Caption="Test case status" Zebra="true" Compact="true" role="region" aria-label="Test case status" tabindex="0" data-testid="guide-mt-status">
         <thead><tr><th>Status</th><th>Use it when</th><th>Next step</th></tr></thead>
         <tbody>
             <tr><td>«Utkast»</td><td>The case was proposed by BirkNext or is still being written. Nobody has checked it.</td><td>«Klar for gjennomgang» when you are done writing.</td></tr>
@@ -177,7 +177,7 @@
             <tr><td>«Godkjent for kjøring»</td><td>The case is correct and can be run. It is not run yet.</td><td>Run it in <em>Testgjennomføring</em>. «Trekk tilbake godkjenning» sends it back to review if it must change.</td></tr>
             <tr><td>«Fjernet»</td><td>The case is removed from this test plan, for example because it is covered elsewhere. You write why. Set with <em>Fjern fra testplanen …</em> in the case's ⋯ menu.</td><td>«Ta med igjen» in the same menu if it should be tested after all.</td></tr>
             <tr><td>«Erstattet»</td><td>Set by BirkNext when the source replaced the scenario.</td><td>Nothing.</td></tr>
-        </tbody></table></div>
+        </tbody></Table>
     <p>A single tester can approve directly from «Utkast»: the chip menu offers «Godkjenn for kjøring». Some markers are not statuses: <em>Hindring</em>, <em>Kildekonflikt</em> and
         <em>Kilden er endret</em>. They are shown on their own, and the bar lists them under «Hindrer godkjenning» until they are resolved.</p>
     <p data-testid="guide-mt-status-placement">Where you see a case's status: on each case in the left-hand list, and in the bar at the bottom of the open case. The chips above the list
@@ -189,7 +189,7 @@
         the case gets the status <em>Fjernet</em> with your reason. It is no longer run, counted, exported to Azure DevOps or part of the plan's status, but nothing is lost:
         its history, its results, its Azure DevOps link and its link to the user story and acceptance criterion are kept, and <em>Ta med igjen</em> brings it back.
         <strong>Slett testtilfellet …</strong> removes a case for good, and is only for a case you wrote by hand that nobody has used yet.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Remove or delete" tabindex="0" data-testid="guide-mt-remove-delete-rules"><table class="ug-table">
+    <Table Caption="Remove or delete" Zebra="true" Compact="true" role="region" aria-label="Remove or delete" tabindex="0" data-testid="guide-mt-remove-delete-rules">
         <thead><tr><th>The case …</th><th>Fjern fra testplanen</th><th>Slett</th></tr></thead>
         <tbody>
             <tr><td>was written by hand, never run, reviewed or sent to Azure DevOps</td><td>Yes</td><td>Yes</td></tr>
@@ -198,7 +198,7 @@
             <tr><td>is sent to Azure DevOps, or has been reviewed (any status change)</td><td>Yes</td><td>No</td></tr>
             <tr><td>is in a protected plan (<ProtectedPlanBadge TestId="guide-badge-protected-case" />)</td><td>Yes</td><td>No: a protected plan never deletes a case</td></tr>
             <tr><td>already has the status «Fjernet» or «Erstattet»</td><td>«Ta med igjen» (only for «Fjernet»)</td><td>No</td></tr>
-        </tbody></table></div>
+        </tbody></Table>
     <p data-testid="guide-mt-remove-delete-tooltips">An action that is not allowed is still shown, greyed out. Hold the mouse over it (or move to it with the keyboard) to see why,
         and what to do instead. A removed case stays in its place in the list, with a grey background and a dashed edge; the status filter above the list can hide it.
         In Testoversikt, a scenario whose case was removed is shown as «fjernet fra testplanen med begrunnelse» and is not counted as missing a test case (it does not count as covered either).
@@ -252,7 +252,7 @@
     <h3 id="case-classification" class="ug-subtitle">Testform, Testtype, Utførelse, Prioritet and Testnivå: one question each</h3>
     <p data-testid="guide-mt-classification-lead">Each test case in <em>Planlegg og klargjør</em> answers these questions, one field each, and no choice appears in two fields. Hover a field
         to see its question. They are independent: a security case can be manual, and a functional case can be run with a tool. None of them is a result.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Testform, Testtype, Utførelse, Prioritet and Testnivå" tabindex="0" data-testid="guide-mt-classification"><table class="ug-table">
+    <Table Caption="Testform, Testtype, Utførelse, Prioritet and Testnivå" Zebra="true" Compact="true" role="region" aria-label="Testform, Testtype, Utførelse, Prioritet and Testnivå" tabindex="0" data-testid="guide-mt-classification">
         <thead><tr><th>Field</th><th>It answers</th><th>Choices</th><th>Use it like this</th></tr></thead>
         <tbody>
             <tr><td>«Testform»</td><td>Who is the case for, and which workspace lists it?</td><td>Manuell · Teknisk</td><td>Manuell when a person checks what a user sees or does. Teknisk when the check is an
@@ -268,7 +268,7 @@
                 Integrasjon: two or more systems talking to each other. Ende til ende: a whole user flow across the systems. Integrasjon and Ende til ende open their own detail section (for a
                 functional case). These two are chosen here only: until 2026-12-10 they were also Testtype choices, and an older case with that type is shown with it as its Testnivå and
                 Testtype Funksjonell (saved so with the next <em>Lagre</em>).</td></tr>
-        </tbody></table></div>
+        </tbody></Table>
     <p>A new case starts with the plan's common Testtype, Utførelse, Verktøy and Miljø; change them on the case if it differs. <em>Estimert tid</em> is the time one execution takes,
         in steps of 5 minutes (5, 10, 15 …); a value typed in is rounded to the nearest 5. It is for planning only.</p>
     <h3 id="case-form" class="ug-subtitle">The test case form: cards, filled in for you</h3>
@@ -304,7 +304,7 @@
     <p data-testid="guide-mt-spec-vs-ui-lead">The specification is the source of truth. A difference between the specification and what the application does is
         <strong>never</strong> solved by changing the test case to match the application: the expected result stays as the specification says. What matters is deciding which side
         is wrong, and showing that decision on the case.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Specification and application disagree" tabindex="0" data-testid="guide-mt-spec-vs-ui"><table class="ug-table">
+    <Table Caption="Specification and application disagree" Zebra="true" Compact="true" role="region" aria-label="Specification and application disagree" tabindex="0" data-testid="guide-mt-spec-vs-ui">
         <thead><tr><th>Situation</th><th>Who decides</th><th>What you do with the test case</th></tr></thead>
         <tbody>
             <tr><td>The application is wrong (the specification is right)</td><td>Tester → developer</td><td>Keep the expected result. Run the case and mark the step <em>Feilet</em>,
@@ -315,10 +315,10 @@
                 <em>Venter på svar</em> and say what differs. The specification owner corrects the specification; BirkNext's update flow then offers the new text as a proposal on the case.
                 Do not use <em>Rediger scenario i denne planen</em> to make the case match the application: that hides the disagreement instead of fixing the specification.</td></tr>
             <tr><td>It is unclear which side is right</td><td>The tester asks</td><td><em>Venter på svar</em>, with the question in the reason. Never <em>Godkjent for kjøring</em> until it is answered.</td></tr>
-        </tbody></table></div>
+        </tbody></Table>
     <h3 id="testplan-kinds" class="ug-subtitle">Kinds of test plans: ordinary, seeded, protected and shared</h3>
     <p data-testid="guide-mt-kinds-lead">Every test plan under <a href="/manual-testing/plans">Manuell testing → Testplaner</a> is one of four kinds. The mark next to its name tells you which. The kind decides who creates the plan, whether it can be archived and deleted, what happens after it is deleted, and what a data reset does to it. In every kind you can edit the plan and execute its cases. The only exception is an imported shared copy, which is read-only.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Kinds of test plans" tabindex="0" data-testid="guide-mt-kinds"><table class="ug-table">
+    <Table Caption="Kinds of test plans" Zebra="true" Compact="true" role="region" aria-label="Kinds of test plans" tabindex="0" data-testid="guide-mt-kinds">
         <thead><tr><th scope="col">Kind</th><th scope="col">Who creates it</th><th scope="col">Archive and delete</th><th scope="col">After it is deleted</th><th scope="col">Data reset (Reset everything)</th></tr></thead>
         <tbody>
             <tr data-kind="normal"><th scope="row">Ordinary<br /><span class="mt-muted">no mark</span></th><td>You: <em>+ Ny testplan</em>, scenarios chosen in Finn og forstå, or <em>Kopier testplan</em> on any plan.</td><td>Yes. <em>Arkiver</em> moves it to <em>Arkiverte</em>. There, <em>Gjenopprett</em> brings it back, and <em>Slett …</em> deletes it after you type its name.</td><td>Gone from every list. Its versions and exported snapshots are kept for traceability. It cannot be brought back.</td><td>Kept, unless you tick <em>Ordinary test plans</em>.</td></tr>
@@ -326,7 +326,7 @@
             <tr data-kind="protected"><th scope="row">Protected<br /><ProtectedPlanBadge TestId="guide-badge-protected" /></th><td>BirkNext, from its own plan definition: <em>M03 – Manuell integrasjonstest</em>, <em>M2LB – Admin</em>, and the four M2LB quality plans <em>Ytelsestest</em>, <em>Sikkerhetstest</em>, <em>Personverntest</em> and <em>Universell utforming</em>. These are listed first.</td><td>No. Neither <em>Arkiver</em> nor <em>Slett</em> is offered. A copy of a protected plan is an ordinary plan.</td><td>Not possible. If the plan is missing, it is created again. BirkNext adds each of its own cases only once and never overwrites your edits.</td><td>Kept, unless you tick <em>Protected test plans</em>. It is then created again from BirkNext's definition, without your changes.</td></tr>
             <tr data-kind="shared"><th scope="row">Shared<br /><SharedPlanBadge TestId="guide-badge-shared" /> <SharedPlanBadge Owner="…" TestId="guide-badge-shared-copy" /></th><td>You make an ordinary or seeded plan shared with <em>Del testplan</em>. Another tester imports a read-only copy (<em>Delt av …</em>) with <em>Importer testplan</em>.</td><td>Your own shared plan, yes, like an ordinary plan. An imported copy can be archived; to change it, make a copy.</td><td>Your own shared plan: as for the kind it was before you shared it. An imported copy: as for an ordinary plan.</td><td>Kept, unless you tick <em>Shared test plans</em>. The files in the shared folder stay.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <p data-testid="guide-mt-kinds-blockers">A plan can name a prerequisite that is outside your control, for example a setting that the Azure DevOps administrators must turn on. Every case in the plan then shows <em>Blokkert av forutsetning</em> and counts as a hindrance until the prerequisite is met; the two M2LB Renovate plans work like this. Things you check yourself before you start, such as test users and test data, are not prerequisites like this. They are written in the plan's description under <em>Før du starter</em>, as in <em>M2LB – Iterasjon 14</em>.</p>
     <p data-testid="guide-testplan-filters"><strong>Finding a test plan.</strong> Above <em>Testplaner</em> in Manuell testing and Teknisk testing you can search (name, US number or iteration) and filter by <em>Status</em>, <em>Kjøring</em> (Ikke kjørt, Pågår, Feilet, Ferdig), <em>Gjennomføring</em> (Automatisert, Manuell or Blandet; then <em>Verktøy</em>, such as API Quality Review), <em>Opprinnelse</em> (Egne, Fra BirkNext, Fra BirkNext · felles, Delt med meg) and, under <em>Flere filtre</em>, <em>Kilde</em>. Choosing two options in one filter shows plans with either; two filters narrow each other. <em>Trenger handling</em> shows the plans that wait for an answer, must be reviewed against the source or have failed. The choice is remembered per workspace in this browser; <em>Nullstill filtre</em> clears it.</p>
     <p data-testid="guide-testplan-api-review-badge"><strong>«Sjekkes av API review».</strong> A test plan with cases that name checks of Run API Quality Review in «Sjekk i API review» shows this badge next to <em>Automatisert</em>. Those cases get their results from each review run (by «API Quality Review»); see <a href="@UserGuideContent.Href("aqr-review-checked")">Testplans checked by API review</a>.</p>
@@ -335,7 +335,7 @@
     <p data-testid="guide-seeding-panel">Wherever seeded content is shown, the same panel shows what is missing or edited and the same two actions — on Test Data, Prosjektkilder, the manual vs technical rules, Connected systems (Integration catalog and the Altinn system) and Integration Quality Review → Skolenærvær:</p>
     <SeedSetPanel Trigger="Seeded when M2LB is imported" Name="Kode 6/7" Items="6" Missing="1" Edited="2" KeptOnReset="Rows you added are kept." TestId="guide-seed-panel" />
     <p data-testid="guide-seeding-overview"><strong>System Settings → Seeded content</strong> lists everything BirkNext seeded for the open project and the active Target Environment in one place, with the same actions.</p>
-    <div class="ug-table-scroll" role="region" aria-label="How seeding is applied" tabindex="0" data-testid="guide-seeding"><table class="ug-table">
+    <Table Caption="How seeding is applied" Zebra="true" Compact="true" role="region" aria-label="How seeding is applied" tabindex="0" data-testid="guide-seeding">
         <thead><tr><th scope="col">What</th><th scope="col">Seeded when</th><th scope="col">You delete it</th><th scope="col">Data reset</th></tr></thead>
         <tbody>
             <tr data-seed="protected-plans"><th scope="row">Protected test plans<br /><span class="mt-muted">M03, M2LB – Admin, Ytelse, Sikkerhet, Personvern, Universell utforming</span></th><td>The application is imported (recognised by its application key or its source folders), the first time the project's test plans are read.</td><td>Not possible. A missing one is created again.</td><td>Kept, unless <em>Protected test plans</em> is ticked under <em>Reset everything</em>; then created again from BirkNext's definition.</td></tr>
@@ -353,7 +353,7 @@
             <tr data-seed="target-environments"><th scope="row">Target Environments<br /><span class="mt-muted">QA, Development, Local and Production</span></th><td>When BirkNext starts with no saved environments, and after a reset.</td><td>Stays deleted. <em>Restore missing</em> adds a missing environment type back as shipped.</td><td>Seeded again, like a fresh installation.</td></tr>
             <tr data-seed="system-guide"><th scope="row">Curated system guides<br /><span class="mt-muted">System Understanding</span></th><td>When the open project's import is a source the guide describes; opening the system guides applies it too.</td><td>Guide revisions are never deleted. Change it through a draft, which is reviewed as usual.</td><td>Seeded again when the import is recognised or the guides are opened.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <p data-testid="guide-seeding-common">The same rule applies to everything seeded:</p>
     <ol data-testid="guide-seeding-common-rule">
         <li><strong>The mark.</strong> Seeded content shows the plant mark (<SeedTag Text="Seeded" Title="Its tooltip says when it is seeded." />); its tooltip says when it is seeded.</li>
@@ -365,7 +365,7 @@
     <h4 class="ug-subtitle" id="seeding-default">Restore missing or Reset to default: does it overwrite my changes?</h4>
     <p data-testid="guide-seeding-default-lead">Every kind of seeded content has two ways back to BirkNext's original. <strong>Restore missing</strong> is always safe: it only adds what is gone. <em>Restore missing</em> is shown only while something is missing, with the number in brackets; when everything is present only <em>Reset to default…</em> is there. Hover either button to see what it does. <strong>Reset to default</strong> overwrites your edits to what BirkNext seeded with its original values, so it asks first and says how many edited items it will change. </p>
     <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="guide-seeding-only-seeded"><strong>Reset to default rolls back only what BirkNext seeded.</strong> What you added yourself is kept: your own cases in a seeded test plan, your own rows in a seeded data set, your own Test Data, your own rules and your own Prosjektkilder.</Alert>
-    <div class="ug-table-scroll" role="region" aria-label="Restore missing and Reset to default" tabindex="0" data-testid="guide-seeding-default"><table class="ug-table">
+    <Table Caption="Restore missing and Reset to default" Zebra="true" Compact="true" role="region" aria-label="Restore missing and Reset to default" tabindex="0" data-testid="guide-seeding-default">
         <thead><tr><th scope="col">What</th><th scope="col">Restore missing (keeps your changes)</th><th scope="col">Reset to default (overwrites your changes)</th><th scope="col">Are your changes kept anywhere?</th></tr></thead>
         <tbody>
             <tr><th scope="row">Seeded test plan</th><td>A deleted plan: <em>Arkiverte → Hent på nytt fra BirkNext</em> (a fresh copy, with the Test Data it uses).</td><td><em>⋯ → Tilbakestill til BirkNext-standard …</em> (on the plan or in the Testplaner list): BirkNext's cases get their original content and group again, and BirkNext's cases that were removed (<em>Fjernet</em>) are taken back in. <strong>Cases you added yourself are kept as they are</strong>, and so are the plan's name, tags, automation, runs and results.</td><td>Yes. Every case keeps its edit history, and the plan's earlier revisions are kept.</td></tr>
@@ -380,11 +380,11 @@
             <tr><th scope="row">Target Environments</th><td><em>Restore missing</em> above the environment list: a deleted QA, Development, Local or Production environment comes back as shipped.</td><td><em>Reset to default…</em> above the list resets every seeded environment and brings back a missing one; <em>Reset</em> on one environment resets only that one (thresholds, default security headers, engines). Environments you made, and each environment's name, type, target URL and what you added to its security expectations, are kept.</td><td>Yes for what you added; the reset values are BirkNext's defaults.</td></tr>
             <tr><th scope="row">Curated system guide</th><td>Nothing can go missing: revisions are never deleted.</td><td><em>Reset to default…</em> in System Settings → Seeded content: BirkNext's curated content becomes a new draft that needs review again.</td><td>Yes: every earlier revision, published ones included, is kept.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <p data-testid="guide-seeding-presets">Not seeded content: the built-in <em>generation profiles</em> in Schema Studio are presets worked out for each schema and never stored, so nothing can be edited, deleted or go missing; <em>Clone</em> one to make your own. They wear the seed mark so you can tell them from yours.</p>
     <p data-testid="guide-seeding-no-settings">There are no settings for seeding: the rule above is fixed, and <em>Restore missing</em> and <em>Reset to default</em> are how you control it.</p>
     <h4 class="ug-subtitle" id="seeding-actions">What you can and cannot do with seeded content</h4>
-    <div class="ug-table-scroll" role="region" aria-label="Actions on seeded content" tabindex="0" data-testid="guide-seeding-actions"><table class="ug-table">
+    <Table Caption="Actions on seeded content" Zebra="true" Compact="true" role="region" aria-label="Actions on seeded content" tabindex="0" data-testid="guide-seeding-actions">
         <thead><tr><th scope="col">What</th><th scope="col">You can</th><th scope="col">You cannot</th></tr></thead>
         <tbody>
             <tr><th scope="row">Seeded test plan</th><td>Everything you can do with your own plan: edit cases and steps, add your own cases, rename, change tags, <em>Automatisering og verktøy</em>, move cases between Manual and Technical, execute, copy, share, archive and delete. Accept or reject BirkNext's later proposals on a case. <em>Tilbakestill til BirkNext-standard …</em> rolls back BirkNext's cases and keeps yours.</td><td>Have it come back by itself after you deleted it (use <em>Hent på nytt fra BirkNext</em>). Get BirkNext's later changes silently: they are always offered as proposals.</td></tr>
@@ -397,7 +397,7 @@
             <tr><th scope="row">Skolenærvær default setup</th><td>Change or clear every value it filled, delete the report-intake integration, <em>Legg tilbake det som mangler</em> and <em>Tilbakestill til BirkNext-standard …</em>.</td><td>Receive it in Production. Have it touch trust, secrets, identities or attestations.</td></tr>
             <tr data-seed-action="unattended-login"><th scope="row">Seeded unattended login</th><td>Change the application URL, the test identity and the success checks with <em>Edit</em>, enter the password, switch it on, validate it, remove it, and bring it back with <em>Restore missing</em>.</td><td>Have BirkNext seed the password: secrets are never seeded, so unattended login stays off until you enter it. Have a removed configuration come back by itself.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <p data-testid="guide-seeding-rules">In short: <strong>a delete by you stays deleted</strong> until you ask for it back, and <strong>a reset works like a fresh installation</strong>, so what the reset removed is seeded again when the application is imported again. Seeded values are synthetic; fill in the real ids of your target environment (for example the US 52881 children's <em>barnRegistreringId</em> in QA) in Test Data. Until then the cases that use them refuse to run instead of passing. <strong>Passwords and other secrets are never seeded</strong>: seeded unattended login brings the test identity and the application, and stays off until you enter the password once.</p>
     <h3 id="manual-technical-rules" class="ug-subtitle">Manual vs technical rules: which scenarios are for manual testing</h3>
     <p data-testid="guide-mt-rules-lead">A project's specifications hold far more scenarios and requirements than a manual tester should test by hand: adapters, replay jobs, platform and operations documents are tested by developers and pipelines. <a href="/admin/system-settings?section=manual-testing&tab=classification">System Settings → Test Planning → Manual vs technical rules</a> says, <strong>per project</strong>, which ones are for <em>manual</em> testing and which are <em>technical</em>. Finn og forstå, Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing all follow the same rules. Choose the project at the top of the page; the rules of each project are kept separately.</p>
@@ -418,13 +418,13 @@
     </ul>
     <h3 id="testplan-grouping-templates" class="ug-subtitle">Grouping of generated test plans and empty test plan templates</h3>
     <p data-testid="guide-mt-grouping">Two settings under <a href="/admin/system-settings?section=manual-testing&tab=plans">System Settings → Test Planning → Test plan grouping and templates</a> decide how a new test plan's suites (groups) look. They are used in two different places:</p>
-    <div class="ug-table-scroll" role="region" aria-label="Grouping and templates" tabindex="0" data-testid="guide-mt-grouping-table"><table class="ug-table">
+    <Table Caption="Grouping and templates" Zebra="true" Compact="true" role="region" aria-label="Grouping and templates" tabindex="0" data-testid="guide-mt-grouping-table">
         <thead><tr><th scope="col">Setting</th><th scope="col">Used when</th><th scope="col">What the new test plan gets</th></tr></thead>
         <tbody>
             <tr><th scope="row">Grouping of generated test plans</th><td>You choose scenarios in Finn og forstå and make a test plan from them.</td><td>A test case for each scenario, put in suites by the chosen grouping, for example <em>Testnivå → Funksjonelt område</em> (recommended): Ende til ende, Integrasjon and Komponent at the top, functional areas under them. This is only the default; you can pick another grouping in the dialog.</td></tr>
             <tr><th scope="row">Empty test plan templates</th><td><em>Ny testplan → Fra mal</em> under Testplaner.</td><td>The template's suites and <strong>no</strong> test cases: you add them yourself. Built-in templates cannot be changed; <em>Duplicate</em> makes an editable copy, and <em>Archive</em> hides a custom template from the list.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
     <p>Neither setting ever changes an existing test plan. <em>Use the recommended grouping</em> on the grouping setting changes only the grouping; the Testoversikt layout is restored on its own tab.</p>
     <ul data-testid="guide-mt-plans">
         <li id="module-choice" data-testid="guide-module-choice"><strong>The module list: Velg modul, Alle moduler and På tvers av moduler.</strong> In a project with several modules (a monorepo such as M2LB), every module list in BirkNext is the same list, with the same words: in Manual and Technical Testing it is Norwegian, in the explorers and other pages English. On Testoversikt, Teknisk testoversikt, Finn og forstå and Finn og analyser it starts on <em>Velg modul</em>, and nothing is read for the whole project until you choose: a module (only that module's scenarios — the same rule on the server and on both boards), <em>Alle moduler</em> (everything; slower), or <em>På tvers av moduler</em> (only the flows and journeys whose files lie in two or more modules, and application-level flows no module owns). A flow that runs through two modules is listed once, under <em>På tvers av moduler</em>, never in each module; a module's own guide scenarios and journeys stay in that module. The filters on other pages (Delivery, Contract Testing, Documentation Drift, Implementation Gaps …) start on the module you already work in when it is one of theirs, and <em>All modules</em> otherwise.</li>

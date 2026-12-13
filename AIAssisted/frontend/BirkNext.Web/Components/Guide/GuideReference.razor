@@ -7,13 +7,13 @@
     <h2 id="status-reference-title" class="ug-section-title" tabindex="-1">Status meanings</h2>
     <GuideArticleMeta Topic="status-reference" />
     <p class="ug-lead">One vocabulary across BirkNext. Each status describes one dimension only — the word, not the colour, carries the meaning.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Status meanings" tabindex="0"><table class="ug-table ug-status-table">
+    <Table Caption="Status meanings" Zebra="true" Compact="true" Class="ug-status-table" role="region" aria-label="Status meanings" tabindex="0">
         <thead><tr><th scope="col">Status</th><th scope="col">Means</th><th scope="col">Not the same as</th></tr></thead>
         <tbody>@foreach (var term in UserGuideContent.StatusTerms)
         {
             <tr data-testid="ug-status-term"><th scope="row"><span class="status-chip status-chip-@term.Tone">@term.Term</span></th><td>@term.Meaning</td><td>@term.NotTheSameAs</td></tr>
         }</tbody>
-    </table></div>
+    </Table>
 
     <h3 id="configured-vs-detected" class="ug-subtitle">Configured, detected, bound, ready</h3>
     <ol class="ug-ladder">
@@ -30,22 +30,22 @@
 
     <h3 id="execution-outcomes" class="ug-subtitle">Execution outcomes are not review statuses</h3>
     <p>A run or a call in <a href="/execution-results">Test Execution &amp; Evidence</a> has an outcome: what actually happened at runtime. <strong>Ready</strong> in a review never means a test passed, and a static assessment is never an execution.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Execution outcomes" tabindex="0"><table class="ug-table ug-status-table">
+    <Table Caption="Execution outcomes" Zebra="true" Compact="true" Class="ug-status-table" role="region" aria-label="Execution outcomes" tabindex="0">
         <thead><tr><th scope="col">Outcome</th><th scope="col">Means</th><th scope="col">Not the same as</th></tr></thead>
         <tbody>@foreach (var term in UserGuideContent.ExecutionOutcomes)
         {
             <tr data-testid="ug-outcome-term"><th scope="row"><span class="status-chip status-chip-@term.Tone">@term.Term</span></th><td>@term.Meaning</td><td>@term.NotTheSameAs</td></tr>
         }</tbody>
-    </table></div>
+    </Table>
     <h3 id="result-currency" class="ug-subtitle">Current or historical result</h3>
     <p>Every new run keeps a record of exactly what it ran against. The run page's <strong>Executed against</strong> panel says whether the result still applies to what is current. The result itself never changes.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Result currency" tabindex="0"><table class="ug-table ug-status-table">
+    <Table Caption="Result currency" Zebra="true" Compact="true" Class="ug-status-table" role="region" aria-label="Result currency" tabindex="0">
         <thead><tr><th scope="col">Label</th><th scope="col">Means</th><th scope="col">Not the same as</th></tr></thead>
         <tbody>@foreach (var term in UserGuideContent.ResultCurrency)
         {
             <tr data-testid="ug-currency-term"><th scope="row"><span class="status-chip status-chip-@term.Tone">@term.Term</span></th><td>@term.Meaning</td><td>@term.NotTheSameAs</td></tr>
         }</tbody>
-    </table></div>
+    </Table>
 </section>
 
 <section id="feature-availability" class="ug-section ug-topic" data-topic="feature-availability" aria-labelledby="feature-availability-title">
@@ -104,10 +104,10 @@
     <h2 id="system-settings-title" class="ug-section-title" tabindex="-1">System Settings</h2>
     <GuideArticleMeta Topic="system-settings" />
     <p class="ug-lead"><a href="/admin/system-settings">System Settings</a> holds operational controls and diagnostics. Configuration health is about configuration, not project quality; Feature Visibility controls menus, not capability or applicability.</p>
-    <div class="ug-table-scroll" role="region" aria-label="System Settings areas" tabindex="0"><table class="ug-table">
+    <Table Caption="System Settings areas" Zebra="true" Compact="true" role="region" aria-label="System Settings areas" tabindex="0">
         <thead><tr><th scope="col">Area</th><th scope="col">Purpose</th><th scope="col">Safety meaning</th></tr></thead>
         <tbody>@foreach (var row in DocumentationCatalog.DocumentedSettings) { <tr><th scope="row">@row.Name</th><td>@row.Purpose</td><td>@row.Safety</td></tr> }</tbody>
-    </table></div>
+    </Table>
     <ReviewDisclosure Text="Advanced details: diagnostics and reset" CollapseText="Hide advanced details" TestId="ug-settings-advanced">
         <p>Project Compatibility runs generated archive scenarios against the same archive reader and discovery as Project Import, in memory, without importing anything. Performance Test Engines describes host capability; Performance Test Review describes a project’s tests. Reset Local Data clears workspaces, artifacts, snapshots, Target Environments (restored to defaults), integration catalogs, review/test results, performance history, UI automation flows and cached browser state; installation-level configuration is preserved.</p>
     </ReviewDisclosure>
@@ -225,7 +225,7 @@
     <GuideArticleMeta Topic="feature-matrix" />
     <p class="ug-lead">Every current feature with its purpose, inputs and boundary. Applicability is evaluated per project.</p>
     <ReviewDisclosure Text="Show all features" CollapseText="Hide feature matrix" TestId="ug-feature-matrix">
-        <div class="ug-table-scroll" role="region" aria-label="Feature matrix, scroll horizontally for all columns" tabindex="0"><table class="ug-table">
+        <Table Caption="Feature matrix, scroll horizontally for all columns" Zebra="true" Compact="true" role="region" aria-label="Feature matrix, scroll horizontally for all columns" tabindex="0">
             <thead><tr><th scope="col">Feature</th><th scope="col">Area</th><th scope="col">Purpose</th><th scope="col">Evidence and inputs</th><th scope="col">Boundary</th><th scope="col">Applicability</th></tr></thead>
             <tbody>@foreach (var feature in DocumentationCatalog.Features)
             {
@@ -234,10 +234,10 @@
                 <tr><th scope="row"><a href="@feature.Route">@feature.DisplayName</a><br /><a href="@UserGuideContent.Href(feature.UserGuideAnchor)">Guide section</a></th><td>@feature.Category</td><td>@detail.Purpose</td><td>@detail.EvidenceAndInputs</td><td>@detail.Boundary</td>
                     <td>@(availability is { IsUnavailable: true } ? "Unavailable" : feature.ExtensionScope is not null ? $"Extension: {feature.ExtensionScope}" : feature.ProviderScope is not null ? $"Provider: {feature.ProviderScope}" : !feature.Required ? "Optional; hidden unless enabled" : "Check project applicability and evidence")</td></tr>
             }</tbody>
-        </table></div>
+        </Table>
     </ReviewDisclosure>
     <h3 id="where" class="ug-subtitle">Where do I find this?</h3>
-    <div class="ug-table-scroll" role="region" aria-label="Navigation reference" tabindex="0"><table class="ug-table">
+    <Table Caption="Navigation reference" Zebra="true" Compact="true" role="region" aria-label="Navigation reference" tabindex="0">
         <thead><tr><th scope="col">Need</th><th scope="col">Open</th></tr></thead>
         <tbody>
             <tr><th scope="row">Logical project and evidence roles</th><td><a href="@UserGuideContent.TargetEnvironmentTab("project")">Target Environment → Project</a></td></tr>
@@ -251,7 +251,7 @@
             <tr><th scope="row">Performance engine capability and TLS trust</th><td><a href="/admin/system-settings?section=performance-test-engines">System Settings → Performance Test Engines</a></td></tr>
             <tr><th scope="row">Reset local data</th><td><a href="/admin/system-settings?section=maintenance">System Settings → Maintenance</a> — off by default: switch it on in <a href="/admin/system-settings?section=feature-visibility">Feature Visibility</a> (Edit Settings → the Maintenance card → type MAINTENANCE). It switches itself off after a reset or after 60 minutes. <em>Reset everything</em> keeps the stored logs unless you tick <em>Also delete all logs</em> (off by default); the logging settings are always kept.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
 </section>
 
 <section id="discovery" class="ug-section ug-topic" data-topic="discovery" aria-labelledby="discovery-title">
@@ -295,7 +295,7 @@
     </ul>
     <h3 id="ui-kit-pages" class="ug-subtitle">Pages that use the shared components</h3>
     <p>These pages use the kit's buttons, tags (status and kind labels), icons and confirmation dialog:</p>
-    <table class="ui-table" data-testid="ug-ui-kit-pages">
+    <Table Zebra="true" Compact="true" data-testid="ug-ui-kit-pages">
         <caption class="ui-visually-hidden">Pages that use the BirkNext UI kit</caption>
         <thead><tr><th scope="col">Area</th><th scope="col">Pages</th></tr></thead>
         <tbody>
@@ -314,7 +314,7 @@
             <tr><th scope="row">Other pages (cards and empty states only)</th><td>Artifact Traceability, Implementation Traceability, Quality Review, Browser
                 Quality and WCAG coverage, Compare Review.</td></tr>
         </tbody>
-    </table>
+    </Table>
     <p>Every other page still uses its older styles and moves to the kit area by area. On the pages above a few controls also keep their own look
         for now: menus, tabs and segmented choices (they have their own keyboard behaviour), and some buttons with special handling.</p>
     <h3 id="ui-kit-tests" class="ug-subtitle">How it is kept consistent: the «UI Template» tests</h3>

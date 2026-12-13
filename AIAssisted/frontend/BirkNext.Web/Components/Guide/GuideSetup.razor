@@ -6,10 +6,10 @@
     <h2 id="target-environment-title" class="ug-section-title" tabindex="-1">Target Environment</h2>
     <GuideArticleMeta Topic="target-environment" />
     <p class="ug-lead">A <a href="/admin/system-settings?section=target-environments">Target Environment</a> describes one deployed system under test and the setup around it. It is configuration scoped to that target, separate from imported project evidence. Links from this guide open the active environment.</p>
-    <div class="ug-table-scroll" role="region" aria-label="Target Environment tabs" tabindex="0"><table class="ug-table">
+    <Table Caption="Target Environment tabs" Zebra="true" Compact="true" role="region" aria-label="Target Environment tabs" tabindex="0">
         <thead><tr><th scope="col">Tab</th><th scope="col">Owns</th></tr></thead>
         <tbody>@foreach (var tab in DocumentationCatalog.DocumentedTargetTabs) { <tr><th scope="row">@tab.Name</th><td>@tab.Purpose</td></tr> }</tbody>
-    </table></div>
+    </Table>
     <p data-testid="guide-target-tab-groups">The tabs sit in framed groups — @string.Join(", ", BirkNext.Web.Components.FrontendAnalysisSettings.TabGroups.Select(g => g.Group)). The group holding the open tab is highlighted, and hovering a group name says what it covers. The arrow keys move across all tabs, from one group to the next.</p>
     <p>An environment with no URL, or with the example URL it was created with, is <em>Partial</em>. The Authentication tab keeps configuration, verification, verification prerequisites and the testing context apart — see <a href="@UserGuideContent.Href("testing")">Runtime testing</a>.</p>
 </section>
@@ -140,7 +140,7 @@
     <GuideArticleMeta Topic="connected-systems" />
     <p class="ug-lead"><a href="@UserGuideContent.TargetEnvironmentTab("external")">Connected Systems</a> holds the provider instances this environment talks to — Altinn, REST, GraphQL, Service Bus, Event Hub, databases, file/SFTP. Each system shows what it needs before testing, who owns each gap, and one next action.</p>
     <h3 class="ug-subtitle">Summary dimensions (Altinn example)</h3>
-    <div class="ug-table-scroll" role="region" aria-label="Connected system summary dimensions" tabindex="0"><table class="ug-table">
+    <Table Caption="Connected system summary dimensions" Zebra="true" Compact="true" role="region" aria-label="Connected system summary dimensions" tabindex="0">
         <thead><tr><th scope="col">Card</th><th scope="col">Answers</th></tr></thead>
         <tbody>
             <tr><th scope="row">App</th><td>Is the application (environment, app identifier, base URL, form data type, integration) configured?</td></tr>
@@ -152,7 +152,7 @@
             <tr><th scope="row">Runtime</th><td>Recorded manual observations and verification.</td></tr>
             <tr><th scope="row">Automated execution</th><td>Whether every requirement for an automated BirkNext run is met.</td></tr>
         </tbody>
-    </table></div>
+    </Table>
 
     <h3 id="per-hop-authentication" class="ug-subtitle">Authentication is per hop</h3>
     <p>There is no single “authentication” for a connected system. Each interaction has its own requirement, evidence and status:</p>
