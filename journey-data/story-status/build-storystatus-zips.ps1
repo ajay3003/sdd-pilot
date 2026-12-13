@@ -19,17 +19,20 @@
     - Proxy/specs/001-proxy-initial-setup (Technical Testing: M2LB's classification rule «Proxy/specs/*» is Teknisk): the open [US1] task
       (T012) and the Phase 2 task it depends on (T006) are ticked, so US1 becomes «US-oppgaver fullført»; a new «User Story 4 - Operator reloads the routes» with one acceptance scenario
       and one open task T030 [US4] is added the same way: a «Ny» story.
-  Each file's line endings are kept. Rerunnable: the output files are replaced. The ZIPs contain real M2LB source: they are written to the
-  git-ignored AIAssisted/testdata/story-status/ and never committed.
+  Each file's line endings are kept. Rerunnable: the output files are replaced. The ZIPs contain real M2LB source: they are written next to
+  this script (journey-data/story-status/, where only *.zip is git-ignored) and never committed. journey-data/ holds the .birknext-ignore
+  marker, so Prosjektkilder never offers these ZIPs as Forslag (2026-12-13: before, they were written to AIAssisted/testdata/story-status/,
+  inside the project folder BirkNext suggests ZIPs from). scripts/run-workflow-tests.ps1 runs this script itself when the ZIPs are missing or
+  older than the M2LB.zip it was given.
 
 .EXAMPLE
   .\build-storystatus-zips.ps1
 .EXAMPLE
-  .\build-storystatus-zips.ps1 -Source C:\src\BirkNext\AIAssisted\testdata\M2LB.zip -OutDir C:\src\BirkNext\AIAssisted\testdata\story-status
+  .\build-storystatus-zips.ps1 -Source C:\src\BirkNext\AIAssisted\testdata\M2LB.zip -OutDir C:\src\BirkNext\journey-data\story-status
 #>
 param(
-    [string]$Source = (Join-Path $PSScriptRoot '..\..\M2LB.zip'),
-    [string]$OutDir = (Join-Path $PSScriptRoot '..\..\story-status')
+    [string]$Source = (Join-Path $PSScriptRoot '..\..\AIAssisted\testdata\M2LB.zip'),
+    [string]$OutDir = $PSScriptRoot
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

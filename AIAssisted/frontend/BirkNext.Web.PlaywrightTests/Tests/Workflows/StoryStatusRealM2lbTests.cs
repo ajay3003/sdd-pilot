@@ -10,7 +10,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
 /// <summary>
 /// 2026-12-12 (user decision): «Brukerhistorier» on Testoversikt after a new import, on REAL data — two small cuts of the real M2LB.zip
-/// (AIAssisted/testdata/journeys/story-status/build-storystatus-zips.ps1, written to the git-ignored AIAssisted/testdata/story-status/):
+/// (journey-data/story-status/build-storystatus-zips.ps1, written next to it; the ZIPs are git-ignored and run-workflow-tests.ps1 builds them):
 /// <list type="bullet">
 /// <item>M2LB-storystatus-v1.zip: Frontend 002 and 009, Proxy 001 and the Proxy source, with their real, mixed task status.</item>
 /// <item>M2LB-storystatus-v2.zip: the next version — 009 US1 and US4 and Proxy US1 have every task ticked, and 009 US6 and Proxy US4 are new.</item>
@@ -24,7 +24,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 [Collection(BrowserServersCollection.Name)]
 public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncLifetime
 {
-    public const string BuildScript = "AIAssisted/testdata/journeys/story-status/build-storystatus-zips.ps1";
+    public const string BuildScript = "journey-data/story-status/build-storystatus-zips.ps1";
     private const string V1 = "M2LB-storystatus-v1.zip", V2 = "M2LB-storystatus-v2.zip";
     private const string Overview009 = "009-school-overview-page", Proxy001 = "001-proxy-initial-setup";
     private static string Shots => Environment.GetEnvironmentVariable("BIRKNEXT_PLAYWRIGHT_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(Path.GetTempPath(), "birknext-shots");
@@ -50,16 +50,23 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
 
     private void Log(string line) => output.WriteLine("[STO] " + line);
 
-    /// <summary>The two small ZIPs: next to the archive the runner names (-M2lbArchive), or in its «story-status» folder. Missing → a clear failure
-    /// that names the build script (never a skip: the class was asked to run).</summary>
+    /// <summary>The two small ZIPs: next to the archive the runner names (-M2lbArchive), or in the repository's journey-data/story-status/
+    /// (BIRKNEXT_REPOSITORY_ROOT, or the first such folder walking up from the working directory and the test's folder). Missing → a clear failure
+    /// that names the build script (never a skip: the class was asked to run). 2026-12-13: never under AIAssisted/testdata, where Prosjektkilder
+    /// looks for project sources.</summary>
     private static (string V1, string V2) Archives()
     {
         var named = Path.GetFullPath(Environment.GetEnvironmentVariable(RealM2lbImport.ArchiveVariable)!);
-        var dir = Path.GetDirectoryName(named)!;
-        foreach (var folder in new[] { dir, Path.Combine(dir, "story-status") })
+        var folders = new List<string> { Path.GetDirectoryName(named)! };
+        if (Environment.GetEnvironmentVariable("BIRKNEXT_REPOSITORY_ROOT") is { Length: > 0 } repo) folders.Add(Path.Combine(repo, "journey-data", "story-status"));
+        foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+            for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+                if (Directory.Exists(Path.Combine(dir.FullName, "journey-data", "story-status"))) { folders.Add(Path.Combine(dir.FullName, "journey-data", "story-status")); break; }
+        foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
             if (File.Exists(Path.Combine(folder, V1)) && File.Exists(Path.Combine(folder, V2))) return (Path.Combine(folder, V1), Path.Combine(folder, V2));
-        throw new Xunit.Sdk.XunitException($"{V1} and {V2} were not found next to {named} or in {Path.Combine(dir, "story-status")}. Build them from the real M2LB.zip with " +
-            $"{BuildScript} (it writes them to the git-ignored AIAssisted/testdata/story-status/) and pass -M2lbArchive <that folder>\\{V1}.");
+        throw new Xunit.Sdk.XunitException($"{V1} and {V2} were not found in {string.Join(" or ", folders.Distinct(StringComparer.OrdinalIgnoreCase))}. " +
+            $"Build them from the real M2LB.zip with {BuildScript} (it writes them next to itself), or run scripts\\run-workflow-tests.ps1 -M2lbArchive <path>\\M2LB.zip, " +
+            "which builds them when they are missing or older than M2LB.zip.");
     }
 
     private async Task ShotAsync(IPage page, string name)

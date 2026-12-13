@@ -80,6 +80,21 @@ foreach ($p in $ApiPort, $WebPort, $TranslatePort) {
 }
 if ($M2lbArchive -and -not (Test-Path $M2lbArchive)) { throw "M2LB archive not found: $M2lbArchive" }
 foreach ($c in $M2lbComponentArchives) { if (-not (Test-Path $c)) { throw "M2LB component archive not found: $c" } }
+# 2026-12-13: the journeys' ZIPs cut from the real M2LB.zip (journey-data/<journey>/build-*.ps1, the ZIPs git-ignored) are built here from
+# -M2lbArchive when they are missing or older than it or than their script, so a fresh checkout just works. They live in journey-data/, never
+# under AIAssisted/testdata, so Prosjektkilder never offers them as project sources (journey-data/.birknext-ignore).
+$journeyData = Join-Path $repo 'journey-data'
+if ($M2lbArchive -and (Test-Path $journeyData) -and -not (Resolve-Path $M2lbArchive).Path.StartsWith($journeyData, [StringComparison]::OrdinalIgnoreCase)) {
+    $archiveItem = Get-Item (Resolve-Path $M2lbArchive).Path
+    foreach ($builder in Get-ChildItem $journeyData -Directory | ForEach-Object { Get-ChildItem $_.FullName -Filter 'build-*.ps1' -File }) {
+        $built = @(Get-ChildItem $builder.DirectoryName -Filter *.zip -File)
+        $stale = $built.Count -eq 0 -or ($built | Where-Object { $_.LastWriteTimeUtc -lt $archiveItem.LastWriteTimeUtc -or $_.LastWriteTimeUtc -lt $builder.LastWriteTimeUtc })
+        if ($stale) {
+            Write-Host "Building the journey ZIPs of $($builder.Directory.Name) from $($archiveItem.FullName)"
+            & $builder.FullName -Source $archiveItem.FullName | Format-Table -AutoSize | Out-Host
+        }
+    }
+}
 foreach ($tool in 'dotnet', 'node') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is required." } }
 
 $apiUrl = "http://localhost:$ApiPort"

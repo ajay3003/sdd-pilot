@@ -38,16 +38,7 @@ Used by `IqrLocalVerificationTests.A_contract_fault_gives_an_IQR_finding_that_is
 | `person-cdc.producer.schema.json` | JSON Schema of a synthetic BIRK Person CDC event (complete Debezium envelope `before`/`after`/`source`/`op`; `after` has PersonId, Fornavn, Etternavn). | Written by hand. |
 | `person-cdc.consumer.schema.json` | What a synthetic consumer requires: `after.PersonId` and `after.Fodselsnummer` — a field the producer does not define, so IQR's `contract-incompatible` rule reports REQUIRED_FIELD_MISSING. | Written by hand: a deliberate, realistic contract fault. |
 
-## story-status/
+## story-status/ (moved)
 
-Used by `StoryStatusRealM2lbTests` (Testoversikt «Brukerhistorier» after a new import, on both boards). Only the build script is committed: the two
-ZIPs are cut from the **real** `M2LB.zip`, so they are written to the git-ignored `AIAssisted/testdata/story-status/` and stay on this machine.
-
-| File | What it is | How it was made |
-|------|------------|-----------------|
-| `story-status/build-storystatus-zips.ps1` (committed) | Rerunnable PowerShell script that builds both ZIPs from `AIAssisted/testdata/M2LB.zip` (`-Source`, `-OutDir` to override). | Written by hand. Each file keeps its line endings; the output files are replaced on every run. |
-| `../story-status/M2LB-storystatus-v1.zip` (local, ~110 KB) | A small cut of M2LB.zip with the same root layout and application identity (imported as `M2LB.zip`, no root .sln): the root README/CLAUDE/.gitignore/.order/nuget.config, `Frontend/specs/002-child-search-profile` and `009-school-overview-page`, `Proxy/specs/001-proxy-initial-setup` and the source `Proxy/src/M2LB.Proxy.Api` (59 files). The stories keep their real, mixed task status. | `build-storystatus-zips.ps1` |
-| `../story-status/M2LB-storystatus-v2.zip` (local, ~110 KB) | The next version of the same cut: in 009 every open task tagged `[US1]` or `[US4]` is ticked (US1 and US4 become «US-oppgaver fullført») and a new «User Story 6 - Print the overview» with one scenario and one open task is added; in Proxy 001 the open `[US1]` task T012 and the Phase 2 task it depends on (T006) are ticked (US1 becomes «US-oppgaver fullført», not «venter på avhengighet») and a new «User Story 4 - Operator reloads the routes» is added. | `build-storystatus-zips.ps1` |
-
-Run: `scripts\run-workflow-tests.ps1 -M2lbArchive AIAssisted\testdata\story-status\M2LB-storystatus-v1.zip -M2lbComponentArchives AIAssisted\testdata\M2LB.Common.zip -Classes StoryStatusRealM2lbTests`
-(the test finds v2 next to v1, and fails naming the build script when either is missing).
+Moved on 2026-12-13 to `journey-data/story-status/` at the repository root (with its build script); see `journey-data/README.md`. Data a journey
+builds from the real M2LB.zip lives there, never under `AIAssisted/testdata/`, so Prosjektkilder never offers it as a project source.

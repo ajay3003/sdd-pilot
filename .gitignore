@@ -223,6 +223,8 @@ AIAssisted/backend/BirkNext.Api/App_Data/
 AIAssisted/testdata/*
 # 2026-12-12: journey test data (small synthetic files the Playwright journeys read) is committed; the source ZIPs stay local.
 !AIAssisted/testdata/journeys/
+# 2026-12-13: journey-data/ (journey builders, one folder per journey) is tracked; the ZIPs they build hold real M2LB source.
+/journey-data/**/*.zip
 
 # =========================================================
 # Offline translation bundle (Git LFS, see .gitattributes): its DLLs/EXEs are content, not build output
