@@ -67,7 +67,7 @@ public sealed class LoggingSeedSource(LoggingSettingsStore store, LogLevelContro
                 + SeededAreas.Count(kv => saved.AreaLevels.TryGetValue(kv.Key, out var level) && !level.Equals(kv.Value, StringComparison.OrdinalIgnoreCase));
         }
         return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Log levels", "System Settings", "Seeded when BirkNext starts", SeedScopeKind.Global,
-            "/admin/system-settings?section=logging&tab=levels", "Levels you set for areas BirkNext does not seed are kept.")
+            "/admin/system-settings?section=logging" /* 2026-12-13: the Logging section has no tabs any more */, "Levels you set for areas BirkNext does not seed are kept.")
         {
             Items = 2 + SeededAreas.Count,
             Missing = missing,

@@ -33,7 +33,7 @@ detailed step-by-step results of the latest run are.
 | Verktøy → Dependency Review | `/dependency-review` (every section, `?section=automation`) | DependencyAndPipelineReviewRealM2lbTests, AutomatedTestplanToolWorkflowTests |
 | Felles → All Modules | `/all-modules` | NavigationWorkflowTests, LoggingAndCommonPagesWorkflowTests |
 | Felles → System Settings | `/admin/system-settings` | LoggingAndCommonPagesWorkflowTests (and the System Settings journeys) |
-| System Settings → Logging | `/admin/system-settings?section=logging&tab=levels\|live\|trace` (old `/logging` still redirects) | LoggingAndCommonPagesWorkflowTests |
+| System Settings → Logging · Diagnostics → Live log · unattended login «Last run» | `/admin/system-settings?section=logging` · `?section=live-log` · `?section=target-environments&tab=auth&focus=unattended-trace` (old `/logging?view=` and `…section=logging&tab=live\|trace` redirect) | LoggingAndCommonPagesWorkflowTests, SystemSettingsSectionsWorkflowTests |
 | (extra views) | TT plans tabs utviklertester / kildesjekk-graphql / archived / transfer, developer-review, `?work=`, `?area=e2e`, `/technical-testing/assess` and `/verify` redirects; FQR `?view=testplans`; PTR list, `?view=real-calls`, `?view=testplans`; Contract checks modes and sub-views; every System Settings section and Target Environments tab | TechnicalTestingViewsWorkflowTests, ToolViewsWorkflowTests, SystemSettingsSectionsWorkflowTests |
 | (prerequisite) Test Data | `/test-data` | TestDataWorkflowTests |
 

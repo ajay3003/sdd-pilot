@@ -774,4 +774,50 @@ public sealed class AuthenticatedTestingMethodTests : BunitContext
         if (!Has(cut, "fa-auth-panel") && !Has(cut, "auth-advanced-attended-only")) OpenTab(cut, "Authentication");
         return cut;
     }
+
+    /// <summary>2026-12-13 (user-approved split of Logging): the unattended login trace's address (…&amp;tab=auth&amp;focus=unattended-trace) opens
+    /// the unattended login setup — view only, the switch is not changed — with «Last run» open and scrolled to.</summary>
+    [Fact]
+    public void The_trace_address_opens_the_unattended_setup_with_Last_run_open_without_switching_unattended_on()
+    {
+        var api = new Mock<IBrowserAuthenticationApiService>();
+        var view = new BirkNext.BrowserAuthentication.UnattendedLoginView { Enabled = false, Configured = true, IdentityAlias = "automation" };
+        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (view, null));
+        Services.AddSingleton(api.Object);
+        var logging = new Mock<ILoggingApiService>();
+        logging.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BirkNext.Logging.UnattendedLoginTraceView(true, DateTimeOffset.UtcNow, ["01 login page"], [], []));
+        Services.AddSingleton(logging.Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult($$"""
+            {"activeProfileId":"dev","profiles":[{"id":"dev","name":"M2LB DEV","environmentType":"Development","targetUrl":"{{Url}}","authentication":{ "authenticationType": "MicrosoftEntraId" } } ] }
+            """);
+
+        var cut = Render<Component>(p => p.Add(x => x.InitialTab, "auth").Add(x => x.InitialFocus, LoggingRoutes.TraceFocus));
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
+        if (!Has(cut, "fa-auth-panel") && !Has(cut, "auth-advanced-attended-only")) OpenTab(cut, "Authentication");
+        cut.WaitForAssertion(() => Assert.True(Has(cut, "fa-unattended"), "the unattended setup is shown although unattended login is off"));
+        cut.WaitForAssertion(() => Assert.True(cut.Find("[data-testid='ba-last-run']").HasAttribute("open"), "«Last run» is open"));
+        cut.WaitForAssertion(() => Assert.Contains("01 login page", cut.Find("[data-testid='lg-trace-lines']").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains(JSInterop.Invocations, i => i.Identifier == "birknextFocusElement" && Equals(i.Arguments[0], BirkNext.Web.Components.BrowserAuthenticationSettings.LastRunId)));
+        api.Verify(a => a.SetEnabledAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never());
+    }
+
+    [Fact]
+    public void Without_the_trace_address_a_switched_off_unattended_login_opens_on_Attended()
+    {
+        var api = new Mock<IBrowserAuthenticationApiService>();
+        api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => (new BirkNext.BrowserAuthentication.UnattendedLoginView { Enabled = false, Configured = true, IdentityAlias = "automation" }, null));
+        Services.AddSingleton(api.Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.Setup<string?>("birkNextStorage.getItem", _ => true).SetResult($$"""
+            {"activeProfileId":"dev","profiles":[{"id":"dev","name":"M2LB DEV","environmentType":"Development","targetUrl":"{{Url}}","authentication":{ "authenticationType": "MicrosoftEntraId" } } ] }
+            """);
+        var cut = Render<Component>(p => p.Add(x => x.InitialTab, "auth"));
+        cut.SelectProfileChip(b => b.TextContent.Contains("M2LB DEV"));
+        if (!Has(cut, "fa-auth-panel") && !Has(cut, "auth-advanced-attended-only")) OpenTab(cut, "Authentication");
+        cut.WaitForAssertion(() => Assert.True(Has(cut, "auth-advanced-diagnostics")));
+        Assert.False(Has(cut, "fa-unattended"));
+    }
 }

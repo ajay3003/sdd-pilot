@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
+using BirkNext.Web.Services;
 using FluentAssertions;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
@@ -9,10 +10,11 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// <summary>
 /// 2026-12-11 Technical Testing journey C (common pages): from the Technical Testing sidebar, Verktøy lists the six tools in order and Felles opens
 /// All Modules (its Verktøy section lists the same six tools in the same order) and System Settings; each loads without a page error
-/// and the sidebar keeps Technical Testing. 2026-12-13: Logging is System Settings → Logging (no sidebar row): opened from the System Settings
-/// menu, Log levels, Live log and Unattended login trace by tab (each kept in the address, &amp;tab=) and by address, a reload keeps a linked view,
-/// the old /logging?view= address redirects to the same section and tab, and a changed level is stored (seen after a reload) and then restored.
-/// No horizontal scroll at 390 px.
+/// and the sidebar keeps Technical Testing. 2026-12-13: Logging is System Settings → Logging (no sidebar row), opened from the System Settings
+/// menu. 2026-12-13 (user-approved split): Logging holds the log levels only (no tabs) and links to Diagnostics → Live log, which links back;
+/// the unattended login trace is «Last run» below «Validate unattended login» (Target Environments → Authentication); the sidebar search finds
+/// each by name; a reload keeps each address; the old /logging?view=|tab= addresses redirect to the new places; a changed level is stored
+/// (seen after a reload) and then restored. No horizontal scroll at 390 px.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
@@ -29,8 +31,22 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
     public async Task DisposeAsync() => await _fixture.DisposeAsync();
 
     private static string Url(string route) => $"{BrowserTestServers.FrontendUrl}/{route}";
-    private static string LoggingUrl(string tab) => Url($"admin/system-settings?section=logging&tab={tab}");
-    private static Regex LoggingAddress(string tab) => new($"admin/system-settings\\?section=logging&tab={tab}$");
+    private static string LoggingUrl() => Url(LoggingRoutes.LevelsSection());
+    private static readonly Regex LevelsAddress = new("admin/system-settings\\?section=logging$");
+    private static readonly Regex LiveAddress = new("admin/system-settings\\?section=live-log$");
+    private static readonly Regex TraceAddress = new("admin/system-settings\\?section=target-environments&tab=auth&focus=unattended-trace$");
+
+    /// <summary>«Last run» (the unattended login trace) is open below «Validate unattended login» and shows the last run or says none exists.</summary>
+    private static async Task ExpectLastRunAsync(IPage page)
+    {
+        await Assertions.Expect(page.GetByTestId("ba-last-run")).ToBeVisibleAsync(new() { Timeout = 120000 });
+        await Assertions.Expect(page.GetByTestId("ba-last-run")).ToHaveAttributeAsync("open", new Regex(".*"), new() { Timeout = 60000 });
+        await Assertions.Expect(page.Locator("[data-testid=ba-last-run] [data-testid=lg-trace-lines], [data-testid=ba-last-run] [data-testid=lg-trace-empty]").First)
+            .ToBeVisibleAsync(new() { Timeout = 60000 });
+        var below = await page.EvaluateAsync<bool>("() => { const v = document.querySelector('[data-testid=ba-validate]'), r = document.querySelector('[data-testid=ba-last-run]');"
+            + " return !!v && !!r && (v.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }");
+        below.Should().BeTrue("«Last run» is right below «Validate unattended login»");
+    }
     private static Task Shot(IPage page, string name) => page.ScreenshotAsync(new() { Path = Path.Combine(RealM2lb.Shots, name), FullPage = true });
 
     private static async Task ExpectTechnicalTestingAsync(IPage page, string route)
@@ -90,66 +106,92 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
             await Shot(page, "c-common-03-system-settings.png");
             await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "System Settings", problems);
 
-            // 4. System Settings → Logging from the System Settings menu (2026-12-13: no sidebar row any more): Log levels first.
+            // 4. System Settings → Logging from the System Settings menu (2026-12-13: no sidebar row any more): the log levels, no tabs.
             await page.Locator(".ss-nav-item", new() { HasTextRegex = new Regex("^\\s*Logging\\s*$") }).ClickAsync();
-            await page.WaitForURLAsync(new Regex("admin/system-settings\\?section=logging"), new() { Timeout = 60000 });
+            await page.WaitForURLAsync(LevelsAddress, new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("ss-logging")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("logging-workspace")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.Locator(".ss-nav-item[aria-current=page]")).ToContainTextAsync("Logging");
             await ExpectTechnicalTestingAsync(page, "admin/system-settings");
-            await Assertions.Expect(page.GetByTestId("lg-tab-levels")).ToHaveAttributeAsync("aria-selected", "true");
             await Assertions.Expect(page.GetByTestId("lg-default-level")).ToBeVisibleAsync(new() { Timeout = 60000 });
+            await Assertions.Expect(page.Locator("[data-testid=ss-logging] [role=tab]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("[data-testid=lg-live], [data-testid=lg-trace]")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("lg-store")).ToBeVisibleAsync();
             var areas = await page.GetByTestId("lg-area-row").CountAsync();
-            output.WriteLine($"[{++step}] Logging → Log levels: default «{await page.GetByTestId("lg-default-level").InputValueAsync()}» · {areas} areas"
+            output.WriteLine($"[{++step}] Logging (no tabs): default «{await page.GetByTestId("lg-default-level").InputValueAsync()}» · {areas} areas"
                 + $" · stored {(await page.GetByTestId("lg-stored").CountAsync() > 0 ? await page.GetByTestId("lg-stored").InnerTextAsync() : "—")}");
             areas.Should().BeGreaterThan(0);
             await Shot(page, "c-common-04-logging-levels.png");
             await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "Logging levels", problems);
 
-            // 5. Live log and Unattended login trace by tab; each tab is kept in the address (&tab=).
-            await page.GetByTestId("lg-tab-live").ClickAsync();
+            // 5. «Live log» → System Settings › Diagnostics › Live log; «Change log levels» goes back.
+            await page.GetByTestId("ss-logging-live-link").ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(LiveAddress, new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("ss-live-log")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("lg-live")).ToBeVisibleAsync(new() { Timeout = 60000 });
-            await Assertions.Expect(page).ToHaveURLAsync(LoggingAddress("live"), new() { Timeout = 30000 });
+            await Assertions.Expect(page.Locator(".ss-nav-item[aria-current=page]")).ToContainTextAsync("Live log");
             await Assertions.Expect(page.Locator("[data-testid=lg-entries], [data-testid=lg-empty]").First).ToBeVisibleAsync(new() { Timeout = 60000 });
-            output.WriteLine($"[{++step}] Live log: {await page.GetByTestId("lg-entry").CountAsync()} entries shown · source «{await page.GetByTestId("lg-source").InnerTextAsync()}»");
-            await Shot(page, "c-common-05-logging-live.png");
-            await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "Logging live", problems);
-            await page.GetByTestId("lg-tab-trace").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("lg-trace")).ToBeVisibleAsync(new() { Timeout = 60000 });
-            await Assertions.Expect(page).ToHaveURLAsync(LoggingAddress("trace"), new() { Timeout = 30000 });
-            await Assertions.Expect(page.Locator("[data-testid=lg-trace-lines], [data-testid=lg-trace-empty]").First).ToBeVisibleAsync(new() { Timeout = 60000 });
-            output.WriteLine($"[{++step}] Unattended login trace: {(await page.GetByTestId("lg-trace-empty").CountAsync() > 0 ? "no run yet" : "a run is shown")} · {page.Url}");
-            await Shot(page, "c-common-06-logging-trace.png");
-            await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "Logging trace", problems);
-            await page.GetByTestId("lg-tab-levels").ClickAsync();
+            await ExpectTechnicalTestingAsync(page, "admin/system-settings");
+            output.WriteLine($"[{++step}] Live log (Diagnostics): {await page.GetByTestId("lg-entry").CountAsync()} entries shown · source «{await page.GetByTestId("lg-source").InnerTextAsync()}» · {page.Url}");
+            await Shot(page, "c-common-05-live-log.png");
+            await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "Live log", problems);
+            await page.GetByTestId("ss-live-log-levels-link").ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(LevelsAddress, new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("lg-levels")).ToBeVisibleAsync(new() { Timeout = 60000 });
-            await Assertions.Expect(page).ToHaveURLAsync(LoggingAddress("levels"), new() { Timeout = 30000 });
-            output.WriteLine($"[{++step}] Back to Log levels by tab · {page.Url}");
+            output.WriteLine($"[{++step}] «Change log levels» → {page.Url}");
 
-            // 6. The address opens a view and a reload keeps it; the old /logging?view= address redirects to the same section and tab.
-            foreach (var key in new[] { "live", "trace" })
+            // 6. The sidebar search finds each place by name; the unattended login trace is «Last run» below «Validate unattended login».
+            // The search box is in the All Modules view (focused views such as Technical Testing have none), so the view is switched here.
+            await page.GetByTestId("nav-workspace-view").SelectOptionAsync(new SelectOptionValue { Value = "AllModules" });
+            await Assertions.Expect(page.GetByTestId("nav-search")).ToBeVisibleAsync(new() { Timeout = 60000 });
+            foreach (var (text, address) in new[] { ("Live log", LiveAddress), ("Unattended login trace", TraceAddress), ("Logging", LevelsAddress) })
             {
-                await page.GotoAsync(LoggingUrl(key), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await Assertions.Expect(page.GetByTestId($"lg-tab-{key}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId($"lg-{key}")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await Assertions.Expect(page.GetByTestId($"lg-{key}")).ToBeVisibleAsync(new() { Timeout = 120000 });
-                await ExpectTechnicalTestingAsync(page, "admin/system-settings");
-                output.WriteLine($"[{++step}] &tab={key} opens it; reload keeps it");
-
-                await page.GotoAsync(Url($"logging?view={key}"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await page.WaitForURLAsync(LoggingAddress(key), new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId($"lg-tab-{key}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
-                await Assertions.Expect(page.GetByTestId($"lg-{key}")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                output.WriteLine($"[{++step}] old /logging?view={key} redirects to {page.Url}");
+                var search = page.GetByTestId("nav-search");
+                await search.FillAsync(text);
+                var first = page.GetByTestId("nav-search-result").First;
+                await Assertions.Expect(first).ToContainTextAsync(text, new() { Timeout = 30000 });
+                await first.ClickAsync();
+                await Assertions.Expect(page).ToHaveURLAsync(address, new() { Timeout = 60000 });
+                output.WriteLine($"[{++step}] sidebar search «{text}» → {page.Url}");
+                if (address == TraceAddress)
+                {
+                    await page.Locator("[data-testid=fa-profile-detail][data-ready=true]").WaitForAsync(new() { Timeout = 120000 });
+                    await Assertions.Expect(page.GetByTestId("fa-unattended")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                    await ExpectLastRunAsync(page);
+                    output.WriteLine($"    Last run: {(await page.GetByTestId("lg-trace-empty").CountAsync() > 0 ? "no run yet" : "a run is shown")}");
+                    await Shot(page, "c-common-06-unattended-last-run.png");
+                    await IntegrationQualityReviewRealM2lbTests.NoHorizontalScrollAsync(page, "Unattended login last run", problems);
+                }
             }
-            await page.GotoAsync(Url("logging"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync(LoggingAddress("levels"), new() { Timeout = 120000 });
-            await Assertions.Expect(page.GetByTestId("lg-levels")).ToBeVisibleAsync(new() { Timeout = 60000 });
-            output.WriteLine($"[{++step}] old /logging redirects to {page.Url}");
+
+            // 7. Each address survives a reload; the old addresses redirect to where each part lives now.
+            foreach (var (address, check) in new (string, Func<Task>)[]
+            {
+                (LoggingRoutes.LiveSection(), () => Assertions.Expect(page.GetByTestId("lg-live")).ToBeVisibleAsync(new() { Timeout = 120000 })),
+                (LoggingRoutes.TraceSection(), () => ExpectLastRunAsync(page)),
+            })
+            {
+                await page.GotoAsync(Url(address), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await check();
+                await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await check();
+                output.WriteLine($"[{++step}] {address} opens it; reload keeps it");
+            }
+            foreach (var (old, address, check) in new (string, Regex, Func<Task>)[]
+            {
+                ("logging?view=live", LiveAddress, () => Assertions.Expect(page.GetByTestId("lg-live")).ToBeVisibleAsync(new() { Timeout = 120000 })),
+                ("logging?view=trace", TraceAddress, () => ExpectLastRunAsync(page)),
+                ("logging", LevelsAddress, () => Assertions.Expect(page.GetByTestId("lg-levels")).ToBeVisibleAsync(new() { Timeout = 120000 })),
+            })
+            {
+                await page.GotoAsync(Url(old), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await page.WaitForURLAsync(address, new() { Timeout = 120000 });
+                await check();
+                output.WriteLine($"[{++step}] old /{old} redirects to {page.Url}");
+            }
 
             // 7. A changed default level is stored (seen after a reload), then restored.
-            await page.GotoAsync(LoggingUrl("levels"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync(LoggingUrl(), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var level = page.GetByTestId("lg-default-level");
             await Assertions.Expect(level).ToBeVisibleAsync(new() { Timeout = 120000 });
             var original = await level.InputValueAsync();
@@ -189,7 +231,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
             {
                 if (restoreLevel is not null)
                 {
-                    await page.GotoAsync(LoggingUrl("levels"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await page.GotoAsync(LoggingUrl(), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     await page.GetByTestId("lg-default-level").SelectOptionAsync(restoreLevel);
                     await page.GetByTestId("lg-save").ClickAsync();
                 }

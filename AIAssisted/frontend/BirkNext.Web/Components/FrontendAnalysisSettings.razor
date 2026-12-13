@@ -519,7 +519,7 @@
                        under «Unattended authentication» — no separate System Settings page. *@
                     @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
                     {
-                        <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended">@if (_unattendedModeError is { } modeError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="fa-unattended-mode-error">Unattended login could not be switched: @modeError</Alert> }<BrowserAuthenticationSettings @key="_unattendedKey" Embedded="true" OnViewChanged="OnUnattendedViewChanged" /></section>
+                        <section class="fa-unattended" aria-label="Unattended login" data-testid="fa-unattended">@if (_unattendedModeError is { } modeError) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="fa-unattended-mode-error">Unattended login could not be switched: @modeError</Alert> }<BrowserAuthenticationSettings @key="_unattendedKey" Embedded="true" FocusLastRun="_unattendedTraceFocus" OnViewChanged="OnUnattendedViewChanged" /></section>
                     }
                 }
                 @* 2026-12-11 (user: «yes, build all three»): API credentials — the environment's own and one per API area — live here, next to the
@@ -2111,7 +2111,15 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             var normalized = NormalizeTab(requested);
             if (Tabs.Any(t => t.Key == normalized)) _activeTab = normalized;
         }
+        // 2026-12-13 (user-approved split of Logging): …&tab=auth&focus=unattended-trace shows the unattended login setup (view only — the
+        // unattended switch is not changed) with its «Last run» open and scrolled to. Applied once per address.
+        var traceFocus = _activeTab == "auth" && string.Equals(InitialFocus, LoggingRoutes.TraceFocus, StringComparison.Ordinal);
+        if (traceFocus && !_unattendedTraceFocus) _authMode = AuthenticationMode.Unattended;
+        _unattendedTraceFocus = traceFocus;
     }
+
+    /// <summary>2026-12-13: the deep link asks for the unattended login's «Last run» (BrowserAuthenticationSettings.FocusLastRun).</summary>
+    private bool _unattendedTraceFocus;
 
     /// <summary>The Connected Systems focus from a deep link (an old Altinn-tab link focuses the Altinn system).</summary>
     private string? ExternalFocus => string.Equals(InitialTab, "altinn", StringComparison.OrdinalIgnoreCase) ? "altinn"

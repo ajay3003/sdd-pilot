@@ -1,0 +1,11 @@
+/* 2026-12-13: the unattended login's «Last run» (moved out of LoggingWorkspace, next to the setup). Kit tokens only (no colour values of its own). */
+.lg-section { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.lg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.lg-muted { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.lg-trace-lines { margin: 0; max-height: 28rem; overflow: auto; white-space: pre-wrap; font-family: monospace; font-size: var(--ui-font-size-sm);
+    background: var(--ui-color-neutral-surface-tinted); border-radius: var(--ui-radius-md); padding: var(--ui-space-3); }
+.lg-thumbs { display: flex; flex-wrap: wrap; gap: var(--ui-space-3); }
+::deep .lg-thumb { display: flex; flex-direction: column; align-items: center; gap: var(--ui-space-1); width: 11rem; }
+::deep .lg-thumb img { width: 100%; height: 7rem; object-fit: cover; border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-sm); }
+.lg-thumb-name { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
+::deep .lg-big { max-width: 100%; height: auto; }

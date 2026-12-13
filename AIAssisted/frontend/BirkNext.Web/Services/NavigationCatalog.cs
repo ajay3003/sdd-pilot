@@ -266,11 +266,27 @@ public static class NavigationCatalog
             new("user-guide", "User Guide", "nav-icon-user-guide", f => f.UserGuide, Aliases: ["Help"]),
             // 2026-12-13 (user: move Logging into System Settings): no «Logging» row any more (2026-12-11 it was its own row in every view);
             // searching the menu for it finds System Settings, whose Logging section holds it. /logging redirects there.
+            // 2026-12-13 (user-approved split): Logging, Live log and the unattended login trace are found by name as SearchShortcuts below.
             new("admin/system-settings", "System Settings", "nav-icon-settings", f => f.AdminSystemSettings,
-                Aliases: ["Admin", "Feature Visibility", "Authentication", "Logging", "Log levels", "Unattended login trace"]),
+                Aliases: ["Admin", "Feature Visibility", "Authentication"]),
             new("workspace-transfer", "Backup & Transfer", "nav-icon-import", f => f.AdminSystemSettings,
                 Hint: "full backup and isolated restore; export and import projects and integrations (no credentials travel)", Aliases: ["Backup", "Export", "Import package", "Restore"]),
         ], "nav-icon-settings"),
+    ];
+
+    /// <summary>
+    /// 2026-12-13 (user-approved split of Logging): places inside System Settings that the sidebar search finds by their own name and opens directly
+    /// (they are no sidebar rows, not in <see cref="Sections"/>, not counted by Feature Visibility). Logging and Live log follow the Logging switch;
+    /// the unattended login trace («Last run», next to its setup) follows System Settings.
+    /// </summary>
+    public static IReadOnlyList<NavItem> SearchShortcuts { get; } =
+    [
+        new(LoggingRoutes.LevelsSection(), "Logging", "nav-icon-settings", f => f.AdminSystemSettings && f.Logging,
+            Hint: "System Settings › Configuration: log levels and stored logs", Aliases: ["Log levels", "Stored logs", "Log retention"]),
+        new(LoggingRoutes.LiveSection(), "Live log", "nav-icon-settings", f => f.AdminSystemSettings && f.Logging,
+            Hint: "System Settings › Diagnostics: BirkNext's stored log, newest first", Aliases: ["Log entries", "Live logging"]),
+        new(LoggingRoutes.TraceSection(), "Unattended login trace", "nav-icon-settings", f => f.AdminSystemSettings,
+            Hint: "Target Environments › Authentication: the last unattended login run's steps and screenshots", Aliases: ["Last run", "Unattended login last run"]),
     ];
 
     public const string DeliveryOverviewRoute = "delivery-overview";
@@ -722,6 +738,12 @@ public static class NavigationModules
     public static IReadOnlyList<NavSearchResult> Search(string? text, FeatureVisibilityService features, NavigationSectionState state)
     {
         var modules = All(features, state).ToDictionary(m => m.Item.Route);
+        // 2026-12-13: System Settings places found by name (Logging, Live log, unattended login trace). Settings are in every view, so a
+        // shortcut is in the current workspace unless Feature Visibility hides it.
+        if (NavigationCatalog.Sections.FirstOrDefault(s => s.Id == "admin") is { } admin)
+            foreach (var shortcut in NavigationCatalog.SearchShortcuts)
+                modules.TryAdd(shortcut.Route, new NavModule(admin, shortcut,
+                    shortcut.Visible(features) ? ModuleReach.InView : ModuleReach.DisabledByFeatureVisibility, false));
         return [.. NavigationCatalog.Rank(text, modules.Values.Select(m => (m.Section, m.Item)))
             .Select(r => modules[r.Item.Route])
             .Select(m => new NavSearchResult(m, m.Reach switch

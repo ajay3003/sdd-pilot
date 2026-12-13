@@ -1,0 +1,165 @@
+@* 2026-12-11: BirkNext's stored log, newest first, refreshed every 2 s; filters run on the server. English (System Settings).
+   2026-12-13 (user-approved split of Logging): moved out of LoggingWorkspace into its own section, System Settings › Diagnostics › Live log
+   (…?section=live-log). The log levels stay in System Settings › Logging. *@
+@using BirkNext.Logging
+@implements IAsyncDisposable
+@inject ILoggingApiService Api
+@inject IJSRuntime JS
+
+<section class="lg-section" aria-label="Live log" data-testid="lg-live">
+    <div class="lg-filters">
+        <Select Label="At least" Items="MinLevelItems" Value="@_minLevel" ValueChanged="SetMinLevelAsync" TestId="lg-min-level" />
+        <Select Label="Area" Items="AreaFilterItems" Value="@_areaFilter" ValueChanged="SetAreaFilterAsync" TestId="lg-area-filter" />
+        <SearchInput Label="Search the log" Value="@_search" ValueChanged="SetSearchAsync" Placeholder="Text, category or error" data-testid="lg-search" />
+        <Switch Label="Refresh every 2 s" Checked="_auto" CheckedChanged="SetAutoAsync" data-testid="lg-auto" />
+    </div>
+    <div class="lg-actions">
+        <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" OnClick="() => ReloadEntriesAsync()" data-testid="lg-refresh">Refresh</Button>
+        <Button Variant="ButtonVariant.Tertiary" Icon="IconName.Clipboard" Disabled="@(_entries.Count == 0)" OnClick="CopyAsync" data-testid="lg-copy"
+                Title="@(_entries.Count == 0 ? "No entries to copy" : null)">Copy</Button>
+        <Button Variant="ButtonVariant.Tertiary" Icon="IconName.Download" Disabled="@(_entries.Count == 0)" OnClick="DownloadAsync" data-testid="lg-download"
+                Title="@(_entries.Count == 0 ? "No entries to download" : null)">Download .txt</Button>
+        @if (_copied) { <Tag Color="UiColor.Success" Size="UiSize.Sm" data-testid="lg-copied">Copied</Tag> }
+        <span class="lg-muted" data-testid="lg-source">@SourceText</span>
+    </div>
+    @if (_entries.Count == 0)
+    {
+        <EmptyState Icon="IconName.FileText" Title="No log entries" Message="@(_filtered ? "No entry matches the filters." : "Nothing has been logged at these levels yet.")" Compact="true" data-testid="lg-empty" />
+    }
+    else
+    {
+        <Table Caption="Log entries, newest first" Compact="true" Zebra="true" StickyHeader="true" data-testid="lg-entries">
+            <thead><tr><th scope="col">Time</th><th scope="col">Level</th><th scope="col">Area</th><th scope="col">Message</th></tr></thead>
+            <tbody>
+                @foreach (var entry in _entries.Take(_shown))
+                {
+                    <tr data-testid="lg-entry" data-level="@entry.Level">
+                        <td class="lg-time">@entry.Time.ToLocalTime().ToString("HH:mm:ss.fff")</td>
+                        <td><Tag Color="LevelColor(entry.Level)" Size="UiSize.Sm">@entry.Level</Tag></td>
+                        <td class="lg-muted" title="@entry.Category">@(LogAreas.Find(entry.Area)?.Name ?? "Other")</td>
+                        <td class="lg-message">@entry.Message@if (entry.Exception is { } ex) { <div class="lg-exception">@ex</div> }</td>
+                    </tr>
+                }
+            </tbody>
+        </Table>
+        @if (_entries.Count > _shown)
+        {
+            <Button Variant="ButtonVariant.Tertiary" OnClick="() => _shown += PageSize" data-testid="lg-more">Show @Math.Min(PageSize, _entries.Count - _shown) more</Button>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 200;
+    private const int MaxHeld = 2_000;
+
+    private static readonly IReadOnlyList<Select.Item> MinLevelItems = [.. LogLevelNames.All.Where(l => l != LogLevelNames.None).Select(l => new Select.Item(l, l))];
+    private static readonly IReadOnlyList<Select.Item> AreaFilterItems = [new("", "All areas"), .. LogAreas.All.Select(a => new Select.Item(a.Id, a.Name)), new("other", "Other")];
+
+    private readonly List<LogEntryView> _entries = [];
+    private long _lastId;
+    private string _minLevel = LogLevelNames.Trace, _areaFilter = "", _search = "", _source = "";
+    private bool _auto = true, _copied;
+    private int _shown = PageSize;
+    private CancellationTokenSource? _poll;
+
+    private bool _filtered => _minLevel != LogLevelNames.Trace || _areaFilter.Length > 0 || _search.Length > 0;
+    private string SourceText => _source switch
+    {
+        "database" => "Stored entries (database)",
+        "memory" => "The database could not be read — showing the last entries in memory",
+        _ => "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadEntriesAsync();
+        if (_auto) StartPolling();
+    }
+
+    private async Task ReloadEntriesAsync()
+    {
+        _entries.Clear();
+        _lastId = 0;
+        _shown = PageSize;
+        await FetchAsync();
+    }
+
+    private async Task FetchAsync()
+    {
+        var page = await Api.EntriesAsync(NullIfEmpty(_minLevel == LogLevelNames.Trace ? null : _minLevel), NullIfEmpty(_areaFilter), NullIfEmpty(_search), _lastId);
+        if (page is null) { _source = ""; return; }
+        _source = page.Source;
+        if (page.Entries.Count > 0)
+        {
+            _entries.InsertRange(0, page.Entries.Where(e => e.Id > _lastId));
+            if (_entries.Count > MaxHeld) _entries.RemoveRange(MaxHeld, _entries.Count - MaxHeld);
+        }
+        _lastId = Math.Max(_lastId, page.LastId);
+    }
+
+    private async Task SetMinLevelAsync(string level) { _minLevel = level; await ReloadEntriesAsync(); }
+    private async Task SetAreaFilterAsync(string area) { _areaFilter = area; await ReloadEntriesAsync(); }
+    private async Task SetSearchAsync(string search) { _search = search; await ReloadEntriesAsync(); }
+
+    private async Task SetAutoAsync(bool on)
+    {
+        _auto = on;
+        StopPolling();
+        if (on) { await FetchAsync(); StartPolling(); }
+    }
+
+    private void StartPolling()
+    {
+        _poll = new CancellationTokenSource();
+        var token = _poll.Token;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token))
+                    await InvokeAsync(async () => { await FetchAsync(); StateHasChanged(); });
+            }
+            catch (OperationCanceledException) { }
+        }, token);
+    }
+
+    private void StopPolling()
+    {
+        _poll?.Cancel();
+        _poll?.Dispose();
+        _poll = null;
+    }
+
+    private string EntriesText() => string.Join("\n", _entries.Select(e =>
+        $"{e.Time.ToLocalTime():yyyy-MM-dd HH:mm:ss.fff} {e.Level,-11} [{e.Category}] {e.Message}{(e.Exception is { } ex ? " | " + ex : "")}"));
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", EntriesText()); _copied = true; }
+        catch (JSException) { _copied = false; }
+    }
+
+    private async Task DownloadAsync()
+    {
+        try { await JS.InvokeVoidAsync("downloadTextFile", $"birknext-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt", EntriesText(), "text/plain"); }
+        catch (JSException) { }
+    }
+
+    public static UiColor LevelColor(string level) => LogLevelNames.Normalize(level) switch
+    {
+        LogLevelNames.Information => UiColor.Info,
+        LogLevelNames.Warning => UiColor.Warning,
+        LogLevelNames.Error or LogLevelNames.Critical => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
+    public ValueTask DisposeAsync()
+    {
+        StopPolling();
+        return ValueTask.CompletedTask;
+    }
+}

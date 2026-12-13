@@ -13,7 +13,9 @@ namespace BirkNext.Web.Tests.Components;
 /// 2026-12-11 System Settings → Logging (user: «Add new menu for logging … set info, warning, debug» · «watch unattended problem» · «Logging
 /// should be saved in database … retention period» · «Use BirkNext.ui»): levels and retention are saved together, the live log is filtered on the
 /// server, «Delete all logs» asks first, the unattended login trace shows its empty state or its screenshots, and Logging is on by default.
-/// 2026-12-13: Logging is a System Settings section (no sidebar row); /logging redirects there and the view is the host's address.
+/// 2026-12-13: Logging is a System Settings section (no sidebar row); /logging redirects there.
+/// 2026-12-13 (user-approved split): three components in three places — LoggingWorkspace (log levels only, System Settings › Logging), LiveLog
+/// (System Settings › Diagnostics › Live log) and UnattendedLoginTrace («Last run» next to the unattended login setup); old addresses redirect.
 /// </summary>
 public sealed class LoggingWorkspaceTests : BunitContext
 {
@@ -36,7 +38,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
             .ReturnsAsync(new LogEntriesPage([], 0, 0, 0));
         _seeds.Setup(s => s.SetsAsync(It.IsAny<SeedScope>(), It.IsAny<CancellationToken>())).ReturnsAsync(
         [
-            new SeedSet("logging", "log-levels", "Log settings", "System Settings → Logging", "Seeded when BirkNext starts", SeedScopeKind.Global, "/admin/system-settings?section=logging&tab=levels",
+            new SeedSet("logging", "log-levels", "Log settings", "System Settings → Logging", "Seeded when BirkNext starts", SeedScopeKind.Global, "/admin/system-settings?section=logging",
                 "Nothing else is changed.") { Items = 4, Missing = 0, Edited = 0 },
         ]);
         Services.AddSingleton(_api.Object);
@@ -101,7 +103,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
         _api.Setup(a => a.EntriesAsync("Warning", null, null, 0, It.IsAny<CancellationToken>())).ReturnsAsync(
             new LogEntriesPage([Entry(3, "Warning", "unattended-login", "Sign-in page did not load")], 3, 3, 3) { Source = "database" });
 
-        var cut = Render<LoggingWorkspace>(p => p.Add(x => x.View, LoggingWorkspace.LiveView));
+        var cut = Render<LiveLog>();
         cut.Find("[data-testid=lg-auto]").Change(false);
 
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=lg-entry]").Select(r => r.GetAttribute("data-level")).Should().Equal("Warning", "Information", "Debug"));
@@ -126,7 +128,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
             .ReturnsAsync(new LogEntriesPage([new(5, now, "Information", "C", null, "first", null, null)], 5, 1, 1));
         _api.Setup(a => a.EntriesAsync(null, null, null, 5, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LogEntriesPage([new(6, now, "Error", "C", null, "second", null, null)], 6, 2, 2));
-        var cut = Render<LoggingWorkspace>(p => p.Add(x => x.View, LoggingWorkspace.LiveView));
+        var cut = Render<LiveLog>();
         cut.Find("[data-testid=lg-auto]").Change(false);
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=lg-entry]").Should().ContainSingle());
 
@@ -140,7 +142,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
     public void The_trace_says_how_to_record_one_when_no_run_exists()
     {
         _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(false, null, [], [], []));
-        var cut = Render<LoggingWorkspace>(p => p.Add(x => x.View, LoggingWorkspace.TraceView));
+        var cut = Render<UnattendedLoginTrace>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-empty]").TextContent
             .Should().Contain("No unattended login run recorded yet — press Validate unattended login"));
@@ -153,7 +155,7 @@ public sealed class LoggingWorkspaceTests : BunitContext
         _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(true, DateTimeOffset.UtcNow,
             ["01 login.microsoftonline.com — email entered", "02 password page"], ["step-01.png", "last-failure-1.png"], []));
         _api.Setup(a => a.ImageAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((string n, CancellationToken _) => $"data:image/png;base64,{n}");
-        var cut = Render<LoggingWorkspace>(p => p.Add(x => x.View, LoggingWorkspace.TraceView));
+        var cut = Render<UnattendedLoginTrace>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-lines]").TextContent.Should().Contain("email entered").And.Contain("password page"));
         cut.FindAll("[data-testid=lg-trace-image] img").Select(i => i.GetAttribute("alt")).Should().Equal("step-01.png", "last-failure-1.png");
@@ -164,29 +166,99 @@ public sealed class LoggingWorkspaceTests : BunitContext
     }
 
     [Fact]
+    public void The_trace_refreshes_and_renders_nothing_without_the_logging_api()
+    {
+        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(false, null, [], [], []));
+        var cut = Render<UnattendedLoginTrace>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-empty]"));
+        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(true, DateTimeOffset.UtcNow, ["01 signed in"], [], []));
+        cut.Find("[data-testid=lg-trace-refresh]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-lines]").TextContent.Should().Contain("signed in"));
+        cut.Find("[data-testid=lg-trace-time]").TextContent.Should().StartWith("Last run:");
+        _api.Verify(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        using var bare = new BunitContext();
+        bare.Render<UnattendedLoginTrace>().Markup.Trim().Should().BeEmpty("a host without the logging API shows no trace and does not fail");
+    }
+
+    [Fact]
+    public void Log_levels_have_no_tabs_any_more_and_the_live_log_and_the_trace_are_elsewhere()
+    {
+        // 2026-12-13 (user-approved split): Logging = Log levels, seeded levels and Stored logs only.
+        var cut = Render<LoggingWorkspace>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-levels]"));
+        cut.FindAll("[role=tab], [data-testid^=lg-tab-]").Should().BeEmpty("no tab strip");
+        cut.FindAll("[data-testid=lg-live], [data-testid=lg-trace]").Should().BeEmpty();
+        cut.FindAll("[data-testid=lg-seed-set], [data-testid=lg-store]").Should().HaveCount(2);
+        _api.Verify(a => a.EntriesAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never,
+            "the log levels never poll the live log");
+        _api.Verify(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()), Times.Never);
+        typeof(LoggingWorkspace).GetProperty("View").Should().BeNull("no view parameter: the parts are separate components");
+    }
+
+    [Fact]
     public void Logging_is_a_System_Settings_section_on_by_default_and_no_longer_a_sidebar_row()
     {
         // 2026-12-13 (user: move Logging into System Settings): before, Logging was a row of every workspace view.
         new FeatureVisibilityDto().Logging.Should().BeTrue("on in Feature Visibility unless switched off");
-        DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).Select(i => i.Id).Should().Contain("logging", "a System Settings section");
+        DocumentationCatalog.SettingsGroups.Single(g => g.Label == "Configuration").Items.Select(i => i.Id).Should().Contain("logging", "a System Settings section");
+        DocumentationCatalog.SettingsGroups.Single(g => g.Label == DocumentationCatalog.DiagnosticsGroup).Items
+            .Should().Contain(i => i.Id == "live-log" && i.Label == "Live log" && i.AlwaysShown && !i.DeveloperOnly, "2026-12-13: Live log is a Diagnostics section");
+        DocumentationCatalog.SettingsGroups.SelectMany(g => g.Items).Where(i => i.AlwaysShown).Select(i => i.Id).Should().Equal(["live-log"], "only Live log ignores «Show Diagnostic Information»");
         NavigationCatalog.Sections.SelectMany(s => s.Items).Should().NotContain(i => i.Route == "logging", "no Logging row in the sidebar");
         foreach (var view in Enum.GetValues<WorkspaceView>())
             WorkspaceViews.Ordered(view).SelectMany(s => s.Items).Select(i => i.Route).Should().NotContain("logging", $"{view} has no Logging row");
         NavigationCatalog.Sections.SelectMany(s => s.Items).Single(i => i.Route == "admin/system-settings").SearchTerms
-            .Should().Contain(["Logging", "Log levels", "Unattended login trace"], "searching the menu for Logging finds System Settings");
+            .Should().NotContain(["Logging", "Log levels", "Unattended login trace"], "2026-12-13: each is found by name as its own search shortcut");
+        NavigationCatalog.Sections.SelectMany(s => s.Items).Should().NotContain(i => NavigationCatalog.SearchShortcuts.Any(x => x.Route == i.Route),
+            "search shortcuts are no sidebar rows");
         FeatureVisibilityTaxonomy.SettingsSwitches.Should().Contain(FeatureVisibilityTaxonomy.LoggingKey, "the switch hides the System Settings section");
+        FeatureVisibilityTaxonomy.Declarations.Single(d => d.Key == FeatureVisibilityTaxonomy.LoggingKey).Note
+            .Should().Contain("Live log").And.Contain("not this switch", "the switch description says the trace follows the unattended login");
         FeatureVisibilityTaxonomy.ContextualRoutes.Should().Contain(r => r.Template == "logging" && r.Kind == ContextualRouteKind.Redirect);
         DocumentationCatalog.Features.Should().NotContain(f => f.Route == "/logging");
+        DocumentationCatalog.DocumentedSettingsSections.Should().Contain(["Logging", "Live log"]);
     }
 
     [Theory]
-    [InlineData("logging", "admin/system-settings?section=logging&tab=levels")]
-    [InlineData("logging?view=live", "admin/system-settings?section=logging&tab=live")]
-    [InlineData("logging?view=trace", "admin/system-settings?section=logging&tab=trace")]
-    [InlineData("logging?view=levels", "admin/system-settings?section=logging&tab=levels")]
-    [InlineData("logging?tab=trace", "admin/system-settings?section=logging&tab=trace")]
-    [InlineData("logging?view=nonsense", "admin/system-settings?section=logging&tab=levels")]
-    public void The_old_Logging_address_redirects_to_the_System_Settings_section_and_tab(string oldAddress, string expected)
+    [InlineData("Logging", "admin/system-settings?section=logging")]
+    [InlineData("Log levels", "admin/system-settings?section=logging")]
+    [InlineData("Live log", "admin/system-settings?section=live-log")]
+    [InlineData("Unattended login trace", "admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace")]
+    [InlineData("Last run", "admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace")]
+    public void The_sidebar_search_finds_each_logging_place_by_name_and_opens_it(string text, string route)
+    {
+        var features = new FeatureVisibilityService();
+        var state = new NavigationSectionState();
+        var first = NavigationModules.Search(text, features, state).First();
+        first.Item.Route.Should().Be(route);
+        first.Bucket.Should().Be(NavSearchBucket.CurrentWorkspace, "System Settings is in every workspace");
+        first.Section.Id.Should().Be("admin", "opening it reveals Help & Settings");
+        NavigationModules.All(features, state).Should().NotContain(m => m.Item.Route == route, "a shortcut is no module row (All Modules, Feature Visibility counts)");
+    }
+
+    [Fact]
+    public void The_Logging_switch_disables_Logging_and_Live_log_in_search_but_not_the_unattended_login_trace()
+    {
+        var features = new FeatureVisibilityService();
+        features.ApplyLocalFlags(new FeatureVisibilityDto { Logging = false });
+        var state = new NavigationSectionState();
+        NavigationModules.Search("Live log", features, state).Single(r => r.Item.Route == LoggingRoutes.LiveSection()).Bucket.Should().Be(NavSearchBucket.Disabled);
+        NavigationModules.Search("Logging", features, state).Single(r => r.Item.Route == LoggingRoutes.LevelsSection()).Bucket.Should().Be(NavSearchBucket.Disabled);
+        NavigationModules.Search("Unattended login trace", features, state).First().Should()
+            .Match<NavSearchResult>(r => r.Item.Route == LoggingRoutes.TraceSection() && r.Bucket == NavSearchBucket.CurrentWorkspace, "the trace follows the unattended login");
+    }
+
+    [Theory]
+    [InlineData("logging", "admin/system-settings?section=logging")]
+    [InlineData("logging?view=levels", "admin/system-settings?section=logging")]
+    [InlineData("logging?view=nonsense", "admin/system-settings?section=logging")]
+    [InlineData("logging?view=live", "admin/system-settings?section=live-log")]
+    [InlineData("logging?tab=live", "admin/system-settings?section=live-log")]
+    [InlineData("logging?view=LIVE", "admin/system-settings?section=live-log")]
+    [InlineData("logging?view=trace", "admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace")]
+    [InlineData("logging?tab=trace", "admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace")]
+    public void The_old_Logging_address_redirects_to_where_each_part_lives_now(string oldAddress, string expected)
     {
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         nav.NavigateTo(oldAddress);
@@ -196,38 +268,18 @@ public sealed class LoggingWorkspaceTests : BunitContext
     }
 
     [Fact]
-    public void A_host_keeps_the_view_in_its_address_and_an_address_change_switches_the_view()
+    public void Every_in_app_link_to_Logging_points_at_where_each_part_lives_now()
     {
-        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync((UnattendedLoginTraceView?)null);
-        var reported = new List<string>();
-        var cut = Render<LoggingWorkspace>(p => p.Add(w => w.View, "live").Add(w => w.ViewChanged, v => reported.Add(v)));
-        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-live]").Should().NotBeNull());
-
-        cut.Find("[data-testid=lg-tab-trace]").Click();
-        reported.Should().Equal("trace");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace]").Should().NotBeNull());
-        cut.Find("[data-testid=lg-tab-trace]").Click();
-        reported.Should().Equal(["trace"], "selecting the open tab again changes nothing");
-
-        // The host re-renders with the old value while its address catches up: the click is not undone.
-        cut.Render(p => p.Add(w => w.View, "live"));
-        cut.Find("[data-testid=lg-tab-trace]").GetAttribute("aria-selected").Should().Be("true");
-        // The address changes (Back, a link): the view follows.
-        cut.Render(p => p.Add(w => w.View, "levels"));
-        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-levels]").Should().NotBeNull());
-        cut.Find("[data-testid=lg-tab-levels]").GetAttribute("aria-selected").Should().Be("true");
-    }
-
-    [Fact]
-    public void Every_in_app_link_to_Logging_points_at_System_Settings_directly()
-    {
-        LoggingRoutes.Href(LoggingRoutes.Trace).Should().Be("/admin/system-settings?section=logging&tab=trace");
+        LoggingRoutes.Href(LoggingRoutes.Levels).Should().Be("/admin/system-settings?section=logging");
+        LoggingRoutes.Href(LoggingRoutes.Live).Should().Be("/admin/system-settings?section=live-log");
+        LoggingRoutes.Href(LoggingRoutes.Trace).Should().Be("/admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace");
         var web = Path.Combine(BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot(), "BirkNext.Web");
         var offenders = Directory.GetFiles(web, "*.razor", SearchOption.AllDirectories).Concat(Directory.GetFiles(web, "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
             .Where(f => Path.GetFileName(f) != "Logging.razor")
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), "[\"']/logging[?\"'#]|[\"']logging\\?"))
+            // The retired page (/logging, logging?view=) and the retired Logging tabs (…section=logging&tab=…) in a link or a string.
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), "[\"']/logging[?\"'#]|[\"']logging\\?|[\"'][^\"'\\s]*section=logging&(amp;)?tab="))
             .Select(Path.GetFileName).ToList();
-        offenders.Should().BeEmpty("links go to System Settings → Logging; only the redirect page (Pages/Admin/Logging.razor) serves the old address");
+        offenders.Should().BeEmpty("links go to System Settings → Logging, Diagnostics → Live log or the unattended login's «Last run»; only the redirect page (Pages/Admin/Logging.razor) serves the old address");
     }
 }

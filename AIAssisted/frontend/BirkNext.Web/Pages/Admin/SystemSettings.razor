@@ -113,7 +113,8 @@ else if (_settings is not null)
                     <div class="ss-nav-group-label">@group.Label</div>
                     @foreach (var item in group.Items)
                     {
-                        if ((!item.DeveloperOnly || IsDeveloperDiagnosticsVisible) && (group.Label != DocumentationCatalog.DiagnosticsGroup || DiagnosticsShown))
+                        @* 2026-12-13: Live log is shown even when «Show Diagnostic Information» hides the Diagnostics group (SettingsNavItem.AlwaysShown). *@
+                        if ((!item.DeveloperOnly || IsDeveloperDiagnosticsVisible) && (group.Label != DocumentationCatalog.DiagnosticsGroup || DiagnosticsShown || item.AlwaysShown))
                         {
                             @* 2026-12-04: Maintenance stays in the menu, locked while off (its page says how to switch it on). *@
                             @NavItem(item.Id, item.Id == "maintenance" && !MaintenanceOn ? "Maintenance 🔒" : item.Label, item.Id == "config-health" ? _configHealthIssueCount : item.Id == "doc-health" ? _docHealthIssueCount : 0)
@@ -904,20 +905,46 @@ else if (_settings is not null)
             @if (_activeSection == "logging")
             {
                 @* 2026-12-11: log levels (no restart), the stored log and the last unattended login trace.
-                   2026-12-13 (user: move Logging into System Settings): its only home — no sidebar entry; /logging redirects here. The three views
-                   are a tab strip kept in the address (&tab=levels|live|trace). The Logging switch in Feature Visibility hides the content. *@
+                   2026-12-13 (user: move Logging into System Settings): its only home — no sidebar entry; /logging redirects here.
+                   2026-12-13 (user-approved split): log levels only (Log levels, seeded levels, Stored logs) — no tabs. The Live log is Diagnostics →
+                   Live log (linked here), the unattended login trace is «Last run» next to its setup. Old …&tab=live|trace links redirect there. *@
                 <Card Title="Logging" Icon="IconName.Cog" Class="settings-card-full-width" data-testid="ss-logging"
-                      Description="Set how much BirkNext logs, watch the live log, and follow the last unattended login run — no restart needed.">
+                      Description="Set how much BirkNext logs and how long stored logs are kept — no restart needed.">
+                    <Actions>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@LoggingRoutes.Href(LoggingRoutes.Live)" Title="System Settings → Diagnostics → Live log: the stored log, newest first" data-testid="ss-logging-live-link">Live log</Button>
+                    </Actions>
+                    <ChildContent>
                     @if (!FeatureViz.Logging)
                     {
-                        <EmptyState Icon="IconName.Cog" Title="Logging is turned off" Message="Switch Logging on in Feature Visibility (Other switches), then Save Settings." data-testid="logging-off">
-                            <Actions><Button Variant="ButtonVariant.Secondary" OnClick='() => SetSection("feature-visibility")' data-testid="logging-off-link">Open Feature Visibility</Button></Actions>
-                        </EmptyState>
+                        @LoggingOff()
                     }
                     else
                     {
-                        <BirkNext.Web.Components.Logging.LoggingWorkspace View="@_initialTab" ViewChanged="SetLoggingTab" />
+                        <BirkNext.Web.Components.Logging.LoggingWorkspace />
                     }
+                    </ChildContent>
+                </Card>
+            }
+
+            @if (_activeSection == "live-log")
+            {
+                @* 2026-12-13 (user-approved split of Logging; id = LoggingRoutes.LiveSectionId): the live log is a Diagnostics section of its own, shown even when «Show Diagnostic
+                   Information» hides the rest of the Diagnostics group. The Logging switch in Feature Visibility hides it with the log levels. *@
+                <Card Title="Live log" Icon="IconName.FileText" Class="settings-card-full-width" data-testid="ss-live-log"
+                      Description="BirkNext's stored log, newest first, refreshed every 2 seconds. Filter by level, area and text.">
+                    <Actions>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@LoggingRoutes.Href(LoggingRoutes.Levels)" Title="System Settings → Logging: how much BirkNext logs per area" data-testid="ss-live-log-levels-link">Change log levels</Button>
+                    </Actions>
+                    <ChildContent>
+                    @if (!FeatureViz.Logging)
+                    {
+                        @LoggingOff()
+                    }
+                    else
+                    {
+                        <BirkNext.Web.Components.Logging.LiveLog />
+                    }
+                    </ChildContent>
                 </Card>
             }
 
@@ -941,7 +968,8 @@ else if (_settings is not null)
                     ShowRunArea="false"
                     OverallStatus="@MaintenanceDiagnosticSummary.OverallStatus"
                     Summary="@MaintenanceDiagnosticSummary"
-                    Sections="@MaintenanceDiagnosticSections">
+                    Sections="@MaintenanceDiagnosticSections"
+                    ContentAfterStatus="true">
                     <ChildContent>
                     <div class="danger-zone">
                         <div class="danger-zone-header">
@@ -1177,12 +1205,23 @@ else if (_settings is not null)
     }
     private string MtTab => _mtTab ?? (ManualTestingSettingsTabs.Any(t => t.Id == _initialTab) ? _initialTab! : "overview");
     private void SetMtTab(string id) => _mtTab = id;
-    /// <summary>2026-12-13: Logging's tab is URL state (…?section=logging&amp;tab=live), so a reload and a bookmark keep it.</summary>
-    private void SetLoggingTab(string tab)
+    /// <summary>2026-12-13: Logging and Live log with the Logging switch off: what it hides and where to switch it on.</summary>
+    private RenderFragment LoggingOff() => __builder =>
     {
-        _initialTab = tab;
-        Navigation.NavigateTo(LoggingRoutes.Section(tab), replace: true);
+        <EmptyState Icon="IconName.Cog" Title="Logging is turned off" Message="Switch Logging on in Feature Visibility (Other switches), then Save Settings." data-testid="logging-off">
+            <Actions><Button Variant="ButtonVariant.Secondary" OnClick='() => SetSection("feature-visibility")' data-testid="logging-off-link">Open Feature Visibility</Button></Actions>
+        </EmptyState>
+    };
+    /// <summary>2026-12-13 (user-approved split of Logging): Logging had tabs (…?section=logging&amp;tab=levels|live|trace). Old links and bookmarks
+    /// open where each part lives now — live → Diagnostics → Live log, trace → the unattended login's «Last run»; levels stays Logging.</summary>
+    private bool RedirectRetiredLoggingTab()
+    {
+        if (_activeSection != LoggingRoutes.SectionId || LoggingRoutes.Normalize(_initialTab) == LoggingRoutes.Levels) return false;
+        Navigation.NavigateTo(LoggingRoutes.Section(_initialTab), replace: true);
+        _loggingTabRedirected = true; // after NavigateTo: the new address runs OnLocationChanging again, which clears the flag
+        return true;
     }
+    private bool _loggingTabRedirected;
     /// <summary>The former Developer section id of Generated Documentation Health; kept only to redirect old links to the analysis page.</summary>
     public const string LegacyGeneratedDocumentationHealthSection = "generated-docs-health";
     /// <summary>Inner tab requested by the "tab=" query key, handed to the hosted settings component.</summary>
@@ -1203,7 +1242,7 @@ else if (_settings is not null)
     /// <summary>2026-12-06 (System Settings audit): «Show Diagnostic Information» (Feature Visibility) shows or hides the Diagnostics group of the
     /// menu (on by default). Before, the switch was saved but nothing read it. A diagnostics address still opens its section.</summary>
     private bool ShowsCopyDiagnostics => _activeSection == "general"
-        || DocumentationCatalog.SettingsGroups.Any(g => g.Label == DocumentationCatalog.DiagnosticsGroup && g.Items.Any(i => i.Id == _activeSection));
+        || DocumentationCatalog.SettingsGroups.Any(g => g.Label == DocumentationCatalog.DiagnosticsGroup && g.Items.Any(i => i.Id == _activeSection && !i.AlwaysShown)); // 2026-12-13: Live log has its own Copy
 
     private bool DiagnosticsShown => _editableSettings?.Admin.ShowDiagnostics ?? true;
 
@@ -1782,6 +1821,7 @@ else if (_settings is not null)
                         _openPanel = string.IsNullOrWhiteSpace(value) ? null : Uri.UnescapeDataString(value);
                     }
                 }
+                if (RedirectRetiredLoggingTab()) return;
             }
         }
         catch { }
@@ -1789,7 +1829,10 @@ else if (_settings is not null)
 
     private ValueTask OnLocationChanging(LocationChangingContext context)
     {
+        _loggingTabRedirected = false;
         ParseQueryParameters(context.TargetLocation);
+        // 2026-12-13: a link to a retired Logging tab already went on to its new place; the old address is not opened after it.
+        if (_loggingTabRedirected) context.PreventNavigation();
         StateHasChanged();
         return ValueTask.CompletedTask;
     }

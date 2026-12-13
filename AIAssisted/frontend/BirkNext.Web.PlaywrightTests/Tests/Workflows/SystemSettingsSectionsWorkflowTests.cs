@@ -30,7 +30,7 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
     /// <summary>The heading a section's content shows: its menu label, except where the section opens on its own first tab.</summary>
     private static string HeadingOf(string id, string label) => id switch
     {
-        "logging" => "Log levels",                                // Logging opens on its «Log levels» tab
+        "logging" => "Log levels",                                // Logging holds the «Log levels» card (2026-12-13: no tabs)
         "manual-testing" => "Testoversikt default layout",        // Test Planning opens on «Manual Testing — Testoversikt default layout»
         "platform" => "Azure DevOps",
         _ => label,
@@ -102,20 +102,32 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                 });
             }
 
-            // 2026-12-13 (user: move Logging into System Settings): its three tabs open by address, and the old /logging?view= address redirects.
-            foreach (var (tab, label) in new[] { ("levels", "Log levels"), ("live", "Live log"), ("trace", "Unattended login trace") })
+            // 2026-12-13 (user-approved split of Logging): Logging has no tabs any more; every old Logging address opens where its part lives now —
+            // live → Diagnostics → Live log, trace → the unattended login's «Last run», levels (or none) → Logging.
+            const string live = "**/admin/system-settings?section=live-log", trace = "**/admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace";
+            foreach (var (old, expected, testId) in new[]
             {
-                await steps.RunAsync($"Logging tab {tab} by address and by the old /logging?view={tab}", async () =>
+                ("admin/system-settings?section=logging&tab=live", live, "lg-live"),
+                ("admin/system-settings?section=logging&tab=trace", trace, "ba-last-run"),
+                ("admin/system-settings?section=logging&tab=levels", "**/admin/system-settings?section=logging&tab=levels", "lg-levels"),
+                ("logging?view=live", live, "lg-live"),
+                ("logging?tab=live", live, "lg-live"),
+                ("logging?view=trace", trace, "ba-last-run"),
+                ("logging?tab=trace", trace, "ba-last-run"),
+                ("logging?view=levels", "**/admin/system-settings?section=logging", "lg-levels"),
+                ("logging", "**/admin/system-settings?section=logging", "lg-levels"),
+            })
+            {
+                await steps.RunAsync($"Old address /{old}", async () =>
                 {
-                    await page.GotoAsync(Url($"section=logging&tab={tab}"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
-                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToContainTextAsync(label);
-                    await Assertions.Expect(page.GetByTestId($"lg-{tab}")).ToBeVisibleAsync(new() { Timeout = 60000 });
-                    (await ActiveNavAsync(page)).Should().StartWith("Logging");
-                    await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/logging?view={tab}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                    await page.WaitForURLAsync($"**/admin/system-settings?section=logging&tab={tab}", new() { Timeout = 120000 });
-                    await Assertions.Expect(page.GetByTestId($"lg-tab-{tab}")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 120000 });
-                    return $"tab «{label}» selected; /logging?view={tab} → {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}";
+                    await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/{old}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await page.WaitForURLAsync(expected, new() { Timeout = 120000 });
+                    await Assertions.Expect(page.GetByTestId(testId)).ToBeVisibleAsync(new() { Timeout = 120000 });
+                    if (testId == "ba-last-run") await Assertions.Expect(page.GetByTestId(testId)).ToHaveAttributeAsync("open", new System.Text.RegularExpressions.Regex(".*"), new() { Timeout = 60000 });
+                    var nav = await ActiveNavAsync(page);
+                    nav.Should().StartWith(testId switch { "lg-live" => "Live log", "ba-last-run" => "Target Environments", _ => "Logging" });
+                    await Assertions.Expect(page.Locator("[data-testid^=lg-tab-]")).ToHaveCountAsync(0);
+                    return $"→ {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}; menu «{nav}»; {testId} visible";
                 });
             }
 

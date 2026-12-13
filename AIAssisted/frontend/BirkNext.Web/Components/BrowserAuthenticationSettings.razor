@@ -123,10 +123,21 @@
                                     </li>
                                 }
                             </ol>
-                            @* 2026-12-11: every run leaves a step-by-step trace with screenshots; System Settings → Logging shows it (2026-12-13: linked there directly). *@
-                            <Button Variant="ButtonVariant.Link" Href="@LoggingRoutes.Href(LoggingRoutes.Trace)" data-testid="ba-open-trace">See the step-by-step trace with screenshots</Button>
+                            @* 2026-12-11: every run leaves a step-by-step trace with screenshots. 2026-12-13 (user-approved split of Logging): it is
+                               «Last run» right below, so this opens it here instead of leaving the setup. *@
+                            <Button Variant="ButtonVariant.Link" OnClick="OpenLastRunAsync" data-testid="ba-open-trace">See the step-by-step trace with screenshots</Button>
                         </Details>
                     }
+                    @* 2026-12-13 (user-approved split of Logging): the unattended login trace lives with its setup — «Last run», right below «Validate
+                       unattended login». Read only when opened (screenshots are large); a validation reads it again. Stable address:
+                       …?section=target-environments&tab=auth&focus=unattended-trace (LoggingRoutes.TraceSection) opens it and scrolls here. *@
+                    <Details Summary="Last run — steps and screenshots" Icon="IconName.Robot" Open="_lastRunOpen" OpenChanged="v => _lastRunOpen = v"
+                             id="@LastRunId" tabindex="-1" SummaryTestId="ba-last-run-summary" data-testid="ba-last-run">
+                        @if (_lastRunOpen)
+                        {
+                            <BirkNext.Web.Components.Logging.UnattendedLoginTrace @key="_traceKey" />
+                        }
+                    </Details>
                     @* Embedded: the validation steps and the facts above already say it; only a requirement they do not cover is listed. *@
                     var requirementsShown = Embedded ? view.Requirements.Where(r => !r.Met && !r.Key.Contains("valid", StringComparison.OrdinalIgnoreCase)).ToList() : view.Requirements;
                     @if (requirementsShown.Count > 0)
@@ -301,6 +312,27 @@
     /// Authentication under «Unattended authentication», without the page header.</summary>
     [Parameter] public bool Embedded { get; set; }
 
+    /// <summary>2026-12-13: open «Last run» and scroll to it once the card has loaded (the deep link …&amp;focus=unattended-trace).</summary>
+    [Parameter] public bool FocusLastRun { get; set; }
+
+    /// <summary>The element id of «Last run» (the unattended login trace), for focus and scrolling.</summary>
+    public const string LastRunId = "ba-last-run";
+
+    private bool _lastRunOpen, _focusLastRunPending, _focusLastRunApplied;
+    private int _traceKey;
+
+    protected override void OnParametersSet()
+    {
+        if (FocusLastRun && !_focusLastRunApplied) { _focusLastRunApplied = true; _lastRunOpen = true; _focusLastRunPending = true; }
+    }
+
+    private Task OpenLastRunAsync()
+    {
+        _lastRunOpen = true;
+        _focusLastRunPending = true;
+        return Task.CompletedTask;
+    }
+
     private static RenderFragment PlainBody(BrowserAuthenticationText.PlainExplanation plain, string technical) => __builder =>
     {
         <p data-testid="ba-plain-what">@plain.What</p>
@@ -351,6 +383,12 @@
         if (_view is { } current && !ReferenceEquals(current, _notified)) { _notified = current; await OnViewChanged.InvokeAsync(current); }
         // The kit Dialog moves focus into itself; only the error summary is focused here.
         if (_focusErrors) { _focusErrors = false; await _errorSummary.FocusAsync(); }
+        // «Last run» exists once the card has loaded a configured login; until then the request waits.
+        if (_focusLastRunPending && _loaded && _view is { Configured: true })
+        {
+            _focusLastRunPending = false;
+            try { await JS.InvokeVoidAsync("birknextFocusElement", LastRunId); } catch (Exception e) when (e is JSException or InvalidOperationException) { /* focus is a convenience */ }
+        }
     }
 
     private static UiColor StatusColor(UnattendedLoginView view) => view.Configured && view.ConnectionStatusLabel.Length > 0
@@ -479,7 +517,7 @@
             if (result is not null) _view = result.View;
             _automated = await Api.AutomatedExecutionAsync();
         }
-        finally { _busy = _validating = false; }
+        finally { _busy = _validating = false; _traceKey++; } // 2026-12-13: «Last run» reads the new run
     }
 
     private async Task ToggleEnabled()

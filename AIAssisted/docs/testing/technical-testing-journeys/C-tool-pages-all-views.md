@@ -110,6 +110,19 @@ all-modules, admin/system-settings, opens Logging from the System Settings menu,
 redirects; `SystemSettingsSectionsWorkflowTests` opens each Logging tab by address and by `/logging?view=`. The rows above record the
 2026-12-11 runs.
 
+**Update 2026-12-13 (user-approved split of Logging).** The Logging section has no tabs any more; its parts live where they are used:
+
+| Part | Address | Notes |
+|---|---|---|
+| Log levels (levels, seeded levels, stored logs) | `/admin/system-settings?section=logging` | link «Live log» to the Live log section |
+| Live log | `/admin/system-settings?section=live-log` (Diagnostics group) | shown even when «Show Diagnostic Information» hides the Diagnostics group; link «Change log levels» |
+| Unattended login trace | `/admin/system-settings?section=target-environments&tab=auth&focus=unattended-trace` | «Last run — steps and screenshots», right below «Validate unattended login»; follows the unattended login, not the Logging switch |
+
+Redirects: `/logging`, `/logging?view=levels` and `…section=logging&tab=levels` → Logging; `/logging?view=live`, `?tab=live` and
+`…section=logging&tab=live` → Live log; `view=trace`, `tab=trace` → the unattended login trace. The Logging switch in Feature Visibility
+shows or hides Logging and Live log. The sidebar search finds «Logging», «Live log» and «Unattended login trace» and opens each place.
+`LoggingAndCommonPagesWorkflowTests` and `SystemSettingsSectionsWorkflowTests` cover the three places and every redirect.
+
 ## Defects found and fixed
 
 1. **IQR Setup & evidence scrolls horizontally at 390 px.** `ReviewDisclosure`'s toggle is a kit `Button` (`.ui-btn { white-space: nowrap }`),

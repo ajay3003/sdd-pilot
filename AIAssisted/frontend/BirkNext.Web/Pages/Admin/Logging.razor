@@ -2,12 +2,13 @@
 @attribute [BirkNext.Web.Services.RedirectOnlyPage]
 @* 2026-12-11: the Logging page in every workspace's settings group.
    2026-12-13 (user: move Logging into System Settings): no page of its own any more — Logging is System Settings → Logging. This address only
-   redirects, so old bookmarks and links keep working: /logging?view=live (or ?tab=live) opens …?section=logging&tab=live. *@
+   redirects, so old bookmarks and links keep working. After the split (2026-12-13, user-approved): ?view=live|tab=live opens Diagnostics → Live log,
+   ?view=trace|tab=trace the unattended login's «Last run» (Target Environments → Authentication), anything else Logging (log levels). *@
 @inject NavigationManager Navigation
 
 <PageTitle>Logging — BirkNext</PageTitle>
 
-<Spinner Label="Opening System Settings → Logging…" data-testid="logging-redirect" />
+<Spinner Label="Opening System Settings…" data-testid="logging-redirect" />
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }

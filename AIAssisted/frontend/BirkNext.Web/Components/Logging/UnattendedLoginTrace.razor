@@ -1,0 +1,80 @@
+@* 2026-12-11: the last unattended login run's trace — every screen the hidden browser landed on, what BirkNext did, and its screenshots.
+   2026-12-13 (user-approved split of Logging): moved out of LoggingWorkspace (it was System Settings → Logging → «Unattended login trace») to sit
+   next to the unattended login setup: «Last run», right below «Validate unattended login» (BrowserAuthenticationSettings). It follows the
+   unattended login's own visibility, not the Logging switch. Without the logging API (a host that has none) it renders nothing. English. *@
+@using BirkNext.Logging
+@inject IServiceProvider Services
+
+@if (_api is not null)
+{
+    <section class="lg-section" aria-label="Last unattended login run" data-testid="lg-trace">
+        <div class="lg-actions">
+            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Busy="_traceLoading" OnClick="LoadTraceAsync"
+                    Title="Read the last run again (after a validation or an automated run)" data-testid="lg-trace-refresh">Refresh</Button>
+            @if (_trace?.WrittenAt is { } written) { <span class="lg-muted" data-testid="lg-trace-time">Last run: @written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span> }
+        </div>
+        @if (_trace is not { Exists: true } trace)
+        {
+            <EmptyState Icon="IconName.Robot" Title="No unattended login run recorded yet" Message="No unattended login run recorded yet — press Validate unattended login."
+                        Compact="true" data-testid="lg-trace-empty" />
+        }
+        else
+        {
+            @if (trace.Lines.Count > 0)
+            {
+                <Card Title="Steps of the last run" Description="Every screen the hidden browser landed on, what BirkNext did, and the details Microsoft Entra ID showed (for IT)." Compact="true">
+                    <pre class="lg-trace-lines" data-testid="lg-trace-lines">@string.Join("\n", trace.Lines)</pre>
+                </Card>
+            }
+            @if (trace.FailureLines.Count > 0)
+            {
+                <Details Summary="Windows open when it stopped" data-testid="lg-trace-failure">
+                    <pre class="lg-trace-lines">@string.Join("\n", trace.FailureLines)</pre>
+                </Details>
+            }
+            @if (trace.Images.Count > 0)
+            {
+                <div class="lg-thumbs" data-testid="lg-trace-images">
+                    @foreach (var name in trace.Images)
+                    {
+                        <Button Variant="ButtonVariant.Plain" Class="lg-thumb" AriaLabel="@($"Open screenshot {name}")" OnClick="() => _openImage = name" data-testid="lg-trace-image">
+                            @if (_images.TryGetValue(name, out var src) && src is not null) { <img src="@src" alt="@name" /> } else { <span class="lg-muted">@name</span> }
+                            <span class="lg-thumb-name">@name</span>
+                        </Button>
+                    }
+                </div>
+            }
+        }
+        @if (_openImage is { } open)
+        {
+            <Dialog Title="@open" Size="UiSize.Lg" OnClose="() => _openImage = null" data-testid="lg-trace-dialog">
+                @if (_images.TryGetValue(open, out var big) && big is not null) { <img class="lg-big" src="@big" alt="@open" /> } else { <p>The screenshot could not be loaded.</p> }
+            </Dialog>
+        }
+    </section>
+}
+
+@code {
+    private ILoggingApiService? _api;
+    private UnattendedLoginTraceView? _trace;
+    private readonly Dictionary<string, string?> _images = new(StringComparer.Ordinal);
+    private string? _openImage;
+    private bool _traceLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _api = Services.GetService(typeof(ILoggingApiService)) as ILoggingApiService;
+        await LoadTraceAsync();
+    }
+
+    /// <summary>Reads the last run and its screenshots (Refresh reads them again; the host re-creates this after a validation).</summary>
+    private async Task LoadTraceAsync()
+    {
+        if (_api is null) return;
+        _traceLoading = true;
+        _trace = await _api.UnattendedTraceAsync();
+        _images.Clear();
+        foreach (var name in _trace?.Images ?? []) _images[name] = await _api.ImageAsync(name);
+        _traceLoading = false;
+    }
+}

@@ -1,0 +1,8 @@
+/* 2026-12-13: System Settings › Diagnostics › Live log (moved out of LoggingWorkspace). Kit tokens only (no colour values of its own). */
+.lg-section { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.lg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.lg-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-3); }
+.lg-muted { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.lg-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lg-message { white-space: pre-wrap; word-break: break-word; }
+.lg-exception { color: var(--ui-color-danger-text-default); font-size: var(--ui-font-size-sm); }

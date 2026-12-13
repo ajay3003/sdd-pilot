@@ -224,6 +224,76 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         page.Find("[data-testid=ba-editor-form]").Submit();
         page.Find("[data-testid=ba-form-errors]").GetAttribute("role").Should().Be("alert");
     }
+
+    /// <summary>2026-12-13 (user-approved split of Logging): the unattended login trace is «Last run», right below «Validate unattended login».
+    /// It is read only when opened, «See the step-by-step trace…» opens it in place, and a validation shows the new run.</summary>
+    [Fact]
+    public void Last_run_sits_right_below_Validate_opens_in_place_and_reads_the_new_run_after_a_validation()
+    {
+        var logging = new Mock<ILoggingApiService>();
+        logging.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BirkNext.Logging.UnattendedLoginTraceView(true, DateTimeOffset.UtcNow, ["01 login.microsoftonline.com — email entered"], ["step-01.png"], []));
+        logging.Setup(a => a.ImageAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync("data:image/png;base64,AA==");
+        Services.AddSingleton(logging.Object);
+        _api.View = new UnattendedLoginView
+        {
+            Configured = true, Enabled = true, IdentityAlias = "automation", State = UnattendedLoginState.ValidationFailed, StateLabel = "Validation failed",
+            LastValidation = new(UnattendedLoginOutcome.TargetUnavailable, "Login page did not load", DateTimeOffset.UtcNow, true, 900)
+            {
+                Steps = [new("open", "Open the application", UnattendedLoginStepStatus.Failed, "No answer")],
+            },
+        };
+        var page = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true));
+
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-last-run]"));
+        page.Find("[data-testid=ba-last-run-summary]").TextContent.Should().Contain("Last run — steps and screenshots");
+        var markup = page.Markup;
+        markup.IndexOf("data-testid=\"ba-validate\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"ba-last-run\"", StringComparison.Ordinal),
+            "«Last run» is below «Validate unattended login»");
+        page.Find("[data-testid=ba-last-run]").HasAttribute("open").Should().BeFalse("closed until asked: the screenshots are large");
+        page.FindAll("[data-testid=lg-trace]").Should().BeEmpty();
+        logging.Verify(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        var open = page.Find("[data-testid=ba-open-trace]");
+        open.HasAttribute("href").Should().BeFalse("the trace is here now: no link away from the setup");
+        open.Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-last-run] [data-testid=lg-trace-lines]").TextContent.Should().Contain("email entered"));
+        page.Find("[data-testid=ba-last-run]").HasAttribute("open").Should().BeTrue();
+        page.FindAll("[data-testid=lg-trace-image]").Should().ContainSingle();
+        JSInterop.Invocations.Should().Contain(i => i.Identifier == "birknextFocusElement" && Equals(i.Arguments[0], BrowserAuthenticationSettings.LastRunId), "scrolled to «Last run»");
+        logging.Verify(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        page.Find("[data-testid=ba-validate]").Click();
+        page.WaitForAssertion(() => logging.Verify(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>()), Times.Exactly(2)));
+        _api.ValidateCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public void FocusLastRun_opens_Last_run_and_scrolls_to_it_once_the_card_has_loaded()
+    {
+        var logging = new Mock<ILoggingApiService>();
+        logging.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new BirkNext.Logging.UnattendedLoginTraceView(false, null, [], [], []));
+        Services.AddSingleton(logging.Object);
+        _api.View = new UnattendedLoginView { Configured = true, Enabled = false, IdentityAlias = "automation", State = UnattendedLoginState.Disabled, StateLabel = "Configured · Disabled" };
+
+        var page = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true).Add(x => x.FocusLastRun, true));
+
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-last-run]").HasAttribute("open").Should().BeTrue());
+        page.WaitForAssertion(() => page.Find("[data-testid=lg-trace-empty]").TextContent.Should().Contain("press Validate unattended login"));
+        page.WaitForAssertion(() => JSInterop.Invocations.Count(i => i.Identifier == "birknextFocusElement").Should().Be(1, "scrolled to once"));
+        page.Render(p => p.Add(x => x.FocusLastRun, true));
+        JSInterop.Invocations.Count(i => i.Identifier == "birknextFocusElement").Should().Be(1, "a re-render does not scroll again");
+    }
+
+    [Fact]
+    public void Last_run_is_not_shown_before_unattended_login_is_configured()
+    {
+        Services.AddSingleton(Mock.Of<ILoggingApiService>());
+        var page = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true).Add(x => x.FocusLastRun, true));
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-configure]"));
+        page.FindAll("[data-testid=ba-last-run]").Should().BeEmpty("nothing has run without a configuration");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "birknextFocusElement");
+    }
 }
 
 /// <summary>2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): embedded under Target Environments →
