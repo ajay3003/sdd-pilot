@@ -1069,7 +1069,17 @@
                     @RepositoryPicker(result)
                     @if (Selected is { } autoRepo)
                     {
-                        @AutomationPanel(result, autoRepo, RuleCheckFor(result, autoRepo))
+                        @* 2026-12-13 (no flicker): until the server's rule check answers, the tab says it is reading the testplans; it no longer shows a
+                           client-built report first and then replaces the whole panel with the server's (the plans elsewhere, the cases). *@
+                        var autoRc = RuleCheckFor(result, autoRepo);
+                        @if (_ruleCheckLoading && _ruleCheck is null)
+                        {
+                            <Spinner Label="Reading the testplans …" Size="UiSize.Sm" data-testid="dr-automation-loading" />
+                        }
+                        else
+                        {
+                            @AutomationPanel(result, autoRepo, autoRc)
+                        }
                     }
                     break;
                 case SourceResultSection.Usage:
@@ -2492,6 +2502,9 @@
         _simLimit = 40;
         _singleResult = null;
         _singleError = null;
+        // 2026-12-13: the rule check (Automation, Rule check) starts with the review shown, not when its tab first renders, so the tab is
+        // usually complete when it is opened instead of filling in afterwards.
+        if (Selected is { } shownRepo) _ = RuleCheckFor(result, shownRepo);
     }
 
     private void SelectRepository(string repository)
