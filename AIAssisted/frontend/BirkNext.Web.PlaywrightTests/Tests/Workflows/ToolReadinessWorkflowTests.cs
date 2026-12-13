@@ -85,6 +85,30 @@ public sealed class ToolReadinessWorkflowTests(ITestOutputHelper output) : IAsyn
             });
         }
 
+        // 2026-12-13 (user: «Readiness: Ready» beside «Public only (partial)»): the stand-in environment's sign-in requirement is not determined
+        // (nothing saved as an override, nothing observed), so FQR's Public only scope is partial — Ready with limits in the pill, the card and
+        // the «Before you run» Readiness step, with the sign-in limit listed.
+        await steps.RunAsync("Frontend Quality Review: partial scope on the stand-in is «Ready with limits» in the pill and the card", async () =>
+        {
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/frontend-quality-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            var pill = page.GetByTestId("fqr-readiness-pill");
+            var card = page.GetByTestId("fqr-readiness-card").First;
+            await Assertions.Expect(card).Not.ToHaveAttributeAsync("data-state", "Checking", new() { Timeout = 120000 });
+            await StableRender.AssertStableAsync(page, "FQR readiness with limits");
+            await Assertions.Expect(card).ToHaveAttributeAsync("data-state", "ReadyWithLimits");
+            await Assertions.Expect(pill).ToHaveAttributeAsync("data-state", "ReadyWithLimits");
+            (await pill.InnerTextAsync()).Trim().Should().Be("Readiness: Ready with limits");
+            (await page.GetByTestId("fqr-readiness-card-state").First.InnerTextAsync()).Trim().Should().Be("Ready with limits");
+            var line = (await page.GetByTestId("fqr-readiness-card-line").First.InnerTextAsync()).Trim();
+            line.Should().StartWith("Ready with limits").And.Contain("Signed-in pages are not covered");
+            (await pill.GetAttributeAsync("title")).Should().Be(line, "the tooltip names the limits");
+            var items = await page.GetByTestId("fqr-readiness-card-items").First.Locator("li").AllInnerTextsAsync();
+            items.Should().Contain(t => t.Contains("Signed-in pages are not covered"));
+            (await page.Locator("[data-testid=fqr-step][data-step=readiness]").First.InnerTextAsync()).Should().Contain("Ready with limits",
+                "the «Before you run» Readiness step reads the same evaluation");
+            return $"ReadyWithLimits · «{line}»";
+        });
+
         await steps.RunAsync("Opening the tools contacted nothing", () =>
         {
             // The stand-in is the Target Environment: a read-only readiness on open never sends it a request.

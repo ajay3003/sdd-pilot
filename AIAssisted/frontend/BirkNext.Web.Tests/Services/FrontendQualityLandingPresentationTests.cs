@@ -115,7 +115,7 @@ public sealed class FrontendQualityLandingPresentationTests
         var context = Context();
         var rows = Capabilities(context, Status(Engine(FrontendQualityEngineIdDto.Accessibility), Engine(FrontendQualityEngineIdDto.Lighthouse, ready: false, reason: "not installed"), Engine(FrontendQualityEngineIdDto.PassiveSecurity)));
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), rows, false);
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "only optional capabilities are unavailable");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "only optional capabilities are unavailable: the review runs, with limits (never a green Ready beside «Partial»)");
         readiness.Title.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
         // 2. The capability is NAMED in the one line shown before the decision to run. Finding out WHICH capability
         // is unavailable must not require expanding a disclosure and scrolling.
@@ -143,7 +143,7 @@ public sealed class FrontendQualityLandingPresentationTests
         var rows = Capabilities(context, Status(Engine(FrontendQualityEngineIdDto.Accessibility), Engine(FrontendQualityEngineIdDto.Lighthouse), untrusted));
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), rows, false);
 
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "only optional capabilities are unavailable");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "only optional capabilities are unavailable: the review runs, with limits (never a green Ready beside «Partial»)");
         readiness.Title.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
         readiness.CanRun.Should().BeTrue("Passive Web Security is optional");
         readiness.Message.Should().StartWith("Passive Web Security is currently unavailable.");
@@ -162,7 +162,7 @@ public sealed class FrontendQualityLandingPresentationTests
 
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), rows, false);
 
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "only optional capabilities are unavailable");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "only optional capabilities are unavailable: the review runs, with limits (never a green Ready beside «Partial»)");
         readiness.Title.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
         readiness.Message.Should().StartWith("Lighthouse is currently unavailable.");
         readiness.Message.Should().NotContain("Browser Runtime");
@@ -181,11 +181,11 @@ public sealed class FrontendQualityLandingPresentationTests
         // Public-HTTP engines (HTTP Security, HTTP Performance, Passive Web Security) stay available for a protected app because they
         // review the public shell; the DOM engine is blocked by browser protection and Lighthouse has no authenticated mode.
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), rows, false);
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "only optional capabilities are unavailable");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "only optional capabilities are unavailable: the review runs, with limits (never a green Ready beside «Partial»)");
         readiness.Title.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
         // 2. Several unavailable: named, grouped by state, so the reader learns which ones without expanding.
         // Browser Quality is not enabled here, so no automated accessibility source remains: coverage is unavailable.
-        readiness.Message.Should().Be("Automated accessibility coverage is unavailable. Lighthouse is not supported for this target. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review, create findings or reduce the result.");
+        readiness.Message.Should().Be("Automated accessibility coverage is unavailable. Lighthouse is not supported for this target. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review or create findings; what they would check is reported as a limitation, never as passed.");
         readiness.Details.Should().Contain(["Automated accessibility coverage: Unavailable", "Lighthouse: Not supported for this target"]);
         readiness.Details.Should().NotContain("Accessibility: Unavailable");
         readiness.Details.Where(d => !d.Contains("Disabled") && !d.StartsWith("Required:") && !d.StartsWith("Optional:") && d != FrontendQualityLandingPresentation.ManualAccessibilityDetail).Should().HaveCount(2);
@@ -641,7 +641,7 @@ public sealed class FrontendQualityLandingPresentationTests
         var optional = Context();
         var optionalReadiness = FrontendQualityLandingPresentation.Readiness(optional, FrontendQualityActiveEngines.Resolve(optional),
             Capabilities(optional, Status(Engine(FrontendQualityEngineIdDto.Accessibility), Engine(FrontendQualityEngineIdDto.Lighthouse), Engine(FrontendQualityEngineIdDto.PassiveSecurity, ready: false, reason: "Container runtime unavailable."))), false);
-        optionalReadiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "optional depth is neutral");
+        optionalReadiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "optional depth unavailable is a limit: the run starts, the result covers less");
         optionalReadiness.CanRun.Should().BeTrue("optional depth is not a prerequisite");
         optionalReadiness.Message.Should().StartWith("Passive Web Security is currently unavailable.");
 

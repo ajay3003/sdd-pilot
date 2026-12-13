@@ -33,6 +33,13 @@ public sealed record FrontendQualityReviewReadiness(
 {
     /// <summary>Execution can start (the Run button is enabled) only in these levels; the page still re-validates at run time.</summary>
     public bool CanRun => Level is FrontendQualityReviewReadinessLevel.Ready or FrontendQualityReviewReadinessLevel.Limited;
+
+    /// <summary>
+    /// 2026-12-13 (job «readiness limits»): what limits the result, one line each — the lines the tool readiness card lists as limits. Details
+    /// also hold context (the required/optional counts, engines switched off, the manual accessibility reminder) that limits nothing.
+    /// Null: every detail is a limit.
+    /// </summary>
+    public IReadOnlyList<string>? Limits { get; init; }
 }
 
 /// <summary>

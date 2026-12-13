@@ -182,6 +182,143 @@ The page adapters are in `BirkNext.Web/Services/ToolReadinessPresentation.cs`.
 - **PageLayoutOrderTests:** a «readiness above Run» row per page, the title-pill check per tool page, and the tool-route list.
 - **Playwright:** `ToolReadinessWorkflowTests`, with one step per tool on the local stand-in stack. Each step checks that the card shows after open with a state other than Checking, that the pill and the card agree (state, and tooltip = line), that a pill click focuses the card, and that the render is stable. A final step checks that the target stand-in received no request.
 
+## Readiness engine
+
+The user asked: «we should have a common engine to evaluate readiness». One engine now decides every readiness state. No page or service picks Ready, Ready with limits or Not ready by itself.
+
+**Where it lives:** `AIAssisted/shared/ReadinessEngine.cs`, namespace `BirkNext.Readiness`. It is pure: no I/O and no dependencies.
+
+- `BirkNext.Ui` links it, so `BirkNext.Web` gets it through the kit.
+- `BirkNext.Api` links it too.
+- `BirkNext.Api.Tests` and `BirkNext.Web.PlaywrightTests` reference both Api and Web, so they see two copies. Neither uses the engine types directly. Engine tests live in `BirkNext.Web.Tests`, which sees one copy.
+
+**Inputs are facts, never a state.** A `ReadinessFact` has:
+
+- `Kind`: `Blocker`, `Limit`, `Info` or `Ok`
+- `Area`: one of the `ReadinessAreas` (target, sign-in, scope, engines, sources, evidence, freshness, components, infrastructure, definition, configuration)
+- `Label` and an optional `Detail`
+- an optional `Fix` (`ReadinessFix`): a label, plus a link (`Href`) or an action id (`ActionId`) that the page handles
+
+**The rule** (`ReadinessEngine.Evaluate(facts, lines, checkedAt, loading)` → `ReadinessEvaluation`):
+
+1. While facts are still loading → **Checking**.
+2. Any Blocker → **Not ready**.
+3. Otherwise any Limit → **Ready with limits**.
+4. Otherwise → **Ready**.
+
+Duplicate facts are said once.
+
+**What the evaluation carries:**
+
+- **The state.**
+- **One summary line.** Not ready leads with the first blocker, or the page's `NotReady` line. Ready with limits always starts «Ready with limits» and names every limit, so it is never a bare «Ready». Ready uses the page's `Ready` line.
+- **Missing:** blockers first, then limits.
+- **Tooltip:** the summary.
+- **RunDisabledReason:** the first blocker.
+- **CheckedAt.**
+
+The kit renders it:
+
+- `BirkNext.Ui.ReadinessReport.Evaluate(facts, lines, checkedAt)` or `ReadinessReport.Of(evaluation)` makes the report that `ReadinessCard` and `ReadinessPill` show.
+- `ReadinessReport.From(needs, …)` still works for simple callers: it turns each need into a Blocker or Limit fact.
+- The card renders an `ActionId` fix as a kit Button through `OnFix`. Its «?» links to `/user-guide#klarhet`.
+
+**Shared fact builders** (`ReadinessFacts`), so every tool judges these things the same way:
+
+| Builder | Gives |
+|---|---|
+| `SignIn(signInRequired, signInConfigured, publicOnly, authHref, "pages"/"calls")` | Uses the effective sign-in requirement (see below). **Ok** only when the environment is really public (`false`). If the requirement is unknown (`null`) or true and sign-in is not configured → **Limit** with «Set up sign-in» (Target Environments › Authentication). If sign-in is configured but the scope is public only → **Limit**. |
+| `PartialScope(detail)` | **Limit** (scope) |
+| `OptionalCapabilityUnavailable(name, reason)` | **Limit** (engines), one fact per capability |
+| `NothingCaptured("pages"/"calls", base)` | **Limit** (evidence): only the base URL is reviewed |
+| `Stale(label)`, `SourcesChanged(detail)` | **Limit** (freshness) |
+| `RelatedSourceNotIncluded(name, kind, consequence, fix)` | **Limit** (components / infrastructure), with an Add fix |
+| `RequiredMissing(area, label)` | **Blocker** |
+
+The effective sign-in requirement is `ToolReadinessPresentation.EffectiveSignInRequired`. It reads `EffectiveAuthentication`, the same source the header's `SignInStatusLight` uses: a configured override, else the current observation, else not determined (`null`).
+
+**How a new page plugs in:**
+
+1. Collect what the page knows on open, read-only, as facts. Use the shared builders where one fits.
+2. Call `ReadinessReport.Evaluate(facts, new ReadinessLines(Ready: …), checkedAt)`.
+3. Give the same report to `ReadinessPill` and `ReadinessCard`. Every other summary on the page (steps, Run bar) reads that same report.
+4. Never map a level to a state in the page.
+
+**Where each tool's levels become facts:** `BirkNext.Web/Services/ToolReadinessPresentation.cs`, once per tool.
+
+**Tests:**
+
+- `ReadinessEngineTests`: the state comes from the facts; ordering; the summary text; one test per builder; the FQR and DR screenshot cases.
+- `ToolReadinessPresentationTests`: one or more cases per tool.
+- `ToolReadinessPageTests` and `DependencyReviewPageTests.Readiness`: bUnit.
+- `ToolReadinessWorkflowTests`: Playwright. The FQR step on the stand-in must show «Ready with limits» in the pill, the card and the Readiness step.
+
+## Limits audit
+
+Bug report (FQR on https://m2lbqa.bufetat.no): the title pill and the card said «Readiness: Ready» (green). On the same page:
+
+- Target and sign-in said «Public only · no sign-in needed» although attended sign-in was not set up.
+- What to check said «3 optional unavailable».
+- Readiness said «Review scope available: Partial».
+- Pages said «No captured pages yet».
+- The Run bar said «Public only (partial)».
+
+Below is every way each page could show Ready while its own text showed a limitation, and what was changed.
+
+### Frontend Quality Review
+
+| # | How it showed Ready | Fix |
+|---|---|---|
+| F1 | Only optional capabilities were unavailable, so `FrontendQualityLandingPresentation.Readiness` returned level **Ready** with the title «Review scope available: Partial». This was the old «neutral, never a warning» rule, now overruled by the user. | That case is now level **Limited**, keeping the title. The record has a new `Limits` list (the unavailable capabilities and configuration warnings, without the counts). The presentation adds a `PartialScope` fact and one limit per capability. Existing tests that asserted the neutral Ready now assert Limited, which is the new requirement. |
+| F2 | «Public only» counted as Ready even when the environment requires or may require sign-in and none is set up. The Target step said «no sign-in needed». | `ReadinessFacts.SignIn` with the effective requirement: a Limit with the Authentication fix. The Target step says «Public only · signed-in pages not covered» unless the environment is known to be public. |
+| F3 | No captured pages (a page-reading engine is on), so only the Frontend URL is read, but the state was still Ready. | `NothingCaptured("pages")` Limit, with a Browser Discovery fix. |
+| F4 | The Readiness step in «Before you run» showed step 3's own title («Ready to review») while the card had limits. | `FrontendQualityWorkflow.Derive(..., report)`: the Readiness step reads the same evaluation and says «Ready with limits». |
+| F5 | The Run bar's «(partial)» was derived on its own. | It now reads the same evaluation: «(partial)» exactly when the run has limits. |
+| F6 | A run blocker beyond step 3 (live evidence or current page). | Unchanged: still a blocker. |
+
+Not counted as a limit: an engine someone switched off (it works as configured). When no engine that reads pages is on, a missing capture is not a limit either: the run reads the Frontend URL by design.
+
+### API Quality Review
+
+| # | How it showed Ready | Fix |
+|---|---|---|
+| A1 | Level Ready with «partial contract coverage»: REST contract not available, or GraphQL schema unavailable. The page's own `Decision` already called it «Ready with limitations». | Missing items are limits. «No previous baseline» is Info: a first review is not limited. |
+| A2 | No target selected (NeedsReview): Run was unavailable, but the card said «Ready with limits». | Blocker «No API target selected». |
+| A3 | No selected target was flagged as needing auth, and no authenticated context was available, on an environment not known to be public. Only public calls were covered, but the state was Ready. | `ReadinessFacts.SignIn(..., "calls")` Limit, unless an auth limit already says it. |
+
+### Integration Quality Review
+
+| # | How it showed Ready | Fix |
+|---|---|---|
+| I1 | The backend headline was «Ready» while Reasons listed limitations: Azure runtime off with configured sources, an evidence adapter unavailable, stale, unauthorised or failing, consumer groups not configured, or a kind whose domain review is not implemented. | **Backend fix** (`IntegrationReviewEngine`): these now make the headline «Can run with limitations». The presentation maps the headline once. «Cannot run» reasons are blockers, «Can run with limitations» reasons are limits, and «Ready» reasons (for example confirmed consumer mappings) are Info. |
+
+### Performance Test Review
+
+| # | Finding | Fix |
+|---|---|---|
+| P1 | None found. Server non-blocking items that need attention were already limits, and missing sign-in, engine, target or definition were blockers. | Moved to facts. Behaviour unchanged. |
+
+### Pipeline Review
+
+| # | How it showed Ready | Fix |
+|---|---|---|
+| R1 | A newer analysed snapshot of the same repository existed while an older one was chosen. The review read old pipelines and the state was Ready. | `Stale` Limit: «A newer snapshot of … exists». |
+| R2 | An older CI/CD analyser, or missing Azure DevOps metadata. | Already limits. Unchanged. |
+
+### Dependency Review
+
+The user asked: «Don't we need COMMON packages selected to make it ready?»
+
+| # | How it showed Ready | Fix |
+|---|---|---|
+| D1 | Only the project was in the review. M2LB.Common and Buf.Meldingsutveksler were imported and offered under «Can be added», but the state was Ready. | A component the project **uses** is a Limit: «X component not included: the project uses it, and the dependencies it brings are not reviewed». «Uses» means the server's reference evidence: a `PackageReference` to a package ID the component publishes, or a `ProjectReference` into it. The fix is a card button that does what the «+ X component» chip does (`include:{repositoryKey}\|{snapshotId}`). A component that only consumes the project's packages is Info, not a limit. |
+| D2 | Infrastructure sources offered under «Can be added» did not count. | Infrastructure **linked to this project** is a Limit: another import of the same application (`ApplicationId`, or the project name), with the Infrastructure role or «Infrastructure only». It is the project's own deployment (Terraform), and its pipelines and Renovate config sit with it. Infrastructure imported as a separate project and **not linked** is not a limit. Nothing ties it to this project, and BirkNext has no structured evidence that it deploys the project: the consumer summary is free text. |
+| D3 | The «Other evidence» chooser ignored related sources. | In Source mode with a primary snapshot, the chooser gets the same facts. |
+
+«Ready» on DR now means every related imported source the project uses is included and the snapshot is current (no newer snapshot, related sources unchanged since the last review).
+
+Nothing is added by default. **Recommendation, not implemented:** consider pre-including the components the project references (PackageReference or ProjectReference evidence) on the landing. The user still removes them with ×. That would make the common case Ready without a click.
+
 ## Known limits
 
 - The FQR Run button keeps its own disabled reason (`fqr-run-disabled-reason`). The card lists the same blocker as missing, so the two do not contradict each other, but the wording can differ.

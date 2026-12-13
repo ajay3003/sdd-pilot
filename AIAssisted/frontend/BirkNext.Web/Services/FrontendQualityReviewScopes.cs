@@ -258,14 +258,20 @@ public static class FrontendQualityReviewScopes
                 Title = FrontendQualityLandingPresentation.LimitedTitle,
                 Message = sentence,
                 Details = [$"Authenticated access: {AuthenticatedAccessLabel(scope)}"],
+                Limits = [ScopeLimit(scope)],
                 ActionText = "Open Target Environment",
                 ActionHref = FrontendQualityTargetAccess.TargetEnvironmentsHref,
             },
             FrontendQualityReviewReadinessLevel.Limited when !readiness.Message.Contains(sentence, StringComparison.Ordinal) =>
-                readiness with { Message = $"{sentence} {readiness.Message}" },
+                readiness with { Message = $"{sentence} {readiness.Message}", Limits = [ScopeLimit(scope), .. readiness.Limits ?? readiness.Details] },
             _ => readiness,
         };
     }
+
+    /// <summary>The narrowed scope as one limit line for the tool readiness card.</summary>
+    public static string ScopeLimit(FrontendQualityReviewScope scope) => scope.Effective == FrontendReviewAccessScope.PublicOnly
+        ? $"Signed-in pages are not covered (only public pages): {scope.AuthenticatedDetail.TrimEnd('.')}"
+        : "The public frontend is not covered: no engine can review it in this run";
 
     /// <summary>What one engine covers, as a short tag beside its name.</summary>
     public static string PathLabel(FrontendQualityEngineAccessPath path) => path switch

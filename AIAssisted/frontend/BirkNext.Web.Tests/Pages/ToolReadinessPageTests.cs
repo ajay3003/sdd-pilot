@@ -136,11 +136,14 @@ public sealed class FrontendQualityReviewToolReadinessTests : BunitContext
 {
     private const string Url = "https://m2lbdev.example.test/";
 
-    private static FrontendAnalysisContext HttpOnly(string url = Url)
+    /// <param name="confirmedPublic">A person saved «Sign-in required: No» (an override): the environment is really public. Otherwise the
+    /// requirement is not determined, and Public only covers less than the full review.</param>
+    private static FrontendAnalysisContext HttpOnly(string url = Url, bool confirmedPublic = true)
     {
         var profile = new FrontendAnalysisProfile { Id = "dev", Name = "M2LB DEV", EnvironmentType = FrontendEnvironmentType.Development, TargetUrl = url };
         profile.Authentication.RequiresAuthentication = false;
         profile.Authentication.AuthenticationType = FrontendAuthenticationType.None;
+        if (confirmedPublic) profile.Authentication.ConfiguredOverrides = [EffectiveAuthentication.SignInRequiredKey];
         var t = profile.Features;
         t.EnableBrowserRuntimeEngine = false; t.EnableAccessibilityEngine = false; t.EnableLighthouseEngine = false;
         t.EnablePassiveSecurityEngine = false; t.EnableBrowserQualityEngine = false; t.EnablePerformanceQualityEngine = false;
@@ -182,6 +185,24 @@ public sealed class FrontendQualityReviewToolReadinessTests : BunitContext
         ToolReadinessAssert.CardIsAbove(cut, "fqr-readiness-card", "data-testid=\"fqr-run-bar\"");
         cut.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeFalse();
         _orchestrator.Invocations.Should().BeEmpty("opening the page never runs the review against the site");
+    }
+
+    /// <summary>2026-12-13 (user's screenshot): Public only on an environment whose sign-in requirement is not determined and no sign-in set up —
+    /// the pill, the card, the «Before you run» Readiness step and the Run bar all say the run has limits; Run stays enabled.</summary>
+    [Fact]
+    public void Public_only_without_a_known_public_environment_is_Ready_with_limits_everywhere_on_the_page()
+    {
+        var cut = Open(HttpOnly(confirmedPublic: false));
+        cut.WaitForAssertion(() => ToolReadinessAssert.State(cut, "fqr-readiness-card").Should().Be("ReadyWithLimits"));
+        ToolReadinessAssert.PillAndCardAgree(cut, "fqr-readiness-pill", "fqr-readiness-card");
+        cut.Find("[data-testid=fqr-readiness-pill]").TextContent.Should().Contain("Readiness: Ready with limits");
+        cut.Find("[data-testid=fqr-readiness-card-line]").TextContent.Should().StartWith("Ready with limits").And.Contain("Signed-in pages are not covered");
+        var limit = cut.FindAll("[data-testid=fqr-readiness-card-items] li").Single(li => li.TextContent.Contains("Signed-in pages are not covered"));
+        limit.QuerySelector("[data-testid=fqr-readiness-card-fix]")!.GetAttribute("href").Should().Contain("tab=auth", "the fix is Target Environments › Authentication");
+        cut.Find("[data-testid=fqr-step][data-step=readiness]").TextContent.Should().Contain("Ready with limits");
+        cut.Find("[data-testid=fqr-step][data-step=target]").TextContent.Should().Contain("signed-in pages not covered").And.NotContain("no sign-in needed");
+        cut.Find("[data-testid=fqr-run-summary]").TextContent.Should().Contain("Public only (partial)");
+        cut.Find("[data-testid=fqr-run]").HasAttribute("disabled").Should().BeFalse("limits never block the run");
     }
 
     [Fact]

@@ -1793,15 +1793,48 @@
                 ? $"A newer snapshot of {land.Repository} was analysed ({ToolReadinessPresentation.Utc(land.AnalyzedAt)}) after the last review ({ToolReadinessPresentation.Utc(earlier.CompletedAt)})"
                 : relatedChanged ? "The related sources changed since the last review: the stored result did not read them" : null;
             return ToolReadinessPresentation.DependencyReview(new(FeatureViz.SourceAnalysis, land.Repository, land.HasConsumerEvidence, _scope.Related.Count,
-                shownIsLanding ? CurrentSource!.CompletedAt : earlier?.CompletedAt, earlier is not null || relatedChanged, detail, null), _readinessCheckedAt);
+                shownIsLanding ? CurrentSource!.CompletedAt : earlier?.CompletedAt, earlier is not null || relatedChanged, detail, null, RelatedNotIncludedOptions()), _readinessCheckedAt);
         }
-        return ToolReadinessPresentation.DependencyReview(new(FeatureViz.SourceAnalysis, null, false, 0, CurrentSource?.CompletedAt, false, null, NextStep), _readinessCheckedAt);
+        return ToolReadinessPresentation.DependencyReview(new(FeatureViz.SourceAnalysis, null, false, 0, CurrentSource?.CompletedAt, false, null, NextStep,
+            _mode == DependencyReviewMode.Source && Primary is not null ? RelatedNotIncludedOptions() : null), _readinessCheckedAt);
+    }
+
+    /// <summary>
+    /// 2026-12-13 (user: «Don't we need COMMON packages selected to make it ready?»): the imported sources offered under «Can be added», as
+    /// readiness facts. A component is a limit when the project references it (the server's PackageReference / ProjectReference evidence); one
+    /// that only consumes the project's packages is said, not counted. Infrastructure linked to this project (same application, infrastructure
+    /// role — it deploys the project) is a limit; infrastructure not linked to the project is not. Nothing is added without a click.
+    /// </summary>
+    private List<ToolReadinessPresentation.RelatedSourceOption> RelatedNotIncludedOptions()
+    {
+        var options = new List<ToolReadinessPresentation.RelatedSourceOption>();
+        foreach (var c in NotIncludedAvailable)
+        {
+            var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
+            if (newest is null) continue;
+            var uses = c.Evidence.Any(e => e.Kind is "PackageReference" or "ProjectReference");
+            options.Add(new(c.Repository, "component", uses,
+                uses ? "the project uses it, and the dependencies it brings are not reviewed" : "it uses this project's packages; add it to see the links",
+                ToolReadinessPresentation.IncludeAction(c.RepositoryKey, newest.SnapshotId), $"+ {c.Repository} component"));
+        }
+        foreach (var infra in InfrastructureNotIncluded)
+            options.Add(new(infra.Repository, "infrastructure source", true, "it deploys this project; its Terraform providers and modules are not reviewed",
+                ToolReadinessPresentation.IncludeAction(infra.RepositoryKey, infra.SnapshotId), $"+ {infra.Repository}"));
+        return options;
+    }
+
+    /// <summary>The card's in-place fix: the same as the source's «+» chip.</summary>
+    private async Task OnReadinessFixAsync(ReadinessNeed need)
+    {
+        if (need.FixAction is not { } action || !action.StartsWith("include:", StringComparison.Ordinal)) return;
+        var parts = action["include:".Length..].Split('|');
+        if (parts.Length == 2 && Guid.TryParse(parts[1], out var snapshotId)) await IncludeRelatedAsync(parts[0], snapshotId);
     }
 
     private RenderFragment ReadinessSummaryCard() => __builder =>
     {
         var latest = LatestRunForReadiness;
-        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
+        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-card" OnCheckAgain="RecheckReadinessAsync" OnFix="OnReadinessFixAsync"
                        Latest="@ToolReadinessPresentation.DependencyReviewLatest(latest?.CompletedAt, latest?.Label, latest?.Findings)" />
     };
 

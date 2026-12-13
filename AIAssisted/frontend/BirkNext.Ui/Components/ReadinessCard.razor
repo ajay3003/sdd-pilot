@@ -9,7 +9,14 @@
     <div class="ui-readiness-head">
         <span class="ui-readiness-icon"><Icon Name="Report.Icon" /></span>
         <div class="ui-readiness-text">
-            <h2 class="ui-readiness-title" id="@HeadingId"><span class="ui-readiness-kicker">@T("Readiness")</span> <span data-testid="@Part("state")">@StateLabel</span></h2>
+            <h2 class="ui-readiness-title" id="@HeadingId"><span class="ui-readiness-kicker">@T("Readiness")</span> <span data-testid="@Part("state")">@StateLabel</span>
+                @if (GuideHref is { Length: > 0 })
+                {
+                    <Button Href="@GuideHref" Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.QuestionmarkCircle" Class="ui-readiness-help"
+                            AriaLabel="@T("What Ready, Ready with limits and Not ready mean (user guide)")" Title="@T("What Ready, Ready with limits and Not ready mean (user guide)")"
+                            data-testid="@Part("guide")" />
+                }
+            </h2>
             <p class="ui-readiness-line" data-testid="@Part("line")" role="status" aria-live="polite">@Report.Line</p>
         </div>
         <div class="ui-readiness-check">
@@ -39,6 +46,12 @@
                         @if (item.FixHref is { Length: > 0 })
                         {
                             <a class="ui-readiness-fix" href="@item.FixHref" data-testid="@Part("fix")">@(item.FixLabel ?? T("Fix"))</a>
+                        }
+                        else if (item.FixAction is { Length: > 0 } && OnFix.HasDelegate)
+                        {
+                            @* 2026-12-13: a fix the page does in place (e.g. Dependency Review's «+ M2LB.Common component»): the same action as its chip. *@
+                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Plus" Class="ui-readiness-fix" data-testid="@Part("fix-action")"
+                                    data-action="@item.FixAction" Title="@item.Text" OnClick="() => OnFix.InvokeAsync(item)">@(item.FixLabel ?? T("Fix"))</Button>
                         }
                     </li>
                 }
@@ -75,6 +88,10 @@
     [Parameter] public string? LatestLinkText { get; set; }
     /// <summary>Shared with the page's <see cref="ReadinessPill"/>: a pill click scrolls here, opens the list and focuses the card.</summary>
     [Parameter] public ReadinessAnchor? Anchor { get; set; }
+    /// <summary>A fix done in place (<see cref="ReadinessNeed.FixAction"/>): the page runs the action. Without it such a fix is not offered.</summary>
+    [Parameter] public EventCallback<ReadinessNeed> OnFix { get; set; }
+    /// <summary>The user guide's readiness section (default /user-guide#klarhet): the card's «?» opens it. Empty: no link.</summary>
+    [Parameter] public string? GuideHref { get; set; } = "/user-guide#klarhet";
     /// <summary>«en» (tool pages, default) or «nb» (Manual and Technical Testing).</summary>
     [Parameter] public string Language { get; set; } = "en";
     [Parameter] public string TestId { get; set; } = "readiness-card";
@@ -157,6 +174,7 @@
         "Fix" => "Rett opp",
         "Latest saved" => "Sist lagret",
         "Open" => "Åpne",
+        "What Ready, Ready with limits and Not ready mean (user guide)" => "Hva Klar, Klar med begrensninger og Ikke klar betyr (brukerveiledningen)",
         _ => en,
     };
 }

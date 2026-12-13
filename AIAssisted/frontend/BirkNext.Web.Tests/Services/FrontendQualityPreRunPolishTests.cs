@@ -97,9 +97,9 @@ public sealed class FrontendQualityPreRunPolishTests
     {
         var context = Context();
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), Rows(), false);
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "optional engines unavailable is a neutral partial scope, not a warning");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "optional engines unavailable: a partial scope, so the review runs with limits");
         readiness.Title.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);
-        readiness.Message.Should().Be("Lighthouse and Passive Web Security are currently unavailable. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review, create findings or reduce the result.");
+        readiness.Message.Should().Be("Lighthouse and Passive Web Security are currently unavailable. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review or create findings; what they would check is reported as a limitation, never as passed.");
     }
 
     [Fact]

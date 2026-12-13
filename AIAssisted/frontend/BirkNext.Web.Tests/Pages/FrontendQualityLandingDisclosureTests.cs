@@ -197,7 +197,7 @@ public sealed class FrontendQualityLandingDisclosureTests : BunitContext
         var page = Page(Context(), [Engine(FrontendQualityEngineIdDto.Accessibility), Engine(FrontendQualityEngineIdDto.PassiveSecurity),
             Engine(FrontendQualityEngineIdDto.Lighthouse, ready: false, reason: "Lighthouse CLI not installed on this host.")]);
 
-        page.WaitForAssertion(() => page.Find("[data-testid=fqr-readiness]").GetAttribute("data-readiness").Should().Be("Ready", "only optional capabilities are unavailable: a neutral partial scope"));
+        page.WaitForAssertion(() => page.Find("[data-testid=fqr-readiness]").GetAttribute("data-readiness").Should().Be("Limited", "only optional capabilities are unavailable: a partial scope, so the review runs with limits"));
 
         // One state, one explanation, one action.
         page.Find("[data-testid=fqr-readiness-title]").TextContent.Should().Be(FrontendQualityLandingPresentation.PartialScopeTitle);

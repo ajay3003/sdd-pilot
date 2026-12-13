@@ -253,6 +253,13 @@ public sealed class IntegrationReviewEngine(
         }
         foreach (var adapter in adapters.Where(a => a.State != IntegrationEvidenceState.Available).GroupBy(a => a.Reason).Select(g => g.First()))
             reasons.Add($"{adapter.Adapter}: {adapter.Reason}");
+        // 2026-12-13 (job «readiness limits»): a «Ready» headline never sits beside a stated limitation. Evidence the review would read but cannot
+        // (Azure runtime off with configured sources, an adapter that is unavailable, stale, unauthorised or failing), consumer groups that are not
+        // configured and kinds whose domain review is not implemented all reduce what the result covers: the review can run, with limits.
+        limited = limited
+            || (!azureOn && sourcesConfigured > 0)
+            || adapters.Any(a => a.State is not (IntegrationEvidenceState.Available or IntegrationEvidenceState.NotSupported))
+            || systems.Any(s => (s.Topics > 1 || s.Kind == IntegrationKind.EventHub) && (s.ConsumerGroupsUnknown > 0 || !s.DomainReviewSupported));
         return new IntegrationReviewReadiness
         {
             EnvironmentId = catalog.EnvironmentId, Systems = systems, ConfiguredIntegrations = catalog.Integrations.Count, EnabledIntegrations = enabled.Count,

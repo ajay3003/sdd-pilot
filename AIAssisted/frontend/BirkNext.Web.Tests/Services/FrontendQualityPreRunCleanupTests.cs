@@ -44,8 +44,8 @@ public sealed class FrontendQualityPreRunCleanupTests
         summary.Limitations.Should().HaveCount(4).And.NotContain(r => r.EngineId == FrontendQualityEngineId.BrowserRuntime);
         summary.Counts.Should().Be("Required: 2/2 available · Optional: 1 available · 4 unavailable (non-blocking) · 1 off");
         var readiness = FrontendQualityLandingPresentation.Readiness(context, FrontendQualityActiveEngines.Resolve(context), rows, false);
-        readiness.Message.Should().Be("Lighthouse and Passive Web Security are currently unavailable. Browser Quality and Browser Performance Quality are not configured. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review, create findings or reduce the result.");
-        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Ready, "only optional capabilities are unavailable");
+        readiness.Message.Should().Be("Lighthouse and Passive Web Security are currently unavailable. Browser Quality and Browser Performance Quality are not configured. All required capabilities are available, so the review can run. Unavailable optional capabilities do not block the review or create findings; what they would check is reported as a limitation, never as passed.");
+        readiness.Level.Should().Be(FrontendQualityReviewReadinessLevel.Limited, "only optional capabilities are unavailable: the review runs, with limits (never a green Ready beside «Partial»)");
     }
 
     [Theory]

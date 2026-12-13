@@ -383,7 +383,11 @@
     private DateTimeOffset? _readinessCheckedAt;
 
     private ReadinessReport ToolReadinessNow() => ToolReadinessPresentation.PipelineReview(_loaded, _sources.SourceAnalysisEnabled, _sources.Snapshots.Count, Selected,
-        _result, _error, _metadata, _readinessCheckedAt);
+        _result, _error, _metadata, _readinessCheckedAt, NewerSnapshotOfSelected);
+
+    /// <summary>A newer analysed snapshot of the selected repository: the review would read older pipelines (a readiness limit).</summary>
+    private PipelineReviewSourceOption? NewerSnapshotOfSelected => Selected is { Repository: { Length: > 0 } repository } selected
+        ? _sources.Snapshots.Where(s => s.Repository == repository && s.AnalyzedAt > selected.AnalyzedAt).MaxBy(s => s.AnalyzedAt) : null;
 
     private RenderFragment ReadinessSummaryCard() => __builder =>
     {

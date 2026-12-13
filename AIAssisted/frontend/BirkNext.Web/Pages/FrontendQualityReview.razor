@@ -68,7 +68,7 @@
     @if (_report is null)
     {
         var landing = BuildLanding();
-        var setupSteps = SetupSteps(landing);
+        var setupSteps = SetupSteps(landing, toolReadiness);
 
         @if (_storedRunError is { } storedError)
         {
@@ -362,7 +362,7 @@
                                Latest="@ToolReadinessPresentation.FrontendQualityReviewLatest(HistoryRuns.FirstOrDefault())" />
                 @* The Run bar: what Run will do in one line, the button, why it is disabled, the progress — sticky while the setup is scrolled. *@
                 <div class="fqr-run-bar" role="region" aria-label="Run the review" data-testid="fqr-run-bar">
-                    <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(landing)</p>
+                    <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(landing, toolReadiness)</p>
                     <div class="fqr-run-row">
                         <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="RunReview" Disabled="@RunDisabled" Busy="_running" data-testid="fqr-run"
                                 Title="@(_running ? "The review is running; the progress is shown next to this button." : RunDisabledReason ?? FrontendQualityWorkflow.RunNote)">@RunButtonText</Button>
@@ -1158,15 +1158,16 @@
         $"{TargetEnvironmentsHref}&tab=browser{(_context is null ? "" : "&profile=" + Uri.EscapeDataString(_context.ActiveProfile.Id))}";
     private FrontendReviewAccessScope ShownScope => _context is null ? FrontendReviewAccessScope.PublicOnly : SelectedScope(_context);
 
-    private IReadOnlyList<GuidedStep> SetupSteps(LandingView landing) =>
+    private IReadOnlyList<GuidedStep> SetupSteps(LandingView landing, ReadinessReport readiness) =>
         FrontendQualityWorkflow.Derive(_context?.TargetUrl, ShownScope, SelectedWcagProfile, _authentication, landing.Capabilities, landing.Dimensions, landing.Readiness,
             FrontendQualityWorkflow.Pages(UsesBrowserEvidence, _evidenceLoaded, _browserEvidence, _browserEvidenceError, _currentPageOnly, LiveRequiredBlocker ?? CurrentPageBlocker),
-            loading: _context is null);
+            loading: _context is null, signInRequired: EffectiveSignInRequired, report: readiness);
 
-    private string RunSummary(LandingView landing) =>
+    /// <summary>The Run bar's line reads the same evaluation as the card: «(partial)» exactly when the run has limits.</summary>
+    private string RunSummary(LandingView landing, ReadinessReport readiness) =>
         FrontendQualityWorkflow.RunSummary(UsesBrowserEvidence, _browserEvidence, _currentPageOnly,
             landing.Dimensions.Count(d => d.State != FrontendQualityDimensionState.NotIncluded), landing.Capabilities.Count(r => r.IsActive),
-            ShownScope, landing.Readiness.Title == FrontendQualityLandingPresentation.PartialScopeTitle);
+            ShownScope, readiness.State == ToolReadinessState.ReadyWithLimits || landing.Readiness.Title == FrontendQualityLandingPresentation.PartialScopeTitle);
 
     private DateTimeOffset _runStartedAt;
     private string RunProgressText
@@ -1422,8 +1423,24 @@
     private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _readinessCheckedAt;
 
-    private ReadinessReport ToolReadinessNow() =>
-        ToolReadinessPresentation.FrontendQualityReview(BuildLanding().Readiness, _evidenceLoaded, LiveRequiredBlocker ?? CurrentPageBlocker, _readinessCheckedAt);
+    private ReadinessReport ToolReadinessNow() => ToolReadinessFor(BuildLanding());
+
+    /// <summary>
+    /// 2026-12-13 (user: «Readiness: Ready» beside «Public only (partial)»): one evaluation of the shared readiness engine, read by the title
+    /// pill, the card, the «Before you run» Readiness step and the Run bar. Step 3's capability readiness plus what the page knows beyond it:
+    /// Public only on an environment that is not known to be public (effective sign-in requirement, as the header's sign-in pill reads it) and
+    /// no captured pages are limits.
+    /// </summary>
+    private ReadinessReport ToolReadinessFor(LandingView landing) =>
+        ToolReadinessPresentation.FrontendQualityReview(landing.Readiness, _evidenceLoaded, LiveRequiredBlocker ?? CurrentPageBlocker, _readinessCheckedAt, ReadinessLimits);
+
+    private bool? EffectiveSignInRequired => ToolReadinessPresentation.EffectiveSignInRequired(_context?.ActiveProfileOrNull,
+        ServiceProvider.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService);
+
+    private ToolReadinessPresentation.FrontendQualityLimitsInput? ReadinessLimits => _context is null || _context.ActiveTargetError is not null ? null
+        : new(ShownScope, EffectiveSignInRequired,
+            SignInConfigured: _authentication is { Effective: not BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None } || _context.AuthenticationType != FrontendAuthenticationType.None,
+            ApiReviewRunEligibility.AuthenticationHref(_context.ActiveProfile.Id), UsesBrowserEvidence, _browserEvidence?.Pages.Count ?? 0, _currentPageOnly, BrowserDiscoveryHref);
 
     /// <summary>«Check again»: the same read-only checks as on open (capabilities, engine status, recorded browser evidence); never the site.</summary>
     private async Task RecheckReadinessAsync()

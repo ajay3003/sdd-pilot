@@ -32,9 +32,13 @@ public static class FrontendQualityWorkflow
             : null;
 
     /// <param name="loading">The active Target Environment is not loaded yet: every step waits.</param>
+    /// <param name="signInRequired">The environment's effective sign-in requirement (null: not determined). «Public only · no sign-in needed» is said
+    /// only when it is false; otherwise Public only leaves signed-in pages out, and the step says so.</param>
+    /// <param name="report">The tool readiness the title pill and the card show: when it has limits, the Readiness step says «Ready with limits»
+    /// too, so the steps, the card and the pill never disagree.</param>
     public static IReadOnlyList<GuidedStep> Derive(string? targetUrl, FrontendReviewAccessScope scope, WcagAssessmentProfile? wcag, RuntimeAuthenticationResolution? authentication,
         IReadOnlyList<FrontendQualityCapabilityRow> capabilities, IReadOnlyList<FrontendQualityDimensionCard> dimensions, FrontendQualityReviewReadiness readiness,
-        GuidedStep pages, bool loading = false)
+        GuidedStep pages, bool loading = false, bool? signInRequired = false, BirkNext.Ui.ReadinessReport? report = null)
     {
         if (loading)
             return
@@ -45,10 +49,13 @@ public static class FrontendQualityWorkflow
                 new("pages", "Pages", GuidedStepState.Waiting, "Loading", "Shown once the Target Environment is loaded."),
             ];
 
-        var steps = new List<GuidedStep> { Target(targetUrl, scope, authentication), Checks(wcag, capabilities, dimensions) };
+        var steps = new List<GuidedStep> { Target(targetUrl, scope, authentication, signInRequired), Checks(wcag, capabilities, dimensions) };
 
+        var withLimits = report is { State: BirkNext.Ui.ToolReadinessState.ReadyWithLimits };
         steps.Add(readiness.Level switch
         {
+            FrontendQualityReviewReadinessLevel.Ready or FrontendQualityReviewReadinessLevel.Limited when withLimits =>
+                new("readiness", "Readiness", GuidedStepState.Done, "Ready with limits", report!.Line),
             FrontendQualityReviewReadinessLevel.Ready => new("readiness", "Readiness", GuidedStepState.Done, readiness.Title, readiness.Message),
             FrontendQualityReviewReadinessLevel.Limited => new("readiness", "Readiness", GuidedStepState.Done, "Ready with limitations", readiness.Message),
             FrontendQualityReviewReadinessLevel.Blocked => new("readiness", "Readiness", GuidedStepState.Blocked, readiness.Title, readiness.Message),
@@ -60,13 +67,18 @@ public static class FrontendQualityWorkflow
         return [.. steps.Select((s, i) => i > first && first >= 0 && s.State == GuidedStepState.Current ? s with { State = GuidedStepState.Waiting } : s)];
     }
 
-    private static GuidedStep Target(string? targetUrl, FrontendReviewAccessScope scope, RuntimeAuthenticationResolution? authentication)
+    private static GuidedStep Target(string? targetUrl, FrontendReviewAccessScope scope, RuntimeAuthenticationResolution? authentication, bool? signInRequired)
     {
         const string id = "target", title = "Target and sign-in";
         if (string.IsNullOrWhiteSpace(targetUrl))
             return new(id, title, GuidedStepState.Current, "No Frontend URL", "Save a Frontend URL for the active Target Environment (Change target).");
-        if (scope == FrontendReviewAccessScope.PublicOnly)
+        if (scope == FrontendReviewAccessScope.PublicOnly && signInRequired == false)
             return new(id, title, GuidedStepState.Done, ScopeLabel(scope), $"{targetUrl} · {ScopeLabel(scope)} · no sign-in needed. The scope is never widened for you.");
+        if (scope == FrontendReviewAccessScope.PublicOnly)
+            // 2026-12-13 (job «readiness limits»): Public only on an environment that requires (or may require) sign-in is a limit, never «no sign-in needed».
+            return new(id, title, GuidedStepState.Done, $"{ScopeLabel(scope)} · signed-in pages not covered",
+                $"{targetUrl} · {ScopeLabel(scope)} · this environment {(signInRequired == true ? "requires" : "may require")} sign-in, so only public pages are reviewed; "
+                + "signed-in pages are reported as not assessed, never passed. Set up sign-in under System Settings → Target Environments → Authentication to include them. The scope is never widened for you.");
         if (authentication is null)
             return new(id, title, GuidedStepState.Waiting, "Checking sign-in", $"{targetUrl} · {ScopeLabel(scope)} · checking which sign-in applies…");
         if (ScopeAuthenticationMismatch(scope, authentication) is not null)

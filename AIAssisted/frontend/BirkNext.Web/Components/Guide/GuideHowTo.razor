@@ -462,6 +462,10 @@
             <Step Title="Se om verktøyet er klart" Where="API Quality Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker Target Environment, de fangede kallene, API-målene og innloggingen. Ingen gjennomgang kjører før du trykker «Run API Quality Review». Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
+            <Step Title="Les begrensningene før du kjører" Where="Kortet → «Limits»" WhereHref="/user-guide#klarhet" Result="Hver begrensning på én linje, med lenken som retter den. Merket og kortet sier det samme.">
+                «Ready with limits» betyr at du kan kjøre, men at resultatet dekker mindre. Et eksempel er at bare offentlige kall er dekket fordi innlogging ikke er satt opp,
+                eller at kontrakten mangler. Rett det du vil ha med (for eksempel Target Environments › Authentication), eller kjør med begrensningene. Se <a href="/user-guide#klarhet">Klarhet</a>.
+            </Step>
             <Step Title="Gå gjennom de ekte kallene" Where="Verktøy → API Quality Review → «Review real calls»" WhereHref="/api-quality-review">
                 Kjør API Quality Review på API-ene applikasjonen bruker. Først står det som blir gjennomgått (API-ene, dekningen, begrensningene og de valgfrie aktive sjekkene), så «Run API Quality Review» nederst. Resultatfanene: oversikt, kontrakter, sikkerhet, ytelse, REST, GraphQL og feil.
             </Step>
@@ -550,6 +554,10 @@
             <Step Title="Se om verktøyet er klart" Where="Frontend Quality Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker oppsummeringen av steg 3 (mål, URL, motorer og nettleserbevis) og siste lagrede kjøring. Nettsiden kontaktes først når du trykker «Run review». Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
+            <Step Title="Les begrensningene før du kjører" Where="Kortet → «Limits»" WhereHref="/user-guide#klarhet" Result="«Ready with limits» i merket, på kortet, i steg 3 «Readiness» og i Kjør-linjen («Public only (partial)»).">
+                «Public only» er bare «Ready» når miljøet virkelig er åpent. Er innlogging ikke satt opp, er sidene bak innlogging en begrensning, med lenke til
+                Target Environments › Authentication. Valgfrie motorer som ikke er tilgjengelige, og ingen fangede sider, er også begrensninger. Se <a href="/user-guide#klarhet">Klarhet</a>.
+            </Step>
             <Step Title="Sett opp gjennomgangen ovenfra og ned" Where="Verktøy → Frontend Quality Review" WhereHref="/frontend-quality-review" Result="Fire steg: 1 Mål og innlogging, 2 Hva som sjekkes, 3 Klar til kjøring, 4 Sider. Et steg som er i orden viser én linje og «Change»; et steg som trenger deg, er åpent.">
                 Velg «Change» for å åpne et steg og «Done» for å lukke det. I steg 2 velger du standarden og hvilke motorer som tas med («Include in this run»); detaljene ligger under «Advanced». Steg 3 sier hva som ikke blir dekket, og hvorfor, med knappen som retter det (for eksempel «Sign in for review»).
             </Step>
@@ -593,6 +601,11 @@
         <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Se om verktøyet er klart" Where="Dependency Review → «Readiness» øverst" Result="«Ready», «Ready with limits», «Not ready · N missing» eller «Checking…»; «checked HH:mm» viser når det ble sjekket.">
                 Kortet rett over Kjør-knappen sjekker kildene i prosjektet, når de sist ble gjennomgått og om de er endret siden. En gjennomgang starter bare når du trykker på knappen. Sjekken bare leser. «Check again» sjekker på nytt.
+            </Step>
+            <Step Title="Ta med komponentene prosjektet bruker" Where="Kortet → «Limits», eller «Can be added»" WhereHref="/user-guide#klarhet" Result="«Ready» når alle importerte kilder prosjektet bruker er med, og øyeblikksbildet er nytt.">
+                Bruker prosjektet en importert komponent som ikke er med (for eksempel M2LB.Common), er kortet «Ready with limits»: avhengighetene den tar med seg blir ikke
+                gjennomgått. Knappen «+ M2LB.Common component» på kortet gjør det samme som knappen under «Can be added». Ingenting legges til av seg selv. Infrastruktur som
+                hører til prosjektet (samme applikasjon, rolle infrastruktur) er også en begrensning. Se <a href="/user-guide#klarhet">Klarhet</a>.
             </Step>
             <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.</Step>
             <Step Title="Besvar Renovate-testplanene" Where="«Automation»">

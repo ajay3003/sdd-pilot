@@ -78,9 +78,9 @@ public static class FrontendQualityLandingPresentation
     public const string ReadyMessage = "The selected target and review configuration are valid. Target reachability is verified when the review starts.";
     public const string LimitedTitle = "Review can run with limitations";
     public const string AllRequiredAvailableSentence = "All required capabilities are available, so the review can run.";
-    /// <summary>All required capabilities are available and only optional ones are not: a neutral scope statement, never a warning.</summary>
+    /// <summary>All required capabilities are available and only optional ones are not: the review runs, with limits (Limited level).</summary>
     public const string PartialScopeTitle = "Review scope available: Partial";
-    public const string OptionalNonBlockingSentence = "Unavailable optional capabilities do not block the review, create findings or reduce the result.";
+    public const string OptionalNonBlockingSentence = "Unavailable optional capabilities do not block the review or create findings; what they would check is reported as a limitation, never as passed.";
     public const string BlockedTitle = "Review cannot start";
     public const string LoadingTitle = "Loading target environment";
 
@@ -185,6 +185,8 @@ public static class FrontendQualityLandingPresentation
                 ? $"{c.DisplayName}: {FrontendQualityCapabilityStates.Label(c.State)} — {why}"
                 : $"{c.DisplayName}: {FrontendQualityCapabilityStates.Label(c.State)}")).ToList();
         details.AddRange(context.ValidationWarnings);
+        // What limits the result, one line each: the unavailable capabilities and the configuration warnings (not the counts or context).
+        var limits = details.ToList();
         if (details.Count > 0)
         {
             // Listed so the reader can see what is off, never counted with what is broken and never a reason to be
@@ -214,16 +216,17 @@ public static class FrontendQualityLandingPresentation
                 message += $" Required coverage will stay incomplete: {Join(requiredUnavailable)}.";
 
             // Only optional capabilities unavailable, every required one available, no configuration warning: the review runs with its full
-            // required scope. Stated neutrally (Ready level, "Review scope available: Partial") with derived counts — never a warning.
+            // required scope but covers less than the full review — «Review scope available: Partial», with derived counts.
+            // 2026-12-13 (user: «Readiness: Ready» next to «partial» is contradictory): Limited, never Ready — the run starts, the result is partial.
             if (unavailable.Count > 0 && stateSummary.RequiredLimitations.Count == 0 && stateSummary.AllRequiredAvailable && context.ValidationWarnings.Count == 0)
-                return new(FrontendQualityReviewReadinessLevel.Ready, PartialScopeTitle, message + " " + OptionalNonBlockingSentence,
-                    [stateSummary.RequiredLine, stateSummary.OptionalLine, .. details], "Edit engines", FrontendReviewEnginesHref);
+                return new(FrontendQualityReviewReadinessLevel.Limited, PartialScopeTitle, message + " " + OptionalNonBlockingSentence,
+                    [stateSummary.RequiredLine, stateSummary.OptionalLine, .. details], "Edit engines", FrontendReviewEnginesHref) { Limits = limits };
 
             // The action follows the cause: capability limitations are fixed where engines are configured; a configuration
             // warning with nothing unavailable belongs to the Target Environment itself.
             return unavailable.Count > 0
-                ? new(FrontendQualityReviewReadinessLevel.Limited, LimitedTitle, message, details, "Edit engines", FrontendReviewEnginesHref)
-                : new(FrontendQualityReviewReadinessLevel.Limited, LimitedTitle, message, details, "Open Target Environment", TargetEnvironmentsHref);
+                ? new(FrontendQualityReviewReadinessLevel.Limited, LimitedTitle, message, details, "Edit engines", FrontendReviewEnginesHref) { Limits = limits }
+                : new(FrontendQualityReviewReadinessLevel.Limited, LimitedTitle, message, details, "Open Target Environment", TargetEnvironmentsHref) { Limits = limits };
         }
 
         return new(FrontendQualityReviewReadinessLevel.Ready, ReadyTitle,
