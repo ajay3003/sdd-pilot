@@ -1,0 +1,41 @@
+/* 2026-12-13 (Frontend Testing Capabilities overhaul): the summary, rows, tags and statuses are kit components (StatusSummary, Details,
+   CheckList, CheckRow, Tag, Button); this file lays out the card and the group headers only. Colours come from tokens only. */
+.settings-card {
+    background: var(--clr-surface-white);
+    border: 1px solid var(--clr-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    padding: 1.125rem 1.25rem;
+}
+.settings-card-full-width { grid-column: 1 / -1; }
+.settings-card-title {
+    border-bottom: 1px solid var(--clr-border-subtle);
+    color: var(--clr-text-heading);
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 0 0 0.875rem;
+    padding-bottom: 0.5rem;
+}
+.settings-card-note {
+    color: var(--clr-text-muted);
+    font-size: 0.83rem;
+    line-height: 1.55;
+    margin: 0 0 1rem;
+}
+.ftc { min-width: 0; overflow-wrap: anywhere; }
+.ftc ::deep .ftc-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.75rem; min-width: 0; padding: 0.35rem 0; }
+.ftc ::deep .ftc-group-title { color: var(--clr-text-heading); font-weight: 600; overflow-wrap: anywhere; }
+.ftc ::deep .ftc-group-line { color: var(--clr-text-muted); font-size: 0.82rem; font-weight: 500; overflow-wrap: anywhere; }
+.ftc ::deep .ftc-group[data-status="Failed"] .ftc-group-line { color: var(--clr-danger); }
+.ftc ::deep .ftc-group[data-status="Warning"] .ftc-group-line { color: var(--clr-warning); }
+.ftc ::deep .ui-details-summary > span { min-width: 0; }
+.ftc ::deep .ftc-more { margin-top: 1rem; }
+.ftc-reading { display: grid; gap: 0.5rem; margin: 0; font-size: 0.83rem; }
+.ftc-reading > div { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 0.25rem 1rem; }
+.ftc-reading dt { color: var(--clr-text-heading); font-weight: 600; }
+.ftc-reading dd { margin: 0; color: var(--clr-text-muted); overflow-wrap: anywhere; }
+.ftc ::deep .ftc-next { color: var(--clr-text-muted); font-size: 0.82rem; }
+@media (max-width: 560px) {
+    .settings-card { padding: 1rem; }
+    .ftc-reading > div { grid-template-columns: minmax(0, 1fr); }
+}

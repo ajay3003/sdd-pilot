@@ -1,0 +1,141 @@
+@using BirkNext.Web.Models
+@using F = BirkNext.Web.Services.FrontendTestingCapabilitiesPresentation
+
+@* System Settings › Frontend Testing Capabilities: what this INSTALLATION can run. Per-Target-Environment activation is configured under
+   Frontend Review Engines, never here. English (System Settings).
+   2026-12-13 (user: «This page also needs an overhaul like System Diagnostics… maybe Frontend Testing Capabilities can have a similar UI?"),
+   the Diagnostics pattern:
+   1. intro, then a kit StatusSummary whose headline is computed from the row counts (never contradicts the rows), count tags, and «Refresh
+      local capabilities» right under the counts;
+   2. one full-width kit Details per group: a group with a problem (needs setup, unavailable, not detected) opens, a healthy group stays
+      closed with a one-line summary; each capability a kit CheckRow (plain name over the technical name, description, «Why» as the detail,
+      «Used by» as tags, the fix as a link or small button). «Available» is green only when the active target does not qualify it;
+   3. «How to read this page» and «Technical details» collapsed (Technical details opens in edit mode: the installation switches live there);
+   4. last, collapsed, «Developer diagnostic»: the browser automation diagnostic, a separate tool. *@
+<section class="settings-card settings-card-full-width ftc" data-testid="ftc" aria-labelledby="ftc-title">
+    <h2 class="settings-card-title" id="ftc-title">@F.Title</h2>
+    <p class="settings-card-note" data-testid="fec-intro">@F.Intro</p>
+
+    @if (IsLoading && Status is null)
+    {
+        <StatusSummary Headline="Checking local capabilities…" Status="CheckState.Info" HeadlineTestId="ftc-headline" data-testid="ftc-summary"
+                       Note="Checks each engine on this computer; no target is contacted." />
+    }
+    else
+    {
+        var rows = F.Rows(F.Build(Status), Target);
+        var (headline, overall) = F.Describe(rows);
+        <StatusSummary Headline="@headline" Status="@overall" Counts="@F.Counts(rows)" CountsLabel="Counts" HeadlineTestId="ftc-headline"
+                       Note="@Note" ActionsBelow="true" data-testid="ftc-summary">
+            <Actions>
+                <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" Busy="@IsLoading" OnClick="RefreshAsync" data-testid="ftc-refresh"
+                        Title="Checks the engines on this computer again. No target is contacted and no review starts.">Refresh local capabilities</Button>
+            </Actions>
+        </StatusSummary>
+
+        @foreach (var group in F.Groups)
+        {
+            var items = rows.Where(r => r.Capability.Group == group).ToList();
+            if (items.Count == 0) continue;
+            var (line, status) = F.Group(items);
+            <Details @key="group" Open="@IsOpen(group, status)" OpenChanged="v => _open[group] = v" Class="ftc-group"
+                     SummaryTestId="ftc-group-summary" data-testid="ftc-group" data-group="@group" data-status="@status">
+                <SummaryContent>
+                    <span class="ftc-group-head">
+                        <span class="ftc-group-title">@group</span>
+                        <span class="ftc-group-line" data-testid="ftc-group-line">@line</span>
+                    </span>
+                </SummaryContent>
+                <ChildContent>
+                    <CheckList Label="@($"{group} capabilities")">
+                        @foreach (var row in items)
+                        {
+                            var c = row.Capability;
+                            <CheckRow @key="c.Id" Label="@c.Name" TechnicalId="@c.TechnicalName" TechnicalIdTooltip="Technical name"
+                                      Value="@c.Description" MoreLabel="more" Detail="@c.Reason"
+                                      Tags="@c.UsedBy" TagsLabel="Used by" TagsTooltip="Review methods that use this capability"
+                                      Status="@row.Status" StatusText="@row.StatusText" StatusTooltip="@row.StatusTooltip"
+                                      Actions="@Fix(row)" data-testid="ftc-capability" data-capability="@c.Id" />
+                        }
+                    </CheckList>
+                </ChildContent>
+            </Details>
+        }
+    }
+
+    <Details Summary="How to read this page" Icon="IconName.QuestionmarkCircle" Class="ftc-more" data-testid="ftc-how-to-read"
+             SummaryTitle="What Supported, Available and Set up per target mean here">
+        <dl class="ftc-reading">
+            @foreach (var (term, meaning) in F.Reading)
+            {
+                <div><dt>@term</dt><dd>@meaning</dd></div>
+            }
+        </dl>
+    </Details>
+
+    @* Providers, engine ids and the per-layer matrix are diagnostics. Open while editing, because the installation switches live here. *@
+    <Details Summary="Technical details" Icon="IconName.Cog" Class="ftc-more" Open="@TechnicalOpen" OpenChanged="v => _technical = (v, IsEditMode)"
+             data-testid="ftc-technical" SummaryTitle="Policy, deployment setting and runtime readiness per engine; the installation switches">
+        @TechnicalDetails
+    </Details>
+
+    @if (DeveloperDiagnostic is not null)
+    {
+        @* A separate tool, not part of the list: last and collapsed, like Runtime Diagnostics' developer actions. *@
+        <Details Summary="Developer diagnostic" Icon="IconName.Wrench" Class="ftc-more ftc-developer" data-testid="ftc-developer-diagnostic"
+                 SummaryTestId="ftc-developer-diagnostic-summary"
+                 SummaryTitle="Browser automation diagnostic: can a Playwright-controlled Edge still control a target? Opens a diagnostic Edge window.">
+            @DeveloperDiagnostic
+        </Details>
+    }
+</section>
+
+@code {
+    /// <summary>The installation's engine status (anonymous mode). Null with <see cref="IsLoading"/> false means it could not be read.</summary>
+    [Parameter] public FrontendQualityEngineStatusReportDto? Status { get; set; }
+    /// <summary>True while the status is being read; the rows of an earlier answer stay on screen meanwhile (no flicker).</summary>
+    [Parameter] public bool IsLoading { get; set; }
+    /// <summary>Why the status could not be read, shown as the summary note.</summary>
+    [Parameter] public string? LoadError { get; set; }
+    /// <summary>The active Target Environment: an available capability none of whose review methods it has switched on is not shown as plain green.</summary>
+    [Parameter] public FrontendAnalysisProfile? Target { get; set; }
+    [Parameter] public bool IsEditMode { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    /// <summary>The engine layers and installation switches (inside «Technical details»).</summary>
+    [Parameter] public RenderFragment? TechnicalDetails { get; set; }
+    /// <summary>The browser automation diagnostic (inside the last, collapsed «Developer diagnostic»).</summary>
+    [Parameter] public RenderFragment? DeveloperDiagnostic { get; set; }
+
+    /// <summary>The groups a person opened or closed; the rest follow the default (open when something needs attention).</summary>
+    private readonly Dictionary<string, bool> _open = new();
+    /// <summary>Technical details as the person last set it, and in which mode; a change of edit mode returns to the default (open while editing).</summary>
+    private (bool Open, bool EditMode)? _technical;
+
+    private bool TechnicalOpen => _technical is { } t && t.EditMode == IsEditMode ? t.Open : IsEditMode;
+
+    private bool IsOpen(string group, CheckState status) => _open.TryGetValue(group, out var open) ? open : CheckStateStyle.IsProblem(status);
+
+    private string? Note => LoadError is { Length: > 0 } error
+        ? $"The status could not be read: {error}"
+        : Status is { } s && s.CheckedAtUtc > DateTime.MinValue ? $"Checked {s.CheckedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} on this computer" : null;
+
+    private Task RefreshAsync() => OnRefresh.InvokeAsync();
+
+    private void OpenTechnicalDetails() => _technical = (true, IsEditMode);
+
+    /// <summary>At most one fix per row: a link when it leads elsewhere, otherwise the action on this page.</summary>
+    private RenderFragment? Fix(FrontendTestingCapabilityRow row)
+    {
+        if (row.FixText is not { Length: > 0 } text) return null;
+        if (row.FixHref is { Length: > 0 } href)
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@href" IconAfter="IconName.ArrowRight" data-testid="ftc-action"
+                            Title="Opens the setting where this is fixed">@text</Button>;
+        if (text == F.RefreshAction)
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowsCirclepath" OnClick="RefreshAsync" Busy="@IsLoading"
+                            data-testid="ftc-action" Title="Checks the engines on this computer again">@text</Button>;
+        if (text == F.TurnOnAction)
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Cog" OnClick="OpenTechnicalDetails" data-testid="ftc-action"
+                            Title="Opens Technical details; switch it on there with Edit settings">Turn on under Technical details</Button>;
+        return @<span class="ftc-next" data-testid="ftc-action">Next: @text</span>;
+    }
+}

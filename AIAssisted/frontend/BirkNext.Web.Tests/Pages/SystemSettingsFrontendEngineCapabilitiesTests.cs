@@ -132,6 +132,23 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests
         Card("Lighthouse").Should().Contain("Not supported");
     }
 
+    // ── 2026-12-13 overhaul: the browser automation diagnostic is a separate tool, last and collapsed ─
+
+    [Fact]
+    public void TheBrowserAutomationDiagnosticSitsInTheCollapsedDeveloperDiagnosticSectionAtTheEnd()
+    {
+        var cut = OpenCapabilities();
+
+        var section = cut.Find("[data-testid=ftc]");
+        var developer = cut.Find("[data-testid=ftc-developer-diagnostic]");
+        developer.HasAttribute("open").Should().BeFalse("a developer tool is one click away, not part of the list");
+        developer.QuerySelector("[data-testid=browser-automation-diagnostic]").Should().NotBeNull();
+        section.Children.Last().GetAttribute("data-testid").Should().Be("ftc-developer-diagnostic", "the separate tool comes after everything else");
+        cut.FindAll("[data-testid=browser-automation-diagnostic]").Should().ContainSingle("it appears here and nowhere else");
+        cut.Find("[data-testid=bad-target-select]").ClassList.Should().Contain("ui-select", "the target is a kit Select");
+        cut.Find("[data-testid=bad-run]").ClassList.Should().Contain("ui-btn", "Run is a kit Button");
+    }
+
     // ── 10. Cross-link to the profile configuration ─────────────────────────
 
     [Fact]

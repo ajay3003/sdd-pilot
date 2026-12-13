@@ -15,20 +15,23 @@
     would use, so it decides what is actually possible, and burying it under a details toggle would hide the finding.
     Within each mode the stages stay in the order they were gathered, and a target failure is never presented without
     that mode's control-page result beside it.
+
+    2026-12-13 (Frontend Testing Capabilities overhaul): the card sits last on that page, in its collapsed «Developer diagnostic» section,
+    which is its title. One plain line says what it does (the full explanation is one click away), the target is a kit Select, Run a kit
+    Button whose disabled reason is its tooltip and the line under it, and the two modes' results come first as kit CheckRows (same tones
+    and icons as Diagnostics) before the stage-by-stage evidence.
 *@
-<section class="bad-card" data-testid="browser-automation-diagnostic" aria-labelledby="bad-heading">
-    <div class="bad-head">
-        <div>
-            <h3 id="bad-heading">Browser automation diagnostic</h3>
-            <p class="bad-sub" data-testid="bad-intro">
-                Starts a Playwright-controlled Microsoft Edge in a dedicated BirkNext profile — once with a visible
-                window and once without — proves each can control a neutral page, then follows the selected target
-                and reports where the browser actually ended up (the application, or its sign-in page) and whether
-                Playwright stayed in control. No sign-in is attempted, and nothing about your browser or its security
-                settings is changed.
-            </p>
-        </div>
-    </div>
+<section class="bad-card" data-testid="browser-automation-diagnostic" aria-label="Browser automation diagnostic">
+    <p class="bad-lead" data-testid="bad-lead">Checks whether a browser BirkNext controls can still control the selected target — with a window and without one.</p>
+    <Details Quiet="true" Summary="What it does" Class="bad-about" SummaryTitle="The steps, and what it never does">
+        <p class="bad-sub" data-testid="bad-intro">
+            Starts a Playwright-controlled Microsoft Edge in a dedicated BirkNext profile — once with a visible
+            window and once without — proves each can control a neutral page, then follows the selected target
+            and reports where the browser actually ended up (the application, or its sign-in page) and whether
+            Playwright stayed in control. No sign-in is attempted, and nothing about your browser or its security
+            settings is changed.
+        </p>
+    </Details>
 
     <div class="bad-controls">
         <label class="bad-target-label" for="bad-target">Target Environment</label>
@@ -43,9 +46,8 @@
         {
             @* Every Target Environment is listed, each with the URL it would test, so the reader sees exactly what will be
                driven. Ineligible ones stay selectable and say why they cannot run; the backend refuses them regardless. *@
-            <select id="bad-target" class="form-control bad-target" data-testid="bad-target-select"
-                    value="@(_selectedId ?? "")" @onchange="OnTargetChanged" disabled="@_running"
-                    aria-describedby="bad-target-help">
+            <Select Class="bad-target-picker" TestId="bad-target-select" Value="@(_selectedId ?? "")" OnChange="OnTargetChanged" Disabled="@_running"
+                    Help="Every Target Environment, with the URL it would test" id="bad-target" aria-describedby="bad-target-help">
                 @if (Selected is null)
                 {
                     <option value="" disabled selected data-testid="bad-target-placeholder">Select a Target Environment</option>
@@ -54,15 +56,13 @@
                 {
                     <option value="@target.Id">@BrowserAutomationDiagnosticTargets.OptionLabel(target)</option>
                 }
-            </select>
-            <button type="button" class="btn-primary" data-testid="bad-run"
-                    disabled="@(_running || RunBlockedReason is not null)" @onclick="RunAsync"
-                    aria-describedby="@(RunBlockedReason is not null ? "bad-target-help" : null)">
-                @(_running ? "Running diagnostic…" : _report is null ? "Run diagnostic" : "Run again")
-            </button>
+            </Select>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="bad-run" Disabled="@(_running || RunBlockedReason is not null)"
+                    OnClick="RunAsync" Title="@(RunBlockedReason ?? "Opens a BirkNext diagnostic Edge window that closes on its own, then runs without a window")"
+                    aria-describedby="@(RunBlockedReason is not null ? "bad-target-help" : null)">@(_running ? "Running diagnostic…" : _report is null ? "Run diagnostic" : "Run again")</Button>
             @if (_running)
             {
-                <button type="button" class="btn-secondary" data-testid="bad-cancel" @onclick="Cancel">Cancel diagnostic</button>
+                <Button data-testid="bad-cancel" OnClick="Cancel" Title="Stops the diagnostic and closes its browser">Cancel diagnostic</Button>
             }
         }
     </div>
@@ -113,6 +113,19 @@
             {
                 <p class="bad-blocked" role="status" data-testid="bad-blocked-reason">@blocked</p>
             }
+
+            @* Both modes at a glance, in the kit's check rows; the stage-by-stage evidence follows. *@
+            <CheckList Label="Results per browser mode" Class="bad-mode-checks" data-testid="bad-mode-checks">
+                @foreach (var (kind, mode) in ModePanels(report))
+                {
+                    var modeResult = mode?.Result ?? BrowserAutomationDiagnosticModeResult.NotRun;
+                    <CheckRow @key="kind" Label="@($"{BrowserAutomationDiagnosticStages.ModeLabel(kind)} mode")"
+                              Value="@BrowserAutomationDiagnosticStages.ModeDescription(kind)"
+                              Status="@FrontendTestingCapabilitiesPresentation.DiagnosticToneState(BrowserAutomationDiagnosticStages.ModeResultTone(modeResult))"
+                              StatusText="@BrowserAutomationDiagnosticStages.ModeResultLabel(modeResult)"
+                              data-testid="bad-mode-check" data-mode="@kind" />
+                }
+            </CheckList>
 
             @* Both modes, side by side and at the same level. Neither is nested inside the other's disclosure. *@
             <div class="bad-modes" data-testid="bad-modes">
@@ -265,10 +278,8 @@
                 @if (report.HeadlessAutomationControlAfterTargetNavigation)
                 {
                     @* Navigation only. The authentication diagnostic runs from its own card, never from here. *@
-                    <a class="btn-primary bad-prerequisite-link" data-testid="bad-go-to-auth-diagnostic"
-                       href="@BrowserAutomationDiagnosticPrerequisite.AuthenticationDiagnosticHref(report)">
-                        Go to Headless Authentication Diagnostic
-                    </a>
+                    <Button Variant="ButtonVariant.Primary" Class="bad-prerequisite-link" data-testid="bad-go-to-auth-diagnostic"
+                            Href="@BrowserAutomationDiagnosticPrerequisite.AuthenticationDiagnosticHref(report)">Go to Headless Authentication Diagnostic</Button>
                 }
             </div>
 
@@ -279,9 +290,8 @@
             </dl>
 
             <div class="bad-actions">
-                <button type="button" class="btn-secondary" data-testid="bad-copy" @onclick="CopyReport">
-                    @(_copied ? "Report copied" : "Copy diagnostic report")
-                </button>
+                <Button Size="UiSize.Sm" Icon="IconName.Files" data-testid="bad-copy" OnClick="CopyReport"
+                        Title="Copies the full report as text, for IT">@(_copied ? "Report copied" : "Copy diagnostic report")</Button>
             </div>
         </div>
     }

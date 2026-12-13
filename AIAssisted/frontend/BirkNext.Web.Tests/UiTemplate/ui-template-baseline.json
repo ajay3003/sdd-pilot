@@ -311,7 +311,6 @@
     "Components/AzureDevOps/AdoTestPlansSettingsCard.razor": 10,
     "Components/BaselineEligibilityNote.razor": 1,
     "Components/BlobStoragePanel.razor": 9,
-    "Components/BrowserAutomationDiagnosticCard.razor": 3,
     "Components/BrowserQualityWorkspace.razor": 3,
     "Components/CandidateLinkPanel.razor": 4,
     "Components/CanonicalTracePanel.razor": 2,

@@ -1,8 +1,12 @@
 /* Browser Automation Diagnostic: a compact diagnostic card, not a page. */
 .bad-card { display: block; }
 
-.bad-head h3 { margin: 0; font-size: 1rem; color: var(--clr-text-heading); }
-.bad-sub { margin: .25rem 0 .75rem; font-size: .86rem; color: var(--clr-text-muted); max-width: 70ch; }
+/* 2026-12-13: the title is the «Developer diagnostic» section around the card; one plain line, the full explanation behind «What it does». */
+.bad-lead { margin: 0 0 .25rem; font-size: .86rem; color: var(--clr-text-body); max-width: 78ch; }
+.bad-sub { margin: .25rem 0 .5rem; font-size: .86rem; color: var(--clr-text-muted); max-width: 70ch; }
+.bad-card ::deep .bad-about { margin-bottom: .75rem; }
+.bad-card ::deep .bad-target-picker { min-width: min(18rem, 100%); max-width: 100%; }
+.bad-card ::deep .bad-mode-checks { margin: .6rem 0; }
 
 .bad-controls {
     display: flex;
@@ -12,7 +16,6 @@
 }
 
 .bad-target-label { font-size: .8rem; color: var(--clr-text-subtle); }
-.bad-target { min-width: min(18rem, 100%); }
 .bad-target-url { margin: .5rem 0 0; font-size: .82rem; overflow-wrap: anywhere; }
 .bad-empty { margin: 0; font-size: .86rem; color: var(--clr-text-muted); }
 
