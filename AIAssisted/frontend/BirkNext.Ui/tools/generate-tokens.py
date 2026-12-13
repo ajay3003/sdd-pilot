@@ -103,11 +103,28 @@ ROLES = ["background-default", "background-tinted", "surface-default", "surface-
          "base-contrast-default"]
 
 
+# 2026-12-13 (user rule: one status → colour mapping for every bar of test results, owned by the kit). The same values are in C#
+# (BirkNext.Ui/TestStatus.cs, TestStatusStyle.Hex) for HTML written outside Razor; UiKitStatusColourTests keeps the two equal.
+# Passed green, Failed red, Blocked orange, Not run light grey, No test case lighter neutral (drawn hatched with the stripe colour).
+STATUS = {
+    False: {"passed": "#15803d", "failed": "#dc2626", "blocked": "#ea580c", "not-run": "#94a3b8", "no-test-case": "#e2e8f0", "no-test-case-stripe": "#cbd5e1"},
+    True: {"passed": "#4ade80", "failed": "#f87171", "blocked": "#fb923c", "not-run": "#64748b", "no-test-case": "#283548", "no-test-case-stripe": "#475569"},
+}
+
+
+def status_block(dark):
+    track = scale("neutral", dark)["surface-tinted"]
+    for s in ("passed", "failed", "blocked"):
+        if contrast(STATUS[dark][s], track) < 3: sys.exit(f"status {s} below 3:1 against the bar's track ({'dark' if dark else 'light'})")
+    return "\n".join(f"    --ui-status-{k}: {v};" for k, v in STATUS[dark].items())
+
+
 def block(dark):
     lines = []
     for name in PALETTES:
         t = scale(name, dark)
         lines += [f"    --ui-color-{name}-{r}: {t[r]};" for r in ROLES]
+    lines += ["    /* Test status colours (StatusBar; the one rule for bars of test results). */", status_block(dark)]
     return "\n".join(lines)
 
 

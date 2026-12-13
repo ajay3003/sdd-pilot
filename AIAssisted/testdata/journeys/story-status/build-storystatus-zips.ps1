@@ -6,8 +6,9 @@
   M2LB-storystatus-v1.zip: a small cut of M2LB.zip with the same root layout and the same application identity (the archive is imported as
   «M2LB.zip», there is no root .sln), so the second import continues the first:
     - the root files README.md, CLAUDE.md, .gitignore, .order, nuget.config;
-    - Frontend: M2LB.Frontend.slnx, README.md, CLAUDE.md, .order and the specifications 002-child-search-profile and 009-school-overview-page
-      (spec.md, tasks.md and their other documents);
+    - Frontend: M2LB.Frontend.slnx, README.md, CLAUDE.md, .order and the specifications 002-child-search-profile, 008-school-child-reports-page
+      and 009-school-overview-page (spec.md, tasks.md and their other documents; 008 since 2026-12-13 so Manual Testing's board has more than
+      10 stories and the section's pagination is exercised on real data);
     - Proxy: M2LB.Proxy.slnx, README.md, CLAUDE.md, .order, the source src/M2LB.Proxy.Api (so the import has a source analysis) and the
       specification 001-proxy-initial-setup.
     Everything else (other modules, pipelines, Terraform, tests, binaries) is left out. The stories keep their real, mixed task status.
@@ -40,7 +41,7 @@ $OutDir = (Resolve-Path $OutDir).Path
 $keepFiles = @('README.md', 'CLAUDE.md', '.gitignore', '.order', 'nuget.config',
     'Frontend/M2LB.Frontend.slnx', 'Frontend/README.md', 'Frontend/CLAUDE.md', 'Frontend/.order',
     'Proxy/M2LB.Proxy.slnx', 'Proxy/README.md', 'Proxy/CLAUDE.md', 'Proxy/.order')
-$keepFolders = @('Frontend/specs/002-child-search-profile/', 'Frontend/specs/009-school-overview-page/',
+$keepFolders = @('Frontend/specs/002-child-search-profile/', 'Frontend/specs/008-school-child-reports-page/', 'Frontend/specs/009-school-overview-page/',
     'Proxy/specs/001-proxy-initial-setup/', 'Proxy/src/M2LB.Proxy.Api/')
 # The v2 edits per specification folder: the stories whose open tasks are ticked, and the new story (spec.md text, tasks.md phase).
 $edits = @(

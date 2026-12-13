@@ -1,0 +1,64 @@
+@using System.Globalization
+@* StatusBar (kit, 2026-12-13; user: «show each story's status as a colourful horizontal bar … the rule everywhere in BirkNext where bars are used»):
+   a compact stacked horizontal bar of test statuses (TestStatus: Bestått green, Feilet red, Blokkert orange, Ikke kjørt grey, Uten testtilfelle
+   light hatched). Widths are proportional to the counts; a segment with 0 is not drawn. Never colour alone: the bar is role="img" with an
+   accessible name that reads every count (also its tooltip), an optional short Caption beside it, and an optional Legend that writes each
+   status with its count. Nothing to count → an empty track and EmptyText. Test ids: data-testid on the root (extra attributes); segments are
+   .ui-statusbar-seg with data-status and data-count; the track carries data-total. *@
+<span class="@UiClass.Join("ui-statusbar", Legend ? "ui-statusbar-has-legend" : null, Class)" @attributes="AdditionalAttributes">
+    <span class="ui-statusbar-line">
+        <span class="ui-statusbar-track" role="img" aria-label="@Text" title="@Text" data-total="@Total">
+            @foreach (var s in Segments.Where(s => s.Count > 0))
+            {
+                <span class="@UiClass.Join("ui-statusbar-seg", TestStatusStyle.Class(s.Status))" style="@($"width: {Width(s.Count)}%")" data-status="@s.Status" data-count="@s.Count"></span>
+            }
+        </span>
+        @if (Caption is { Length: > 0 } caption) { <span class="ui-statusbar-caption" aria-hidden="true">@caption</span> }
+    </span>
+    @if (Legend)
+    {
+        <span class="ui-statusbar-legend" aria-hidden="true">
+            @foreach (var s in Segments)
+            {
+                <span class="ui-statusbar-key" data-status="@s.Status"><span class="@UiClass.Join("ui-statusbar-swatch", TestStatusStyle.Class(s.Status))"></span>@s.Label <strong>@s.Count</strong></span>
+            }
+        </span>
+    }
+</span>
+
+@code {
+    /// <summary>The parts, in the order they are drawn (Passed, Failed, Blocked, NotRun, NoTestCase reads best).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<StatusBarSegment> Segments { get; set; } = [];
+    /// <summary>What the bar is about, before the counts in the accessible name («Testtilfeller»); empty = only the counts.</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>Text after the counts in the accessible name («(4 av 5 scenarioer har testtilfelle)»).</summary>
+    [Parameter] public string? Suffix { get; set; }
+    /// <summary>The whole accessible name and tooltip, when the default («{Label}: Bestått 2 · Feilet 1 …{Suffix}») does not fit.</summary>
+    [Parameter] public string? Summary { get; set; }
+    /// <summary>The accessible name when every count is 0, in the page's language («Ingen testtilfeller ennå»). Without it the counts are read
+    /// («Bestått 0 · Feilet 0 …»), so the kit adds no text of its own language.</summary>
+    [Parameter, EditorRequired] public string EmptyText { get; set; } = "";
+    /// <summary>A short visible text beside the bar («2/4 bestått»); hidden from screen readers (the accessible name has it all).</summary>
+    [Parameter] public string? Caption { get; set; }
+    /// <summary>Writes each status with its count under the bar (a summary bar above a list).</summary>
+    [Parameter] public bool Legend { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private int Total => Segments.Sum(s => Math.Max(0, s.Count));
+
+    private string Width(int count) => (Total == 0 ? 0 : count * 100.0 / Total).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>«Testtilfeller: Bestått 2 · Feilet 1 · Blokkert 0 · Ikke kjørt 1 · Uten testtilfelle 1 (…)», or EmptyText.</summary>
+    public string Text => Summary is { Length: > 0 } s ? s : Describe(Segments, Label, Suffix, EmptyText);
+
+
+    /// <summary>The default accessible name of a bar (also usable by a page that writes the same summary elsewhere).</summary>
+    public static string Describe(IEnumerable<StatusBarSegment> segments, string? label, string? suffix, string emptyText)
+    {
+        var list = segments.ToList();
+        if (list.Sum(s => Math.Max(0, s.Count)) == 0 && emptyText.Length > 0) return emptyText;
+        var counts = string.Join(" · ", list.Select(s => $"{s.Label} {s.Count}"));
+        return $"{(label is { Length: > 0 } l ? l + ": " : "")}{counts}{(suffix is { Length: > 0 } x ? " " + x : "")}";
+    }
+}

@@ -1,8 +1,23 @@
-/* «Brukerhistorier» (2026-12-12): layout only; colours and type come from the kit. */
+/* «Brukerhistorier» (2026-12-12): layout only; colours and type come from the kit. 2026-12-13: one line per row (long text cut, full text in the tooltip). */
 ::deep .sto-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 .75rem; }
-::deep .sto-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-::deep .sto-story { text-align: left; font-weight: normal; min-width: 16rem; }
-::deep .sto-story .ui-tag { margin: .2rem .25rem 0 0; }
+::deep .sto-search { min-width: 14rem; flex: 0 1 18rem; }
+::deep .sto-filters { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
+::deep .sto-summary { margin: 0 0 .75rem; max-width: 40rem; }
+::deep .sto-story { text-align: left; font-weight: normal; }
+::deep .sto-line { display: flex; align-items: center; gap: .25rem; flex-wrap: nowrap; min-width: 0; max-width: 22rem; }
+::deep .sto-line .ui-tag { flex: none; white-space: nowrap; }
+::deep .sto-line .sto-chip { flex: 0 1 auto; min-width: 3rem; max-width: 8rem; }
+::deep .sto-chip .ui-tag-text { min-width: 0; }
+::deep .sto-open { flex: 0 1 auto; min-width: 4rem; max-width: 100%; justify-content: flex-start; }
+::deep .sto-open { overflow: hidden; }
+::deep .sto-open > .ui-btn-label { min-width: 0; overflow: hidden; }
+::deep .sto-next-line { display: flex; align-items: center; gap: .5rem; flex-wrap: nowrap; max-width: 14rem; }
+::deep .sto-next-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+::deep .sto-next-line .ui-btn { flex: none; }
+::deep .sto-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+::deep .sto-nowrap { white-space: nowrap; }
+::deep .sto-results { min-width: 9rem; }
+::deep .sto-results .ui-statusbar { width: 100%; }
 ::deep .sto-row.is-red > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-danger-base-default, #c30000); }
 ::deep .sto-row.is-amber > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-warning-base-default, #d47b00); }
 ::deep .sto-row.is-green > .sto-story { box-shadow: inset 4px 0 0 var(--ui-color-success-base-default, #068718); }

@@ -126,6 +126,11 @@ public sealed class TechnicalDashboardTrustTests : BunitContext
         rows.Should().ContainSingle();
         rows[0].GetAttribute("data-without-story").Should().Be("true");
         rows[0].QuerySelector("[data-testid=sto-plans]")!.TextContent.Should().Be("Felles testplan · Teknisk testplan");
+        // 2026-12-13: the same shared section as Manual Testing — results bar per row (kit StatusBar), summary bar, status chips, search.
+        rows[0].QuerySelector("[data-testid=sto-bar] .ui-statusbar-track")!.GetAttribute("aria-label").Should().StartWith("Bestått ").And.Contain("Ikke kjørt");
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-track").GetAttribute("aria-label").Should().StartWith("Til sammen for 1 brukerhistorie: Bestått");
+        cut.FindAll("[data-testid=sto-filter]").Select(c => c.GetAttribute("data-filter")).Should().Equal("All", "NeedsTest", "Failed", "FollowUp");
+        cut.FindAll("[data-testid=sto-search]").Should().ContainSingle();
     }
 
     [Fact]

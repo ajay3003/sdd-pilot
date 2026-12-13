@@ -47,6 +47,8 @@ public static class StoryOverviewPresentation
     {
         public int? Completed { get; init; }
         public int? Eligible { get; init; }
+        /// <summary>The story's priority from the specification («P1»), from its scenarios; null when none is stated.</summary>
+        public string? Priority { get; init; }
         /// <summary>The row's cases (to open them in Testplaner).</summary>
         public IReadOnlyList<PlanPreparePresentation.CaseRef> Cases { get; init; } = [];
         /// <summary>The scenario identities of the row without a test case on this board («Test nå»).</summary>
@@ -181,7 +183,11 @@ public static class StoryOverviewPresentation
             var module = status?.Module ?? first?.Spec.Module ?? cases.FirstOrDefault()?.Module ?? "";
             rows.Add(Build(story, status?.StoryId ?? first?.Sc.StoryId ?? cases.FirstOrDefault()?.StoryId, title, path, module,
                 all.StoriesAvailable ? status?.Status : null, scenariosAvailable ? scenarios.Count : null,
-                scenariosAvailable ? scenarios.Count - uncovered.Count : null, cases, change, uncovered) with { Completed = status?.Completed, Eligible = status?.Eligible });
+                scenariosAvailable ? scenarios.Count - uncovered.Count : null, cases, change, uncovered) with
+                {
+                    Completed = status?.Completed, Eligible = status?.Eligible,
+                    Priority = allByStory.GetValueOrDefault(story)?.Select(x => x.Sc.Priority).OfType<string>().OrderBy(PriorityRank).FirstOrDefault(),
+                });
         }
 
         // Stories the new import no longer has (only on Manual Testing's board, where every story is shown; in the scope by their specification).
@@ -190,8 +196,7 @@ public static class StoryOverviewPresentation
                 rows.Add(new Row(StoryJoinKey(removed.StoryKey), removed.StoryId, removed.Title, removed.SpecificationPath, ModuleOf(removed.SpecificationPath), null, null, null, null,
                     StoryChangeKind.Removed, Tone.Neutral) { Next = NextKind.Removed, NextText = "Ingen – fjernet fra spesifikasjonen" });
 
-        var sorted = rows.OrderBy(r => (int)r.Tone).ThenBy(r => ChangeRank(r.Change)).ThenBy(r => r.SpecificationPath ?? "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => StoryNumber(r.StoryId)).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
+        var sorted = Order(rows).ToList();
         if (orphans.Count > 0)
         {
             var distinct = orphans.DistinctBy(c => (c.PlanId, c.CaseId)).ToList();
@@ -221,6 +226,108 @@ public static class StoryOverviewPresentation
         StoryChangeKind.CompletedNow => 0, StoryChangeKind.Regressed => 1, StoryChangeKind.New => 2, StoryChangeKind.Progressing => 3,
         StoryChangeKind.Unchanged => 4, StoryChangeKind.Removed => 5, _ => 6,
     };
+
+    /// <summary>
+    /// 2026-12-13 (user: «page 1 shows what needs attention»): the default order, stable. First by attention —
+    /// 0 completed since the previous import and not tested yet (no passed case, or scenarios without a test case: «Test nå»),
+    /// 1 regressed («Tilbakegang»), 2 «Må følges opp» (red), 3 the rest, 4 removed from the specification — then by priority (P1 before P2 …,
+    /// none last), then the verdict (red, amber, neutral, green), the change, the specification, the story number and the key.
+    /// </summary>
+    public static IEnumerable<Row> Order(IEnumerable<Row> rows) => rows.OrderBy(AttentionRank).ThenBy(r => PriorityRank(r.Priority)).ThenBy(r => (int)r.Tone)
+        .ThenBy(r => ChangeRank(r.Change)).ThenBy(r => r.SpecificationPath ?? "", StringComparer.OrdinalIgnoreCase).ThenBy(r => StoryNumber(r.StoryId))
+        .ThenBy(r => r.Key, StringComparer.Ordinal);
+
+    /// <summary>The attention group of <see cref="Order"/> (0 first).</summary>
+    public static int AttentionRank(Row r) => r switch
+    {
+        { Change: StoryChangeKind.CompletedNow } when (r.Results?.Passed ?? 0) == 0 || r.Uncovered.Count > 0 => 0,
+        { Change: StoryChangeKind.Regressed } => 1,
+        { Tone: Tone.Red } => 2,
+        { Change: StoryChangeKind.Removed } => 4,
+        _ => 3,
+    };
+
+    /// <summary>«P1» → 1, «P2» → 2 …; anything else or none last.</summary>
+    public static int PriorityRank(string? priority) =>
+        priority is { Length: > 1 } p && (p[0] is 'P' or 'p') && int.TryParse(p[1..], out var n) ? n : int.MaxValue;
+
+    // ── Filters and search (2026-12-13) ──
+
+    /// <summary>The status filter chips of the section.</summary>
+    public enum Filter { All, NeedsTest, Failed, FollowUp }
+
+    public static readonly IReadOnlyList<Filter> Filters = [Filter.All, Filter.NeedsTest, Filter.Failed, Filter.FollowUp];
+
+    public static string FilterLabel(Filter f) => f switch
+    {
+        Filter.NeedsTest => "Trenger test", Filter.Failed => "Feilet", Filter.FollowUp => "Må følges opp", _ => "Alle",
+    };
+
+    public static string FilterExplanation(Filter f) => f switch
+    {
+        Filter.NeedsTest => "Brukerhistorier med scenarioer uten testtilfelle eller testtilfeller som ikke er kjørt.",
+        Filter.Failed => "Brukerhistorier der minst ett testtilfelle feilet i gjeldende testrunde.",
+        Filter.FollowUp => "Oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå.",
+        _ => "Alle brukerhistoriene i utvalget.",
+    };
+
+    public static bool Matches(Row r, Filter f) => f switch
+    {
+        Filter.NeedsTest => r.Uncovered.Count > 0 || r.Results is { NotRun: > 0 },
+        Filter.Failed => r.Results is { Failed: > 0 },
+        Filter.FollowUp => r.Tone == Tone.Red,
+        _ => true,
+    };
+
+    /// <summary>Search on story id, title, specification, module and (the closing row) testplan names; case-insensitive.</summary>
+    public static bool Matches(Row r, string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var q = query.Trim();
+        bool Has(string? s) => s is not null && s.Contains(q, StringComparison.CurrentCultureIgnoreCase);
+        return Has(r.StoryId) || Has(r.Title) || Has($"{r.StoryId} {r.Title}") || Has(r.SpecificationPath) || Has(r.Module) || r.PlanNames.Any(Has);
+    }
+
+    // ── The results bar (2026-12-13; kit StatusBar, the one status → colour rule) ──
+
+    /// <summary>Bestått · Feilet · Blokkert · Ikke kjørt (cases, the current round) and Uten testtilfelle (scenarios), in that order.</summary>
+    public static IReadOnlyList<BirkNext.Ui.StatusBarSegment> Segments(Results? r, int uncovered) =>
+    [
+        new("Bestått", r?.Passed ?? 0, BirkNext.Ui.TestStatus.Passed), new("Feilet", r?.Failed ?? 0, BirkNext.Ui.TestStatus.Failed),
+        new("Blokkert", r?.Blocked ?? 0, BirkNext.Ui.TestStatus.Blocked), new("Ikke kjørt", r?.NotRun ?? 0, BirkNext.Ui.TestStatus.NotRun),
+        new("Uten testtilfelle", uncovered, BirkNext.Ui.TestStatus.NoTestCase),
+    ];
+
+    public static IReadOnlyList<BirkNext.Ui.StatusBarSegment> Segments(Row r) => Segments(r.Results, r.Uncovered.Count);
+
+    /// <summary>The sum of the rows' bars (the summary bar above the list).</summary>
+    public static IReadOnlyList<BirkNext.Ui.StatusBarSegment> Segments(IEnumerable<Row> rows)
+    {
+        var list = rows.ToList();
+        return Segments(new Results(list.Sum(r => r.Results?.Passed ?? 0), list.Sum(r => r.Results?.Failed ?? 0), list.Sum(r => r.Results?.Blocked ?? 0),
+            list.Sum(r => r.Results?.NotRun ?? 0)), list.Sum(r => r.Uncovered.Count));
+    }
+
+    /// <summary>After the counts in the bar's text: «av 5 scenarioer» (so «Uten testtilfelle 1 av 5 scenarioer»).</summary>
+    public static string? ResultsSuffix(Row r) => r.Scenarios is { } n && n > 0 ? $"av {n} {(n == 1 ? "scenario" : "scenarioer")}" : null;
+
+    /// <summary>The short visible text beside a row's bar: «2/4 bestått», «ikke testet», or null (nothing to show).</summary>
+    public static string? ResultsCaption(Row r) => r.Results is { } x
+        ? $"{x.Passed}/{x.Passed + x.Failed + x.Blocked + x.NotRun} bestått"
+        : r.Uncovered.Count > 0 ? "ikke testet" : null;
+
+    public const string ResultsEmpty = "Ingen testtilfeller eller scenarioer uten testtilfelle";
+
+    /// <summary>The short text of the specification chip: the feature folder («001-translate-source-english»); the full text is its tooltip.</summary>
+    public static string SpecChip(string path)
+    {
+        var name = O.SpecName(path);
+        var slash = name.LastIndexOf(" / ", StringComparison.Ordinal);
+        return slash < 0 ? name : name[(slash + 3)..];
+    }
+
+    /// <summary>The tooltip of the specification chip: module · specification name — path.</summary>
+    public static string SpecTooltip(string module, string path) => $"{(string.IsNullOrEmpty(module) ? "" : module + " · ")}{O.SpecName(path)} — {path}";
 
     /// <summary>«US2» before «US10».</summary>
     private static int StoryNumber(string? id) => id is not null && System.Text.RegularExpressions.Regex.Match(id, @"\d+") is { Success: true } m && int.TryParse(m.Value, out var n) ? n : int.MaxValue;

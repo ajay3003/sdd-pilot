@@ -286,6 +286,31 @@
 .ui-search-input { width: 100%; font: inherit; padding: 0.375rem var(--ui-space-2) 0.375rem calc(var(--ui-space-2) * 2 + 1rem); border: 1px solid var(--ui-color-neutral-border-default); border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); }
 .ui-search-input:focus-visible { outline: 2px solid var(--ui-color-accent-border-default); outline-offset: 1px; }
 .ui-search-input:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Test status colours (2026-12-13, the rule for every status bar in BirkNext): Bestått green, Feilet red, Blokkert orange, Ikke kjørt light grey,
+   Uten testtilfelle lighter neutral (hatched). The --ui-status-* tokens are in ui-tokens.css (light and dark; TestStatusStyle.Hex has the same). */
+.ui-status-passed { --ui-status: var(--ui-status-passed); }
+.ui-status-failed { --ui-status: var(--ui-status-failed); }
+.ui-status-blocked { --ui-status: var(--ui-status-blocked); }
+.ui-status-not-run { --ui-status: var(--ui-status-not-run); }
+.ui-status-no-test-case { --ui-status: var(--ui-status-no-test-case); }
+
+/* StatusBar: a stacked bar of test statuses; widths are proportional, the counts are in its accessible name, caption and legend. */
+.ui-statusbar { display: inline-flex; flex-direction: column; gap: var(--ui-space-1); min-width: 6rem; max-width: 100%; vertical-align: middle; }
+.ui-statusbar-has-legend { display: flex; }
+.ui-statusbar-line { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; }
+.ui-statusbar-track { display: flex; flex: 1 1 auto; min-width: 4rem; height: .625rem; overflow: hidden; border-radius: var(--ui-radius-full);
+    background: var(--ui-color-neutral-surface-tinted); box-shadow: inset 0 0 0 1px var(--ui-color-neutral-border-subtle); }
+.ui-statusbar-has-legend .ui-statusbar-track { height: .875rem; }
+.ui-statusbar-seg { display: block; height: 100%; background: var(--ui-status); }
+.ui-statusbar-seg + .ui-statusbar-seg { box-shadow: inset 1px 0 0 var(--ui-color-neutral-surface-default); }
+.ui-statusbar-seg.ui-status-no-test-case, .ui-statusbar-swatch.ui-status-no-test-case {
+    background: repeating-linear-gradient(135deg, var(--ui-status-no-test-case) 0 3px, var(--ui-status-no-test-case-stripe) 3px 5px); }
+.ui-statusbar-caption { flex: none; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ui-statusbar-legend { display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-3); font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
+.ui-statusbar-key { display: inline-flex; align-items: center; gap: var(--ui-space-1); white-space: nowrap; }
+.ui-statusbar-key strong { color: var(--ui-color-neutral-text-default); font-variant-numeric: tabular-nums; }
+.ui-statusbar-swatch { display: inline-block; width: .75rem; height: .75rem; border-radius: var(--ui-radius-sm); background: var(--ui-status); }
 .ui-text-field { display: inline-flex; flex-direction: column; gap: .25rem; }
 .ui-text-label { font-weight: 600; }
 .ui-text-hint { font-weight: 400; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle, inherit); }

@@ -232,13 +232,26 @@
     <Card id="mt-stories" Title="14 · Brukerhistorier i Testoversikt" HeadingLevel="3" Icon="IconName.Tasklist" Color="UiColor.Success" Class="ug-howto-card">
         <StepList Color="UiColor.Success" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Testoversikt" Where="Manual Testing → Testoversikt" WhereHref="/manual-testing" Result="Seksjonen «Brukerhistorier» rett under nøkkeltallene, med én rad per brukerhistorie i spesifikasjonene.">
-                For M2LB står for eksempel «US1 See which reports have arrived for the month» med «Frontend · 009-school-overview-page» under navnet.
+                For M2LB står for eksempel «US1 See which reports have arrived for the month» med den korte merkelappen «009-school-overview-page» på samme linje.
+                Hver rad er én linje: en lang tittel og spesifikasjonen kortes ned med «…». Pek på dem for hele teksten (modul, spesifikasjon og filsti).
             </Step>
-            <Step Title="Les raden" Result="Implementert · Scenarioer · Med testtilfelle · Bestått · Feilet · Blokkert · Ikke kjørt · Siden forrige import · Neste steg.">
+            <Step Title="Bla i lange lister" Where="«Forrige» / «Neste» under listen" Result="10 brukerhistorier per side, for eksempel «Viser 1–10 av 23 brukerhistorier · side 1 av 3».">
+                Det som trenger oppmerksomhet står på side 1: først brukerhistorier som er fullført siden forrige import og ikke testet ennå («Test nå»),
+                så de som har gått tilbake («Tilbakegang»), så «Må følges opp», og deretter resten etter prioritet (P1 før P2 …). Fjernede brukerhistorier står sist.
+            </Step>
+            <Step Title="Søk og filtrer" Where="Søkefeltet og knappene «Alle» · «Trenger test» · «Feilet» · «Må følges opp»" Result="Bare radene som passer. Tallet på hver knapp er hvor mange som passer akkurat nå.">
+                Søk på id eller tittel (for eksempel «US4») eller på spesifikasjonen (for eksempel «009»). «Trenger test» er brukerhistorier med scenarioer uten testtilfelle
+                eller testtilfeller som ikke er kjørt. Når du endrer søk eller filter, starter listen på side 1. Passer ingenting, står det hvorfor, og «Vis alle» tar deg tilbake.
+                «Bare endret siden forrige import» virker sammen med søket og filteret.
+            </Step>
+            <Step Title="Les raden" Result="Implementert · Testresultater (en farget stolpe) · Siden forrige import · Neste steg.">
                 «Implementert» er avkryssingene i tasks.md, for eksempel «US-oppgaver fullført». Det er ikke det samme som testet (pek på ordet for å se hvorfor).
-                Resultatene er det siste resultatet per testtilfelle i testplanens gjeldende testrunde. «—» betyr at tallet ikke finnes, aldri 0.
+                Stolpen viser testtilfellene i testplanens gjeldende testrunde: grønn = Bestått, rød = Feilet, oransje = Blokkert, grå = Ikke kjørt, og lys skravert = scenarioer uten testtilfelle.
+                Pek på stolpen for tallene, for eksempel «Bestått 2 · Feilet 1 · Blokkert 0 · Ikke kjørt 1 · Uten testtilfelle 1 av 5 scenarioer». Ved siden av står for eksempel «2/4 bestått»,
+                eller «ikke testet» når ingen scenarioer har testtilfelle. «—» betyr at det ikke finnes noe å vise, aldri 0.
+                Stolpen øverst i seksjonen er summen for radene som vises, med tallene skrevet ut.
             </Step>
-            <Step Title="Se fargen" Result="Rød «Må følges opp» øverst, så gul «Testet, ikke ferdig», så grå, og grønn «Ferdig og bestått» nederst.">
+            <Step Title="Se fargen" Result="Rød «Må følges opp», gul «Testet, ikke ferdig», grå «Ikke vurdert» og grønn «Ferdig og bestått».">
                 Rød: oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå. Gul: det er testet, men implementeringen pågår fortsatt.
                 Grønn: oppgavene er fullført og alle testtilfellene har bestått. Grå: statusen er ukjent eller ingenting er testet.
             </Step>
@@ -594,7 +607,10 @@
                 og testtilfellene i testplanene «Teknisk» og «Manuell og teknisk». For M2LB står for eksempel «US1 Developer Onboards and Runs the Service Locally» fra «Proxy · 001-proxy-initial-setup».
                 En brukerhistorie med både manuelle og tekniske scenarioer står på begge oversiktene, hver med sin del.
             </Step>
-            <Step Title="Les raden og fargen" Result="De samme kolonnene og fargene som i Manual Testing.">Se <a href="/user-guide#mt-stories">Slik tester du manuelt → 14</a>. Resultatene er fra testplanene i Teknisk testing.</Step>
+            <Step Title="Les raden og fargen" Result="De samme kolonnene, den samme fargede stolpen og de samme fargene som i Manual Testing.">Se <a href="/user-guide#mt-stories">Slik tester du manuelt → 14</a>. Resultatene er fra testplanene i Teknisk testing.</Step>
+            <Step Title="Bla, søk og filtrer" Result="10 brukerhistorier per side, det som trenger oppmerksomhet først, søkefeltet og knappene «Alle» · «Trenger test» · «Feilet» · «Må følges opp».">
+                Det virker som i Manual Testing (<a href="/user-guide#mt-stories">14</a>): endrer du søk eller filter, starter listen på side 1.
+            </Step>
             <Step Title="Test det som mangler" Where="«Test nå»" Result="Finn og forstå i Teknisk testing åpnes med de tekniske scenarioene uten testtilfelle, klare for «Klargjør AC»."></Step>
             <Step Title="Skjul eller flytt seksjonen" Where="System Settings → Test Planning → Technical Testing dashboard" WhereHref="/admin/system-settings?section=manual-testing&amp;tab=technical-overview" Result="Bryteren «Brukerhistorier» (på som standard) og pilene for plasseringen."></Step>
         </StepList>

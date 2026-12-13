@@ -121,15 +121,32 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
     {
         var rows = await page.GetByTestId("sto-row").EvaluateAllAsync<string[]>(
             "rs => rs.map(r => [r.dataset.key, r.dataset.tone, r.dataset.change ?? '—', r.querySelector('[data-testid=sto-status]')?.dataset.status ?? '—', " +
-            "r.querySelector('[data-testid=sto-scenarios]')?.textContent, r.querySelector('[data-testid=sto-with-case]')?.textContent, " +
-            "r.querySelector('[data-testid=sto-passed]')?.textContent + '/' + r.querySelector('[data-testid=sto-failed]')?.textContent + '/' + r.querySelector('[data-testid=sto-blocked]')?.textContent + '/' + r.querySelector('[data-testid=sto-not-run]')?.textContent, " +
+            "(d => d.scenarios + ' scenarios · ' + d.withCase + ' with case · ' + d.passed + '/' + d.failed + '/' + d.blocked + '/' + d.notRun + ' · ' + d.uncovered + ' uncovered')(r.querySelector('[data-testid=sto-results]').dataset), " +
             "r.querySelector('[data-testid=sto-next]')?.innerText.trim()].join(' · '))");
-        Log($"{when}: {rows.Length} rows");
+        Log($"{when}: {rows.Length} rows shown of {await page.GetByTestId("sto-tools").GetAttributeAsync("data-shown")} · {(await page.GetByTestId("sto-pg-page").CountAsync() > 0 ? await page.GetByTestId("sto-pg-page").InnerTextAsync() : "one page")}");
         foreach (var r in rows) Log("  " + r);
         if (await page.GetByTestId("sto-banner-text").CountAsync() > 0) Log($"{when} banner: {await page.GetByTestId("sto-banner-text").InnerTextAsync()}");
     }
 
-    private static async Task<int> FigureAsync(ILocator row, string id) => int.Parse((await row.GetByTestId(id).InnerTextAsync()).Trim());
+    /// <summary>A figure of a row (2026-12-13: the figures are drawn as the results bar, the kit StatusBar; the results cell keeps each figure as
+    /// data-* — scenarios, with-case, passed, failed, blocked, not-run, uncovered — «—» when not available).</summary>
+    private static async Task<int> FigureAsync(ILocator row, string figure) => int.Parse((await Figure(row, figure)).Trim());
+
+    private static async Task<string> Figure(ILocator row, string figure) => (await row.GetByTestId("sto-results").GetAttributeAsync("data-" + figure))!;
+
+    private static Task ExpectFigureAsync(ILocator row, string figure, string value, float timeout = 5000) =>
+        Assertions.Expect(row.GetByTestId("sto-results")).ToHaveAttributeAsync("data-" + figure, value, new() { Timeout = timeout });
+
+    /// <summary>The section's search (2026-12-13): narrows the list to one specification so its rows are on the first page whatever the paging.</summary>
+    private static async Task SearchAsync(IPage page, string text)
+    {
+        await page.GetByTestId("sto-search").FillAsync(text);
+        await Assertions.Expect(page.GetByTestId("sto-search")).ToHaveValueAsync(text);
+        if (text.Length > 0)
+            await Assertions.Expect(page.Locator("[data-testid=sto-row]").First).ToHaveAttributeAsync("data-key", new Regex(Regex.Escape(text)), new() { Timeout = 30000 });
+    }
+
+    private static async Task<int> ShownAsync(IPage page) => int.Parse((await page.GetByTestId("sto-tools").GetAttributeAsync("data-shown"))!);
 
     /// <summary>The banner names this board's completed and new stories and how many of their scenarios still have no test case.</summary>
     private async Task AssertBannerAsync(IPage page, int completed, int fresh, ILocator[] storiesInBanner)
@@ -140,7 +157,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         (await banner.GetAttributeAsync("data-new")).Should().Be(fresh.ToString());
         (await banner.GetAttributeAsync("data-regressed")).Should().Be("0");
         var scenarios = 0;
-        foreach (var r in storiesInBanner) scenarios += await FigureAsync(r, "sto-scenarios");
+        foreach (var r in storiesInBanner) scenarios += await FigureAsync(r, "scenarios");
         var uncovered = int.Parse((await banner.GetAttributeAsync("data-uncovered"))!);
         var text = await page.GetByTestId("sto-banner-text").InnerTextAsync();
         text.Should().MatchRegex(@"^M2LB \(import \d\d\.\d\d\): ");
@@ -151,7 +168,8 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
     /// <summary>«Bare endret siden forrige import»: only the changed stories remain (the closing row has no change); off again shows all.</summary>
     private async Task AssertOnlyChangedAsync(IPage page, string[] expectedKeysContaining)
     {
-        var all = await page.GetByTestId("sto-row").CountAsync();
+        var all = await ShownAsync(page);
+        all.Should().BeLessThanOrEqualTo(10, "the journey narrows to one specification first, so every row is on page 1");
         await page.GetByTestId("sto-only-changed").ClickAsync();
         await Assertions.Expect(page.GetByTestId("sto-only-changed")).ToHaveAttributeAsync("aria-pressed", "true");
         var changes = await page.GetByTestId("sto-row").EvaluateAllAsync<string[]>("rs => rs.map(r => r.dataset.change ?? '')");
@@ -161,6 +179,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         foreach (var k in expectedKeysContaining) keys.Should().Contain(x => x.Contains(k, StringComparison.Ordinal), $"«{k}» changed");
         changes.Length.Should().BeLessThan(all, "unchanged stories are left out");
         await page.GetByTestId("sto-only-changed").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("sto-tools")).ToHaveAttributeAsync("data-shown", all.ToString());
         await Assertions.Expect(page.GetByTestId("sto-row")).ToHaveCountAsync(all);
     }
 
@@ -168,7 +187,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
     /// Returns the number of scenarios shown.</summary>
     private async Task<int> TestNowAsync(IPage page, ILocator row, string storyId, bool technical)
     {
-        var expected = await FigureAsync(row, "sto-scenarios") - await FigureAsync(row, "sto-with-case");
+        var expected = await FigureAsync(row, "scenarios") - await FigureAsync(row, "with-case");
         await row.GetByTestId("sto-test-now").ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex(technical ? "technical-testing/discover" : "manual-testing/discover"), new() { Timeout = 60000 });
         await page.Locator("[data-testid=mtd][aria-busy=false]").WaitForAsync(new() { Timeout = 300000 });
@@ -278,15 +297,14 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
 
     private static async Task<Baseline> BaselineAsync(ILocator row)
     {
-        var withCase = await FigureAsync(row, "sto-with-case");
+        var withCase = await FigureAsync(row, "with-case");
         if (withCase == 0)
         {
-            foreach (var id in new[] { "sto-passed", "sto-failed", "sto-blocked", "sto-not-run" })
-                await Assertions.Expect(row.GetByTestId(id)).ToHaveTextAsync("—", new() { Timeout = 5000 });
+            foreach (var id in new[] { "passed", "failed", "blocked", "not-run" }) await ExpectFigureAsync(row, id, "—");
             return new(0, 0);
         }
         var counts = new List<int>();
-        foreach (var id in new[] { "sto-passed", "sto-failed", "sto-blocked", "sto-not-run" }) counts.Add(await FigureAsync(row, id));
+        foreach (var id in new[] { "passed", "failed", "blocked", "not-run" }) counts.Add(await FigureAsync(row, id));
         counts.Sum().Should().BeGreaterThanOrEqualTo(withCase, "every covered scenario has at least one case, and each case has one result figure");
         return new(withCase, counts[3]);
     }
@@ -294,10 +312,20 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
     /// <summary>The row of a completed story with one Bestått and one Feilet: the figures, the red tone, «Følg opp 1 feilet».</summary>
     private async Task AssertResultsAsync(IPage page, ILocator row, int cases, Baseline before)
     {
-        await Assertions.Expect(row.GetByTestId("sto-passed")).ToHaveTextAsync("1", new() { Timeout = 60000 });
-        await Assertions.Expect(row.GetByTestId("sto-failed")).ToHaveTextAsync("1");
-        await Assertions.Expect(row.GetByTestId("sto-blocked")).ToHaveTextAsync("0");
-        await Assertions.Expect(row.GetByTestId("sto-not-run")).ToHaveTextAsync((before.NotRun + cases - 2).ToString());
+        await ExpectFigureAsync(row, "passed", "1", 60000);
+        await ExpectFigureAsync(row, "failed", "1");
+        await ExpectFigureAsync(row, "blocked", "0");
+        var notRun = before.NotRun + cases - 2;
+        await ExpectFigureAsync(row, "not-run", notRun.ToString());
+        // The results bar (kit StatusBar): the same figures in its accessible name and tooltip, a green and a red segment, «1/n bestått» beside it.
+        var bar = row.Locator("[data-testid=sto-bar] .ui-statusbar-track");
+        var uncovered = await FigureAsync(row, "uncovered");
+        var label = $"Bestått 1 · Feilet 1 · Blokkert 0 · Ikke kjørt {notRun} · Uten testtilfelle {uncovered} av {await FigureAsync(row, "scenarios")} scenarioer";
+        await Assertions.Expect(bar).ToHaveAttributeAsync("aria-label", label);
+        await Assertions.Expect(bar).ToHaveAttributeAsync("title", label);
+        await Assertions.Expect(bar.Locator(".ui-statusbar-seg[data-status=Passed]")).ToHaveAttributeAsync("data-count", "1");
+        await Assertions.Expect(bar.Locator(".ui-statusbar-seg[data-status=Failed]")).ToHaveAttributeAsync("data-count", "1");
+        await Assertions.Expect(row.Locator("[data-testid=sto-bar] .ui-statusbar-caption")).ToHaveTextAsync($"1/{2 + notRun} bestått");
         await Assertions.Expect(row).ToHaveAttributeAsync("data-tone", "Red");
         await Assertions.Expect(row.GetByTestId("sto-tone")).ToHaveTextAsync("Må følges opp");
         await Assertions.Expect(row.GetByTestId("sto-next")).ToContainTextAsync("Følg opp 1 feilet", new() { Timeout = 5000 });
@@ -438,8 +466,11 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             Log("Import v1: " + string.Join(" | ", await ImportArchiveAsync(page, Path.Combine(_folder, "v1"), v1)));
             await OpenManualBoardAsync(page);
             await Assertions.Expect(Section(page)).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 120000 });
+            await LogRowsAsync(page, "Manual Testing after v1 (page 1)");
+            await SearchAsync(page, Overview009); // 2026-12-13: 10 rows per page; the search keeps 009's stories on page 1
             await Assertions.Expect(Row(page, Overview009, "US1")).ToBeVisibleAsync(new() { Timeout = 120000 });
-            await LogRowsAsync(page, "Manual Testing after v1");
+            await LogRowsAsync(page, "Manual Testing after v1, 009");
             (await Row(page, Overview009, "US1").GetByTestId("sto-status").GetAttributeAsync("data-status")).Should().NotBe("TasksCompleted", "US1 has open tasks in v1");
             (await Row(page, Overview009, "US4").GetByTestId("sto-status").GetAttributeAsync("data-status")).Should().NotBe("TasksCompleted", "US4 has open tasks in v1");
             await Assertions.Expect(page.GetByTestId("sto-banner")).ToHaveCountAsync(0);
@@ -452,8 +483,11 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             step = "2-import-v2";
             Log("Import v2: " + string.Join(" | ", await ImportArchiveAsync(page, Path.Combine(_folder, "v2"), v2)));
             await OpenManualBoardAsync(page);
+            await Assertions.Expect(Section(page)).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await SearchAsync(page, Overview009);
             await Assertions.Expect(Row(page, Overview009, "US6")).ToBeVisibleAsync(new() { Timeout = 240000 });
-            await LogRowsAsync(page, "Manual Testing after v2");
+            await LogRowsAsync(page, "Manual Testing after v2, 009");
             var us1 = Row(page, Overview009, "US1");
             var us4 = Row(page, Overview009, "US4");
             var us6 = Row(page, Overview009, "US6");
@@ -464,33 +498,84 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             }
             await Assertions.Expect(us1.GetByTestId("sto-status")).ToHaveAttributeAsync("data-status", "TasksCompleted");
             await Assertions.Expect(us1.GetByTestId("sto-status")).ToContainTextAsync("US-oppgaver fullført");
-            await Assertions.Expect(us1.GetByTestId("sto-scenarios")).ToHaveTextAsync("6", new() { Timeout = 5000 });
+            await ExpectFigureAsync(us1, "scenarios", "6");
             // Real M2LB: a seeded testplan already has one (not run) case for a US1 scenario, so US1's figures are real counts (0 passed, 1 not run);
             // US4 has no case, so its figures are «—», never 0.
-            await Assertions.Expect(us1.GetByTestId("sto-with-case")).ToHaveTextAsync("1", new() { Timeout = 5000 });
-            await Assertions.Expect(us1.GetByTestId("sto-passed")).ToHaveTextAsync("0", new() { Timeout = 5000 });
-            await Assertions.Expect(us1.GetByTestId("sto-not-run")).ToHaveTextAsync("1", new() { Timeout = 5000 });
-            await Assertions.Expect(us4.GetByTestId("sto-with-case")).ToHaveTextAsync("0", new() { Timeout = 5000 });
-            await Assertions.Expect(us4.GetByTestId("sto-passed")).ToHaveTextAsync("—", new() { Timeout = 5000 });
+            await ExpectFigureAsync(us1, "with-case", "1");
+            await ExpectFigureAsync(us1, "passed", "0");
+            await ExpectFigureAsync(us1, "not-run", "1");
+            await ExpectFigureAsync(us4, "with-case", "0");
+            await ExpectFigureAsync(us4, "passed", "—");
+            // The results bar says it in text (not colour alone): US4's scenarios have no test case yet.
+            var us4Scenarios = await FigureAsync(us4, "scenarios");
+            await Assertions.Expect(us4.Locator("[data-testid=sto-bar] .ui-statusbar-track")).ToHaveAttributeAsync("aria-label",
+                $"Bestått 0 · Feilet 0 · Blokkert 0 · Ikke kjørt 0 · Uten testtilfelle {us4Scenarios} av {us4Scenarios} {(us4Scenarios == 1 ? "scenario" : "scenarioer")}");
+            await Assertions.Expect(us4.Locator("[data-testid=sto-bar] .ui-statusbar-caption")).ToHaveTextAsync("ikke testet");
             await Assertions.Expect(us1).ToHaveAttributeAsync("data-tone", "Red"); // tasks completed, no pass
             var us1Before = await BaselineAsync(us1);
-            await Assertions.Expect(Row(page, "002-child-search-profile", "US1")).ToHaveAttributeAsync("data-change", "Unchanged");
             await AssertBannerAsync(page, 2, 1, [us1, us4, us6]);
             await AssertOnlyChangedAsync(page, [Overview009]);
             await ShotAsync(page, "2-manual-v2");
+            await SearchAsync(page, "002-child-search-profile");
+            await Assertions.Expect(Row(page, "002-child-search-profile", "US1")).ToHaveAttributeAsync("data-change", "Unchanged");
+
+            // ── 2b. (2026-12-13) More than 10 stories (Frontend 002, 008 and 009): 10 rows per page with the kit pager, what needs attention on
+            //    page 1, page 2 works, a status chip narrows to its count and goes back to page 1, the summary bar, the short specification chip. ──
+            step = "2b-pagination";
+            await SearchAsync(page, "");
+            var total = await ShownAsync(page);
+            total.Should().BeGreaterThan(10, "Frontend 002, 008 and 009 have 13 stories on Manual Testing's board");
+            var pages = (total + 9) / 10;
+            await Assertions.Expect(page.GetByTestId("sto-row")).ToHaveCountAsync(10);
+            await Assertions.Expect(page.GetByTestId("sto-pg-page")).ToHaveTextAsync($"Viser 1–10 av {total} brukerhistorier · side 1 av {pages}");
+            await LogRowsAsync(page, "Manual Testing after v2, page 1");
+            // What needs attention first: 009 US1 (P1) and US4 (P2) are completed since the previous import and not tested yet.
+            var firstRow = page.GetByTestId("sto-row").Nth(0);
+            var secondRow = page.GetByTestId("sto-row").Nth(1);
+            (await firstRow.GetAttributeAsync("data-story"), await secondRow.GetAttributeAsync("data-story")).Should().Be(("US1", "US4"));
+            (await firstRow.GetAttributeAsync("data-key")).Should().Contain(Overview009);
+            (await secondRow.GetAttributeAsync("data-key")).Should().Contain(Overview009);
+            var pageOne = await page.GetByTestId("sto-row").EvaluateAllAsync<string[]>("rs => rs.map(r => r.dataset.key)");
+            var spec = firstRow.GetByTestId("sto-spec");
+            await Assertions.Expect(spec).ToHaveTextAsync(Overview009); // short; module, name and path are its tooltip
+            await Assertions.Expect(spec).ToHaveAttributeAsync("title", new Regex($"Frontend · Frontend / {Overview009} — Frontend/specs/{Overview009}/spec\\.md$"));
+            (await firstRow.GetByTestId("sto-open").GetAttributeAsync("title")).Should().StartWith("US1 ");
+            await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-track")).ToHaveAttributeAsync("aria-label",
+                new Regex($"^Til sammen for {total} brukerhistorier: Bestått \\d+ · Feilet \\d+ · Blokkert \\d+ · Ikke kjørt \\d+ · Uten testtilfelle \\d+$"));
+            await ShotAsync(page, "2b-manual-page-1");
+            await page.GetByTestId("sto-pg-next").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("sto-pg-page")).ToHaveTextAsync($"Viser 11–{Math.Min(20, total)} av {total} brukerhistorier · side 2 av {pages}");
+            await Assertions.Expect(page.GetByTestId("sto-row")).ToHaveCountAsync(Math.Min(10, total - 10));
+            var pageTwo = await page.GetByTestId("sto-row").EvaluateAllAsync<string[]>("rs => rs.map(r => r.dataset.key)");
+            pageTwo.Should().NotIntersectWith(pageOne, "page 2 shows the next stories");
+            await ShotAsync(page, "2b-manual-page-2");
+            var needsTest = page.Locator("[data-testid=sto-filter][data-filter=NeedsTest]");
+            var needs = int.Parse(Regex.Match((await needsTest.GetAttributeAsync("aria-label"))!, @"^Trenger test \((\d+)\)$").Groups[1].Value);
+            needs.Should().BeGreaterThan(0, "009 US4 and US6 have scenarios without a test case");
+            await needsTest.ClickAsync();
+            await Assertions.Expect(page.GetByTestId("sto-tools")).ToHaveAttributeAsync("data-shown", needs.ToString());
+            if (needs > 10) await Assertions.Expect(page.GetByTestId("sto-pg-page")).ToContainTextAsync("side 1 av", new() { Timeout = 5000 });
+            else await Assertions.Expect(page.GetByTestId("sto-pg-pager")).ToHaveCountAsync(0);
+            Log($"Trenger test: {needs} of {total}");
+            await page.Locator("[data-testid=sto-filter][data-filter=All]").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("sto-pg-page")).ToHaveTextAsync($"Viser 1–10 av {total} brukerhistorier · side 1 av {pages}");
 
             // ── 3. «Test nå» on US1 → Finn og forstå → Klargjør AC; two scenarios into a testplan; Bestått and Feilet; the row is red. ──
             step = "3-manual-results";
             var manualPlan = await NewManualPlanAsync(page, $"PW Brukerhistorier 009 US1 {_stamp}");
             await OpenManualBoardAsync(page);
+            await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await SearchAsync(page, Overview009);
             await TestNowAsync(page, Row(page, Overview009, "US1"), "US1", technical: false);
             await ShotAsync(page, "3-manual-test-now");
             await AddShownScenariosAsync(page, manualPlan, 2);
             await PrepareAllAsync(page, manualPlan, technical: false);
             await RecordPassedAndFailedAsync(page, manualPlan, technical: false);
             await OpenManualBoardAsync(page);
+            await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await SearchAsync(page, Overview009);
             us1 = Row(page, Overview009, "US1");
-            await Assertions.Expect(us1.GetByTestId("sto-with-case")).ToHaveTextAsync((us1Before.WithCase + 2).ToString(), new() { Timeout = 120000 });
+            await ExpectFigureAsync(us1, "with-case", (us1Before.WithCase + 2).ToString(), 120000);
             await LogRowsAsync(page, "Manual Testing after results");
             var manualCases = (await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{manualPlan}"))["cases"]!.AsArray().Count;
             await AssertResultsAsync(page, us1, manualCases, us1Before);
@@ -514,6 +599,12 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             var proxyUs4 = Row(page, Proxy001, "US4");
             await Assertions.Expect(proxyUs1).ToBeVisibleAsync(new() { Timeout = 120000 });
             await LogRowsAsync(page, "Technical Testing after v2");
+            // The same shared section (2026-12-13): status chips, search, summary bar; Proxy's few stories fit on one page, so no pager.
+            (await ShownAsync(page)).Should().BeLessThanOrEqualTo(10);
+            await Assertions.Expect(page.GetByTestId("sto-pg-pager")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("[data-testid=ttd-stories] [data-testid=sto-filter]")).ToHaveCountAsync(4);
+            await Assertions.Expect(page.Locator("[data-testid=ttd-stories] [data-testid=sto-summary]")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("[data-testid=ttd-stories] [data-testid=sto-search]")).ToBeVisibleAsync();
             await Assertions.Expect(proxyUs1).ToHaveAttributeAsync("data-change", "CompletedNow");
             await Assertions.Expect(proxyUs1.GetByTestId("sto-change")).ToHaveTextAsync("Fullført nå");
             await Assertions.Expect(proxyUs4).ToHaveAttributeAsync("data-change", "New");
@@ -530,7 +621,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await RecordPassedAndFailedAsync(page, technicalPlan, technical: true);
             await OpenTechnicalBoardAsync(page);
             proxyUs1 = Row(page, Proxy001, "US1");
-            await Assertions.Expect(proxyUs1.GetByTestId("sto-with-case")).ToHaveTextAsync((proxyUs1Before.WithCase + 2).ToString(), new() { Timeout = 120000 });
+            await ExpectFigureAsync(proxyUs1, "with-case", (proxyUs1Before.WithCase + 2).ToString(), 120000);
             await LogRowsAsync(page, "Technical Testing after results");
             var technicalCases = (await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{technicalPlan}"))["cases"]!.AsArray().Count;
             await AssertResultsAsync(page, proxyUs1, technicalCases, proxyUs1Before);

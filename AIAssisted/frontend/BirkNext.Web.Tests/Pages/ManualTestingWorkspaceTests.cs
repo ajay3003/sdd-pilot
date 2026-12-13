@@ -691,6 +691,11 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         us2.QuerySelector("[data-testid=sto-status]")!.TextContent.Should().Contain("US-oppgaver fullført");
         us2.QuerySelector("[data-testid=sto-test-now]").Should().NotBeNull();
         us2.QuerySelector("[data-testid=sto-change]")!.TextContent.Trim().Should().Be("—", "no previous import to compare with");
+        // 2026-12-13: the results bar (kit StatusBar) says the scenario has no test case — in text, not colour alone; the shared filters are here too.
+        us2.QuerySelector("[data-testid=sto-bar] .ui-statusbar-track")!.GetAttribute("aria-label").Should().Contain("Uten testtilfelle 1");
+        us2.QuerySelector("[data-testid=sto-bar] .ui-statusbar-caption")!.TextContent.Should().Be("ikke testet");
+        cut.FindAll("[data-testid=sto-filter]").Select(c => c.GetAttribute("data-filter")).Should().Equal("All", "NeedsTest", "Failed", "FollowUp");
+        cut.Find("[data-testid=sto-summary]").Should().NotBeNull();
     }
 
     [Fact]

@@ -114,6 +114,13 @@
     --ui-color-brand1-base-active: #5b21b6;
     --ui-color-brand1-base-contrast-subtle: #ede9fe;
     --ui-color-brand1-base-contrast-default: #ffffff;
+    /* Test status colours (StatusBar; the one rule for bars of test results). */
+    --ui-status-passed: #15803d;
+    --ui-status-failed: #dc2626;
+    --ui-status-blocked: #ea580c;
+    --ui-status-not-run: #94a3b8;
+    --ui-status-no-test-case: #e2e8f0;
+    --ui-status-no-test-case-stripe: #cbd5e1;
     /* Shape, space and type (Designsystemet sizes: sm/md/lg; md is the default). */
     --ui-radius-sm: 4px;
     --ui-radius-md: 8px;
@@ -247,4 +254,11 @@
     --ui-color-brand1-base-active: #ddd6fe;
     --ui-color-brand1-base-contrast-subtle: #2e1065;
     --ui-color-brand1-base-contrast-default: #0b1120;
+    /* Test status colours (StatusBar; the one rule for bars of test results). */
+    --ui-status-passed: #4ade80;
+    --ui-status-failed: #f87171;
+    --ui-status-blocked: #fb923c;
+    --ui-status-not-run: #64748b;
+    --ui-status-no-test-case: #283548;
+    --ui-status-no-test-case-stripe: #475569;
 }

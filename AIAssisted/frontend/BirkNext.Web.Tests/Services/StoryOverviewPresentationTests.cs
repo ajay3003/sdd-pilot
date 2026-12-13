@@ -169,8 +169,11 @@ public sealed class StoryOverviewPresentationTests : BunitContext
         var us1 = cut.Find("[data-testid=sto-row][data-story=US1]");
         us1.GetAttribute("data-tone").Should().Be("Red");
         us1.QuerySelector("[data-testid=sto-change]")!.TextContent.Trim().Should().Be("Fullført nå");
-        us1.QuerySelector("[data-testid=sto-failed]")!.TextContent.Should().Be("1");
-        cut.Find("[data-testid=sto-row][data-story=US4] [data-testid=sto-passed]").TextContent.Should().Be("—");
+        // 2026-12-13: the figures are the results bar (kit StatusBar); the cell keeps them as data, the bar reads them, «—» stays «—».
+        us1.QuerySelector("[data-testid=sto-results]")!.GetAttribute("data-failed").Should().Be("1");
+        us1.QuerySelector("[data-testid=sto-bar] .ui-statusbar-track")!.GetAttribute("aria-label").Should().Be("Bestått 1 · Feilet 1 · Blokkert 0 · Ikke kjørt 0 · Uten testtilfelle 0 av 2 scenarioer");
+        cut.Find("[data-testid=sto-row][data-story=US4] [data-testid=sto-results]").GetAttribute("data-passed").Should().Be("—");
+        cut.Find("[data-testid=sto-row][data-story=US4] [data-testid=sto-results]").TextContent.Trim().Should().Be("—");
         cut.Find("[data-testid=sto-row][data-without-story] [data-testid=sto-plans]").TextContent.Should().Be("US 52881 – kodemappinger");
 
         cut.Find("[data-testid=sto-only-changed]").Click();

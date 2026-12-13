@@ -6,8 +6,13 @@
 @inject NavigationManager Nav
 
 @* 2026-12-12 (user decision): «Brukerhistorier» on Testoversikt — the same section on Manual Testing's and Technical Testing's board, each with its own
-   part (StoryOverviewPresentation). One row per spec user story: implemented (tasks.md), scenarios, test cases, the latest results, the change since
-   the previous import and the next step. Built with BirkNext.Ui only (Card, Alert, Chip, Table, Tag, Tooltip, Button, Pagination, EmptyState). *@
+   part (StoryOverviewPresentation). One row per spec user story: implemented (tasks.md), the results bar (scenarios, test cases and the latest
+   results), the change since the previous import and the next step. Built with BirkNext.Ui only (Card, Alert, Chip, SearchInput, Table, Tag,
+   Tooltip, Button, StatusBar, Pagination, EmptyState).
+   2026-12-13 (user: «should not be longer than this»): 10 rows per page with the kit Pagination; the default order puts what needs attention on
+   page 1 (S.Order); search on id/title and status chips with counts; one line per row (long titles and the specification chip are cut, the full
+   text is the tooltip); the results are one coloured StatusBar per row (the kit's status colours) with a summary bar and legend above the list.
+   Filters, search and page live in the component (Testoversikt keeps no list state in the URL); every change of filter or search goes to page 1. *@
 <Card Title="Brukerhistorier" Element="section" Class="sto" data-testid="sto" data-board="@(Board == S.Board.Technical ? "technical" : "manual")" data-rows="@Rows.Count"
       Description="@(Board == S.Board.Technical ? "Den tekniske delen av hver brukerhistorie: tekniske scenarioer, testtilfeller i Teknisk testing og resultatene deres." : "Hver brukerhistorie i utvalget: implementering fra tasks.md, manuelle scenarioer, testtilfeller og resultatene deres.")">
     @if (_banner is { } banner)
@@ -29,29 +34,48 @@
     }
     else
     {
-        <div class="sto-tools">
+        var changedOnly = _onlyChanged ? S.OnlyChanged(Rows) : Rows;
+        var searched = changedOnly.Where(r => S.Matches(r, _query)).ToList();
+        var shown = searched.Where(r => S.Matches(r, _filter)).ToList();
+        <div class="sto-tools" data-testid="sto-tools" data-shown="@shown.Count">
+            <SearchInput Label="Søk i brukerhistorier" Placeholder="Søk på id eller tittel" Value="@_query" ValueChanged="SearchAsync" Class="sto-search"
+                         title="Søker i brukerhistoriens id, tittel, spesifikasjon og modul." data-testid="sto-search" />
+            <span class="sto-filters" role="group" aria-label="Filtrer brukerhistorier etter status" data-testid="sto-filters">
+                @foreach (var f in S.Filters)
+                {
+                    var filter = f;
+                    <Chip Kind="ChipKind.Toggle" Selected="@(_filter == filter)" SelectedChanged="_ => FilterAsync(filter)" Count="@searched.Count(r => S.Matches(r, filter))"
+                          Text="@S.FilterLabel(filter)" Title="@S.FilterExplanation(filter)" data-testid="sto-filter" data-filter="@filter" />
+                }
+            </span>
             <Chip Kind="ChipKind.Toggle" Selected="_onlyChanged" SelectedChanged="OnlyChangedAsync" Disabled="@(_noComparison is not null)" Count="@(_noComparison is null ? S.OnlyChanged(Rows).Count : null)"
                   Title="@(_noComparison ?? "Viser bare brukerhistorier som er fullført, nye, har gått tilbake, har kommet videre eller er fjernet siden forrige import.")" data-testid="sto-only-changed">Bare endret siden forrige import</Chip>
             <Tag Color="UiColor.Neutral" Title="Bestått · Feilet · Blokkert · Ikke kjørt er siste resultat per testtilfelle i testplanens gjeldende testrunde." data-testid="sto-results-note">Resultater: gjeldende testrunde</Tag>
         </div>
-        var shown = _onlyChanged ? S.OnlyChanged(Rows) : Rows;
         @if (shown.Count == 0)
         {
-            <EmptyState Compact="true" Icon="IconName.Inbox" Title="Ingen endringer siden forrige import" Message="Ingen brukerhistorie i utvalget er endret siden forrige import." data-testid="sto-none-changed" />
+            @if (_onlyChanged && changedOnly.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="IconName.Inbox" Title="Ingen endringer siden forrige import" Message="Ingen brukerhistorie i utvalget er endret siden forrige import." data-testid="sto-none-changed" />
+            }
+            else
+            {
+                <EmptyState Compact="true" Icon="IconName.MagnifyingGlass" Title="Ingen brukerhistorier passer" data-testid="sto-none-match"
+                            Message="@NoMatchText()">
+                    <Actions><Button Size="UiSize.Sm" OnClick="ResetAsync" Title="Tømmer søket og viser alle brukerhistoriene igjen." data-testid="sto-reset">Vis alle</Button></Actions>
+                </EmptyState>
+            }
         }
         else
         {
+            <StatusBar Segments="S.Segments(shown)" Label="@($"Til sammen for {shown.Count} {(shown.Count == 1 ? "brukerhistorie" : "brukerhistorier")}")" Legend="true"
+                       EmptyText="Ingen testtilfeller eller scenarioer uten testtilfelle i de viste brukerhistoriene" Class="sto-summary" data-testid="sto-summary" />
             <Table Caption="Brukerhistorier i utvalget" Compact="true" Zebra="true" Class="sto-table" data-testid="sto-table">
                 <thead>
                     <tr>
                         <th scope="col">Brukerhistorie</th>
                         <th scope="col"><Tooltip Text="@S.StatusCaveat" Focusable="true">Implementert</Tooltip></th>
-                        <th scope="col" class="sto-num"><Tooltip Text="Akseptansescenarioer i brukerhistorien (krav uten scenario telles ikke)." Focusable="true">Scenarioer</Tooltip></th>
-                        <th scope="col" class="sto-num"><Tooltip Text="Scenarioer med minst ett lagret testtilfelle i en aktiv testplan." Focusable="true">Med testtilfelle</Tooltip></th>
-                        <th scope="col" class="sto-num">Bestått</th>
-                        <th scope="col" class="sto-num">Feilet</th>
-                        <th scope="col" class="sto-num">Blokkert</th>
-                        <th scope="col" class="sto-num">Ikke kjørt</th>
+                        <th scope="col"><Tooltip Text="Bestått, feilet, blokkert og ikke kjørt per testtilfelle i gjeldende testrunde, og scenarioer uten testtilfelle. Pek på stolpen for tallene." Focusable="true">Testresultater</Tooltip></th>
                         <th scope="col"><Tooltip Text="@(_noComparison ?? "Endringen i tasks.md siden forrige import av samme prosjekt (forrige ZIP), ikke siden en periode.")" Focusable="true">Siden forrige import</Tooltip></th>
                         <th scope="col">Neste steg</th>
                     </tr>
@@ -60,23 +84,26 @@
                     @foreach (var row in Pagination.Slice(shown, _page, PageSize))
                     {
                         var r = row;
+                        var name = r.WithoutStory ? r.Title : $"{r.StoryId} {r.Title}".Trim();
                         <tr class="@($"sto-row is-{r.Tone.ToString().ToLowerInvariant()}")" data-testid="sto-row" data-story="@r.StoryId" data-key="@r.Key" data-tone="@r.Tone"
-                            data-change="@r.Change" data-without-story="@(r.WithoutStory ? "true" : null)" @key="r.Key">
+                            data-change="@r.Change" data-priority="@r.Priority" data-without-story="@(r.WithoutStory ? "true" : null)" @key="r.Key">
                             <th scope="row" class="sto-story">
-                                <Button Variant="ButtonVariant.Link" Disabled="@(_busy || r.Cases.Count == 0 && r.Uncovered.Count == 0)" OnClick="() => OpenAsync(r)"
-                                        Title="@(r.Cases.Count > 0 ? $"Åpner de {r.Cases.Count} testtilfellene i Testplaner" : r.Uncovered.Count > 0 ? "Ingen testtilfeller ennå: åpner scenarioene i Finn og forstå" : "Ingen testtilfeller eller scenarioer å åpne")"
-                                        data-testid="sto-open">@(r.WithoutStory ? r.Title : $"{r.StoryId} {r.Title}".Trim())</Button>
-                                <Tag Color="@ToneColor(r.Tone)" Title="@S.ToneExplanation(r.Tone)" data-testid="sto-tone">@S.ToneLabel(r.Tone)</Tag>
-                                @if (r.WithoutStory)
-                                {
-                                    <Tag Variant="TagVariant.Outline" Title="Testplaner med testtilfeller som ikke hører til en brukerhistorie i spesifikasjonene (f.eks. testplaner navngitt etter en ADO-sak)." data-testid="sto-plans">@string.Join(" · ", r.PlanNames)</Tag>
-                                }
-                                else if (r.SpecificationPath is { } path)
-                                {
-                                    <Tag Variant="TagVariant.Outline" Title="@path" data-testid="sto-spec">@(string.IsNullOrEmpty(r.Module) ? "" : r.Module + " · ")@ManualTestingOverviewPresentation.SpecName(path)</Tag>
-                                }
+                                <span class="sto-line">
+                                    <Button Variant="ButtonVariant.Link" Disabled="@(_busy || r.Cases.Count == 0 && r.Uncovered.Count == 0)" OnClick="() => OpenAsync(r)" Class="sto-open"
+                                            Title="@($"{name} — {(r.Cases.Count > 0 ? $"åpner de {r.Cases.Count} testtilfellene i Testplaner" : r.Uncovered.Count > 0 ? "ingen testtilfeller ennå: åpner scenarioene i Finn og forstå" : "ingen testtilfeller eller scenarioer å åpne")}")"
+                                            data-testid="sto-open"><span class="sto-title" data-testid="sto-title">@name</span></Button>
+                                    <Tag Color="@ToneColor(r.Tone)" Title="@S.ToneExplanation(r.Tone)" data-testid="sto-tone">@S.ToneLabel(r.Tone)</Tag>
+                                    @if (r.WithoutStory)
+                                    {
+                                        <Tag Variant="TagVariant.Outline" Class="sto-chip" Title="@($"Testplaner med testtilfeller som ikke hører til en brukerhistorie i spesifikasjonene (f.eks. testplaner navngitt etter en ADO-sak): {string.Join(" · ", r.PlanNames)}")" data-testid="sto-plans">@string.Join(" · ", r.PlanNames)</Tag>
+                                    }
+                                    else if (r.SpecificationPath is { } path)
+                                    {
+                                        <Tag Variant="TagVariant.Outline" Class="sto-chip" Title="@S.SpecTooltip(r.Module, path)" data-testid="sto-spec">@S.SpecChip(path)</Tag>
+                                    }
+                                </span>
                             </th>
-                            <td data-testid="sto-status" data-status="@r.Status">
+                            <td class="sto-nowrap" data-testid="sto-status" data-status="@r.Status">
                                 @if (r.Status is { } st && st != UserStoryTaskStatus.Unknown)
                                 {
                                     <Tooltip Text="@($"{S.StatusCaveat}{(r.Eligible is > 0 ? $" {r.Completed} av {r.Eligible} oppgaver avkrysset." : "")}")" Focusable="true">
@@ -85,13 +112,19 @@
                                 }
                                 else { @("—") }
                             </td>
-                            <td class="sto-num" data-testid="sto-scenarios">@S.Figure(r.Scenarios)</td>
-                            <td class="sto-num" data-testid="sto-with-case">@S.Figure(r.WithCase)</td>
-                            <td class="sto-num" data-testid="sto-passed">@S.Figure(r.Results?.Passed)</td>
-                            <td class="sto-num" data-testid="sto-failed">@S.Figure(r.Results?.Failed)</td>
-                            <td class="sto-num" data-testid="sto-blocked">@S.Figure(r.Results?.Blocked)</td>
-                            <td class="sto-num" data-testid="sto-not-run">@S.Figure(r.Results?.NotRun)</td>
-                            <td data-testid="sto-change">
+                            <td class="sto-results" data-testid="sto-results" data-scenarios="@S.Figure(r.Scenarios)" data-with-case="@S.Figure(r.WithCase)"
+                                data-passed="@S.Figure(r.Results?.Passed)" data-failed="@S.Figure(r.Results?.Failed)" data-blocked="@S.Figure(r.Results?.Blocked)"
+                                data-not-run="@S.Figure(r.Results?.NotRun)" data-uncovered="@r.Uncovered.Count">
+                                @if (r.Results is null && r.Uncovered.Count == 0)
+                                {
+                                    <span title="@S.ResultsEmpty">—</span>
+                                }
+                                else
+                                {
+                                    <StatusBar Segments="S.Segments(r)" Suffix="@S.ResultsSuffix(r)" Caption="@S.ResultsCaption(r)" EmptyText="@S.ResultsEmpty" data-testid="sto-bar" />
+                                }
+                            </td>
+                            <td class="sto-nowrap" data-testid="sto-change">
                                 @if (r.Change is { } change)
                                 {
                                     <Tag Color="@ChangeColor(change)" Title="@StoryChangeText.Explanation(change)">@StoryChangeText.Label(change)</Tag>
@@ -99,46 +132,71 @@
                                 else { @("—") }
                             </td>
                             <td data-testid="sto-next" data-next="@r.Next">
-                                @r.NextText
+                                <span class="sto-next-line">
+                                <span class="sto-next-text" title="@r.NextText">@r.NextText</span>
                                 @if (r.Uncovered.Count > 0)
                                 {
                                     <Button Size="UiSize.Sm" Disabled="@(_busy || r.SpecificationPath is null)" OnClick="() => TestNowAsync(r)"
-                                            Title="@($"Åpner Finn og forstå med de {r.Uncovered.Count} scenarioene uten testtilfelle, klare for «Klargjør AC» og «Forbered testtilfeller».")" data-testid="sto-test-now">Test nå</Button>
+                                            Title="@(r.SpecificationPath is null ? "Brukerhistorien har ingen spesifikasjon å åpne scenarioene fra." : $"Åpner Finn og forstå med de {r.Uncovered.Count} scenarioene uten testtilfelle, klare for «Klargjør AC» og «Forbered testtilfeller».")" data-testid="sto-test-now">Test nå</Button>
                                 }
+                                </span>
                             </td>
                         </tr>
                     }
                 </tbody>
             </Table>
             <Pagination Total="shown.Count" PageSize="PageSize" Page="_page" PageChanged="p => _page = p" Label="Sider med brukerhistorier" ShowingText="Viser" OfText="av" PageText="side"
-                        Noun="brukerhistorier" PreviousText="Forrige" NextText="Neste" PreviousLabel="Forrige side" NextLabel="Neste side" TestIdPrefix="sto" />
+                        Noun="brukerhistorier" PreviousText="Forrige" NextText="Neste" PreviousLabel="Forrige side" NextLabel="Neste side" TestIdPrefix="sto-pg" />
         }
     }
 </Card>
 
 @code {
-    /// <summary>The board's rows (<see cref="S.Rows"/>), most urgent first.</summary>
+    /// <summary>The board's rows (<see cref="S.Rows"/>), in <see cref="S.Order"/> (what needs attention first).</summary>
     [Parameter, EditorRequired] public IReadOnlyList<S.Row> Rows { get; set; } = [];
     [Parameter] public S.Board Board { get; set; }
     [Parameter] public OverviewStoryComparison? Comparison { get; set; }
     [Parameter] public string? ProjectKey { get; set; }
     [Parameter] public string? ProjectName { get; set; }
 
-    public const int PageSize = 15;
+    /// <summary>Rows per page (2026-12-13, user: «should not be longer than this»).</summary>
+    public const int PageSize = 10;
     private bool _onlyChanged, _busy;
     private int _page;
+    private string _query = "";
+    private S.Filter _filter = S.Filter.All;
     private string? _message;
     private S.Banner? _banner;
     private string? _noComparison;
+    private string? _rowsSignature;
 
     protected override void OnParametersSet()
     {
         _banner = S.BannerOf(Comparison, Rows, ProjectName);
         _noComparison = S.NoComparisonReason(Comparison);
         if (_noComparison is not null) _onlyChanged = false;
+        // Another selection (module, specification, project): back to page 1. The host builds a new list on every render, so compare the keys.
+        var signature = string.Join('\n', Rows.Select(r => r.Key));
+        if (_rowsSignature is not null && _rowsSignature != signature) _page = 0;
+        _rowsSignature = signature;
     }
 
     private void OnlyChangedAsync(bool on) { _onlyChanged = on; _page = 0; }
+
+    private void FilterAsync(S.Filter filter) { _filter = filter; _page = 0; }
+
+    private void SearchAsync(string query) { _query = query; _page = 0; }
+
+    private void ResetAsync() { _query = ""; _filter = S.Filter.All; _onlyChanged = false; _page = 0; }
+
+    private string NoMatchText()
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_query)) parts.Add($"søket «{_query.Trim()}»");
+        if (_filter != S.Filter.All) parts.Add($"filteret «{S.FilterLabel(_filter)}»");
+        if (_onlyChanged) parts.Add("«Bare endret siden forrige import»");
+        return parts.Count == 0 ? "Ingen brukerhistorie å vise." : $"Ingen brukerhistorie passer {string.Join(" og ", parts)}. Endre søket eller velg «Vis alle».";
+    }
 
     private static UiColor ToneColor(S.Tone t) => t switch
     {
