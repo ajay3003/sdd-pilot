@@ -403,3 +403,37 @@
 .ui-toast-success { --ui-a-border: var(--ui-color-success-border-default); --ui-a-text: var(--ui-color-success-text-default); --ui-a-icon: var(--ui-color-success-text-subtle); }
 .ui-toast-warning { --ui-a-border: var(--ui-color-warning-border-default); --ui-a-text: var(--ui-color-warning-text-default); --ui-a-icon: var(--ui-color-warning-text-subtle); }
 .ui-toast-danger  { --ui-a-border: var(--ui-color-danger-border-default);  --ui-a-text: var(--ui-color-danger-text-default);  --ui-a-icon: var(--ui-color-danger-text-subtle); }
+
+/* ── CheckList / CheckRow / StatusSummary (2026-12-13, Diagnostics overhaul) ──────────────────────────────────────────────────────────────
+   Rows: name | value | status on a wide list, stacked (name + status, then value) when the list is narrow. Every cell may shrink (min-width 0)
+   and wraps or cuts with …, so a long name never runs over its value. */
+.ui-check-list { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
+.ui-check-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; grid-template-areas: "name value status"; align-items: start;
+    gap: var(--ui-space-1) var(--ui-space-4); padding: var(--ui-space-2) 0; border-top: 1px solid var(--ui-color-neutral-border-subtle); }
+.ui-check-row:first-child { border-top: 0; }
+.ui-check-row > * { min-width: 0; }
+.ui-check-row-name { grid-area: name; display: flex; flex-direction: column; gap: 0.125rem; }
+.ui-check-row-label { color: var(--ui-color-neutral-text-default); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.ui-check-row-id { color: var(--ui-color-neutral-text-subtle); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--ui-font-size-sm); line-height: 1.35; overflow-wrap: anywhere; background: none; padding: 0; }
+.ui-check-row-value { grid-area: value; display: flex; flex-direction: column; gap: 0.125rem; }
+.ui-check-row-value-line { display: flex; align-items: baseline; gap: var(--ui-space-2); min-width: 0; }
+.ui-check-row-value-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-color-neutral-text-default); line-height: 1.4; }
+.ui-check-row-more { flex: none; }
+.ui-check-row-more-label { color: var(--ui-color-accent-text-default); font-size: var(--ui-font-size-sm); text-decoration: underline; text-underline-offset: 0.15em; cursor: help; }
+.ui-check-row-more .ui-tooltip-bubble { left: auto; right: 0; transform: none; max-width: min(24rem, 80vw); overflow-wrap: anywhere; }
+.ui-check-row-detail { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.ui-check-row-status { grid-area: status; justify-self: end; }
+@container (max-width: 34rem) {
+    .ui-check-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name status" "value value"; }
+}
+
+.ui-status-summary { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ui-space-3);
+    margin: 0 0 var(--ui-space-4); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-c-border-subtle); border-radius: var(--ui-radius-md); background: var(--ui-c-surface); }
+.ui-status-summary-main { display: flex; align-items: flex-start; gap: var(--ui-space-3); flex: 1 1 16rem; min-width: 0; }
+.ui-status-summary-icon { flex: none; width: 1.35rem; height: 1.35rem; margin-top: 0.1rem; color: var(--ui-c-text); }
+.ui-status-summary.ui-color-neutral .ui-status-summary-icon { color: var(--ui-color-neutral-text-subtle); }
+.ui-status-summary-text { display: flex; flex-direction: column; gap: var(--ui-space-2); min-width: 0; }
+.ui-status-summary-headline { margin: 0; color: var(--ui-color-neutral-text-default); font-size: var(--ui-font-size-lg); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.ui-status-summary-counts { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); list-style: none; margin: 0; padding: 0; }
+.ui-status-summary-note { margin: 0; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+.ui-status-summary-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }

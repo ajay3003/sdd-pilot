@@ -1,0 +1,43 @@
+@* StatusSummary (kit, 2026-12-13, Diagnostics overhaul): the one line at the top of a list of checks. Headline is a plain sentence the caller
+   computes from the real counts, so it can never contradict them («All 16 checks passed», «3 unavailable — nothing failed», «2 failed»);
+   Status colours the box and picks its icon. Counts are short tags in sentence case («16 passed», «3 unavailable») with one-line tooltips.
+   Actions (Copy / Export) sit at the end; Note is a quieter line under the counts. role="status": a changed headline is announced politely. *@
+<div class="@UiClass.Join("ui-status-summary", $"ui-color-{UiClass.Color(CheckStateStyle.Color(Status))}", Class)" data-status="@Status" @attributes="AdditionalAttributes">
+    <div class="ui-status-summary-main">
+        <Icon Name="@CheckStateStyle.Icon(Status)" Class="ui-status-summary-icon" />
+        <div class="ui-status-summary-text">
+            <p class="ui-status-summary-headline" role="status" data-testid="@HeadlineTestId">@Headline</p>
+            @if (Counts.Count > 0)
+            {
+                <ul class="ui-status-summary-counts" role="list" aria-label="@CountsLabel">
+                    @foreach (var c in Counts)
+                    {
+                        <li><Tag Color="@CheckStateStyle.Color(c.Status)" Text="@c.Text" Title="@c.Tooltip" data-testid="@c.TestId" data-status="@c.Status" /></li>
+                    }
+                </ul>
+            }
+            @if (Note is { Length: > 0 } note)
+            {
+                <p class="ui-status-summary-note">@note</p>
+            }
+        </div>
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="ui-status-summary-actions">@Actions</div>
+    }
+</div>
+
+@code {
+    /// <summary>One plain sentence computed from the counts.</summary>
+    [Parameter, EditorRequired] public string Headline { get; set; } = "";
+    [Parameter] public CheckState Status { get; set; } = CheckState.Info;
+    [Parameter] public IReadOnlyList<StatusCount> Counts { get; set; } = [];
+    /// <summary>The accessible name of the counts list («Counts»).</summary>
+    [Parameter] public string? CountsLabel { get; set; }
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string? HeadlineTestId { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

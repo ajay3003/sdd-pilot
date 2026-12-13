@@ -1,0 +1,59 @@
+@* CheckRow (kit, 2026-12-13, Diagnostics overhaul): one check in a CheckList. A plain Label first (wraps, never overlaps), an optional
+   TechnicalId under it in monospace (the class or setting name for developers), the Value on one line (cut with … and shown whole in its
+   tooltip; when longer than LongValue characters a focusable MoreLabel opens it on keyboard and touch too), an optional Detail line (why /
+   what to do) and the status as a Tag in sentence case (StatusText, coloured by Status, StatusTooltip as its one-line tooltip). Test ids:
+   data-testid on the row (extra attributes); data-status on the row; .ui-check-row-label / -id / -value-text / -detail / -status. *@
+<li class="@UiClass.Join("ui-check-row", Class)" data-status="@Status" @attributes="AdditionalAttributes">
+    <div class="ui-check-row-name">
+        <span class="ui-check-row-label" title="@LabelTooltip">@Label</span>
+        @if (TechnicalId is { Length: > 0 } id)
+        {
+            <code class="ui-check-row-id" title="@TechnicalIdTooltip">@id</code>
+        }
+    </div>
+    <div class="ui-check-row-value">
+        @if (Value is { Length: > 0 } value)
+        {
+            <span class="ui-check-row-value-line">
+                <span class="ui-check-row-value-text" title="@value">@value</span>
+                @if (IsLong && MoreLabel is { Length: > 0 } more)
+                {
+                    <Tooltip Text="@value" Focusable="true" Class="ui-check-row-more"><span class="ui-check-row-more-label">@more</span></Tooltip>
+                }
+            </span>
+        }
+        @if (Detail is { Length: > 0 } detail)
+        {
+            <span class="ui-check-row-detail">@detail</span>
+        }
+    </div>
+    <span class="ui-check-row-status"><Tag Color="@CheckStateStyle.Color(Status)" Text="@StatusText" Title="@StatusTooltip" data-status="@Status" /></span>
+</li>
+
+@code {
+    /// <summary>Plain words for what is checked («Imported files»).</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>One line: what the check looks at (hover text of the label).</summary>
+    [Parameter] public string? LabelTooltip { get; set; }
+    /// <summary>The technical name (class, service or setting), shown small in monospace under the label.</summary>
+    [Parameter] public string? TechnicalId { get; set; }
+    /// <summary>Hover text of the technical name («Service name in the code»).</summary>
+    [Parameter] public string? TechnicalIdTooltip { get; set; }
+    /// <summary>What was found, one line.</summary>
+    [Parameter] public string? Value { get; set; }
+    /// <summary>A second, quieter line: why, or what to do.</summary>
+    [Parameter] public string? Detail { get; set; }
+    [Parameter] public CheckState Status { get; set; } = CheckState.Info;
+    /// <summary>The status in words, sentence case, in the page's language («Passed», «Not run»).</summary>
+    [Parameter, EditorRequired] public string StatusText { get; set; } = "";
+    /// <summary>One line: what the status means here.</summary>
+    [Parameter] public string? StatusTooltip { get; set; }
+    /// <summary>The text of the trigger that shows a long value whole («more»); empty = only the value's own hover text.</summary>
+    [Parameter] public string? MoreLabel { get; set; }
+    /// <summary>From this many characters the value counts as long and gets <see cref="MoreLabel"/>.</summary>
+    [Parameter] public int LongValue { get; set; } = 60;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool IsLong => (Value?.Length ?? 0) > LongValue;
+}

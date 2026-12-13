@@ -1,0 +1,12 @@
+@* CheckList (kit, 2026-12-13, Diagnostics overhaul): a list of CheckRow — one check per line, full width, no table. The rows lay out as
+   name | value | status on a wide list and stack (name and status, then value) on a narrow one (container query), so nothing overlaps at any
+   width. Label is the list's accessible name. *@
+<ul class="@UiClass.Join("ui-check-list", Class)" role="list" aria-label="@Label" @attributes="AdditionalAttributes">@ChildContent</ul>
+
+@code {
+    /// <summary>The accessible name of the list («Runtime services checks»).</summary>
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}
