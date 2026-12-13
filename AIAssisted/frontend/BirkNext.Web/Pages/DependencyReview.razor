@@ -28,10 +28,13 @@
 <div class="dr-page">
     <PageHeader Title="Dependency Review"
                 Description="@(_landing is not null && !_chooserOpen ? "What the project depends on, how Renovate updates it, and what an update could affect — read from the imported source." : "Choose dependency evidence. A source snapshot from Source Analysis tests declared dependencies and Renovate policy; the other evidence runs registry, security and license checks without source.")">
+        <Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-pill" /></Status>
+        <ChildContent>
         @if (CurrentSource is not null)
         {
             <Button Icon="IconName.Download" data-testid="dr-export" OnClick="ExportHtml">Export HTML</Button>
         }
+        </ChildContent>
     </PageHeader>
 
     @{ var readiness = Readiness; var next = NextStep; var ready = DependencyReviewReadiness.ReadySummary(ReadinessSelections); }
@@ -104,6 +107,9 @@
             {
                 <p class="dr-landing-pending" role="status" data-testid="dr-landing-pending">The sources changed since the review below. Click <strong>Review again</strong> to read them.</p>
             }
+            @* 2026-12-13: the kit readiness card — the sources, when they were last reviewed and whether they changed since — directly above
+               the review button (same on every Verktøy page). Nothing runs by itself. *@
+            @ReadinessSummaryCard()
             <div class="dr-landing-actions">
                 <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</Button>
                 <Button OnClick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</Button>
@@ -476,6 +482,7 @@
                 </div>
             }
         </details>
+        @ReadinessSummaryCard()
         <div class="dr-actions">
             <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
             @if (_mode != DependencyReviewMode.None) { <span class="dr-muted">Dependency evidence: <strong data-testid="dr-next-mode">@DependencyReviewReadiness.ModeName(_mode)</strong></span> }
@@ -1746,6 +1753,55 @@
         await LandOnProjectAsync();
         try { if (!TargetSettings.IsLoaded) await TargetSettings.LoadAsync(JS); }
         catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* no Target Environments: the manual URL remains */ }
+        _readinessCheckedAt = DateTimeOffset.Now;
+    }
+
+    // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    /// <summary>The landing's repository reviewed earlier from an older snapshot (a newer one was imported since), newest first.</summary>
+    private DependencyReviewRunSummary? EarlierRunOf(ReviewSourceSnapshot land) => _history
+        .Where(h => h.PrimarySnapshotId is { } id && id != land.SnapshotId && _scope.Snapshots.Any(s => s.SnapshotId == id && s.RepositoryKey == land.RepositoryKey))
+        .MaxBy(h => h.CompletedAt);
+
+    /// <summary>The stored run the card calls «latest saved»: the review shown, else the landing repository's earlier review, else the newest.</summary>
+    private DependencyReviewRunSummary? LatestRunForReadiness =>
+        _history.FirstOrDefault(h => h.RunId == CurrentSource?.RunId)
+        ?? (_landing is { } land && !_chooserOpen ? EarlierRunOf(land) : _history.MaxBy(h => h.CompletedAt));
+
+    /// <summary>Read-only: the project's sources, the stored review and what it read. A review is a click; nothing runs by itself.</summary>
+    private ReadinessReport ToolReadinessNow()
+    {
+        if (_readinessCheckedAt is null || _landingLoading) return ReadinessReport.Checking("Reading the project's sources and the stored reviews (read-only).");
+        if (_landing is { } land && !_chooserOpen)
+        {
+            var shownIsLanding = CurrentSource?.SourceScope?.Primary.SnapshotId == land.SnapshotId;
+            var relatedChanged = CurrentSource is not null && (_scope.Related.Values.Any(id => !ReviewedRelated.Contains(id)) || ReviewedRelated.Any(id => !_scope.Related.Values.Contains(id)));
+            var earlier = shownIsLanding ? null : EarlierRunOf(land);
+            var detail = earlier is not null
+                ? $"A newer snapshot of {land.Repository} was analysed ({ToolReadinessPresentation.Utc(land.AnalyzedAt)}) after the last review ({ToolReadinessPresentation.Utc(earlier.CompletedAt)})"
+                : relatedChanged ? "The related sources changed since the last review: the stored result did not read them" : null;
+            return ToolReadinessPresentation.DependencyReview(new(FeatureViz.SourceAnalysis, land.Repository, land.HasConsumerEvidence, _scope.Related.Count,
+                shownIsLanding ? CurrentSource!.CompletedAt : earlier?.CompletedAt, earlier is not null || relatedChanged, detail, null), _readinessCheckedAt);
+        }
+        return ToolReadinessPresentation.DependencyReview(new(FeatureViz.SourceAnalysis, null, false, 0, CurrentSource?.CompletedAt, false, null, NextStep), _readinessCheckedAt);
+    }
+
+    private RenderFragment ReadinessSummaryCard() => __builder =>
+    {
+        var latest = LatestRunForReadiness;
+        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="dr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
+                       Latest="@ToolReadinessPresentation.DependencyReviewLatest(latest?.CompletedAt, latest?.Label, latest?.Findings)" />
+    };
+
+    /// <summary>«Check again»: the stored reviews and the source snapshots, read again. Never a review.</summary>
+    private async Task RecheckReadinessAsync()
+    {
+        try { _history = await Api.HistoryAsync(); }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("Stored reviews", ex).UserMessage; }
+        await LoadSourcesAsync();
+        _readinessCheckedAt = DateTimeOffset.Now;
     }
 
     // ── Project landing (2026-12-08) ──────────────────────────────────────────────────────────────────────────────────

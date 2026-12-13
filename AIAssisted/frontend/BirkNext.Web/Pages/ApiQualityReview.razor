@@ -22,11 +22,27 @@
 <PageTitle>API Quality Review</PageTitle>
 
 <div class="aqr-page">
+    @{
+        var access = ApiReviewPresentation.AccessPanel(_context, _capabilities, _targets, _selected);
+        var contracts = ApiReviewPresentation.Contracts(WithStoredContracts(), _selected, _history, _report ?? _history?.LastReport, _schemaArtifacts);
+        var readiness = ApiReviewPresentation.Readiness(Eligibility, _context, _targets, _selected, _capabilities, contracts);
+        var scope = ApiReviewPresentation.Scope(_targets, _selected);
+        var domains = ApiReviewPresentation.Domains(scope, contracts, access.Availability);
+        var selectedTargets = _targets.Where(t => _selected.Contains(t.TargetId)).ToList();
+        var targetAccess = ApiReviewPresentation.TargetAccess(_targets, _selected, access.Availability);
+        var readyTargets = targetAccess.Count(t => t.Ready);
+        var targetSummary = _context is null ? null : ApiReviewPresentation.TargetSummary(_context, _capabilities, _targets);
+        var targetReviews = ApiReviewPreRunPresentation.TargetReviews(_targets, _selected, access.Availability, _schemaArtifacts, _history?.LastReport, _contractBindings);
+        // 2026-12-13: the tool readiness (kit ReadinessCard above Run + ReadinessPill in the title row), from the same read-only assessment.
+        var toolReadiness = ToolReadinessPresentation.ApiQualityReview(readiness, _evaluated, _assessing, _assessmentError,
+            readiness.Level == ApiReviewReadinessLevel.Blocked ? ApiReviewPreRunPresentation.Blockers(targetReviews) : [], _readinessCheckedAt);
+    }
     <PageHeader Title="API Quality Review"
                 Description="Review discovered REST and GraphQL APIs for security, contract quality, robustness, error handling, and response timing. Read-only.">
         <TitleContent>
             <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»). It also runs testplans with real calls: it resends read calls with the case's changes and judges the answer. Use it to test real behaviour.</BirkNext.Web.Components.PageInfoTip>
         </TitleContent>
+        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="aqr-readiness-pill" /></Status>
         <ChildContent>
         @if (_report is not null)
         {
@@ -39,18 +55,6 @@
         </ChildContent>
     </PageHeader>
 
-    @{
-        var access = ApiReviewPresentation.AccessPanel(_context, _capabilities, _targets, _selected);
-        var contracts = ApiReviewPresentation.Contracts(WithStoredContracts(), _selected, _history, _report ?? _history?.LastReport, _schemaArtifacts);
-        var readiness = ApiReviewPresentation.Readiness(Eligibility, _context, _targets, _selected, _capabilities, contracts);
-        var scope = ApiReviewPresentation.Scope(_targets, _selected);
-        var domains = ApiReviewPresentation.Domains(scope, contracts, access.Availability);
-        var selectedTargets = _targets.Where(t => _selected.Contains(t.TargetId)).ToList();
-        var targetAccess = ApiReviewPresentation.TargetAccess(_targets, _selected, access.Availability);
-        var readyTargets = targetAccess.Count(t => t.Ready);
-        var targetSummary = _context is null ? null : ApiReviewPresentation.TargetSummary(_context, _capabilities, _targets);
-        var targetReviews = ApiReviewPreRunPresentation.TargetReviews(_targets, _selected, access.Availability, _schemaArtifacts, _history?.LastReport, _contractBindings);
-    }
 
     @* 2026-12-09 (user: «maybe we can have a separate tab for automation in AQR and Dependency Review»): Review | Automation. Automation holds the
        testplans that run on real calls; a testplan's «Kjør automatisk i API Quality Review» opens it (?view=testplaner). *@
@@ -94,6 +98,7 @@
     @if (_report is null && !_evaluated)
     {
         @* Nothing is a verdict before the required evidence was evaluated: staged progress, or "could not be fully assessed" with Retry. *@
+        @ReadinessSummaryCard(toolReadiness)
         @AssessingPanel()
     }
     else if (_report is null)
@@ -388,6 +393,8 @@
             </ReviewDisclosure>
         </section>
 
+        @* 2026-12-13: the kit readiness card, directly above the run decision and its Run button (same on every Verktøy page). *@
+        @ReadinessSummaryCard(toolReadiness)
         <section class="aqr-card aqr-decision aqr-readiness aqr-readiness-@readiness.Level.ToString().ToLowerInvariant()" data-testid="aqr-readiness" data-readiness="@readiness.Level" data-decision="@ApiReviewPresentation.Decision(readiness)" aria-labelledby="aqr-readiness-heading" role="@(blocked ? "alert" : "status")">
             <div class="aqr-decision-status">
                 <p class="aqr-decision-kicker">Run decision</p>
@@ -1274,6 +1281,7 @@
         foreach (var id in selected) _selected.Add(id);
         if (!_evaluated) _targetsExpanded = _selected.Count == 0;
         _evaluated = true;
+        _readinessCheckedAt = DateTimeOffset.Now;
     }
 
     private void Log(ReviewAssessment a, string message) =>
@@ -1773,6 +1781,23 @@
     /// so the landing view still shows it and re-opening the page restores it.
     /// </summary>
     private void BackToSetup() => _report = null;
+
+    // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    private RenderFragment ReadinessSummaryCard(ReadinessReport report) => __builder =>
+    {
+        <ReadinessCard Report="@report" Anchor="_readinessAnchor" TestId="aqr-readiness-card" OnCheckAgain="AssessAsync"
+                       Latest="@ToolReadinessPresentation.ApiQualityReviewLatest(_history?.Runs)" />
+    };
+
+    /// <summary>The pill shows the setup first when another view (a tab or a result) is open; then the card is revealed.</summary>
+    private void ShowSetupForReadiness()
+    {
+        if (_pageView != "review") Navigation.NavigateTo("/api-quality-review");
+        else if (_report is not null) BackToSetup();
+    }
 
     private async Task ExportHtml()
     {

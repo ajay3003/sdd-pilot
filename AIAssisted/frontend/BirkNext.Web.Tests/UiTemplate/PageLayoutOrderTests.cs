@@ -48,6 +48,14 @@ public sealed class PageLayoutOrderTests
         { "Components/Admin/TranslationSettingsCard.razor", ["data-testid=\"trx-settings\"", "data-testid=\"trx-advanced\"", "data-testid=\"trx-footer\"", "TestId=\"trx-test-running\"", "data-testid=\"trx-test-result\""] },
         { "Pages/UiTestAutomationPlans.razor", ["data-testid=\"uta-only-suited\"", "data-testid=\"uta-tree\"", "data-testid=\"uta-link-bar\"", "data-testid=\"uta-link\"", "</ActionBar>\n                @if (_status is not null)"] },
         { "Pages/ContractTesting.razor", ["data-testid=\"ct-env\"", "data-testid=\"ct-run-options\"", "data-testid=\"ct-base-path\"", "id=\"ct-base-help\""] },
+        // Tool readiness (2026-12-13): on every Verktøy page the kit ReadinessCard sits directly above Run (docs/testing/tool-readiness-audit-2026-12-13.md).
+        { "Pages/ApiQualityReview.razor", ["@* 2026-12-13: the kit readiness card, directly above the run decision", "data-testid=\"aqr-run-row\""] },
+        { "Pages/FrontendQualityReview.razor", ["TestId=\"fqr-readiness-card\"", "data-testid=\"fqr-run-bar\""] },
+        { "Pages/IntegrationQualityReview.razor", ["@ReviewCoverage(readiness, profile)\n                    @* 2026-12-13", "@ReadinessSummaryCard(toolReadiness)\n                    @RunBar(readiness, profile, \"iqr-run\")"] },
+        { "Pages/PerformanceTestReview.razor", ["@SetupCard()", "@ReadinessSummaryCard()\n        <div class=\"ptc-next", "data-testid=\"pt-next-step\""] },
+        { "Pages/PipelineReview.razor", ["@ReadinessSummaryCard()\n        <section class=\"prv-evidence\"", "data-testid=\"pr-scope\""] },
+        { "Pages/DependencyReview.razor", ["@ReadinessSummaryCard()\n            <div class=\"dr-landing-actions\">", "data-testid=\"dr-landing-run\""] },
+        { "Pages/DependencyReview.razor", ["data-testid=\"dr-ready-details\"", "@ReadinessSummaryCard()\n        <div class=\"dr-actions\">", "data-testid=\"dr-next-action\""] },
     };
 
     [Theory]
@@ -74,6 +82,30 @@ public sealed class PageLayoutOrderTests
         var count = 0;
         for (var at = content.IndexOf(text, StringComparison.Ordinal); at >= 0; at = content.IndexOf(text, at + text.Length, StringComparison.Ordinal)) count++;
         count.Should().Be(times, $"«{text}» in {file}");
+    }
+
+    /// <summary>Tool readiness (2026-12-13): every Verktøy page shows the kit ReadinessPill in its title row (PageHeader's Status slot or the
+    /// kit PageTitleRow) and a ReadinessCard sharing one ReadinessAnchor, so a pill click reaches the card.</summary>
+    [Theory]
+    [InlineData("Pages/ApiQualityReview.razor")]
+    [InlineData("Pages/IntegrationQualityReview.razor")]
+    [InlineData("Pages/FrontendQualityReview.razor")]
+    [InlineData("Pages/PerformanceTestReview.razor")]
+    [InlineData("Pages/PipelineReview.razor")]
+    [InlineData("Pages/DependencyReview.razor")]
+    public void Every_tool_page_has_the_readiness_pill_in_its_title_row_and_the_card(string file)
+    {
+        var text = File.ReadAllText(Path.Combine(UiTemplatePaths.Web, file));
+        text.Should().MatchRegex(@"<Status><ReadinessPill [^>]*Anchor=""_readinessAnchor""", $"{file} shows the readiness in its title row");
+        text.Should().Contain("<ReadinessCard ").And.Contain("Anchor=\"_readinessAnchor\"");
+        text.Should().Contain("ReadinessAnchor _readinessAnchor = new()");
+    }
+
+    [Fact]
+    public void The_tool_routes_are_the_pages_with_readiness()
+    {
+        BirkNext.Web.Services.WorkspaceViews.ToolRoutes.Should().Equal("api-quality-review", "integration-quality-review", "frontend-quality-review",
+            "performance-test-review", "pipeline-review", "dependency-review"); // a new Verktøy page gets a row above and in the theory before it
     }
 
     [Fact]

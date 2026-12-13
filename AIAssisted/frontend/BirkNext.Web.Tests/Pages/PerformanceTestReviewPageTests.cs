@@ -15,7 +15,7 @@ using PerformanceThreshold = BirkNext.PerformanceTests.PerformanceThreshold;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>Performance Test Review page: landing, configuration, readiness, run/cancel, results (execution ≠ quality, no score ≠ 0), history, baselines, compare.</summary>
-public sealed class PerformanceTestReviewPageTests : BunitContext
+public sealed partial class PerformanceTestReviewPageTests : BunitContext
 {
     private sealed class FakeApi : IPerformanceTestApiService
     {

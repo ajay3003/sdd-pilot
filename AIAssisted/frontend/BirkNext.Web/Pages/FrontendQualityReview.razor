@@ -21,6 +21,7 @@
 <div class="fqr-page">
 
     @* 2026-12-11 (overhaul, API Quality Review as the model): the header names the page, explains it in one info tip and always holds Run and Export. *@
+    @{ var toolReadiness = ToolReadinessNow(); }
     <PageHeader Title="Frontend Quality Review"
                 Description="Review a deployed frontend for performance, security, accessibility, standards compliance, Blazor/WASM quality, and QA readiness.">
         <TitleContent>
@@ -31,6 +32,7 @@
                 conformance. Automated testplans shows what the latest run means for the project's automated frontend cases.
             </PageInfoTip>
         </TitleContent>
+        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadinessAsync" TestId="fqr-readiness-pill" /></Status>
         <ChildContent>
         @if (_report is not null)
         {
@@ -354,6 +356,10 @@
                     </StepActions>
                 </GuidedStepList>
 
+                @* 2026-12-13: the kit readiness card — the summary of step 3 and the latest saved run — directly above the Run bar (same on every
+                   Verktøy page). When Run is disabled, its reason is this card's line. *@
+                <ReadinessCard Report="@toolReadiness" Anchor="_readinessAnchor" TestId="fqr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
+                               Latest="@ToolReadinessPresentation.FrontendQualityReviewLatest(HistoryRuns.FirstOrDefault())" />
                 @* The Run bar: what Run will do in one line, the button, why it is disabled, the progress — sticky while the setup is scrolled. *@
                 <div class="fqr-run-bar" role="region" aria-label="Run the review" data-testid="fqr-run-bar">
                     <p class="fqr-run-summary" data-testid="fqr-run-summary">@RunSummary(landing)</p>
@@ -1240,6 +1246,7 @@
             _browserEvidenceError = $"Browser evidence could not be loaded ({ex.GetType().Name}); engines that need it are reported as not assessed, never as passed.";
         }
         _evidenceLoaded = true;
+        _readinessCheckedAt = DateTimeOffset.Now;
     }
 
     /// <summary>Pages whose browser evidence changed after the shown review used it (the review itself is never rewritten).</summary>
@@ -1409,6 +1416,28 @@
             var snapshot = (ServiceProvider.GetService(typeof(IEndpointDiscoveryService)) as IEndpointDiscoveryService)?.GetSnapshot(_context.ActiveProfile.Id);
             return BrowserDiscoveryLive.Totals(_companionRuntime.For(_context.ActiveProfile.Id), snapshot);
         }
+    }
+
+    // ── Tool readiness (2026-12-13): the title pill and the card above Run share one report (step 3's readiness) and one anchor ──────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    private ReadinessReport ToolReadinessNow() =>
+        ToolReadinessPresentation.FrontendQualityReview(BuildLanding().Readiness, _evidenceLoaded, LiveRequiredBlocker ?? CurrentPageBlocker, _readinessCheckedAt);
+
+    /// <summary>«Check again»: the same read-only checks as on open (capabilities, engine status, recorded browser evidence); never the site.</summary>
+    private async Task RecheckReadinessAsync()
+    {
+        await ResolveAuthenticatedCapabilities();
+        StartEngineStatusFetch();
+        await LoadBrowserEvidenceAsync();
+    }
+
+    /// <summary>The pill shows the setup first when the testplans view or a result is open; then the card is revealed.</summary>
+    private async Task ShowSetupForReadinessAsync()
+    {
+        if (PageView != "review") Navigation.NavigateTo("/frontend-quality-review");
+        else if (_report is not null) await BackToReview();
     }
 
     private LandingView BuildLanding()
@@ -1600,6 +1629,7 @@
         finally
         {
             _engineStatusPending = false;
+            _readinessCheckedAt = DateTimeOffset.Now;
         }
         // The recommendation needs the engine status; a changed scope restarts this fetch for its authentication mode.
         if (!_running && await ApplyRecommendedScopeAsync()) { await InvokeAsync(StateHasChanged); return; }

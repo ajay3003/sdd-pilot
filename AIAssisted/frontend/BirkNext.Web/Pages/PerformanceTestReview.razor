@@ -35,7 +35,7 @@
     }
     <header class="ptc-header">
         <div class="ptc-header-text">
-            <h1 class="pt-title">Performance Test Review</h1>
+            <PageTitleRow Title="Performance Test Review" HeadingClass="pt-title"><Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="pt-readiness-pill" /></Status></PageTitleRow>
             <p class="ptc-lead" data-testid="pt-intro">Measure how configured HTTP/API targets behave under controlled load and verify latency, throughput and errors against explicit expectations. <a class="ug-learn-more" href="/user-guide#performance-test-review" data-testid="pt-learn-more">Learn more</a></p>
         </div>
         @if (_loaded && _profile is not null && _overview is not null && !ShowHome && PageView == "tests")
@@ -451,6 +451,7 @@
                 <Button Variant="ButtonVariant.Link" OnClick="ContinueDraft" data-testid="pt-home-continue">Continue editing</Button>
             </Alert>
         }
+        @ReadinessSummaryCard()
         @if (definitions.Count == 0)
         {
             @* No saved definition (2026-11-22): nothing is created until the tester asks for it. *@
@@ -473,7 +474,7 @@
                 <Actions>@NewButtons("pt-home-new", "pt-home-new-graphql")</Actions>
                 <ChildContent>
                     <Table Caption="Load tests" Compact="true" data-testid="pt-home-list">
-                        <thead><tr><th scope="col">Name</th><th scope="col" title="REST: HTTP calls to API paths. GraphQL: query operations sent to one GraphQL endpoint.">Kind</th><th scope="col" title="The saved version; every save of a change makes a new one, and runs keep the version they ran with.">Version</th><th scope="col" title="The requests each virtual user sends, in order, during the run.">Requests</th><th scope="col">Updated</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                        <thead><tr><th scope="col">Name</th><th scope="col" title="REST: HTTP calls to API paths. GraphQL: query operations sent to one GraphQL endpoint.">Kind</th><th scope="col" title="The saved version; every save of a change makes a new one, and runs keep the version they ran with.">Version</th><th scope="col" title="The requests each virtual user sends, in order, during the run.">Requests</th><th scope="col">Updated</th><th scope="col" title="What the stored definition and the engine allow, without contacting the target. Open a load test for its full readiness and last run.">Readiness</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
                         <tbody>
                             @foreach (var d in definitions.OrderByDescending(x => x.UpdatedAt))
                             {
@@ -483,6 +484,8 @@
                                     <td><Tag Size="UiSize.Sm" Color="UiColor.Info" Title="@($"Saved as version {d.Version}; readiness and runs use this version")">Saved v@(d.Version)</Tag></td>
                                     <td>@d.Scenario.Steps.Count</td>
                                     <td>@(d.UpdatedAt == default ? "—" : d.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture))</td>
+                                    @{ var rowReadiness = ToolReadinessPresentation.PerformanceRow(d, _overview?.Provider?.Availability); }
+                                    <td><Tag Size="UiSize.Sm" Color="@rowReadiness.Color" Icon="@rowReadiness.Icon" Title="@rowReadiness.Line" data-testid="pt-home-readiness" data-state="@rowReadiness.State">@rowReadiness.Label</Tag></td>
                                     <td class="pt-home-actions">
                                         @if (_confirmDeleteDefinition == d.Id)
                                         {
@@ -1011,6 +1014,53 @@
         finally { _checkingNetwork = false; }
     }
 
+    // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    /// <summary>Read-only: the stored definition, the engine status, the sign-in the steps need and the stored readiness (GET; it reuses
+    /// the last network evidence). Nothing here contacts the target.</summary>
+    private ReadinessReport ToolReadinessNow()
+    {
+        if (!_loaded) return ReadinessReport.Checking("Reading the load tests, the engine and the stored readiness (read-only).");
+        if (_profile is null)
+            return ReadinessReport.From([new("No active Target Environment", true, ToolReadinessPresentation.TargetEnvironmentsHref, "Choose a Target Environment")], "Ready.", _readinessCheckedAt);
+        if (_overview is null)
+            return ReadinessReport.From([new("Performance Test Review is unavailable: the backend did not answer", true)], "Ready.", _readinessCheckedAt);
+        var checkedAt = _readiness?.Identity?.EvaluatedAt is { } evaluated && evaluated != default ? evaluated : _readinessCheckedAt;
+        if (ShowHome || PageView != "tests")
+            return ToolReadinessPresentation.PerformanceHome(_overview.Definitions.Count, _overview.Provider?.Availability, ProviderText, P.LiveOrigin(_profile), _readinessCheckedAt);
+        var signIn = AuthRequirements.Where(r => r.Blocking).ToList();
+        return ToolReadinessPresentation.PerformanceTest(new(
+            _draft.Name, _draft.Version, _isNew, _dirty, D.DraftIssues(_draft), _draft.TargetOrigin, D.IsProduction(_draft.EnvironmentType),
+            _overview.Provider?.Availability, ProviderText,
+            signIn.Count > 0, signIn.Count > 0 ? $"Sign-in is missing for {signIn.Count} step{(signIn.Count == 1 ? "" : "s")}: {string.Join(", ", signIn.Select(r => r.Step).Distinct())}" : null,
+            _readiness, _isNew ? null : _draft.Id), checkedAt);
+    }
+
+    private RenderFragment ReadinessSummaryCard() => __builder =>
+    {
+        var onHome = ShowHome || PageView != "tests";
+        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="pt-readiness-card" OnCheckAgain="RecheckReadinessAsync"
+                       Latest="@(onHome ? null : ToolReadinessPresentation.PerformanceLatest(_runs.FirstOrDefault()))" />
+    };
+
+    /// <summary>«Check again»: the same reads as on open (definition state, stored readiness, runs). Never «Check readiness» or «Check
+    /// network», which contact the target.</summary>
+    private async Task RecheckReadinessAsync()
+    {
+        if (_profile is null) return;
+        if (ShowHome || PageView != "tests") { _overview = await Api.OverviewAsync(_profile.Id) ?? _overview; _readinessCheckedAt = DateTimeOffset.Now; return; }
+        await RefreshDefinitionStateAsync();
+    }
+
+    /// <summary>The pill shows the Overview of the open load test (or the list) first; then the card is revealed.</summary>
+    private void ShowSetupForReadiness()
+    {
+        if (PageView != "tests") Nav.NavigateTo("/performance-test-review");
+        else if (!ShowHome) _tab = Tab.Overview;
+    }
+
     private string ProviderText => _overview?.Provider is { } p
         ? p.Availability == ProviderAvailability.Available ? $"{p.DisplayName} {p.Version}" : $"{p.DisplayName}: {P.Label(p.Availability)} (tool limitation)"
         : "Unknown";
@@ -1116,6 +1166,7 @@
     {
         _resourceTargets = _profile is null ? [] : await Api.ResourceTargetsAsync(_profile.Id, _draft.EnvironmentType);
         _lastCheck = null;
+        _readinessCheckedAt = DateTimeOffset.Now;
         if (_isNew) { _readiness = null; _runs = []; _baselines = []; _selectedRun = null; return; }
         _readiness = await Api.ReadinessAsync(_profile!.Id, _draft.Id, _identity);
         _runs = await Api.RunsAsync(_profile.Id, _draft.Id);
@@ -1379,6 +1430,9 @@
         return @<section class="pt-section" aria-labelledby="pt-overview-h" data-testid="pt-overview">
         <h2 id="pt-overview-h" class="visually-hidden">Overview</h2>
         @SetupCard()
+        @* 2026-12-13: the kit readiness card of this load test (definition, target URL, engine, sign-in; read-only) with its last run, directly
+           above the next step and Run (same on every Verktøy page). «Check readiness» and «Check network» contact the target: buttons only. *@
+        @ReadinessSummaryCard()
         <div class="ptc-next ptc-accent-@next.Tone.ToString().ToLowerInvariant()" data-testid="pt-next-step" data-tone="@next.Tone">
             <span class="ptc-next-label">Next step</span>
             <p>@next.Text</p>

@@ -15,13 +15,14 @@
 @inject IReportExportService ExportService
 @inject IJSRuntime JS
 @inject IServiceProvider Services
+@inject NavigationManager Nav
 
 <PageTitle>Pipeline Review</PageTitle>
 
 <div class="sd-workspace pr-page prv" data-testid="pr-page" aria-busy="@(_loaded ? "false" : "true")">
     <header class="prv-header">
         <div class="prv-header-text">
-            <h1 class="pr-title">Pipeline Review</h1>
+            <PageTitleRow Title="Pipeline Review" HeadingClass="pr-title"><Status><ReadinessPill Report="@ToolReadinessNow()" Anchor="_readinessAnchor" OnClick="ShowSetupForReadiness" TestId="pr-readiness-pill" /></Status></PageTitleRow>
             <p class="prv-lead">Understand how changes move through build, test, validation and deployment — read from the pipeline definitions in Source Analysis.</p>
         </div>
         @if (_loaded)
@@ -57,6 +58,7 @@
     }
     else if (!_sources.SourceAnalysisEnabled)
     {
+        @ReadinessSummaryCard()
         <div class="prv-empty" data-testid="pr-source-disabled">
             <span class="prv-empty-icon" aria-hidden="true">⌁</span>
             <div><h2>Source Analysis is turned off</h2><p>Source Analysis is disabled in Feature Visibility, so pipeline source cannot be selected. Pipeline Review reads pipeline definitions from Source Analysis snapshots.</p></div>
@@ -64,6 +66,7 @@
     }
     else if (_sources.Snapshots.Count == 0)
     {
+        @ReadinessSummaryCard()
         <div class="prv-empty" data-testid="pr-source-required">
             <span class="prv-empty-icon" aria-hidden="true">⌁</span>
             <div>
@@ -77,6 +80,9 @@
     {
         var source = Selected;
         var status = D.PageStatus(_result, source);
+        @* 2026-12-13: the kit readiness card (snapshot, pipeline definitions, current CI/CD evidence) at the top of the setup, above the
+           snapshot choice that drives the review (same on every Verktøy page). The review itself is read from the stored analysis. *@
+        @ReadinessSummaryCard()
         <section class="prv-evidence" aria-labelledby="pr-evidence-h" data-testid="pr-summary-bar">
             <h2 id="pr-evidence-h" class="prv-evidence-title">Pipeline Review@(source is not null ? $" — {D.SourceName(source)}" : "")</h2>
             <dl class="prv-evidence-facts">
@@ -368,7 +374,35 @@
         _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.Snapshots.FirstOrDefault(s => s.Id == main && s.Pipelines > 0)?.Id
             ?? _sources.DefaultSnapshotId ?? _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
         if (_snapshotId is not null) await Load();
+        _readinessCheckedAt = DateTimeOffset.Now;
         _loaded = true;
+    }
+
+    // ── Tool readiness (2026-12-13): the title pill and the card share one report and one anchor ─────────────────────────────────────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    private ReadinessReport ToolReadinessNow() => ToolReadinessPresentation.PipelineReview(_loaded, _sources.SourceAnalysisEnabled, _sources.Snapshots.Count, Selected,
+        _result, _error, _metadata, _readinessCheckedAt);
+
+    private RenderFragment ReadinessSummaryCard() => __builder =>
+    {
+        <ReadinessCard Report="@ToolReadinessNow()" Anchor="_readinessAnchor" TestId="pr-readiness-card" OnCheckAgain="RecheckReadinessAsync"
+                       Latest="@ToolReadinessPresentation.PipelineReviewLatest(Selected)" />
+    };
+
+    /// <summary>«Check again»: the snapshot list and the review of the chosen snapshot, read again from the stored Source Analysis.</summary>
+    private async Task RecheckReadinessAsync()
+    {
+        _sources = await Api.SourcesAsync(EnvironmentId);
+        if (_snapshotId is not null && _sources.Snapshots.Any(s => s.Id == _snapshotId)) await Load();
+        _readinessCheckedAt = DateTimeOffset.Now;
+    }
+
+    /// <summary>From the Testplans view the pill opens the Review view first; then the card is revealed.</summary>
+    private void ShowSetupForReadiness()
+    {
+        if (PageView != "review") Nav.NavigateTo("/pipeline-review");
     }
 
     private async Task Load()

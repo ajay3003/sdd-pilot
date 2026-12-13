@@ -21,13 +21,17 @@
    read-only: no event is published or consumed, no checkpoint moved, no consumer group created. Configured expectation,
    runtime evidence, contract evidence and the review result are shown as four different things. *@
 <div class="iqr-page">
+    @{ var toolReadiness = ToolReadinessNow(); }
     <PageHeader Title="Integration Quality Review"
                 Description="@HeaderContext">
+        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadinessAsync" TestId="iqr-readiness-pill" /></Status>
+        <ChildContent>
         @if (_result is not null)
         {
             <Button data-testid="iqr-back" OnClick="BackToSetup">Back to setup</Button>
             <Button Icon="IconName.Download" data-testid="iqr-export" OnClick="ExportHtml">Export HTML</Button>
         }
+        </ChildContent>
     </PageHeader>
     <ProjectContextStrip />
     @if (_profile is not null) { <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.IntegrationRuntime" Profile="_profile" /> }
@@ -96,6 +100,7 @@
                 @if (IntegrationReviewPrerunPresentation.NoEnabledIntegrations(readiness))
                 {
                     var empty = IntegrationReviewPrerunPresentation.EmptyState(readiness, profile.Id);
+                    @ReadinessSummaryCard(toolReadiness)
                     <div class="iqr-card iqr-empty-state" data-testid="iqr-zero-integrations" data-condition="@empty.Key">
                         <p><strong>@empty.Title</strong> @empty.Detail</p>
                         <a class="btn-primary" href="@empty.ActionHref" data-testid="iqr-zero-integrations-action">@empty.ActionLabel</a>
@@ -175,6 +180,8 @@
                        progress, the report and Previous runs come after it. *@
                     <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
                     @ReviewCoverage(readiness, profile)
+                    @* 2026-12-13: the kit readiness card with the latest saved run, directly above Run review (same on every Verktøy page). *@
+                    @ReadinessSummaryCard(toolReadiness)
                     @RunBar(readiness, profile, "iqr-run")
                 }
             }
@@ -1351,6 +1358,26 @@
     private ReviewAssessment? _assessment;
     private int _generation;
 
+    // ── Tool readiness (2026-12-13): the title pill and the card above Run share one report (the backend's read-only readiness) ───────
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _readinessCheckedAt;
+
+    private ReadinessReport ToolReadinessNow() => ToolReadinessPresentation.IntegrationQualityReview(_readiness, loading: _readiness is null && _error is null, _error,
+        _profile is null ? ToolReadinessPresentation.TargetEnvironmentsHref : IntegrationsHref(_profile), _readinessCheckedAt);
+
+    private RenderFragment ReadinessSummaryCard(ReadinessReport report) => __builder =>
+    {
+        <ReadinessCard Report="@report" Anchor="_readinessAnchor" TestId="iqr-readiness-card" OnCheckAgain="LoadReadinessAsync"
+                       Latest="@ToolReadinessPresentation.IntegrationQualityReviewLatest(_history)" />
+    };
+
+    /// <summary>The pill shows the Review view first (from a result, Setup &amp; Evidence or a pack tab); then the card is revealed.</summary>
+    private async Task ShowSetupForReadinessAsync()
+    {
+        if (_result is not null) await BackToSetup();
+        if (CurrentView != IntegrationReviewPrerunPresentation.ReviewView) Navigation.NavigateTo(ViewHref(IntegrationReviewPrerunPresentation.DefaultView));
+    }
+
     private async Task LoadReadinessAsync()
     {
         _assessment?.Cancel();
@@ -1388,6 +1415,7 @@
             try { _pair = ScopeId is { } pairFor ? await Api.ContractRelationshipAsync(_profile!.Id, pairFor) : null; }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _pair = null; }
             _history = await assessment.StageAsync("history", _ => Api.HistoryAsync(_profile!.Id));
+            _readinessCheckedAt = DateTimeOffset.Now;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
