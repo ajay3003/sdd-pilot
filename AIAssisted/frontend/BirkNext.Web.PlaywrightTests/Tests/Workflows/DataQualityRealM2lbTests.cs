@@ -124,6 +124,17 @@ public sealed class DataQualityRealM2lbTests(ITestOutputHelper output) : IAsyncL
             var statuses = new List<string>();
             for (var i = 0; i < total; i++) statuses.Add(await checks.Nth(i).GetAttributeAsync("data-status") ?? "");
             statuses.Should().OnlyContain(s => KnownStatuses.Contains(s));
+            // 2026-12-13 (status honesty): the outcome pill is never greener than its checks — «Passed» (green) only when every check passed;
+            // checks that could not be verified make it amber «Passed with N not verified».
+            int Count(string s) => statuses.Count(x => x == s);
+            var (expectedText, expectedColor) =
+                Count("Fail") > 0 ? ("Failed", "Danger")
+                : Count("Warning") + Count("Inconclusive") > 0 ? ("Needs a look", "Warning")
+                : Count("Pass") == 0 ? ("Not verified", "Neutral")
+                : Count("NotVerified") > 0 ? ($"Passed with {Count("NotVerified")} not verified", "Warning")
+                : ("Passed", "Success");
+            verdict.Should().Be(expectedText, $"the outcome follows the checks ({string.Join(", ", statuses.GroupBy(s => s).Select(g => $"{g.Key} {g.Count()}"))})");
+            await Assertions.Expect(page.GetByTestId("dq-outcome")).ToHaveAttributeAsync("data-color", expectedColor);
             var groups = page.GetByTestId("dq-group");
             (await groups.CountAsync()).Should().BeGreaterThan(0);
             output.WriteLine($"[DQ{++step}] Outcome «{verdict}» · {total} checks in {await groups.CountAsync()} groups · " +
