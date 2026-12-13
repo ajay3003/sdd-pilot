@@ -12,3 +12,8 @@
 .sfx-list { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .9rem; }
 .sfx-confirm { display: flex; gap: .5rem; align-items: flex-start; margin-top: .75rem; font-size: .9rem; }
 .sfx-quality summary, details.gsx-panel > summary { cursor: pointer; }
+/* 390 px (2026-12-13, measured): with an application in «Spec Kit + OpenSpec (per module)» the select would not shrink below its longest option
+   (338 px) and the nowrap «Active format: Spec Kit + OpenSpec (per module)» pill was 351 px, against about 330 px of card at 390 px (page 401 px).
+   The select now fills its field and never exceeds it; the pill wraps. */
+.sfx .gar-field select, .sfx-quality select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.sfx .gsx-pill { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }

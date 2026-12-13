@@ -53,11 +53,31 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
         await page.WaitForTimeoutAsync(300);
         var narrow = await steps.NoHorizontalScrollAsync();
         var narrowWidth = await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth");
+        var culprits = narrow ? "" : await OverflowingElementsAsync(page);
         await page.SetViewportSizeAsync(1440, 900);
         wide.Should().BeTrue($"no horizontal scroll at 1440 px (scrollWidth {wideWidth})");
-        narrow.Should().BeTrue($"no horizontal scroll at 390 px (scrollWidth {narrowWidth})");
+        narrow.Should().BeTrue($"no horizontal scroll at 390 px (scrollWidth {narrowWidth}; past the right edge: {culprits})");
         return $"scrollWidth 1440→{wideWidth}, 390→{narrowWidth}";
     }
+
+    /// <summary>The innermost elements that reach past the viewport's right edge (tag, test id or class, width), so a failure names its cause.</summary>
+    private static Task<string> OverflowingElementsAsync(IPage page) => page.EvaluateAsync<string>("""
+        () => {
+            const w = window.innerWidth + 1;
+            const out = [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > w && ![...e.children].some(c => c.getBoundingClientRect().right > w));
+            return out.slice(0, 6).map(e => `${e.tagName.toLowerCase()}${e.dataset.testid ? '[' + e.dataset.testid + ']' : e.className ? '.' + String(e.className).split(' ')[0] : ''} ${Math.round(e.getBoundingClientRect().width)}px`).join(', ') || 'none found';
+        }
+        """);
+
+    /// <summary>A section whose card loads its own data is measured once it has loaded (before, the 390 px check raced the Specification format
+    /// card: measured while «Reading the settings …», it passed; measured after, the application select and the «Active format» pill could
+    /// make the page 401 px wide).</summary>
+    private static string? LoadedMarker(string id) => id switch
+    {
+        "specification-format" => "[data-testid=sfx-application], [data-testid=sfx-empty], [data-testid=sfx-retry]",
+        "translation" => "[data-testid=trx-settings], [data-testid=trx-retry]",
+        _ => null,
+    };
 
     [BrowserFact]
     public async Task Every_System_Settings_section_and_Target_Environments_tab_opens_by_address()
@@ -82,6 +102,7 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                     var content = page.Locator(".ss-content");
                     var heading = developerOnlyHidden ? "General" : HeadingOf(item.Id, item.Label);
                     await Assertions.Expect(content).ToContainTextAsync(heading, new() { IgnoreCase = true, Timeout = 60000 });
+                    if (!developerOnlyHidden && LoadedMarker(item.Id) is { } loaded) await page.Locator(loaded).First.WaitForAsync(new() { Timeout = 60000 });
                     var widths = await NoHorizontalScrollBothWidthsAsync(page, steps);
                     return $"menu «{nav}»; content shows «{heading}»{(developerOnlyHidden ? " (developer-only section outside Development → General)" : "")}; {widths}";
                 });
