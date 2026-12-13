@@ -14,8 +14,12 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
     /// <summary>v2: job dependencies/conditions, step conditions/continueOnError/strategy phase/artifact publish+consume, pipeline and repository
     /// resources, template uses with level and literal parameters, smoke/API/contract/performance tests, health checks, rollback, manual approval.
     /// v3: repository scripts a step runs (python scripts/x.py, bash ./x.sh, Bash@3/PythonScript@0/PowerShell@2/AzureCLI@2 file paths) as LocalScript
-    /// steps with the script path, interpreter, tolerated failure (|| …) and whether the path exists in the snapshot.</summary>
-    public const int Version = 3;
+    /// steps with the script path, interpreter, tolerated failure (|| …) and whether the path exists in the snapshot.
+    /// v4 (2026-12-13, audit of Pipeline Review on a real project archive): whole-line script comments are not commands; list-valued template parameters
+    /// («dependsOn: [Migrate]», a «dependsOn» default list) are kept, so stage dependencies passed through templates resolve; steps inside
+    /// template-time «${{ if … }}» / «${{ each … }}» insertions are read (they may run); a Container App revision state poll is a health check; a
+    /// status-function parameter («runCondition: succeeded()») is kept, so «condition: ${{ parameters.runCondition }}» resolves.</summary>
+    public const int Version = 4;
     public DomainAnalyzerInfo Info { get; } = SourceEvidenceAnalyzer.Info(SourceEvidenceDomain.CiCd, "CI/CD pipeline analyzer", Version, 1,
         ["Azure Pipelines", "GitHub Actions", "GitLab CI", "Jenkins"], [],
         ["Pipelines", "Triggers", "Stages", "Jobs", "Job and stage dependencies", "Conditions", "Steps by kind", "Artifacts published/consumed", "Pipeline and repository resources",
@@ -60,6 +64,9 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         (R(@"\b(pact(-broker)?\s+(verify|can-i-deploy|publish)|schemathesis|openapi-diff|oasdiff|graphql-inspector)"), PipelineStepKind.ContractTest, "contract checks"),
         (R(@"\b(k6\s+run|jmeter\s+-n|artillery\s+run|locust\b|nbomber)"), PipelineStepKind.PerformanceTest, "performance tests"),
         (R(@"\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr)\b[^\n]*(/health|/healthz|/ready|/readiness|/alive|/liveness|/ping)\b"), PipelineStepKind.HealthCheck, "health check"),
+        // v4 (2026-12-13, a deploy template's «Wait for new revision to reach Running»): polling the new Container App revision's
+        // running/health state after the update — the platform's health verdict on the revision, not a functional test.
+        (R(@"\baz\s+containerapp\s+revision\s+show\b(?=[\s\S]*\b(runningState|healthState)\b)"), PipelineStepKind.HealthCheck, "Container App revision state check"),
         (R(@"\b(kubectl\s+rollout\s+undo|helm\s+rollback)\b"), PipelineStepKind.Rollback, "rollback"),
         (R(@"\baz\s+webapp\s+deployment\s+slot\s+swap\b"), PipelineStepKind.ApplicationDeploy, "slot swap"),
     ];
@@ -133,12 +140,15 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
             var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
             if (node["parameters"] is { Kind: YamlKind.Map } p)
                 foreach (var (key, value) in p.Entries.Take(40))
-                    if (value.Kind == YamlKind.Scalar && !SourceEvidenceRedaction.SensitiveKey(key) && SourceEvidenceRedaction.SafeLiteral(key, value.Value) is { } safe)
+                    if (value.Kind == YamlKind.Scalar && !SourceEvidenceRedaction.SensitiveKey(key) && ParameterLiteral(key, value.Value) is { } safe)
                         parameters[SourceEvidenceRedaction.SafePath(key)] = safe;
                     // 2026-12-11 (Pipeline Review security checks): a comparison of a parameter with a literal — «enforce: ${{ eq(parameters.environment,
                     // 'qa') }}» — is kept as written, so the review can tell per environment whether a scan blocks. Nothing else that is an expression.
                     else if (value.Kind == YamlKind.Scalar && !SourceEvidenceRedaction.SensitiveKey(key) && ParameterComparison.IsMatch(value.Value ?? ""))
                         parameters[SourceEvidenceRedaction.SafePath(key)] = value.Value!.Trim();
+                    // v4: a list of names («dependsOn: [Migrate]») is kept as «[Migrate]», so a stage's «dependsOn: ${{ parameters.dependsOn }}» resolves.
+                    else if (NameList(key, value) is { } list)
+                        parameters[SourceEvidenceRedaction.SafePath(key)] = list;
             TemplateUses.Add(new PipelineTemplateUse
             {
                 Template = SourceEvidenceRedaction.SafePath(template), ResolvedPath = resolved is null ? null : SourceEvidenceRedaction.SafePath(resolved),
@@ -177,6 +187,20 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
             Variables.Add(SourceEvidenceRedaction.SafePath(name));
             Context.PendingConfiguration.Add(new(File.Path, line, name, raw ?? "", $"{SourceDomainText.Label(Platform)} variables", FileEnvironment, SourceEvidenceRedaction.SensitiveKey(name)));
         }
+    }
+
+    /// <summary>v4: a template parameter's literal value — a safe literal, or a status-function condition («runCondition: succeeded()»,
+    /// «condition: succeededOrFailed()») so a step's «condition: ${{ parameters.runCondition }}» resolves instead of reading as a custom condition.</summary>
+    internal static string? ParameterLiteral(string key, string? raw) =>
+        raw is not null && Regex.IsMatch(raw.Trim(), @"^(succeeded|succeededOrFailed|always|failed|canceled)\(\)$", RegexOptions.IgnoreCase) ? raw.Trim()
+            : SourceEvidenceRedaction.SafeLiteral(key, raw);
+
+    /// <summary>v4: a YAML list of plain names (stage/job names, versions) as «[a, b]»; null for anything else (paths, expressions, maps, secrets).</summary>
+    internal static string? NameList(string key, YamlNode value)
+    {
+        if (value.Kind != YamlKind.Seq || SourceEvidenceRedaction.SensitiveKey(key) || value.Items.Count > 20) return null;
+        if (value.Items.Any(i => i.Kind != YamlKind.Scalar || i.Value is null || !Regex.IsMatch(i.Value, @"^[A-Za-z0-9_.\-]{1,80}$"))) return null;
+        return $"[{string.Join(", ", value.Items.Select(i => i.Value))}]";
     }
 
     internal sealed record StepMeta(string? Condition, bool ContinueOnError, string? Phase, int Order, List<string> Published, List<PipelineArtifactUse> Consumed)
@@ -280,8 +304,10 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
             if (parameter.Str("name") is { } pn)
             {
                 b.Parameters.Add(SourceEvidenceRedaction.SafePath(pn));
-                if (parameter["default"] is { Kind: YamlKind.Scalar } d && !SourceEvidenceRedaction.SensitiveKey(pn) && SourceEvidenceRedaction.SafeLiteral(pn, d.Value) is { } safe)
+                if (parameter["default"] is { Kind: YamlKind.Scalar } d && !SourceEvidenceRedaction.SensitiveKey(pn) && ParameterLiteral(pn, d.Value) is { } safe)
                     b.ParameterDefaults[SourceEvidenceRedaction.SafePath(pn)] = safe;
+                else if (parameter["default"] is { Kind: YamlKind.Seq } dl && NameList(pn, dl) is { } list)
+                    b.ParameterDefaults[SourceEvidenceRedaction.SafePath(pn)] = list;
             }
         if (doc["parameters"] is { Kind: YamlKind.Map } parameterMap) foreach (var (pn, _) in parameterMap.Entries) b.Parameters.Add(SourceEvidenceRedaction.SafePath(pn));
         Variables(b, doc["variables"]);
@@ -352,6 +378,13 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
     {
         foreach (var step in steps.Where(s => s.Kind == YamlKind.Map))
         {
+            // v4: «- ${{ if … }}:» / «- ${{ else }}:» / «- ${{ each x in … }}:» insert their steps at template time. They are read in place (they may
+            // run — the expression is not evaluated here); an «each» body stands for every item.
+            if (step.Entries.Count == 1 && step.Entries[0].Key.TrimStart().StartsWith("${{", StringComparison.Ordinal) && step.Entries[0].Value.Kind == YamlKind.Seq)
+            {
+                order = Steps(b, step.Entries[0].Value.Items, stage, job, environment, phase, order);
+                continue;
+            }
             var display = step.Str("displayName") ?? step.Str("name");
             var wd = step.Str("workingDirectory") ?? step["inputs"]?.Str("workingDirectory");
             var meta = new StepMeta(SafeExpression(step.Str("condition")), step.Str("continueOnError") is "true" or "True", phase is null ? null : SourceEvidenceRedaction.SafePath(phase), order++, [], []);
@@ -477,8 +510,18 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
     }
 
     /// <summary>One step per command family a script runs. The script text itself is never stored.</summary>
+    /// <summary>v4 (2026-12-13, an image evidence template: «# RepoDigests is populated by `docker push`» made a provenance step a push,
+    /// «# same reason the docker build steps use it» made the Trivy gate a container build): whole-line comments (#, REM, ::) and PowerShell
+    /// &lt;# … #&gt; blocks are not commands. Trailing comments stay — a «#» inside a quoted value cannot be told apart without a shell parser.</summary>
+    internal static string WithoutComments(string script)
+    {
+        var text = Regex.Replace(script, @"<#[\s\S]*?#>", "");
+        return string.Join('\n', text.Split('\n').Select(l => Regex.IsMatch(l, @"^\s*(#|::|REM\b)", RegexOptions.IgnoreCase) ? "" : l));
+    }
+
     private static void Script(PipelineBuilder b, string script, string name, string? stage, string? job, string? workingDirectory, string? environment, int line)
     {
+        script = WithoutComments(script);
         var found = false;
         foreach (var (pattern, kind, tool) in Commands)
         {

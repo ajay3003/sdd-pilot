@@ -70,7 +70,7 @@ public sealed class PipelineReviewDashboardTests : BunitContext
         page.Find("[data-testid=pr-status] .sd-pill").ClassList.Should().Contain("sd-pill-partial").And.NotContain("sd-pill-attention", "stale evidence is amber, never red");
         var state = page.Find("[data-testid=pr-state]");
         state.GetAttribute("data-state").Should().Be("NeedsReanalysis");
-        page.Find("[data-testid=pr-evidence-versions]").TextContent.Should().Contain("v1").And.Contain("v2");
+        page.Find("[data-testid=pr-evidence-versions]").TextContent.Should().Contain("v1").And.Contain("v4", "Pipeline Review needs CI/CD evidence v4 since 2026-12-13");
         page.Find("[data-testid=pr-reanalyze]").GetAttribute("href").Should().Be("source-analysis");
 
         page.FindAll("[data-testid=pr-tabs] [role=tab]").Select(t => t.TextContent).Should().Equal("Overview", "Flow", "Findings", "Tests", "Security", "Environments", "Dependencies", "Changes");
@@ -302,7 +302,7 @@ public sealed class PipelineReviewSidebarStatusTests : BunitContext
         ApplicabilityEvaluator.Evaluate("pipeline-review", baseInput).Status.Should().Be(ApplicabilityStatus.NotApplicable);
         var outdated = ApplicabilityEvaluator.Evaluate("pipeline-review", baseInput with { CiCdEvidenceOutdated = true, CiCdEvidenceVersion = 1 });
         outdated.Status.Should().Be(ApplicabilityStatus.NeedsRefresh);
-        outdated.Reason.Should().Contain("v1").And.Contain("v2");
+        outdated.Reason.Should().Contain("v1").And.Contain("v4", "Pipeline Review needs CI/CD evidence v4 since 2026-12-13");
         ScoreSemantics.Label(ApplicabilityStatus.NeedsRefresh).Should().Be("Needs refresh");
         ScoreSemantics.ExcludedFromQuality(ApplicabilityStatus.NeedsRefresh).Should().BeTrue();
         ApplicabilityEvaluator.Evaluate("pipeline-review", new ProjectApplicabilityInput { CiCdEvidenceOutdated = true }).Status

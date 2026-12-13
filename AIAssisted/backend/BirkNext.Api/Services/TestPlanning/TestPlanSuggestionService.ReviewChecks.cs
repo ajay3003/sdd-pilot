@@ -130,9 +130,14 @@ public sealed partial class TestPlanSuggestionService
             $"{PipelineReviewCaseChecks.SnapshotMarker}{review.SourceSnapshotId}:r{review.RulesVersion}", $"/pipeline-review?snapshot={review.SourceSnapshotId}&view=security",
             // 2026-12-12 (final hardening): a source archive is not a testmiljø — Environment null, the archive goes to Basis.
             null, c => PipelineReviewCaseChecks.IsReviewChecked(c.Edits),
-            c => PipelineReviewCaseChecks.Judge([.. PipelineReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], review.SecurityChecks, review.ArchiveName),
+            c => PipelineReviewCaseChecks.Judge([.. PipelineReviewCaseChecks.ChecksOf(c.Edits).Select(k => k.Id)], review.SecurityChecks, PipelineSource(review), PipelineReviewCaseChecks.ScopeOf(c.Edits)),
             c => c.EffectiveStepExpected.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
             Basis: $"{review.ArchiveName} (kildegjennomgang, ikke et testmiljø)"), ct);
+
+    /// <summary>2026-12-13: the snapshot a Pipeline Review verdict comes from — archive, analysis time, fingerprint (an older import of the same
+    /// archive name must be recognisable in the Why).</summary>
+    private static string PipelineSource(PipelineReviewResult review) =>
+        PipelineReviewCaseChecks.SourceLabel(review.ArchiveName, review.SourceAnalyzedAt, review.SourceFingerprint);
 
     /// <summary>Pipeline Review → Testplans: the project's plans with cases naming Pipeline Review checks or using the tool (archived flagged, deleted
     /// left out); each case with its latest result by Pipeline Review and what <paramref name="review"/> says now.</summary>
@@ -154,7 +159,7 @@ public sealed partial class TestPlanSuggestionService
                 return new PipelineReviewCheckedCaseView(caseId, c.Edits.TemplateValues?.GetValueOrDefault("Fast test-ID") ?? "", c.EffectiveTitle, [.. checks.Select(k => k.Label)], unknown)
                 {
                     Recorded = recorded,
-                    Now = review is null || checks.Count == 0 ? null : PipelineReviewCaseChecks.Judge([.. checks.Select(k => k.Id)], review.SecurityChecks, review.ArchiveName),
+                    Now = review is null || checks.Count == 0 ? null : PipelineReviewCaseChecks.Judge([.. checks.Select(k => k.Id)], review.SecurityChecks, PipelineSource(review), PipelineReviewCaseChecks.ScopeOf(c.Edits)),
                 };
             }).ToList();
             list.Add(new(plan.Id, plan.PlanName, plan.SeedKey, row.Lifecycle == ArchivedState, plan.Kind?.ToString(), views));

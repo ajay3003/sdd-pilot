@@ -647,6 +647,20 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var plan = page.Locator("[data-testid=prt-plan]", new() { HasText = "Sikkerhetsskanning i pipelines" }).First;
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 planId = await plan.GetAttributeAsync("data-plan");
+                // 2026-12-13 (user: «I thought Trivy was already scanning»): what the current M2LB.zip's YAML says, case by case. Trivy gates the
+                // image before the push and blocks in QA only (SEC-01, SEC-11); MSDO is a disabled placeholder, judged on the 24 backend
+                // pipelines for SEC-06 and on the 2 frontend pipelines for SEC-07; the nightly rescan is configured (SEC-08).
+                ILocator Case(string id) => plan.Locator("[data-testid=prt-case]", new() { Has = page.Locator(".prt-id", new() { HasTextRegex = new Regex($"^\\s*{id}\\s*$") }) });
+                async Task<string> WhyAsync(string id) => Flat(await Case(id).GetByTestId("prt-case-now").TextContentAsync() ?? "");
+                foreach (var (id, now) in new[] { ("SEC-01", "passed"), ("SEC-11", "passed"), ("SEC-06", "failed"), ("SEC-07", "failed"), ("SEC-08", "passed") })
+                    await Assertions.Expect(Case(id)).ToHaveAttributeAsync("data-now", now, new() { Timeout = 60000 });
+                var sec06 = await WhyAsync("SEC-06");
+                sec06.Should().Contain("24 backend pipelines").And.Contain("security-devops-scan.yml").And.NotContain("frontend-dev");
+                var sec07 = await WhyAsync("SEC-07");
+                sec07.Should().Contain("2 frontend pipelines (frontend-dev, frontend-qa)").And.Contain("Check for vulnerable packages").And.NotContain("26 ");
+                (await WhyAsync("SEC-08")).Should().Contain("registered in Azure DevOps");
+                (await WhyAsync("SEC-11")).Should().Contain("Image scan blocks (QA/prod)");
+                output.WriteLine($"[tt-pr] SEC-06 why «{sec06[..Math.Min(220, sec06.Length)]}» · SEC-07 why «{sec07[..Math.Min(260, sec07.Length)]}»");
                 var judged = plan.Locator("[data-testid=prt-case][data-now=passed], [data-testid=prt-case][data-now=failed]");
                 (await judged.CountAsync()).Should().BeGreaterThan(0, "the M2LB pipelines judge the plan's cases now");
                 var record = page.GetByTestId("prt-record");

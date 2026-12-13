@@ -46,7 +46,7 @@ internal static partial class PipelineSecurityRules
         var deployedEnvironments = ctx.Deployments.Select(d => d.Environment).Where(e => !string.IsNullOrWhiteSpace(e)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(e => e, StringComparer.OrdinalIgnoreCase).ToList();
         string Envs(EffectivePipeline p) => string.Join(", ", ctx.Deployments.Where(d => d.Pipeline == p.Id).Select(d => d.Environment).Distinct(StringComparer.OrdinalIgnoreCase));
         var placeholders = ctx.Pipelines.ToDictionary(p => p.Id, Placeholders, StringComparer.Ordinal);
-        return
+        List<PipelineSecurityCheck> checks =
         [
             PlaceholderCheck(ctx, placeholders),
             CodeScanCheck(ctx, delivery, placeholders, Envs),
@@ -55,7 +55,20 @@ internal static partial class PipelineSecurityRules
             BlocksCheck(ctx),
             RescanCheck(ctx, deployedEnvironments),
         ];
+        // 2026-12-13: every line of a delivery pipeline says whether it is frontend or backend, so a case can be judged on its own pipelines.
+        var areas = delivery.GroupBy(p => ctx.Name(p.Id), StringComparer.Ordinal).ToDictionary(g => g.Key, g => Area(g.First()), StringComparer.Ordinal);
+        return [.. checks.Select(c => c with { Lines = [.. c.Lines.Select(l => l with { Area = areas.GetValueOrDefault(l.Pipeline) })] })];
     }
+
+    [GeneratedRegex(@"(^|[/\\_.\-])(frontend|front-end|spa)([/\\_.\-]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex FrontendNamed();
+
+    /// <summary>«frontend» when the pipeline's file or name says so, or it builds/tests a JavaScript frontend or deploys a static web app;
+    /// otherwise «backend».</summary>
+    private static string Area(EffectivePipeline p) =>
+        FrontendNamed().IsMatch(p.Definition.File) || FrontendNamed().IsMatch(p.Name)
+        || p.Steps.Any(s => s.Step.Kind == PipelineStepKind.FrontendTest || s.Step.Tool is "frontend build" or "npm/yarn install" or "npm task" or "Azure Static Web App")
+            ? "frontend" : "backend";
 
     /// <summary>Security-named templates that run no scanner, and security-named steps marked disabled.</summary>
     private static List<(string What, string File, int Line)> Placeholders(EffectivePipeline p)
@@ -96,10 +109,13 @@ internal static partial class PipelineSecurityRules
         {
             var scan = p.Steps.FirstOrDefault(IsCodeScan);
             var placeholder = placeholders[p.Id].FirstOrDefault();
+            // 2026-12-13 (user on SEC-07 «Frontend sikkerhetsskannes»): say what does run, so «no code scan» is not read as «no scan at all».
+            var other = p.Steps.Where(s => IsScan(s) && !IsCodeScan(s)).Select(s => s.Step.Name).Distinct(StringComparer.Ordinal).Take(4).ToList();
+            var runs = other.Count == 0 ? " No other security scan runs either." : $" Runs instead (not a code scan): {string.Join(", ", other.Select(n => $"«{n}»"))}.";
             return scan is not null
                 ? new PipelineCheckLine(ctx.Name(p.Id), envs(p), PipelineCheckResult.Pass, $"«{scan.Step.Name}» ({scan.Step.Tool})", scan.File, scan.Step.Line)
                 : new PipelineCheckLine(ctx.Name(p.Id), envs(p), PipelineCheckResult.Fail,
-                    placeholder.What is { } what ? $"No code scan: {what}." : "No code scan (MSDO, CodeQL, Sonar, Semgrep …) in this pipeline.", placeholder.File ?? p.Definition.File, placeholder.Line);
+                    (placeholder.What is { } what ? $"No code scan: {what}." : "No code scan (MSDO, CodeQL, Sonar, Semgrep …) in this pipeline.") + runs, placeholder.File ?? p.Definition.File, placeholder.Line);
         }).ToList();
         var missing = lines.Count(l => l.Result == PipelineCheckResult.Fail);
         return new(id, Label(id), missing == 0 ? PipelineCheckResult.Pass : PipelineCheckResult.Fail,
@@ -228,6 +244,8 @@ internal static partial class PipelineSecurityRules
         return new(id, Label(id), missing.Count == 0 ? PipelineCheckResult.Pass : PipelineCheckResult.Fail,
             missing.Count == 0 ? $"Every deployed environment ({string.Join(", ", deployedEnvironments)}) is re-scanned on a schedule ({schedule})."
                 + (lines.Any(l => l.Result == PipelineCheckResult.NotApplicable) ? " Production: not deployed yet." : "")
+                // 2026-12-13: a schedule in YAML runs only when the pipeline is registered in Azure DevOps — not visible in the source.
+                + " Configured in the YAML; whether the pipeline is registered in Azure DevOps and its schedule runs is not visible in the source."
                 : $"Not re-scanned on a schedule: {string.Join(", ", missing)}.", lines);
     }
 

@@ -67,18 +67,26 @@ internal sealed class EffectivePipeline
 
     private string? SubN(string? value, Dictionary<string, string> parameters) => value is null ? null : Sub(value, parameters);
 
+    /// <summary>2026-12-13: a list parameter («dependsOn: ${{ parameters.dependsOn }}» with «[Build, MigrationScript]») becomes its items; «[]» none.</summary>
+    private IEnumerable<string> SubList(string value, Dictionary<string, string> parameters)
+    {
+        var v = Sub(value, parameters).Trim();
+        if (!(v.StartsWith('[') && v.EndsWith(']'))) return [v];
+        return v[1..^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.Trim('\'', '"')).Where(x => x.Length > 0);
+    }
+
     private void Add(PipelineDefinition def, string? outerStage, string? outerJob, Dictionary<string, string> parameters, string? origin, double baseOrder, int depth,
         IReadOnlyDictionary<string, PipelineDefinition> templates)
     {
         double O(double inner) => depth == 0 ? inner : baseOrder + (inner + 1) / Math.Pow(100, depth);
         foreach (var s in def.Stages)
-            Stages.Add(new EStage(Sub(s.Name, parameters), SubN(s.DisplayName, parameters), s.DependsOn.Select(d => Sub(d, parameters)).ToList(), s.DependsOnDeclared,
+            Stages.Add(new EStage(Sub(s.Name, parameters), SubN(s.DisplayName, parameters), s.DependsOn.SelectMany(d => SubList(d, parameters)).ToList(), s.DependsOnDeclared,
                 SubN(s.Condition, parameters), O(s.Order), def.File, s.Line, origin));
         foreach (var j in def.JobDetails)
         {
             var stage = j.Stage is null ? outerStage : Sub(j.Stage, parameters);
             var name = Sub(j.Name, parameters);
-            Jobs.Add(new EJob(JobKey(stage, name), stage, name, SubN(j.DisplayName, parameters), j.DependsOn.Select(d => Sub(d, parameters)).ToList(), j.DependsOnDeclared,
+            Jobs.Add(new EJob(JobKey(stage, name), stage, name, SubN(j.DisplayName, parameters), j.DependsOn.SelectMany(d => SubList(d, parameters)).ToList(), j.DependsOnDeclared,
                 SubN(j.Condition, parameters), j.Deployment, SubN(j.Environment, parameters), j.Strategy, j.ContinueOnError, O(j.Order), def.File, j.Line, origin));
         }
         foreach (var step in def.Steps.Where(s => s.Kind != PipelineStepKind.Template))

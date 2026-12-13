@@ -281,9 +281,12 @@ public static class PipelineFindingIds
 
 public static class PipelineReviewText
 {
-    public const int RulesVersion = 1;
-    /// <summary>CI/CD evidence version Pipeline Review needs (job dependencies, conditions, artifacts, resources, template uses).</summary>
-    public const int RequiredCiCdVersion = 2;
+    /// <summary>2: 2026-12-13 security checks scoped per pipeline area (frontend/backend), Why texts name what does run.</summary>
+    public const int RulesVersion = 2;
+    /// <summary>CI/CD evidence version Pipeline Review needs (job dependencies, conditions, artifacts, resources, template uses). 4 (2026-12-13):
+    /// v3 evidence counted script comments as commands (a «docker push» in a comment was a push) and lost list-valued template parameters
+    /// (stage «dependsOn» passed through templates), so its pushes, builds and test gating were wrong — analyze the source again.</summary>
+    public const int RequiredCiCdVersion = 4;
     public const string Boundary = "Read from pipeline definitions in the selected Source Analysis snapshot. A step in a definition means the pipeline intends to run it — " +
         "not that it ran, passed or deployed. Approvals and checks configured in Azure DevOps are not visible in YAML.";
     public const string ApprovalNotAssessable = "Approval checks are not assessable from YAML alone (Azure DevOps environment approvals and checks live outside the repository).";

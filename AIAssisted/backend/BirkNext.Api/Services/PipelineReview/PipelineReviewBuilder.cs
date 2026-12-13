@@ -15,7 +15,7 @@ namespace BirkNext.Api.Services.PipelineReview;
 /// </summary>
 public static class PipelineReviewBuilder
 {
-    public const string NeedsReanalysis = "This source snapshot was analyzed before CI/CD evidence v2 (job dependencies, conditions, artifacts, resources, template uses). Analyze the archive again in Source Analysis.";
+    public static readonly string NeedsReanalysis = $"This source snapshot was analyzed with older CI/CD evidence than Pipeline Review needs (v{PipelineReviewText.RequiredCiCdVersion}: job dependencies, conditions, template uses and parameters, script comments). Analyze the archive again in Source Analysis.";
     private static readonly PipelineStepKind[] DeployKinds = [PipelineStepKind.ApplicationDeploy, PipelineStepKind.InfrastructureDeploy, PipelineStepKind.DatabaseMigration];
 
     public static ValidationCategory? Category(PipelineStepKind kind) => kind switch

@@ -13,8 +13,10 @@ namespace BirkNext.PipelineReview
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PipelineCheckResult { Pass, Fail, NotFound, NotApplicable }
 
-    /// <summary>What one pipeline (in one environment, when it has one) shows for a check, with where it is written.</summary>
-    public sealed record PipelineCheckLine(string Pipeline, string? Environment, PipelineCheckResult Result, string Detail, string? File = null, int Line = 0);
+    /// <summary>What one pipeline (in one environment, when it has one) shows for a check, with where it is written. <paramref name="Area"/>
+    /// (2026-12-13): «frontend» or «backend» for a delivery pipeline, null for anything else — so a testplan case can be judged on the
+    /// pipelines it is about (<see cref="BirkNext.TestPlanning.PipelineReviewCaseChecks.Scoped"/>).</summary>
+    public sealed record PipelineCheckLine(string Pipeline, string? Environment, PipelineCheckResult Result, string Detail, string? File = null, int Line = 0, string? Area = null);
 
     /// <summary>One security check over all pipelines of the snapshot.</summary>
     public sealed record PipelineSecurityCheck(string Id, string Label, PipelineCheckResult Result, string Summary, List<PipelineCheckLine> Lines);
@@ -81,6 +83,52 @@ namespace BirkNext.TestPlanning
 
         public static IReadOnlyList<PipelineReviewCheckName> ChecksOf(TestCaseEdits edits) => Parse(TechnicalCaseTemplates.Value(edits, Key)).Checks;
 
+        /// <summary>2026-12-13 (user on M2LB: SEC-06 «MSDO/SAST kjører i backend-pipelinene» and SEC-07 «Frontend sikkerhetsskannes» both said
+        /// «26 pipelines …»): which pipelines the case is about — «frontend», «backend» (every delivery pipeline that is not frontend) or a part of
+        /// a pipeline name, separated by «;». Empty = every pipeline.</summary>
+        public const string ScopeKey = "pipeline-review-scope";
+
+        public static IReadOnlyList<string> ParseScope(string? value) =>
+            [.. (value ?? "").Split([';', ',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+        public static IReadOnlyList<string> ScopeOf(TestCaseEdits edits) => ParseScope(TechnicalCaseTemplates.Value(edits, ScopeKey));
+
+        public static bool InScope(PipelineCheckLine line, IReadOnlyList<string> scope) => scope.Count == 0
+            || scope.Any(t => string.Equals(t, line.Area, StringComparison.OrdinalIgnoreCase) || line.Pipeline.Contains(t, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The source a verdict was judged on: the archive, when its snapshot was analyzed and its fingerprint — so a result from an older
+        /// import of the same archive name is recognisable (2026-12-13: the «Fails» on M2LB came from a snapshot of an earlier M2LB.zip).</summary>
+        public static string SourceLabel(string? archive, DateTimeOffset analyzedAt, string? fingerprint) =>
+            string.IsNullOrWhiteSpace(archive) ? "" : $"{archive} (snapshot analyzed {analyzedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC{(string.IsNullOrWhiteSpace(fingerprint) ? "" : $", {fingerprint[..Math.Min(12, fingerprint.Length)]}")})";
+
+        /// <summary>A check judged only on the pipelines in <paramref name="scope"/>: its lines filtered and its result and summary computed from
+        /// them. «No placeholder scans» lists only failing pipelines, so none in scope is a pass; any other check with none in scope found nothing.</summary>
+        public static PipelineSecurityCheck Scoped(PipelineSecurityCheck check, IReadOnlyList<string> scope)
+        {
+            if (scope.Count == 0) return check;
+            var lines = check.Lines.Where(l => InScope(l, scope)).ToList();
+            var judged = lines.Where(l => l.Result != PipelineCheckResult.NotApplicable).ToList();
+            var names = judged.Select(l => l.Pipeline).Distinct(StringComparer.Ordinal).ToList();
+            var area = string.Join("/", scope);
+            string What(int n) => $"{area} pipeline{(n == 1 ? "" : "s")}";
+            static string List(IReadOnlyList<string> items) => items.Count <= 6 ? string.Join(", ", items) : $"{string.Join(", ", items.Take(6))} and {items.Count - 6} more";
+            if (judged.Count == 0)
+                return check.Id == PipelineSecurityCheckIds.PlaceholderScans && check.Result != PipelineCheckResult.NotFound
+                    ? check with { Result = PipelineCheckResult.Pass, Summary = $"No placeholder scan in the {What(2)}.", Lines = lines }
+                    : check with { Result = PipelineCheckResult.NotFound, Summary = $"No {What(2)} to judge in this snapshot.", Lines = lines };
+            var failed = judged.Where(l => l.Result == PipelineCheckResult.Fail).ToList();
+            var details = (failed.Count > 0 ? failed : judged).Select(l => l.Detail).Distinct(StringComparer.Ordinal).Take(2).ToList();
+            if (failed.Count > 0)
+            {
+                var failedNames = failed.Select(l => l.Pipeline).Distinct(StringComparer.Ordinal).ToList();
+                var count = failedNames.Count == names.Count ? $"{failedNames.Count} {What(failedNames.Count)}" : $"{failedNames.Count} of {names.Count} {What(names.Count)}";
+                return check with { Result = PipelineCheckResult.Fail, Summary = $"{count} ({List(failedNames)}): {string.Join(" ", details)}", Lines = lines };
+            }
+            if (judged.Any(l => l.Result == PipelineCheckResult.Pass))
+                return check with { Result = PipelineCheckResult.Pass, Summary = $"All {names.Count} {What(names.Count)} ({List(names)}): {string.Join(" ", details)}", Lines = lines };
+            return check with { Result = PipelineCheckResult.NotFound, Summary = $"Nothing to judge in the {What(2)}: {string.Join(" ", details)}", Lines = lines };
+        }
+
         public static bool IsReviewChecked(TestCaseEdits edits) => ChecksOf(edits).Count > 0;
 
         /// <summary>A plan with at least one such case: Testplaner shows «Sjekkes av Pipeline Review».</summary>
@@ -89,8 +137,9 @@ namespace BirkNext.TestPlanning
         /// <summary>
         /// The case's verdict from one review: Failed when any named check fails on any pipeline; Passed only when every named check passed;
         /// partly checked when some passed and others found nothing to judge; not checked when none could be judged (no pipeline of that kind).
+        /// With a <paramref name="scope"/> (the case's «Pipelines i Pipeline Review») each check is judged on those pipelines only.
         /// </summary>
-        public static ReviewCaseVerdict Judge(IReadOnlyList<string> checkIds, IReadOnlyList<PipelineSecurityCheck> results, string source)
+        public static ReviewCaseVerdict Judge(IReadOnlyList<string> checkIds, IReadOnlyList<PipelineSecurityCheck> results, string source, IReadOnlyList<string>? scope = null)
         {
             var names = Known.Where(k => checkIds.Contains(k.Id, StringComparer.OrdinalIgnoreCase)).ToList();
             if (names.Count == 0) return new(ReviewCaseVerdictKind.NotChecked, "The case names no check of Pipeline Review.", []);
@@ -98,7 +147,7 @@ namespace BirkNext.TestPlanning
             var judged = new List<(PipelineReviewCheckName Name, PipelineCheckResult Result, string Summary)>();
             foreach (var name in names)
             {
-                var check = results.FirstOrDefault(r => string.Equals(r.Id, name.Id, StringComparison.OrdinalIgnoreCase));
+                var check = results.FirstOrDefault(r => string.Equals(r.Id, name.Id, StringComparison.OrdinalIgnoreCase)) is { } found ? Scoped(found, scope ?? []) : null;
                 if (check is null) { judged.Add((name, PipelineCheckResult.NotFound, "Not assessed in this review.")); continue; }
                 judged.Add((name, check.Result, check.Summary));
                 lines.AddRange(check.Lines.Where(l => l.Result != PipelineCheckResult.NotApplicable)

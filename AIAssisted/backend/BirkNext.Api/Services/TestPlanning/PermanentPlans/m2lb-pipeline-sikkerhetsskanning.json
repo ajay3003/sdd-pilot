@@ -298,7 +298,8 @@
       "testType": "Security",
       "technical": {
         "tools": "Pipeline Review",
-        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans"
+        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans",
+        "pipeline-review-scope": "backend"
       },
       "sourceNote": "M2LB (11): .pipeline/templates/security-devops-scan.yml er en deaktivert plassholder («Microsoft Security DevOps (disabled)», bare echo).",
       "knownDeviation": "Forventet Feilet med dagens kilde: malen er deaktivert."
@@ -332,7 +333,8 @@
       "testType": "Security",
       "technical": {
         "tools": "Pipeline Review",
-        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans"
+        "pipeline-review-checks": "Code scan (SAST/MSDO) runs; No placeholder scans",
+        "pipeline-review-scope": "frontend"
       },
       "sourceNote": "M2LB (11): Frontend/.pipeline/templates/build.yml bruker security-devops-scan.yml (deaktivert). NuGet-sjekken for sårbare pakker kjører, men er ikke en kodeskanning.",
       "knownDeviation": "Forventet Feilet med dagens kilde, med mindre teamet har besluttet at frontend-skanning ikke er med."
