@@ -160,7 +160,7 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             await page.GetByTestId("psi-import").ClickAsync();
             await Assertions.Expect(page.GetByTestId("psi-done")).ToBeVisibleAsync(new() { Timeout = 1200000 });
             var states = await page.GetByTestId("psi-queue-item").EvaluateAllAsync<string[]>("is => is.map(i => i.dataset.file + '=' + i.dataset.state)");
-            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
+            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
             await RealM2lbImport.MakeCurrentAsync(page);
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "b-1-import.png"), FullPage = true });

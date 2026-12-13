@@ -424,7 +424,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         await page.GetByTestId("psi-import").ClickAsync();
         await Assertions.Expect(page.GetByTestId("psi-done")).ToBeVisibleAsync(new() { Timeout = 1200000 });
         var states = await page.GetByTestId("psi-queue-item").EvaluateAllAsync<string[]>("is => is.map(i => i.dataset.file + '=' + i.dataset.state)");
-        states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
+        states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
         await page.GetByTestId("psi-close").ClickAsync();
         await RealM2lbImport.MakeCurrentAsync(page);
         return (states, hadImport);
@@ -548,7 +548,15 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await Assertions.Expect(us4.Locator("[data-testid=sto-bar] .ui-statusbar-track")).ToHaveAttributeAsync("aria-label",
                 $"Bestått 0 · Feilet 0 · Blokkert 0 · Ikke kjørt 0 · Uten testtilfelle {us4Scenarios} av {us4Scenarios} {(us4Scenarios == 1 ? "scenario" : "scenarioer")}");
             await Assertions.Expect(us4.Locator("[data-testid=sto-bar] .ui-statusbar-caption")).ToHaveTextAsync("ikke testet");
-            await Assertions.Expect(us1).ToHaveAttributeAsync("data-tone", "Red"); // tasks completed, no pass
+            // 2026-12-13 (status honesty): tasks completed and nothing run yet is grey «Ikke vurdert» (red «Må følges opp» is only for a real
+            // failure, step 3), and the story is still in the «Må følges opp» filter, which also keeps completed stories with no pass.
+            await Assertions.Expect(us1).ToHaveAttributeAsync("data-tone", "Neutral");
+            await Assertions.Expect(us1.GetByTestId("sto-tone")).ToHaveTextAsync("Ikke vurdert");
+            await page.Locator("[data-testid=sto-filter][data-filter=FollowUp]").ClickAsync();
+            await Assertions.Expect(us1).ToBeVisibleAsync();
+            await Assertions.Expect(us4).ToBeVisibleAsync();
+            await page.Locator("[data-testid=sto-filter][data-filter=All]").ClickAsync();
+            await Assertions.Expect(us6).ToBeVisibleAsync();
             var us1Before = await BaselineAsync(us1);
             await AssertBannerAsync(page, 2, 1, [us1, us4, us6]);
             await AssertOnlyChangedAsync(page, [Overview009]);

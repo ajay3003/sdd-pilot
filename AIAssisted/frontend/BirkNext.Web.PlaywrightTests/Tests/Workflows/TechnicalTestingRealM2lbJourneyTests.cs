@@ -114,7 +114,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             Log("Import queue: " + string.Join(" | ", states));
             states.Should().HaveCount(1 + componentNames.Count);
             states[0].Should().StartWith("M2LB.zip=");
-            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
+            states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
             await RealM2lbImport.MakeCurrentAsync(page);
             Log("Current application: " + (await page.GetByTestId("pi-current-application").InnerTextAsync()).Replace('\n', ' '));
