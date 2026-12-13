@@ -154,7 +154,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         "Performance test definitions, data profiles, runs, baselines and drift history; Active CDC run history",
         "UI automation flows and run history (App_Data/critical-e2e)",
         "Test Data: registered, source-candidate and observed assets (App_Data/test-data registry), their approvals, requirements and bindings, session identities and generated XML fixtures",
-        "BirkNext-owned authenticated browser sessions, the running local HTTPS proxy session (and the dedicated browser it opened), Browser Companion pairings, captured API credentials, temporary security-classification test contexts",
+        "BirkNext-owned authenticated browser sessions, the running local HTTPS proxy session (and the dedicated browser it opened), Browser Companion pairings, captured API credentials, the APIs remembered from earlier proxy sessions (Sign-in per API), temporary security-classification test contexts",
         "Diagnostic, reachability and review caches",
         "Project Import archives staged for commit (memory and staging directory)",
         "Delivery Management: reporting projects, delivery snapshots, comparisons and saved Delivery Reports (report history)",
@@ -349,6 +349,8 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             await Step(warnings, "local HTTPS proxy session", async () => { if (services.GetService<LocalHttpsProxyService>() is { } proxy) await proxy.StopForLocalDataResetAsync(); });
             await Step(warnings, "Browser Companion pairings", () => { services.GetService<BrowserCompanionService>()?.UnpairAll(); return Task.CompletedTask; });
             await Step(warnings, "captured API credentials", () => { services.GetService<TransientAuthenticatedApiContextStore>()?.InvalidateAll(); return Task.CompletedTask; });
+            // 2026-12-13: Sign-in per API's memory of the APIs earlier proxy sessions called (pages and operation names) goes with the sessions.
+            await Step(warnings, "APIs remembered from earlier proxy sessions", () => { services.GetService<ApiSignInKnownApis>()?.Forget(); return Task.CompletedTask; });
             await Step(warnings, "security classification test contexts", () => { services.GetService<ClassificationTestContextStore>()?.ClearAll(); return Task.CompletedTask; });
             // 2026-12-09 (one seeding rule): the Skolenærvær default setup is applied again after a reset that removed the settings it filled.
             // 2026-12-11: only by the seed engine (never when Integration Quality Review → Skolenærvær opens); its Altinn values go to Connected Systems.

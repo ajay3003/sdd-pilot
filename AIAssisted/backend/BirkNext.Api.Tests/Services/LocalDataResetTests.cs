@@ -112,6 +112,25 @@ public sealed class LocalDataResetTests : IDisposable
         Assert.Contains(result.ClearedDomains, d => d.Contains("domain extensions", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>2026-12-13: Sign-in per API remembers the APIs earlier proxy sessions called; a local data reset forgets them for every environment.</summary>
+    [Fact]
+    public async Task Reset_ForgetsTheApisRememberedFromEarlierProxySessions()
+    {
+        var known = new BirkNext.Api.Services.LocalHttpsProxy.ApiSignInKnownApis();
+        known.Remember("m2lb-qa", [new BirkNext.LocalHttpsProxy.ObservedCall { Host = "app.example.test", Path = "/api/person/graphql", Method = "POST", BearerSent = true, GraphQlOperationName = "SearchBarn" }]);
+        known.Remember("m2lb-dev", [new BirkNext.LocalHttpsProxy.ObservedCall { Host = "dev.example.test", Path = "/api/skole/graphql", Method = "POST", BearerSent = true }]);
+        Assert.NotEmpty(known.For("m2lb-qa", null));
+        var services = new ServiceCollection().AddSingleton(known).BuildServiceProvider();
+        var coordinator = new LocalDataResetCoordinator(new FakeDatabaseReset(), _db, new LocalDataResetState(StatePath), services, NullLogger<LocalDataResetCoordinator>.Instance);
+
+        var result = await coordinator.ResetAsync();
+
+        Assert.Equal("Completed", result.Status);
+        Assert.Empty(known.For("m2lb-qa", null));
+        Assert.Empty(known.For("m2lb-dev", null));
+        Assert.Contains(result.ClearedDomains, d => d.Contains("APIs remembered from earlier proxy sessions", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Reset_IsIdempotent_OnAnEmptyApplication()
     {
