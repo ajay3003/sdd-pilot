@@ -1,0 +1,162 @@
+@implements IDisposable
+@* 2026-12-13: a tool's readiness, the same on every Verktøy page — at the top of the setup, directly above Run. A coloured left edge and an
+   icon in the state's tone (Ready green, Ready with limits orange, Not ready red, Checking blue), the state, one plain line, «checked HH:mm»
+   with «Check again» (a read-only re-check: never the target, never saved), the list of what is missing or limited with the place that fixes
+   it, and the latest saved result or run. The state comes from ReadinessReport, so the card, the title pill and Run never disagree.
+   The list is a kit Details: open by default when something is missing, then the person's choice (reported state, never flipped). *@
+<section class="@UiClass.Join("ui-readiness", $"ui-color-{UiClass.Color(Report.Color)}", Class)" tabindex="-1" @ref="_root"
+         data-ui-readiness data-state="@Report.State" data-testid="@TestId" aria-labelledby="@HeadingId" @attributes="AdditionalAttributes">
+    <div class="ui-readiness-head">
+        <span class="ui-readiness-icon"><Icon Name="Report.Icon" /></span>
+        <div class="ui-readiness-text">
+            <h2 class="ui-readiness-title" id="@HeadingId"><span class="ui-readiness-kicker">@T("Readiness")</span> <span data-testid="@Part("state")">@StateLabel</span></h2>
+            <p class="ui-readiness-line" data-testid="@Part("line")" role="status" aria-live="polite">@Report.Line</p>
+        </div>
+        <div class="ui-readiness-check">
+            @if (Report.CheckedAt is { } at)
+            {
+                <span class="ui-readiness-checked" data-testid="@Part("checked")" title="@T("When readiness was last checked. The check is read-only: nothing is sent to the target and nothing is saved.")">@T("checked") @at.ToLocalTime().ToString("HH:mm")</span>
+            }
+            @if (OnCheckAgain.HasDelegate)
+            {
+                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowCirclepath" OnClick="() => OnCheckAgain.InvokeAsync()"
+                        Disabled="@(Report.State == ToolReadinessState.Checking)"
+                        Title="@(Report.State == ToolReadinessState.Checking ? T("The check is running.") : T("Checks readiness again. Read-only: nothing is sent to the target and nothing is saved."))"
+                        data-testid="@Part("check-again")">@T("Check again")</Button>
+            }
+        </div>
+    </div>
+    @if (Report.Items.Count > 0)
+    {
+        <Details Class="ui-readiness-items" Quiet="true" Open="@IsOpen" OpenChanged="v => _userOpen = v" SummaryTestId="@Part("toggle")"
+                 Summary="@ItemsSummary">
+            <ul class="ui-readiness-list" data-testid="@Part("items")">
+                @foreach (var item in Report.Items)
+                {
+                    <li @key="@($"{item.Blocking}|{item.Text}")" class="@UiClass.Join("ui-readiness-item", item.Blocking ? "is-blocking" : "is-limit")" data-blocking="@(item.Blocking ? "true" : "false")">
+                        <Icon Name="@(item.Blocking ? IconName.XMarkOctagon : IconName.ExclamationmarkTriangle)" Label="@(item.Blocking ? T("Missing") : T("Limit"))" />
+                        <span>@item.Text</span>
+                        @if (item.FixHref is { Length: > 0 })
+                        {
+                            <a class="ui-readiness-fix" href="@item.FixHref" data-testid="@Part("fix")">@(item.FixLabel ?? T("Fix"))</a>
+                        }
+                    </li>
+                }
+            </ul>
+        </Details>
+    }
+    @if (Latest is { Length: > 0 } || LatestContent is not null)
+    {
+        <p class="ui-readiness-latest" data-testid="@Part("latest")">
+            <Icon Name="IconName.Clock" />
+            <span class="ui-readiness-latest-label">@T("Latest saved"):</span>
+            @if (LatestContent is not null) { @LatestContent } else { <span>@Latest</span> }
+            @if (LatestHref is { Length: > 0 }) { <a class="ui-readiness-fix" href="@LatestHref" data-testid="@Part("latest-link")">@(LatestLinkText ?? T("Open"))</a> }
+        </p>
+    }
+    @ChildContent
+</section>
+
+@code {
+    private ElementReference _root;
+    private bool? _userOpen;
+    private bool _focusPending;
+    private ReadinessAnchor? _attached;
+    private Func<Task>? _reveal;
+
+    /// <summary>The readiness to show; its state decides the tone, the icon and the label.</summary>
+    [Parameter, EditorRequired] public ReadinessReport Report { get; set; } = ReadinessReport.Checking();
+    /// <summary>The read-only re-check. Omit it when the page cannot check again.</summary>
+    [Parameter] public EventCallback OnCheckAgain { get; set; }
+    /// <summary>The latest saved result or run, in one short line («Run 13.12 14:02 · 3 findings»). Empty: nothing saved yet.</summary>
+    [Parameter] public string? Latest { get; set; }
+    [Parameter] public RenderFragment? LatestContent { get; set; }
+    [Parameter] public string? LatestHref { get; set; }
+    [Parameter] public string? LatestLinkText { get; set; }
+    /// <summary>Shared with the page's <see cref="ReadinessPill"/>: a pill click scrolls here, opens the list and focuses the card.</summary>
+    [Parameter] public ReadinessAnchor? Anchor { get; set; }
+    /// <summary>«en» (tool pages, default) or «nb» (Manual and Technical Testing).</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    [Parameter] public string TestId { get; set; } = "readiness-card";
+    [Parameter] public string? HeadingId { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private const string WhatsMissing = "What's missing";
+
+    private bool IsOpen => _userOpen ?? Report.State == ToolReadinessState.NotReady;
+
+    private string StateLabel => Language == "nb" ? Report.State switch
+    {
+        ToolReadinessState.Ready => "Klar",
+        ToolReadinessState.ReadyWithLimits => "Klar med begrensninger",
+        ToolReadinessState.NotReady => "Ikke klar",
+        _ => "Sjekker …",
+    } : Report.Label;
+
+    private string ItemsSummary
+    {
+        get
+        {
+            var missing = Report.Missing.Count;
+            var limits = Report.Limits.Count;
+            var missingText = T(WhatsMissing) + " (" + missing + ")";
+            var limitsText = T("Limits") + " (" + limits + ")";
+            return missing > 0 && limits > 0 ? missingText + " · " + limitsText : missing > 0 ? missingText : limitsText;
+        }
+    }
+
+    protected override void OnInitialized() => HeadingId ??= $"ui-readiness-{Guid.NewGuid():N}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!ReferenceEquals(_attached, Anchor))
+        {
+            _reveal ??= RevealAsync;
+            _attached?.Detach(_reveal);
+            _attached = Anchor;
+            _attached?.Attach(_reveal);
+            if (_attached?.TakePending() == true) await RevealAsync();
+        }
+        if (_focusPending)
+        {
+            _focusPending = false;
+            // Focus scrolls the card into view; a runtime without a real DOM (tests, prerender) simply has nothing to focus.
+            try { await _root.FocusAsync(); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>Opens the list (when there is one) and moves focus to the card, which scrolls it into view.</summary>
+    public Task RevealAsync()
+    {
+        if (Report.Items.Count > 0) _userOpen = true;
+        _focusPending = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        if (_reveal is not null) _attached?.Detach(_reveal);
+    }
+
+    private string? Part(string part) => TestId is { Length: > 0 } ? $"{TestId}-{part}" : null;
+
+    private string T(string en) => Language != "nb" ? en : en switch
+    {
+        "Readiness" => "Klar til kjøring",
+        "checked" => "sjekket",
+        "Check again" => "Sjekk på nytt",
+        "The check is running." => "Sjekken kjører.",
+        "Checks readiness again. Read-only: nothing is sent to the target and nothing is saved." => "Sjekker på nytt. Bare lesing: ingenting sendes til målet og ingenting lagres.",
+        "When readiness was last checked. The check is read-only: nothing is sent to the target and nothing is saved." => "Når det sist ble sjekket. Sjekken bare leser: ingenting sendes til målet og ingenting lagres.",
+        WhatsMissing => "Dette mangler",
+        "Limits" => "Begrensninger",
+        "Missing" => "Mangler",
+        "Limit" => "Begrensning",
+        "Fix" => "Rett opp",
+        "Latest saved" => "Sist lagret",
+        "Open" => "Åpne",
+        _ => en,
+    };
+}

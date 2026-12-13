@@ -137,6 +137,28 @@
         </div>
     </Card>
 
+    <Card Title="ReadinessCard" Icon="IconName.CheckmarkCircle" Description="A tool's readiness at the top of its setup, directly above Run: the state in one tone (left edge and icon), one plain line, «checked HH:mm» with «Check again» (read-only), what is missing with the place that fixes it, and the latest saved result. When Run is disabled, its reason is this line." data-ui-component="ReadinessCard">
+        <ReadinessCard Report="@_galleryReady" OnCheckAgain="() => { }" Latest="Run 13.12 14:02 · 3 findings" LatestHref="#" TestId="gallery-readiness-ready" Anchor="_galleryAnchor" />
+        <ReadinessCard Report="@_galleryLimited" OnCheckAgain="() => { }" TestId="gallery-readiness-limited" />
+        <ReadinessCard Report="@_galleryNotReady" OnCheckAgain="() => { }" TestId="gallery-readiness-not-ready" />
+        <ReadinessCard Report="@ReadinessReport.Checking()" TestId="gallery-readiness-checking" />
+    </Card>
+
+    <Card Title="ReadinessPill" Icon="IconName.CircleFill" Description="The readiness in the page's title row: the same tones and icon as the card, its tooltip the readiness line. A click scrolls to the card, opens it and focuses it." data-ui-component="ReadinessPill">
+        <div class="ui-gallery-row">
+            <ReadinessPill Report="@_galleryReady" Anchor="_galleryAnchor" TestId="gallery-pill-ready" />
+            <ReadinessPill Report="@_galleryLimited" TestId="gallery-pill-limited" />
+            <ReadinessPill Report="@_galleryNotReady" TestId="gallery-pill-not-ready" />
+            <ReadinessPill Report="@ReadinessReport.Checking()" TestId="gallery-pill-checking" />
+        </div>
+    </Card>
+
+    <Card Title="PageTitleRow" Icon="IconName.FileText" Description="A page's title row: the h1, what sits beside it, and a Status slot at the right (the tool pages' ReadinessPill). The app's PageHeader uses it." data-ui-component="PageTitleRow">
+        <PageTitleRow Title="Example tool">
+            <Status><ReadinessPill Report="@_galleryNotReady" TestId="gallery-title-pill" /></Status>
+        </PageTitleRow>
+    </Card>
+
     <Card Title="Toast" Icon="IconName.Bell" Description="A one-time notice over the page (top right) that something just happened elsewhere, with the action that fixes it. Stays until closed." data-ui-component="Toast">
         <Button Variant="ButtonVariant.Secondary" OnClick="() => _toast = true">Show a toast</Button>
         @if (_toast)
@@ -279,6 +301,11 @@
     private bool _check = true;
     private bool _optionA = true, _optionB;
     private bool _toast;
+    private readonly ReadinessAnchor _galleryAnchor = new();
+    private static readonly DateTimeOffset _galleryChecked = new(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);
+    private static readonly ReadinessReport _galleryReady = ReadinessReport.From([], "Ready to run: the target, the engine and the sign-in are in place.", _galleryChecked);
+    private static readonly ReadinessReport _galleryLimited = ReadinessReport.From([new("No sign-in: only public pages are reviewed", Blocking: false, "#", "Open Target Environment")], "Ready to run.", _galleryChecked, "Ready to run without sign-in: only public pages are reviewed.");
+    private static readonly ReadinessReport _galleryNotReady = ReadinessReport.From([new("No target URL in the active Target Environment", FixHref: "#", FixLabel: "Configure target"), new("The k6 engine is not installed", FixHref: "#", FixLabel: "Open engines")], "Ready to run.", _galleryChecked, notReadyLine: "Cannot run yet: 2 things are missing.");
     private static readonly IReadOnlyList<Select.Item> _selectItems = [new("/api/a", "/api/a — Area A"), new("/api/b", "/api/b — Area B")];
     [Inject] private IServiceProvider Services { get; set; } = default!;
     private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;

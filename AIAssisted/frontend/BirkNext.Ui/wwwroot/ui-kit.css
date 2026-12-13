@@ -463,3 +463,25 @@
 .ui-fact-row-label { font-weight: 600; color: var(--ui-color-neutral-text-default); }
 .ui-fact-row-value { min-width: 0; overflow-wrap: anywhere; color: var(--ui-color-neutral-text-default); }
 .ui-fact-row-secondary { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
+/* ── Readiness (2026-12-13): ReadinessCard above Run, ReadinessPill in the title row, PageTitleRow. One tone per state:
+   Ready success, Ready with limits warning, Not ready danger, Checking info. The left edge and the icon carry the tone; text carries the meaning. */
+.ui-readiness { display: flex; flex-direction: column; gap: var(--ui-space-2); margin: var(--ui-space-3) 0; padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-c-border-subtle); border-left: 4px solid var(--ui-c-base); border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-background-default); scroll-margin-top: 4rem; }
+.ui-readiness:focus-visible { outline: none; box-shadow: var(--ui-focus-ring); }
+.ui-readiness-head { display: flex; align-items: flex-start; gap: var(--ui-space-3); flex-wrap: wrap; }
+.ui-readiness-icon { flex: none; display: inline-flex; color: var(--ui-c-text); font-size: 1.25rem; padding-top: 0.125rem; }
+.ui-readiness-text { flex: 1 1 18rem; min-width: 0; }
+.ui-readiness-title { margin: 0; font-size: 1rem; font-weight: 600; color: var(--ui-c-text); }
+.ui-readiness-kicker { color: var(--ui-color-neutral-text-subtle); font-weight: 400; }
+.ui-readiness-kicker::after { content: ":"; }
+.ui-readiness-line { margin: var(--ui-space-1) 0 0; color: var(--ui-color-neutral-text-default); }
+.ui-readiness-check { display: inline-flex; align-items: center; gap: var(--ui-space-2); margin-left: auto; color: var(--ui-color-neutral-text-subtle); font-size: 0.875rem; }
+.ui-readiness-list { margin: var(--ui-space-1) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ui-space-1); }
+.ui-readiness-item { display: flex; align-items: baseline; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-readiness-item.is-blocking > .ui-icon { color: var(--ui-color-danger-text-subtle); }
+.ui-readiness-item.is-limit > .ui-icon { color: var(--ui-color-warning-text-subtle); }
+.ui-readiness-fix { font-weight: 600; }
+.ui-readiness-latest { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; margin: 0; color: var(--ui-color-neutral-text-subtle); font-size: 0.875rem; }
+.ui-readiness-latest-label { font-weight: 600; }
+.ui-page-title-row { display: flex; align-items: center; gap: var(--ui-space-2); flex-wrap: wrap; }
+.ui-page-title-row > h1 { margin-bottom: 0; }
+.ui-page-title-status { margin-left: auto; display: inline-flex; align-items: center; gap: var(--ui-space-2); }

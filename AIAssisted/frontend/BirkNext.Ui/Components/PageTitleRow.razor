@@ -1,0 +1,23 @@
+@* 2026-12-13: a page's title row — the h1, what sits beside it (an «About this page» tip) and a Status slot at the right (the tool pages'
+   ReadinessPill). The app's PageHeader renders its title through this row, so every page that shows a status shows it in the same place.
+   Status sits outside the h1, so the heading's accessible name stays the title. *@
+<div class="@UiClass.Join("ui-page-title-row", Class)" data-ui-page-title-row @attributes="AdditionalAttributes">
+    <h1 class="@UiClass.Join("ui-page-title", HeadingClass)">@Title</h1>
+    @TitleContent
+    @if (Status is not null)
+    {
+        <div class="ui-page-title-status" data-ui-page-status>@Status</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>Beside the title (e.g. an info tip).</summary>
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+    /// <summary>At the right end of the row: the page's status (a <see cref="ReadinessPill"/> on the tool pages).</summary>
+    [Parameter] public RenderFragment? Status { get; set; }
+    /// <summary>The page's own class on the h1 (kept for its styles and tests).</summary>
+    [Parameter] public string? HeadingClass { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

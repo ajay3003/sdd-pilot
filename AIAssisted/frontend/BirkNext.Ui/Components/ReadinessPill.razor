@@ -1,0 +1,32 @@
+@* 2026-12-13: the readiness in a page's title row («Readiness: Ready», «Ready with limits», «Not ready · 2 missing», «Checking…»): a kit
+   StatusPill in the same tones and icon as the page's ReadinessCard, its tooltip the readiness line. A click runs OnClick (e.g. a page with
+   tabs shows the setup) and then scrolls to the card, opens its list and focuses it (through the shared ReadinessAnchor). *@
+<StatusPill Text="@PillText" Color="@Report.Color" Icon="@Report.Icon" Tooltip="@Report.Line" AriaLabel="@($"{PillText}. {Report.Line}")"
+            Pulse="@(Report.State == ToolReadinessState.Checking)" OnClick="ClickAsync" Class="@UiClass.Join("ui-readiness-pill", Class)"
+            data-ui-readiness-pill data-state="@Report.State" data-testid="@TestId" />
+
+@code {
+    [Parameter, EditorRequired] public ReadinessReport Report { get; set; } = ReadinessReport.Checking();
+    /// <summary>The same anchor as the page's <see cref="ReadinessCard"/>.</summary>
+    [Parameter] public ReadinessAnchor? Anchor { get; set; }
+    /// <summary>Runs before the reveal: e.g. switch to the tab that holds the card.</summary>
+    [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>«en» (tool pages, default) or «nb».</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    [Parameter] public string TestId { get; set; } = "readiness-pill";
+    [Parameter] public string? Class { get; set; }
+
+    private string PillText => Language != "nb" ? Report.PillText : Report.State switch
+    {
+        ToolReadinessState.Ready => "Klar",
+        ToolReadinessState.ReadyWithLimits => "Klar med begrensninger",
+        ToolReadinessState.NotReady => Report.Missing.Count > 0 ? $"Ikke klar · {Report.Missing.Count} mangler" : "Ikke klar",
+        _ => "Sjekker …",
+    };
+
+    private async Task ClickAsync()
+    {
+        if (OnClick.HasDelegate) await OnClick.InvokeAsync();
+        if (Anchor is not null) await Anchor.RevealAsync();
+    }
+}

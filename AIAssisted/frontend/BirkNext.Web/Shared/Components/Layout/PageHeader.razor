@@ -3,14 +3,16 @@
 
 <div class="page-header">
     <div class="page-header-left">
-        @if (TitleContent is null)
+        @if (TitleContent is null && Status is null)
         {
             <h1>@Title</h1>
         }
         else
         {
-            @* Something beside the title (e.g. the PageInfoTip "About this page" icon), kept outside the h1 so the heading's name stays the title. *@
-            <div class="page-header-title"><h1>@Title</h1>@TitleContent</div>
+            @* Something beside the title (e.g. the PageInfoTip "About this page" icon) and the page's status (2026-12-13: the tool pages'
+               ReadinessPill), kept outside the h1 so the heading's name stays the title. The row is the kit's PageTitleRow, so every page shows
+               its status in the same place. *@
+            <PageTitleRow Title="@Title" TitleContent="@TitleContent" Status="@Status" Class="page-header-title" />
         }
         @if (!string.IsNullOrWhiteSpace(Description))
         {
@@ -34,6 +36,8 @@
     [Parameter]                 public string? Description { get; set; }
     [Parameter]                 public RenderFragment? ChildContent { get; set; }
     [Parameter]                 public RenderFragment? TitleContent { get; set; }
+    /// <summary>The page's status at the right of the title row (a kit ReadinessPill on the Verktøy pages).</summary>
+    [Parameter]                 public RenderFragment? Status { get; set; }
     [Parameter]                 public bool ShowProjectSelector { get; set; }
     /// <summary>False when the page has its own Project Sources prompt for the empty state (one prompt per page).</summary>
     [Parameter]                 public bool ProjectSelectorOffersImport { get; set; } = true;
