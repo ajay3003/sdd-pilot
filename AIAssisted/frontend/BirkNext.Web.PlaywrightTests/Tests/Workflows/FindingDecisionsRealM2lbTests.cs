@@ -52,8 +52,15 @@ public sealed class FindingDecisionsRealM2lbTests(ITestOutputHelper output) : IA
             await page.GotoAsync(Url("dependency-review"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("dr-landing")).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("dr-landing-primary")).ToContainTextAsync("M2LB", new() { Timeout = 60000 });
-            await page.GetByTestId("dr-landing-run").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("dr-result")).ToBeVisibleAsync(new() { Timeout = 600000 });
+            // The landing opens M2LB's stored review (an earlier class may have made one) and keeps it on screen while «Review again» runs; the
+            // new run then replaces it and opens on Summary. So wait for THIS review — a new run id and the button free again — before deciding.
+            var landingRun = page.GetByTestId("dr-landing-run");
+            await Assertions.Expect(landingRun).ToBeEnabledAsync(new() { Timeout = 240000 });
+            var storedRun = await page.GetByTestId("dr-result").CountAsync() > 0 ? await page.GetByTestId("dr-result").GetAttributeAsync("data-run") : null;
+            await landingRun.ClickAsync();
+            if (storedRun is null) await Assertions.Expect(page.GetByTestId("dr-result")).ToBeVisibleAsync(new() { Timeout = 600000 });
+            else await Assertions.Expect(page.GetByTestId("dr-result")).Not.ToHaveAttributeAsync("data-run", storedRun, new() { Timeout = 600000 });
+            await Assertions.Expect(landingRun).ToBeEnabledAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("dr-landing-reviewed")).ToBeVisibleAsync(new() { Timeout = 120000 });
             var firstRun = await page.GetByTestId("dr-result").GetAttributeAsync("data-run");
             await page.GetByTestId("dr-kpi-findings").ClickAsync();

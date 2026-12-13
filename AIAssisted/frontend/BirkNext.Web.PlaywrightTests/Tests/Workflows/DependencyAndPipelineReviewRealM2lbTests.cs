@@ -59,11 +59,16 @@ public sealed class DependencyAndPipelineReviewRealM2lbTests(ITestOutputHelper o
 
             // 2. Review M2LB's dependencies (a stored, read-only review of the imported files).
             var runButton = page.GetByTestId("dr-landing-run");
+            await Assertions.Expect(runButton).ToBeEnabledAsync(new() { Timeout = 240000 });
             output.WriteLine($"[DR{++step}] Run: «{(await runButton.InnerTextAsync()).Trim()}»");
+            var result = page.GetByTestId("dr-result");
+            // A stored review stays on screen while «Review again» runs: wait for THIS review (a new run id, the button free again).
+            var storedRun = await result.CountAsync() > 0 ? await result.GetAttributeAsync("data-run") : null;
             var started = DateTime.UtcNow;
             await runButton.ClickAsync();
-            var result = page.GetByTestId("dr-result");
-            await Assertions.Expect(result).ToBeVisibleAsync(new() { Timeout = 600000 });
+            if (storedRun is null) await Assertions.Expect(result).ToBeVisibleAsync(new() { Timeout = 600000 });
+            else await Assertions.Expect(result).Not.ToHaveAttributeAsync("data-run", storedRun, new() { Timeout = 600000 });
+            await Assertions.Expect(runButton).ToBeEnabledAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("dr-landing-reviewed")).ToBeVisibleAsync(new() { Timeout = 120000 });
             var kpis = (await page.GetByTestId("dr-kpis").InnerTextAsync()).Replace('\n', ' ');
             output.WriteLine($"    reviewed in {(DateTime.UtcNow - started).TotalSeconds:0} s · {await page.GetByTestId("dr-result-identity").InnerTextAsync()} · KPIs: {kpis}");
