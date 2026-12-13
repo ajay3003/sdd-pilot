@@ -9,12 +9,11 @@
     margin: 0 auto;
 }
 
-/* ── Header actions ────────────────────────────────────────────────────────── */
-
-.it-header-actions {
+/* Report actions (2026-12-13: moved from the page header to the top of the report). */
+.it-report-actions {
     display: flex;
+    justify-content: flex-end;
     gap: 0.5rem;
-    flex-shrink: 0;
 }
 
 /* ── Input card ───────────────────────────────────────────────────────────── */

@@ -57,10 +57,10 @@
                 @if (plannedOnly > 0) { <li data-testid="atp-sum-planned-only">@plannedOnly scenario@(plannedOnly == 1 ? "" : "er") uten testtilfelle utelates: Azure DevOps tar imot testtilfeller, ikke scenarioer.</li> }
                 @if (excludedCases > 0) { <li data-testid="atp-sum-excluded">@excludedCases testtilfelle@(excludedCases == 1 ? "" : "r") som er fjernet fra testplanen, eksporteres ikke (status «Fjernet» i Planlegg og klargjør).</li> }
             </ul>
-            <p class="gsx-muted" data-testid="atp-file-intro">Last ned testtilfellene som Excel/CSV og importer dem i Azure DevOps. Testplan og testgrupper må eventuelt opprettes eller velges i Azure DevOps.
+            <p class="gsx-muted" data-testid="atp-file-intro">Last ned testtilfellene som Excel/CSV og importer dem i Azure DevOps.
                 <span data-testid="atp-file-safe">Ingenting blir endret i Azure DevOps.</span>
                 <span class="gar-help" data-testid="atp-file-reminder">Anbefaling: la testleder se over testtilfellene før eksport. BirkNext har ingen egen godkjenning av testplaner; hvert testtilfelle godkjennes for seg.</span></p>
-            @if (plannedOnly > 0) { <p class="gsx-muted msb-small" data-testid="atp-planned-only">@plannedOnly planlagt@(plannedOnly == 1 ? "" : "e") scenario@(plannedOnly == 1 ? "" : "er") uten testtilfelle eksporteres ikke (ingen testtilfeller blir laget for dem).</p> }
+            @* 2026-12-13: «planned only» is said once (atp-sum-planned-only above) and «the test suite must exist» once (the import guide). *@
             <BirkNext.Web.Components.AdoExportWizard Draft="Draft" ProjectKey="@ProjectKey" CanWrite="CanWrite" Dirty="Dirty" OnExported="LoadHistoryAsync" />
         }
         else

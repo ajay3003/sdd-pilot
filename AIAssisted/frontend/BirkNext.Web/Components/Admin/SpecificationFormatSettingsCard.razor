@@ -29,7 +29,6 @@
     }
     else
     {
-        @if (_message is not null) { <p class="gsx-notice" role="status" data-testid="sfx-message">@_message</p> }
         @if (_error is not null) { <p class="gsx-error" role="alert" data-testid="sfx-error">@_error</p> }
 
         <div class="gsx-panel">
@@ -88,10 +87,36 @@
             </div>
         }
 
-        <div class="gar-actions">
-            <button type="button" class="btn-primary btn-sm" disabled="@(!CanSave)" @onclick="SaveAsync" data-testid="sfx-save">@(_busy ? "Saving …" : "Save")</button>
-            @if (_draft != Selected?.Format) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="Reset" data-testid="sfx-cancel">Cancel</button> }
-        </div>
+        @* 2026-12-13 layout rule: what each format supports helps choose it, so it sits with the choice, above Save. Save is the kit ActionBar with
+           why it is disabled; the reconciliation below is its own read-only tool with its own button. *@
+        @if (_consumers is { Count: > 0 })
+        {
+            <details class="gsx-panel" data-testid="sfx-consumers">
+                <summary class="gsx-panel-title">Support in BirkNext modules (what each format gives)</summary>
+                <div class="table-responsive">
+                    <table class="settings-table">
+                        <thead><tr><th>Module</th><th>Spec Kit</th><th>OpenSpec</th><th>Basis</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in _consumers)
+                            {
+                                <tr><th scope="row">@c.Module</th><td>@Support(c.SpecKit)</td><td data-support="@c.OpenSpec">@Support(c.OpenSpec)</td><td>@c.Basis</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+        @* Read-only: the note in «Format» says why nothing can be changed, so no disabled Save repeats it. *@
+        @if (_view.CanWrite)
+        {
+            <ActionBar Label="Save the specification format" Class="sfx-save-bar" data-testid="sfx-save-bar" WhyTestId="sfx-save-why"
+                       Summary="@(Selected is { } target ? $"Applies to future imports of {target.ApplicationName}; nothing already imported is reprocessed." : null)"
+                       DisabledReason="@SaveDisabledReason">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(!CanSave)" Busy="@_busy" OnClick="SaveAsync" data-testid="sfx-save">@(_busy ? "Saving …" : "Save")</Button>
+                @if (_draft != Selected?.Format) { <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Disabled="@_busy" OnClick="Reset" data-testid="sfx-cancel">Cancel</Button> }
+            </ActionBar>
+        }
+        @if (_message is not null) { <p class="gsx-notice" role="status" data-testid="sfx-message">@_message</p> }
 
         @if (Selected is { Projects.Count: > 0 } withProjects)
         {
@@ -131,23 +156,6 @@
             </details>
         }
 
-        @if (_consumers is { Count: > 0 })
-        {
-            <details class="gsx-panel" data-testid="sfx-consumers">
-                <summary class="gsx-panel-title">Support in BirkNext modules</summary>
-                <div class="table-responsive">
-                    <table class="settings-table">
-                        <thead><tr><th>Module</th><th>Spec Kit</th><th>OpenSpec</th><th>Basis</th></tr></thead>
-                        <tbody>
-                            @foreach (var c in _consumers)
-                            {
-                                <tr><th scope="row">@c.Module</th><td>@Support(c.SpecKit)</td><td data-support="@c.OpenSpec">@Support(c.OpenSpec)</td><td>@c.Basis</td></tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </details>
-        }
     }
 </section>
 
@@ -174,6 +182,12 @@
 
     private SpecificationFormatApplication? Selected => _view?.Applications.FirstOrDefault(a => a.ApplicationKey == _applicationKey);
     private bool CanSave => _view is { CanWrite: true } && !_busy && Selected is { } s && _draft != s.Format && (_impact is not { RequiresConfirmation: true } || _confirmed);
+
+    /// <summary>Why Save cannot be pressed, beside it (null while saving or when it can be pressed).</summary>
+    private string? SaveDisabledReason => _busy || CanSave || _view is not { CanWrite: true } ? null
+        : Selected is { } s && _draft == s.Format ? "Choose another format to save a change."
+        : _impact is { RequiresConfirmation: true } && !_confirmed ? "Tick the confirmation under «Consequences of the change» first."
+        : null;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

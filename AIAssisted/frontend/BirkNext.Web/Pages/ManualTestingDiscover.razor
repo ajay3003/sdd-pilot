@@ -886,11 +886,6 @@
                             <h2 class="msb-detail-title" data-testid="mtd-detail-title" data-language="@(detailTitle.Translated ? "nb" : "original")">@(c.Story is not null && c.NumberInStory is { } acn ? $"{W.AcLabel(acn)} — {detailTitle.Text}" : detailTitle.Text)</h2>
                             <span class="msb-status msb-tone-@active.Status.Tone">@active.Status.Text</span>
                         </div>
-                        @* V9 (2026-11-26): the tester's next step first — above the fold, not after classification and evidence. *@
-                        <div class="msb-detail-actions mtw-primary-actions" data-testid="mtd-detail-actions">
-                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Class="mtw-primary-action" OnClick="() => PrepareOnlyAsync(c.CandidateId)" data-testid="mtd-detail-prepare">@(active.Prepared is { Cases: > 0 } ? "Lag enda et testtilfelle" : "Forbered testtilfelle")</Button>
-                                <Button Size="UiSize.Sm" OnClick="() => ToggleAsync(c.CandidateId)" data-testid="mtd-detail-select">@(_selected.Contains(c.CandidateId) ? "Fjern fra valget" : "Velg")</Button>
-                        </div>
                         @* Scenario details redesign (2026-11-26): what to expect, where the scenario is planned and what to do next come first; classification,
                            developer tests, readiness criteria and the source follow, the technical parts on demand. *@
                         @* 2026-12-01: no «Norsk oversettelse mangler – viser originalen» here. Finn og forstå does not translate; it only shows a Norwegian
@@ -917,6 +912,13 @@
                             }
                             <span class="mt-muted msb-small">Nye testtilfeller beholder koblingen til scenarioet@(c.Story is { } ks ? $" og {W.StoryLabel(ks)}" : "") automatisk.</span>
                         </section>
+                        @* 2026-12-13 layout rule (was V9 «next step first»): what the action builds on — expected result, testplans, existing test cases —
+                           comes first, then «Forbered testtilfelle»; classification, developer tests and readiness stay folded or follow it. All three are short,
+                           so the button stays near the top of the panel. *@
+                        <div class="msb-detail-actions mtw-primary-actions" data-testid="mtd-detail-actions">
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Class="mtw-primary-action" OnClick="() => PrepareOnlyAsync(c.CandidateId)" data-testid="mtd-detail-prepare">@(active.Prepared is { Cases: > 0 } ? "Lag enda et testtilfelle" : "Forbered testtilfelle")</Button>
+                                <Button Size="UiSize.Sm" OnClick="() => ToggleAsync(c.CandidateId)" data-testid="mtd-detail-select">@(_selected.Contains(c.CandidateId) ? "Fjern fra valget" : "Velg")</Button>
+                        </div>
 
                         <details class="mtw-more mtw-secondary" data-testid="mtd-detail-secondary">
                         <summary>Klassifisering, kilde og sporbarhet</summary>
@@ -2997,7 +2999,7 @@
                 {
                     <a class="btn btn-outline-secondary btn-sm" href="@($"{PlanRoute}?draft={active[0].PlanId}&case={Uri.EscapeDataString(active[0].CaseId)}")" data-testid="mtd-plans-primary">Åpne første testtilfelle</a>
                 }
-                @* V12 (MT-2): no second «Forbered testtilfelle» here: the panel has one primary action, at the top. *@
+                @* V12 (MT-2): no second «Forbered testtilfelle» here: the panel has one primary action, after the test cases. *@
             </div>
         </section>
     };

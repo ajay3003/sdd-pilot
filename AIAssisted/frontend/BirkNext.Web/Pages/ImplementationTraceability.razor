@@ -13,14 +13,9 @@
 
     <PageHeader Title="Change Traceability"
                 Description="Trace Azure DevOps work items through pull requests, commits and changed files.">
-        @if (_report is not null)
-        {
-            <div class="it-header-actions">
-                <PrimaryButton OnClick="Refresh">Reanalyse</PrimaryButton>
-                <PrimaryButton OnClick="ExportHtml">Export HTML</PrimaryButton>
-            </div>
-        }
     </PageHeader>
+    @* 2026-12-13 layout rule: no actions in the header above the setup. the header «reanalyse» button repeated «Refresh» beside «Load from Azure DevOps»;
+       «Export HTML» exports the report, so it sits at the top of the report (it-report-actions). *@
 
     @* ── ADO status banner ─────────────────────────────────────────────────── *@
     <p class="it-boundary" data-testid="ct-boundary">Change provenance shows which code changed for tracked work. It does not prove that a requirement is correctly implemented. Azure DevOps is optional: source-backed evidence is reviewed in <a href="implementation-review">Implementation Evidence Review</a>.</p>
@@ -144,6 +139,10 @@
         var report = _report;
 
         <div class="it-report">
+
+            <div class="it-report-actions" data-testid="it-report-actions">
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtml" Title="Download this report as an HTML file" data-testid="it-export-html">Export HTML</Button>
+            </div>
 
             @* ── KPI cards ── *@
             <div class="it-kpi-section" role="region" aria-label="Evidence summary">

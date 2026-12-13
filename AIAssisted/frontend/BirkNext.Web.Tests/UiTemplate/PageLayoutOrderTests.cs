@@ -39,6 +39,15 @@ public sealed class PageLayoutOrderTests
         { "Pages/DeliveryReporting.razor", ["@PreviewPanel()", "data-testid=\"dlr-suggestion\"", "data-testid=\"dlr-generate-period\"", "data-testid=\"dlr-generate-run\""] },
         { "Pages/SchemaStudio.razor", ["data-testid=\"ss-test-semantics\"", "TestId=\"ss-test-how\"", "data-testid=\"ss-run-scope\"", "data-testid=\"ss-run-tests\""] },
         { "Pages/Admin/SystemSettings.razor", ["Sections=\"@MaintenanceDiagnosticSections\"", "ContentAfterStatus=\"true\"", "<DataResetPanel"] },
+        // Second round (2026-12-13, the rows the first round left open).
+        { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
+        { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },
+        { "Pages/TestPlanSuggestions.razor", ["SpecificationScopePicker Changed=", "data-testid=\"tps-discover-run\"", "            @DiscoverySummary()\n            @if (_candidates.Count == 0)"] },
+        { "Pages/ImplementationTraceability.razor", ["</PageHeader>", "OnClick=\"FetchEvidence\"", "data-testid=\"it-report-actions\"", "data-testid=\"it-export-html\""] },
+        { "Components/Admin/SpecificationFormatSettingsCard.razor", ["data-testid=\"sfx-formats\"", "data-testid=\"sfx-impact\"", "data-testid=\"sfx-consumers\"", "data-testid=\"sfx-save-bar\"", "data-testid=\"sfx-message\"", "data-testid=\"sfx-quality\""] },
+        { "Components/Admin/TranslationSettingsCard.razor", ["data-testid=\"trx-settings\"", "data-testid=\"trx-advanced\"", "data-testid=\"trx-footer\"", "TestId=\"trx-test-running\"", "data-testid=\"trx-test-result\""] },
+        { "Pages/UiTestAutomationPlans.razor", ["data-testid=\"uta-only-suited\"", "data-testid=\"uta-tree\"", "data-testid=\"uta-link-bar\"", "data-testid=\"uta-link\"", "</ActionBar>\n                @if (_status is not null)"] },
+        { "Pages/ContractTesting.razor", ["data-testid=\"ct-env\"", "data-testid=\"ct-run-options\"", "data-testid=\"ct-base-path\"", "id=\"ct-base-help\""] },
     };
 
     [Theory]
@@ -49,6 +58,22 @@ public sealed class PageLayoutOrderTests
         var positions = markers.Select(m => (Marker: m, At: text.IndexOf(m, StringComparison.Ordinal))).ToList();
         positions.Where(p => p.At < 0).Select(p => p.Marker).Should().BeEmpty($"every marker is in {file} (a lost control fails here)");
         positions.Select(p => p.At).Should().BeInAscendingOrder($"in {file}: setup and explanation above the main action, results after it");
+    }
+
+    /// <summary>The duplicates the first round left open: each explanation is said once (audit rows «duplicates»).</summary>
+    [Theory]
+    [InlineData("Pages/ContractTesting.razor", "<dt>Runs against</dt>", 0)]
+    [InlineData("Pages/ContractTesting.razor", "data-testid=\"ct-base-path\"", 1)]
+    [InlineData("Components/ManualTesting/AdoTransferPanel.razor", "uten testtilfelle", 1)]
+    [InlineData("Components/ManualTesting/AdoTransferPanel.razor", "må eventuelt opprettes", 0)]
+    [InlineData("Components/AdoExportWizard.razor", "oppretter ikke", 1)]
+    [InlineData("Pages/ImplementationTraceability.razor", "Reanalyse", 0)]
+    public void An_explanation_or_control_is_said_once(string file, string text, int times)
+    {
+        var content = File.ReadAllText(Path.Combine(UiTemplatePaths.Web, file));
+        var count = 0;
+        for (var at = content.IndexOf(text, StringComparison.Ordinal); at >= 0; at = content.IndexOf(text, at + text.Length, StringComparison.Ordinal)) count++;
+        count.Should().Be(times, $"«{text}» in {file}");
     }
 
     [Fact]

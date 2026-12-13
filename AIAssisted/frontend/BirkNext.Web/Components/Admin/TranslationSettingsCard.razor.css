@@ -108,6 +108,9 @@ fieldset:disabled .trx-chip { cursor: default; opacity: .75; }
     background: var(--clr-danger-bg-light); border: 1px solid var(--clr-danger); }
 .trx-footer { position: sticky; bottom: 0; z-index: 1; margin: 0 -1.5rem -1.5rem; padding: .875rem 1.5rem; border-top: 1px solid var(--clr-border);
     background: var(--clr-surface-white); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+/* A Test translation result follows the bar (2026-12-13), so the bar no longer closes the card. */
+.trx-footer.has-result { margin-bottom: 0; border-radius: 0; }
+.trx-test-result { margin-top: .25rem; }
 .trx-footer.is-dirty { box-shadow: 0 -6px 16px -10px rgba(0, 0, 0, .25); }
 .trx-spacer { flex: 1 1 auto; }
 .trx-unsaved { background: var(--clr-warning-bg-light); border-color: var(--clr-warning-border); }

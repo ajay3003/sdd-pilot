@@ -187,36 +187,6 @@
                     </div>
                 </fieldset>
             }
-        @if (_testing)
-        {
-            <InlineLoading Class="trx-notice" TestId="trx-test-running" Text="@("Translating the sample sentence… The first translation after signing in starts the offline translator, which loads its language model and can take a few minutes on a new session. Later translations take seconds.")" />
-        }
-        @if (_test is { } t)
-        {
-            <div class="@(t.Ok ? "trx-notice" : "trx-warn")" data-testid="trx-test-result" role="status">
-                <p><strong>@(t.Ok ? "Translated" : "Not translated")</strong> — @t.Message</p>
-                <p class="trx-small">Sample: @t.Source</p>
-                @if (t.Translated is { } tr) { <p class="trx-small" data-testid="trx-test-text">Result: @tr</p> }
-            </div>
-        }
-        @* One action bar, sticky at the bottom of the card: unsaved changes are always next to Save. *@
-        <div class="trx-actions trx-footer @(_dirty ? "is-dirty" : "")">
-            @if (v.CanWrite)
-            {
-                @if (_dirty) { <span class="trx-unsaved" role="status"><span class="trx-dot" aria-hidden="true"></span>Unsaved changes</span> }
-                <span class="trx-muted trx-small" data-testid="trx-origin">@(v.Origin switch { "saved" => $"Saved{(v.UpdatedAt is { } at ? $" {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")}", "configuration" => "From the server configuration (not saved here yet)", _ => "Default settings (not saved yet)" })</span>
-                <span class="trx-spacer"></span>
-                <button type="button" class="btn-secondary" disabled="@(_busy || _dirty)" @onclick="TestAsync" data-testid="trx-test" title="@(_dirty ? "Save first" : "Translate one sample sentence with the saved settings")">Test translation</button>
-                @if (_dirty) { <button type="button" class="btn-secondary" disabled="@_busy" @onclick="ReloadAsync" data-testid="trx-discard">Discard</button> }
-                <button type="button" class="btn-primary" disabled="@(_busy || !_dirty)" @onclick="SaveAsync" data-testid="trx-save" title="@(_dirty ? "Save the translation settings" : "Nothing to save")">Save</button>
-            }
-            else
-            {
-                <p class="trx-muted" data-testid="trx-read-only">You can read these settings. Changing them needs the system-configuration permission.</p>
-                <span class="trx-muted trx-small" data-testid="trx-origin">@(v.Origin switch { "saved" => $"Saved{(v.UpdatedAt is { } at ? $" {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")}", "configuration" => "From the server configuration (not saved here yet)", _ => "Default settings (not saved yet)" })</span>
-            }
-        </div>
-
         @* Blazor alone owns "open": the summary click flips _advanced and the browser's own toggle is prevented. (An @ontoggle handler that
            flipped _advanced looped: setting "open" fires toggle, which flipped it back, which fired toggle again — the section flickered.) *@
         <details class="trx-advanced" open="@_advanced" data-testid="trx-advanced">
@@ -288,6 +258,37 @@
 
             </div>
         </details>
+
+        @* One action bar, sticky at the bottom of the card: unsaved changes are always next to Save. 2026-12-13 layout rule: everything Save
+           stores (Advanced included) is above it; the Test translation result comes after it. *@
+        <div class="trx-actions trx-footer @(_dirty ? "is-dirty" : "") @(_testing || _test is not null ? "has-result" : "")" data-testid="trx-footer">
+            @if (v.CanWrite)
+            {
+                @if (_dirty) { <span class="trx-unsaved" role="status"><span class="trx-dot" aria-hidden="true"></span>Unsaved changes</span> }
+                <span class="trx-muted trx-small" data-testid="trx-origin">@(v.Origin switch { "saved" => $"Saved{(v.UpdatedAt is { } at ? $" {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")}", "configuration" => "From the server configuration (not saved here yet)", _ => "Default settings (not saved yet)" })</span>
+                <span class="trx-spacer"></span>
+                <button type="button" class="btn-secondary" disabled="@(_busy || _dirty)" @onclick="TestAsync" data-testid="trx-test" title="@(_dirty ? "Save first" : "Translate one sample sentence with the saved settings")">Test translation</button>
+                @if (_dirty) { <button type="button" class="btn-secondary" disabled="@_busy" @onclick="ReloadAsync" data-testid="trx-discard">Discard</button> }
+                <button type="button" class="btn-primary" disabled="@(_busy || !_dirty)" @onclick="SaveAsync" data-testid="trx-save" title="@(_dirty ? "Save the translation settings" : "Nothing to save")">Save</button>
+            }
+            else
+            {
+                <p class="trx-muted" data-testid="trx-read-only">You can read these settings. Changing them needs the system-configuration permission.</p>
+                <span class="trx-muted trx-small" data-testid="trx-origin">@(v.Origin switch { "saved" => $"Saved{(v.UpdatedAt is { } at ? $" {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")}", "configuration" => "From the server configuration (not saved here yet)", _ => "Default settings (not saved yet)" })</span>
+            }
+        </div>
+        @if (_testing)
+        {
+            <InlineLoading Class="trx-notice trx-test-result" TestId="trx-test-running" Text="@("Translating the sample sentence… The first translation after signing in starts the offline translator, which loads its language model and can take a few minutes on a new session. Later translations take seconds.")" />
+        }
+        @if (_test is { } t)
+        {
+            <div class="@(t.Ok ? "trx-notice" : "trx-warn") trx-test-result" data-testid="trx-test-result" role="status">
+                <p><strong>@(t.Ok ? "Translated" : "Not translated")</strong> — @t.Message</p>
+                <p class="trx-small">Sample: @t.Source</p>
+                @if (t.Translated is { } tr) { <p class="trx-small" data-testid="trx-test-text">Result: @tr</p> }
+            </div>
+        }
     }
 </section>
 

@@ -52,7 +52,6 @@
             <div><dt>Contracts</dt><dd data-testid="ct-stat-contracts">@all.Count</dd></div>
             <div><dt>Operations</dt><dd>@all.Sum(c => c.OperationCount)</dd></div>
             <div><dt>Tests</dt><dd data-testid="ct-stat-tests">@all.Sum(c => c.TestCount)</dd></div>
-            <div><dt>Runs against</dt><dd>@(_environment is null ? "no Target Environment" : _environmentName)</dd></div>
         </dl>
     }
 
@@ -61,10 +60,6 @@
         else
         {
             <p><strong>Runs against</strong> <span data-testid="ct-env-name">@_environmentName</span> <Tag Color="UiColor.Neutral" Class="ct-pill">@_environment.EnvironmentType</Tag> <code>@_environment.TargetUrl</code></p>
-            <details class="ct-run-options"><summary>Base path override for this run</summary>
-                <label class="ct-inline">Base path <input data-testid="ct-base-path" @bind="_basePath" @bind:event="oninput" placeholder="(use the contract's binding)" aria-describedby="ct-base-help" /></label>
-                <span id="ct-base-help" class="ct-muted">Optional. A path inside this environment (for example /api); hosts are never accepted. The contract's own endpoint and authentication are set per contract.</span>
-            </details>
             @if (_attended is { } session)
             {
                 <p class="ct-attended" data-testid="ct-attended" data-active="@(session.Active ? "true" : "false")">
@@ -1131,7 +1126,10 @@
             <label class="ct-inline">Only these dataset rows <input class="form-control" data-testid="ct-row-ids" placeholder="all rows (e.g. r-001, r-007)" @bind="_rowIds" @bind:event="oninput" /></label>
             <label class="ct-inline">At most <input type="number" min="1" max="500" class="form-control ct-narrow" data-testid="ct-max-executions" @bind="_maxExecutions" /> executions</label>
             <label class="ct-inline">If the attended session expires, wait up to <input type="number" min="0" max="900" class="form-control ct-narrow" data-testid="ct-reauth-wait" @bind="_reauthWait" /> s for a new sign-in</label>
+            @* 2026-12-13: the per-run base path override moved here from the Target Environment card, so every option of a run is in one place. *@
+            <label class="ct-inline">Base path for this run <input class="form-control" data-testid="ct-base-path" @bind="_basePath" @bind:event="oninput" placeholder="(use the contract's binding)" aria-describedby="ct-base-help" /></label>
         </div>
+        <p id="ct-base-help" class="ct-muted">Base path: optional, a path inside the Target Environment (for example /api); hosts are never accepted. The contract's own endpoint and authentication are set per contract (Configure).</p>
         <p class="ct-muted">A data-driven test runs once per dataset row; rows beyond the limit are listed as not run. A run never falls back to sending without authentication.</p>
     </details>;
 

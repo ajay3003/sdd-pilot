@@ -40,7 +40,7 @@
         {
             <p class="uta-error" role="alert" data-testid="uta-error">@_error</p>
         }
-        @if (_status is not null)
+        @if (_status is not null && _view is not { Scenarios.Count: > 0 })
         {
             <p class="uta-status" role="status" data-testid="uta-status">@_status</p>
         }
@@ -58,11 +58,10 @@
 
             @if (view.Scenarios.Count > 0)
             {
+                @* 2026-12-13 layout rule: the filter and the tree are the choice (setup); «Choose for automation» comes after them in the kit
+                   ActionBar with why it is disabled; the confirmation (uta-status) after the bar. *@
                 <div class="uta-toolbar">
                     <label class="uta-check"><input type="checkbox" data-testid="uta-only-suited" checked="@_onlySuited" @onchange="e => _onlySuited = e.Value is true" /> Only items suited to browser automation</label>
-                    <button type="button" class="btn-primary" data-testid="uta-link" disabled="@(_busy || _selected.Count == 0 || view.Lifecycle != TestPlanLifecycle.Active)" @onclick="LinkSelectedAsync">
-                        Choose for automation (@_selected.Count)
-                    </button>
                 </div>
                 <ul class="uta-tree" data-testid="uta-tree">
                     @foreach (var scenario in view.Scenarios)
@@ -91,6 +90,15 @@
                         </li>
                     }
                 </ul>
+                <ActionBar Label="Choose for automation" Class="uta-action-bar" data-testid="uta-link-bar" WhyTestId="uta-link-why"
+                           Summary="@($"Adds {_selected.Count} chosen item{(_selected.Count == 1 ? "" : "s")} as Planned in this environment. The test plan itself is not changed.")"
+                           DisabledReason="@LinkDisabledReason(view)">
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || LinkDisabledReason(view) is not null)" OnClick="LinkSelectedAsync" data-testid="uta-link">Choose for automation (@_selected.Count)</Button>
+                </ActionBar>
+                @if (_status is not null)
+                {
+                    <p class="uta-status" role="status" data-testid="uta-status">@_status</p>
+                }
             }
             else if (view.Lifecycle != TestPlanLifecycle.Deleted)
             {
@@ -204,6 +212,12 @@
     {
         if (on) _selected.Add((item.Kind, item.Id)); else _selected.Remove((item.Kind, item.Id));
     }
+
+    /// <summary>Why «Choose for automation» cannot be pressed, shown beside it; null when it can.</summary>
+    private string? LinkDisabledReason(AutomationPlanView view) =>
+        view.Lifecycle != TestPlanLifecycle.Active ? "The test plan is not active, so nothing new can be chosen."
+        : _selected.Count == 0 ? "Tick the scenarios or test cases to automate first."
+        : null;
 
     private async Task LinkSelectedAsync()
     {

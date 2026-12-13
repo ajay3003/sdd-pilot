@@ -829,7 +829,7 @@
         var compact = P.Compact(_compact, shown.Count);
         var moreFilters = (_catalog.Type is null ? 0 : 1) + (_catalog.Tests is null ? 0 : 1) + (_catalog.AttentionOnly ? 1 : 0);
         <section class="tps-section" data-testid="tps-choose" aria-label="Choose scenarios" data-view="@P.ViewId(_view)">
-            @DiscoverySummary()
+            @* 2026-12-13 layout rule: scope (specification) → Discover → what discovery found (summary, basis, evidence sources) → candidates. *@
             @if (!GuideMode)
             {
                 <BirkNext.Web.Components.SpecificationScopePicker Changed="OnSpecificationChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true" />
@@ -840,6 +840,7 @@
                         : "The last result is reused until you discover again; changing a view or filter never re-runs analysis.")</span>
                 </div>
             }
+            @DiscoverySummary()
             @if (_candidates.Count == 0)
             {
                 <div class="tps-empty" data-testid="tps-no-candidates">

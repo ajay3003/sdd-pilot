@@ -281,17 +281,19 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
     }
 
     [Fact]
-    public void The_detail_panel_leads_with_the_testers_next_step_and_folds_classification_and_evidence()
+    public void The_detail_panel_shows_what_the_next_step_builds_on_first_and_folds_classification_and_evidence()
     {
-        // V9 (2026-11-26): «Forbered testtilfelle» right under the title; classification, test type, automated tests and the source in one folded section.
+        // 2026-12-13 layout rule (replaces V9 «action first»): expected result, testplans and existing test cases, then «Forbered testtilfelle»;
+        // classification, test type, automated tests and the source in one folded section after it.
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-show-details]"));
         cut.Find("[data-testid=mtd-show-details]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail-actions]"));
 
         var html = cut.Find("[data-testid=mtd-detail]").InnerHtml;
-        html.IndexOf("mtd-detail-actions", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("mtd-expected", StringComparison.Ordinal), "the action comes first");
-        html.IndexOf("mtd-detail-cases", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("mtd-detail-secondary", StringComparison.Ordinal));
+        html.IndexOf("mtd-expected", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("mtd-detail-cases", StringComparison.Ordinal));
+        html.IndexOf("mtd-detail-cases", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("mtd-detail-actions", StringComparison.Ordinal), "what the action builds on comes above it");
+        html.IndexOf("mtd-detail-actions", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("mtd-detail-secondary", StringComparison.Ordinal), "the action comes before the folded details");
         cut.Find("[data-testid=mtd-detail-actions] [data-testid=mtd-detail-prepare]").TextContent.Should().Be("Forbered testtilfelle");
         var secondary = cut.Find("[data-testid=mtd-detail-secondary]");
         secondary.HasAttribute("open").Should().BeFalse("classification and evidence are on demand");

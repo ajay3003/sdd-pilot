@@ -55,11 +55,13 @@
             else if (_tab == "history") { @GovernanceSection() @HistorySection() }
             else
             {
+                @* 2026-12-13 layout rule: the sources to analyze and «Analyze relationships» first (setup → action, its progress and confirmation),
+                   then what the latest analysis found, then the identity follow-up. Before, the result dashboard came first and the sources last. *@
+                @SourcesSection()
                 @OverviewSection()
                 @* Requirement identity (identity/1): shown only while the latest analysis holds unscoped requirement ids. *@
                 <RelationshipReviewIdentityPanel Scope="@(_scope!)" Sources="_rows" SelectedSources="_selected" CurrentDelivery="_delivery" Version="_identityVersion"
                                                  OnAnalyzed="IdentityAnalyzedAsync" />
-                @SourcesSection()
             }
         </div>
     }
@@ -137,7 +139,7 @@
         {
             <section class="cr-card" aria-labelledby="cr-summary-h" data-testid="cr-not-analyzed">
                 <h2 id="cr-summary-h">Relationships <span class="cr-count">Not analyzed</span></h2>
-                <p class="cr-muted">Relationships have not been analyzed for @(_applicationName ?? "this application") yet. Analyze relationships from the source evidence below;
+                <p class="cr-muted">Relationships have not been analyzed for @(_applicationName ?? "this application") yet. Analyze relationships from the source evidence above;
                     until then nothing is counted as established, needing review or conflicting.</p>
                 <dl class="cr-counts">
                     <div><dt>Established relationships</dt><dd class="cr-na">Not analyzed</dd></div>
@@ -216,7 +218,7 @@
             }
             @if (_lastRun is { } last)
             {
-                @* A confirmation of this action, dismissible — the saved result itself is described by "Latest analysis" above. *@
+                @* A confirmation of this action, dismissible — the saved result itself is described by "Latest analysis" below. *@
                 <p class="cr-muted cr-confirm" role="status" data-testid="cr-interpret-result">@(last.Reused
                     ? "Nothing changed in the selected sources or rules: the existing analysis was reused (no new version)."
                     : "A new frozen analysis version was recorded.") @($"{last.EntityCount} entities · {last.RelationCount} relationships · rules {string.Join(", ", last.RuleSetVersions)}")
