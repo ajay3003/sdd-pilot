@@ -68,8 +68,13 @@ public sealed class IntegrationCatalogSeedWorkflowTests(ITestOutputHelper output
             await Assertions.Expect(seedSet).ToHaveAttributeAsync("data-missing", "0", new() { Timeout = 60000 });
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "ip-applied.png"), FullPage = true });
 
-            // 3. A seeded integration deleted → missing → «Restore missing» brings it back (add-missing only).
-            await rows.First.GetByTestId("ip-row-view").ClickAsync(); // «Delete» is in the row's details
+            // 3. A seeded integration of THIS template deleted → missing → «Restore missing» brings it back (add-missing only). The catalog
+            // also holds records seeded by other sources (Skolenærvær's «Altinn report intake», seeded when the environment is ensured), which
+            // count in their own seed set, so the row is one of the template's BIRK CDC integrations (ids dev:eventhub:birk-cdc:dbo.<table>).
+            var templateRow = page.Locator("[data-testid=ip-row][data-integration-id*=\":eventhub:birk-cdc:\"]").First;
+            await Assertions.Expect(templateRow).ToBeVisibleAsync(new() { Timeout = 30000 });
+            output.WriteLine($"Deleting template record {await templateRow.GetAttributeAsync("data-integration-id")}");
+            await templateRow.GetByTestId("ip-row-view").ClickAsync(); // «Delete» is in the row's details
             await page.GetByTestId("ip-row-detail").GetByTestId("ip-row-delete").ClickAsync();
             await page.GetByTestId("ip-row-delete-confirm").ClickAsync();
             await Assertions.Expect(rows).ToHaveCountAsync(count - 1, new() { Timeout = 30000 });
