@@ -379,6 +379,7 @@
 
     private async Task OpenDefinitionAsync(string id)
     {
+        await WhenLoadedAsync(); // D6: never raced by the first load
         _message = null; _home = false;
         await ReloadAsync(id);
         SetUrl(id);
@@ -528,6 +529,7 @@
             </Alert>
         }
         <BirkNext.Web.Components.PerformanceTestPlansPanel @ref="_plansPanel" Links="_caseLinks.All" Definitions="@(_overview?.Definitions)" Busy="_caseRunning"
+            WaitingReason="@(_loaded ? null : StillLoadingReason)"
             OnRun="items => _confirmCaseRuns = items" OnPrepare="PrepareCaseAsync" OnOpenDefinition="OpenDefinitionAsync" />
         @if (_confirmCaseRuns is { } confirm)
         {
@@ -549,6 +551,8 @@
 
     private async Task PrepareCaseAsync((BirkNext.TestPlanning.ToolTestPlanView Plan, BirkNext.TestPlanning.ToolTestCaseView Case) target)
     {
+        // D6: the first load ends before the case's draft is made, so the load never puts the list back over it or replaces it.
+        await WhenLoadedAsync();
         if (_profile is null) return;
         var href = BirkNext.Web.Services.ToolTestPlansPresentation.DefinitionHref(target.Case);
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(href[(href.IndexOf('?') + 1)..]);
@@ -580,6 +584,7 @@
 
     private async Task RunCasesAsync()
     {
+        await WhenLoadedAsync(); // D6: the case links and load tests are read first
         if (_confirmCaseRuns is not { } items || _profile is null || _caseRunning) return;
         _confirmCaseRuns = null;
         _caseRunning = true;
@@ -1018,7 +1023,22 @@
 
     private string ReadinessText => _isNew ? "Not saved yet" : _dirty ? "Unsaved changes" : _readiness is null ? "—" : _readiness.Ready ? "Ready" : $"Blocked — {_readiness.Blockers.Count} item(s)";
 
+    /// <summary>2026-12-13 (D6): the first load. The Automated testplans and Real calls views render before it ends, so a tester's action there
+    /// (Prepare run, Open definition) waits for it instead of racing it: the load would otherwise set the list back over the new draft and
+    /// replace the draft with the first saved load test.</summary>
+    private Task? _initialization;
+    private Task WhenLoadedAsync() => _initialization ?? Task.CompletedTask;
+    private const string StillLoadingReason = "Still reading the load tests for this Target Environment — wait a moment.";
+
     protected override async Task OnInitializedAsync()
+    {
+        // D6: subscribed before the first await, so a navigation made while the page loads is never missed.
+        Nav.LocationChanged += OnLocationChanged;
+        _initialization = InitializeAsync();
+        await _initialization;
+    }
+
+    private async Task InitializeAsync()
     {
         // No active Target Environment is the "no performance target" state; it is never sent as an empty environment id.
         var activeContext = await ContextFactory.GetActiveContextAsync();
@@ -1032,7 +1052,6 @@
         if (_profile is not null) { await ReloadAsync(returnDefinition); await LoadScenarioEvidenceAsync(); await _caseLinks.LoadAsync(JS, _profile.Id); _caseLinks.KeepOnly(_overview?.Definitions.Select(d => d.Id) ?? []); }
         // 2026-12-11: no definition in the URL = the Load tests home (the list); ?definition=<id> = that load test's editor.
         _home = _overview is { Definitions.Count: > 0 } && returnDefinition is null && !query.ContainsKey("tab") && !query.ContainsKey("fromCase");
-        Nav.LocationChanged += OnLocationChanged;
         if (query.TryGetValue("tab", out var tab) && Enum.TryParse<Tab>(tab.ToString(), ignoreCase: true, out var requested)) _tab = requested;
         // 2026-12-07: «Kjør i Performance Test Review» from a load-test case in Planlegg og klargjør — a NEW, unsaved definition with the case's
         // figures (rate, response-time target). Nothing runs: the tester checks the scenario and saves it here.

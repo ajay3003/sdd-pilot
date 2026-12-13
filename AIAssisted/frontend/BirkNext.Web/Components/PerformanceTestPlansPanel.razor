@@ -28,8 +28,8 @@
             @if (OnRun.HasDelegate && _plans is { } all)
             {
                 var ready = Ready(all);
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(ready.Count == 0 || Busy)" data-testid="ptp-run-all"
-                        Title="@(Busy ? "A run is in progress." : ready.Count == 0 ? "No case has a linked load test with requests yet: use «Prepare run» on a case first." : PerformanceCaseRuns.RunAllTip)"
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(ready.Count == 0 || Busy || WaitingReason is not null)" data-testid="ptp-run-all"
+                        Title="@(WaitingReason ?? (Busy ? "A run is in progress." : ready.Count == 0 ? "No case has a linked load test with requests yet: use «Prepare run» on a case first." : PerformanceCaseRuns.RunAllTip))"
                         OnClick="() => OnRun.InvokeAsync(ready)">Run all ready (@ready.Count)</Button>
             }
             <Button data-testid="ptp-refresh" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again">@(_loading ? "Refreshing …" : "Refresh")</Button>
@@ -99,15 +99,15 @@
                                         else if (OnRun.HasDelegate && Item(plan, c) is { } linked)
                                         {
                                             var noSteps = linked.Steps == 0;
-                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(noSteps || Busy)" data-testid="ptp-case-run"
-                                                    Title="@(noSteps ? PerformanceCaseRuns.NoStepsTip : Busy ? "A run is in progress." : PerformanceCaseRuns.RunTip)" OnClick="() => OnRun.InvokeAsync([linked])">Run</Button>
-                                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" data-testid="ptp-case-open-definition" Title="@($"Opens the load test «{linked.DefinitionName}» linked to this case")"
+                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Disabled="@(noSteps || Busy || WaitingReason is not null)" data-testid="ptp-case-run"
+                                                    Title="@(WaitingReason is { } wait ? wait : noSteps ? PerformanceCaseRuns.NoStepsTip : Busy ? "A run is in progress." : PerformanceCaseRuns.RunTip)" OnClick="() => OnRun.InvokeAsync([linked])">Run</Button>
+                                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" data-testid="ptp-case-open-definition" Disabled="@(WaitingReason is not null)" Title="@(WaitingReason ?? $"Opens the load test «{linked.DefinitionName}» linked to this case")"
                                                     OnClick="() => OnOpenDefinition.InvokeAsync(linked.DefinitionId)">Open definition</Button>
                                             <span class="ptp-small ptp-muted" data-testid="ptp-case-linked" title="The load test this case runs">Load test: @linked.DefinitionName · @linked.Steps @(linked.Steps == 1 ? "request" : "requests")</span>
                                         }
                                         else if (OnPrepare.HasDelegate)
                                         {
-                                            <Button Size="UiSize.Sm" Icon="IconName.Plus" data-testid="ptp-case-prepare" Title="@PerformanceCaseRuns.PrepareTip" OnClick="() => OnPrepare.InvokeAsync((plan, c))">Prepare run</Button>
+                                            <Button Size="UiSize.Sm" Icon="IconName.Plus" data-testid="ptp-case-prepare" Disabled="@(WaitingReason is not null)" Title="@(WaitingReason ?? PerformanceCaseRuns.PrepareTip)" OnClick="() => OnPrepare.InvokeAsync((plan, c))">Prepare run</Button>
                                         }
                                         else
                                         {
@@ -141,6 +141,9 @@
     [Parameter] public EventCallback<string> OnOpenDefinition { get; set; }
     /// <summary>A case run is in progress: Run stays disabled.</summary>
     [Parameter] public bool Busy { get; set; }
+    /// <summary>2026-12-13 (D6): the page is still reading its load tests and case links. Run, Prepare run and Open definition stay disabled and say
+    /// why: a case's link is not known yet, and the page's first load must not race the tester's action. Null = ready.</summary>
+    [Parameter] public string? WaitingReason { get; set; }
 
     /// <summary>Reads the testplans again (after a run recorded its results).</summary>
     public Task RefreshAsync() => LoadAsync();

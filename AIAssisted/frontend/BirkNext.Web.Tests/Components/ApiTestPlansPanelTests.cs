@@ -434,4 +434,76 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.FindAll("[data-testid=atp-plan]").Should().ContainSingle().Which.TextContent.Should().Contain("Gammel plan");
         cut.Markup.Should().NotContain("GQX-01");
     }
+
+    /// <summary>2026-12-13 (user decision): «Clear all» is a choice. A reload or Refresh keeps it empty, the empty state is plain, and Run says why it is off.</summary>
+    [Fact]
+    public void Clear_all_stays_cleared_after_a_reload_and_Refresh_with_a_plain_empty_state()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open();
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("2 of 2 selected", "a selection never saved starts with every testplan");
+
+        cut.Find("[data-testid=atp-plans-none]").Click();
+        var save = JSInterop.Invocations["localStorage.setItem"].Last();
+        save.Arguments[1].Should().Be("[]", "the empty choice is saved, not forgotten");
+        JSInterop.Setup<string?>("localStorage.getItem", ApiTestPlansPresentation.StorageKey(Project)).SetResult("[]");
+
+        cut.Find("[data-testid=atp-refresh]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-refresh]").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("0 of 2 selected", "Refresh keeps the cleared choice");
+        AssertNoneSelected(cut);
+
+        var reloaded = Open();
+        reloaded.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("0 of 2 selected", "a reload keeps the cleared choice");
+        AssertNoneSelected(reloaded);
+
+        reloaded.Find($"[data-plan='{_skole.PlanId}'] [data-testid=atp-plan-toggle]").Change(true);
+        reloaded.FindAll("[data-testid=atp-none-selected]").Should().BeEmpty();
+        reloaded.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("s1");
+    }
+
+    private static void AssertNoneSelected(IRenderedComponent<ApiTestPlansPanel> cut)
+    {
+        cut.Find("[data-testid=atp-none-selected-text]").TextContent.Should().Be("No testplans selected — choose one to run.");
+        var run = cut.Find("[data-testid=atp-run-all]");
+        run.HasAttribute("disabled").Should().BeTrue();
+        run.GetAttribute("title").Should().Contain("Select at least one testplan", "a disabled button says why");
+        cut.FindAll("[data-testid=atp-case]").Should().BeEmpty();
+        cut.FindAll("[data-testid=atp-cases-wrap]").Should().BeEmpty("no «none can run yet» summary when nothing is selected");
+    }
+
+    /// <summary>2026-12-13 (Kode67StandInTests run 3): a load that finishes after the tester pressed «Clear all» must not select every plan again.</summary>
+    [Fact]
+    public void A_load_that_finishes_after_Clear_all_does_not_select_the_plans_again()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open();
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("2 of 2 selected");
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _plans.Setup(p => p.ApiTestPlansAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () => { await gate.Task; return (_planList, (string?)null); });
+        cut.Find("[data-testid=atp-refresh]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-refresh]").HasAttribute("disabled").Should().BeTrue("the list is being read again"));
+
+        cut.Find("[data-testid=atp-plans-none]").Click(); // while the read is still running; the stored choice it reads is not the tester's latest
+        gate.SetResult();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-refresh]").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("[data-testid=atp-plans-count]").TextContent.Should().Be("0 of 2 selected", "the tester's Clear all wins over the load that started before it");
+        AssertNoneSelected(cut);
+    }
+
+    /// <summary>When every testplan is archived there is nothing to choose: the empty state says so instead of asking for a choice.</summary>
+    [Fact]
+    public void With_only_archived_testplans_the_empty_state_says_they_are_archived()
+    {
+        NoSession();
+        _planList = [_skole with { Archived = true }];
+        var cut = Open();
+        cut.Find("[data-testid=atp-none-selected-text]").TextContent.Should().Contain("archived in Testplaner");
+        cut.Find("[data-testid=atp-run-all]").GetAttribute("title").Should().Be(ApiTestPlansPresentation.ArchivedTip);
+    }
 }

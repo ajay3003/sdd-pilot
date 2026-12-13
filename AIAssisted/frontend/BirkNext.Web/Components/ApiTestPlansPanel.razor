@@ -77,6 +77,16 @@
         {
             <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="atp-linked-missing">@linkedProblem</Alert>
         }
+        @* 2026-12-13 (user decision): «Clear all» is a choice that stays after a reload or Refresh — a plain empty state, and Run says why it is off. *@
+        @if (!_plans.Any(p => !p.Archived && _selected.Contains(p.PlanId)))
+        {
+            <div class="atp-runbar" data-testid="atp-none-selected">
+                <p class="atp-note" role="status" data-testid="atp-none-selected-text">@NoneSelectedText</p>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Disabled="true" Title="@NoneSelectedRunTip">Run all cases that can run</Button>
+            </div>
+        }
+        else
+        {
         @if (_autoRunAsked && !_autoRan)
         {
             @* 2026-12-10 (user screenshot: «Automated test problem»): the warning named no call, so a tester who had used other pages could not tell
@@ -363,6 +373,7 @@
             </Details>
         }
         </details>
+        }
     }
 </section>
 
@@ -377,6 +388,15 @@
 
     private List<ApiTestPlanView> _plans = [];
     private HashSet<Guid> _selected = [];
+    private bool AllArchived => _plans.Count > 0 && _plans.All(p => p.Archived);
+    private string NoneSelectedText => AllArchived
+        ? "Every testplan here is archived in Testplaner. Restore one there to run it."
+        : "No testplans selected — choose one to run.";
+    private string NoneSelectedRunTip => AllArchived
+        ? P.ArchivedTip
+        : "Select at least one testplan above: nothing runs without one.";
+    /// <summary>Counts the tester's selection changes, so a load that started before one keeps it (see LoadAsync).</summary>
+    private int _selectionEdits;
     private IReadOnlyList<ObservedCall> _calls = [];
     private IReadOnlyList<ApiCaseRunResult> _runs = [];
     private readonly HashSet<string> _running = [];
@@ -573,22 +593,29 @@
     private async Task LoadAsync()
     {
         _loading = true; _error = null;
+        // 2026-12-13 (Kode67StandInTests run 3): a choice the tester makes while the list loads (Clear all, a tick) is never overwritten by the
+        // load that finishes after it.
+        var editsAtStart = _selectionEdits;
         try
         {
             if (Services.GetService<ITestPlanSuggestionsApiService>() is not { } plans) { _error = "Testplans are not available in this build."; return; }
             _project = ProjectKey ?? await CurrentProjectAsync();
             var (list, error) = await plans.ApiTestPlansAsync(_project);
             if (list is null) { _error = error ?? "The testplans could not be read."; return; }
-            _plans = P.ForAutomatedList(list);
-            await LoadTestDataAsync();
-            await LoadRunAsAsync();
-            await LoadSignInContextAsync(); // 2026-12-12 (final hardening): held-for-sign-in readiness
-            string[]? saved = null;
+            var loaded = P.ForAutomatedList(list);
+            // The selection is set together with the list, so the list is never shown with a selection that is not the tester's.
+            string[]? saved = null; // null = never saved; [] = saved empty («Clear all»), a choice that stays
             try { if (await JS.InvokeAsync<string?>("localStorage.getItem", P.StorageKey(_project)) is { Length: > 0 } json) saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(json); }
             catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }
             var linked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var plan) ? plan.ToString() : null;
-            _selected = [.. P.InitialSelection(_plans, linked, saved)];
+            _plans = loaded;
+            _selected = _selectionEdits != editsAtStart
+                ? [.. _selected.Where(id => _plans.Any(p => p.PlanId == id && !p.Archived))]
+                : [.. P.InitialSelection(_plans, linked, saved)];
             _linkedProblem = P.LinkedPlanProblem(_plans, linked);
+            await LoadTestDataAsync();
+            await LoadRunAsAsync();
+            await LoadSignInContextAsync(); // 2026-12-12 (final hardening): held-for-sign-in readiness
             await LoadCallsAsync();
             _autoRunAsked = !_autoRan && _linkedProblem is null && P.AutoRunRequested(Navigation.Uri);
         }
@@ -694,12 +721,14 @@
 
     private async Task SelectPlansAsync(IEnumerable<ApiTestPlanView> plans, bool on)
     {
+        _selectionEdits++;
         foreach (var p in plans.Where(p => !p.Archived)) { if (on) _selected.Add(p.PlanId); else _selected.Remove(p.PlanId); }
         await SaveSelectionAsync();
     }
 
     private async Task ToggleAsync(Guid plan, bool on)
     {
+        _selectionEdits++;
         if (on) _selected.Add(plan); else _selected.Remove(plan);
         await SaveSelectionAsync();
     }

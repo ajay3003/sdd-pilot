@@ -63,6 +63,9 @@ public static class ApiTestPlansPresentation
             var named = plans.Where(p => string.Equals(p.SeedKey, linked, StringComparison.OrdinalIgnoreCase) || p.PlanId.ToString() == linked).Select(p => p.PlanId).ToHashSet();
             if (named.Count > 0) return named;
         }
+        // 2026-12-13 (user decision): a saved empty selection («Clear all») is a real choice and stays empty after a reload or Refresh. Only a
+        // selection never saved (null) starts with every testplan — and one that names only plans since deleted or archived, which is no choice left.
+        if (saved is { Count: 0 }) return new HashSet<Guid>();
         if (saved is { Count: > 0 })
         {
             var kept = plans.Where(p => saved.Contains(p.PlanId.ToString())).Select(p => p.PlanId).ToHashSet();

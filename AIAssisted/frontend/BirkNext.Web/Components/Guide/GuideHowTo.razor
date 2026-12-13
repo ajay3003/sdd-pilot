@@ -431,6 +431,8 @@
             </Step>
             <Step Result="«Automatic run: N sent — X passed, Y failed», og hvert testtilfelle Passed eller Failed med grunnen. Resultatet skrives til testplanen." Title="Kjør automatiserte testplaner" Where="«Automated testplans»" WhereHref="/api-quality-review?view=testplaner">
                 Kryss av for testplanene, og velg «Run all cases that can run». Hvert testtilfelle sender sitt eget kall og sjekker svaret.
+                Første gang er alle testplanene valgt. Valget ditt huskes: etter «Clear all» forblir listen tom også når du laster siden på nytt eller trykker «Refresh»,
+                og siden sier «No testplans selected — choose one to run». «Run all cases that can run» er da slått av og sier hvorfor.
             </Step>
             <Step Title="Kjør som en person (Kode 6/7)">Et testtilfelle som sier «Runs as», kjøres som den personen. Uten innlogging for den personen er «Run» slått av og sier hvorfor.</Step>
             <Step Title="Testtilfeller som sjekkes av gjennomgangen" Where="«Testplans checked by API review»" WhereHref="/api-quality-review?view=api-review">Disse testtilfellene får resultatet fra hver kjøring av gjennomgangen, med en lenke til kjøringen.</Step>
@@ -476,7 +478,7 @@
                 Baseline: lasttesten for søk mot QA, p95 for eksempel 800 ms. Etter neste deploy kjører du den igjen: p95 1100 ms er fortsatt under terskelen på 2000 ms (testtilfellet består),
                 men utenfor toleransen → «Potential regression». Kjør to ganger til; hvis de stemmer overens, er det en «Regression»: rapporter den med «Export report». Hvis tregheten er godtatt, godkjenner du den nye kjøringen som baseline.
             </Step>
-            <Step Title="Rapport og testplaner">«Export HTML» på kjøringen. «Automated testplans» viser ytelsestilfellene og det registrerte resultatet.</Step>
+            <Step Title="Rapport og testplaner">«Export HTML» på kjøringen. «Automated testplans» viser ytelsestilfellene og det registrerte resultatet. Mens siden leser inn lasttestene, er «Prepare run» og «Run» slått av og sier hvorfor; etterpå åpner «Prepare run» den nye lasttesten for testtilfellet.</Step>
             <Step Result="p95 under 2 sekunder og ingen feil → Passed på testtilfellet." Title="Ekte eksempel: «M2LB – Ytelsestest»">
                 Testtilfellet «Søk i PersonService svarer innen p95 &lt; 2 sekunder»: lag en lasttest av de ekte søkekallene (søketeksten «Anand» fra Test Data → «Kode 6/7 – søk på testbarna») og kjør den mot QA.
             </Step>

@@ -129,10 +129,38 @@ public sealed class ApiTestPlansPresentationTests
     {
         var a = Plan("A", null);
         var b = Plan("B", null);
-        P.InitialSelection([a, b], null, null).Should().BeEquivalentTo([a.PlanId, b.PlanId]);
-        P.InitialSelection([a, b], "", []).Should().BeEquivalentTo([a.PlanId, b.PlanId]);
+        P.InitialSelection([a, b], null, null).Should().BeEquivalentTo([a.PlanId, b.PlanId], "a selection never saved starts with every testplan");
+        P.InitialSelection([a, b], "", null).Should().BeEquivalentTo([a.PlanId, b.PlanId], "an empty link names no plan");
         P.InitialSelection([a, b], null, [Guid.NewGuid().ToString()]).Should().BeEquivalentTo([a.PlanId, b.PlanId], "only deleted plans were saved");
         P.InitialSelection([], "seed-a", ["x"]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_saved_empty_selection_is_a_choice_and_stays_empty_after_a_reload_or_Refresh()
+    {
+        // 2026-12-13 (user decision): «Clear all» saves [] — a reload or Refresh must not select every testplan again.
+        var a = Plan("A", null);
+        var b = Plan("B", null);
+        P.InitialSelection([a, b], null, []).Should().BeEmpty("the tester cleared every testplan");
+        P.InitialSelection([a, b], "", []).Should().BeEmpty("an empty link names no plan, so the saved empty choice holds");
+        P.InitialSelection([a, b], "deleted-plan", []).Should().BeEmpty("a link to an unknown plan falls back to the saved choice, which is empty");
+    }
+
+    [Fact]
+    public void A_link_naming_a_plan_wins_over_a_saved_empty_selection()
+    {
+        var a = Plan("A", "seed-a");
+        var b = Plan("B", "seed-b");
+        P.InitialSelection([a, b], "seed-a", []).Should().BeEquivalentTo([a.PlanId], "«Kjør i API Quality Review» from a testplan names the plan to run");
+    }
+
+    [Fact]
+    public void A_never_saved_selection_and_a_saved_empty_one_differ_only_in_whether_the_tester_chose()
+    {
+        var a = Plan("A", null);
+        var archived = Plan("Old", null) with { Archived = true };
+        P.InitialSelection([a, archived], null, null).Should().BeEquivalentTo([a.PlanId], "never saved: every active testplan, never an archived one");
+        P.InitialSelection([a, archived], null, []).Should().BeEmpty("saved empty: none");
     }
 
     // ── NewestCall ──────────────────────────────────────────────────────────────────────────────────────────────────────

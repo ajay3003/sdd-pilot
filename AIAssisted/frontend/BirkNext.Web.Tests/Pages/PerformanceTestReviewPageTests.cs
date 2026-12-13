@@ -51,7 +51,13 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         public Task<PerformanceApiResult<PerformanceProviderStatus>> PrepareProviderAsync(string providerId, CancellationToken ct = default)
         { Calls.Add("prepare"); return Task.FromResult(PerformanceApiResult<PerformanceProviderStatus>.Ok(ProviderList[0] with { Availability = ProviderAvailability.Available, ImagePresent = true })); }
 
-        public Task<PerformanceTestOverview?> OverviewAsync(string environmentId, CancellationToken ct = default) => Task.FromResult(Overview);
+        /// <summary>D6: when set, the overview is held until the test releases it (the page's first load still awaiting).</summary>
+        public TaskCompletionSource? OverviewGate { get; set; }
+        public async Task<PerformanceTestOverview?> OverviewAsync(string environmentId, CancellationToken ct = default)
+        {
+            if (OverviewGate is { } gate) await gate.Task;
+            return Overview;
+        }
         public Task<PerformanceApiResult<PerformanceTestDefinition>> SaveDefinitionAsync(string environmentId, PerformanceTestDefinition definition, bool create, CancellationToken ct = default)
         {
             Calls.Add(create ? "create" : "update");
@@ -1934,6 +1940,49 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         recorded!.Status.Should().Be(BirkNext.TestPlanning.ScenarioExecutionStatus.Passed);
         recorded.CaseId.Should().Be("c1");
         recorded.OccurrenceKey.Should().Be("occ-1");
+    }
+
+    /// <summary>2026-12-13 (D6, TOOL-TAB-COVERAGE): «Prepare run» pressed while the page's first load still awaits. Before the fix the load set the
+    /// list back (_home) over the case's new draft and replaced the draft with the first saved load test, and LocationChanged was subscribed only
+    /// after the navigation — the tester saw «New definition from the test case…» but the list. Now Prepare run is disabled and says why while
+    /// the page loads, and a press that gets in anyway waits for the load, then opens the case's draft in the editor.</summary>
+    [Fact]
+    public void Prepare_run_pressed_while_the_page_still_loads_opens_the_cases_draft_not_the_list()
+    {
+        Register(definitions: [Definition]);
+        var planId = Guid.NewGuid();
+        var plan = new BirkNext.TestPlanning.ToolTestPlanView(planId, "Ytelse", null, false, true, [BirkNext.TestPlanning.CaseTools.Performance], 1,
+            [new("c9", "PERF-09", "Søk svarer raskt", BirkNext.TestPlanning.TestCaseType.Performance, BirkNext.TestPlanning.TestExecutionMethod.Automated, [BirkNext.TestPlanning.CaseTools.Performance], null)
+                { LoadText = "300 per hour, p95 below 2000 ms" }]);
+        var history = new Mock<ITechnicalHistoryApiService>();
+        history.Setup(h => h.ToolTestPlansAsync(BirkNext.TestPlanning.CaseTools.Performance, It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(([plan], null));
+        Services.AddSingleton(history.Object);
+        _api.OverviewGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Nav.NavigateTo("performance-test-review?view=testplans");
+        var cut = Render<PerformanceTestReview>();
+        var prepare = cut.WaitForElement("[data-testid=ptp-case-prepare]");
+        prepare.HasAttribute("disabled").Should().BeTrue("the page has not read its load tests and case links yet");
+        prepare.GetAttribute("title").Should().Contain("Still reading the load tests", "a disabled button says why");
+
+        // The press that races the load (a click that got in before the button was disabled): it waits for the load instead of racing it.
+        var panel = cut.FindComponent<BirkNext.Web.Components.PerformanceTestPlansPanel>();
+        var pressed = cut.InvokeAsync(() => panel.Instance.OnPrepare.InvokeAsync((plan, plan.Cases[0])));
+        _api.OverviewGate.SetResult();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-page]").GetAttribute("aria-busy").Should().Be("false", "the first load ends"));
+        cut.WaitForAssertion(() => pressed.IsCompleted.Should().BeTrue(), TimeSpan.FromSeconds(5));
+
+        cut.WaitForAssertion(() => Nav.Uri.Should().EndWith("definition=new"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pt-header-name]").TextContent.Should().Contain("Søk svarer raskt", "the case's new draft is open in the editor"));
+        cut.FindAll("[data-testid=pt-home]").Should().BeEmpty("the first load must not put the list back over the case's draft");
+        cut.FindAll("[data-testid=pt-home-draft]").Should().BeEmpty("no «Unsaved changes … Continue editing» on a list the tester did not ask for");
+        cut.Find("[data-testid=pt-header-name]").TextContent.Should().NotContain(Definition.Name, "the load must not replace the case's draft with the first saved load test");
+        cut.Find("[data-testid=pt-message]").TextContent.Should().Contain("New definition from the test case «Søk svarer raskt»").And.Contain("linked to the case when you save it");
+
+        // Once loaded, Prepare run is enabled with its own tip.
+        Nav.NavigateTo("performance-test-review?view=testplans");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ptp-case-prepare]").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("[data-testid=ptp-case-prepare]").GetAttribute("title").Should().Be(PerformanceCaseRuns.PrepareTip);
     }
 
     [Fact]

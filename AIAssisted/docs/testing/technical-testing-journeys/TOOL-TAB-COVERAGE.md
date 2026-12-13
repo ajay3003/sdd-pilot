@@ -104,7 +104,7 @@ Run results of the new tests are in [Results of the new tests](#results-of-the-n
 | Editor › Overview (summary + next step) | `pt-tab-overview` | same | yes | yes | k6 target |
 | Editor › Resources: observation on without a component blocks readiness; a component resolves it | `pt-tab-resources` | same | yes (`resource-config` blocking → resolved) | yes | k6 target |
 | Editor › Run → Results, History baseline, slower run → Compare regression | `pt-tab-*` | same; PerformanceTestReviewWorkflowTests.Scenario_run_baseline_slower_run_shows_the_regression_and_the_report_carries_it | yes | yes | k6 target |
-| Automated testplans: case prepared as a load test → run refused while the environment is unbound (says why) → bound → run recorded → Testgjennomføring | `ptp-case-prepare`, `ptp-case-run` | ToolTabsStandInTests.Performance_Test_Review_… | yes | yes — recorded «Performance Test Review» (D4 fixed, run 9); «Prepare» can open the list instead of the editor: **D6** | k6 target + synthetic plan |
+| Automated testplans: case prepared as a load test → run refused while the environment is unbound (says why) → bound → run recorded → Testgjennomføring | `ptp-case-prepare`, `ptp-case-run` | ToolTabsStandInTests.Performance_Test_Review_… | yes | yes — recorded «Performance Test Review» (D4 fixed, run 9); «Prepare» opens the editor: **D6 fixed** (runs 11, 12) | k6 target + synthetic plan |
 | Automated testplans: listed, archive status | nav | PerformanceTestplansWorkflowTests.A_performance_case_run_automatically_is_listed_in_Automated_testplans_and_follows_the_plans_archive_status | yes | yes | synthetic |
 | Automated testplans (seeded/archived) | URL | SeededTestplansInToolsRealM2lbTests…; TesterJourneysRealM2lbTests.Archived_copies_… | partial | open only | real M2LB |
 
@@ -170,6 +170,13 @@ Runs after the D1–D5 fixes (2135b6a8) and the new D3 journey step:
 
 Every run reported «page errors: 0» (D2's crash also showed as a page error before the fix).
 
+Runs after the D6 fix (2026-12-13, `ToolTabsStandInTests` with `-Performance`, M2LB.zip + M2LB.Common.zip; the Frontend Quality Review test is skipped without `-FrontendQuality`):
+
+| Run | When | Database | OutDir | Publish | Result | PTR journey |
+|---|---|---|---|---|---|---|
+| **Run 11** | 2026-12-13 02:15–02:32 | `birknext_wf_20261213_021505` | `%TEMP%\birknext-wf-d6` (trx kept as `results\run1-ToolTabsStandInTests.trx`) | fresh | **5 passed**, 1 skipped (FQR), 48/48 steps, page errors 0 | **Passed** (2:42), 14/14; step 10 «Load test: Load: children list stays fast … · 1 request» |
+| **Run 12** | 2026-12-13 02:32–02:42 | `birknext_wf_20261213_023244` | `%TEMP%\birknext-wf-d6` | `-NoPublish` | **5 passed**, 1 skipped (FQR), 48/48 steps, page errors 0 | **Passed** (2:46), 14/14 |
+
 What the fixed D-steps saw (run 10):
 - **D1 (AQR step 8):** opened `technical-testing/plan?draft=…&case=manual-…`.
 - **D2 (IQR step 22):** API Quality Review opens with «Kode 6/7 – API-kall ende til ende» selected and 10 cases; 7 graded-access requirements listed, page errors 0.
@@ -193,7 +200,7 @@ Values the passing steps saw:
 
 ## Product defects found
 
-All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–D5 are fixed** in 2135b6a8 and proven by the runs in [Results of the new tests](#results-of-the-new-tests). **D6 is open.**
+All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–D5 are fixed** in 2135b6a8 and proven by the runs in [Results of the new tests](#results-of-the-new-tests). **D6 is fixed** (2026-12-13; runs 11 and 12).
 
 **D1. «Prepare test» links a technical testplan's case to the Manual Testing editor, which says the testplan does not exist.** — **Fixed** (2135b6a8; run 10 AQR step 8 opens `technical-testing/plan?draft=…`).
 - Where: `frontend/BirkNext.Web/Services/FindingTestPreparation.cs:65`. `CaseHref` always returns `manual-testing/plan?draft=…`; it should use the plan's own workspace route (`TestingWorkspaceRoutes.Plan(technical)`).
@@ -221,7 +228,7 @@ All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–
 - Where: `Pages/ContractTesting.razor:704` loads `_contracts` per selected project (`ProjectContractsAsync(Project)`). So `unscoped` (`:1866-1872`) is always 0 once a project is chosen. With «All projects», the «Choose the project above» branch shows instead.
 - Proof: `shots-run6\E\tt-ct-02-*.png` (M2LB chosen, the URL contract absent, no note).
 
-**D6. Performance Test Review › Automated testplans: «Prepare» pressed while the page is still loading shows the Load tests list instead of the new load test's editor.** (open; intermittent)
+**D6. Performance Test Review › Automated testplans: «Prepare» pressed while the page is still loading shows the Load tests list instead of the new load test's editor.** — **Fixed** (2026-12-13: «Prepare run», «Run», «Run all ready» and «Open definition» are disabled while the page loads and say why; `LocationChanged` is subscribed before the first await; «Prepare run», «Open definition» and a case run wait for the first load (`WhenLoadedAsync`) instead of racing it. bUnit `Prepare_run_pressed_while_the_page_still_loads_opens_the_cases_draft_not_the_list` holds the load open, presses «Prepare run» and fails without the fix (the list is shown, no editor). Runs 11 and 12: PTR 14/14.)
 - The Automated testplans view renders before the page has loaded (`Pages/PerformanceTestReview.razor:72` does not wait for `_loaded`; the skeleton at `:80` only covers the Load tests view), so «Prepare» can be pressed while `OnInitializedAsync` is still running.
 - `PrepareCaseAsync` (`:550-579`) sets `_home = false` and navigates to `?definition=new`. Then the still-running `OnInitializedAsync` sets `_home = true` (`:1034`; `definition=new` is read as «no definition» at `:1031`). It subscribes `LocationChanged` only at `:1035`, after that navigation, so nothing reopens the editor.
 - The tester sees the «New definition from the test case …» message and «Unsaved changes: … Continue editing» above the list, not the editor. The case is not linked, so the later run and record steps fail as well.
@@ -242,4 +249,3 @@ All assertions are kept strict. Screenshots are from run 6 unless noted. **D1–
 - **IQR › Kode 6/7 plan run:** opened in AQR with the plan selected, not run: its cases need sign-in as protected users in QA.
 - **Dependency Review NuGet health for packages.lock.json:** a health review would query nuget.org/OSV (`RegistryEvidence.cs:102`), so the lock file is only validated. Health runs offline on the rpm SBOM components.
 - **IQR step 22 timeout in run 9:** «Timeout 60000ms exceeded» after the AQR page had opened with the plan (likely the wait for the AQR URL). It did not come back in run 9b or run 10. `JourneySteps` now writes the full failure (`STEP-FAILURE|…`, with Playwright's call log) to the test output, so a repeat shows what it waited for.
-- **PTR «Prepare» → editor:** intermittent, D6.
