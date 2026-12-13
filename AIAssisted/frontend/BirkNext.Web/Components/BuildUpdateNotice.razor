@@ -1,0 +1,78 @@
+@using BirkNext.Web.Services
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+@* 2026-12-13 (user's System Settings froze after builds rewrote the files the open tab was served from): when the server serves another build
+   than this tab runs, say so once with a Reload. Never reloads by itself — the tester may be in the middle of editing something. Checked every
+   minute and when the window gets focus (js/buildIdentity.js). *@
+@if (_detector.Notice is { } build)
+{
+    <Toast Severity="AlertSeverity.Info" Title="BirkNext was updated" OnDismiss="Dismiss" DismissLabel="Not now" Class="ui-toast-bottom"
+           data-testid="build-update-notice" data-build="@build">
+        <ChildContent><p>Reload to use the new version. Save what you are editing first.</p></ChildContent>
+        <Actions>
+            <Tooltip Text="Loads the page again with the new version. Anything not saved on this page is lost.">
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" OnClick="Reload" data-testid="build-update-reload">Reload</Button>
+            </Tooltip>
+        </Actions>
+    </Toast>
+}
+
+@code {
+    /// <summary>How often the served build is compared (focus also checks, at most every 10 s).</summary>
+    [Parameter] public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(60);
+
+    private readonly BuildChangeDetector _detector = new();
+    private readonly CancellationTokenSource _stop = new();
+    private DotNetObjectReference<BuildUpdateNotice>? _self;
+    private bool _checking;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("birknextBuild.watch", _self); }
+        catch (JSException) { return; } // the script is not there (a host without index.html's scripts): nothing to watch
+        await CheckNowAsync();
+        _ = PollAsync(_stop.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        try { while (await timer.WaitForNextTickAsync(ct)) await InvokeAsync(CheckNowAsync); }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>One comparison of the running and the served build; also called by the focus listener.</summary>
+    [JSInvokable]
+    public async Task CheckNowAsync()
+    {
+        if (_checking || _stop.IsCancellationRequested) return;
+        _checking = true;
+        try
+        {
+            var ids = await JS.InvokeAsync<BuildIdentityCheck?>("birknextBuild.check", _stop.Token);
+            if (ids is not null && _detector.Observe(ids.Running, ids.Served)) StateHasChanged();
+        }
+        catch (Exception e) when (e is JSException or TaskCanceledException or InvalidOperationException) { } // unreadable now: try again later
+        finally { _checking = false; }
+    }
+
+    private void Dismiss() => _detector.Dismiss();
+
+    private void Reload() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        if (_self is not null)
+        {
+            try { await JS.InvokeVoidAsync("birknextBuild.unwatch"); }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException) { }
+            _self.Dispose();
+        }
+        _stop.Dispose();
+    }
+}

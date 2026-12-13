@@ -50,7 +50,7 @@
     </div>
 
     <div id="blazor-error-ui">
-        An unhandled error has occurred.
+        <span data-error-message>An unhandled error has occurred.</span>
         <a href="" class="reload">Reload</a>
         <a class="dismiss">🗙</a>
     </div>
@@ -66,7 +66,13 @@
     <!-- MSAL / RemoteAuthenticatorView runtime (loaded always; it does nothing until Entra is configured). Program.cs registers
          AddMsalAuthentication, which needs MSAL's AuthenticationService.js; the generic OIDC script fails on MSAL settings. -->
     <script src="_content/Microsoft.Authentication.WebAssembly.Msal/AuthenticationService.js"></script>
-    <script src="_framework/blazor.webassembly.js"></script>
+    <!-- 2026-12-13: js/buildIdentity.js keeps the build this tab booted with (a rebuild while it is open offers a Reload) and turns a failed start
+         (an integrity or resource error, e.g. files rewritten by a build while loading) into a plain message instead of a spinner that never ends. -->
+    <script src="js/buildIdentity.js"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script>
+        Blazor.start({ loadBootResource: window.birknextBuild.loadBootResource }).catch(window.birknextBuild.startFailed);
+    </script>
 </body>
 
 </html>

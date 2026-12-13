@@ -79,6 +79,108 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
         _ => null,
     };
 
+    /// <summary>
+    /// 2026-12-13 (System Settings froze after builds rewrote the files the open tab was served from): the build this tab booted with is the boot
+    /// manifest's hash. A rebuilt BirkNext (simulated: the served blazor.boot.json carries another hash, for this page only) is announced once with
+    /// a Reload, never reloaded by itself, and Reload starts the new build (the notice is gone). A start that fails because the files changed while
+    /// loading (an assembly that does not match the manifest) shows a plain «rebuilt while loading — reload», never an endless spinner.
+    /// </summary>
+    [BrowserFact]
+    public async Task A_rebuilt_BirkNext_offers_a_reload_and_a_start_against_mixed_files_says_so()
+    {
+        var page = await _fixture.Context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 900);
+        var steps = new JourneySteps(page, output, "ss-build").Attach();
+        const string rebuilt = "sha256-rebuilt-by-the-workflow-test";
+        var serveRebuilt = false;
+        await page.RouteAsync("**/_framework/blazor.boot.json", async route =>
+        {
+            if (!serveRebuilt) { await route.ContinueAsync(); return; }
+            var response = await route.FetchAsync();
+            var manifest = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            manifest["resources"]!["hash"] = rebuilt;
+            await route.FulfillAsync(new() { Response = response, Body = manifest.ToJsonString(), ContentType = "application/json" });
+        });
+        async Task<(string? Running, string? Served)> IdsAsync()
+        {
+            var ids = await page.EvaluateAsync<System.Text.Json.JsonElement>("() => window.birknextBuild.check()");
+            return (ids.GetProperty("running").GetString(), ids.GetProperty("served").GetString());
+        }
+        try
+        {
+            await steps.RunAsync("Feature visibility opens; the tab knows the build it booted with", async () =>
+            {
+                await page.GotoAsync(Url("section=feature-visibility"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await page.Locator(".ss-content").WaitForAsync(new() { Timeout = 120000 });
+                var (running, served) = await IdsAsync();
+                running.Should().StartWith("sha256-", "captured while Blazor loaded the boot manifest");
+                served.Should().Be(running);
+                await Assertions.Expect(page.GetByTestId("build-update-notice")).ToHaveCountAsync(0);
+                return $"running = served = {running}; no notice";
+            });
+
+            await steps.RunAsync("The server now serves another build: «BirkNext was updated» with Reload, once", async () =>
+            {
+                serveRebuilt = true;
+                await page.EvaluateAsync("() => window.dispatchEvent(new Event('focus'))"); // the focus check (the minute poll does the same)
+                var notice = page.GetByTestId("build-update-notice");
+                await Assertions.Expect(notice).ToBeVisibleAsync(new() { Timeout = 30000 });
+                await Assertions.Expect(notice).ToHaveAttributeAsync("data-build", rebuilt);
+                await Assertions.Expect(notice).ToContainTextAsync("BirkNext was updated");
+                await Assertions.Expect(notice.GetByTestId("build-update-reload")).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByTestId("build-update-notice")).ToHaveCountAsync(1);
+                page.Url.Should().Contain("section=feature-visibility", "nothing reloads by itself");
+                return "notice shown for the new build, with Reload; the page stayed where it was";
+            });
+
+            await steps.RunAsync("Reload starts the new build and the notice is gone", async () =>
+            {
+                await page.GetByTestId("build-update-reload").ClickAsync();
+                await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+                await page.Locator(".ss-content").WaitForAsync(new() { Timeout = 120000 });
+                var (running, served) = await IdsAsync();
+                running.Should().Be(rebuilt, "the reloaded tab booted with the new manifest");
+                served.Should().Be(rebuilt);
+                await page.EvaluateAsync("() => window.dispatchEvent(new Event('focus'))");
+                await page.WaitForTimeoutAsync(1000);
+                await Assertions.Expect(page.GetByTestId("build-update-notice")).ToHaveCountAsync(0);
+                page.Url.Should().Contain("section=feature-visibility");
+                return $"after Reload running = served = {running}; no notice";
+            });
+
+            await steps.RunAsync("A start against files from another build says «rebuilt while loading — reload»", async () =>
+            {
+                // Its own page (not this journey's): the failed start is the expected outcome here. The manifest names another BirkNext.Web
+                // than the one served — what a build rewriting the files while the tab loads produces — so the browser refuses the assembly.
+                var mixed = await _fixture.Context.NewPageAsync();
+                try
+                {
+                    await mixed.RouteAsync("**/_framework/blazor.boot.json", async route =>
+                    {
+                        var response = await route.FetchAsync();
+                        var manifest = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+                        var assemblies = manifest["resources"]!["assembly"]!.AsObject();
+                        var web = assemblies.Select(a => a.Key).First(k => k.StartsWith("BirkNext.Web.", StringComparison.Ordinal));
+                        assemblies[web] = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+                        manifest["resources"]!["hash"] = "sha256-mixed-build";
+                        await route.FulfillAsync(new() { Response = response, Body = manifest.ToJsonString(), ContentType = "application/json" });
+                    });
+                    await mixed.GotoAsync(Url("section=feature-visibility"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    var error = mixed.Locator("#blazor-error-ui");
+                    await Assertions.Expect(error).ToBeVisibleAsync(new() { Timeout = 60000 });
+                    await Assertions.Expect(error).ToContainTextAsync("BirkNext was rebuilt while loading");
+                    await Assertions.Expect(error.Locator("a.reload")).ToBeVisibleAsync();
+                    await mixed.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "ss-build-mixed-start.png"), FullPage = true });
+                    return $"error bar: «{(await error.InnerTextAsync()).Split('\n')[0].Trim()}»";
+                }
+                finally { await mixed.CloseAsync(); }
+            });
+
+            steps.AssertAllPassed();
+        }
+        finally { await page.CloseAsync(); }
+    }
+
     [BrowserFact]
     public async Task Every_System_Settings_section_and_Target_Environments_tab_opens_by_address()
     {

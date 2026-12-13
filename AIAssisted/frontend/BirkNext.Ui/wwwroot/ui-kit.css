@@ -392,6 +392,8 @@
 .ui-toast { position: fixed; top: 3.25rem; right: var(--ui-space-4); z-index: 1200; display: flex; align-items: flex-start; gap: var(--ui-space-3);
     width: min(26rem, calc(100vw - 2rem)); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-a-border); border-left-width: 4px; border-radius: var(--ui-radius-md);
     background: var(--ui-color-neutral-surface-default); color: var(--ui-color-neutral-text-default); box-shadow: var(--ui-shadow-md); }
+/* A notice about the app itself (e.g. «BirkNext was updated»): bottom-right, so it never covers a page notice in the top-right corner. */
+.ui-toast.ui-toast-bottom { top: auto; bottom: var(--ui-space-4); }
 .ui-toast-icon { font-size: 1.25rem; margin-top: 0.05rem; color: var(--ui-a-icon); }
 .ui-toast-body { flex: 1 1 auto; min-width: 0; }
 .ui-toast-body > p { margin: 0 0 var(--ui-space-1); }
