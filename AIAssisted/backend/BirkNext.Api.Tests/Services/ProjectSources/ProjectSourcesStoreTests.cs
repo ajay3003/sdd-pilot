@@ -138,6 +138,28 @@ public sealed class ProjectSourcesStoreTests : IDisposable
         using (stream) stream!.Name.Should().Be(Path.Combine(packages, "old", "Tiltak 2.zip"));
     }
 
+    /// <summary>2026-12-13 (user: «M2LB-storystatus-v1.zip» offered next to M2LB.zip): a folder with the .birknext-ignore marker — journey and
+    /// test-only ZIPs — is left out with its subfolders, while real sources at the top and in ordinary subfolders are still found.</summary>
+    [Fact]
+    public void Zip_files_in_a_folder_marked_birknext_ignore_and_its_subfolders_are_not_suggested_or_opened()
+    {
+        var folder = Folder("M2LB.zip", "M2LB.Common.zip");
+        var packages = Directory.CreateDirectory(Path.Combine(folder, "Test-packages")).FullName;
+        File.WriteAllBytes(Path.Combine(packages, "Terraform-iac-m2lb.zip"), [0x50, 0x4b, 5, 6]);
+        var journey = Directory.CreateDirectory(Path.Combine(folder, "journey-data", "story-status")).FullName;
+        File.WriteAllText(Path.Combine(folder, "journey-data", ProjectSourcesStore.IgnoreMarker), "");
+        File.WriteAllBytes(Path.Combine(journey, "M2LB-storystatus-v1.zip"), [0x50, 0x4b, 5, 6]);
+        File.WriteAllBytes(Path.Combine(journey, "M2LB-storystatus-v2.zip"), [0x50, 0x4b, 5, 6]);
+        var marked = Directory.CreateDirectory(Path.Combine(packages, "fixtures")).FullName;
+        File.WriteAllText(Path.Combine(marked, ProjectSourcesStore.IgnoreMarker), "");
+        File.WriteAllBytes(Path.Combine(marked, "Fixture.zip"), [0x50, 0x4b, 5, 6]);
+        var store = Store(Seed(folder));
+
+        store.View("m2lb")!.Files.Select(f => f.FileName).Should().BeEquivalentTo(["M2LB.zip", "M2LB.Common.zip", "Terraform-iac-m2lb.zip"]);
+        store.Open("m2lb", "M2LB-storystatus-v1.zip", 1024).Problem.Should().Contain("was not found");
+        store.Open("m2lb", "Fixture.zip", 1024).Problem.Should().Contain("was not found");
+    }
+
     [Fact]
     public void Saving_refuses_two_project_sources_a_path_as_file_name_and_a_relative_folder()
     {

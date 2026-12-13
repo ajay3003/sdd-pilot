@@ -93,6 +93,8 @@ public sealed class ProjectSourcesStore
     /// 2026-12-10 (user: «even if the path is I:\Direktoratet\LU\M2LB, it should find all ZIP source packages under …\Test-packages»): the
     /// .zip files in the folder and its subfolders (at most <see cref="MaxZipSearchDepth"/> levels down; hidden, system, linked and unreadable
     /// folders are skipped), one per file name. When a name is in several folders the one nearest the project's folder wins, then the newest.
+    /// <para>2026-12-13 (user: journey-only ZIPs «M2LB-storystatus-v1.zip» were offered as Forslag): a folder holding the marker file
+    /// <see cref="IgnoreMarker"/> is skipped with everything under it, so test-only data never becomes a suggestion or an importable file.</para>
     /// </summary>
     public static IReadOnlyList<FileInfo> ZipFiles(string folder)
     {
@@ -102,12 +104,27 @@ public sealed class ProjectSourcesStore
             RecurseSubdirectories = true, MaxRecursionDepth = MaxZipSearchDepth, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive,
             AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
         };
+        var ignored = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         return new DirectoryInfo(root).EnumerateFiles("*.zip", options)
-            .Where(f => f.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            .Where(f => f.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase) && !UnderIgnoredFolder(root, f.DirectoryName!, ignored))
             .Select(f => (File: f, Depth: Path.GetRelativePath(root, f.FullName).Count(c => c == Path.DirectorySeparatorChar)))
             .GroupBy(x => x.File.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(x => x.Depth).ThenByDescending(x => x.File.LastWriteTimeUtc).First().File)
             .ToList();
+    }
+
+    /// <summary>The marker file that keeps a folder (and its subfolders) out of the ZIP suggestions: journey and test-only data.</summary>
+    public const string IgnoreMarker = ".birknext-ignore";
+
+    /// <summary>True when <paramref name="directory"/> or a folder between it and <paramref name="root"/> (both included) holds <see cref="IgnoreMarker"/>.</summary>
+    private static bool UnderIgnoredFolder(string root, string directory, Dictionary<string, bool> cache)
+    {
+        for (var dir = Path.TrimEndingDirectorySeparator(directory); ; dir = Path.GetDirectoryName(dir)!)
+        {
+            if (!cache.TryGetValue(dir, out var marked)) cache[dir] = marked = File.Exists(Path.Combine(dir, IgnoreMarker));
+            if (marked) return true;
+            if (dir.Length <= root.Length || Path.GetDirectoryName(dir) is null) return false;
+        }
     }
 
     public const int MaxBrowsedFolders = 500;
