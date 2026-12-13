@@ -220,6 +220,23 @@
         </Table>
     </Card>
 
+    @* 2026-12-13 (Data Quality overhaul): choices as cards, and a compact fact with its technical id aside. *@
+    <Card Title="OptionCardGroup, OptionCard, FactRow" Icon="IconName.Tasklist" Description="Choose several things to run; one plain sentence per choice, details in the tooltip." data-ui-component="OptionCardGroup">
+        <div data-ui-component="FactRow"><FactRow Label="Specification catalog" Value="Revision 1 · imported 13.12.2026 13:44" Tooltip="The catalog the dashboard uses." Secondary="94416e7ddc53" SecondaryTooltip="Archive fingerprint 94416e7ddc535550…" /></div>
+        <div data-ui-component="OptionCard" style="margin-top: 1rem;">
+            <OptionCardGroup Title="Checks">
+                <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => { _optionA = true; _optionB = true; }">Select all</Button><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => { _optionA = false; _optionB = false; }">Select none</Button></Actions>
+                <ChildContent>
+                    <OptionCard Title="Dashboard figures" Description="The numbers on the dashboard match a fresh count." Help="Stored data → API → display, against a reference." @bind-Checked="_optionA" />
+                    <OptionCard Title="Source and import" Description="The imported texts say the same as the files." Help="Reads all stored source text again." @bind-Checked="_optionB">
+                        <Tags><Tag Color="UiColor.Warning" Text="Heavier" Title="Reads all stored source text." /></Tags>
+                    </OptionCard>
+                    <OptionCard Title="Archive check" Description="The original ZIP is compared byte for byte." DisabledReason="The original ZIP is not kept after import." />
+                </ChildContent>
+            </OptionCardGroup>
+        </div>
+    </Card>
+
     <Card Title="Tooltip, Spinner, Skeleton, Divider" Icon="IconName.LightBulb" data-ui-component="Tooltip">
         <div class="ui-gallery-row">
             <Tooltip Text="Read from renovate.json in the ZIP." Focusable="true"><Icon Name="IconName.InformationSquare" Label="About the rules" /></Tooltip>
@@ -260,6 +277,7 @@
     private int _number = 30;
     private UiSize _valueSize = UiSize.Md;
     private bool _check = true;
+    private bool _optionA = true, _optionB;
     private bool _toast;
     private static readonly IReadOnlyList<Select.Item> _selectItems = [new("/api/a", "/api/a — Area A"), new("/api/b", "/api/b — Area B")];
     [Inject] private IServiceProvider Services { get; set; } = default!;

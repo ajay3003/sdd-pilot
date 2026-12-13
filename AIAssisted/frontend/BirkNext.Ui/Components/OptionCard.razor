@@ -1,0 +1,40 @@
+@* OptionCard (kit, 2026-12-13, Data Quality overhaul): one choice of a multi-select shown as a card — a checkbox, a title, one plain sentence of
+   what choosing it does, and optional Tags (tags such as «Heavier» or «about 1 min»). Help is the one-line tooltip (jargon goes there, never in
+   the description). DisabledReason disables the card and says why, both visibly and in the tooltip. Extra attributes land on the checkbox
+   (data-testid, data-*), so a test ticks it like any checkbox. Put cards in an OptionCardGroup. Domain-free. *@
+<label class="@UiClass.Join("ui-option-card", Checked ? "is-checked" : null, IsDisabled ? "is-disabled" : null, Class)" title="@(DisabledReason is { Length: > 0 } ? DisabledReason : Help)">
+    <input type="checkbox" class="ui-checkbox ui-option-card-input" checked="@Checked" disabled="@IsDisabled" aria-describedby="@(_id + "-desc")"
+           @onchange="OnChangeAsync" @attributes="AdditionalAttributes" />
+    <span class="ui-option-card-body">
+        <span class="ui-option-card-head">
+            @if (Icon is { } icon) { <Icon Name="icon" Class="ui-option-card-icon" /> }
+            <span class="ui-option-card-title">@Title</span>
+            @if (Tags is not null) { <span class="ui-option-card-meta">@Tags</span> }
+        </span>
+        <span class="ui-option-card-description" id="@(_id + "-desc")">@Description@if (DisabledReason is { Length: > 0 }) {<span class="ui-option-card-why"><Icon Name="IconName.InformationSquare" />@DisabledReason</span>}</span>
+    </span>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>One plain sentence: what choosing this does or proves.</summary>
+    [Parameter] public string? Description { get; set; }
+    /// <summary>One-line tooltip with the details (the place for technical terms).</summary>
+    [Parameter] public string? Help { get; set; }
+    /// <summary>Small tags after the title (workload, duration).</summary>
+    [Parameter] public RenderFragment? Tags { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Why the option cannot be chosen now; disables the card. Leave empty when it can.</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Attributes for the checkbox (data-testid, data-*).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-option-card-" + Guid.NewGuid().ToString("N")[..8];
+    private bool IsDisabled => Disabled || DisabledReason is { Length: > 0 };
+
+    private Task OnChangeAsync(ChangeEventArgs e) => CheckedChanged.InvokeAsync(e.Value is true || (e.Value is string s && bool.TryParse(s, out var b) && b));
+}

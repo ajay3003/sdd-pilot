@@ -437,3 +437,29 @@
 .ui-status-summary-counts { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); list-style: none; margin: 0; padding: 0; }
 .ui-status-summary-note { margin: 0; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
 .ui-status-summary-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+/* ── OptionCard, OptionCardGroup, FactRow (2026-12-13, Data Quality: choices as cards, a compact fact with its technical id aside) ── */
+.ui-option-cards { display: grid; gap: var(--ui-space-2); min-width: 0; }
+.ui-option-cards-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
+.ui-option-cards-title { font-weight: 600; color: var(--ui-color-neutral-text-default); }
+.ui-option-cards-actions { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.ui-option-cards-description { margin: 0; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }
+.ui-option-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--ui-space-2); }
+.ui-option-card { display: flex; align-items: flex-start; gap: var(--ui-space-2); min-width: 0; padding: var(--ui-space-3); border: 1px solid var(--ui-color-neutral-border-subtle);
+    border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); color: var(--ui-color-neutral-text-default); cursor: pointer; }
+.ui-option-card:hover { border-color: var(--ui-color-accent-border-default); }
+.ui-option-card:focus-within { box-shadow: var(--ui-focus-ring); }
+.ui-option-card.is-checked { border-color: var(--ui-color-accent-border-default); background: var(--ui-color-accent-surface-tinted); }
+.ui-option-card.is-disabled { cursor: not-allowed; background: var(--ui-color-neutral-background-tinted); border-color: var(--ui-color-neutral-border-subtle); }
+.ui-option-card-input { flex: none; margin-top: 0.15rem; }
+.ui-option-card-body { display: grid; gap: var(--ui-space-1); min-width: 0; }
+.ui-option-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); }
+.ui-option-card-icon { color: var(--ui-color-accent-text-default); }
+.ui-option-card-title { font-weight: 600; }
+.ui-option-card-meta { display: inline-flex; flex-wrap: wrap; gap: var(--ui-space-1); }
+.ui-option-card-description { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.ui-option-card-why { display: flex; align-items: center; gap: var(--ui-space-1); margin-top: var(--ui-space-1); color: var(--ui-color-neutral-text-default); }
+.ui-fact-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ui-space-1) var(--ui-space-2); min-width: 0; }
+.ui-fact-row-icon { align-self: center; color: var(--ui-color-neutral-text-subtle); }
+.ui-fact-row-label { font-weight: 600; color: var(--ui-color-neutral-text-default); }
+.ui-fact-row-value { min-width: 0; overflow-wrap: anywhere; color: var(--ui-color-neutral-text-default); }
+.ui-fact-row-secondary { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); }

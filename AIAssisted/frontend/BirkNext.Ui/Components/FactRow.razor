@@ -1,0 +1,22 @@
+@* FactRow (kit, 2026-12-13, Data Quality overhaul): one compact fact — «Label  Value  secondary» — on one line that wraps on a phone. Value
+   is the plain text a person reads; Secondary is the technical identifier (a hash, an id) in small monospace, and its full form belongs in
+   SecondaryTooltip. Tooltip explains the value in one line. Extra attributes land on the row. Domain-free. *@
+<div class="@UiClass.Join("ui-fact-row", Class)" @attributes="AdditionalAttributes">
+    @if (Icon is { } icon) { <Icon Name="icon" Class="ui-fact-row-icon" /> }
+    <span class="ui-fact-row-label">@Label</span>
+    <span class="ui-fact-row-value" title="@Tooltip">@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Value)))</span>
+    @if (Secondary is { Length: > 0 }) { <span class="ui-fact-row-secondary" title="@SecondaryTooltip">@Secondary</span> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Tooltip { get; set; }
+    /// <summary>A short technical identifier (shown small, monospace).</summary>
+    [Parameter] public string? Secondary { get; set; }
+    [Parameter] public string? SecondaryTooltip { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}
