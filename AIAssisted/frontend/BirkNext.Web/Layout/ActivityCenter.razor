@@ -9,11 +9,11 @@
 @if (Operations is not null)
 {
 <div class="ac" data-testid="activity-center">
-    <button type="button" class="ac-toggle @(_active.Count > 0 ? "ac-busy" : "")" data-testid="activity-toggle" aria-expanded="@(_open ? "true" : "false")"
-            aria-controls="activity-panel" @onclick="Toggle" title="Activity">
-        <span class="ac-dot" aria-hidden="true"></span>
+    @* 2026-12-13: the header pill is the kit's StatusPill (as the sign-in pill beside it); blue and pulsing while work runs. *@
+    <StatusPill Color="@(_active.Count > 0 ? UiColor.Info : UiColor.Neutral)" Pulse="_active.Count > 0" OnClick="Toggle" Tooltip="Activity"
+                data-testid="activity-toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="activity-panel">
         <span data-testid="activity-summary">@Summary</span>
-    </button>
+    </StatusPill>
     <span class="visually-hidden" role="status" aria-live="polite" data-testid="activity-live">@_announcement</span>
     @if (_open)
     {

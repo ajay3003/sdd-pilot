@@ -319,3 +319,36 @@
 .ui-step-body { color: var(--ui-color-neutral-text-default); }
 .ui-step-body > :first-child { margin-top: 0; }
 .ui-step-body > :last-child { margin-bottom: 0; }
+
+/* ── StatusPill (2026-12-13: header/toolbar status — sign-in, Activity) ──────── */
+.ui-status-pill { display: inline-flex; align-items: center; gap: var(--ui-space-2); max-width: min(28rem, 100%); min-height: 1.75rem; padding: 0.125rem var(--ui-space-3);
+    border: 1px solid var(--ui-c-border); border-radius: var(--ui-radius-full, 999px); background: var(--ui-color-neutral-surface-default); color: var(--ui-color-neutral-text-default);
+    font: inherit; font-size: var(--ui-font-size-sm); font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap; vertical-align: middle; }
+.ui-status-pill-action { cursor: pointer; }
+.ui-status-pill-action:hover { background: var(--ui-c-surface); border-color: var(--ui-c-border-strong); text-decoration: none; }
+.ui-status-pill:focus-visible { outline: none; box-shadow: var(--ui-focus-ring); }
+.ui-status-pill-text { overflow: hidden; text-overflow: ellipsis; }
+.ui-status-pill-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--ui-c-base); }
+.ui-color-neutral .ui-status-pill-dot { background: var(--ui-color-neutral-text-subtle); }
+.ui-status-pill-icon { color: var(--ui-c-text); }
+.ui-status-pill-strong { background: var(--ui-c-base); border-color: var(--ui-c-base); color: var(--ui-c-on-base); font-weight: 600; }
+.ui-status-pill-strong .ui-status-pill-icon { color: var(--ui-c-on-base); }
+.ui-status-pill-strong .ui-status-pill-dot { background: var(--ui-c-on-base); }
+.ui-status-pill-strong.ui-status-pill-action:hover { background: var(--ui-c-base-hover); border-color: var(--ui-c-base-hover); color: var(--ui-c-on-base); }
+.ui-status-pill-pulse .ui-status-pill-dot, .ui-status-pill-pulse .ui-status-pill-icon { animation: ui-status-pill-pulse 1.4s ease-in-out infinite; }
+@keyframes ui-status-pill-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ui-status-pill-pulse .ui-status-pill-dot, .ui-status-pill-pulse .ui-status-pill-icon { animation: none; } }
+
+/* ── Toast (2026-12-13: a one-time notice over the page, top right, with its fix) ── */
+.ui-toast { position: fixed; top: 3.25rem; right: var(--ui-space-4); z-index: 1200; display: flex; align-items: flex-start; gap: var(--ui-space-3);
+    width: min(26rem, calc(100vw - 2rem)); padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-a-border); border-left-width: 4px; border-radius: var(--ui-radius-md);
+    background: var(--ui-color-neutral-surface-default); color: var(--ui-color-neutral-text-default); box-shadow: var(--ui-shadow-md); }
+.ui-toast-icon { font-size: 1.25rem; margin-top: 0.05rem; color: var(--ui-a-icon); }
+.ui-toast-body { flex: 1 1 auto; min-width: 0; }
+.ui-toast-body > p { margin: 0 0 var(--ui-space-1); }
+.ui-toast-title { font-weight: 700; color: var(--ui-a-text); }
+.ui-toast-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-2); }
+.ui-toast-info    { --ui-a-border: var(--ui-color-info-border-default);    --ui-a-text: var(--ui-color-info-text-default);    --ui-a-icon: var(--ui-color-info-text-subtle); }
+.ui-toast-success { --ui-a-border: var(--ui-color-success-border-default); --ui-a-text: var(--ui-color-success-text-default); --ui-a-icon: var(--ui-color-success-text-subtle); }
+.ui-toast-warning { --ui-a-border: var(--ui-color-warning-border-default); --ui-a-text: var(--ui-color-warning-text-default); --ui-a-icon: var(--ui-color-warning-text-subtle); }
+.ui-toast-danger  { --ui-a-border: var(--ui-color-danger-border-default);  --ui-a-text: var(--ui-color-danger-text-default);  --ui-a-icon: var(--ui-color-danger-text-subtle); }

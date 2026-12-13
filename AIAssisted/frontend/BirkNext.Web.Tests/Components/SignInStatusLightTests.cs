@@ -56,7 +56,39 @@ public sealed class SignInStatusLightTests
         SignInStatusLight.Decide(null, SignedIn, other, "qa", id => id == "dev-1" ? "M2LB DEV" : null).Tooltip.Should().Contain("another Target Environment (M2LB DEV)");
 
         var expired = new LocalHttpsProxyBinding(LocalHttpsProxyBindingState.Expired, "Your proxy sign-in expired: use the application in the dedicated browser to sign in again.", "qa");
-        SignInStatusLight.Decide(null, SignedIn, expired, "qa").Should().Match<SignInStatusLight.LightState>(x => x.Key == "none" && x.Tooltip.Contains("expired"));
+        SignInStatusLight.Decide(null, SignedIn, expired, "qa").Should().Match<SignInStatusLight.LightState>(x => x.Key == "expired" && x.Tooltip.Contains("expired"));
+    }
+
+    /// <summary>2026-12-13 (user: «When the session expires, the user only comes to know in System Settings»): every header state is told apart —
+    /// text, tone, tooltip and where a click leads.</summary>
+    [Theory]
+    [InlineData(LocalHttpsProxyBindingState.Bound, 60, "attended", "Attended", "ok", "Automated runs use your sign-in", "/admin/system-settings", false)]
+    [InlineData(LocalHttpsProxyBindingState.Bound, 4, "attended-expiring", "Attended · expires in 4 min", "warn", "expires at", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
+    [InlineData(LocalHttpsProxyBindingState.Expired, 0, "expired", "Session expired · Sign in again", "danger",
+        "Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", true)]
+    [InlineData(LocalHttpsProxyBindingState.NotSignedIn, 0, "not-signed-in", "Not signed in", "warn", "no sign-in was seen yet", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
+    [InlineData(LocalHttpsProxyBindingState.ConfigurationChanged, 0, "attended-mismatch", "Attended · sign in again", "warn", "held: no sign-in", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
+    [InlineData(LocalHttpsProxyBindingState.NoSession, 0, "none", "Not connected", "off", "No sign-in", "/admin/system-settings", false)]
+    public void Each_header_state_has_its_own_text_tone_tooltip_and_link(LocalHttpsProxyBindingState state, int minutesLeft, string key, string label, string tone, string tooltip, string href, bool strong)
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        var binding = LocalHttpsProxyBindingRules.Decide(state == LocalHttpsProxyBindingState.NoSession ? null : "qa", state == LocalHttpsProxyBindingState.ConfigurationChanged ? "old" : "fp",
+            state == LocalHttpsProxyBindingState.Bound ? "m2lbqa.example.no" : null, state == LocalHttpsProxyBindingState.Expired, "qa", "fp", now.AddMinutes(minutesLeft));
+        binding.State.Should().Be(state);
+        var s = SignInStatusLight.Decide(null, SignedIn, binding, "qa", now: now);
+        (s.Key, s.Label, s.Tone, s.Href, s.Strong).Should().Be((key, label, tone, href, strong));
+        s.Tooltip.Should().Contain(tooltip);
+        SignInStatusLight.NoPersonSignIn(s).Should().Be(key is "expired" or "not-signed-in" or "attended-mismatch" or "none", "runs hold the cases that need a person's sign-in");
+    }
+
+    [Fact]
+    public void The_toast_is_for_the_moment_a_sign_in_in_use_expires_only()
+    {
+        SignInStatusLight.JustExpired("attended", "expired").Should().BeTrue();
+        SignInStatusLight.JustExpired("attended-expiring", "expired").Should().BeTrue();
+        SignInStatusLight.JustExpired("expired", "expired").Should().BeFalse("a later poll of the same state never repeats it");
+        SignInStatusLight.JustExpired(null, "expired").Should().BeFalse("a page opened on an expired sign-in shows the red pill, no toast");
+        SignInStatusLight.JustExpired("none", "expired").Should().BeFalse();
     }
 
     [Fact]
@@ -93,5 +125,101 @@ public sealed class SignInStatusLightRenderTests : BunitContext
         light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("attended-mismatch"));
         light.Find("[data-testid=sign-in-status]").TextContent.Should().Contain("Attended · sign in again").And.NotContain("Not connected");
         asked.Should().Be(new LocalHttpsProxyBindingRequest("qa", LocalHttpsProxyScope.Fingerprint(profile)));
+    }
+}
+
+/// <summary>2026-12-13 (user: «When the session expires, the user only comes to know in System Settings»): the rendered header pill (kit
+/// StatusPill) for an expired sign-in, and the one-time toast when Attended turns Expired while the app is open.</summary>
+public sealed class SignInStatusLightExpiryTests : BunitContext
+{
+    private readonly FrontendAnalysisProfile _profile = new() { Id = "qa", Name = "M2LB QA", TargetUrl = "https://m2lbqa.example.no/" };
+    private readonly Mock<IFrontendAnalysisSettingsService> _settings = new();
+    private readonly Mock<ILocalHttpsProxyApiService> _proxy = new();
+    private LocalHttpsProxyBinding _binding = new(LocalHttpsProxyBindingState.Bound, "Automated runs use your sign-in from the Local HTTPS proxy (m2lbqa.example.no).", "qa", "m2lbqa.example.no",
+        DateTimeOffset.UtcNow.AddHours(1));
+    private int _asked;
+
+    private static readonly LocalHttpsProxyBinding ExpiredBinding = new(LocalHttpsProxyBindingState.Expired, "Your proxy sign-in expired: use the application in the dedicated browser to sign in again.", "qa");
+
+    public SignInStatusLightExpiryTests()
+    {
+        _settings.SetupGet(x => x.ActiveProfile).Returns(_profile);
+        _settings.SetupGet(x => x.Settings).Returns(new BirkNext.Web.Models.FrontendAnalysisSettings { Profiles = [_profile] });
+        _proxy.Setup(x => x.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { AuthenticatedCredentialAvailable = true });
+        _proxy.Setup(x => x.BindingAsync(It.IsAny<LocalHttpsProxyBindingRequest>())).ReturnsAsync(() => { _asked++; return _binding; });
+        Services.AddSingleton(_settings.Object);
+        Services.AddSingleton(_proxy.Object);
+    }
+
+    /// <summary>The light reads the binding again (as the 20 s poll does) and waits until it has.</summary>
+    private void Poll(IRenderedComponent<SignInStatusLight> light)
+    {
+        var before = _asked;
+        _settings.Raise(x => x.Changed += null);
+        light.WaitForAssertion(() => _asked.Should().BeGreaterThan(before));
+    }
+
+    [Fact]
+    public void An_expired_sign_in_is_a_strong_red_pill_with_the_tooltip_leading_to_Authentication_and_no_toast_when_opened_that_way()
+    {
+        _binding = ExpiredBinding;
+        var light = Render<SignInStatusLight>();
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("expired"));
+        var pill = light.Find("[data-testid=sign-in-status]");
+        pill.TagName.Should().Be("A");
+        pill.TextContent.Should().Contain("Session expired · Sign in again");
+        pill.ClassList.Should().Contain(["ui-status-pill", "ui-color-danger", "ui-status-pill-strong"]);
+        pill.GetAttribute("title").Should().Be("Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.");
+        pill.GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=auth&profile=qa");
+        light.Find("[role=status][aria-live=polite]").TextContent.Should().Be("Session expired · Sign in again");
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("the page was opened on an expired sign-in: the pill says it, no toast");
+    }
+
+    [Fact]
+    public void Attended_turning_Expired_shows_one_toast_that_is_not_repeated_on_later_polls_and_leads_to_Authentication()
+    {
+        var light = Render<SignInStatusLight>();
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("attended"));
+        light.Find("[data-testid=sign-in-status]").ClassList.Should().Contain("ui-color-success");
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty();
+
+        _binding = ExpiredBinding;
+        Poll(light);
+        light.WaitForAssertion(() => light.FindAll("[data-testid=sign-in-expired-toast]").Should().ContainSingle());
+        var toast = light.Find("[data-testid=sign-in-expired-toast]");
+        toast.GetAttribute("role").Should().Be("alert");
+        toast.TextContent.Should().Contain("Your sign-in expired").And.Contain("Sign in again to keep running automated tests");
+        light.Find("[data-testid=sign-in-status]").ClassList.Should().Contain("ui-status-pill-pulse", "the problem just started");
+
+        light.Find("[data-testid=ui-toast-dismiss]").Click();
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty();
+        Poll(light);
+        Poll(light);
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("later polls of the same expired state never show it again");
+        light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("expired", "the pill keeps saying it");
+        light.Find("[data-testid=sign-in-status]").ClassList.Should().NotContain("ui-status-pill-pulse");
+
+        // Signed in again, and it expires again: one new toast, whose action opens Authentication.
+        _binding = new(LocalHttpsProxyBindingState.Bound, "Automated runs use your sign-in from the Local HTTPS proxy (m2lbqa.example.no).", "qa", "m2lbqa.example.no", DateTimeOffset.UtcNow.AddHours(1));
+        Poll(light);
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("attended"));
+        _binding = ExpiredBinding;
+        Poll(light);
+        light.WaitForAssertion(() => light.FindAll("[data-testid=sign-in-expired-toast]").Should().ContainSingle());
+        light.Find("[data-testid=sign-in-expired-toast-action]").Click();
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.Should().EndWith("/admin/system-settings?section=target-environments&tab=auth&profile=qa");
+        light.FindAll("[data-testid=sign-in-expired-toast]").Should().BeEmpty("acting on it closes it");
+    }
+
+    [Fact]
+    public void A_sign_in_about_to_expire_warns_in_the_header_ahead_of_time()
+    {
+        _binding = _binding with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(3).AddSeconds(30) };
+        var light = Render<SignInStatusLight>();
+        light.WaitForAssertion(() => light.Find("[data-testid=sign-in-status]").GetAttribute("data-state").Should().Be("attended-expiring"));
+        var pill = light.Find("[data-testid=sign-in-status]");
+        pill.TextContent.Should().Contain("Attended · expires in 4 min");
+        pill.ClassList.Should().Contain("ui-color-warning");
+        pill.GetAttribute("href").Should().Contain("tab=auth");
     }
 }

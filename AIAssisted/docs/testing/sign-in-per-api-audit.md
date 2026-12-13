@@ -1,0 +1,77 @@
+# Sign-in per API — audit and «Open in dedicated browser» (2026-12-13)
+
+User: «After opening dedicated browser I have to go to /person and search for child. Can't we open the dedicated browser
+directly with /person and Anand as search criteria so that we don't have to check sign-ins manually?»
+
+Paths below are relative to `AIAssisted/`.
+
+## 1. How it worked before this change
+
+| Part | Where | What it does |
+|---|---|---|
+| Dedicated browser | `backend/BirkNext.Api/Services/LocalHttpsProxy/LocalHttpsProxyService.cs:393` (`LaunchEdgeAsync`), `:524` (`BuildEdgeArguments`), `:512` (profile) | Starts `msedge.exe` with `--proxy-server=127.0.0.1:{port}`, a bypass list for the BirkNext backend, its own profile `%LOCALAPPDATA%\BirkNext\LocalHttpsProxyEdgeProfile`, `--load-extension` (Browser Companion), start URL = the Target Environment URL. `ProxyEdgeProcess` owns only its own process handle. |
+| Companion in it | `backend/.../LocalHttpsProxy/DedicatedCompanionProvisioner.cs:53` (`Prepare`), `:129`, `:286` (policy check) | A copy of `browser-companion/` per build with a launch token and the one approved origin; stops if Edge policy blocks extensions (`PolicyBlocked`). |
+| Who is signed in | `backend/.../LocalHttpsProxy/TransientAuthenticatedApiContextStore.cs:37` (`Store`), `:140` (`Area`), `:78` (`AreaSignIns`) | The proxy keeps the bearer per API area (`host/api/<name>`, first two path segments), only after a 2xx, in memory, zeroed on wipe (`:233`). |
+| Refused | `TransientAuthenticatedApiContextStore.cs:83` (`NoteRefused`), `backend/.../ApiQuality/ApiCaseDirectRunService.cs:220` | A run answered 401 marks the area «Refused (401)». |
+| Overview | `backend/.../LocalHttpsProxy/ApiSignInOverview.cs:13` (`Build`), `:85` (`PageOf`) | One line per area: Signed in / Expired / Not signed in / Refused / No sign-in needed, the page that called it (Referer) and the operations. |
+| Known APIs | `frontend/BirkNext.Web/Services/AuthenticationWorkflow.cs:212` (`AllApis`) | Adds APIs Endpoint Discovery knows (likely page `https://host/<name>`). |
+| What to do | `shared/LocalHttpsProxyContracts.cs:1000` (`ApiSignInActions.Pick/Text`) | «On /person: search (searchBarn)». |
+| UI | `frontend/BirkNext.Web/Components/AuthenticationWorkflowPanel.razor:59` (Check sign-ins), `:112` (Copy) | Copy the page address; do it by hand in the dedicated tab; press **Check sign-ins**. |
+| Polling | `frontend/BirkNext.Web/Components/FrontendAnalysisSettings.razor:3081` | None: loaded once per profile/session, otherwise only on **Check sign-ins**. |
+
+## 2. M2LB's /person (read from `testdata/M2LB.zip`, read-only)
+
+- `/person` is `Modules/Person/Pages/BarnSearchPage.razor`: **no query-string parameter** (no `SupplyParameterFromQuery`), so
+  `/person?search=Anand` is not possible without an M2LB change.
+- The child search is `Shared/Components/PersonSearchComponent.razor`: `<input type="text" placeholder="Søk i systemet..."
+  aria-label="Søk etter barn med navn eller barn-ID" @oninput=…>`; 300 ms debounce → `PersonService.SearchAsync` → GraphQL
+  `SearchBarn` on `/api/person/graphql` (name ≥ 2 characters or BirkId). That call is what gives the tab its Person sign-in.
+- `/person` also has a list filter (`input[type=search]`, `SearchInput.razor`), so «the search box» must be chosen precisely.
+
+## 3. Gaps and risks found
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| G1 | Each API sign-in needed a manual page visit + search + **Check sign-ins**; nothing polled. | Usability | **Fixed** (one click + automatic checks). |
+| G2 | `PageOf` dropped a Referer of `/` (start page), so APIs called from the start page had no page to open. | Correctness | **Fixed** (`ApiSignInOverview.cs:85`). |
+| G3 | Companion commands are only handed out when the companion reports exactly ONE live page (`BrowserCompanionService.cs:188`); with two tabs a command waits and expires after 45 s (`BrowserCompanionService.Automation.cs:20`). | Correctness | Guarded: the opener refuses with «close all but the one you signed in with» instead of waiting. Root limitation unchanged. |
+| G4 | `Refusals` (`TransientAuthenticatedApiContextStore.cs:88`) are per profile, not per context fingerprint; they are cleared on `Invalidate` (`:105`). A changed environment could briefly show an old «Refused (401)». | Low | Not changed (reported). |
+| G5 | Tokens never leave the proxy store: `ApiSignInArea` has no token; the new open request carries ids, a path and a search term only. | Security | Confirmed. |
+| G6 | Fail-closed: automation only for Local/Development/QA/Test/RC (`CriticalE2EEnvironmentPolicy`), only on the approved origin, only through a paired companion; no CDP is used, so Edge's `RemoteDebuggingAllowed=0` policy is irrelevant. | Security | Confirmed; the new opener re-checks all of them. |
+
+## 4. What was built
+
+- **Data, not code per API** — `shared/ApiSignInAssistContracts.cs:60` (`ApiSignInRecipes.For`): page = the operation's page, else
+  the area's page; *search* when the operation's verb is search (e.g. `searchBarn`). Route and term are validated (`:79`, `:84`:
+  same-origin path only, 2–80 characters, no control characters).
+- **Search term from Test Data** — `frontend/BirkNext.Web/Services/ApiSignInAssist.cs:26` (`ApiSignInSearchTerms.Choose`): the
+  environment's own dataset first, then one whose label names the environment type (QA), then the one with most children; first
+  ordinary child → its surname (`qa-testbarn` «M2LB Ajaybarn Anand» → «Anand»). Shown above the list with its source; editable.
+- **Opening** — `backend/BirkNext.Api/Services/LocalHttpsProxy/ApiSignInOpener.cs:31`, `POST /api/local-https-proxy/sign-in-areas/open`:
+  Browser Companion `Navigate` (same tab) → wait for the page → `WaitForVisible` + `Fill` on the first single match of the search
+  box candidates (aria-label «Søk etter…» first). No Enter, no click, no credentials. Refusals (nothing sent): proxy not running for
+  this session, environment not automatable, no dedicated browser, companion not connected, no page or more than one page of the
+  application open, unsafe route/term (`:83`, `:93`).
+- **Automatic checks** — `ApiSignInAssist.cs:68` (`Decide`), `:156` (`WatchAsync`): every 2.5 s, up to 60 s, stops when all asked
+  APIs are signed in, when the tester leaves the Authentication tab or changes environment, or on dispose. Also started by **Copy**.
+  **Check sign-ins** stays as a fallback.
+- **Default term «Anand»** (user decision) — `ApiSignInSearchTerms.Default`: used before Test Data loads and when Test Data has no test
+  child; Test Data's `qa-testbarn` gives the same value. Shown and editable. Typing it fires M2LB's `@oninput` (debounced search), so
+  no Enter is needed; the companion's Fill sends `input` and `change`.
+- **Opening /person alone** may already sign in Person when the caseworker has accessible children (the page calls GetBarn on
+  load); the automatic check picks that up too.
+- **UI** — `AuthenticationWorkflowPanel.razor`: each API that BirkNext can open has a kit **Alert (Info)** box (token colours,
+  contrast 7.1:1 light, 12.2:1 dark) with the title «BirkNext opens /person and searches for «Anand»», a «Search: Anand» Tag with
+  Copy and Change, what BirkNext does / what the tester does (only MFA if asked) / that the check is automatic, the
+  «Open in dedicated browser» button with progress, and the fallback «If the automatic search can't run: search for «Anand» on
+  /person yourself». After sign-in the box goes and «Waiting for /api/person… signed in ✓» stays. «Sign in to all remaining (N)».
+
+## 5. Automatic vs manual
+
+| Automatic | Still manual |
+|---|---|
+| Opening the API's page in the signed-in dedicated tab; typing the Test Data term in the search box; re-checking sign-ins. | Signing in (password/MFA) if the application asks; anything when the companion is not connected (then: Copy, do it, checks still run); actions other than a page load or search. |
+
+Tests: `backend/BirkNext.Api.Tests/Services/LocalHttpsProxy/ApiSignInOpenerTests.cs`,
+`frontend/BirkNext.Web.Tests/Services/ApiSignInAssistTests.cs`, `frontend/BirkNext.Web.Tests/Components/ApiSignInOpenPanelTests.cs`,
+Playwright `frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/SignInPerApiStandInTests.cs` (local stand-in, not M2LB QA).

@@ -33,13 +33,27 @@
     <p class="ug-lead">Both browser sign-in modes are set up in one place: <a href="@UserGuideContent.TargetEnvironmentTab("auth")">Target Environments → Authentication</a>. Choose <em>Attended login</em> (you sign in, MFA allowed) or <em>Unattended authentication</em> (a test identity signs in without MFA); the unattended login card appears under the second choice. The switch <em>Use unattended login</em> on that card decides which one test runs use.</p>
     <h3 id="attended-login" class="ug-subtitle">Attended login</h3>
     <p>Used when a person must complete login or MFA: the dedicated Edge browser, Managed Edge or the local HTTPS proxy, chosen with <em>Attended login</em> in Target Environments → Authentication. It is unchanged, remains the default for manual and interactive runs, and is the right choice for any identity that requires MFA.</p>
+    <p data-testid="guide-header-sign-in-pill"><strong>The sign-in pill in the header (top right, every page)</strong> asks the server every 20 seconds which sign-in automated runs in the selected Target Environment would use:
+        <em>Attended</em> (green, your sign-in is used); <em>Attended · expires in N min</em> (amber, the last 5 minutes — use the application in the dedicated browser to keep it);
+        <em>Session expired · Sign in again</em> (red, filled — runs that need the sign-in are held); <em>Not signed in</em> (the proxy runs but no sign-in was seen yet);
+        <em>Attended · sign in again</em> (the proxy belongs to another environment or the environment changed); <em>Not connected</em> (no proxy session); <em>Unattended</em> when the unattended login is on.
+        When a sign-in in use expires, a notice appears once at the top right with <em>Sign in again</em>; it is not repeated. Clicking the pill or the notice opens Target Environments → Authentication.</p>
     <h3 id="sign-in-per-api" class="ug-subtitle">Sign-in per API</h3>
     <p data-testid="guide-sign-in-per-api">Some applications (M2LB among them) sign in once <em>per API</em>: Autorisasjon, Person, Skole and so on each have their own sign-in.
         The dedicated browser only gets an API's sign-in when the application calls that API — opening a page is not always enough (Person is called when you search).
         The step <strong>Sign-in per API</strong> in Target Environments → Authentication lists every API — the ones the session has seen and the ones Endpoint Discovery knows —
         with its state (<em>Signed in</em>, <em>Not signed in</em>, <em>Refused (401)</em>, <em>Expired</em>), the action in the application that calls it (for example
-        <em>On /person: search (searchBarn)</em>) and its operations. Search and filter the list, copy the page address, do the action <strong>in the dedicated browser, in the tab you
-        signed in with</strong>, then press <em>Check sign-ins</em>. BirkNext never opens a tab for this. If the application says you have no access (as Skolenærvær did for a role
+        <em>On /person: search (searchBarn)</em>) and its operations. Search and filter the list.
+        <strong>Open in dedicated browser</strong> on a line (or <strong>Sign in to all remaining</strong>) does the action for you: BirkNext opens the API's page in the dedicated
+        browser, in the tab you signed in with, and — where the application calls the API from a search — types a search term in the page's search box (M2LB's /person has no
+        search in its address, so the term is typed there; the application searches as you type). The default term is «Anand» (the surname of the QA test child
+        M2LB Ajaybarn Anand); Test Data can suggest another, and you can change it. Each such line has a blue Info box with «Search: Anand», Copy and Change, what BirkNext
+        does for you, and the fallback («search for «Anand» on /person yourself») when the automatic search can't run. This goes through the Browser
+        Companion in the dedicated browser (typed page actions; no remote debugging, so Edge's <code>RemoteDebuggingAllowed</code> policy does not matter), only to this
+        environment's dedicated browser, never in Production, and only a page load and a search: BirkNext never types a password or presses anything that changes data. If the
+        application asks you to sign in, you do it yourself. Afterwards the sign-ins are checked by themselves every 2.5 seconds for up to a minute, so <em>Check sign-ins</em>
+        is only a fallback. When BirkNext cannot drive the page (no Browser Companion connected, several tabs of the application open), the line says why: copy the page address,
+        do the action yourself, and the sign-in is still checked automatically. If the application says you have no access (as Skolenærvær did for a role
         without SkoleService operations), no clicking helps: the role needs that API, or use another identity. This is needed once per sign-in, not per run.</p>
     <h3 id="api-credentials" class="ug-subtitle">API credentials (client credentials or API key, per API area)</h3>
     <p data-testid="guide-api-credentials">Some APIs refuse every person and accept only an application with an <em>app role</em>. M2LB's

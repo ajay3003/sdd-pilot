@@ -514,7 +514,8 @@
                                                  LastDetected="@(_detectionRestored ? RestoredSnapshot?.DetectedAt : _detectionCompletedAt)" Adopted="@_authAdopted" Error="@_authWorkflowError"
                                                  Busy="@(_authBusy ?? (_isDetecting ? AuthenticationSettingsChecks.CheckActionId : null))"
                                                  OnAction="RunAuthWorkflowActionAsync" OnModeChanged="SetAuthMode" OnDecide="DecideAdoptionAsync"
-                                                 ApiSignIns="_apiSignIns" ApiSignInsBusy="_apiSignInsBusy" OnCheckApiSignIns="CheckApiSignInsAsync" />
+                                                 ApiSignIns="_apiSignIns" ApiSignInsBusy="_apiSignInsBusy" OnCheckApiSignIns="CheckApiSignInsAsync"
+                                                 ApiSignInAssist="@(_apiSignIns is null ? null : ApiSignInAssist)" />
                     @* 2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): the unattended login setup lives here,
                        under «Unattended authentication» — no separate System Settings page. *@
                     @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
@@ -2015,6 +2016,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     public ValueTask DisposeAsync()
     {
         _disposed = true;
+        _apiSignInAssistant?.Dispose();
         // The managed-Edge and Local HTTPS proxy runtimes are app-scoped: their session lifetime follows the backend/runtime session and
         // the selected Target Environment, NOT this component. Navigating to another BirkNext page unmounts this component but must not stop
         // the proxy or disconnect CDP — the authenticated session keeps listening so it can back API testing across the application. Only
@@ -3079,13 +3081,35 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     private async Task LoadApiSignInsOnceAsync()
     {
         var key = $"{CurrentProfile?.Id}|{ProxyStatus.SessionId}";
+        // 2026-12-13: the automatic check stops when the tester leaves the tab or the environment/session changes.
+        if (_activeTab != "auth" || (_apiSignInsFor is not null && _apiSignInsFor != key)) _apiSignInAssistant?.Stop();
         if (_activeTab != "auth" || _apiSignInsBusy || _apiSignInsFor == key) return;
         _apiSignInsFor = key;
         await CheckApiSignInsAsync();
+        if (_apiSignIns is not null && CurrentProfile is { } profile)
+            await ApiSignInAssist.LoadTermAsync(profile.Id, profile.EnvironmentType.ToString(), async () =>
+                ServiceProvider.GetService<ITestDataApiService>() is { } testData ? (await testData.ResourcesAsync()).Resources : null);
     }
 
+    // ── Sign-in per API: «Open in dedicated browser» (2026-12-13) ──────────────────────────────────────────────────────────
+    private ApiSignInAssistant? _apiSignInAssistant;
+
+    /// <summary>Opens an API's page in the dedicated browser (with the Test Data search term) and then checks the sign-ins by itself. Only with
+    /// this environment's running proxy session; otherwise nothing is sent.</summary>
+    private ApiSignInAssistant ApiSignInAssist => _apiSignInAssistant ??= new ApiSignInAssistant(
+        () => ProxyStatus is { SessionId: { Length: > 0 } s, ProfileId: { Length: > 0 } p, ContextFingerprint: { Length: > 0 } f } && CurrentProfile?.Id == p
+            ? new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(s, p, f) : null,
+        () => CurrentTargetUrl,
+        request => ServiceProvider.GetService<ILocalHttpsProxyApiService>() is { } api ? api.OpenSignInAreaAsync(request)
+            : Task.FromResult(new BirkNext.LocalHttpsProxy.ApiSignInOpenResult(false, "Opening pages in the dedicated browser is not available here.")),
+        async () => { await CheckApiSignInsCoreAsync(quiet: true); return _apiSignIns; },
+        () => _disposed ? Task.CompletedTask : InvokeAsync(StateHasChanged));
+
     /// <summary>Reads the dedicated browser's sign-ins (never opens a tab) and adds the APIs Endpoint Discovery knows.</summary>
-    private async Task CheckApiSignInsAsync()
+    private Task CheckApiSignInsAsync() => CheckApiSignInsCoreAsync(quiet: false);
+
+    /// <param name="quiet">The automatic check: no spinner every few seconds.</param>
+    private async Task CheckApiSignInsCoreAsync(bool quiet)
     {
         var status = ProxyStatus;
         if (status.SessionId is not { Length: > 0 } session || status.ProfileId is not { Length: > 0 } profile || status.ContextFingerprint is not { Length: > 0 } fingerprint
@@ -3094,8 +3118,11 @@ else if (FaSettings.Settings.Profiles.Count == 0)
             _apiSignIns = null;
             return;
         }
-        _apiSignInsBusy = true;
-        StateHasChanged();
+        if (!quiet)
+        {
+            _apiSignInsBusy = true;
+            StateHasChanged();
+        }
         try
         {
             var seen = await api.SignInAreasAsync(new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(session, profile, fingerprint));
@@ -3110,7 +3137,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         catch (Exception) { _apiSignIns ??= []; }
         finally
         {
-            _apiSignInsBusy = false;
+            if (!quiet) _apiSignInsBusy = false;
             if (!_disposed) await InvokeAsync(StateHasChanged);
         }
     }

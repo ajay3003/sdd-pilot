@@ -80,12 +80,13 @@ public static class ApiSignInOverview
         return last.Length == 0 ? path : char.ToUpperInvariant(last[0]) + last[1..];
     }
 
-    /// <summary>The page the call came from (its Referer path), as a full address on the application.</summary>
-    private static string? PageOf(ObservedCall call)
+    /// <summary>The page the call came from (its Referer path), as a full address on the application. 2026-12-13: the start page («/») counts
+    /// too — an API the application calls on its start page (access rights, say) was otherwise given a made-up page named after the API.</summary>
+    internal static string? PageOf(ObservedCall call)
     {
         var referer = call.RequestHeaders.FirstOrDefault(h => string.Equals(h.Name, "Referer", StringComparison.OrdinalIgnoreCase));
         if (referer is null || referer.Masked || !Uri.TryCreate(referer.Value, UriKind.Absolute, out var page)) return null;
-        return page.AbsolutePath is "/" or "" ? null : $"{page.Scheme}://{page.Authority}{page.AbsolutePath}";
+        return $"{page.Scheme}://{page.Authority}{(page.AbsolutePath is "" ? "/" : page.AbsolutePath)}";
     }
 
     /// <summary>For an API never called: the application's page with the API's name («host/api/person» → https://host/person).</summary>

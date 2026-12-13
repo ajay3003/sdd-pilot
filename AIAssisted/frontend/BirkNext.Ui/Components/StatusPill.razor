@@ -1,0 +1,48 @@
+@* 2026-12-13: a small rounded status for a header or toolbar («Attended», «Session expired · Sign in again», «Activity»). A dot (or an icon)
+   in the colour of the state and short text; the tooltip says what it means. Href makes it a link, OnClick a button, neither a plain label.
+   Strong fills it with the colour (a problem that must be seen); Pulse animates the dot/icon (work in progress or a fresh problem; off for
+   prefers-reduced-motion). Live announces text changes politely to screen readers. The text carries the meaning; colour only supports it. *@
+@if (Href is { Length: > 0 })
+{
+    <a class="@Classes" href="@Href" title="@Tooltip" aria-label="@AriaLabel" data-color="@Color" @attributes="AdditionalAttributes">@Content</a>
+}
+else if (OnClick.HasDelegate)
+{
+    <button type="button" class="@Classes" title="@Tooltip" aria-label="@AriaLabel" data-color="@Color" @onclick="() => OnClick.InvokeAsync()" @attributes="AdditionalAttributes">@Content</button>
+}
+else
+{
+    <span class="@Classes" title="@Tooltip" aria-label="@AriaLabel" data-color="@Color" @attributes="AdditionalAttributes">@Content</span>
+}
+@if (Live)
+{
+    <span class="ui-visually-hidden" role="status" aria-live="polite">@(Announcement ?? Text)</span>
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    /// <summary>Replaces <see cref="Text"/> when the label needs its own markup (e.g. a test id on the text).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public UiColor Color { get; set; } = UiColor.Neutral;
+    /// <summary>Shown instead of the dot.</summary>
+    [Parameter] public IconName? Icon { get; set; }
+    /// <summary>One plain line (the title tooltip).</summary>
+    [Parameter] public string? Tooltip { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>Filled with the colour: a state that must not be missed.</summary>
+    [Parameter] public bool Strong { get; set; }
+    /// <summary>The dot or icon pulses: work in progress, or a problem that just started.</summary>
+    [Parameter] public bool Pulse { get; set; }
+    /// <summary>Announce changes of the text (or <see cref="Announcement"/>) politely (aria-live).</summary>
+    [Parameter] public bool Live { get; set; }
+    [Parameter] public string? Announcement { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string Classes => UiClass.Join("ui-status-pill", $"ui-color-{UiClass.Color(Color)}", Strong ? "ui-status-pill-strong" : null,
+        Pulse ? "ui-status-pill-pulse" : null, Href is { Length: > 0 } || OnClick.HasDelegate ? "ui-status-pill-action" : null, Class);
+
+    private RenderFragment Content => @<text>@if (Icon is { } icon) {<Icon Name="icon" Class="ui-status-pill-icon" />} else {<span class="ui-status-pill-dot" aria-hidden="true"></span>}<span class="ui-status-pill-text">@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Text)))</span></text>;
+}

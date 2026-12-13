@@ -104,6 +104,27 @@
         <Alert Severity="AlertSeverity.Danger" Live="false">The import failed: the file is not a ZIP.</Alert>
     </Card>
 
+    <Card Title="StatusPill" Icon="IconName.CircleFill" Description="A header or toolbar status: dot or icon, short text, tooltip. A link or button when it leads to the fix; Strong for a problem that must be seen; Pulse while work runs or a problem just started." data-ui-component="StatusPill">
+        <div class="ui-gallery-row">
+            <StatusPill Text="Attended" Color="UiColor.Success" Tooltip="Automated runs use your sign-in from the dedicated browser." />
+            <StatusPill Text="Attended · expires in 4 min" Color="UiColor.Warning" Icon="IconName.Clock" Tooltip="Use the application in the dedicated browser to keep the sign-in." Href="#" />
+            <StatusPill Text="Session expired · Sign in again" Color="UiColor.Danger" Icon="IconName.ExclamationmarkTriangleFill" Strong="true" Pulse="true" Tooltip="Your sign-in expired; automated runs that need it are held." Href="#" />
+            <StatusPill Text="Not connected" Tooltip="No sign-in." />
+            <StatusPill Text="2 operations running" Color="UiColor.Info" Pulse="true" OnClick="() => { }" Tooltip="Activity" />
+        </div>
+    </Card>
+
+    <Card Title="Toast" Icon="IconName.Bell" Description="A one-time notice over the page (top right) that something just happened elsewhere, with the action that fixes it. Stays until closed." data-ui-component="Toast">
+        <Button Variant="ButtonVariant.Secondary" OnClick="() => _toast = true">Show a toast</Button>
+        @if (_toast)
+        {
+            <Toast Severity="AlertSeverity.Warning" Title="Your sign-in expired" OnDismiss="() => _toast = false">
+                <ChildContent><p>Sign in again to keep running automated tests.</p></ChildContent>
+                <Actions><Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => _toast = false">Sign in again</Button></Actions>
+            </Toast>
+        }
+    </Card>
+
     <Card Title="EmptyState" Icon="IconName.Inbox" data-ui-component="EmptyState">
         <EmptyState Icon="IconName.Tasklist" Title="No testplans yet" Message="Create one from the scenarios in Finn og forstå.">
             <Actions><Button Variant="ButtonVariant.Primary" Icon="IconName.Plus">New testplan</Button></Actions>
@@ -199,6 +220,7 @@
     private int _number = 30;
     private UiSize _valueSize = UiSize.Md;
     private bool _check = true;
+    private bool _toast;
     private static readonly IReadOnlyList<Select.Item> _selectItems = [new("/api/a", "/api/a — Area A"), new("/api/b", "/api/b — Area B")];
     [Inject] private IServiceProvider Services { get; set; } = default!;
     private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;

@@ -251,6 +251,33 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.Expired, "an expired sign-in is never Bound");
     }
 
+    /// <summary>2026-12-13 (user: «When the session expires, the user only comes to know in System Settings»): the header reads the binding every
+    /// 20 s. While Bound it carries the sign-in's expiry (the token's own «exp», never the token) so the header can warn ahead; the moment the
+    /// token's exp has passed the same session answers Expired — not NotSignedIn, not Bound — with no other event needed.</summary>
+    [Fact]
+    public async Task The_binding_reports_the_tokens_expiry_while_bound_and_Expired_once_exp_has_passed()
+    {
+        _authority.Install();
+        var port = await StartAsync(Scope());
+        var exp = DateTimeOffset.FromUnixTimeSeconds(_now.AddMinutes(10).ToUnixTimeSeconds());
+        var response = await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/me HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {Jwt(exp)}\r\n\r\n");
+        Assert.StartsWith("HTTP/1.1 200", response);
+        await WaitForAsync(() => _store.IsAuthenticatedApiContextAvailable("dev", Fp));
+
+        var bound = await _service.BindingAsync(new("dev", Fp));
+        (bound.State, bound.ExpiresAt).Should().Be((LocalHttpsProxyBindingState.Bound, exp), "the binding says when the sign-in expires: the token's own exp");
+
+        _now = exp.AddSeconds(-1);
+        (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.Bound, "one second before exp the sign-in is still used");
+
+        _now = exp.AddSeconds(1);
+        var expired = await _service.BindingAsync(new("dev", Fp));
+        (expired.State, expired.ExpiresAt, expired.SessionProfileId).Should().Be((LocalHttpsProxyBindingState.Expired, (DateTimeOffset?)null, "dev"));
+        expired.Message.Should().Contain("expired").And.Contain("sign in again");
+        _store.IsAuthenticatedApiContextAvailable("dev", Fp).Should().BeFalse("runs get no sign-in either: the banner and the run agree");
+        (await _service.BindingAsync(new("dev", Fp))).State.Should().Be(LocalHttpsProxyBindingState.Expired, "a later poll still says Expired (the wiped sign-in does not turn into «not signed in»)");
+    }
+
     [Fact]
     public async Task BearerOnSuccessfulApprovedRequestEstablishesMemoryOnlyContextAndNothingLeaks()
     {

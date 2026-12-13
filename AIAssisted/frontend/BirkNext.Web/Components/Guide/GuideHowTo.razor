@@ -357,8 +357,22 @@
             <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication»">
                 Din egen innloggede økt gjennom Local HTTPS proxy (topplinjen sier «Attended»), innlogging uten tilsyn (slås på i System Settings), eller en API-legitimasjon per API-område. BirkNext lagrer aldri passordet til en person.
             </Step>
+            <Step Title="Logg inn på hvert API med ett klikk" Where="Target Environments → «Authentication» → «Sign-in per API»" WhereHref="/admin/system-settings?section=target-environments"
+                  Result="Linjen går fra «Not signed in» til «Signed in» av seg selv. Du trenger ikke trykke «Check sign-ins»; knappen er der hvis du vil sjekke på nytt.">
+                Noen applikasjoner (M2LB er en av dem) logger inn én gang per API: Person får sin innlogging først når du søker etter et barn på /person.
+                Trykk «Open in dedicated browser» på linjen, eller «Sign in to all remaining». BirkNext åpner siden i den dedikerte nettleseren, i fanen du logget inn med,
+                og søker der etter «Anand» (standard søkeord: etternavnet til QA-testbarnet M2LB Ajaybarn Anand; Test Data kan foreslå et annet). Den blå boksen på linjen
+                viser «Search: Anand» med «Copy» og «Change», hva BirkNext gjør, og hva du gjør hvis søket ikke kan kjøres automatisk.
+                Etterpå sjekker BirkNext innloggingene selv, hvert par sekunder i inntil ett minutt. BirkNext skriver aldri inn passord og trykker aldri på noe som endrer data:
+                ber applikasjonen deg logge inn, gjør du det selv. Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
+                kopier adressen og søk selv, så sjekkes innloggingen automatisk likevel.
+            </Step>
             <Step Title="Sjekk lampen øverst til høyre" Result="«Attended» bare når innloggingen i proxyen hører til det valgte Target Environment. «Attended · sign in again» når proxyen ble startet for et annet miljø, eller før miljøet ble endret: da blir kallene holdt tilbake. Klikk lampen, start proxyen for miljøet og logg inn på nytt.">
                 Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får.
+                De siste 5 minuttene før innloggingen utløper, står det «Attended · expires in N min» (gul): bruk applikasjonen i den dedikerte nettleseren, så fornyes den.
+                Når den har utløpt, blir lampen rød: «Session expired · Sign in again», på alle sider. I det øyeblikket den utløper, kommer det også én melding øverst til høyre
+                («Your sign-in expired») med «Sign in again»; den kommer ikke igjen. Klikk lampen eller knappen: Authentication åpnes, og du logger inn på nytt i den dedikerte nettleseren.
+                «Not signed in» betyr at proxyen kjører, men at ingen innlogging er sett ennå; «Not connected» at ingen proxy kjører.
             </Step>
             <Step Title="Vit hva som skjer uten innlogging">
                 Når miljøet krever innlogging og det ikke finnes noen, blir testtilfellet ikke sendt: det sier «Held, not sent» og hva du skal gjøre.

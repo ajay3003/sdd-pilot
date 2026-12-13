@@ -59,7 +59,22 @@
                         <div class="awf-api-check">
                             <Button Size="UiSize.Sm" Busy="ApiSignInsBusy" Disabled="ApiSignInsBusy" OnClick="OnCheckApiSignIns" data-testid="awf-api-check">Check sign-ins</Button>
                             @if (ApiSignInsBusy) { <InlineLoading Text="Checking the dedicated browser's sign-ins…" TestId="awf-api-checking" /> }
+                            @if (ApiSignInAssist is { Watching: true } && !ApiSignInsBusy) { <span class="awf-muted awf-small" data-testid="awf-api-watching">Checking by itself every few seconds…</span> }
                         </div>
+                        @* 2026-12-13 (user: «Can't we open the dedicated browser directly with /person and Anand as search criteria so that we don't have to
+                           check sign-ins manually?»): BirkNext opens each API's page in the dedicated browser and searches there with a Test Data term. *@
+                        @if (ApiSignInAssist is { } assist && ApiSignIns is { Count: > 0 } all && all.Where(a => assist.RecipeFor(a) is not null).ToList() is { Count: > 0 } remaining)
+                        {
+                            <div class="awf-api-assist" data-testid="awf-api-assist">
+                                <TextInput @ref="_termInput" Label="Search term" Value="@assist.Term" OnInput="e => assist.Term = e.Value?.ToString() ?? string.Empty" AriaLabel="Search term typed on pages with a search"
+                                           Placeholder="A test child's name" Class="awf-api-term" data-testid="awf-api-term"
+                                           title="Typed in the page's search box so the application calls its search API. Only a search: nothing is changed." />
+                                <p class="awf-muted awf-small" data-testid="awf-api-term-source">@TermSource(assist)</p>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Busy="assist.Busy" Disabled="assist.Busy" OnClick="() => assist.OpenAsync(remaining)"
+                                        Title="@(assist.Busy ? "Wait: BirkNext is opening a page in the dedicated browser." : $"Opens the page of each of the {remaining.Count} API(s) in the dedicated browser, one after the other, and checks the sign-ins by itself.")"
+                                        data-testid="awf-api-open-all">Sign in to all remaining (@remaining.Count)</Button>
+                            </div>
+                        }
                     }
                     @if (step.Id == "api-sign-ins" && ApiSignIns is { Count: > 0 } apis)
                     {
@@ -90,11 +105,16 @@
                                         </SummaryContent>
                                         <ChildContent>
                                             <div class="awf-api-body">
-                                                <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
+                                                @if (ApiSignInAssist?.RecipeFor(item) is null || item.State == ApiSignInState.Refused)
+                                                {
+                                                    @* With «Open in dedicated browser» the row's Info box says what to do; a refusal keeps its own explanation. *@
+                                                    <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
+                                                }
                                                 @if (item.Page is { } pageUrl && item.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded))
                                                 {
                                                     <p class="awf-api-page">Page: <code data-testid="awf-api-page">@pageUrl</code>
-                                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(pageUrl)" data-testid="awf-api-copy">@CopyLabel(pageUrl)</Button>
+                                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(pageUrl, item.Path)" data-testid="awf-api-copy"
+                                                                Title="Copies the address. After you use the page in the dedicated browser, the sign-in is checked by itself.">@CopyLabel(pageUrl)</Button>
                                                         <span class="awf-muted awf-small">— paste it in the dedicated browser, in the tab you signed in with.</span></p>
                                                 }
                                                 @if (item.Operations.Count > 0)
@@ -112,6 +132,39 @@
                                             </div>
                                         </ChildContent>
                                     </Details>
+                                    @if (ApiSignInAssist is { } helper && helper.RecipeFor(item) is { } recipe)
+                                    {
+                                        var term = recipe.Search ? BirkNext.LocalHttpsProxy.ApiSignInRecipes.SafeTerm(helper.Term) : null;
+                                        @* 2026-12-13 (user: the search info must stand out): what BirkNext does, the search term and the fallback, in the kit's
+                                           Info box (Designsystemet tokens; light and dark). *@
+                                        <Alert Severity="AlertSeverity.Info" Compact="true" Live="false" Class="awf-api-search-info" data-testid="awf-api-search-info"
+                                               Title="@AssistTitle(recipe, term)">
+                                            @if (recipe.Search && term is not null)
+                                            {
+                                                <p class="awf-api-search-term">
+                                                    <Tag Color="UiColor.Info" Size="UiSize.Md" Icon="IconName.MagnifyingGlass" Title="Typed in the page's search box. Change it with «Change»." data-testid="awf-api-search-chip">Search: @term</Tag>
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(term, item.Path)" data-testid="awf-api-term-copy"
+                                                            Title="Copies the search term, for a search by hand.">@CopyLabel(term)</Button>
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="FocusTermAsync" data-testid="awf-api-term-edit"
+                                                            Title="Goes to «Search term» above, where you change it.">Change</Button>
+                                                </p>
+                                            }
+                                            <p class="awf-api-assist-advice" data-testid="awf-api-assist-advice">@AssistAdvice(item, recipe, term)</p>
+                                            <div class="awf-api-open" data-testid="awf-api-open-row">
+                                                <Button Size="UiSize.Sm" Busy="helper.Busy" Disabled="helper.Busy" OnClick="() => helper.OpenAsync([item])" data-testid="awf-api-open"
+                                                        data-route="@recipe.Route" data-search="@(term ?? "")"
+                                                        Title="@(helper.Busy ? "Wait: BirkNext is opening a page in the dedicated browser." : $"In the dedicated browser, BirkNext {recipe.Describe(term)}{(recipe.Search && term is null ? " (no search term: write one above)" : "")}, so the application calls {item.Path}.")">Open in dedicated browser</Button>
+                                                <span class="awf-muted awf-small" data-testid="awf-api-open-what">@Capitalized(recipe.Describe(term))</span>
+                                                @if (helper.Progress.TryGetValue(item.Path, out var progress)) { @ProgressView(progress) }
+                                            </div>
+                                            <p class="awf-small" data-testid="awf-api-fallback">@Fallback(recipe, term)</p>
+                                        </Alert>
+                                    }
+                                    else if (ApiSignInAssist is { } finished && finished.Progress.TryGetValue(item.Path, out var outcome))
+                                    {
+                                        @* Signed in now: the box is no longer needed, but the outcome stays visible. *@
+                                        <div class="awf-api-open" data-testid="awf-api-open-row">@ProgressView(outcome)</div>
+                                    }
                                 </li>
                             }
                         </ul>
@@ -204,7 +257,50 @@
     [Parameter] public IReadOnlyList<ApiSignInArea>? ApiSignIns { get; set; }
     [Parameter] public bool ApiSignInsBusy { get; set; }
     [Parameter] public EventCallback OnCheckApiSignIns { get; set; }
+    /// <summary>2026-12-13: «Open in dedicated browser» per API, «Sign in to all remaining», the Test Data search term and the automatic check;
+    /// null = not offered (no proxy session for this environment).</summary>
+    [Parameter] public ApiSignInAssistant? ApiSignInAssist { get; set; }
     [Inject] private Microsoft.JSInterop.IJSRuntime JS { get; set; } = default!;
+
+    private static string TermSource(ApiSignInAssistant assist) => (assist.Suggested ?? ApiSignInSearchTerms.Default) is var s && s.Term == assist.Term.Trim()
+        ? (s.Alias == ApiSignInSearchTerms.Default.Alias ? $"Default search term (QA test child {s.Child}). Change it if you like."
+            : $"From Test Data «{s.Source}»: {s.Child}. Change it if you like.")
+        : assist.Term.Trim().Length == 0 ? "No search term: write a name to search for."
+        : s.Alias == ApiSignInSearchTerms.Default.Alias ? $"Your own term (default «{s.Term}»)." : $"Your own term (Test Data suggests «{s.Term}» from {s.Child}).";
+
+    private static RenderFragment ProgressView(ApiSignInProgress progress) => @<span class="awf-api-progress awf-api-progress-@progress.State.ToString().ToLowerInvariant()" role="status" data-testid="awf-api-progress" data-state="@progress.State">
+        @if (progress.State is ApiSignInStepState.Working or ApiSignInStepState.Waiting) { <InlineLoading Text="@progress.Text" /> }
+        else
+        {
+            @if (progress.State == ApiSignInStepState.SignedIn) { <Icon Name="IconName.Checkmark" /> }
+            @progress.Text
+        }
+    </span>;
+
+    private TextInput? _termInput;
+    private async Task FocusTermAsync() { if (_termInput is not null) await _termInput.FocusAsync(); }
+
+    private static string AssistTitle(ApiSignInRecipe recipe, string? term) => recipe.Search && term is not null
+        ? $"BirkNext opens {recipe.Route} and searches for «{term}»" : $"BirkNext opens {recipe.Route}";
+
+    /// <summary>2026-12-13: what BirkNext does for the tester, what is left to them (only a sign-in the application asks for) and that the check is automatic.</summary>
+    private static string AssistAdvice(ApiSignInArea item, ApiSignInRecipe recipe, string? term)
+    {
+        var state = item.State switch { ApiSignInState.Expired => "The sign-in expired.", ApiSignInState.Refused => "A run was refused (HTTP 401).", _ => "Not signed in yet." };
+        var does = recipe.Search && term is not null
+            ? $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with and searches for «{term}»"
+            : $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with";
+        var calls = item.Action is { } act && act.IndexOf("the application then calls ", StringComparison.Ordinal) is var i and >= 0
+            ? $"; the application then calls {act[(i + "the application then calls ".Length)..]}" : "";
+        return $"{state} {does}{calls}. You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.";
+    }
+
+    private static string Fallback(ApiSignInRecipe recipe, string? term) => recipe.Search
+        ? (term is not null ? $"If the automatic search can't run: search for «{term}» on {recipe.Route} yourself, in the tab you signed in with."
+            : $"No search term: write one above, or search on {recipe.Route} yourself, in the tab you signed in with.")
+        : $"If it can't open the page: open {recipe.Route} yourself, in the tab you signed in with.";
+
+    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private string _apiSearch = "";
     private string _apiFilter = "all";
@@ -236,10 +332,12 @@
             || api.Operations.Any(o => o.Name.Contains(q, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private async Task CopyAsync(string text)
+    private async Task CopyAsync(string text, string? api = null)
     {
         try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copied = text; }
         catch (Exception) { _copied = null; }
+        // 2026-12-13: by hand too, the sign-in is then checked by itself (bounded), so Check sign-ins is only a fallback.
+        if (api is not null && ApiSignInAssist is { } assist) _ = assist.WatchAsync([api]);
     }
 
     private static UiColor ApiColor(ApiSignInState state) => state switch

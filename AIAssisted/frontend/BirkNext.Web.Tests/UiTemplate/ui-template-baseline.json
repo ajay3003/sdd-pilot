@@ -428,7 +428,7 @@
     "Components/WorkspaceDocumentsGate.razor": 1,
     "Components/WorkspaceManager.razor": 9,
     "Components/XmlFixturePanel.razor": 1,
-    "Layout/ActivityCenter.razor": 5,
+    "Layout/ActivityCenter.razor": 4,
     "Layout/NavMenu.razor": 8,
     "Layout/WorkspaceSaveIndicator.razor": 1,
     "Layout/WorkspaceScopeNotice.razor": 2,

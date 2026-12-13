@@ -2,6 +2,7 @@
 @using BirkNext.LocalHttpsProxy
 @using BirkNext.Web.Services
 @inject IServiceProvider Services
+@inject NavigationManager Navigation
 @implements IDisposable
 
 @* 2026-12-10 (user: «status light Attended - Unattended and Not connected on top banner on right hand side»): which sign-in automated runs use.
@@ -9,19 +10,42 @@
    2026-12-13 (TEST-REPORT open observation): «Attended» was shown for ANY proxy session with a sign-in, while a run is bound to one sign-in by the
    Target Environment's context fingerprint and is held «no sign-in» when it does not match. The light now asks the server
    (api/local-https-proxy/binding) with the active Target Environment's id and fingerprint, exactly as a run sends them. *@
+@* 2026-12-13 (user: «When the session expires, the user only comes to know in System Settings. Can we use the header to let the user know about
+   it?»): an expired sign-in is a strong red «Session expired · Sign in again» on every page, leading to the Authentication tab; the moment it
+   expires (Attended → Expired between two polls) a one-time toast says so with the same action. «Not signed in», «Session expired», «sign in
+   again» (another environment / changed configuration) and «Not connected» (no proxy) are told apart. The pill is the kit's StatusPill. *@
 @if (_state is { } s)
 {
-    <a class="sil sil-@s.Tone" href="@s.Href" title="@s.Tooltip" aria-label="@($"Sign-in: {s.Label}. {s.Tooltip}")" data-testid="sign-in-status" data-state="@s.Key">
-        <span class="sil-dot" aria-hidden="true"></span>
-        <span class="sil-label">@s.Label</span>
-    </a>
+    <span class="sil">
+        <StatusPill Text="@s.Label" Color="UiTone.Color(s.Tone)" Icon="s.Icon" Strong="s.Strong" Pulse="@(_fresh && s.Key == Expired)" Tooltip="@s.Tooltip" Href="@s.Href"
+                    AriaLabel="@($"Sign-in: {s.Label}. {s.Tooltip}")" Live="true" data-testid="sign-in-status" data-state="@s.Key" />
+    </span>
+    @if (_toast && s.Key == Expired)
+    {
+        <Toast Severity="AlertSeverity.Warning" Title="Your sign-in expired" OnDismiss="DismissToast" data-testid="sign-in-expired-toast">
+            <ChildContent><p>Sign in again to keep running automated tests. Runs that need your sign-in are held until then.</p></ChildContent>
+            <Actions><Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.KeyHorizontal" Title="Opens Authentication for the selected Target Environment."
+                             OnClick="SignInAgain" data-testid="sign-in-expired-toast-action">Sign in again</Button></Actions>
+        </Toast>
+    }
 }
 
 @code {
-    public sealed record LightState(string Key, string Label, string Tone, string Tooltip, string Href);
+    /// <param name="Tone">ok / warn / danger / off (UiTone).</param>
+    /// <param name="Strong">Filled with the colour: a state that must not be missed (expired).</param>
+    public sealed record LightState(string Key, string Label, string Tone, string Tooltip, string Href, IconName? Icon = null, bool Strong = false);
+
+    public const string Expired = "expired";
+    public const string ExpiredTooltip = "Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.";
+    /// <summary>How long before expiry the light warns («Attended · expires in 4 min»).</summary>
+    public static readonly TimeSpan ExpiryWarning = TimeSpan.FromMinutes(5);
 
     private const string Settings = "/admin/system-settings";
     private LightState? _state;
+    /// <summary>The toast is shown once per Attended → Expired change; closing it (or acting on it) keeps it closed until the next change.</summary>
+    private bool _toast;
+    /// <summary>The expiry happened while this page was open (the pill pulses until the toast is closed or acted on).</summary>
+    private bool _fresh;
     private Timer? _timer;
     private IFrontendAnalysisSettingsService? _settings;
 
@@ -35,7 +59,7 @@
     /// sign-in is «not checked», never «Attended».
     /// </summary>
     public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
-        string? activeProfileId = null, Func<string, string?>? profileName = null)
+        string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
             return u.State == UnattendedLoginState.Ready
@@ -45,12 +69,22 @@
         switch (binding?.State)
         {
             case LocalHttpsProxyBindingState.Bound:
+                // 2026-12-13: the server reports the sign-in's expiry (a time, never the token); the last minutes are a warning, not a surprise.
+                if (binding.ExpiresAt is { } expiresAt && expiresAt - (now ?? DateTimeOffset.UtcNow) is var left && left <= ExpiryWarning)
+                {
+                    var minutes = Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
+                    return new("attended-expiring", $"Attended · expires in {minutes} min", "warn",
+                        $"Your sign-in in the dedicated browser expires at {expiresAt.ToLocalTime():HH:mm}. Use the application there to keep it; otherwise automated runs that need it are held.",
+                        signIn, IconName.Clock);
+                }
                 return new("attended", "Attended", "ok", binding.Message, Settings);
             case LocalHttpsProxyBindingState.OtherEnvironment or LocalHttpsProxyBindingState.ConfigurationChanged:
                 var message = binding.SessionProfileId is { } other && profileName?.Invoke(other) is { Length: > 0 } name ? binding.Message.Replace($"({other})", $"({name})") : binding.Message;
                 return new("attended-mismatch", "Attended · sign in again", "warn", message, signIn);
-            case LocalHttpsProxyBindingState.NotSignedIn or LocalHttpsProxyBindingState.Expired:
-                return new("none", "Not connected", "off", binding.Message, signIn);
+            case LocalHttpsProxyBindingState.Expired:
+                return new(Expired, "Session expired · Sign in again", "danger", ExpiredTooltip, signIn, IconName.ExclamationmarkTriangleFill, Strong: true);
+            case LocalHttpsProxyBindingState.NotSignedIn:
+                return new("not-signed-in", "Not signed in", "warn", binding.Message, signIn, IconName.Person);
         }
         if (binding is null && proxy is { AuthenticatedCredentialAvailable: true, CredentialExpired: false })
             return new("attended-unchecked", "Attended · not checked", "warn",
@@ -60,7 +94,11 @@
 
     /// <summary>2026-12-13: true when automated runs have no person sign-in (the cases that need one are held): Not connected, a proxy session
     /// bound to another sign-in (the server said so). A sign-in that could not be checked is left to the server, which refuses regardless.</summary>
-    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch";
+    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch" or Expired or "not-signed-in";
+
+    /// <summary>2026-12-13: the toast is for the moment a sign-in that was in use expires — not for a page opened on an already expired one,
+    /// and never again on later polls of the same state.</summary>
+    public static bool JustExpired(string? previousKey, string key) => key == Expired && previousKey is "attended" or "attended-expiring";
 
     /// <summary>The server's binding answer for the active Target Environment (null = no active environment or the server could not answer).</summary>
     public static async Task<LocalHttpsProxyBinding?> BindingForAsync(ILocalHttpsProxyApiService? api, BirkNext.Web.Models.FrontendAnalysisProfile? profile)
@@ -91,7 +129,18 @@
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException) { }
         var profile = _settings?.ActiveProfile;
         var binding = await BindingForAsync(api, profile);
+        var previous = _state?.Key;
         _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name);
+        if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; }
+        else if (_state.Key != Expired) { _toast = false; _fresh = false; }
+    }
+
+    private void DismissToast() { _toast = false; _fresh = false; }
+
+    private void SignInAgain()
+    {
+        DismissToast();
+        if (_state is { } s) Navigation.NavigateTo(s.Href);
     }
 
     public void Dispose()

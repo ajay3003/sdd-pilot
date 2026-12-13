@@ -62,3 +62,11 @@
 .awf-api-body { padding: .1rem .75rem .6rem 1.6rem; display: grid; gap: .35rem; }
 .awf-api-ops { display: flex; flex-wrap: wrap; gap: .35rem; }
 .awf-api-page code { font-size: .85rem; }
+/* 2026-12-13: «Open in dedicated browser» per API, «Sign in to all remaining», the Test Data search term and the progress line. */
+.awf-api-assist { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin-top: .6rem; }
+.awf-api-assist ::deep .awf-api-term { flex: 0 1 16rem; }
+.awf-api-assist > p { flex: 1 1 100%; margin: 0; order: 3; }
+.awf-api-open { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: center; padding: 0 .6rem .5rem 1.6rem; }
+.awf-api-progress { display: inline-flex; gap: .35rem; align-items: center; font-size: .85rem; }
+.awf-api-progress-signedin { color: var(--clr-success, #15803d); }
+.awf-api-progress-failed { color: var(--clr-danger, #b91c1c); }

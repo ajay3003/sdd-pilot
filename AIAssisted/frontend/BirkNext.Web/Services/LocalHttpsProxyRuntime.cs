@@ -30,6 +30,9 @@ public interface ILocalHttpsProxyApiService
     Task<AttendedSessionView> EndAttendedSessionAsync(LocalHttpsProxySessionRequest request) => AttendedSessionAsync(request);
     /// <summary>2026-12-10: which APIs the dedicated browser has signed in to (Target Environments → Authentication → Sign-in per API).</summary>
     Task<IReadOnlyList<ApiSignInArea>> SignInAreasAsync(LocalHttpsProxySessionRequest request) => Task.FromResult<IReadOnlyList<ApiSignInArea>>([]);
+    /// <summary>2026-12-13: Sign-in per API → «Open in dedicated browser»: the API's page (and its search) in the dedicated browser, through the Browser Companion.</summary>
+    Task<ApiSignInOpenResult> OpenSignInAreaAsync(ApiSignInOpenRequest request) =>
+        Task.FromResult(new ApiSignInOpenResult(false, "Opening pages in the dedicated browser is not available in this host."));
     /// <summary>The newest captured calls (at most 10) of one endpoint in the running proxy session. Memory only; masked.</summary>
     Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query) => Task.FromResult<IReadOnlyList<ObservedCall>>([]);
     /// <summary>Turns "Show real values" on or off for the session. Off wipes every captured value at once.</summary>
@@ -104,6 +107,7 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
     public Task<AttendedSessionView> AttendedSessionAsync(LocalHttpsProxySessionRequest request) => PostAsync<AttendedSessionView>("api/local-https-proxy/attended-session", request);
     public async Task<IReadOnlyList<ApiSignInArea>> SignInAreasAsync(LocalHttpsProxySessionRequest request) =>
         await PostAsync<List<ApiSignInArea>>("api/local-https-proxy/sign-in-areas", request);
+    public Task<ApiSignInOpenResult> OpenSignInAreaAsync(ApiSignInOpenRequest request) => PostAsync<ApiSignInOpenResult>("api/local-https-proxy/sign-in-areas/open", request);
     public Task<AttendedSessionView> EndAttendedSessionAsync(LocalHttpsProxySessionRequest request) => PostAsync<AttendedSessionView>("api/local-https-proxy/attended-session/end", request);
     public async Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query) =>
         await PostAsync<List<ObservedCall>>("api/local-https-proxy/observed-calls", query);

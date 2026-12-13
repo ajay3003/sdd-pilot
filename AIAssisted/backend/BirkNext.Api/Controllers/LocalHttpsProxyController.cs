@@ -212,6 +212,15 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         return Ok(ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, request.ContextFingerprint), attended.Refusals(request.ProfileId), DateTimeOffset.UtcNow));
     }
 
+    /// <summary>2026-12-13: Sign-in per API → «Open in dedicated browser»: opens the API's page there and types the search term, through the
+    /// Browser Companion, so the application calls the API. Refused (with the reason) unless this environment's dedicated browser is in use.</summary>
+    [HttpPost("sign-in-areas/open")]
+    public async Task<IActionResult> OpenSignInArea(ApiSignInOpenRequest request, [FromServices] ApiSignInOpener opener, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Ok(await opener.OpenAsync(request, ct));
+    }
+
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     [HttpPost("observed-calls/all")]
     public IActionResult AllObservedCalls(LocalHttpsProxySessionRequest request)

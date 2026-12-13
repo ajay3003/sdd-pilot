@@ -171,7 +171,10 @@ public enum LocalHttpsProxyBindingState
 }
 
 /// <summary>2026-12-13: the server's answer to <see cref="LocalHttpsProxyBindingRequest"/>. Never a credential.</summary>
-public sealed record LocalHttpsProxyBinding(LocalHttpsProxyBindingState State, string Message, string? SessionProfileId = null, string? ObservedHost = null);
+/// <param name="ExpiresAt">2026-12-13 (user: «the user only comes to know in System Settings»): when the bound sign-in expires (the token's own
+/// expiry, capped by the proxy's credential lifetime), so the header can warn ahead of time. Only a time; null unless Bound.</param>
+public sealed record LocalHttpsProxyBinding(LocalHttpsProxyBindingState State, string Message, string? SessionProfileId = null, string? ObservedHost = null,
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>
 /// 2026-12-13 (TEST-REPORT open observation: the top banner said «Attended» for any proxy session, while a run is bound to one sign-in by the
@@ -184,11 +187,13 @@ public static class LocalHttpsProxyBindingRules
     /// <param name="sessionFingerprint">The running session's context fingerprint.</param>
     /// <param name="signInFor">The sign-in a run with (<paramref name="profileId"/>, <paramref name="fingerprint"/>) would use: its observed host, or null.</param>
     /// <param name="expired">The session's own sign-in expired.</param>
-    public static LocalHttpsProxyBinding Decide(string? sessionProfileId, string? sessionFingerprint, string? signInFor, bool expired, string profileId, string fingerprint)
+    /// <param name="signInExpiresAt">When the sign-in a run would use expires (only reported with Bound).</param>
+    public static LocalHttpsProxyBinding Decide(string? sessionProfileId, string? sessionFingerprint, string? signInFor, bool expired, string profileId, string fingerprint,
+        DateTimeOffset? signInExpiresAt = null)
     {
         // The sign-in a run would read decides «Bound» — the same lookup as the run, so the banner can never claim more than the run gets.
         if (signInFor is { } host)
-            return new(LocalHttpsProxyBindingState.Bound, $"Automated runs use your sign-in from the Local HTTPS proxy ({host}).", sessionProfileId, host);
+            return new(LocalHttpsProxyBindingState.Bound, $"Automated runs use your sign-in from the Local HTTPS proxy ({host}).", sessionProfileId, host, signInExpiresAt);
         if (sessionProfileId is null)
             return new(LocalHttpsProxyBindingState.NoSession, "No proxy session: start the Local HTTPS proxy for this Target Environment and sign in.");
         if (!string.Equals(sessionProfileId, profileId, StringComparison.Ordinal))

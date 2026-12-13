@@ -505,6 +505,8 @@ builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.BrowserComp
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>();
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.IBrowserCompanionService>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>());
 builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>());
+// 2026-12-13: Sign-in per API → «Open in dedicated browser»: the API's page (and its search) in the dedicated browser, through the companion.
+builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiSignInOpener>();
 
 // UI Test Automation (formerly UI Test Automation; browser-only since 2026-12-04 — API end-to-end checks belong in Integration Testing).
 // One runner, one step executor: the Browser Companion.

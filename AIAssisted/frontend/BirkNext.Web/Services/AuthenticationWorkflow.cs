@@ -201,7 +201,9 @@ public static class AuthenticationWorkflow
             return new("api-sign-ins", title, AuthWorkflowStepState.Done, label, "Every API the application has called has a sign-in in the dedicated browser.");
         var refused = needed.Any(a => a.State == ApiSignInState.Refused);
         return new("api-sign-ins", title, refused ? AuthWorkflowStepState.Blocked : AuthWorkflowStepState.Current, label,
-            "Runs on an API without a sign-in are refused (HTTP 401) and not judged. Do what each line says in the dedicated browser, in the tab you signed in with, then press Check sign-ins.");
+            "BirkNext signs in each API for you: «Open in dedicated browser» on a line (or «Sign in to all remaining») opens the API's page in the dedicated browser, " +
+            "in the tab you signed in with, and searches there (Person: /person, search «Anand»). You only sign in (with MFA) if the application asks. " +
+            "Sign-ins are then checked automatically; «Check sign-ins» is only a fallback. Until an API is signed in, its runs are refused (HTTP 401) and not judged.");
     }
 
     /// <summary>
@@ -233,7 +235,7 @@ public static class AuthenticationWorkflow
             var action = ApiSignInActions.Text(ops, page);
             all.Add((target.AuthRequired || target.Source != BirkNext.ApiReview.ApiReviewTargetSource.DiscoveredTraffic
                 ? new ApiSignInArea(name, path, ApiSignInState.NotSignedIn, null, null, page,
-                    $"Not signed in yet. In the dedicated browser, in the tab you signed in with: {action ?? $"open {page} and use the page once"}. Then press Check sign-ins.")
+                    $"Not signed in yet. In the dedicated browser, in the tab you signed in with: {action ?? $"open {page} and use the page once"}. The sign-in is then checked automatically (or press Check sign-ins).")
                 : new ApiSignInArea(name, path, ApiSignInState.NoSignInNeeded, null, null, page, "Known from Endpoint Discovery; no sign-in required.")) with { Operations = ops, Action = action });
         }
         return [.. all.OrderBy(a => a.State switch { ApiSignInState.Refused => 0, ApiSignInState.Expired => 1, ApiSignInState.NotSignedIn => 2, ApiSignInState.SignedIn => 3, _ => 4 }).ThenBy(a => a.Name)];

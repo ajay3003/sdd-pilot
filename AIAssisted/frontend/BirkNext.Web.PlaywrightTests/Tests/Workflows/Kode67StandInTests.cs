@@ -131,11 +131,11 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
         }
 
         // The dedicated browser: «use the application through the proxy» as this person (the stand-in's page calls each API once with the token).
-        async Task<string> SignInAsync(string row)
+        async Task<string> SignInAsync(string row, DateTimeOffset? expires = null)
         {
             await using var app = await dedicated!.NewContextAsync(new() { IgnoreHTTPSErrors = true });
             var appPage = await app.NewPageAsync();
-            await appPage.GotoAsync($"{standIn!.PageUrl}#token={standIn.TokenFor(Who(row), DateTimeOffset.UtcNow.AddHours(1))}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+            await appPage.GotoAsync($"{standIn!.PageUrl}#token={standIn.TokenFor(Who(row), expires ?? DateTimeOffset.UtcNow.AddHours(1))}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
             await appPage.Locator("body[data-done=true]").WaitForAsync(new() { Timeout = 60000 });
             var state = await appPage.Locator("#state").InnerTextAsync();
             state.Should().Be($"Innlogget som {row}", "the stand-in answered the page's three calls with this person's token through the proxy");
@@ -480,6 +480,40 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 await GoAsync(page, "api-quality-review");
                 await Assertions.Expect(page.GetByTestId("sign-in-status")).ToHaveAttributeAsync("data-state", "attended", new() { Timeout = 60000 });
                 return $"changed: «{Flat(await light.InnerTextAsync())}» · {title} | unchanged: attended";
+            });
+
+            // 2026-12-13 (user: «When the session expires, the user only comes to know in System Settings. Can we use the header to let the user
+            // know about it?»): a short-lived stand-in token expires while the tester is on another page.
+            await steps.RunAsync("Header when the sign-in expires: «expires in» ahead, then «Session expired · Sign in again» on any page, one toast, the click opens Authentication", async () =>
+            {
+                await SignInAsync("saksbehandler-a", DateTimeOffset.UtcNow.AddSeconds(70));
+                await GoAsync(page, "technical-testing/plans");
+                var light = page.GetByTestId("sign-in-status");
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "attended-expiring", new() { Timeout = 60000 });
+                var ahead = Flat(await light.InnerTextAsync());
+                ahead.Should().StartWith("Attended · expires in");
+
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired", new() { Timeout = 150000 });
+                await Assertions.Expect(light).ToHaveTextAsync("Session expired · Sign in again");
+                (await light.GetAttributeAsync("title")).Should().Be("Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.");
+                (await light.GetAttributeAsync("class") ?? "").Should().Contain("ui-color-danger").And.Contain("ui-status-pill-strong");
+                var toast = page.GetByTestId("sign-in-expired-toast");
+                await Assertions.Expect(toast).ToHaveCountAsync(1, new() { Timeout = 30000 });
+                await Assertions.Expect(toast).ToContainTextAsync("Your sign-in expired");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "k67-17-header-session-expired.png") });
+                (await ApiAsync("POST", "/api/local-https-proxy/binding", new { profileId = ProfileId, contextFingerprint = fingerprint }))["state"]!.GetValue<string>()
+                    .Should().Be("Expired", "the server answers runs the same way");
+
+                // Closed, it stays closed on the next polls (20 s each); the pill keeps saying it.
+                await toast.GetByTestId("ui-toast-dismiss").ClickAsync();
+                await Assertions.Expect(toast).ToHaveCountAsync(0);
+                await page.WaitForTimeoutAsync(45000);
+                await Assertions.Expect(toast).ToHaveCountAsync(0);
+                await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired");
+
+                await light.ClickAsync();
+                await page.WaitForURLAsync(u => u.Contains("section=target-environments") && u.Contains("tab=auth"), new() { Timeout = 60000 });
+                return $"ahead «{ahead}» → «{Flat(await light.InnerTextAsync())}» · toast once, not repeated after 2 polls · click → {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}";
             });
 
             steps.AssertAllPassed();

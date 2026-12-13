@@ -114,11 +114,12 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         try
         {
             var session = _session is { Stopped: false } live ? live : null;
+            // Describe drops (and wipes) a sign-in whose expiry has passed, so an expired token is never Bound; the session's own expiry then says Expired.
             var signIn = string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint) ? null
-                : store.Describe(request.ProfileId, request.ContextFingerprint)?.ObservedHost;
+                : store.Describe(request.ProfileId, request.ContextFingerprint);
             var expired = session?.CredentialExpiresAt is { } expiresAt && expiresAt <= _clock();
-            return LocalHttpsProxyBindingRules.Decide(session?.Scope.ProfileId, session?.Scope.ContextFingerprint, signIn, expired,
-                request.ProfileId ?? "", request.ContextFingerprint ?? "");
+            return LocalHttpsProxyBindingRules.Decide(session?.Scope.ProfileId, session?.Scope.ContextFingerprint, signIn?.ObservedHost, expired,
+                request.ProfileId ?? "", request.ContextFingerprint ?? "", signIn?.ExpiresAt);
         }
         finally { _gate.Release(); }
     }

@@ -60,6 +60,11 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
 
     public sealed record Hit(string Person, string Operation, int Status);
 
+    /// <summary>2026-12-13: one answered searchBarn: who searched (Test Data row) and for which name.</summary>
+    public sealed record Search(string Person, string Name);
+    private readonly ConcurrentQueue<Search> _searches = new();
+    public IReadOnlyList<Search> Searches => [.. _searches];
+
     private readonly TcpListener _listener;
     private readonly X509Certificate2 _certificate;
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
@@ -103,13 +108,15 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
 
     // ── Tokens ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>A JWT for <paramref name="person"/> signed with this run's key (HS256). Test-made: it signs in to this stand-in only.</summary>
-    public string TokenFor(Person person, DateTimeOffset expires)
+    /// <summary>A JWT for <paramref name="person"/> signed with this run's key (HS256). Test-made: it signs in to this stand-in only.
+    /// 2026-12-13: with <paramref name="api"/> («person», «autorisasjon», «skole») the token is for that API only (audience
+    /// <c>{Audience}/{api}</c>), like M2LB's one Entra sign-in per API; without it, for every API (as before).</summary>
+    public string TokenFor(Person person, DateTimeOffset expires, string? api = null)
     {
         var header = B64(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""));
         var payload = B64(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
         {
-            ["iss"] = Issuer, ["aud"] = Audience, ["oid"] = person.UserId.ToString(), ["sub"] = person.UserId.ToString(), ["name"] = person.Row,
+            ["iss"] = Issuer, ["aud"] = api is null ? Audience : $"{Audience}/{api}", ["oid"] = person.UserId.ToString(), ["sub"] = person.UserId.ToString(), ["name"] = person.Row,
             ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["exp"] = expires.ToUnixTimeSeconds(),
         }));
         return $"{header}.{payload}.{B64(HMACSHA256.HashData(_key, Encoding.ASCII.GetBytes($"{header}.{payload}")))}";
@@ -123,8 +130,9 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '='));
     }
 
-    /// <summary>The person whose valid token this is (signature, issuer, audience, expiry); null otherwise.</summary>
-    private Person? Caller(string? authorization)
+    /// <summary>The person whose valid token this is (signature, issuer, audience, expiry); null otherwise. A token for one API
+    /// (<see cref="TokenFor"/> with an api) is valid for that <paramref name="service"/> only — «The audience is invalid» otherwise.</summary>
+    private Person? Caller(string? authorization, string? service = null)
     {
         if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return null;
         var parts = authorization[7..].Trim().Split('.');
@@ -133,7 +141,7 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         {
             if (!CryptographicOperations.FixedTimeEquals(FromB64(parts[2]), HMACSHA256.HashData(_key, Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}")))) return null;
             var payload = JsonNode.Parse(FromB64(parts[1]))!;
-            if (payload["iss"]?.GetValue<string>() != Issuer || payload["aud"]?.GetValue<string>() != Audience) return null;
+            if (payload["iss"]?.GetValue<string>() != Issuer || (payload["aud"]?.GetValue<string>() is var aud && aud != Audience && aud != $"{Audience}/{service}")) return null;
             if (payload["exp"]?.GetValue<long>() is not { } exp || DateTimeOffset.FromUnixTimeSeconds(exp) <= DateTimeOffset.UtcNow) return null;
             return Guid.TryParse(payload["oid"]?.GetValue<string>(), out var oid) ? People.FirstOrDefault(p => p.UserId == oid) : null;
         }
@@ -213,6 +221,8 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         var start = lines[0].Split(' ');
         var (method, path) = (start[0].ToUpperInvariant(), start.Length > 1 ? start[1].Split('?')[0].TrimEnd('/') : "");
         if (method == "GET" && path == "") return (200, "text/html; charset=utf-8", Page());
+        if (method == "GET" && path == "/start") return (200, "text/html; charset=utf-8", StartPage());
+        if (method == "GET" && path == "/person") return (200, "text/html; charset=utf-8", PersonPage());
         var service = path switch
         {
             "/api/person/graphql" => "person",
@@ -223,7 +233,7 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         if (service is null) { Interlocked.Increment(ref _refused); return (404, "text/plain", "not found"); }
         if (service == "autorisasjon" ? method != "GET" : method != "POST") { Interlocked.Increment(ref _refused); return (400, Json, Error("The stand-in answers reads only")); }
 
-        var caller = Caller(lines.Skip(1).FirstOrDefault(l => l.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))?[14..].Trim());
+        var caller = Caller(lines.Skip(1).FirstOrDefault(l => l.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))?[14..].Trim(), service);
         if (caller is null)
         {
             Interlocked.Increment(ref _unauthorized);
@@ -240,6 +250,7 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         var field = Root.Match(query) is { Success: true } m ? m.Groups[1].Value : null;
         var variables = request["variables"] as JsonObject ?? [];
         if (field is null || (service == "skole") != (field == "reportMonth")) { Interlocked.Increment(ref _refused); return (400, Json, Error("Unknown operation for this API")); }
+        if (field == "searchBarn") _searches.Enqueue(new Search(caller.Row, variables["criteria"]?["name"]?.GetValue<string>() ?? ""));
         return Record(caller, field, field switch
         {
             "searchBarn" => SearchBarn(caller, variables["criteria"]?["name"]?.GetValue<string>() ?? ""),
@@ -377,6 +388,60 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
               { barnRegistreringId: '00000000-0000-0000-0000-000000000000', period: '2026-12' })
           ]).then(s => { document.getElementById('state').textContent = s.every(x => x === 200) ? 'Innlogget som ' + who.name : 'Feil ' + s.join(','); document.body.dataset.done = 'true'; })
             .catch(e => { document.getElementById('state').textContent = 'Feil ' + e; document.body.dataset.done = 'true'; });
+        </script></body></html>
+        """;
+
+    /// <summary>
+    /// 2026-12-13 (Sign-in per API → «Open in dedicated browser»): the start page of an application with one sign-in per API. It keeps the
+    /// tab's tokens per API (from <c>#autorisasjon=…&amp;person=…</c>, like MSAL's cache in sessionStorage), calls Autorisasjon with its token
+    /// (signed in), and makes one quick person lookup with the Autorisasjon token, which PersonService refuses (401, wrong audience — the real
+    /// M2LB incident: a token for /api/autorisasjon was refused by /api/person). The dedicated browser therefore has NO Person sign-in until
+    /// someone searches on <c>/person</c>. The lookup is sent without a Referer, so BirkNext only knows Person's likely page.
+    /// </summary>
+    private static string StartPage() => """
+        <!DOCTYPE html>
+        <html lang="nb"><head><meta charset="utf-8"><title>M2LB (stand-in)</title></head>
+        <body><h1>M2LB stand-in</h1><p id="state">Logger inn …</p>
+        <script>
+          const hash = new URLSearchParams(location.hash.slice(1));
+          for (const api of ['autorisasjon', 'person']) { const t = hash.get(api); if (t) sessionStorage.setItem('pw-token-' + api, t); }
+          if (location.hash) history.replaceState(null, '', location.pathname);
+          const token = api => sessionStorage.getItem('pw-token-' + api) || '';
+          const who = token('autorisasjon') ? JSON.parse(atob(token('autorisasjon').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) : {};
+          Promise.all([
+            fetch('/api/autorisasjon/v1/users/' + who.oid + '/barn', { headers: { 'Authorization': 'Bearer ' + token('autorisasjon') } }).then(r => r.status),
+            fetch('/api/person/graphql/', { method: 'POST', referrerPolicy: 'no-referrer',
+              headers: { 'Authorization': 'Bearer ' + token('autorisasjon'), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ operationName: 'SearchBarn', query: 'query SearchBarn($criteria: BarnSearchCriteriaInput!) { searchBarn(criteria: $criteria) { totalCount } }',
+                variables: { criteria: { name: 'zz' } } }) }).then(r => r.status)
+          ]).then(s => { document.getElementById('state').textContent = s[0] === 200 && s[1] === 401 ? 'Innlogget som ' + who.name : 'Feil ' + s.join(','); document.body.dataset.done = 'true'; })
+            .catch(e => { document.getElementById('state').textContent = 'Feil ' + e; document.body.dataset.done = 'true'; });
+        </script></body></html>
+        """;
+
+    /// <summary>
+    /// 2026-12-13: the person page, shaped like M2LB's /person (Frontend/src/M2LB.Frontend.Web/Shared/Components/PersonSearchComponent.razor):
+    /// the child search box (aria-label «Søk etter barn med navn eller barn-ID») searches 300 ms after typing, with the tab's Person token; a
+    /// second search field filters the list (as M2LB's PersonListComponent), so «a search box» alone would be ambiguous. No query string.
+    /// </summary>
+    private static string PersonPage() => """
+        <!DOCTYPE html>
+        <html lang="nb"><head><meta charset="utf-8"><title>Person – M2LB (stand-in)</title></head>
+        <body><h1>Søk etter barn</h1>
+        <input id="sok" type="text" aria-label="Søk etter barn med navn eller barn-ID" placeholder="Søk i systemet...">
+        <p id="result" role="status"></p>
+        <h2>Mine barn</h2><label for="filter">Filtrer listen</label> <input id="filter" type="search" placeholder="Søk i listen">
+        <script>
+          const token = sessionStorage.getItem('pw-token-person') || '';
+          let timer;
+          document.getElementById('sok').addEventListener('input', e => { clearTimeout(timer); const text = e.target.value; timer = setTimeout(() => search(text), 300); });
+          function search(text) {
+            if (text.trim().length < 2) return;
+            fetch('/api/person/graphql/', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ operationName: 'SearchBarn', query: 'query SearchBarn($criteria: BarnSearchCriteriaInput!) { searchBarn(criteria: $criteria) { totalCount } }',
+                variables: { criteria: { name: text } } }) })
+              .then(r => r.json().then(j => { document.getElementById('result').textContent = r.status === 200 ? ((j.data && j.data.searchBarn ? j.data.searchBarn.totalCount : 0) + ' treff for «' + text + '»') : 'Feil ' + r.status; document.body.dataset.searched = text; }));
+          }
         </script></body></html>
         """;
 
