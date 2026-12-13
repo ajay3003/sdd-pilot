@@ -71,7 +71,7 @@
     <script src="js/buildIdentity.js"></script>
     <script src="_framework/blazor.webassembly.js" autostart="false"></script>
     <script>
-        Blazor.start({ loadBootResource: window.birknextBuild.loadBootResource }).catch(window.birknextBuild.startFailed);
+        Blazor.start({ loadBootResource: window.birknextBuild.loadBootResource }).then(window.birknextBuild.started, window.birknextBuild.startFailed);
     </script>
 </body>
 
