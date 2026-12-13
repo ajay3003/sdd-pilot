@@ -131,6 +131,39 @@ public sealed class ApiCaseRunAsTests : IDisposable
         result.RunAs.Should().Be("Saksbehandler B – uten gradert tilgang");
     }
 
+    /// <summary>
+    /// 2026-12-13 (Kode67StandInTests, 2 of 10 runs): the application calls its APIs in parallel with the person's token, so the proxy stores the
+    /// sign-in several times at once. Before the fix one of those stores could leave /api/person with a wiped (all-zero) token, and the run as that
+    /// same person was refused as «another person». The parallel store is forced into the window (see
+    /// TransientAuthenticatedApiContextStoreTests.A_parallel_sign_in_with_the_same_token_never_leaves_an_API_area_with_a_wiped_token).
+    /// </summary>
+    [Fact]
+    public async Task A_run_after_parallel_sign_ins_of_the_person_is_sent_as_that_person()
+    {
+        var sink = (ITransientCredentialSink)_attended;
+        var scope = ApprovedHostSet.Create($"https://{Host}/", null);
+        using var ready = new ManualResetEventSlim();
+        var second = Task.Run(() =>
+        {
+            ready.Set();
+            var spin = new SpinWait();
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (_attended.Describe("m2lb-qa", "fp-1") is null && DateTime.UtcNow < deadline) spin.SpinOnce(-1);
+            sink.Store("m2lb-qa", "fp-1", Host, scope, Jwt(HandlerB), DateTimeOffset.UtcNow.AddMinutes(30), "JWT", "hash", "/api/skole/graphql/");
+        });
+        ready.Wait();
+        sink.Store("m2lb-qa", "fp-1", Host, scope, Jwt(HandlerB), DateTimeOffset.UtcNow.AddMinutes(30), "JWT", "hash", "/api/person/graphql/" + new string('x', 16_000_000));
+        await second;
+        _handler.Respond = _ => Json("""{"data":{"getBarn":null}}""");
+
+        var result = await Service().RunAsync(Request("kode67-saksbehandlere/saksbehandler-b"), default);
+
+        result.Cause.Should().NotBe(ApiCaseCause.WrongIdentity, result.Message);
+        _handler.Requests.Should().ContainSingle();
+        _handler.Requests[0].Authorization.Should().Be($"Bearer {Jwt(HandlerB)}");
+        result.Outcome.Should().Be(ApiCaseOutcome.Passed, result.Message);
+    }
+
     [Fact]
     public async Task A_missing_Test_Data_row_is_said_and_nothing_is_sent()
     {

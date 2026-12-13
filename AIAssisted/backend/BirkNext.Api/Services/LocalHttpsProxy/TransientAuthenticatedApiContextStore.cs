@@ -96,7 +96,7 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         var now = _clock();
         return _areas.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal)).Select(p => p.Value)
             .Append(Current(profileId, contextFingerprint)).OfType<Entry>()
-            .Any(e => e.ExpiresAt > now && string.Equals(e.ContextFingerprint, contextFingerprint, StringComparison.Ordinal) && BearerTokenInspector.IsFor(e.Reveal(), objectId));
+            .Any(e => e.ExpiresAt > now && string.Equals(e.ContextFingerprint, contextFingerprint, StringComparison.Ordinal) && e.TryReveal(out var token) && BearerTokenInspector.IsFor(token, objectId));
     }
 
     public AuthenticatedApiContextDescriptor? Describe(string profileId, string contextFingerprint) =>
@@ -134,13 +134,13 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         var same = _entries.TryGetValue(profileId, out var previous) && previous.ContextFingerprint == contextFingerprint && CryptographicOperations.FixedTimeEquals(previous.TokenHash, hash);
         var generation = same ? previous!.Generation : _generations.AddOrUpdate(profileId, 1, (_, g) => g + 1);
         var entry = new Entry(contextFingerprint, observedHost, scope, bytes, _clock(), expiresAt, format, hash, generation, identity);
+        // 2026-12-13 (Kode67StandInTests, 2 of 10 runs refused as «another person»): the area's own copy of the secret is made BEFORE either entry is
+        // published. The application calls its APIs in parallel with one token, so the proxy stores several times at once; a copy taken after
+        // publishing could be taken from an array a parallel Store had already wiped, and the API area then held a token of zero bytes.
+        var area = Area(observedHost, observedPath);
+        var areaEntry = area is null ? null : new Entry(contextFingerprint, observedHost, scope, Encoding.UTF8.GetBytes(bearerToken), _clock(), expiresAt, format, hash, generation, identity);
         _entries.AddOrUpdate(profileId, entry, (_, old) => { old.Wipe(); return entry; });
-        if (Area(observedHost, observedPath) is { } area)
-        {
-            // Its own copy of the secret: wiping one entry never empties the other.
-            var areaEntry = new Entry(contextFingerprint, observedHost, scope, (byte[])bytes.Clone(), _clock(), expiresAt, format, hash, generation, identity);
-            _areas.AddOrUpdate(AreaKey(profileId, area), areaEntry, (_, old) => { old.Wipe(); return areaEntry; });
-        }
+        if (area is not null) _areas.AddOrUpdate(AreaKey(profileId, area), areaEntry!, (_, old) => { old.Wipe(); return areaEntry!; });
     }
 
     /// <summary>
@@ -166,12 +166,23 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     bool ITransientCredentialSink.TryApply(string profileId, string contextFingerprint, HttpRequestMessage request, out AttendedSessionStamp? stamp)
     {
         stamp = null;
-        if (request.RequestUri is not { IsAbsoluteUri: true } uri) return false;
-        var entry = For(profileId, contextFingerprint, uri);
-        if (entry is null || !entry.Scope.ContainsUri(uri)) return false;
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", entry.Reveal());
-        stamp = new(entry.Generation, entry.Identity, entry.ExpiresAt);
+        if (request.RequestUri is not { IsAbsoluteUri: true } uri || Readable(profileId, contextFingerprint, uri) is not { } read) return false;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", read.Secret);
+        stamp = new(read.Entry.Generation, read.Entry.Identity, read.Entry.ExpiresAt);
         return true;
+    }
+
+    /// <summary>The entry for <paramref name="uri"/> and its secret. An entry wiped while it is read was replaced by a newer sign-in at that moment:
+    /// the current entry is read again (a few times at most), never the wiped value.</summary>
+    private (Entry Entry, string Secret)? Readable(string profileId, string contextFingerprint, Uri uri)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var entry = For(profileId, contextFingerprint, uri);
+            if (entry is null || !entry.Scope.ContainsUri(uri)) return null;
+            if (entry.TryReveal(out var secret)) return (entry, secret);
+        }
+        return null;
     }
 
     ApprovedHostSet? ITransientCredentialSink.ScopeOf(string profileId, string contextFingerprint) => Current(profileId, contextFingerprint)?.Scope;
@@ -179,10 +190,8 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     bool ITransientCredentialSink.TryLease(string profileId, string contextFingerprint, Uri target, out string bearerToken, out DateTimeOffset expiresAt)
     {
         (bearerToken, expiresAt) = ("", default);
-        if (!target.IsAbsoluteUri) return false;
-        var entry = For(profileId, contextFingerprint, target);
-        if (entry is null || !entry.Scope.ContainsUri(target)) return false;
-        (bearerToken, expiresAt) = (entry.Reveal(), entry.ExpiresAt);
+        if (!target.IsAbsoluteUri || Readable(profileId, contextFingerprint, target) is not { } read) return false;
+        (bearerToken, expiresAt) = (read.Secret, read.Entry.ExpiresAt);
         return true;
     }
 
@@ -209,8 +218,18 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         public DateTimeOffset ObservedAt { get; } = observedAt;
         public DateTimeOffset ExpiresAt { get; } = expiresAt;
         public string Format { get; } = format;
-        /// <summary>Only the credential sink calls this, immediately before writing an Authorization header on an approved request.</summary>
-        public string Reveal() => _wiped ? throw new InvalidOperationException("Credential has been wiped.") : Encoding.UTF8.GetString(_secret);
+        /// <summary>Only the credential sink calls this, immediately before writing an Authorization header on an approved request. The secret,
+        /// or false when the entry is wiped — also when it was wiped while being read (a newer sign-in replaced it), so a half-zeroed value is
+        /// never returned.</summary>
+        public bool TryReveal(out string secret)
+        {
+            secret = "";
+            if (_wiped) return false;
+            var read = Encoding.UTF8.GetString(_secret);
+            if (_wiped) return false;
+            secret = read;
+            return true;
+        }
         public void Wipe() { _wiped = true; CryptographicOperations.ZeroMemory(_secret); }
         public override string ToString() => "TransientAuthenticatedApiContext";
     }

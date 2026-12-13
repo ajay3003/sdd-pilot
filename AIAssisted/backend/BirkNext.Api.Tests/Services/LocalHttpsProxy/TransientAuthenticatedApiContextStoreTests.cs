@@ -109,4 +109,43 @@ public sealed class TransientAuthenticatedApiContextStoreTests
         Assert.DoesNotContain(publicStoreMembers, m => m.Contains("Token", StringComparison.OrdinalIgnoreCase) || m.Contains("Bearer", StringComparison.OrdinalIgnoreCase) || m.Contains("Reveal", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(typeof(AuthenticatedApiContextDescriptor).GetProperties().Select(p => p.Name), p => p.Contains("Token", StringComparison.OrdinalIgnoreCase) || p.Contains("Secret", StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>
+    /// 2026-12-13 (Kode67StandInTests, 2 of 10 runs: the first «Run all» as caseworker A refused both A cases as WrongIdentity although the proxy held
+    /// only A's tokens). The application calls its APIs in parallel with the same token (the stand-in page: person, autorisasjon and skole at once),
+    /// so the proxy stores three times at the same moment. Before the fix, Store published the environment's entry and only THEN copied its secret
+    /// for the API area; a parallel Store that replaced the entry in between wiped (zeroed) that array, so the area kept a «token» of zero bytes.
+    /// Run-as status still said «signed in as A» (another area held A's token), but a run on /api/person sent the zeroed value, which is nobody:
+    /// «the sign-in … is another person, so nothing was sent». The interleaving is forced: the first Store gets a long request path (its API area is
+    /// still /api/person; only the time to read the path grows), and the second Store runs as soon as the first has published its entry.
+    /// </summary>
+    [Fact]
+    public async Task A_parallel_sign_in_with_the_same_token_never_leaves_an_API_area_with_a_wiped_token()
+    {
+        using var store = Store();
+        var person = Guid.Parse("39da1fb0-e5f9-4ef0-ac12-b7517bb63822");
+        var token = BearerTokenInspector.BuildUnsignedJwt(new { oid = person.ToString(), exp = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(), aud = "api://person" });
+        var slowPath = "/api/person/graphql/" + new string('x', 16_000_000);
+        using var ready = new ManualResetEventSlim();
+        var second = Task.Run(() =>
+        {
+            ready.Set();
+            var spin = new SpinWait();
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (store.Describe("dev", Fp) is null && DateTime.UtcNow < deadline) spin.SpinOnce(-1); // the first Store has published its entry
+            Sink(store).Store("dev", Fp, "api.example.test", _scope, token, _now.AddMinutes(30), "JWT", "a", "/api/skole/graphql/");
+        });
+        ready.Wait();
+        Sink(store).Store("dev", Fp, "api.example.test", _scope, token, _now.AddMinutes(30), "JWT", "a", slowPath);
+        await second;
+
+        Assert.True(store.SignedInAs("dev", Fp, person), "run-as status: the dedicated browser is signed in as the person");
+        foreach (var api in new[] { "https://api.example.test/api/person/graphql/", "https://api.example.test/api/skole/graphql/" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, api);
+            Assert.True(Sink(store).TryApply("dev", Fp, request), api);
+            Assert.Equal(token, request.Headers.Authorization?.Parameter);
+            Assert.True(BearerTokenInspector.IsFor(request.Headers.Authorization!.Parameter!, person), $"{api} is sent as the person who signed in");
+        }
+    }
 }

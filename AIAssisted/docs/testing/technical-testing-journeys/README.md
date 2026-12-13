@@ -33,7 +33,7 @@ detailed step-by-step results of the latest run are.
 | Verktøy → Dependency Review | `/dependency-review` (every section, `?section=automation`) | DependencyAndPipelineReviewRealM2lbTests, AutomatedTestplanToolWorkflowTests |
 | Felles → All Modules | `/all-modules` | NavigationWorkflowTests, LoggingAndCommonPagesWorkflowTests |
 | Felles → System Settings | `/admin/system-settings` | LoggingAndCommonPagesWorkflowTests (and the System Settings journeys) |
-| Felles → Logging | `/logging` (`?view=levels`, `live`, `trace`) | LoggingAndCommonPagesWorkflowTests |
+| System Settings → Logging | `/admin/system-settings?section=logging&tab=levels\|live\|trace` (old `/logging` still redirects) | LoggingAndCommonPagesWorkflowTests |
 | (extra views) | TT plans tabs utviklertester / kildesjekk-graphql / archived / transfer, developer-review, `?work=`, `?area=e2e`, `/technical-testing/assess` and `/verify` redirects; FQR `?view=testplans`; PTR list, `?view=real-calls`, `?view=testplans`; Contract checks modes and sub-views; every System Settings section and Target Environments tab | TechnicalTestingViewsWorkflowTests, ToolViewsWorkflowTests, SystemSettingsSectionsWorkflowTests |
 | (prerequisite) Test Data | `/test-data` | TestDataWorkflowTests |
 
@@ -115,9 +115,25 @@ testplan as Passed by «API Quality Review» → Testgjennomføring and Testrapp
 K67-API-02 FAILS naming B022-0108, recorded Failed, Testrapport shows it → A signs in again and runs again (passes).
 
 **Result 2026-12-13 00:35** (fresh publish, database birknext_wf_20261213_002528, OutDir `%TEMP%\birknext-wf-kode67`): **passed**, 14/14 steps,
-1 min 9 s. Open, intermittent: in 2 of 10 runs that evening (both right after a fresh publish) the FIRST «Run all» as caseworker A refused both
-A cases («Kjør som … the sign-in is another person, so nothing was sent»; fail-safe, nothing reached the stand-in) while later runs as A in the
-same session passed; not reproduced in the 4 runs since. The test now logs run-as-status, the page/proxy fingerprint and the sign-in areas around every Run all.
+1 min 9 s. In 2 of 10 runs that evening (both right after a fresh publish) the FIRST «Run all» as caseworker A refused both A cases («Kjør som …
+the sign-in is another person, so nothing was sent»; fail-safe, nothing reached the stand-in) while later runs as A in the same session passed.
+The test logs run-as-status, the page/proxy fingerprint and the sign-in areas around every Run all.
+
+**Root cause (fixed 2026-12-13): a race in the proxy's credential store, not the identity check.** The stand-in page — like M2LB — calls its
+three APIs in parallel with one token, so the Local HTTPS proxy stores the sign-in three times within a millisecond
+(`TransientAuthenticatedApiContextStore.Store`). Store published the environment's entry and only then copied its secret for the API area
+(`(byte[])bytes.Clone()` after `_entries.AddOrUpdate`); a parallel Store that replaced the entry in between wiped (zeroed) that array, so the
+API area kept a «token» of zero bytes. Run-as status still said «signed in as A» (it accepts any area's token, and the other areas held A's),
+and Sign-in per API listed all three areas with A's sign-in time, but a run on /api/person sent the zeroed value, which `BearerTokenInspector.IsFor`
+rightly says is nobody → WrongIdentity at `ApiCaseDirectRunService.cs:197`. Both A cases are /api/person, so both were refused; the next sign-in
+re-stored the area, so later runs passed. Timing-dependent (a slow, freshly started machine widens the window). Fix: the area's own copy is
+made before either entry is published, and a secret wiped while being read is never returned (the current entry is read again). Fail-closed is
+unchanged: a sign-in as another person is still refused (`ApiCaseRunAsTests.A_sign_in_as_another_person_is_refused_before_anything_is_sent`).
+Reproduced deterministically before the fix (the first Store gets a long request path so the parallel Store lands in the window):
+`TransientAuthenticatedApiContextStoreTests.A_parallel_sign_in_with_the_same_token_never_leaves_an_API_area_with_a_wiped_token` (the area held
+`\0\0\0…`) and `ApiCaseRunAsTests.A_run_after_parallel_sign_ins_of_the_person_is_sent_as_that_person` (refused as «another person»); both pass after.
+After the fix (OutDir `%TEMP%\birknext-wf-k67flake`, 2026-12-13): 2 fresh publishes (02:39, 03:01) and 3 -NoPublish runs (02:52, 02:54, 03:00)
+all **passed**, 14/14 steps each, 1 min 10 s – 1 min 40 s.
 
 What it proves: BirkNext sends each case as its «Kjør som» person with that person's own sign-in through the proxy, judges the answers with the
 case's checks (including «same answer as a child that does not exist»), fails a case with a clear reason when the API leaks a graded child,
