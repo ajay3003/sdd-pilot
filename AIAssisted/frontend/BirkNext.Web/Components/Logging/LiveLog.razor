@@ -33,7 +33,7 @@
             <tbody>
                 @foreach (var entry in _entries.Take(_shown))
                 {
-                    <tr data-testid="lg-entry" data-level="@entry.Level">
+                    <tr @key="entry.Id" data-testid="lg-entry" data-level="@entry.Level">
                         <td class="lg-time">@entry.Time.ToLocalTime().ToString("HH:mm:ss.fff")</td>
                         <td><Tag Color="LevelColor(entry.Level)" Size="UiSize.Sm">@entry.Level</Tag></td>
                         <td class="lg-muted" title="@entry.Category">@(LogAreas.Find(entry.Area)?.Name ?? "Other")</td>
@@ -119,7 +119,7 @@
             try
             {
                 while (await timer.WaitForNextTickAsync(token))
-                    await InvokeAsync(async () => { await FetchAsync(); StateHasChanged(); });
+                    await InvokeAsync(async () => { var before = (_lastId, _source); await FetchAsync(); if ((_lastId, _source) != before) StateHasChanged(); }); // 2026-12-13: re-render only for new entries
             }
             catch (OperationCanceledException) { }
         }, token);

@@ -67,7 +67,8 @@
     /// sign-in is «not checked», never «Attended».
     /// </summary>
     public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
-        string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null, FrontendAnalysisProfile? profile = null)
+        string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null, FrontendAnalysisProfile? profile = null,
+        bool? signInRequired = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
             return u.State == UnattendedLoginState.Ready
@@ -93,7 +94,7 @@
                 return new(Expired, "Session expired · Sign in again", "danger", ExpiredTooltip, signIn, IconName.ExclamationmarkTriangleFill, Strong: true);
         }
         // 2026-12-13: an active environment: what attended sign-in still needs there, step by step (or that it needs none).
-        if (profile is not null) return Attended(profile, proxy, binding);
+        if (profile is not null) return Attended(profile, proxy, binding, signInRequired);
         if (binding?.State == LocalHttpsProxyBindingState.NotSignedIn)
             return new(NotSignedIn, "Not signed in · Sign in", "warn", binding.Message, signIn, IconName.Person);
         if (binding is null && proxy is { AuthenticatedCredentialAvailable: true, CredentialExpired: false })
@@ -110,11 +111,12 @@
     /// dedicated browser) the Authentication tab's steps are built from (AuthenticationWorkflow.FromPrereq: Ok / not needed = done), so the
     /// header and that tab never disagree. The link opens Authentication at that step (focus=step-…).
     /// </summary>
-    public static LightState Attended(FrontendAnalysisProfile profile, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding)
+    /// <param name="signInRequired">The environment's EFFECTIVE sign-in requirement (saved or detected: EffectiveAuthentication); null = the saved settings.</param>
+    public static LightState Attended(FrontendAnalysisProfile profile, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding, bool? signInRequired = null)
     {
         var env = string.IsNullOrWhiteSpace(profile.Name) ? profile.Id : profile.Name;
         var auth = ApiReviewRunEligibility.AuthenticationHref(profile.Id);
-        if (!ApiTestPlansPresentation.RequiresSignIn(profile.Authentication))
+        if (!(signInRequired ?? ApiTestPlansPresentation.RequiresSignIn(profile.Authentication)))
             return new(NoSignInNeeded, "No sign-in needed", "off", $"{env} does not require sign-in: automated runs go without one.", auth);
         const string held = "Runs that need your sign-in are held.";
         if (profile.Authentication.AuthenticatedTestingMethod != AuthenticatedTestingMethod.LocalHttpsProxy)
@@ -206,7 +208,9 @@
         var opening = binding is not null && !_bindingSeen;
         _bindingSeen |= binding is not null;
         var previous = _state?.Key;
-        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile);
+        // 2026-12-13: the effective requirement (a provider detected from the target counts, as on the Authentication tab), not only the saved one.
+        bool? required = profile is null || _settings is null ? null : EffectiveAuthentication.Resolve(profile, _settings.GetDetectionSnapshot(profile.Id)).SignInRequired;
+        _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile, signInRequired: required);
         _noticeKey = ExpiredNoticeKey(profile?.Id, proxy?.SessionId);
         _noticeValue = ExpiredNoticeValue(binding);
         if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; await RememberNoticeAsync(); }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using FluentAssertions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using Microsoft.Playwright;
 using Xunit.Abstractions;
@@ -71,7 +72,17 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
                 await page.GotoAsync(Url("pipeline-review"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(tabs).ToBeVisibleAsync(new() { Timeout = 240000 });
-                await Assertions.Expect(page.GetByTestId("pr-source-name")).ToContainTextAsync("M2LB");
+                // Pipeline Review opens the NEWEST snapshot; a class that ran before (e.g. Kode67StandInTests) may have imported a newer
+                // synthetic one. Like a tester, choose M2LB's snapshot in «Reviewed snapshot».
+                if (!(await page.GetByTestId("pr-source-name").InnerTextAsync()).Contains("M2LB", StringComparison.Ordinal))
+                {
+                    var select = page.GetByTestId("pr-snapshot");
+                    var m2lb = await select.EvaluateAsync<string?>("s => { const o = [...s.options].find(o => /\\bM2LB\\b/.test(o.text) && !/Common/i.test(o.text)); return o ? o.value : null; }");
+                    m2lb.Should().NotBeNull("M2LB's snapshot is one of the reviewed snapshots");
+                    await select.SelectOptionAsync(m2lb!);
+                    await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+                }
+                await Assertions.Expect(page.GetByTestId("pr-source-name")).ToContainTextAsync("M2LB", new() { Timeout = 60000 });
                 return (await StableRender.AssertStableAsync(page, "Pipeline Review › Overview")).ToString();
             });
 
@@ -152,11 +163,11 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
                 ("Manual Testing › Testoversikt", "manual-testing", "[data-testid=mt][aria-busy=false]"),
                 ("Manual Testing › Finn og forstå", "manual-testing/discover", "[data-testid=mtd][aria-busy=false]"),
                 ("Manual Testing › Planlegg og klargjør", "manual-testing/plan", "[data-testid=mtp][aria-busy=false]"),
-                ("Manual Testing › Testplaner", "manual-testing/plans", "[data-testid=mt][aria-busy=false]"),
+                ("Manual Testing › Testplaner", "manual-testing/plans", "[data-testid=mt][aria-busy=false] .msb-plans[data-overview-loaded=true]"),
                 ("Technical Testing › Testoversikt", "technical-testing", "[data-testid=tt][aria-busy=false]"),
                 ("Technical Testing › Finn og forstå", "technical-testing/discover", "[data-testid=mtd][aria-busy=false]"),
                 ("Technical Testing › Planlegg og klargjør", "technical-testing/plan", "[data-testid=mtp][aria-busy=false]"),
-                ("Technical Testing › Testplaner", "technical-testing/plans", "[data-testid=ttp][aria-busy=false]"),
+                ("Technical Testing › Testplaner", "technical-testing/plans", "[data-testid=ttp][aria-busy=false] .msb-plans[data-overview-loaded=true]"),
                 ("System Settings › Feature Visibility", "admin/system-settings?section=feature-visibility", ".ss-content"),
                 ("System Settings › Logging", "admin/system-settings?section=logging", ".ss-content"),
                 ("System Settings › Live log", "admin/system-settings?section=live-log", ".ss-content"),
@@ -172,7 +183,15 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
                 {
                     await page.GotoAsync(Url(route), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     await Assertions.Expect(page.Locator(ready).First).ToBeVisibleAsync(new() { Timeout = 240000 });
-                    return (await StableRender.AssertStableAsync(page, name, idleMs: 1000, windowMs: 2000, maxWaitMs: 60000)).ToString();
+                    var paused = "";
+                    if (route.EndsWith("live-log", StringComparison.Ordinal))
+                    {
+                        // The live log is MEANT to change while entries arrive (every 2 s). Paused, it must be still like any page.
+                        var auto = page.GetByTestId("lg-auto"); // the kit Switch puts its attributes on the checkbox itself
+                        if (await auto.IsCheckedAsync()) { await auto.UncheckAsync(); paused = " (auto-refresh paused)"; }
+                    }
+                    // Idle 2 s first: a page that loads in parts (several reads) is loading, not flickering; then 2 s must stay unchanged.
+                    return (await StableRender.AssertStableAsync(page, name, idleMs: 2000, windowMs: 2000, maxWaitMs: 60000)) + paused;
                 });
             }
             steps.AssertAllPassed();

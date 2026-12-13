@@ -675,7 +675,7 @@
             // 2026-12-13: the server's binding for this environment decides (a proxy session of another sign-in is no sign-in for these runs).
             var binding = await BirkNext.Web.Components.SignInStatusLight.BindingForAsync(Services.GetService<ILocalHttpsProxyApiService>(), profile);
             // 2026-12-13: the header's own decision (with the environment, so it names the missing attended step) — the held case shows the same step.
-            var light = BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime, binding, ProfileId, profile: profile);
+            var light = BirkNext.Web.Components.SignInStatusLight.Decide(unattended, runtime, binding, ProfileId, profile: profile, signInRequired: true);
             _signIn = new(true, BirkNext.Web.Components.SignInStatusLight.NoPersonSignIn(light), credentials, profile.GraphQlEndpoint, light);
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or InvalidOperationException) { _signIn = null; }

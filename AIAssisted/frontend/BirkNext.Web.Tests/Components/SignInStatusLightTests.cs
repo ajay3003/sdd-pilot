@@ -384,3 +384,37 @@ public sealed class SignInNextStepTests : BunitContext
         Render<SignInNextStep>(p => p.Add(x => x.Step, (SignInStatusLight.LightState?)null)).Markup.Trim().Should().BeEmpty();
     }
 }
+
+/// <summary>2026-12-13 (stillness journeys): the header reads the EFFECTIVE sign-in requirement (a provider detected from the target counts, as
+/// on the Authentication tab), and the Local HTTPS proxy runtime's 3 s poll does not change a page when there is no session to report.</summary>
+public sealed class SignInEffectiveAndProxyStillTests
+{
+    [Fact]
+    public void A_detected_sign_in_requirement_is_not_No_sign_in_needed()
+    {
+        var detectedOnly = new FrontendAnalysisProfile { Id = "qa", Name = "QA", EnvironmentType = FrontendEnvironmentType.QA,
+            Authentication = new() { AuthenticatedTestingMethod = AuthenticatedTestingMethod.LocalHttpsProxy } };
+        var stopped = new LocalHttpsProxyStatus { Certificate = new() { State = ProxyCertificateTrustState.Trusted } };
+        SignInStatusLight.Decide(null, stopped, null, "qa", profile: detectedOnly).Key.Should().Be("no-sign-in-needed", "nothing saved, nothing detected");
+        SignInStatusLight.Decide(null, stopped, null, "qa", profile: detectedOnly, signInRequired: true).Key.Should().Be("sign-in-not-started", "Entra ID detected from the target");
+    }
+
+    [Fact]
+    public async Task Without_a_session_the_poll_keeps_the_compatibility_answer_and_raises_no_change()
+    {
+        var api = new Mock<ILocalHttpsProxyApiService>();
+        var profile = new FrontendAnalysisProfile { Id = "qa", Name = "QA", TargetUrl = "https://qa.example.no/", EnvironmentType = FrontendEnvironmentType.QA };
+        api.SetupSequence(a => a.GetRuntimeAsync())
+            .ReturnsAsync(new LocalHttpsProxyStatus { RuntimeId = "rt-old", Evidence = "Last session stopped.", State = LocalHttpsProxyState.Stopped })
+            .ReturnsAsync(new LocalHttpsProxyStatus { RuntimeId = "rt-old", Evidence = "Last session stopped.", State = LocalHttpsProxyState.Stopped });
+        api.Setup(a => a.CheckCompatibilityAsync(It.IsAny<LocalHttpsProxyScopeRequest>()))
+            .ReturnsAsync(new LocalHttpsProxyStatus { Evidence = "Ready to start for QA.", State = LocalHttpsProxyState.NotStarted, CanStart = true });
+        await using var runtime = new LocalHttpsProxyRuntime(api.Object);
+        await runtime.CheckCompatibilityAsync(profile);
+        var changes = 0;
+        runtime.Changed += () => changes++;
+        await runtime.RefreshAsync();
+        runtime.Status.Evidence.Should().Be("Ready to start for QA.", "the poll has no session to report; the profile's own answer stays");
+        changes.Should().Be(0, "nothing changed, so nothing re-renders");
+    }
+}

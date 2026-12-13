@@ -325,7 +325,12 @@ public sealed class LocalHttpsProxyRuntime(ILocalHttpsProxyApiService api) : IAs
             var result = await api.GetRuntimeAsync();
             // Without a live session the backend answers with its last (possibly stopped, possibly another configuration's) description;
             // the profile-specific facts from this profile's compatibility check stay authoritative.
-            if (result is { SessionId: null })
+            // 2026-12-13 (stillness journeys): with no session before or after, the poll has nothing new to say about THIS profile — the
+            // compatibility check's answer stays. Applying the runtime's generic description made the Authentication and Validation tabs
+            // change (state, runtime id, target, evidence) 3 s after they had loaded, with nothing touched.
+            if (result is { SessionId: null } && Status.SessionId is null && Loaded && result.State is not (LocalHttpsProxyState.Failed or LocalHttpsProxyState.Starting))
+                result = Status;
+            else if (result is { SessionId: null })
                 result = result with { LocalIntegrationAvailable = Status.LocalIntegrationAvailable, EnvironmentAllowed = Status.EnvironmentAllowed,
                     PortAvailable = Status.PortAvailable, Certificate = Status.Certificate, ApprovedHosts = Status.ApprovedHosts,
                     CanStart = Status.CanStart, FailureReason = result.FailureReason ?? Status.FailureReason };
