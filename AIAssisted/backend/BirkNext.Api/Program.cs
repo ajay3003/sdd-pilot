@@ -243,7 +243,8 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.DeliveryReporting.
 builder.Services.AddHttpClient(BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient.ClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped(sp => new BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient(sp.GetRequiredService<IHttpClientFactory>(),
     sp.GetRequiredService<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsConnectionStore>(),
-    BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient.DevelopmentBaseUri(builder.Environment, builder.Configuration)));
+    BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsGitClient.DevelopmentBaseUri(builder.Environment, builder.Configuration,
+        () => sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTrustedExecution>().ModeActive)));
 builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.DeliveryAzureDevOpsImportService>();
 // Azure DevOps Test Plans (2026-11-25): the SAME stored connection and client plumbing; writes only on an explicit confirmed request.
 builder.Services.AddScoped<BirkNext.Api.Services.DeliveryReporting.AzureDevOps.AzureDevOpsTestPlansClient>();

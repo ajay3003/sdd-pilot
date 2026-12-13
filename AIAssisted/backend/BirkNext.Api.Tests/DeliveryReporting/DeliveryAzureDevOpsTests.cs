@@ -252,6 +252,21 @@ public sealed class DeliveryAzureDevOpsTests : IAsyncLifetime
         seam?.Invoke("bufdir").ToString().Should().Be("http://127.0.0.1:5297/bufdir/");
     }
 
+    /// <summary>2026-12-13: outside Development the seam follows Local Tester Mode on every call (loopback URL only); otherwise dev.azure.com.</summary>
+    [Theory]
+    [InlineData("http://127.0.0.1:5297/", true, "http://127.0.0.1:5297/bufdir/")]
+    [InlineData("http://127.0.0.1:5297/", false, "https://dev.azure.com/bufdir/")]
+    [InlineData("https://dev.example.com/", true, null)]
+    [InlineData(null, true, null)]
+    public void DevelopmentBaseUrl_InProduction_OnlyWhileLocalTesterModeIsActive(string? url, bool modeActive, string? expected)
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["DeliveryReporting:AzureDevOps:DevelopmentBaseUrl"] = url }).Build();
+        var seam = AzureDevOpsGitClient.DevelopmentBaseUri(new Env("Production"), configuration, () => modeActive);
+        seam?.Invoke("bufdir").ToString().Should().Be(expected);
+        AzureDevOpsGitClient.DevelopmentBaseUri(new Env("Production"), configuration).Should().BeNull("without Local Tester Mode Production never uses the seam");
+    }
+
     private static readonly DeliveryImportStagingStore Staging = new(TimeProvider.System);
 
     private static DeliveryReportingImportService Imports(DeliveryReportingDbContext db, TimeProvider? clock = null) => new(db, Staging, clock ?? TimeProvider.System);

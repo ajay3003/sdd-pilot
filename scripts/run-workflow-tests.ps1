@@ -74,7 +74,11 @@ if ($WebPort -eq 0) { do { $WebPort = Get-FreePort } while ($WebPort -eq $ApiPor
 # Manual Testing translation: the isolated API uses the LibreTranslate provider pointed at a stand-in the browser tests serve on this port
 # (in the test process; nothing external). Without the stand-in the provider reports the server unreachable.
 do { $TranslatePort = Get-FreePort } while ($TranslatePort -in $ApiPort, $WebPort)
-foreach ($p in $ApiPort, $WebPort, $TranslatePort) {
+# 2026-12-13: Azure DevOps – Test Plans and «Overfør testplan» (AzureDevOpsTransferWorkflowTests) talk to a stand-in the test serves on this
+# port. The isolated API (Local Tester Mode) sends every Azure DevOps call there (DeliveryReporting:AzureDevOps:DevelopmentBaseUrl, loopback
+# only), so no run ever reaches dev.azure.com.
+do { $AdoPort = Get-FreePort } while ($AdoPort -in $ApiPort, $WebPort, $TranslatePort)
+foreach ($p in $ApiPort, $WebPort, $TranslatePort, $AdoPort) {
     if ($p -in 5000, 5173) { throw "Port $p is a developer port; the workflow tests never use 5000/5173." }
     if (-not (Test-PortFree $p)) { throw "Port $p is in use." }
 }
@@ -146,6 +150,7 @@ try {
     # Review engine and register the frontend stand-in (and only it) for Passive Web Security (ZAP) as a loopback test target.
     $localSettings = [ordered]@{
         ManualTesting = [ordered]@{ Translation = [ordered]@{ Provider = 'LibreTranslate'; LibreTranslate = [ordered]@{ Url = "http://127.0.0.1:$TranslatePort" } } }
+        DeliveryReporting = [ordered]@{ AzureDevOps = [ordered]@{ DevelopmentBaseUrl = "http://127.0.0.1:$AdoPort/" } }
         FrontendQualityCapabilities = [ordered]@{ BrowserRuntimeAllowed = $true; AccessibilityAllowed = $true; LighthouseAllowed = $true; PassiveSecurityAllowed = $true }
         FrontendQualityEnginePreferences = [ordered]@{ BrowserRuntimeEnabled = $true; AccessibilityEnabled = $true; LighthouseEnabled = $true; PassiveSecurityEnabled = $true }
         FrontendPassiveSecurity = [ordered]@{
@@ -263,6 +268,7 @@ try {
         Write-Step 'Starting the frontend stand-in website (Podman)'
         $fqrTarget = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\frontend-target\start-target.ps1') -Port $FrontendTargetPort
         if ($LASTEXITCODE -ne 0 -or -not $fqrTarget) { throw 'The frontend stand-in did not start (Podman and node:20-bookworm needed).' }
+    $env:BIRKNEXT_PLAYWRIGHT_ADO_PORT = "$AdoPort"
         $fqrStandinStarted = $true
         $env:BIRKNEXT_FQR_TARGET_URL = $fqrTarget
     }
@@ -328,7 +334,7 @@ finally {
     foreach ($p in $started) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
     if ($standinStarted) { podman rm --force --ignore birknext-pt-standin | Out-Null }
     if ($fqrStandinStarted) { podman rm --force --ignore birknext-fqr-standin | Out-Null }
-    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT', 'BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_PLAYWRIGHT_ADO_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT', 'BIRKNEXT_LOCAL_MESSAGE_TELEMETRY_FILE') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     if ($databaseCreated -and -not $KeepDatabase) {
         Start-Sleep -Seconds 2
         podman exec $PostgresContainer psql -U $PostgresUser -d postgres -c "DROP DATABASE IF EXISTS $Database WITH (FORCE);" | Out-Null

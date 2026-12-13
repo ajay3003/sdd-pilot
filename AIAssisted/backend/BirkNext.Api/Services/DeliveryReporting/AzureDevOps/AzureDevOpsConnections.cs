@@ -155,15 +155,21 @@ public sealed class AzureDevOpsGitClient(IHttpClientFactory clients, AzureDevOps
     /// <summary>
     /// Development-only seam for local fake Azure DevOps servers (acceptance runs): DeliveryReporting:AzureDevOps:DevelopmentBaseUrl, honoured only
     /// in Development and only for a loopback http(s) URL. Production always uses https://dev.azure.com/{organization}/.
+    /// <para>2026-12-13: also while Local Tester Mode is active (<paramref name="localTesterModeActive"/>, checked on every call: a loopback-only
+    /// instance), so the isolated workflow stack — Production + Local Tester Mode — can run the Azure DevOps journeys against its stand-in, like
+    /// the local message-telemetry stand-in. Still loopback only; when the mode is not active the real address is used.</para>
     /// </summary>
-    public static Func<string, Uri>? DevelopmentBaseUri(IHostEnvironment environment, IConfiguration configuration)
+    public static Func<string, Uri>? DevelopmentBaseUri(IHostEnvironment environment, IConfiguration configuration, Func<bool>? localTesterModeActive = null)
     {
-        if (!environment.IsDevelopment()) return null;
         if (!Uri.TryCreate(configuration["DeliveryReporting:AzureDevOps:DevelopmentBaseUrl"], UriKind.Absolute, out var root) || !root.IsLoopback) return null;
-        return organization => new Uri(root, $"{Uri.EscapeDataString(organization)}/");
+        if (environment.IsDevelopment()) return organization => new Uri(root, $"{Uri.EscapeDataString(organization)}/");
+        if (localTesterModeActive is null) return null;
+        return organization => localTesterModeActive() ? new Uri(root, $"{Uri.EscapeDataString(organization)}/") : ServiceBase(organization);
     }
 
-    internal Uri Base(string organization) => baseUri?.Invoke(organization) ?? new Uri($"https://dev.azure.com/{Uri.EscapeDataString(organization)}/");
+    private static Uri ServiceBase(string organization) => new($"https://dev.azure.com/{Uri.EscapeDataString(organization)}/");
+
+    internal Uri Base(string organization) => baseUri?.Invoke(organization) ?? ServiceBase(organization);
 
     /// <summary>An authorized client for the connection (shared with <see cref="AzureDevOpsTestPlansClient"/>: one credential path, one base address).</summary>
     internal (HttpClient Client, string Organization) Client(Guid connectionId)

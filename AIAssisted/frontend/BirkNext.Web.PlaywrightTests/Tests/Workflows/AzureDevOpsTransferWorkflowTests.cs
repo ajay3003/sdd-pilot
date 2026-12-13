@@ -304,6 +304,11 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
             ado.LastResults[ids[0]] = ("Passed", 701, 200001, done, "Kari Tester");
             ado.LastResults[ids[1]] = ("Failed", 701, 200002, done, "Kari Tester");
             var writes = ado.WriteCount;
+            // «Resultater fra Azure DevOps» is collapsed while nothing is fetched (2026-11-25): the tester opens it to fetch.
+            var resultsFold = page.GetByTestId("atp-results");
+            await Assertions.Expect(resultsFold).Not.ToHaveAttributeAsync("open", new Regex(".*"));
+            await Assertions.Expect(page.GetByTestId("atp-results-count")).ToHaveTextAsync("0");
+            await resultsFold.Locator("summary").ClickAsync();
             await page.GetByTestId("atp-fetch").ClickAsync();
             await Assertions.Expect(page.GetByTestId("atp-fetch-summary")).ToContainTextAsync("2 nye resultater", new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("atp-results-summary")).ToContainTextAsync("1 bestått · 1 feilet");
