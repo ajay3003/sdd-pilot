@@ -69,7 +69,7 @@ public static class ManualTestingDashboard
         new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
         // 2026-12-04: the project's classification rules (System Settings → Test Planning → Scenario classification): what they count as technical,
         // and new or deleted modules. Shown when the host has classification rules.
-        new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Hvor mange klassifiseringsregler prosjektet har, og varsel om nye moduler uten regler, slettede moduler og regler som ikke treffer noe.", true),
+        new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Et varsel under «Neste steg» når klassifiseringsreglene må sjekkes: en ny modul uten regler, en slettet modul eller en regel som ikke treffer noe.", true),
 
         new("chart.preparation", Charts, "Testforberedelse", "Opprettet, godkjent og klar til testing — trinn som overlapper, ikke summeres.", true),
         new("chart.moduleCoverage", Charts, "Testdekning per modul (graf)", "Samme tall som «Oversikt per modul», som 0–100 %-graf. Av som standard (v3): tabellen viser dekningen.", false),

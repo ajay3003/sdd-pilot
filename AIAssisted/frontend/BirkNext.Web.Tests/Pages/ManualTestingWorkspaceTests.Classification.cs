@@ -7,9 +7,10 @@ using Moq;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// Testoversikt's «Klassifiseringsregler» tile (2026-12-04): rules on (how many scenarios they count as technical), rules off, and the warnings for
-/// a new module without rules, a module that is gone and rules that match nothing; hidden with its Testoversikt setting and when the host has no
-/// classification rules. It opens the rules in System Settings.
+/// Testoversikt's notice about the classification rules (2026-12-04 a «Klassifiseringsregler» tile; 2026-12-13 a compact kit Alert under «Neste
+/// steg», user: «What is this orange box?»): shown only when the rules need a look (a new module without rules, a module that is gone, rules that
+/// match nothing), in plain Norwegian and warning tone; hidden with its Testoversikt setting and when the host has no classification rules. It
+/// opens the rules in System Settings.
 /// </summary>
 public sealed partial class ManualTestingWorkspaceTests
 {
@@ -24,7 +25,7 @@ public sealed partial class ManualTestingWorkspaceTests
     }
 
     private static AngleSharp.Dom.IElement? RulesTile(IRenderedComponent<ManualTesting> cut) =>
-        cut.FindAll("[data-testid=mto-kpi][data-widget='metric.classificationRules']").SingleOrDefault();
+        cut.FindAll("[data-widget='metric.classificationRules']").SingleOrDefault();
 
     /// <summary>2026-12-04 («Too many tiles»): rules that need nothing are not a tile; their figures are in System Settings → Test Planning.</summary>
     [Fact]
@@ -45,13 +46,17 @@ public sealed partial class ManualTestingWorkspaceTests
             DeletedModules = ["Proxy"], RulesWithoutMatch = ["Regel: Proxy/specs/* → teknisk."],
         });
         var tile = RulesTile(cut)!;
+        tile.GetAttribute("data-testid").Should().Be("mto-widget", "a notice, not a key figure");
         tile.GetAttribute("data-state").Should().Be("warn");
+        tile.ClassList.Should().Contain("ui-alert").And.Contain("ui-alert-warning", "warning tone for a real problem");
+        tile.QuerySelector("[data-testid=mto-rules-text]")!.TextContent.Should().Be("29 regler sorterer scenarioer mellom Manuell og Teknisk testing.");
         tile.QuerySelector("[data-testid=mto-rules-new-module]")!.TextContent.Should().Contain("Ny modul uten regler: SkoleService2").And.Contain("14 forslag regnes som manuelle");
         tile.QuerySelector("[data-testid=mto-rules-new-module-covered]")!.TextContent.Should().Contain("SkoleAdapter2").And.Contain("dekket av en regel");
         tile.QuerySelector("[data-testid=mto-rules-deleted-module]")!.TextContent.Should().Contain("Modul finnes ikke lenger: Proxy");
-        tile.QuerySelector("[data-testid=mto-rules-no-match]")!.TextContent.Should().Be("1 regel treffer ingen spesifikasjon");
-        tile.TextContent.Should().Contain("Gå gjennom reglene");
-        tile.GetAttribute("href").Should().Be("admin/system-settings?section=manual-testing&tab=classification");
+        tile.QuerySelector("[data-testid=mto-rules-no-match]")!.TextContent.Trim().Should().Be("1 regel treffer ingen spesifikasjon — sjekk den.");
+        var go = tile.QuerySelector("[data-testid=mto-rules-go]")!;
+        go.TextContent.Should().Contain("Gå gjennom reglene");
+        go.GetAttribute("href").Should().Be("admin/system-settings?section=manual-testing&tab=classification");
     }
 
     [Fact]
@@ -72,5 +77,24 @@ public sealed partial class ManualTestingWorkspaceTests
         var off = new ManualTestingDashboardSettings { Visible = new() { ["metric.classificationRules"] = false } };
         RulesTile(OpenWithClassification(new ScenarioClassificationStatus { Available = true, Enabled = true, DeletedModules = ["Proxy"] }, off)).Should().BeNull("switched off in System Settings → Testoversikt");
         ManualTestingDashboard.Widgets.Single(w => w.Id == "metric.classificationRules").DefaultOn.Should().BeTrue();
+    }
+
+    /// <summary>2026-12-13: the notice is a full-width line right after «Neste steg», not a tile in the row of key figures.</summary>
+    [Fact]
+    public void Testoversikt_rules_notice_stands_after_Neste_steg_and_outside_the_key_figures()
+    {
+        var cut = OpenWithClassification(new ScenarioClassificationStatus
+        {
+            Available = true, Enabled = true, Seed = "m2lb", Rules = 31, RulesWithoutMatch = ["Regel: Proxy/specs/* → teknisk.", "Regel: Gammel/* → teknisk."],
+        });
+        var notice = RulesTile(cut)!;
+        notice.Closest("[data-testid=mto-kpis-secondary]").Should().BeNull("not a tile among the key figures");
+        notice.Closest("[data-testid=mto-kpis]").Should().BeNull();
+        notice.PreviousElementSibling!.GetAttribute("data-testid").Should().Be("mto-next", "directly after «Neste steg»");
+        notice.QuerySelector("[data-testid=mto-rules-text]")!.TextContent.Should().Be("31 regler sorterer scenarioer mellom Manuell og Teknisk testing.");
+        notice.QuerySelector("[data-testid=mto-rules-no-match]")!.TextContent.Trim().Should().Be("2 regler treffer ingen spesifikasjon — sjekk dem.");
+        notice.QuerySelector("[data-testid=mto-rules-text]")!.GetAttribute("title").Should().Contain("Standardregler for M2LB", "the seed is in the tooltip, not the text");
+        notice.QuerySelectorAll(".ui-alert-title").Should().BeEmpty("one compact line, no heading");
+        notice.GetAttribute("role").Should().BeNull("present from the start: not announced");
     }
 }

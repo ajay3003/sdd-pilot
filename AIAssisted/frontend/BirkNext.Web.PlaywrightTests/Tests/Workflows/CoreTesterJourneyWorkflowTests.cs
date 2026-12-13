@@ -83,6 +83,8 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project, 240000);
             await page.Locator(technical ? "[data-testid=tt][aria-busy=false]" : "[data-testid=mt][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
             if (!technical) await Assertions.Expect(page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios']")).ToBeVisibleAsync(new() { Timeout = 120000 });
+            // 2026-12-13: the classification rules are a notice after «Neste steg» when they need a look, never a tile among the key figures.
+            await Assertions.Expect(page.Locator("[data-testid=mto-kpi][data-widget='metric.classificationRules']")).ToHaveCountAsync(0);
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, $"core-{area}-overview.png"), FullPage = true });
 
             // 3. An existing (empty) testplan to add to — created in its own workspace (2026-12-09: Technical Testing has its own «Ny testplan»).

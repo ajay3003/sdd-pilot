@@ -166,6 +166,8 @@
                         <span class="mto-next-text" data-testid="mto-next-text">@nextStep.Text</span>
                     </section>
                 }
+                @* 2026-12-13: the classification rules' notice — a full-width line under «Neste steg», not a tile among the key figures. *@
+                @ClassificationNotice()
                 @if (_tileError is { } tileError) { <p class="msb-error" role="alert" data-testid="mto-tile-error">@tileError</p> }
                 @if (_tileNotice is { } tileNotice) { <p class="mt-muted msb-small" role="status" data-testid="mto-tile-notice">@tileNotice</p> }
                 @if (_tileEditing)
@@ -174,7 +176,6 @@
                         OnSave="SaveEditedTileAsync" OnCancel="() => _tileEditing = false" />
                 }
                 <section class="mto-kpis mto-kpis-secondary" aria-label="Flere nøkkeltall" data-testid="mto-kpis-secondary">
-                    @ClassificationTile()
                     @if (On("metric.testPlans"))
                     {
                         <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.testPlans"><span class="mto-kpi-k">Testplaner</span><span class="mto-kpi-v">@fig.Plans</span>
@@ -1710,47 +1711,47 @@
     }
 
     /// <summary>
-    /// Testoversikt's «Klassifiseringsregler» tile (2026-12-04): rules on or off, how many scenarios they count as technical (out of the figures), and
-    /// a warning for a module that is new since the rules were saved and has no rule, a module that is gone, and rules that match nothing. Opens the
-    /// rules (System Settings → Test Planning → Scenario classification).
+    /// Testoversikt's notice about the classification rules (2026-12-04 a tile; 2026-12-13 a one-block kit Alert under «Neste steg», user: «What is
+    /// this orange box?»). It is a configuration notice, not a key figure: it says in plain words what the rules do for the tester and what needs a
+    /// look (a module new since the rules were saved without a rule, a module that is gone, rules that match nothing), with the link to the rules
+    /// (System Settings → Test Planning → Scenario classification). Nothing to act on → no notice (the rules' figures are in System Settings); while
+    /// customising Testoversikt it shows as a quiet info line so the setting can be seen. Warning tone only for a real problem.
     /// </summary>
-    private RenderFragment ClassificationTile() => __builder =>
+    private RenderFragment ClassificationNotice() => __builder =>
     {
         if (_classificationStatus is not { Available: true } st || !On("metric.classificationRules")) return;
-        // 2026-12-04 («Too many tiles»): the tile shows only when the rules need attention; their figures are in System Settings → Test Planning.
+        // 2026-12-04 («Too many tiles»): shown only when the rules need attention; their figures are in System Settings → Test Planning.
         if (!st.NeedsAttention && _draft is null) return;
         var uncovered = st.NewModules.Where(m => !m.Covered).ToList();
         var covered = st.NewModules.Where(m => m.Covered).ToList();
         var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";
-        <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state" data-technical-by-rules="@(st.Enabled ? st.TechnicalByRules : null)"
-           title="Klassifiseringsreglene avgjør hvilke scenarioer som er for manuell testing. Åpne reglene i System Settings.">
-            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true"><Icon Name="@(st.NeedsAttention ? IconName.ExclamationmarkTriangle : IconName.Cog)" /></span>Klassifiserings&shy;regler</span>
+        const string rulesHref = "admin/system-settings?section=manual-testing&tab=classification";
+        // The explanation is the text's tooltip (the Alert's own Title would be a bold heading line).
+        var rulesTip = $"Klassifiseringsreglene avgjør om et scenario hører til Manuell eller Teknisk testing.{(st.Seed is { } seed ? $" Standardregler for {seed.ToUpperInvariant()}." : "")}";
+        @* 2026-12-06 (user: no technical KPIs in Manual Testing's Testoversikt): how many scenarios the rules make technical is Technical Testing's
+           figure (kept as data-technical-by-rules, for the workflow test). *@
+        <Alert Severity="@(st.NeedsAttention ? AlertSeverity.Warning : AlertSeverity.Info)" Compact="true" Live="false" Class="mto-rules-notice"
+               data-testid="mto-widget" data-widget="metric.classificationRules" data-state="@state" data-technical-by-rules="@(st.Enabled ? st.TechnicalByRules : null)">
             @if (!st.Enabled)
             {
-                <span class="mto-kpi-v" data-testid="mto-rules-off">Av</span>
-                <span class="mto-kpi-e">Scenarioene klassifiseres som før reglene.</span>
+                <span data-testid="mto-rules-text" title="@rulesTip">Klassifiseringsreglene er av: scenarioene sorteres som før reglene.</span>
             }
             else
             {
-                @* 2026-12-06 (user: no technical KPIs in Manual Testing's Testoversikt): the tile counts the rules; how many scenarios they make technical is
-                   Technical Testing's figure (still on the tile as data-technical-by-rules, for the workflow test). *@
-                <span class="mto-rules-figure"><span class="mto-kpi-v" data-testid="mto-rules-count">@st.Rules.ToString("N0", Nb)</span> <span class="mto-rules-unit">@(st.Rules == 1 ? "regel" : "regler")</span></span>
-                <span class="mto-kpi-e">@(st.Seed is { } seed ? $"Standardregler for {seed.ToUpperInvariant()} · " : "")Scenarioer som reglene merker Teknisk, vises under Teknisk testing.</span>
-                @if (uncovered.Count + covered.Count + st.DeletedModules.Count + st.RulesWithoutMatch.Count > 0)
+                <span data-testid="mto-rules-text" title="@rulesTip"><span data-testid="mto-rules-count">@st.Rules.ToString("N0", Nb)</span> @(st.Rules == 1 ? "regel sorterer" : "regler sorterer") scenarioer mellom Manuell og Teknisk testing.@(st.NeedsAttention ? "" : " Ingenting å sjekke nå.")</span>
+                @* 2026-12-07 (noise): at most three module notes, the rest counted; all of them are in System Settings. *@
+                var notesShown = 0;
+                @foreach (var m in uncovered) { if (notesShown++ >= 3) continue; <span class="mto-rules-note" data-testid="mto-rules-new-module" data-module="@m.Module"> Ny modul uten regler: <strong>@m.Module</strong> (@m.Suggestions forslag regnes som manuelle).</span> }
+                @foreach (var m in covered) { if (notesShown++ >= 3) continue; <span class="mto-rules-note" data-testid="mto-rules-new-module-covered" data-module="@m.Module"> Ny modul: <strong>@m.Module</strong> (dekket av en regel).</span> }
+                @foreach (var m in st.DeletedModules) { if (notesShown++ >= 3) continue; <span class="mto-rules-note" data-testid="mto-rules-deleted-module" data-module="@m"> Modul finnes ikke lenger: <strong>@m</strong>.</span> }
+                @if (notesShown > 3) { <span class="mto-rules-note" data-testid="mto-rules-more"> Og @(notesShown - 3) til.</span> }
+                @if (st.RulesWithoutMatch.Count > 0)
                 {
-                    @* 2026-12-07 (noise: a narrow tile with ten warnings): at most three notes, the rest counted; all of them are in System Settings. *@
-                    var notesShown = 0;
-                    <ul class="mto-rules-notes">
-                        @foreach (var m in uncovered) { if (notesShown++ >= 3) continue; <li class="is-warn" data-testid="mto-rules-new-module" data-module="@m.Module">Ny modul uten regler: <strong>@m.Module</strong> (@m.Suggestions forslag regnes som manuelle)</li> }
-                        @foreach (var m in covered) { if (notesShown++ >= 3) continue; <li data-testid="mto-rules-new-module-covered" data-module="@m.Module">Ny modul: <strong>@m.Module</strong> (dekket av en regel)</li> }
-                        @foreach (var m in st.DeletedModules) { if (notesShown++ >= 3) continue; <li class="is-warn" data-testid="mto-rules-deleted-module" data-module="@m">Modul finnes ikke lenger: <strong>@m</strong></li> }
-                        @if (notesShown > 3) { <li data-testid="mto-rules-more">og @(notesShown - 3) til</li> }
-                        @if (st.RulesWithoutMatch.Count > 0) { <li class="is-warn" data-testid="mto-rules-no-match" title="@string.Join("\n", st.RulesWithoutMatch)">@(st.RulesWithoutMatch.Count == 1 ? "1 regel" : $"{st.RulesWithoutMatch.Count} regler") treffer ingen spesifikasjon</li> }
-                    </ul>
+                    <span class="mto-rules-note" data-testid="mto-rules-no-match" title="@string.Join("\n", st.RulesWithoutMatch)"> @(st.RulesWithoutMatch.Count == 1 ? "1 regel treffer ingen spesifikasjon — sjekk den." : $"{st.RulesWithoutMatch.Count} regler treffer ingen spesifikasjon — sjekk dem.")</span>
                 }
             }
-            <span class="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene") →</span>
-        </a>
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@rulesHref" Class="mto-rules-go" Title="Åpner klassifiseringsreglene i System Settings." data-testid="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene") →</Button>
+        </Alert>
     };
     /// <summary>2026-12-07: whether the module table shows the rows with nothing in them.</summary>
     private bool _showEmptyRows;

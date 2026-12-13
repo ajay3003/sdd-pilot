@@ -119,7 +119,7 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
     {
         await page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await page.GetByTestId("mto-kpis").WaitForAsync(new() { Timeout = 300000 });
-        var tile = page.Locator("[data-testid=mto-kpi][data-widget='metric.classificationRules']");
+        var tile = page.Locator("[data-testid=mto-widget][data-widget='metric.classificationRules']");
         await page.Locator("[data-testid=mto-basis-part][data-key=acceptance]").WaitForAsync(new() { Timeout = 120000 });
         var shown = await tile.CountAsync() > 0;
         var state = shown ? await tile.GetAttributeAsync("data-state") : null;
