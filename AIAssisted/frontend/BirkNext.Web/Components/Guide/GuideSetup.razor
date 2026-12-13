@@ -10,6 +10,7 @@
         <thead><tr><th scope="col">Tab</th><th scope="col">Owns</th></tr></thead>
         <tbody>@foreach (var tab in DocumentationCatalog.DocumentedTargetTabs) { <tr><th scope="row">@tab.Name</th><td>@tab.Purpose</td></tr> }</tbody>
     </table></div>
+    <p data-testid="guide-target-tab-groups">The tabs sit in framed groups — @string.Join(", ", BirkNext.Web.Components.FrontendAnalysisSettings.TabGroups.Select(g => g.Group)). The group holding the open tab is highlighted, and hovering a group name says what it covers. The arrow keys move across all tabs, from one group to the next.</p>
     <p>An environment with no URL, or with the example URL it was created with, is <em>Partial</em>. The Authentication tab keeps configuration, verification, verification prerequisites and the testing context apart — see <a href="@UserGuideContent.Href("testing")">Runtime testing</a>.</p>
 </section>
 

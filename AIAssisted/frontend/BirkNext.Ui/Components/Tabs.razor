@@ -1,6 +1,7 @@
 @* Tabs for switching views. With Href per item they are links (the URL keeps the tab, e.g. ?tab=…) in a nav; otherwise buttons in a
    tablist (aria-selected) with roving focus: Arrow Left/Right, Home and End select and focus the next tab. Each item may carry an icon, a
-   count badge and a Group: grouped tabs stay one tablist (the arrow keys move across all of them) under plain, aria-hidden captions.
+   count badge and a Group: grouped tabs stay one tablist (the arrow keys move across all of them), each group a framed box with a readable
+   caption (optional icon and tooltip via Groups) that describes its tabs; the group holding the selected tab is marked is-active.
    IdPrefix gives each tab the id IdPrefix+key; PanelId (or PanelIdPrefix+key) is the tab's aria-controls; TestIdPrefix+key its data-testid. *@
 @if (Items.Any(i => i.Href is not null))
 {
@@ -17,13 +18,24 @@ else
     <div class="@UiClass.Join("ui-tabs", Items.Any(i => i.Group is not null) ? "ui-tabs-grouped" : null, Class)" role="tablist" aria-label="@Label" @attributes="AdditionalAttributes">
         @if (Items.Any(i => i.Group is not null))
         {
+            var groupIndex = 0;
             @foreach (var group in Items.GroupBy(i => i.Group ?? ""))
             {
                 @if (group.Key.Length == 0) { foreach (var item in group) { @TabButton(item) } continue; }
-                <div class="ui-tab-group" role="presentation" data-testid="@GroupTestId" data-group="@group.Key">
-                    <span class="ui-tab-group-caption" aria-hidden="true">@group.Key</span>
+                var info = GroupInfo(group.Key);
+                var captionId = GroupCaptionId(groupIndex++);
+                var active = group.Any(i => i.Key == Selected);
+                @* A framed box per group: its caption is visible text (aria-hidden, since a tablist may only own tabs) that every tab in it
+                   is described by, so a screen reader hears «Authentication, tab, selected — General». *@
+                <div class="@UiClass.Join("ui-tab-group", active ? "is-active" : null)" role="presentation" data-testid="@GroupTestId" data-group="@group.Key"
+                     data-active="@(active ? "true" : "false")">
+                    <div class="ui-tab-group-header" aria-hidden="true" title="@info?.Tip">
+                        @if (info?.Icon is { } groupIcon) { <Icon Name="groupIcon" /> }
+                        <span class="ui-tab-group-caption" id="@captionId">@group.Key</span>
+                        @if (info?.Tip is { Length: > 0 } tip) { <span class="ui-visually-hidden" id="@(captionId + "-tip")">@tip</span> }
+                    </div>
                     <div class="ui-tab-group-tabs" role="presentation">
-                        @foreach (var item in group) { @TabButton(item) }
+                        @foreach (var item in group) { @TabButton(item, info?.Tip is { Length: > 0 } ? $"{captionId} {captionId}-tip" : captionId) }
                     </div>
                 </div>
             }
@@ -42,7 +54,13 @@ else
     public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null, string? Group = null,
         string? Note = null, UiColor NoteColor = UiColor.Neutral, string? NoteLabel = null, string? Tip = null);
 
+    /// <summary>Optional details for a group named by <see cref="TabItem.Group"/>: an icon before its caption and a one-sentence Tip (tooltip, and
+    /// read with each of its tabs). A group without an entry shows its name only.</summary>
+    public sealed record TabGroup(string Name, IconName? Icon = null, string? Tip = null);
+
     [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = [];
+    /// <summary>Icon and tooltip per group (grouped tabs only).</summary>
+    [Parameter] public IReadOnlyList<TabGroup>? Groups { get; set; }
     [Parameter] public string? Selected { get; set; }
     [Parameter] public EventCallback<string> SelectedChanged { get; set; }
     [Parameter, EditorRequired] public string Label { get; set; } = "";
@@ -74,9 +92,16 @@ else
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
     }
 
-    private RenderFragment TabButton(TabItem item) => __builder =>
+    private TabGroup? GroupInfo(string name) => Groups?.FirstOrDefault(g => g.Name == name);
+
+    private readonly string _uid = "ui-tabs-" + Guid.NewGuid().ToString("N")[..8];
+
+    private string GroupCaptionId(int index) => $"{IdPrefix ?? _uid + "-"}group-{index}";
+
+    private RenderFragment TabButton(TabItem item, string? describedBy = null) => __builder =>
     {
         <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
+                aria-describedby="@describedBy"
                 id="@(IdPrefix is null ? null : IdPrefix + item.Key)" aria-controls="@(PanelIdPrefix is not null ? PanelIdPrefix + item.Key : PanelId)"
                 data-testid="@(TestIdPrefix is null ? null : TestIdPrefix + item.Key)" tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key" title="@item.Tip"
                 @ref="_buttons[item.Key]" @onkeydown="e => KeyAsync(e, item.Key)" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>

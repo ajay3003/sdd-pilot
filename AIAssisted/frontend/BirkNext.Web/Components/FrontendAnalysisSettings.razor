@@ -212,8 +212,8 @@
                                        RuntimeObserved="@(AuthenticatedApiAvailable || AuthenticatedDomAvailable)" />
 
         @* ── Section tabs ── One tablist (arrow keys move across all tabs), visually grouped: General · Discovery · Quality settings ·
-           Integrations. Group captions are plain, aria-hidden text: never a tab. *@
-        <Tabs Class="fa-section-tabs" Label="Target Environment sections" Items="SectionTabItems" Selected="@_activeTab" SelectedChanged="k => _activeTab = k"
+           Integrations. Each group is a framed box with icon + caption (never a tab; it describes its tabs). *@
+        <Tabs Class="fa-section-tabs" Label="Target Environment sections" Items="SectionTabItems" Groups="SectionTabGroups" Selected="@_activeTab" SelectedChanged="k => _activeTab = k"
               IdPrefix="target-tab-" PanelId="target-section-panel" GroupTestId="te-tab-group" />
 
         @* ── Tab content ── *@
@@ -1754,6 +1754,15 @@ else if (FaSettings.Settings.Profiles.Count == 0)
 
     private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabItem> SectionTabItems = TabGroups
         .SelectMany(g => g.Keys.Select(k => new BirkNext.Ui.Tabs.TabItem(k, Tabs.First(t => t.Key == k).Label, Group: g.Group))).ToArray();
+
+    /// <summary>Icon and one-line tooltip per tab group (names match <see cref="TabGroups"/>).</summary>
+    public static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabGroup> SectionTabGroups =
+    [
+        new("General", IconName.Cog, "Name, project, target application and sign-in for this environment."),
+        new("Discovery", IconName.MagnifyingGlass, "Find the environment's API endpoints and browser behaviour."),
+        new("Quality settings", IconName.ShieldCheckmark, "Thresholds and checks the quality reviews use for this environment."),
+        new("Systems & integrations", IconName.PuzzlePiece, "Connected systems, saved setups and the integration catalog."),
+    ];
 
     private ManagedEdgeRuntime? _edgeRuntime;
     private LocalHttpsProxyRuntime? _proxyRuntime;

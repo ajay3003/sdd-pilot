@@ -217,7 +217,7 @@
         }
         <BirkNext.Web.Components.PerformanceStatusStrip Status="ScenarioStatus" OnOpenScenario="() => _tab = Tab.Scenario" />
 
-        <Tabs Items="EditorTabs" Selected="@_tab.ToString().ToLowerInvariant()" SelectedChanged="k => _tab = Enum.Parse<Tab>(k, ignoreCase: true)" Label="Performance test sections" TestIdPrefix="pt-tab-" GroupTestId="pt-tab-group" Class="ptc-tabs" data-testid="pt-tabs" />
+        <Tabs Items="EditorTabs" Groups="EditorTabGroups" Selected="@_tab.ToString().ToLowerInvariant()" SelectedChanged="k => _tab = Enum.Parse<Tab>(k, ignoreCase: true)" Label="Performance test sections" TestIdPrefix="pt-tab-" GroupTestId="pt-tab-group" Class="ptc-tabs" data-testid="pt-tabs" />
 
         @switch (_tab)
         {
@@ -273,6 +273,14 @@
         ("Define", [Tab.Scenario, Tab.Workload, Tab.Thresholds, Tab.Resources]),
         ("Execute", [Tab.Readiness, Tab.Run]),
         ("Analyze", [Tab.Results, Tab.Compare, Tab.History]),
+    ];
+
+    /// <summary>Icon and one-line tooltip per tab group (2026-12-13 framed kit groups).</summary>
+    private static readonly IReadOnlyList<Tabs.TabGroup> EditorTabGroups =
+    [
+        new("Define", IconName.Pencil, "What the load test sends, how much load, and when it passes."),
+        new("Execute", IconName.Play, "Check readiness and start a run."),
+        new("Analyze", IconName.LineGraph, "Results, comparisons and run history."),
     ];
 
     /// <summary>2026-12-11: one kit Tabs row — Overview, then Define / Execute / Analyze; each tab's status (steps, problems, readiness) as its note.</summary>

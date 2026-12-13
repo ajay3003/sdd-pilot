@@ -96,11 +96,42 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                     var selected = page.Locator($".fa-section-tabs [data-key='{tab.Key}']");
                     await Assertions.Expect(selected).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 30000 });
                     await Assertions.Expect(selected).ToContainTextAsync(tab.Label);
+                    // 2026-12-13 framed tab groups: exactly one group is marked, and it is the one holding the selected tab.
+                    var activeGroup = page.Locator(".fa-section-tabs [data-testid=te-tab-group][data-active=true]");
+                    await Assertions.Expect(activeGroup).ToHaveCountAsync(1);
+                    await Assertions.Expect(activeGroup.Locator($"[data-key='{tab.Key}']")).ToHaveCountAsync(1);
+                    var groupName = await activeGroup.GetAttributeAsync("data-group");
                     (await ActiveNavAsync(page)).Should().StartWith("Target Environments");
                     var widths = await NoHorizontalScrollBothWidthsAsync(page, steps);
-                    return $"tab «{tab.Label}» selected; {widths}";
+                    if (tab.Key is "auth" or "performance")
+                    {
+                        var tabs = page.Locator(".fa-section-tabs");
+                        await tabs.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, $"ss-te-tab-groups-{tab.Key}-1440.png") });
+                        await page.SetViewportSizeAsync(390, 844);
+                        await page.WaitForTimeoutAsync(300);
+                        await tabs.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, $"ss-te-tab-groups-{tab.Key}-390.png") });
+                        await page.SetViewportSizeAsync(1440, 900);
+                    }
+                    return $"tab «{tab.Label}» selected in group «{groupName}»; {widths}";
                 });
             }
+
+            await steps.RunAsync("Target Environments tabs: click and arrow keys move across groups", async () =>
+            {
+                await page.GotoAsync(Url("section=target-environments&tab=auth"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await page.Locator("[data-testid=fa-profile-detail][data-ready=true]").WaitForAsync(new() { Timeout = 120000 });
+                var activeGroup = page.Locator(".fa-section-tabs [data-testid=te-tab-group][data-active=true]");
+                await Assertions.Expect(activeGroup).ToHaveAttributeAsync("data-group", "General");
+                await page.Locator(".fa-section-tabs [data-key='auth']").FocusAsync();
+                await page.Keyboard.PressAsync("ArrowRight");
+                await Assertions.Expect(page.Locator(".fa-section-tabs [data-key='endpoint']")).ToHaveAttributeAsync("aria-selected", "true");
+                await Assertions.Expect(page.Locator(".fa-section-tabs [data-key='endpoint']")).ToBeFocusedAsync();
+                await Assertions.Expect(activeGroup).ToHaveAttributeAsync("data-group", "Discovery");
+                await page.Locator(".fa-section-tabs [data-key='integrations']").ClickAsync();
+                await Assertions.Expect(activeGroup).ToHaveAttributeAsync("data-group", "Systems & integrations");
+                await Assertions.Expect(page.Locator("#target-section-panel")).ToHaveAttributeAsync("aria-labelledby", "target-tab-integrations");
+                return "auth (General) → ArrowRight → endpoint (Discovery, focused) → click → integrations (Systems & integrations)";
+            });
 
             // 2026-12-13 (user-approved split of Logging): Logging has no tabs any more; every old Logging address opens where its part lives now —
             // live → Diagnostics → Live log, trace → the unattended login's «Last run», levels (or none) → Logging.

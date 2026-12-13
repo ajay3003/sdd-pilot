@@ -133,7 +133,8 @@
 
     <Card Title="Tabs and ToggleGroup" Icon="IconName.MenuHamburger" data-ui-component="Tabs">
         <Tabs Label="Example tabs" Items="_tabs" Selected="@_tab" SelectedChanged="v => _tab = v" />
-        <Tabs Label="Grouped tabs with notes" Items="_groupedTabs" Selected="@_groupedTab" SelectedChanged="v => _groupedTab = v" GroupTestId="ui-gallery-tab-group" />
+        @* Grouped: each group a framed box with icon + caption (Groups adds icon and tooltip); the box holding the selected tab is tinted. *@
+        <Tabs Label="Grouped tabs with notes" Items="_groupedTabs" Groups="_tabGroups" Selected="@_groupedTab" SelectedChanged="v => _groupedTab = v" GroupTestId="ui-gallery-tab-group" />
         @* Link mode: each tab is a link (the URL keeps the view), TestIdPrefix + key is each link's data-testid, and OnLinkClick lets the page
            move focus to the new view's heading once it renders. *@
         <Tabs Label="Link tabs" Items="_linkTabs" Selected="history" TestIdPrefix="ui-gallery-link-tab-" OnLinkClick="v => _linkClicked = v" data-testid="ui-gallery-link-tabs" />
@@ -244,6 +245,12 @@
         new("thresholds", "Thresholds", Group: "Define", Note: "1", NoteColor: UiColor.Warning, NoteLabel: "1 invalid"),
         new("run", "Run", Group: "Execute"),
         new("history", "History", Group: "Analyze", Note: "4", NoteLabel: "4 runs"),
+    ];
+    private static readonly IReadOnlyList<Tabs.TabGroup> _tabGroups =
+    [
+        new("Define", IconName.Pencil, "What the test does and when it passes."),
+        new("Execute", IconName.Play, "Start a run."),
+        new("Analyze", IconName.LineGraph, "Read and compare results."),
     ];
     // Link tabs (2026-12-11, Integration Quality Review → Skolenærvær): Href per item; the gallery links stay on the gallery page.
     private string? _linkClicked;
