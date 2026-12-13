@@ -373,8 +373,9 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
     // ── Import ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The M2LB project source pointed at a folder with <paramref name="archive"/> as M2LB.zip (and the component ZIPs), imported through
-    /// Project Sources (as TesterJourneysRealM2lbTests' «Kilden er endret» journey). Returns the queue states.</summary>
-    private static async Task<string[]> ImportArchiveAsync(IPage page, string folder, string archive)
+    /// Project Sources (as TesterJourneysRealM2lbTests' «Kilden er endret» journey). Returns the queue states and whether M2LB already had an
+    /// import before this one: the dialog preselects the project's own ZIP only while the project is not imported (ProjectSourcesImportDialog).</summary>
+    private static async Task<(string[] States, bool HadImport)> ImportArchiveAsync(IPage page, string folder, string archive)
     {
         var components = (Environment.GetEnvironmentVariable(RealM2lbImport.ComponentsVariable) ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Directory.CreateDirectory(folder);
@@ -407,7 +408,8 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         var m2lbChip = page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']");
         await Assertions.Expect(m2lbChip).ToHaveAttributeAsync("data-found", "true", new() { Timeout = 30000 });
         await page.WaitForTimeoutAsync(1000);
-        if (await m2lbChip.GetAttributeAsync("aria-pressed") != "true") await m2lbChip.ClickAsync();
+        var hadImport = await m2lbChip.GetAttributeAsync("aria-pressed") != "true";
+        if (hadImport) await m2lbChip.ClickAsync();
         await Assertions.Expect(m2lbChip).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
         if (names.Count > 0)
         {
@@ -425,7 +427,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=AlreadyImported"));
         await page.GetByTestId("psi-close").ClickAsync();
         await RealM2lbImport.MakeCurrentAsync(page);
-        return states;
+        return (states, hadImport);
     }
 
     private async Task<string> NewManualPlanAsync(IPage page, string name)
@@ -470,7 +472,8 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
         {
             // ── 1. First import (v1): the section is there with the real task status; nothing to compare with yet. ──
             step = "1-import-v1";
-            Log("Import v1: " + string.Join(" | ", await ImportArchiveAsync(page, Path.Combine(_folder, "v1"), v1)));
+            var (v1States, hadImport) = await ImportArchiveAsync(page, Path.Combine(_folder, "v1"), v1);
+            Log("Import v1: " + string.Join(" | ", v1States) + (hadImport ? " (M2LB was imported before: v1 is its next version)" : " (the first import of M2LB)"));
             await OpenManualBoardAsync(page);
             await Assertions.Expect(Section(page)).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 120000 });
@@ -480,9 +483,24 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await LogRowsAsync(page, "Manual Testing after v1, 009");
             (await Row(page, Overview009, "US1").GetByTestId("sto-status").GetAttributeAsync("data-status")).Should().NotBe("TasksCompleted", "US1 has open tasks in v1");
             (await Row(page, Overview009, "US4").GetByTestId("sto-status").GetAttributeAsync("data-status")).Should().NotBe("TasksCompleted", "US4 has open tasks in v1");
-            await Assertions.Expect(page.GetByTestId("sto-banner")).ToHaveCountAsync(0);
-            await Assertions.Expect(Row(page, Overview009, "US1").GetByTestId("sto-change")).ToHaveTextAsync("—");
-            (await page.GetByTestId("sto-only-changed").IsDisabledAsync()).Should().BeTrue("no previous import: the filter is off and says why");
+            if (!hadImport)
+            {
+                await Assertions.Expect(page.GetByTestId("sto-banner")).ToHaveCountAsync(0);
+                await Assertions.Expect(Row(page, Overview009, "US1").GetByTestId("sto-change")).ToHaveTextAsync("—");
+                (await page.GetByTestId("sto-only-changed").IsDisabledAsync()).Should().BeTrue("no previous import: the filter is off and says why");
+            }
+            else
+            {
+                // 2026-12-13 (full run): the workflow suite shares one database, and earlier classes import the real M2LB, so v1 is M2LB's NEXT
+                // version and the board compares it with that version, as it must: the banner is there, the filter is on, and 009 US1 (open tasks
+                // in v1) is never «Fullført nå» nor a regression. Step 2 then compares v2 with v1 exactly as on a fresh database.
+                var banner = page.GetByTestId("sto-banner");
+                await Assertions.Expect(banner).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(banner).ToHaveAttributeAsync("data-regressed", "0");
+                await Assertions.Expect(page.GetByTestId("sto-banner-text")).ToHaveTextAsync(new Regex(@"^M2LB \(import \d\d\.\d\d\): \d+ brukerhistorier? fullført siden forrige versjon · "));
+                await Assertions.Expect(Row(page, Overview009, "US1")).ToHaveAttributeAsync("data-change", new Regex("^(Unchanged|New)$"));
+                (await page.GetByTestId("sto-only-changed").IsDisabledAsync()).Should().BeFalse("a previous import exists: the filter can be used");
+            }
             await Assertions.Expect(Row(page, Overview009, "US6")).ToHaveCountAsync(0);
             // 2026-12-13 (user: «What is this orange box?»): the classification rules are never a tile among the key figures; when they need a look,
             // a compact notice stands directly after «Neste steg» in plain words.
@@ -500,7 +518,7 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
 
             // ── 2. Next import (v2): «Fullført nå» and «Ny» on Manual Testing's board, the banner and the filter. ──
             step = "2-import-v2";
-            Log("Import v2: " + string.Join(" | ", await ImportArchiveAsync(page, Path.Combine(_folder, "v2"), v2)));
+            Log("Import v2: " + string.Join(" | ", (await ImportArchiveAsync(page, Path.Combine(_folder, "v2"), v2)).States));
             await OpenManualBoardAsync(page);
             await Assertions.Expect(Section(page)).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("sto-row").First).ToBeVisibleAsync(new() { Timeout = 240000 });
