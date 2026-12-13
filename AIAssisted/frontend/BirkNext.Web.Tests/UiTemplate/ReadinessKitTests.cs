@@ -52,7 +52,8 @@ public sealed class ReadinessKitTests : BunitContext
     public void The_default_lines_are_whole_sentences_and_say_the_reason()
     {
         ReadinessReport.From([new("No target URL")], "Ready to run", Checked).Line.Should().Be("No target URL.");
-        ReadinessReport.From([new("Only public pages", Blocking: false)], "Ready to run", Checked).Line.Should().Be("Ready to run. Limit: Only public pages.");
+        ReadinessReport.From([new("Only public pages", Blocking: false)], "Ready to run", Checked).Line.Should().Be("Ready with limits: ready to run. Limit: Only public pages.",
+            "a run with limits never reads as a bare «Ready», and the line (the pill's tooltip) names the limit");
         ReadinessReport.From([], "Ready to run", Checked).Line.Should().Be("Ready to run.");
     }
 

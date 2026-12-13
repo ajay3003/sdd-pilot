@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 2026-12-13: the shared readiness engine (pure, no dependencies); BirkNext.Web gets it through this project, the API links it itself. -->
+    <Compile Include="../../shared/ReadinessEngine.cs" Link="Readiness/ReadinessEngine.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Remove="tools\**" />
     <Content Remove="tools\**" />
   </ItemGroup>
