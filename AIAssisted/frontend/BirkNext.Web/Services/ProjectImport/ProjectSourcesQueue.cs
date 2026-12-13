@@ -16,6 +16,8 @@ public sealed class ProjectSourcesQueueItem(ProjectSourceDefinition source)
     public ProjectSourceDefinition Source { get; } = source;
     public QueueItemState State { get; set; } = QueueItemState.Waiting;
     public string? Detail { get; set; }
+    /// <summary>AlreadyImported: the earlier import with the same content (null when that import is not a recorded Project Import).</summary>
+    public string? ExistingImportId { get; set; }
     public bool Done => State is QueueItemState.Imported or QueueItemState.ImportedWithNotes or QueueItemState.AlreadyImported or QueueItemState.Failed or QueueItemState.Skipped;
 }
 
@@ -149,8 +151,22 @@ public static class ProjectSourcesQueue
         if (session.Phase is ProjectImportPhase.Preview) session.Reset();
         // 2026-12-09 bug («Modul combobox shows no components»): every import of the queue became the current one, so the LAST component stayed
         // current and the pages read that component instead of the project with its components. The project's own import is shown again.
-        if (queue.Any(i => i.State is QueueItemState.Imported or QueueItemState.ImportedWithNotes) && ProjectImportToShow(activation.Lifecycle, view) is { } shown)
+        if (ImportToShowAfter(activation.Lifecycle, view, queue) is { } shown)
             activation.UseAsCurrent(shown);
+    }
+
+    /// <summary>
+    /// The import to make current once the queue is done, or null to leave the current one. 2026-12-13 (full workflow run): when the project's own
+    /// ZIP was «Allerede importert», the earlier import with that content is shown — before, the current import stayed whatever it was (another
+    /// version of the project with different content, e.g. a smaller cut imported as the same M2LB.zip), so the tester saw other content than the
+    /// ZIP they had just chosen, and with a component imported the newest import with the same file name (that other version) was shown.
+    /// </summary>
+    public static string? ImportToShowAfter(SddLifecycleState lifecycle, ProjectSourcesView view, IReadOnlyList<ProjectSourcesQueueItem> queue)
+    {
+        if (queue.FirstOrDefault(i => i.Source.Kind == ProjectSourceKind.Project) is { State: QueueItemState.AlreadyImported, ExistingImportId: { Length: > 0 } existing }
+            && lifecycle.ProjectImports.Any(i => i.ImportId == existing))
+            return existing;
+        return queue.Any(i => i.State is QueueItemState.Imported or QueueItemState.ImportedWithNotes) ? ProjectImportToShow(lifecycle, view) : null;
     }
 
     /// <summary>The import to show after the queue: the newest import of the project's own ZIP file in the project's application (null when the
@@ -186,6 +202,7 @@ public static class ProjectSourcesQueue
         {
             await session.DiscardQuietlyAsync(preview.StagingId);
             session.Reset();
+            item.ExistingImportId = duplicate.ImportId;
             Set(QueueItemState.AlreadyImported, $"Allerede importert {duplicate.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} — samme innhold; ingenting ble importert på nytt.");
             return;
         }

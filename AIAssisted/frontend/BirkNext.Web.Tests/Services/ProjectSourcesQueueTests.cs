@@ -95,6 +95,40 @@ public sealed class ProjectSourcesQueueTests
         ProjectSourcesQueue.ProjectImportToShow(new BirkNext.Web.Models.SddLifecycleState(), View()).Should().BeNull("nothing imported: nothing changes");
     }
 
+    /// <summary>2026-12-13 (full workflow run): the project's ZIP was «Allerede importert» while another version of the project (a smaller cut
+    /// imported as the same M2LB.zip) was current. The earlier import with the chosen ZIP's content is shown — also when a component was imported
+    /// in the same go, where the newest import with the same file name (the other version) used to win.</summary>
+    [Fact]
+    public void A_project_zip_already_imported_shows_the_import_with_its_content()
+    {
+        var t = DateTimeOffset.Parse("2026-12-13T08:00:00Z");
+        var lifecycle = new BirkNext.Web.Models.SddLifecycleState
+        {
+            Applications = [new() { Id = "app", Name = "M2LB" }],
+            ProjectImports =
+            [
+                new() { ImportId = "full", ApplicationId = "app", ProjectName = "M2LB", ArchiveFileName = "M2LB.zip", ImportedAt = t.AddHours(-2) },
+                new() { ImportId = "cut", ApplicationId = "app", ProjectName = "M2LB", ArchiveFileName = "M2LB.zip", ImportedAt = t.AddHours(-1) },
+                new() { ImportId = "common", ApplicationId = "app", ProjectName = "M2LB.Common", ArchiveFileName = "M2LB.Common.zip", ImportedAt = t },
+            ],
+            CurrentProjectImportId = "cut",
+        };
+        ProjectSourcesQueueItem Item(ProjectSourceDefinition s, QueueItemState state, string? existing = null) => new(s) { State = state, ExistingImportId = existing };
+
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Project, QueueItemState.AlreadyImported, "full"), Item(Common, QueueItemState.AlreadyImported, "common")])
+            .Should().Be("full", "the content the tester chose, not the version that happened to be current");
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Project, QueueItemState.AlreadyImported, "full"), Item(Common, QueueItemState.Imported)])
+            .Should().Be("full", "a component imported in the same go does not bring the other version back");
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Project, QueueItemState.Imported), Item(Common, QueueItemState.AlreadyImported, "common")])
+            .Should().Be("cut", "a new project import: its newest import of the project's own ZIP, as before");
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Project, QueueItemState.ImportedWithNotes), Item(Common, QueueItemState.AlreadyImported, "common")])
+            .Should().Be("cut", "imported with notes is imported");
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Project, QueueItemState.AlreadyImported, "gone"), Item(Common, QueueItemState.AlreadyImported, "common")])
+            .Should().BeNull("an earlier import that is not recorded in this workspace cannot be shown: nothing changes");
+        ProjectSourcesQueue.ImportToShowAfter(lifecycle, View(), [Item(Common, QueueItemState.AlreadyImported, "common")])
+            .Should().BeNull("nothing imported and no project ZIP chosen: nothing changes");
+    }
+
     /// <summary>2026-12-09: each ZIP has its own format (one Spec Kit, one OpenSpec, one without specifications in the same import). An explicit format
     /// wins over what the ZIP looks like, and the queue says so; «Detect from the ZIP» never adds a note.</summary>
     [Fact]
