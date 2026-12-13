@@ -2,7 +2,10 @@
    TechnicalId under it in monospace (the class or setting name for developers), the Value on one line (cut with … and shown whole in its
    tooltip; when longer than LongValue characters a focusable MoreLabel opens it on keyboard and touch too), an optional Detail line (why /
    what to do) and the status as a Tag in sentence case (StatusText, coloured by Status, StatusTooltip as its one-line tooltip). Test ids:
-   data-testid on the row (extra attributes); data-status on the row; .ui-check-row-label / -id / -value-text / -detail / -status. *@
+   data-testid on the row (extra attributes); data-status on the row; .ui-check-row-label / -id / -value-text / -detail / -status.
+   2026-12-13 (Frontend Testing Capabilities overhaul): Tags — short neutral kit Tags under the value («Used by» Browser Runtime, Accessibility)
+   with an optional visible TagsLabel that also names the list; Actions — the row's own fix (a link or a small button) after the detail line.
+   Both wrap inside the value cell, so a row with many tags still never overlaps its status. .ui-check-row-tags / -tag / -actions. *@
 <li class="@UiClass.Join("ui-check-row", Class)" data-status="@Status" @attributes="AdditionalAttributes">
     <div class="ui-check-row-name">
         <span class="ui-check-row-label" title="@LabelTooltip">@Label</span>
@@ -26,6 +29,25 @@
         {
             <span class="ui-check-row-detail">@detail</span>
         }
+        @if (Tags is { Count: > 0 } tags)
+        {
+            <div class="ui-check-row-tags">
+                @if (TagsLabel is { Length: > 0 } tagsLabel)
+                {
+                    <span class="ui-check-row-tags-label" aria-hidden="true">@tagsLabel</span>
+                }
+                <ul class="ui-check-row-tag-list" role="list" aria-label="@TagsLabel">
+                    @foreach (var tag in tags)
+                    {
+                        <li><Tag Text="@tag" Title="@TagsTooltip" Class="ui-check-row-tag" /></li>
+                    }
+                </ul>
+            </div>
+        }
+        @if (Actions is not null)
+        {
+            <div class="ui-check-row-actions">@Actions</div>
+        }
     </div>
     <span class="ui-check-row-status"><Tag Color="@CheckStateStyle.Color(Status)" Text="@StatusText" Title="@StatusTooltip" data-status="@Status" /></span>
 </li>
@@ -48,6 +70,14 @@
     [Parameter, EditorRequired] public string StatusText { get; set; } = "";
     /// <summary>One line: what the status means here.</summary>
     [Parameter] public string? StatusTooltip { get; set; }
+    /// <summary>Short labels shown as neutral kit Tags under the value (which tools use this, which areas it covers).</summary>
+    [Parameter] public IReadOnlyList<string>? Tags { get; set; }
+    /// <summary>The visible words before the tags and the accessible name of their list («Used by»).</summary>
+    [Parameter] public string? TagsLabel { get; set; }
+    /// <summary>One line on every tag: what the tags mean («Review methods that use this capability»).</summary>
+    [Parameter] public string? TagsTooltip { get; set; }
+    /// <summary>The row's own fix: a link or a small kit Button after the detail line («Open Target Environments → Authentication»).</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
     /// <summary>The text of the trigger that shows a long value whole («more»); empty = only the value's own hover text.</summary>
     [Parameter] public string? MoreLabel { get; set; }
     /// <summary>From this many characters the value counts as long and gets <see cref="MoreLabel"/>.</summary>

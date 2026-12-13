@@ -1,7 +1,9 @@
 @* StatusSummary (kit, 2026-12-13, Diagnostics overhaul): the one line at the top of a list of checks. Headline is a plain sentence the caller
    computes from the real counts, so it can never contradict them («All 16 checks passed», «3 unavailable — nothing failed», «2 failed»);
    Status colours the box and picks its icon. Counts are short tags in sentence case («16 passed», «3 unavailable») with one-line tooltips.
-   Actions (Copy / Export) sit at the end; Note is a quieter line under the counts. role="status": a changed headline is announced politely. *@
+   Actions (Copy / Export) sit at the end; Note is a quieter line under the counts. role="status": a changed headline is announced politely.
+   2026-12-13 (Frontend Testing Capabilities overhaul): ActionsBelow puts the actions right under the counts, beside the text they act on
+   («Refresh local capabilities»), instead of at the far end of a wide box. *@
 <div class="@UiClass.Join("ui-status-summary", $"ui-color-{UiClass.Color(CheckStateStyle.Color(Status))}", Class)" data-status="@Status" @attributes="AdditionalAttributes">
     <div class="ui-status-summary-main">
         <Icon Name="@CheckStateStyle.Icon(Status)" Class="ui-status-summary-icon" />
@@ -20,9 +22,13 @@
             {
                 <p class="ui-status-summary-note">@note</p>
             }
+            @if (Actions is not null && ActionsBelow)
+            {
+                <div class="ui-status-summary-actions ui-status-summary-actions-below">@Actions</div>
+            }
         </div>
     </div>
-    @if (Actions is not null)
+    @if (Actions is not null && !ActionsBelow)
     {
         <div class="ui-status-summary-actions">@Actions</div>
     }
@@ -38,6 +44,8 @@
     [Parameter] public string? Note { get; set; }
     [Parameter] public string? HeadlineTestId { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }
+    /// <summary>Show <see cref="Actions"/> under the counts, next to the headline, instead of at the far end.</summary>
+    [Parameter] public bool ActionsBelow { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 }

@@ -118,12 +118,21 @@
                        Counts="@_checkCounts">
             <Actions><Button Size="UiSize.Sm" Icon="IconName.Files">Copy</Button></Actions>
         </StatusSummary>
+        <StatusSummary Headline="All 5 local capabilities available · 2 set up per target" Status="CheckState.Passed" CountsLabel="Counts" Counts="@_capabilityCounts" ActionsBelow="true">
+            <Actions><Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath">Refresh</Button></Actions>
+        </StatusSummary>
         <CheckList Label="Example checks" data-ui-component="CheckList">
             <CheckRow data-ui-component="CheckRow" Label="Imported files" TechnicalId="WorkspaceArtifactRepository" TechnicalIdTooltip="Service name in the code" Value="0 files imported into this browser session." Status="CheckState.Passed" StatusText="Passed" StatusTooltip="The service answered." />
             <CheckRow Label="API base URL" Value="https://localhost:5001/a/very/long/path/that/is/cut/with/an/ellipsis/and/shown/whole/in/its/tooltip" MoreLabel="more" Status="CheckState.Passed" StatusText="Passed" />
             <CheckRow Label="Selected project" Value="None selected" Detail="Choose a project in Prosjektkilder." Status="CheckState.Info" StatusText="Info" StatusTooltip="A fact, not a check." />
             <CheckRow Label="Build number" Value="Not configured" Status="CheckState.Unavailable" StatusText="Unavailable" />
             <CheckRow Label="Database reachable" Value="Connection refused" Detail="Start the database and run the checks again." Status="CheckState.Failed" StatusText="Failed" />
+            <CheckRow Label="Browser DOM" TechnicalId="Playwright" Detail="The BirkNext browser can render pages and expose their DOM." Status="CheckState.Passed" StatusText="Available"
+                      Tags="@_checkTags" TagsLabel="Used by" TagsTooltip="Review methods that use this capability" />
+            <CheckRow Label="Authenticated session" TechnicalId="Local HTTPS proxy / dedicated Edge" Detail="Configured and checked per Target Environment." Status="CheckState.Info" StatusText="Set up per target"
+                      Tags="@_checkTags" TagsLabel="Used by">
+                <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="#" IconAfter="IconName.ArrowRight">Open Target Environments</Button></Actions>
+            </CheckRow>
         </CheckList>
     </Card>
 
@@ -324,6 +333,8 @@
         new("16 passed", CheckState.Passed), new("3 unavailable", CheckState.Unavailable, "Could not be read; not a failure."), new("0 failed", CheckState.Passed),
         new("18 not checked", CheckState.Info, "Facts such as «nothing selected»; never a warning."),
     ];
+    private readonly IReadOnlyList<string> _checkTags = ["Browser Runtime", "Accessibility"];
+    private readonly IReadOnlyList<StatusCount> _capabilityCounts = [new("5 available", CheckState.Passed), new("2 set up per target", CheckState.Info)];
     private string _search = "";
     private bool? _answer;
     private string _name = "Iterasjon 14";

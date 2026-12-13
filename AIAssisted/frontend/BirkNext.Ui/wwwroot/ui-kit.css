@@ -425,6 +425,12 @@
 .ui-check-row-more .ui-tooltip-bubble { left: auto; right: 0; transform: none; max-width: min(24rem, 80vw); overflow-wrap: anywhere; }
 .ui-check-row-detail { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .ui-check-row-status { grid-area: status; justify-self: end; }
+.ui-check-row-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) var(--ui-space-2); margin-top: var(--ui-space-1); min-width: 0; }
+.ui-check-row-tags-label { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.ui-check-row-tag-list { display: flex; flex-wrap: wrap; gap: var(--ui-space-1); list-style: none; margin: 0; padding: 0; min-width: 0; }
+.ui-check-row-tag-list > li { min-width: 0; max-width: 100%; }
+.ui-check-row-tag .ui-tag-text { overflow-wrap: anywhere; }
+.ui-check-row-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-1); min-width: 0; }
 @container (max-width: 34rem) {
     .ui-check-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name status" "value value"; }
 }

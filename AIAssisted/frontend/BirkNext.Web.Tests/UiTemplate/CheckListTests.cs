@@ -72,6 +72,51 @@ public sealed class CheckListTests : BunitContext
     }
 
     [Fact]
+    public void Tags_are_neutral_kit_tags_in_a_named_list_under_the_value()
+    {
+        var cut = Render<CheckRow>(p => p.Add(x => x.Label, "Browser DOM").Add(x => x.TechnicalId, "Playwright")
+            .Add(x => x.Status, CheckState.Passed).Add(x => x.StatusText, "Available")
+            .Add(x => x.Tags, new List<string> { "Browser Runtime", "Accessibility" })
+            .Add(x => x.TagsLabel, "Used by").Add(x => x.TagsTooltip, "Review methods that use this capability"));
+
+        var list = cut.Find(".ui-check-row-value .ui-check-row-tags ul.ui-check-row-tag-list");
+        list.GetAttribute("role").Should().Be("list");
+        list.GetAttribute("aria-label").Should().Be("Used by");
+        cut.Find(".ui-check-row-tags-label").TextContent.Should().Be("Used by");
+        var tags = cut.FindAll(".ui-check-row-tag-list .ui-tag");
+        tags.Select(t => t.TextContent.Trim()).Should().Equal("Browser Runtime", "Accessibility");
+        tags.Should().OnlyContain(t => t.ClassList.Contains("ui-color-neutral"), "a tag names a user, it is not a status");
+        tags.Should().OnlyContain(t => t.GetAttribute("title") == "Review methods that use this capability");
+        cut.FindAll(".ui-check-row-actions").Should().BeEmpty("no Actions, no empty action cell");
+    }
+
+    [Fact]
+    public void Actions_render_after_the_detail_inside_the_value_cell_and_no_tags_means_no_list()
+    {
+        var cut = Render<CheckRow>(p => p.Add(x => x.Label, "Authenticated session").Add(x => x.Detail, "Set up per Target Environment.")
+            .Add(x => x.Status, CheckState.Info).Add(x => x.StatusText, "Set up per target")
+            .Add(x => x.Actions, b => b.AddMarkupContent(0, "<a data-testid=\"fix\" href=\"/x\">Open Target Environments</a>")));
+
+        var value = cut.Find(".ui-check-row-value");
+        value.Children.Select(c => c.ClassName).Should().Equal("ui-check-row-detail", "ui-check-row-actions");
+        cut.Find(".ui-check-row-actions [data-testid=fix]").GetAttribute("href").Should().Be("/x");
+        cut.FindAll(".ui-check-row-tags").Should().BeEmpty();
+        cut.Find(".ui-check-row-status .ui-tag").TextContent.Trim().Should().Be("Set up per target");
+    }
+
+    [Fact]
+    public void Actions_below_sit_under_the_counts_beside_the_headline_not_at_the_far_end()
+    {
+        var cut = Render<StatusSummary>(p => p.Add(x => x.Headline, "All 5 local capabilities available").Add(x => x.Status, CheckState.Passed)
+            .Add(x => x.Counts, new List<StatusCount> { new("5 available", CheckState.Passed) })
+            .Add(x => x.ActionsBelow, true)
+            .Add(x => x.Actions, b => b.AddMarkupContent(0, "<span data-testid=\"act\">Refresh</span>")));
+
+        cut.Find(".ui-status-summary-text > .ui-status-summary-actions-below [data-testid=act]").Should().NotBeNull();
+        cut.FindAll(".ui-status-summary > .ui-status-summary-actions").Should().BeEmpty("the actions are rendered once, under the counts");
+    }
+
+    [Fact]
     public void Worst_and_problem_follow_failed_warning_unavailable_passed()
     {
         CheckStateStyle.Worst([CheckState.Passed, CheckState.Unavailable, CheckState.Info]).Should().Be(CheckState.Unavailable);
