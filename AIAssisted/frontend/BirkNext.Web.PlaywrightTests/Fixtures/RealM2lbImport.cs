@@ -76,7 +76,8 @@ public static class RealM2lbImport
     /// <summary>
     /// M2LB as the current project. An archive that was already imported (queue state AlreadyImported) does not become current by importing it
     /// again (observed 2026-12-12, after other classes had imported their own projects into the same database): the tester then opens it with
-    /// «Vis denne pakken» on its row under «Tidligere importerte pakker og kilder».
+    /// «Vis denne pakken» on its row under «Tidligere importerte pakker og kilder». Since 2026-12-13 the queue itself shows the earlier import of a
+    /// project ZIP that was already imported (ProjectSourcesQueue.ImportToShowAfter); this stays as the tester's own check and fallback.
     /// </summary>
     public static async Task MakeCurrentAsync(IPage page)
     {
@@ -84,12 +85,21 @@ public static class RealM2lbImport
         // application M2LB too, and its «Prosjekt» line also reads «M2LB» (observed 2026-12-12 — journey B then ran on PwPipe's import).
         var name = new System.Text.RegularExpressions.Regex("^\\s*M2LB\\s*$");
         var current = page.GetByTestId("pi-current-name");
-        try { await Assertions.Expect(current).ToHaveTextAsync(name, new() { Timeout = 20000 }); return; }
+        var alreadyCurrent = false;
+        try { await Assertions.Expect(current).ToHaveTextAsync(name, new() { Timeout = 20000 }); alreadyCurrent = true; }
         catch (PlaywrightException) { }
-        var row = page.GetByTestId("pi-previous-row").Filter(new() { Has = page.Locator("[data-testid=pi-previous-name]", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^\\s*M2LB\\s*$") }) }).First;
-        await row.GetByTestId("pi-previous-use").ClickAsync(new() { Timeout = 60000 });
-        await Assertions.Expect(current).ToHaveTextAsync(name, new() { Timeout = 120000 });
-        await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB");
+        if (!alreadyCurrent)
+        {
+            var row = page.GetByTestId("pi-previous-row").Filter(new() { Has = page.Locator("[data-testid=pi-previous-name]", new() { HasTextRegex = new System.Text.RegularExpressions.Regex("^\\s*M2LB\\s*$") }) }).First;
+            await row.GetByTestId("pi-previous-use").ClickAsync(new() { Timeout = 60000 });
+            await Assertions.Expect(current).ToHaveTextAsync(name, new() { Timeout = 120000 });
+            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB");
+        }
+        // 2026-12-13 (full run, SeededTestplansInToolsRealM2lbTests): the choice of the current project is part of the workspace, which saves
+        // itself shortly after. The journeys then open the next page by address (a new page load reads the SAVED workspace), so going on before
+        // the save showed the previous project again (PwStories…, «Ingen teknisk testplan ennå»), or the save guard aborted the navigation. Wait,
+        // as a tester would, until nothing is unsaved.
+        await Assertions.Expect(page.GetByTestId("workspace-save-status")).ToHaveAttributeAsync("data-unsaved", "false", new() { Timeout = 120000 });
     }
 
     /// <summary>Switches to the Technical Testing workspace and returns the id of the testplan named <paramref name="planName"/> on Testplaner.</summary>
