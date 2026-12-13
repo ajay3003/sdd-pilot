@@ -1,0 +1,44 @@
+@using System.Globalization
+@* ProgressBar (kit, 2026-12-13; user rule: «one status → colour rule for every bar», owned by BirkNext.Ui): ONE value of a maximum («2 av 3
+   vurdert», «5 of 8 tasks marked done»). It is not a test result, so it is neutral (the accent scale) and never uses the status colours of
+   StatusBar (green = Bestått, red = Feilet …); Tone is only for a genuine state the page states in words too. role="progressbar" with
+   aria-valuemin/max/now, the page's Label as the accessible name and the numbers as aria-valuetext and tooltip; an optional Caption beside it
+   (hidden from screen readers, the value text has it). Nothing to measure (Max ≤ 0) → an empty track. Test ids: data-testid on the root (extra
+   attributes); the root carries data-value, data-max and data-percent. *@
+<span class="@UiClass.Join("ui-progress", $"ui-color-{UiClass.Color(Tone ?? UiColor.Accent)}", Size == UiSize.Sm ? "ui-progress-sm" : null, Class)"
+      role="progressbar" aria-label="@Label" aria-valuemin="0" aria-valuemax="@Num(SafeMax)" aria-valuenow="@Num(Clamped)" aria-valuetext="@Text" title="@Text"
+      data-value="@Num(Value)" data-max="@Num(Max)" data-percent="@Num(Math.Round(Percent, MidpointRounding.AwayFromZero))" data-tone="@(Tone?.ToString() ?? "None")" @attributes="AdditionalAttributes">
+    <span class="ui-progress-track" aria-hidden="true"><span class="ui-progress-fill" style="@($"width: {Num(Math.Round(Percent, 3))}%")"></span></span>
+    @if (Caption is { Length: > 0 } caption) { <span class="ui-progress-caption" aria-hidden="true">@caption</span> }
+</span>
+
+@code {
+    /// <summary>How much is done («2»).</summary>
+    [Parameter] public double Value { get; set; }
+    /// <summary>Of how much («3»); 0 or less = nothing to measure (an empty track).</summary>
+    [Parameter] public double Max { get; set; } = 100;
+    /// <summary>What the bar measures, in the page's language («Vurdert», «Tasks marked done»): the accessible name.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>The numbers as words («2 av 3 vurdert»): aria-valuetext and tooltip. Default «{Value} / {Max} ({percent} %)», so the kit adds no
+    /// language of its own.</summary>
+    [Parameter] public string? ValueText { get; set; }
+    /// <summary>A short visible text beside the bar («2/3»); hidden from screen readers (the value text has it).</summary>
+    [Parameter] public string? Caption { get; set; }
+    /// <summary>Only for a genuine state the page also says in words (e.g. Warning for «needs review»); null = neutral (accent).</summary>
+    [Parameter] public UiColor? Tone { get; set; }
+    /// <summary>Sm = a thin bar for cards and rows; Md (default).</summary>
+    [Parameter] public UiSize Size { get; set; } = UiSize.Md;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private double SafeMax => Max > 0 && double.IsFinite(Max) ? Max : 0;
+    private double Clamped => SafeMax == 0 || !double.IsFinite(Value) ? 0 : Math.Clamp(Value, 0, SafeMax);
+
+    /// <summary>The filled share, 0–100.</summary>
+    public double Percent => SafeMax == 0 ? 0 : 100.0 * Clamped / SafeMax;
+
+    /// <summary>The value text: <see cref="ValueText"/>, or «{Value} / {Max} ({percent} %)».</summary>
+    public string Text => ValueText is { Length: > 0 } t ? t : $"{Num(Value)} / {Num(Max)} ({Num(Math.Round(Percent, MidpointRounding.AwayFromZero))} %)";
+
+    private static string Num(double d) => (double.IsFinite(d) ? d : 0).ToString("0.###", CultureInfo.InvariantCulture);
+}

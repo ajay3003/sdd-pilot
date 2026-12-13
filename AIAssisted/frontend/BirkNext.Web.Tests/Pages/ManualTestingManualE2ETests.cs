@@ -140,6 +140,8 @@ public sealed class ManualTestingManualE2ETests : BunitContext
         var meter = cut.Find("[data-testid=mto-e2e-prep] [data-testid=mto-meter]");
         meter.GetAttribute("aria-label").Should().Be("3 av 3 scenarioer har testtilfelle (100 %)", "the bar's own metric, named");
         meter.TextContent.Trim().Should().BeEmpty("the labelled fraction stands right above the bar: not said twice");
+        (meter.GetAttribute("role"), meter.GetAttribute("aria-valuenow"), meter.GetAttribute("aria-valuemax"), meter.GetAttribute("data-tone")).Should().Be(("progressbar", "3", "3", "None"),
+            "the kit ProgressBar: a full share is still not a test result");
         cut.Find("[data-testid=mto-e2e-ready-value]").TextContent.Should().Be("Klare til kjøring: 0 av 3 E2E-testtilfeller");
         text.Should().Contain("3 E2E-testtilfeller opprettet").And.Contain("1 påvirket av kildeendringer").And.NotContain("100 %");
     }

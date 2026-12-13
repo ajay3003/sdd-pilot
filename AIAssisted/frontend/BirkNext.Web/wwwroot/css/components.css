@@ -784,37 +784,6 @@
 
 
 /* ======================================================
-   PROGRESS BARS
-   Semantic fill bars for scores and coverage.
-   Usage: <div class="progress-bar"><div class="progress-fill progress-fill-success" style="width:72%"></div></div>
-   ====================================================== */
-
-.progress-bar {
-    height: 6px;
-    background: var(--clr-border);
-    border-radius: var(--radius-pill);
-    overflow: hidden;
-}
-
-.progress-bar-md { height: 8px; }
-.progress-bar-lg { height: 12px; }
-
-.progress-fill {
-    height: 100%;
-    border-radius: var(--radius-pill);
-    background: var(--clr-primary);
-    transition: width 0.3s ease;
-}
-
-.progress-fill-success { background: var(--clr-success); }
-.progress-fill-warning { background: var(--clr-warning); }
-.progress-fill-danger  { background: var(--clr-danger); }
-.progress-fill-info    { background: var(--clr-info); }
-.progress-fill-accent  { background: var(--clr-accent); }
-.progress-fill-neutral { background: var(--clr-text-muted); }
-
-
-/* ======================================================
    BUTTONS — extended
    ====================================================== */
 
@@ -942,23 +911,6 @@
 .summary-stat-value-warning { color: var(--clr-warning); }
 .summary-stat-value-danger  { color: var(--clr-danger); }
 .summary-stat-value-info    { color: var(--clr-info); }
-
-
-/* ======================================================
-   HEALTH BAR
-   Horizontal score display: label + bar + value.
-   ====================================================== */
-
-.health-bar-row {
-    display: grid;
-    grid-template-columns: 140px 1fr 48px;
-    align-items: center;
-    gap: 0.75rem;
-    font-size: 0.825rem;
-}
-
-.health-bar-label { color: var(--clr-text-body); font-weight: 500; }
-.health-bar-value { color: var(--clr-text-heading); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 
 /* ======================================================

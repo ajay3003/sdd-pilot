@@ -278,23 +278,8 @@
     margin-top: 0.4rem;
 }
 
-.at-coverage-bar {
-    flex: 1;
-    height: 6px;
-    background: var(--clr-border);
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.at-coverage-bar-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--clr-success, #16a34a);
-    transition: width 0.3s ease;
-}
-
-.at-coverage-bar-fill.is-warning { background: var(--clr-warning, #d97706); }
-.at-coverage-bar-fill.is-error   { background: var(--clr-danger, #dc2626); }
+/* 2026-12-13: the coverage bar is the kit ProgressBar (neutral); only its flex is set here. */
+.at-coverage-bar { flex: 1; }
 
 .at-coverage-pct {
     font-size: 0.78rem;
@@ -654,8 +639,7 @@
 .at-status-error       { background: color-mix(in sRGB, var(--clr-danger, #dc2626) 12%, transparent); color: var(--clr-danger, #dc2626); }
 
 .at-coverage-stat-card.is-noref { border-top: 3px solid color-mix(in sRGB, var(--clr-info, #2563eb) 45%, var(--clr-border)); }
-.at-coverage-bar { background: color-mix(in sRGB, var(--clr-info, #2563eb) 18%, var(--clr-border)); }
-.at-coverage-bar.at-coverage-bar-notassessed { background: var(--clr-border); margin: .5rem 0; height: 6px; }
+.at-coverage-bar.at-coverage-bar-notassessed { background: var(--clr-border); margin: .5rem 0; height: 6px; border-radius: 999px; }
 
 .at-assessment { margin-bottom: 1.25rem; }
 .at-assessment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }

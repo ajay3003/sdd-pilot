@@ -28,7 +28,7 @@
                 @if (pl.Execution is { Scenarios: > 0 } ex)
                 {
                     <span class="mto-plan-exec-h msb-small" data-testid="mto-plan-exec-h">Gjennomføring:</span>
-                    @ExecutionBar(ex)
+                    @ExecutionBar(ex, pl.PlannedOnly)
                 }
                 else if (pl.Execution is null)
                 {
@@ -71,24 +71,19 @@
     [Parameter] public string Widget { get; set; } = "panel.testPlans";
     [Parameter] public string Label { get; set; } = "Testplaner (hele prosjektet)";
 
-    /// <summary>A plan's scenario-level execution as one segmented SVG bar with a printed legend (never colour alone; never across plans).</summary>
-    private static RenderFragment ExecutionBar(PlanExecutionCounts ex) => __builder =>
+    /// <summary>A plan's scenario-level execution as the kit StatusBar (2026-12-13: the one status → colour rule of BirkNext.Ui; never colour
+    /// alone: every count in the accessible name and tooltip, the outcomes that happened in the legend; never across plans). Scenarios planned
+    /// without a test case (PlannedOnly) are «Uten testtilfelle», not «Ikke kjørt» (they have no events, so the server counts them as not run).</summary>
+    private static RenderFragment ExecutionBar(PlanExecutionCounts ex, int? plannedOnly) => __builder =>
     {
-        var total = Math.Max(1, ex.Scenarios);
-        var segments = new[] { ("passed", ex.Passed, "bestått"), ("failed", ex.Failed, "feilet"), ("blocked", ex.Blocked, "blokkert"), ("notrun", ex.NotRun, "ikke kjørt") };
-        var x = 0.0;
-        <div class="mto-exec" data-testid="mto-plan-exec" data-notrun="@ex.NotRun" data-passed="@ex.Passed" data-failed="@ex.Failed" data-blocked="@ex.Blocked">
-            <svg class="mto-exec-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="@($"Gjennomføring i denne testplanen: {ex.Passed} bestått, {ex.Failed} feilet, {ex.Blocked} blokkert, {ex.NotRun} ikke kjørt av {ex.Scenarios} scenarioer")">
-                @foreach (var (key, n, _) in segments.Where(sg => sg.Item2 > 0))
-                {
-                    var w = 100.0 * n / total;
-                    <rect class="mto-exec-seg is-@key" x="@x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" y="0" width="@w.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" height="6" />
-                    x += w;
-                }
-            </svg>
-            @* 2026-12-07: only the outcomes that happened («0 bestått · 0 feilet · 0 blokkert» on every unrun plan was noise). *@
-            <span class="mto-exec-legend">@if (ex.NotRun == ex.Scenarios) { <span class="mto-exec-item is-notrun"><span class="mto-exec-dot" aria-hidden="true"></span>Ikke kjørt ennå</span> }
-                else { @foreach (var (key, n, label) in segments.Where(sg => sg.Item2 > 0)) { <span class="mto-exec-item is-@key"><span class="mto-exec-dot" aria-hidden="true"></span>@n @label</span> } }</span>
+        var noCase = Math.Clamp(plannedOnly ?? 0, 0, ex.NotRun);
+        var notRun = ex.NotRun - noCase;
+        StatusBarSegment[] all = [new("Bestått", ex.Passed, TestStatus.Passed), new("Feilet", ex.Failed, TestStatus.Failed), new("Blokkert", ex.Blocked, TestStatus.Blocked),
+            new("Ikke kjørt", notRun, TestStatus.NotRun), new("Uten testtilfelle", noCase, TestStatus.NoTestCase)];
+        <div class="mto-exec" data-testid="mto-plan-exec" data-notrun="@ex.NotRun" data-passed="@ex.Passed" data-failed="@ex.Failed" data-blocked="@ex.Blocked" data-notestcase="@noCase">
+            @* 2026-12-07: only the outcomes that happened in the legend («0 bestått · 0 feilet · 0 blokkert» on every unrun plan was noise). *@
+            <StatusBar Segments="@all.Where(s => s.Count > 0).ToList()" Legend="true" EmptyText="Ingen scenarioer i testplanen ennå" Class="mto-exec-bar"
+                       Summary="@($"Gjennomføring i denne testplanen: {ex.Passed} bestått, {ex.Failed} feilet, {ex.Blocked} blokkert, {notRun} ikke kjørt{(noCase > 0 ? $", {noCase} uten testtilfelle" : "")} av {ex.Scenarios} scenarioer")" />
         </div>
     };
 }

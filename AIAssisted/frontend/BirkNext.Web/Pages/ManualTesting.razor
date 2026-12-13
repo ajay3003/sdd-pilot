@@ -1656,12 +1656,10 @@
     private static RenderFragment Meter(int part, int whole, string what, bool showText = true) => __builder =>
     {
         if (whole <= 0) return;
-        var width = Math.Round(100.0 * part / whole, 2);
         var share = O.Share(part, whole);
-        <span class="mto-meter" role="img" aria-label="@($"{part} av {whole} {what} ({share})")" title="@($"{part:N0} av {whole:N0} {what} ({share})")" data-testid="mto-meter">
-            <span class="mto-meter-bar" aria-hidden="true"><span class="mto-meter-fill" style="width:@(width.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
-            @if (showText) { <span class="mto-meter-t" aria-hidden="true">@($"{part.ToString("N0", Nb)} av {whole.ToString("N0", Nb)} {what}")</span> }
-        </span>
+        @* 2026-12-13: the neutral kit ProgressBar (a share of a count is not a test result: never the status colours). *@
+        <ProgressBar Value="part" Max="whole" Label="@($"{part} av {whole} {what} ({share})")" ValueText="@($"{part.ToString("N0", Nb)} av {whole.ToString("N0", Nb)} {what} ({share})")" Size="UiSize.Sm" Class="mto-meter"
+                     Caption="@(showText ? $"{part.ToString("N0", Nb)} av {whole.ToString("N0", Nb)} {what}" : null)" data-testid="mto-meter" />
     };
 
     /// <summary>The figures for the project, read once (one request); a newer request makes an older answer irrelevant.</summary>

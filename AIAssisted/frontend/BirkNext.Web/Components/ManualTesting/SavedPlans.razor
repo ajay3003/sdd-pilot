@@ -123,8 +123,8 @@
                             <span class="msb-plan-chips">
                                 @if (p.Cases > 0)
                                 {
-                                    var pct = (int)Math.Round(100.0 * p.Accepted / p.Cases);
-                                    <span class="msb-progress" title="@($"{p.Accepted} av {p.Cases} testtilfeller godkjent")" data-testid="mt-plan-progress" data-percent="@pct"><span class="msb-progress-bar" style="width:@(pct)%"></span></span>
+                                    @* 2026-12-13: approval is preparation, not a test result: the neutral kit ProgressBar (never the Bestått green). *@
+                                    <ProgressBar Value="p.Accepted" Max="p.Cases" Label="Godkjente testtilfeller" ValueText="@($"{p.Accepted} av {p.Cases} testtilfeller godkjent")" Size="UiSize.Sm" Class="msb-progress" data-testid="mt-plan-progress" />
                                 }
                                 @if (!_archivedView && status is not null)
                                 {

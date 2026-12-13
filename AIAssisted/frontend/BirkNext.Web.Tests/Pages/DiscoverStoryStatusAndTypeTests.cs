@@ -121,6 +121,10 @@ public sealed class DiscoverStoryStatusAndTypeTests : BunitContext
         card.QuerySelector("[data-testid=mtd-us-status-badge]")!.TextContent.Should().Be("Under utvikling");
         card.QuerySelector("[data-testid=mtd-us-status-count]")!.TextContent.Should().Be("8 av 9 oppgaver fullført");
         card.QuerySelector("[data-testid=mtd-us-status-pct]")!.TextContent.Should().Be("89 %");
+        // 2026-12-13: the kit ProgressBar over the real counts (was 0–100 with no numbers), neutral.
+        var bar = card.QuerySelector("[data-testid=mtd-us-status-bar]")!;
+        (bar.GetAttribute("role"), bar.GetAttribute("aria-valuenow"), bar.GetAttribute("aria-valuemax"), bar.GetAttribute("aria-valuetext"), bar.GetAttribute("data-tone"))
+            .Should().Be(("progressbar", "8", "9", "8 av 9 oppgaver fullført (89 %)", "None"));
         card.QuerySelector("[data-testid=mtd-us-status-remaining]")!.TextContent.Should().Be("1 oppgave gjenstår");
         card.QuerySelector("[data-testid=mtd-us-confirmation]")!.TextContent.Should().Be("Ikke bekreftet");
         card.QuerySelector("[data-testid=mtd-us-ac-types]")!.TextContent.Should().Be("Akseptansescenarioer: 2 funksjonelle");

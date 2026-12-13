@@ -196,12 +196,12 @@
 
     private static string Folder(string key) => key[(key.LastIndexOf("::", StringComparison.Ordinal) is var i and >= 0 ? i + 2 : 0)..];
 
-    private RenderFragment ProgressBar((int Done, int Total) p, string label) => __builder =>
+    private RenderFragment TaskProgress((int Done, int Total) p, string label) => __builder =>
     {
         if (p.Total == 0) { <span class="dfx-muted">No tasks</span>; return; }
         <span class="dfx-progress" data-testid="dlr-progress">
             <span class="dfx-progress-text">@p.Done / @p.Total tasks · @(p.Total - p.Done) open</span>
-            <span class="dfx-bar" role="img" aria-label="@($"{label}: {p.Done} of {p.Total} tasks checked")"><span class="dfx-bar-fill" style="width:@(p.Total == 0 ? 0 : 100 * p.Done / p.Total)%"></span></span>
+            <ProgressBar Value="p.Done" Max="p.Total" Label="@($"{label}: tasks checked")" ValueText="@($"{p.Done} of {p.Total} tasks checked")" Size="UiSize.Sm" Class="dfx-bar" />
         </span>
     };
 
@@ -222,7 +222,7 @@
                     <div><dt>Acceptance criteria</dt><dd data-testid="dlr-feature-criteria">@(s.NewFeature || s.RemovedFeature || h.CriteriaBaseline == h.CriteriaCurrent ? CriteriaCount(h).ToString() : $"{h.CriteriaBaseline} → {h.CriteriaCurrent}")@(h.CriteriaChanged + h.CriteriaAdded > 0 ? $" · {h.CriteriaAdded} added, {h.CriteriaChanged} changed" : "")</dd></div>
                     @if (h.Phases.Count > 0) { <div><dt>Phases</dt><dd>@h.Phases.Count</dd></div> }
                 }
-                <div><dt>@(s.RemovedFeature ? "Last known tasks" : "Tasks")</dt><dd>@ProgressBar(Progress(s), s.Title)</dd></div>
+                <div><dt>@(s.RemovedFeature ? "Last known tasks" : "Tasks")</dt><dd>@TaskProgress(Progress(s), s.Title)</dd></div>
                 @if (s.Attention.Count > 0) { <div><dt>Attention</dt><dd data-testid="dlr-feature-attention">@s.Attention.Count · @string.Join(", ", s.Attention)</dd></div> }
             </dl>
             @if (h is { Captured: true, Phases.Count: > 0 } && !s.RemovedFeature)
@@ -390,7 +390,7 @@
                     <div><dt>Parent feature</dt><dd>@s.Title</dd></div>
                     @if (open.PhaseKeys.Count > 0) { <div><dt>Phase</dt><dd>@string.Join(", ", open.PhaseKeys.Select(k => h.Phases.FirstOrDefault(p => p.Key == k)?.Title ?? k))</dd></div> }
                     @if (open.Priority is { } priority) { <div><dt>Priority</dt><dd>@priority (declared)</dd></div> }
-                    <div><dt>Traceable tasks</dt><dd>@ProgressBar((open.TaskCompleted, open.TaskTotal), open.Title)</dd></div>
+                    <div><dt>Traceable tasks</dt><dd>@TaskProgress((open.TaskCompleted, open.TaskTotal), open.Title)</dd></div>
                 </dl>
                 @if (open.Description is { } d) { <p>@d</p> }
                 <h5 class="dfx-h5">Acceptance criteria</h5>

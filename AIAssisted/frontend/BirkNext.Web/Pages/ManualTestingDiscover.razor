@@ -459,7 +459,7 @@
                                             <span class="mtw-card-title">@n.Title</span>
                                             <span class="mtw-card-stats"><b>@n.Stories.Count</b> @(n.Stories.Count == 1 ? "historie" : "historier") · <b>@acs</b> AC</span>
                                             @KindCounts(gm, gt, gb)
-                                            @if (acs > 0) { <span class="mtw-card-bar" title="@prepared av @acs AC har testtilfeller"><span style="width:@(Math.Round(100.0 * prepared / acs))%"></span></span> }
+                                            @if (acs > 0) { <ProgressBar Value="prepared" Max="acs" Label="AC med testtilfeller" ValueText="@($"{prepared} av {acs} AC har testtilfeller")" Size="UiSize.Sm" Class="mtw-card-bar" data-testid="mtd-group-progress" /> }
                                         </button></li>
                                     }
                                 </ul>
@@ -2305,7 +2305,7 @@
             @if (s.ProgressPercent is { } pct)
             {
                 <span class="mtw-impl-count" data-testid="mtd-us-status-count">@s.Completed av @s.Eligible oppgaver fullført</span>
-                <span class="mtw-impl-bar" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100" aria-label="Oppgaver fullført"><span style="width:@(pct)%"></span></span>
+                <ProgressBar Value="s.Completed" Max="s.Eligible" Label="Oppgaver fullført" ValueText="@($"{s.Completed} av {s.Eligible} oppgaver fullført ({pct} %)")" Size="UiSize.Sm" Class="mtw-impl-bar" data-testid="mtd-us-status-bar" />
                 <span class="mtw-impl-pct" data-testid="mtd-us-status-pct">@pct %</span>
                 @if (remaining > 0) { <span class="mtw-impl-remaining" data-testid="mtd-us-status-remaining">@remaining oppgave@(remaining == 1 ? "" : "r") gjenstår</span> }
             }

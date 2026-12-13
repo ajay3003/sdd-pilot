@@ -58,6 +58,9 @@
         <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Testoversikt først" Where="Manual Testing → Testoversikt" WhereHref="/manual-testing">
                 Den viser hvor langt prosjektet har kommet, og ett neste steg. Følg det hvis du er usikker på hvor du skal begynne.
+                På hvert testplankort viser stolpen «Gjennomføring» scenarioene i testplanen: grønn = Bestått, rød = Feilet, oransje = Blokkert, grå = Ikke kjørt
+                og lys skravert = Uten testtilfelle. Under stolpen står bare det som har skjedd, for eksempel «Bestått 2 · Ikke kjørt 3». Pek på stolpen for alle tallene.
+                Stolper som bare viser hvor langt noe har kommet (for eksempel «2 av 3 testtilfeller godkjent»), er blå: de er ikke testresultater.
             </Step>
             <Step Title="Velg modulen" Where="Manual Testing → Finn og forstå" WhereHref="/manual-testing/discover">
                 Et stort prosjekt har flere moduler (for eksempel SkoleService). Velg én i «Velg modul og spesifikasjon». Før du gjør det, sier siden «Velg en modul ovenfor» og viser ingenting — med vilje.
@@ -153,6 +156,7 @@
         <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Åpne Testgjennomføring" Where="Testplaner → «Testgjennomføring» på testplanen" WhereHref="/manual-testing/plans">
                 Den viser hvert scenario med testtilfellene: forutsetninger, testdata, steg og forventet resultat.
+                Stolpen øverst har de samme fargene som i Testoversikt og Testrapport; et scenario uten testtilfelle som ikke er kjørt, er lys skravert.
             </Step>
             <Step Title="Gjør testen i applikasjonen">
                 «Kjør» viser et testtilfelle på en enkel måte: «Gå til» (hvor), «Gjør» (hva du skal gjøre) og «Sjekk at» (hva du skal sjekke).

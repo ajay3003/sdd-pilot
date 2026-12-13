@@ -32,6 +32,11 @@ public sealed class PlanReadinessFlowTests : BunitContext
         badges[0].TextContent.Should().Be("Klar for kjøring · 2 testtilfeller");
         badges[0].GetAttribute("data-state").Should().Be("ReadyToRun");
         badges[0].ClassList.Should().Contain("msb-tone-ok");
+        // 2026-12-13: approval is preparation, not a test result: the neutral kit ProgressBar (was the Bestått green), its numbers for screen readers.
+        var progress = cut.FindAll("[data-testid=mt-plan-progress]");
+        progress.Should().HaveCount(2);
+        progress.Should().OnlyContain(b => b.GetAttribute("role") == "progressbar" && b.GetAttribute("data-tone") == "None" && b.ClassList.Contains("ui-progress"));
+        progress[0].GetAttribute("aria-valuetext").Should().MatchRegex(@"^\d+ av \d+ testtilfeller godkjent$");
     }
 
     [Fact]

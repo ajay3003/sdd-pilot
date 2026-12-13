@@ -2287,7 +2287,7 @@
                 {
                     <li data-testid="rc-coverage-row" data-manager="@c.Manager">
                         <span class="rc-coverage-name">@c.Label</span>
-                        <span class="rc-meter" role="img" aria-label="@($"{c.Checkable} of {c.Packages} checkable")"><span style="width:@(c.Packages == 0 ? 0 : c.Checkable * 100 / c.Packages)%"></span></span>
+                        <ProgressBar Value="c.Checkable" Max="c.Packages" Label="@($"{c.Label}: checkable")" ValueText="@($"{c.Checkable} of {c.Packages} checkable")" Size="UiSize.Sm" Class="rc-meter" />
                         <span class="rc-coverage-n">@c.Checkable / @c.Packages checkable</span>
                         @if (c.NotCheckable.Count > 0) { <span class="dr-muted rc-small">Not checkable: @string.Join("; ", c.NotCheckable)</span> }
                     </li>

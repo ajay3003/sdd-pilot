@@ -229,6 +229,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-group][data-group=g3]").ClassList.Should().Contain("is-open", "the next group to decide opens");
         cut.Find("[data-testid=dtr-message]").TextContent.Should().Contain("Forslaget er godtatt");
         cut.Find("[data-testid=dtr-progress]").TextContent.Should().Contain("1").And.Contain("av 3 vurdert");
+        cut.Find("[data-testid=dtr-progress] .ui-progress[role=progressbar]").GetAttribute("aria-valuetext").Should().Be("1 av 3 vurdert");
 
         cut.Find("[data-testid=dtr-status][data-status=NoFurtherTest]").Change(true);
         cut.Find("[data-testid=dtr-save]").HasAttribute("disabled").Should().BeTrue("another choice than the suggestion needs the reviewer's own words");
@@ -277,6 +278,11 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-name]").Should().NotBeNull("the review can be named");
         cut.Find("[data-testid=dtr-plan-open]").TextContent.Should().Be("Fortsett");
         cut.Find("[data-testid=dtr-plan]").TextContent.Should().Contain("4 av 10 vurdert");
+        // 2026-12-13: the review's progress is the neutral kit ProgressBar (not the Bestått green), with its numbers for screen readers.
+        var bar = cut.Find("[data-testid=dtr-plan-progress]");
+        (bar.GetAttribute("role"), bar.GetAttribute("aria-valuenow"), bar.GetAttribute("aria-valuemax"), bar.GetAttribute("aria-valuetext"), bar.GetAttribute("data-tone"))
+            .Should().Be(("progressbar", "4", "10", "4 av 10 vurdert", "None"));
+        bar.ClassList.Should().Contain("ui-progress").And.Contain("ui-color-accent");
     }
 
     /// <summary>

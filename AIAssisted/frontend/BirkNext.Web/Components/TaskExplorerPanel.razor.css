@@ -405,27 +405,6 @@
 .te-chip-status-needsreview { background: var(--clr-warning-bg); color: var(--clr-warning); }
 .te-chip-status-possibledeviation { background: var(--clr-danger-bg); color: var(--clr-danger); }
 
-/* Phase progress bar */
-.te-phase-progress {
-    display: inline-block;
-    width: 50px;
-    height: 3px;
-    background: rgba(255,255,255,0.1);
-    border-radius: 2px;
-    vertical-align: middle;
-    overflow: hidden;
-    flex-shrink: 0;
-    margin-left: 0.3rem;
-    align-self: center;
-}
-
-.te-phase-bar {
-    display: block;
-    height: 100%;
-    background: var(--clr-success);
-    border-radius: 2px;
-}
-
 /* Meta chips on heading rows */
 .te-meta-chips {
     display: flex;
@@ -1828,18 +1807,9 @@ button.te-ref-chip:hover {
     margin-bottom: 0.3rem;
 }
 
-.te-phase-bar {
-    height: 6px;
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 3px;
-    overflow: hidden;
+/* 2026-12-13: the phase bar is the kit ProgressBar (neutral; a checkbox share is not a test result). */
+.te-phase-card ::deep .te-phase-bar {
     margin-bottom: 0.25rem;
-}
-
-.te-phase-bar-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--clr-info-bg), var(--clr-success-bg));
-    transition: width 0.3s ease;
 }
 
 .te-phase-pct {

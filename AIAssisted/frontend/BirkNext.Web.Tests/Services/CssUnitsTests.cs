@@ -1,6 +1,6 @@
 using System.Globalization;
 using BirkNext.Web.Services;
-using BirkNext.Web.Shared.Components.Indicators;
+using BirkNext.Ui;
 using Bunit;
 using FluentAssertions;
 
@@ -32,8 +32,9 @@ public sealed class CssUnitsTests : BunitContext
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("nb-NO");
-            var cut = Render<ProgressBar>(p => p.Add(x => x.Value, 11.1));
-            cut.Markup.Should().Contain("width:11.1%").And.NotContain("11,1%");
+            // 2026-12-13: the shared progress bar is the kit's ProgressBar (the Web copy was removed); the same culture guard applies.
+            var cut = Render<ProgressBar>(p => p.Add(x => x.Value, 11.1).Add(x => x.Max, 100).Add(x => x.Label, "Dekning"));
+            cut.Markup.Should().Contain("width: 11.1%").And.NotContain("11,1");
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }

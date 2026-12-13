@@ -93,6 +93,10 @@ public sealed class RequirementsTraceabilitySemanticsTests : BunitContext
         }
         cut.Find("[data-testid='at-plan-task-overview']").TextContent.Should().Contain("Not assessed").And.NotContain("%");
         cut.FindAll(".at-coverage-bar-fill.is-error, .at-coverage-bar-fill.is-warning").Should().BeEmpty("a low explicit-reference percentage is never red or amber");
+        // 2026-12-13: the coverage bar is the neutral kit ProgressBar (was the success green), with its numbers for screen readers.
+        var bars = cut.FindAll(".at-coverage-bar.ui-progress");
+        bars.Should().NotBeEmpty();
+        bars.Should().OnlyContain(b => b.GetAttribute("role") == "progressbar" && b.GetAttribute("data-tone") == "None" && b.GetAttribute("aria-valuetext")!.Contains("explicitly referenced"));
     }
 
     [Fact]

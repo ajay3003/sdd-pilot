@@ -149,6 +149,14 @@ public sealed class SourceAnalysisHierarchyTests : BunitContext
         cut.Find("[data-testid=sa-area-card][data-key=observability] [data-testid=sa-area-review]").TextContent
             .Should().Be($"{SourceObservabilityPresentation.NeedsReview(snapshot.Observability!)} to review");
         cut.Find("[data-testid=sa-attention-count]").TextContent.Should().Be(SourceAnalysisReview.Plural(SourceAnalysisDashboard.Review(areas).Count, "area", "areas"), "areas are counted; item counts of different kinds are never summed");
+        // 2026-12-13 (one status → colour rule): the resolution bars are the neutral kit ProgressBar of the resolved share; limited and review are numbers.
+        foreach (var a in areas.Where(a => a.Resolution is { Detected: > 0 }))
+        {
+            var bar = cut.Find($"[data-testid=sa-resolution-row][data-key={a.Key}] [data-testid=sa-resolution-bar]");
+            (bar.GetAttribute("role"), bar.GetAttribute("aria-valuenow"), bar.GetAttribute("aria-valuemax"), bar.GetAttribute("data-tone"))
+                .Should().Be(("progressbar", a.Resolution!.Resolved.ToString(), a.Resolution.Detected.ToString(), "None"));
+            bar.GetAttribute("aria-valuetext").Should().Contain($"{a.Resolution.Review} needing review");
+        }
         cut.Find("[data-testid=sa-analyzer-limitations-toggle]").GetAttribute("aria-expanded").Should().Be("false", "analyzer limitations are separate and collapsed");
         cut.Find("[data-testid=sa-cross-domain-disclosure-toggle]").GetAttribute("aria-expanded").Should().Be("false", "cross-source relationships are one disclosure away");
         cut.Find("[data-testid=sa-cross-domain]").TextContent.Should().Contain("Cross-source relationships");

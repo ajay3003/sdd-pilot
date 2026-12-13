@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BirkNext.TestPlanning;
+using BirkNext.Ui;
 
 namespace BirkNext.Web.Services;
 
@@ -262,12 +263,17 @@ public static class PlanReportBuilder
 
     // ── HTML (styled, with charts) ─────────────────────────────────────────────────────────────────────────────────────
 
-    private const string Green = "#16a34a", Red = "#dc2626", Amber = "#d97706", Grey = "#94a3b8";
+    // 2026-12-13 (user rule: one status → colour rule for every bar, owned by BirkNext.Ui): the report's colours are the kit's, light theme (the
+    // file is self-contained, so the hex values are written in; TestStatusStyle.Hex is the same as the --ui-status-* tokens the app draws with).
+    private static readonly string Green = TestStatusStyle.Hex(TestStatus.Passed), Red = TestStatusStyle.Hex(TestStatus.Failed),
+        Amber = TestStatusStyle.Hex(TestStatus.Blocked), Grey = TestStatusStyle.Hex(TestStatus.NotRun);
 
-    private static string Colour(ScenarioExecutionStatus s) => s switch
+    /// <summary>A result's colour in the report: the kit's TestStatus colour (light theme).</summary>
+    public static string Colour(ScenarioExecutionStatus s) => TestStatusStyle.Hex(s switch
     {
-        ScenarioExecutionStatus.Passed => Green, ScenarioExecutionStatus.Failed => Red, ScenarioExecutionStatus.Blocked => Amber, _ => Grey,
-    };
+        ScenarioExecutionStatus.Passed => TestStatus.Passed, ScenarioExecutionStatus.Failed => TestStatus.Failed,
+        ScenarioExecutionStatus.Blocked => TestStatus.Blocked, _ => TestStatus.NotRun,
+    });
 
     private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
     private static string F(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);

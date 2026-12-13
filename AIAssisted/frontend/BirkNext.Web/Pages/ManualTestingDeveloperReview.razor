@@ -204,7 +204,7 @@
                         var pct = r.Groups == 0 ? 0 : (int)Math.Round(100.0 * r.Reviewed / r.Groups);
                         <li class="dtr-plan-card" data-testid="dtr-plan" data-plan="@r.PlanId">
                             <a class="dtr-plan-name" href="@TT.DeveloperReviewPlanRoute(r.PlanId)">@r.PlanName</a>
-                            <div class="dtr-progress is-small" role="progressbar" aria-valuemin="0" aria-valuemax="@r.Groups" aria-valuenow="@r.Reviewed" aria-label="Vurdert"><span style="width:@(pct)%"></span></div>
+                            <ProgressBar Value="r.Reviewed" Max="r.Groups" Label="Vurdert" ValueText="@($"{r.Reviewed} av {r.Groups} vurdert")" Size="UiSize.Sm" Class="dtr-progress" data-testid="dtr-plan-progress" />
                             <span class="mt-muted msb-small">@r.Reviewed av @r.Groups vurdert@(r.PossibleGaps > 0 ? $" · {r.PossibleGaps} mulige dekningshull" : "")@(r.OpenClarifications > 0 ? $" · {r.OpenClarifications} åpne avklaringer" : "")</span>
                             <a class="btn btn-sm @(r.Reviewed < r.Groups ? "btn-primary" : "btn-outline-secondary")" href="@TT.DeveloperReviewPlanRoute(r.PlanId)" data-testid="dtr-plan-open">@(r.Reviewed == 0 ? "Start" : r.Reviewed < r.Groups ? "Fortsett" : "Åpne")</a>
                         </li>
@@ -260,12 +260,12 @@
         var states = v.Groups;
         var track = TrackFilter(v);
         var shown = Shown(v);
-        var (done, total, pct) = DRP.Progress(states);
+        var (done, total, _) = DRP.Progress(states);
         var next = DRP.NextOpen(shown, _openGroup);
         <header class="dtr-head">
             <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
             <div class="dtr-head-progress" data-testid="dtr-progress">
-                <div class="dtr-progress" role="progressbar" aria-valuemin="0" aria-valuemax="@total" aria-valuenow="@done" aria-label="Vurdert"><span style="width:@(pct)%"></span></div>
+                <ProgressBar Value="done" Max="total" Label="Vurdert" ValueText="@($"{done} av {total} vurdert")" Class="dtr-progress" />
                 <span class="dtr-progress-text"><strong>@done</strong> av @total vurdert</span>
             </div>
             @if (next is not null) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => OpenGroup(v, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</Button> }

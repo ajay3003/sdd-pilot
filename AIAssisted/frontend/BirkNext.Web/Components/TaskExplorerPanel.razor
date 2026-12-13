@@ -587,9 +587,7 @@
                                             <span class="te-phase-status te-phase-status-@phaseStatusClass">@phaseStatus</span>
                                         </div>
                                         <div class="te-phase-counts">@phase.CompletedCount / @phase.TaskCount marked done</div>
-                                        <div class="te-phase-bar" role="progressbar" aria-valuemin="0" aria-valuemax="@phase.TaskCount" aria-valuenow="@phase.CompletedCount" aria-label="@phaseProgressText" data-testid="te-phase-progress">
-                                            <div class="te-phase-bar-fill" style="width:@(phasePct)%"></div>
-                                        </div>
+                                        <ProgressBar Value="phase.CompletedCount" Max="phase.TaskCount" Label="@phaseProgressText" ValueText="@($"{phase.CompletedCount} of {phase.TaskCount} marked done ({phasePct} %)")" Size="UiSize.Sm" Class="te-phase-bar" data-testid="te-phase-progress" />
                                         <div class="te-phase-pct">@(phasePct)%</div>
                                     </div>
                                 }

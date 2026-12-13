@@ -56,9 +56,9 @@
             <span class="mt-muted msb-small" data-testid="mtx-counts">@R.Count(v.Total, "scenario", "scenarioer") · @v.Passed bestått · @v.Failed feilet · @v.Blocked blokkert · @v.NotRun ikke kjørt</span>
             @if (v.Total > 0)
             {
-                <span class="mtx-bar" role="img" aria-label="@($"{v.Passed} bestått, {v.Failed} feilet, {v.Blocked} blokkert, {v.NotRun} ikke kjørt av {v.Total}")">
-                    <span class="is-passed" style="width:@Pct(v.Passed, v.Total)%"></span><span class="is-failed" style="width:@Pct(v.Failed, v.Total)%"></span><span class="is-blocked" style="width:@Pct(v.Blocked, v.Total)%"></span>
-                </span>
+                @* 2026-12-13: the kit StatusBar (the one status → colour rule); a scenario without a test case that has no result is «Uten testtilfelle». *@
+                <StatusBar Segments="@ExecutionSegments(v)" Class="mtx-bar" EmptyText="Ingen scenarioer" data-testid="mtx-bar"
+                           Summary="@($"{v.Passed} bestått, {v.Failed} feilet, {v.Blocked} blokkert, {v.NotRun} ikke kjørt av {v.Total}{(NoCase(v) is > 0 and var nc ? $" ({nc} av de ikke kjørte er uten testtilfelle)" : "")}")" />
                 @* V12 (2026-11-27): «x av y behandlet» — a blocked scenario is handled, never verified. *@
                 <span class="mt-muted msb-small" data-testid="mtx-executed">@(v.Passed + v.Failed + v.Blocked) av @v.Total behandlet@(v.Blocked > 0 ? $" · {v.Blocked} blokkert (ikke verifisert)" : "")@(run.Cases > 0 ? $" · testtilfeller: {run.CasesRun} av {run.Cases} kjørt" : "")</span>
             }
@@ -384,7 +384,16 @@
         finally { _busy = false; }
     }
 
-    private static int Pct(int part, int total) => total <= 0 ? 0 : (int)Math.Round(100.0 * part / total);
+    /// <summary>Not-run scenarios with no test case (planned only): «Uten testtilfelle» in the bar, not «Ikke kjørt».</summary>
+    private static int NoCase(PlanExecutionView v) => v.Occurrences.Count(o => o.CaseIds.Count == 0 && o.Status == ScenarioExecutionStatus.NotRun);
+
+    /// <summary>The run's segments in the kit order (Bestått, Feilet, Blokkert, Ikke kjørt, Uten testtilfelle).</summary>
+    internal static IReadOnlyList<StatusBarSegment> ExecutionSegments(PlanExecutionView v)
+    {
+        var noCase = Math.Min(NoCase(v), v.NotRun);
+        return [new("Bestått", v.Passed, TestStatus.Passed), new("Feilet", v.Failed, TestStatus.Failed), new("Blokkert", v.Blocked, TestStatus.Blocked),
+            new("Ikke kjørt", v.NotRun - noCase, TestStatus.NotRun), new("Uten testtilfelle", noCase, TestStatus.NoTestCase)];
+    }
 
     public static string Label(ScenarioExecutionStatus s) => R.Label(s);
 

@@ -34,13 +34,8 @@
 .sao-chart-title { font-weight: 700; color: var(--clr-text-heading); }
 .sao-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 .sao-bars li { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr auto; gap: .6rem; align-items: center; font-size: .84rem; }
-.sao-bar { display: flex; height: .65rem; border-radius: 999px; overflow: hidden; background: rgba(100, 116, 139, .15); min-width: 4rem; }
-.sao-seg { display: block; height: 100%; }
-.sao-seg.is-resolved, .sao-swatch.is-resolved { background: var(--clr-success); }
-.sao-seg.is-limited, .sao-swatch.is-limited { background: var(--clr-warning); }
-.sao-seg.is-review, .sao-swatch.is-review { background: var(--clr-danger); }
+/* 2026-12-13: .sao-bar is the kit ProgressBar (neutral); no status colours here. */
 .sao-bar-values { font-variant-numeric: tabular-nums; color: var(--clr-text-muted); }
 .sao-legend { margin: 0; font-size: .78rem; color: var(--clr-text-muted); display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; }
-.sao-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; vertical-align: middle; }
 @media (max-width: 640px) { .sao-bars li { grid-template-columns: 1fr; gap: .2rem; } }
 .sao-definitions { font-size: .8rem; }

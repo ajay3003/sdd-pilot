@@ -476,8 +476,7 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .rc-coverage-list li.is-not-read .rc-coverage-n { grid-column: 2 / -1; color: #b45309; font-weight: 600; }
 .rc-coverage-name { font-weight: 600; font-size: .9rem; }
 .rc-coverage-n { font-size: .8rem; color: #475569; white-space: nowrap; }
-.rc-meter { height: .45rem; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
-.rc-meter > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #22c55e, #16a34a); }
+/* 2026-12-13: .rc-meter is the kit ProgressBar (neutral, not a pass green). */
 .rc-all { margin-top: .8rem; }
 
 /* 2026-12-08 «Who uses the shared packages?» (Mapping): hub → consumers, plus packages no selected source uses. */

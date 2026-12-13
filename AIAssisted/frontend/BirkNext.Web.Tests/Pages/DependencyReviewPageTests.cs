@@ -568,6 +568,9 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid='rc-case']").GetAttribute("data-case").Should().Be("REN-06"));
         cut.Find("[data-testid='rc-case-open']").GetAttribute("href").Should().Be($"manual-testing/plan?draft={plan}&case=REN-06");
         cut.Find("[data-testid='rc-coverage-row']").GetAttribute("data-manager").Should().Be("nuget");
+        var meter = cut.Find("[data-testid='rc-coverage-row'] .rc-meter");
+        (meter.GetAttribute("role"), meter.GetAttribute("data-tone")).Should().Be(("progressbar", "None"), "a checkable share is the neutral kit ProgressBar, not a pass green");
+        meter.GetAttribute("aria-valuetext").Should().EndWith("checkable");
 
         cut.Find("[data-testid='rc-package-select']").Change("0");
         cut.Find("[data-testid='rc-package-run']").Click();

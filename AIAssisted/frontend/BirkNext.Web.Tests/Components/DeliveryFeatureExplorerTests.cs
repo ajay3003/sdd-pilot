@@ -102,6 +102,8 @@ public sealed class DeliveryFeatureExplorerTests : BunitContext
         skole.QuerySelector("[data-testid=dlr-feature-stories]")!.TextContent.Should().Be("3 · 2 changed");
         skole.QuerySelector("[data-testid=dlr-feature-criteria]")!.TextContent.Should().Be("4 → 5 · 1 added, 1 changed");
         skole.QuerySelector("[data-testid=dlr-progress]")!.TextContent.Should().Contain("173 / 175 tasks · 2 open");
+        var bar = skole.QuerySelector("[data-testid=dlr-progress] .ui-progress")!;
+        (bar.GetAttribute("role"), bar.GetAttribute("aria-valuetext"), bar.GetAttribute("data-tone")).Should().Be(("progressbar", "173 of 175 tasks checked", "None"));
         var removed = cut.Find("[data-testid=dlr-story-row][data-change=Removed]");
         removed.TextContent.Should().Contain("Removed — review").And.Contain("54 / 56 tasks").And.Contain("View baseline feature");
         cut.Find("[data-testid=dlr-scope-change]").TextContent.Should().Contain("Removed — review").And.Contain("Children in Placements per Period");

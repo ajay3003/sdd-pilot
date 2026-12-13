@@ -1130,17 +1130,19 @@
         __builder.OpenElement(40, "div");
         __builder.AddAttribute(41, "class", "at-coverage-bar-wrap");
 
-        __builder.OpenElement(42, "div");
-        __builder.AddAttribute(43, "class", "at-coverage-bar");
-        __builder.OpenElement(44, "div");
-        __builder.AddAttribute(45, "class", "at-coverage-bar-fill");
-        __builder.AddAttribute(46, "style", $"width:{CssUnits.Percent(pct)}");
-        __builder.CloseElement();
-        __builder.CloseElement();
+        // 2026-12-13 (one status → colour rule): a reference share is not a test result: the neutral kit ProgressBar, never the Bestått green.
+        __builder.OpenComponent<ProgressBar>(42);
+        __builder.AddComponentParameter(43, nameof(ProgressBar.Value), (double)(stats.CoveredItems + stats.PartialItems));
+        __builder.AddComponentParameter(44, nameof(ProgressBar.Max), (double)stats.TotalItems);
+        __builder.AddComponentParameter(45, nameof(ProgressBar.Label), "Explicit reference coverage");
+        __builder.AddComponentParameter(46, nameof(ProgressBar.ValueText), $"{stats.CoveredItems + stats.PartialItems} of {stats.TotalItems} explicitly referenced ({pct:0.#}%)");
+        __builder.AddComponentParameter(50, nameof(ProgressBar.Size), UiSize.Sm);
+        __builder.AddComponentParameter(51, nameof(ProgressBar.Class), "at-coverage-bar");
+        __builder.CloseComponent();
 
-        __builder.OpenElement(47, "span");
-        __builder.AddAttribute(48, "class", "at-coverage-pct");
-        __builder.AddContent(49, $"Explicit reference coverage: {pct:0.#}% ({stats.CoveredItems + stats.PartialItems} of {stats.TotalItems})");
+        __builder.OpenElement(52, "span");
+        __builder.AddAttribute(53, "class", "at-coverage-pct");
+        __builder.AddContent(54, $"Explicit reference coverage: {pct:0.#}% ({stats.CoveredItems + stats.PartialItems} of {stats.TotalItems})");
         __builder.CloseElement();
 
         __builder.CloseElement(); // bar-wrap

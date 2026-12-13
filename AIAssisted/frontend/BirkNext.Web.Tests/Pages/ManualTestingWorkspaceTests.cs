@@ -970,7 +970,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         card.TextContent.Should().Contain("Sprint 12");
         var exec = card.QuerySelector("[data-testid=mto-plan-exec]")!;
         (exec.GetAttribute("data-passed"), exec.GetAttribute("data-failed"), exec.GetAttribute("data-notrun")).Should().Be(("2", "1", "1"));
-        exec.QuerySelector("svg")!.GetAttribute("aria-label").Should().Contain("i denne testplanen");
+        exec.QuerySelector(".ui-statusbar-track[role=img]")!.GetAttribute("aria-label").Should().Contain("i denne testplanen"); // 2026-12-13: the kit StatusBar
         cut.Find("[data-testid=mto-widget][data-widget='panel.planExecution']").TextContent.Should().Contain("ikke kjørt i «Library – test plan»").And.Contain("1 feilet");
         cut.Find("[data-testid=mto-plan-card] a.mto-plan-name").GetAttribute("href").Should().Be($"{M.PlanRoute}?draft={PlanId}");
     }

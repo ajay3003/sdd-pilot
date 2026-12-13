@@ -318,6 +318,13 @@
 .ui-statusbar-key { display: inline-flex; align-items: center; gap: var(--ui-space-1); white-space: nowrap; }
 .ui-statusbar-key strong { color: var(--ui-color-neutral-text-default); font-variant-numeric: tabular-nums; }
 .ui-statusbar-swatch { display: inline-block; width: .75rem; height: .75rem; border-radius: var(--ui-radius-sm); background: var(--ui-status); }
+/* ProgressBar: one value of a maximum; neutral (accent) unless a Tone states a genuine state. Never the status colours of StatusBar. */
+.ui-progress { display: inline-flex; align-items: center; gap: var(--ui-space-2); min-width: 4rem; max-width: 100%; width: 100%; vertical-align: middle; }
+.ui-progress-track { display: block; flex: 1 1 auto; min-width: 3rem; height: .5rem; overflow: hidden; border-radius: var(--ui-radius-full);
+    background: var(--ui-color-neutral-surface-tinted); box-shadow: inset 0 0 0 1px var(--ui-color-neutral-border-subtle); }
+.ui-progress-sm .ui-progress-track { height: .375rem; }
+.ui-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--ui-c-base); }
+.ui-progress-caption { flex: none; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ui-text-field { display: inline-flex; flex-direction: column; gap: .25rem; }
 .ui-text-label { font-weight: 600; }
 .ui-text-hint { font-weight: 400; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle, inherit); }

@@ -124,6 +124,9 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         setup.GetAttribute("aria-label").Should().EndWith("2 of 3 tasks marked done in Task artifact");
         setup.GetAttribute("aria-valuenow").Should().Be("2");
         setup.GetAttribute("aria-valuemax").Should().Be("3");
+        setup.GetAttribute("aria-valuetext").Should().Be("2 of 3 marked done (67 %)");
+        setup.ClassList.Should().Contain("ui-progress", "the kit ProgressBar");
+        setup.GetAttribute("data-tone").Should().Be("None", "a checkbox share is neutral, never the pass green");
         cut.Markup.Should().Contain("Partly marked complete").And.NotContain("In Progress", "a checkbox share is not implementation progress");
     }
 

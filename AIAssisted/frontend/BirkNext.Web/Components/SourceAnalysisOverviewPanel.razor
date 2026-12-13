@@ -61,14 +61,15 @@
                     var r = a.Resolution!;
                     <li data-testid="sa-resolution-row" data-key="@a.Key">
                         <span class="sao-bar-label">@a.Title <span class="sao-muted">· @r.Detected @r.Unit</span></span>
-                        <span class="sao-bar" role="img" aria-label="@($"{a.Title}: {r.Resolved} resolved, {r.Limited} limited by source, {r.Review} needing review, of {r.Detected} {r.Unit}")">
-                            <span class="sao-seg is-resolved" style="width:@Pct(r.Resolved, r.Detected)" title="Resolved: @r.Resolved"></span><span class="sao-seg is-limited" style="width:@Pct(r.Limited, r.Detected)" title="Limited by source: @r.Limited"></span><span class="sao-seg is-review" style="width:@Pct(r.Review, r.Detected)" title="Needs review: @r.Review"></span>
-                        </span>
-                        <span class="sao-bar-values">@r.Resolved / @r.Limited / @r.Review</span>
+                        @* 2026-12-13 (one status → colour rule): resolution is not a test result, so the bar is the neutral kit ProgressBar of the resolved
+                           share; «limited by source» and «needs review» are written as numbers, never in the test status green/orange/red. *@
+                        <ProgressBar Value="r.Resolved" Max="r.Detected" Label="@($"{a.Title}: resolved")" Class="sao-bar" data-testid="sa-resolution-bar"
+                                     ValueText="@($"{r.Resolved} resolved, {r.Limited} limited by source, {r.Review} needing review, of {r.Detected} {r.Unit}")" />
+                        <span class="sao-bar-values" data-testid="sa-resolution-values">@r.Resolved resolved · @r.Limited limited · <strong>@r.Review needs review</strong></span>
                     </li>
                 }
             </ul>
-            <p class="sao-legend"><span class="sao-swatch is-resolved"></span> Resolved <span class="sao-swatch is-limited"></span> Limited by source <span class="sao-swatch is-review"></span> Needs review</p>
+            <p class="sao-legend">The bar is the resolved share of what was detected. «Limited» means the source does not state it; «needs review» waits for a person.</p>
         </figure>
     }
 
@@ -119,5 +120,4 @@
 
     private Task Open(string key) => OnOpen.HasDelegate ? OnOpen.InvokeAsync(SourceAnalysisDashboard.Target(key)) : Task.CompletedTask;
 
-    private static string Pct(int part, int total) => total == 0 ? "0%" : (100.0 * part / total).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
 }
