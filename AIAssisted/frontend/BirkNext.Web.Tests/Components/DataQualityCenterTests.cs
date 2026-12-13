@@ -1,6 +1,7 @@
 using BirkNext.DataQuality;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Components.DataQuality;
+using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using Bunit;
 using FluentAssertions;
@@ -17,6 +18,8 @@ namespace BirkNext.Web.Tests.Components;
 public sealed class DataQualityCenterTests : BunitContext
 {
     private const string Project = "import:import-dq0000000000001";
+    private const string Sha = "94416e7ddc535550aabbccddeeff00112233445566778899aabbccddeeff0011";
+    private static readonly DateTimeOffset Captured = new(2026, 11, 27, 10, 0, 0, TimeSpan.Zero);
     private readonly Mock<IDataQualityApiService> _api = new();
     private readonly Mock<ITestPlanSuggestionsApiService> _plans = new();
 
@@ -25,8 +28,8 @@ public sealed class DataQualityCenterTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton(_api.Object);
         Services.AddSingleton(_plans.Object);
-        _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(([new DataQualityProjectOption(Project, Project,
-            [new DataQualityBaseline { Revision = 2, Label = "Revision 2 · 2026-11-27 10:00" }])], (string?)null, false));
+        _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(([new DataQualityProjectOption(Project, "M2LB",
+            [new DataQualityBaseline { Revision = 2, Label = "Revision 2 · 2026-11-27 10:00 · archive 94416e7ddc53", CapturedAt = Captured, ArchiveSha256 = Sha }])], (string?)null, false));
         _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary>(), (string?)null));
     }
 
@@ -77,7 +80,7 @@ public sealed class DataQualityCenterTests : BunitContext
         var cut = Open();
         cut.FindAll("[data-testid=dq-category]").Select(c => c.GetAttribute("data-category")).Should().Equal("Dashboard", "RequirementIdentity", "SourceImport");
         cut.Find("[data-testid=dq-baseline]").TextContent.Should().Contain("Revision 2");
-        cut.Find("[data-testid=dq-start]").TextContent.Should().Be("Start check");
+        cut.Find("[data-testid=dq-start]").TextContent.Trim().Should().Be("Start check");
         _api.Verify(x => x.StartAsync(It.IsAny<DataQualityRunRequest>(), It.IsAny<CancellationToken>()), Times.Never, "an audit is only ever user-initiated");
     }
 
@@ -105,8 +108,8 @@ public sealed class DataQualityCenterTests : BunitContext
         cut.FindAll("[data-testid=dq-count]").Select(c => c.GetAttribute("data-status")).Should().Equal("Pass", "Fail", "Warning", "Inconclusive", "NotVerified");
         cut.Find("[data-testid=dq-count][data-status=Fail] strong").TextContent.Should().Be("1");
         var fail = cut.Find("[data-testid=dq-check][data-id='dashboard.acceptance']");
-        fail.TextContent.Should().Contain("FAIL").And.Contain("3").And.Contain("2").And.Contain("-1");
-        cut.Find("[data-testid=dq-check][data-id='source.archive']").TextContent.Should().Contain("NOT VERIFIED", "a check that could not run is never PASS");
+        fail.TextContent.Should().Contain("Failed").And.Contain("3").And.Contain("2").And.Contain("-1");
+        cut.Find("[data-testid=dq-check][data-id='source.archive']").TextContent.Should().Contain("Not verified", "a check that could not run is never PASS");
         fail.QuerySelector("[data-testid=dq-check-toggle]")!.Click();
         cut.Find("[data-testid=dq-check-detail]").TextContent.Should().Contain("incorrect aggregation").And.Contain("kontrakt");
         cut.Find("[data-testid=dq-record]").TextContent.Should().Contain("Missing in API").And.Contain("Library/specs/001-loans/spec.md#US1#3");
@@ -160,7 +163,7 @@ public sealed class DataQualityCenterTests : BunitContext
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=dq-identity]").Should().HaveCount(2, "a requirement whose v1 identity is unique is not affected"));
         cut.Find("[data-testid=dq-identity-count]").TextContent.Should().Contain("2 affected").And.Contain("1 not affected");
         cut.Find("[data-testid=dq-filter-resolution]").Change(nameof(IdentityResolution.Ambiguous));
-        cut.FindAll("[data-testid=dq-identity]").Should().ContainSingle().Which.TextContent.Should().Contain("AMBIGUOUS").And.Contain("tsr2-a");
+        cut.FindAll("[data-testid=dq-identity]").Should().ContainSingle().Which.TextContent.Should().Contain("Ambiguous").And.Contain("tsr2-a");
     }
 
     [Fact]
@@ -189,19 +192,144 @@ public sealed class DataQualityCenterTests : BunitContext
         _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "") }, (string?)null));
         _api.Setup(x => x.GetAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((Completed(), (string?)null));
         var cut = Open();
-        cut.Find(".dq-lead").TextContent.Should().StartWith("Checks an imported project without changing it");
-        cut.Find("label[for=dq-project]").TextContent.Should().Be("Project");
-        cut.Find("[data-testid=dq-workload]").TextContent.Should().StartWith("Workload:");
+        cut.Find("[data-testid=dq-purpose]").TextContent.Should().Be("Check that an imported project's numbers and texts are read correctly — nothing is changed.");
+        cut.Find(".ui-select-label").TextContent.Should().Be("Project");
+        cut.Find("[data-testid=dq-workload]").TextContent.Should().StartWith("3 checks on M2LB");
         cut.Find("[data-testid=dq-recent] h3").TextContent.Should().Be("Recent checks");
         cut.Find("[data-testid=dq-recent-run] button").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=dq-identities]"));
-        cut.Find("[data-testid=dq-results] thead").TextContent.Should().Contain("Check").And.Contain("Stage").And.Contain("Expected").And.Contain("Actual");
-        cut.Find("[data-testid=dq-identities] h3").TextContent.Should().Be("Requirement identities (dry run — nothing is changed)");
-        cut.Find("[data-testid=dq-download-md]").TextContent.Should().Be("Download Markdown");
+        cut.Find("[data-testid=dq-results] thead").TextContent.Should().Contain("Check").And.Contain("Expected").And.Contain("Found").And.Contain("Difference");
+        cut.Find("[data-testid=dq-identities] summary").TextContent.Should().Be("Requirement identities (dry run — nothing is changed)");
+        cut.Find("[data-testid=dq-download-md]").TextContent.Trim().Should().Be("Download Markdown");
 
         var source = File.ReadAllText(Path.Combine(FrontendRoot(), "BirkNext.Web", "Components", "DataQuality", "DataQualityCenter.razor"));
         foreach (var norwegian in new[] { "Kontroll", "Prosjekt<", "Last ned", "Avbryt", "Vis flere", "Siste kontroller", "Kildegrunnlag", "berørt", "feilet" })
             source.Should().NotContain(norwegian);
+    }
+
+    // ---- 2026-12-13 overhaul (user: «this feature also needs overhauling + UI fixes»; the picker showed «import:import-94416e7ddc535550») ----
+
+    [Fact]
+    public void DQ11_projects_are_shown_by_name_never_by_their_internal_key_in_the_picker_and_the_recent_list()
+    {
+        _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "") }, (string?)null));
+        var cut = Open();
+        var option = cut.Find($"[data-testid=dq-project] option[value='{Project}']");
+        option.TextContent.Should().StartWith("M2LB").And.Contain("imported").And.NotContain("import:");
+        cut.Find("[data-testid=dq-project]").GetAttribute("value").Should().Be(Project, "the only project is chosen");
+        cut.Find("[data-testid=dq-recent-project]").TextContent.Should().Be("M2LB");
+        cut.Find("[data-testid=dq]").TextContent.Should().NotContain("import:import-", "the internal key is never shown");
+    }
+
+    [Fact]
+    public void DQ12_the_workspace_names_the_import_and_its_open_project_is_chosen_first()
+    {
+        const string other = "import:import-other0000000001";
+        _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(([
+            new DataQualityProjectOption(other, other, [new DataQualityBaseline { Revision = 1, CapturedAt = Captured }]),
+            new DataQualityProjectOption(Project, Project, [new DataQualityBaseline { Revision = 2, CapturedAt = Captured }]),
+        ], (string?)null, false));
+        var lifecycle = new SddLifecycleState
+        {
+            CurrentProjectImportId = "import-dq0000000000001",
+            ProjectImports = [new SddProjectImportRecord { ImportId = "import-dq0000000000001", ProjectName = "Library", ArchiveFileName = "Library-main.zip", ImportedAt = Captured }],
+        };
+        var workspace = new Mock<IWorkspaceArtifactRepository>();
+        workspace.SetupGet(x => x.SddLifecycle).Returns(lifecycle);
+        Services.AddSingleton(workspace.Object);
+
+        var cut = Open();
+        cut.Find("[data-testid=dq-project]").GetAttribute("value").Should().Be(Project, "the open project is chosen first");
+        cut.Find($"[data-testid=dq-project] option[value='{Project}']").TextContent.Should().Be($"Library · Library-main.zip · imported {Captured.ToLocalTime():dd.MM.yyyy HH:mm} · open now");
+        cut.Find($"[data-testid=dq-project] option[value='{other}']").TextContent.Should().StartWith("Imported project (name not known)", "an unknown import gets a plain stand-in, not its key");
+    }
+
+    [Fact]
+    public void DQ13_the_catalog_is_a_plain_revision_and_date_with_the_fingerprint_only_small_and_in_the_tooltip()
+    {
+        var cut = Open();
+        var row = cut.Find("[data-testid=dq-baseline]");
+        row.QuerySelector(".ui-fact-row-label")!.TextContent.Should().Be("Specification catalog");
+        row.QuerySelector(".ui-fact-row-value")!.TextContent.Should().Be($"Revision 2 · imported {Captured.ToLocalTime():dd.MM.yyyy HH:mm}");
+        var hash = row.QuerySelector(".ui-fact-row-secondary")!;
+        hash.TextContent.Should().Be(Sha[..12]);
+        hash.GetAttribute("title").Should().Contain(Sha);
+        row.TextContent.Should().NotContain("archive").And.NotContain("the same baseline");
+    }
+
+    [Fact]
+    public void DQ14_checks_are_option_cards_with_select_all_and_none_and_Start_says_why_it_is_disabled()
+    {
+        var cut = Open();
+        cut.FindAll("[data-testid=dq-category]").Should().AllSatisfy(c => c.HasAttribute("checked").Should().BeTrue());
+        cut.Find("[data-testid=dq-category][data-category=SourceImport]").Closest(".ui-option-card")!.QuerySelector("[data-testid=dq-heavier]").Should().NotBeNull("the heavier check says so");
+        cut.Find("[data-testid=dq-select-all]").HasAttribute("disabled").Should().BeTrue("everything is already chosen");
+        cut.Find("[data-testid=dq-start]").HasAttribute("disabled").Should().BeFalse();
+
+        cut.Find("[data-testid=dq-select-none]").Click();
+        cut.FindAll("[data-testid=dq-category]").Should().AllSatisfy(c => c.HasAttribute("checked").Should().BeFalse());
+        cut.Find("[data-testid=dq-start]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=dq-start-why]").TextContent.Should().Be("Choose at least one check.");
+
+        cut.Find("[data-testid=dq-category][data-category=Dashboard]").Change(true);
+        cut.Find("[data-testid=dq-start]").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid=dq-workload]").TextContent.Should().Be("1 check on M2LB · reads the project's stored records once · nothing is changed");
+        _api.Setup(x => x.StartAsync(It.IsAny<DataQualityRunRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(((DataQualityRun?)null, "x"));
+        cut.Find("[data-testid=dq-start]").Click();
+        _api.Verify(x => x.StartAsync(It.Is<DataQualityRunRequest>(r => r.Categories.SequenceEqual(new[] { DataQualityCategory.Dashboard })), It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public void DQ15_with_several_projects_and_none_open_the_person_chooses_and_without_projects_the_page_says_to_import_one()
+    {
+        _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(([
+            new DataQualityProjectOption(Project, "M2LB", []), new DataQualityProjectOption("import:import-b", "Library", []),
+        ], (string?)null, false));
+        var cut = Open();
+        cut.Find("[data-testid=dq-start-why]").TextContent.Should().Be("Choose a project.");
+        cut.Find("[data-testid=dq-baseline] .ui-fact-row-value").TextContent.Should().Be("Choose a project first.");
+        cut.Find("[data-testid=dq-project]").Change(Project);
+        cut.Find("[data-testid=dq-baseline] .ui-fact-row-value").TextContent.Should().Be("No specification catalog — scenarios cannot be checked.");
+        cut.FindAll("[data-testid=dq-start-why]").Should().BeEmpty();
+
+        _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityProjectOption>(), (string?)null, false));
+        var empty = Open();
+        empty.Find("[data-testid=dq-no-projects]").TextContent.Should().Contain("No imported project yet");
+        empty.Find("[data-testid=dq-start-why]").TextContent.Should().Be("Import a project first.");
+        empty.FindAll("[data-testid=dq-project]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DQ16_a_result_is_a_card_with_the_outcome_a_next_step_and_groups_that_open_only_where_something_differs()
+    {
+        var withNext = Completed() with { Report = Completed().Report! with { FollowUps = ["Differences between stored data and the API: report the bug with this report (JSON) attached."] } };
+        _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "") }, (string?)null));
+        _api.Setup(x => x.GetAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((withNext, (string?)null));
+        var cut = Open();
+        cut.Find("[data-testid=dq-recent-run] td:nth-child(3)").TextContent.Should().Be("Failed");
+        cut.Find("[data-testid=dq-recent-run] button").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=dq-result]"));
+        cut.Find("[data-testid=dq-result] .ui-card-title").TextContent.Should().Contain("Result · M2LB");
+        cut.Find("[data-testid=dq-outcome]").TextContent.Should().Contain("Failed");
+        cut.Find("[data-testid=dq-next]").TextContent.Should().Contain("What to do next").And.Contain("report the bug");
+        cut.Find("[data-testid=dq-result-baseline]").TextContent.Should().Contain("Revision 2");
+        cut.Find("[data-testid=dq-group][data-category=Dashboard]").HasAttribute("open").Should().BeTrue("the dashboard group has a failed check");
+        cut.Find("[data-testid=dq-group][data-category=SourceImport]").HasAttribute("open").Should().BeFalse("nothing there failed");
+    }
+
+    [Fact]
+    public void DQ17_a_failed_project_read_offers_Retry()
+    {
+        _api.SetupSequence(x => x.ProjectsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((List<DataQualityProjectOption>?)null, "The server did not answer (500).", false))
+            .ReturnsAsync(([new DataQualityProjectOption(Project, "M2LB", [])], (string?)null, false));
+        var cut = Open();
+        cut.Find("[data-testid=dq-load-error]").TextContent.Should().Contain("The server did not answer (500).");
+        cut.Find("[data-testid=dq-start-why]").TextContent.Should().Contain("retry");
+        cut.Find("[data-testid=dq-retry]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dq-load-error]").Should().BeEmpty());
+        cut.Find("[data-testid=dq-project]").GetAttribute("value").Should().Be(Project);
     }
 
     private static string FrontendRoot() => BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot();

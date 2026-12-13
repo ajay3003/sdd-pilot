@@ -1,234 +1,332 @@
 @using BirkNext.DataQuality
+@using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @implements IDisposable
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 
-@* System Settings → Data Quality (2026-11-27): user-initiated, read-only audits. Nothing runs when the section opens; nothing in the business
-   domain is written. The page asks the server for the independent reference and the stored → API checks, and computes the API → UI stage
-   itself with the production dashboard code. *@
-<div class="settings-card settings-card-full-width dq" data-testid="dq">
-    <div class="settings-card-title">Data Quality</div>
-    <p class="dq-lead">Checks an imported project without changing it: the dashboard figures against an independent reference calculation, requirement identities
-        (a v2 dry run — nothing is migrated) and the stored source text against how the import read it. A check starts only when you start it.</p>
+@* System Settings → Data Quality (2026-11-27; overhauled 2026-12-13 with BirkNext.Ui). User-initiated, read-only checks: nothing runs when the
+   section opens and nothing in the business domain is written. Setup (project, catalog, checks) sits above the kit ActionBar; progress shows in
+   the bar; the result and the recent checks come after it. Projects are shown by name — never by their internal key. The server computes the
+   reference and the stored → API checks; the page computes the API → display stage with the production dashboard code. *@
+<Card Title="Data Quality" Icon="IconName.ClipboardCheckmark" Class="settings-card-full-width dq" data-testid="dq">
+    <p class="dq-lead" data-testid="dq-purpose">Check that an imported project's numbers and texts are read correctly — nothing is changed.</p>
+    <Details Summary="How it works" Icon="IconName.QuestionmarkCircle" Quiet="true" Open="_howOpen" OpenChanged="v => _howOpen = v" data-testid="dq-how">
+        <ul class="dq-how-list">
+            <li><strong>Dashboard figures:</strong> BirkNext counts the project's scenarios, test cases and coverage straight from the stored data, then compares that count with what the server returns and what the Testoversikt dashboard shows.</li>
+            <li><strong>Requirement identities:</strong> finds requirements that share an identity or point to more than one document, and shows how a future identity scheme would resolve them. Nothing is migrated.</li>
+            <li><strong>Source and import:</strong> reads the stored specification text again with a separate reader and compares it with what the import found.</li>
+            <li><strong>Results:</strong> Passed, Failed, Warning, Inconclusive (the data changed during the check) or Not verified (could not be checked — never counted as passed). Each difference lists the exact records.</li>
+            <li>Checks run on the server; others can keep using BirkNext. Only people who can change System Settings can run them. The newest 20 runs are kept.</li>
+        </ul>
+    </Details>
 
     @if (_forbidden)
     {
-        <p class="dq-msg dq-msg-warn" role="alert" data-testid="dq-forbidden">You do not have access to data quality checks. They need the same access as changing System Settings.</p>
+        <Alert Severity="AlertSeverity.Warning" Title="No access" data-testid="dq-forbidden">You do not have access to data quality checks. They need the same access as changing System Settings.</Alert>
     }
     else if (_api is null)
     {
-        <p class="dq-msg" data-testid="dq-unavailable">Data quality checks are not available in this installation.</p>
+        <Alert Severity="AlertSeverity.Info" data-testid="dq-unavailable">Data quality checks are not available in this installation.</Alert>
+    }
+    else if (!_loaded)
+    {
+        <div data-testid="dq-loading"><Skeleton Width="100%" Height="2.5rem" /></div>
     }
     else
     {
         <section class="dq-setup" aria-label="Choose what to check" data-testid="dq-setup">
-            <div class="dq-field">
-                <label for="dq-project">Project</label>
-                <select id="dq-project" value="@_project" @onchange="e => ChooseProject(e.Value?.ToString())" disabled="@Running" data-testid="dq-project">
-                    <option value="">Choose a project…</option>
-                    @foreach (var p in _projects) { <option value="@p.ProjectKey">@p.Name</option> }
-                </select>
-            </div>
-            <div class="dq-field">
-                <span class="dq-label" id="dq-baseline-label">Source baseline</span>
-                <span class="dq-baseline" aria-labelledby="dq-baseline-label" data-testid="dq-baseline">@BaselineText</span>
-            </div>
-            <fieldset class="dq-categories" disabled="@Running">
-                <legend>Checks</legend>
-                @foreach (var (category, label, hint) in Categories)
-                {
-                    var c = category;
-                    <label class="dq-check"><input type="checkbox" checked="@_categories.Contains(c)" @onchange="e => Toggle(c, e.Value is true)" data-testid="dq-category" data-category="@c" />
-                        <span><strong>@label</strong> <span class="dq-muted">@hint</span></span></label>
-                }
-            </fieldset>
-            <div class="dq-actions">
-                <button type="button" class="btn btn-primary" disabled="@(Running || string.IsNullOrEmpty(_project) || _categories.Count == 0)" @onclick="StartAsync" data-testid="dq-start">Start check</button>
-                <span class="dq-muted" data-testid="dq-workload">@Workload</span>
-            </div>
+            @if (_loadError is { } loadError)
+            {
+                <Alert Severity="AlertSeverity.Danger" Title="The projects could not be read" data-testid="dq-load-error">@loadError
+                    <div><Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.ArrowCirclepath" OnClick="LoadAsync" data-testid="dq-retry">Retry</Button></div></Alert>
+            }
+            else if (_projects.Count == 0)
+            {
+                <EmptyState Icon="IconName.FileImport" Title="No imported project yet" Message="Import a project in Prosjektkilder first; then you can check it here." Compact="true" data-testid="dq-no-projects">
+                    <Actions><Button Href="project-import" Variant="ButtonVariant.Secondary" Icon="IconName.ArrowRight">Open Prosjektkilder</Button></Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <Select Label="Project" Help="The imported project to check. The open project is chosen first." EmptyText="Choose a project …" Items="ProjectItems" Value="@(_project ?? "")"
+                        ValueChanged="ChooseProject" Disabled="Running" TestId="dq-project" Class="dq-project" />
+                <FactRow Label="Specification catalog" Icon="IconName.FileText" Value="@BaselineText" Tooltip="The same specification catalog the Testoversikt dashboard uses."
+                         Secondary="@BaselineHash" SecondaryTooltip="@BaselineHashTooltip" data-testid="dq-baseline" />
+            }
+
+            <OptionCardGroup Title="Checks" Description="Choose what to check. Each check reads the stored data only." data-testid="dq-checks">
+                <Actions>
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Disabled="@(Running || _categories.Count == Categories.Length)" Title="@(_categories.Count == Categories.Length ? "All checks are chosen." : "Choose every check.")"
+                            OnClick="SelectAll" data-testid="dq-select-all">Select all</Button>
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Disabled="@(Running || _categories.Count == 0)" Title="@(_categories.Count == 0 ? "No check is chosen." : "Clear every check.")"
+                            OnClick="SelectNone" data-testid="dq-select-none">Select none</Button>
+                </Actions>
+                <ChildContent>
+                    @foreach (var option in Categories)
+                    {
+                        var c = option.Category;
+                        <OptionCard Title="@option.Label" Description="@option.Plain" Help="@option.Help" Icon="option.Icon" Checked="_categories.Contains(c)" CheckedChanged="on => Toggle(c, on)"
+                                    DisabledReason="@(Running ? "Wait for the running check to finish." : null)" data-testid="dq-category" data-category="@c">
+                            <Tags>
+                                @if (option.Heavier) { <Tag Color="UiColor.Warning" Icon="IconName.Hourglass" Text="Heavier" Title="Reads all stored source text in the catalog; takes longer on large projects." data-testid="dq-heavier" /> }
+                            </Tags>
+                        </OptionCard>
+                    }
+                </ChildContent>
+            </OptionCardGroup>
         </section>
 
-        @if (_error is { } error) { <p class="dq-msg dq-msg-warn" role="alert" data-testid="dq-error">@error</p> }
-
-        @if (_run is { } run)
-        {
-            <section class="dq-progress" aria-live="polite" data-testid="dq-progress" data-state="@run.State">
-                <div><strong>@StateText(run.State)</strong> · @run.Progress.Phase</div>
-                <div class="dq-muted">@run.Progress.ChecksCompleted checks completed · @run.Progress.ChecksFailed failed · @Elapsed(run)</div>
-                @if (run.State == DataQualityRunState.Running)
+        <ActionBar Label="Start the check" DisabledReason="@StartBlockedReason" WhyTestId="dq-start-why" data-testid="dq-action">
+            <ChildContent>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(StartBlockedReason is not null)" Busy="Running"
+                        Title="@(StartBlockedReason ?? "Runs the chosen checks on the server. Nothing is changed.")" OnClick="StartAsync" data-testid="dq-start">Start check</Button>
+                @if (Running)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelAsync" data-testid="dq-cancel">Cancel</button>
+                    <Button Variant="ButtonVariant.Secondary" Icon="IconName.Stop" Title="Stops the check; nothing from it counts as passed." OnClick="CancelAsync" data-testid="dq-cancel">Cancel</Button>
                 }
-                @if (run.Error is { } runError) { <p class="dq-msg" data-testid="dq-run-error">@runError</p> }
-            </section>
-
-            @if (run.Report is { } report)
-            {
-                <section class="dq-summary" aria-label="Result" data-testid="dq-summary">
-                    @foreach (var s in Statuses)
-                    {
-                        <span class="dq-badge dq-@s.ToString().ToLowerInvariant()" data-testid="dq-count" data-status="@s">@StatusText(s) <strong>@report.Count(s)</strong></span>
-                    }
-                    <span class="dq-muted">Source baseline: @report.Baseline.Label · @report.FinishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")@(report.Consistent ? "" : " · data changed during the run")</span>
-                    <span class="dq-downloads">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick='() => DownloadAsync("md")' data-testid="dq-download-md">Download Markdown</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick='() => DownloadAsync("json")' data-testid="dq-download-json">Download JSON</button>
-                    </span>
-                </section>
-
-                <section class="dq-results" aria-label="Checks" data-testid="dq-results">
-                    <div class="dq-filters">
-                        <input type="search" placeholder="Search checks and records…" aria-label="Search checks" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" data-testid="dq-search" />
-                        <select aria-label="Status" value="@(_status?.ToString() ?? "")" @onchange="e => _status = Enum.TryParse<DataQualityStatus>(e.Value?.ToString(), out var st) ? st : null" data-testid="dq-filter-status">
-                            <option value="">All statuses</option>
-                            @foreach (var s in Statuses) { <option value="@s">@StatusText(s)</option> }
-                        </select>
-                        <select aria-label="Category" value="@(_category?.ToString() ?? "")" @onchange="e => _category = Enum.TryParse<DataQualityCategory>(e.Value?.ToString(), out var c) ? c : null" data-testid="dq-filter-category">
-                            <option value="">All categories</option>
-                            @foreach (var (c, label, _) in Categories) { <option value="@c">@label</option> }
-                        </select>
-                    </div>
-                    <table class="dq-table">
-                        <thead><tr><th>Status</th><th>Check</th><th>Stage</th><th>Expected</th><th>Actual</th><th>Diff</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var c in VisibleChecks(report))
-                            {
-                                var check = c; var open = _open.Contains(check.Id);
-                                <tr data-testid="dq-check" data-id="@check.Id" data-status="@check.Status">
-                                    <td><span class="dq-badge dq-@check.Status.ToString().ToLowerInvariant()">@StatusText(check.Status)</span></td>
-                                    <td>@check.Metric<div class="dq-muted">@check.Scope</div></td>
-                                    <td>@StageText(check.Stage)</td>
-                                    <td>@(check.Expected ?? "—")</td><td>@(check.Actual ?? "—")</td><td>@(check.Difference ?? "—")</td>
-                                    <td><button type="button" class="msb-link" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleOpen(check.Id)" data-testid="dq-check-toggle">@(open ? "Hide" : $"Details ({check.Records.Count + check.RecordsOmitted})")</button></td>
-                                </tr>
-                                @if (open)
-                                {
-                                    <tr class="dq-detail" data-testid="dq-check-detail"><td colspan="7">
-                                        <p>@check.Explanation</p>
-                                        <p class="dq-muted"><strong>Counting rule:</strong> @check.Contract@(check.Cause == DataQualityCause.None ? "" : $" · Cause: {CauseText(check.Cause)}")</p>
-                                        @if (check.Records.Count > 0)
-                                        {
-                                            <ul class="dq-records">
-                                                @foreach (var r in check.Records.Where(r => MatchesSearch(r)).Take(_recordLimit))
-                                                {
-                                                    <li data-testid="dq-record"><strong>@r.Kind</strong>: <code>@r.Key</code>@(r.Path is { } p && p != r.Key ? $" · {p}" : "")@(r.Text is { } t ? $" — {t}" : "")</li>
-                                                }
-                                            </ul>
-                                            @if (check.Records.Count(MatchesSearch) > _recordLimit) { <button type="button" class="msb-link" @onclick="() => _recordLimit += 100" data-testid="dq-more-records">Show more</button> }
-                                            @if (check.RecordsOmitted > 0) { <p class="dq-muted">@check.RecordsOmitted more records are only in the JSON report.</p> }
-                                        }
-                                    </td></tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
-                </section>
-
-                @if (report.Kpis.Count > 0)
+            </ChildContent>
+            <SummaryContent>
+                <span data-testid="dq-workload">@Workload</span>
+                @if (_run is { } run)
                 {
-                    <section class="dq-ui" aria-label="Dashboard figures in the browser" data-testid="dq-ui">
-                        <h3>Dashboard figures: API → display</h3>
-                        <p class="dq-muted">The browser calculates the figures with the dashboard's own code from the same API response and compares them with the reference. A figure that is wrong in both the API and the display is caught, because the reference is calculated from the stored data.</p>
-                        @if (_ui is null) { <p class="dq-muted" data-testid="dq-ui-pending">@(_uiError ?? "Loading the dashboard figures…")</p> }
+                    <span class="dq-progress" aria-live="polite" data-testid="dq-progress" data-state="@run.State">
+                        @if (run.State == DataQualityRunState.Running)
+                        {
+                            <ProgressBar Label="Check progress" Value="@Math.Min(run.Progress.PhasesDone.Count, PhaseCount(run))" Max="@PhaseCount(run)" Size="UiSize.Sm"
+                                         ValueText="@($"{Math.Min(run.Progress.PhasesDone.Count, PhaseCount(run))} of {PhaseCount(run)} steps done")" Class="dq-progress-bar" />
+                        }
+                        <StatusPill Text="@StateText(run.State)" Color="StateColor(run.State)" Pulse="@(run.State == DataQualityRunState.Running)" />
+                        <span>@run.Progress.Phase · @run.Progress.ChecksCompleted checks completed · @run.Progress.ChecksFailed failed · @Elapsed(run)</span>
+                    </span>
+                }
+            </SummaryContent>
+        </ActionBar>
+
+        <div class="dq-after">
+        @if (_error is { } error) { <Alert Severity="AlertSeverity.Danger" data-testid="dq-error">@error</Alert> }
+
+        @if (_run is { } shown)
+        {
+            @if (shown.Error is { } runError) { <Alert Severity="@(shown.State == DataQualityRunState.Cancelled ? AlertSeverity.Info : AlertSeverity.Danger)" data-testid="dq-run-error">@runError</Alert> }
+
+            @if (shown.Report is { } report)
+            {
+                var outcome = Outcome(shown.State, report.Count(DataQualityStatus.Pass), report.Count(DataQualityStatus.Fail), report.Count(DataQualityStatus.Warning),
+                    report.Count(DataQualityStatus.Inconclusive), report.Count(DataQualityStatus.NotVerified));
+                <Card Title="@($"Result · {ProjectName(report.ProjectKey)}")" HeadingLevel="3" Icon="IconName.ClipboardCheckmark" Class="dq-result" data-testid="dq-result">
+                    <Actions>
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Title="The whole report as a Markdown file." OnClick='() => DownloadAsync("md")' data-testid="dq-download-md">Download Markdown</Button>
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Title="The whole report with every record, as a JSON file." OnClick='() => DownloadAsync("json")' data-testid="dq-download-json">Download JSON</Button>
+                    </Actions>
+                    <ChildContent>
+                        <div class="dq-summary" aria-label="Result" data-testid="dq-summary">
+                            <StatusPill Text="@outcome.Text" Color="outcome.Color" Strong="true" data-testid="dq-outcome" />
+                            @foreach (var s in Statuses)
+                            {
+                                <Tag Color="@(report.Count(s) == 0 ? UiColor.Neutral : StatusColor(s))" Icon="StatusIcon(s)" Title="@StatusHelp(s)" data-testid="dq-count" data-status="@s">@StatusText(s) <strong>@report.Count(s)</strong></Tag>
+                            }
+                        </div>
+                        <FactRow Label="Checked" Icon="IconName.Clock" Value="@($"{report.FinishedAt.ToLocalTime():dd.MM.yyyy HH:mm} · {BaselineLabel(report.Baseline)}{(report.Consistent ? "" : " · the data changed during the check")}")"
+                                 Tooltip="When the check finished and which specification catalog it read." data-testid="dq-result-baseline" />
+
+                        @if (report.FollowUps.Count > 0)
+                        {
+                            <Alert Severity="AlertSeverity.Info" Title="What to do next" Live="false" data-testid="dq-next">
+                                <ul class="dq-list">@foreach (var s in report.FollowUps) { <li>@s</li> }</ul>
+                            </Alert>
+                        }
                         else
                         {
-                            <table class="dq-table">
-                                <thead><tr><th>Status</th><th>Figure</th><th>Expected (reference)</th><th>Shown in the dashboard</th><th>Counting rule</th></tr></thead>
-                                <tbody>
-                                    @foreach (var u in _ui)
-                                    {
-                                        <tr data-testid="dq-ui-row" data-id="@u.Kpi.Id" data-status="@u.Status">
-                                            <td><span class="dq-badge dq-@u.Status.ToString().ToLowerInvariant()">@StatusText(u.Status)</span></td>
-                                            <td>@u.Kpi.Metric</td><td>@(u.Kpi.Expected?.ToString() ?? "—")</td><td>@(u.Actual?.ToString() ?? "—")</td><td class="dq-muted">@u.Kpi.Contract</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            <p class="dq-muted" data-testid="dq-next">@(report.Count(DataQualityStatus.Fail) > 0 ? "Open the failed checks below to see the records that differ." : "Nothing to do: no check found a difference.")</p>
                         }
-                    </section>
-                }
 
-                @if (report.Identities.Count > 0)
-                {
-                    var affected = report.Identities.Where(i => i.Resolution != IdentityResolution.NotAffected && (_resolution is null || i.Resolution == _resolution)
-                        && (_search.Length == 0 || $"{i.RequirementId} {i.SpecificationPath} {i.V1} {i.V2}".Contains(_search, StringComparison.OrdinalIgnoreCase))).ToList();
-                    <section class="dq-identities" aria-label="Requirement identities" data-testid="dq-identities">
-                        <h3>Requirement identities (dry run — nothing is changed)</h3>
                         <div class="dq-filters">
-                            <select aria-label="Resolution" value="@(_resolution?.ToString() ?? "")" @onchange="e => _resolution = Enum.TryParse<IdentityResolution>(e.Value?.ToString(), out var r) ? r : null" data-testid="dq-filter-resolution">
-                                <option value="">All affected</option>
-                                <option value="@IdentityResolution.Unique">Unique (UNIQUE)</option>
-                                <option value="@IdentityResolution.Ambiguous">Ambiguous (AMBIGUOUS)</option>
-                                <option value="@IdentityResolution.Unresolved">Unresolved (UNRESOLVED)</option>
-                            </select>
-                            <span class="dq-muted" data-testid="dq-identity-count">@affected.Count affected · @report.Identities.Count(i => i.Resolution == IdentityResolution.NotAffected) not affected</span>
+                            <SearchInput Label="Search checks and records" Placeholder="Search checks and records…" Value="@_search" ValueChanged="v => _search = v" data-testid="dq-search" />
+                            <Select AriaLabel="Status" Help="Show only checks with this result." EmptyText="All results" Items="StatusItems" Value="@(_status?.ToString() ?? "")"
+                                    ValueChanged="v => _status = Enum.TryParse<DataQualityStatus>(v, out var st) ? st : null" TestId="dq-filter-status" />
+                            <Select AriaLabel="Check" Help="Show only one kind of check." EmptyText="All checks" Items="CategoryItems" Value="@(_category?.ToString() ?? "")"
+                                    ValueChanged="v => _category = Enum.TryParse<DataQualityCategory>(v, out var c) ? c : null" TestId="dq-filter-category" />
                         </div>
-                        <table class="dq-table">
-                            <thead><tr><th>Status</th><th>Requirement</th><th>Specification</th><th>v1</th><th>v2 (proposed)</th><th>Docs</th><th>Relations</th></tr></thead>
-                            <tbody>
-                                @foreach (var i in affected.Take(_identityLimit))
-                                {
-                                    <tr data-testid="dq-identity" data-resolution="@i.Resolution" title="@i.Note">
-                                        <td><span class="dq-badge dq-@ResolutionClass(i.Resolution)">@ResolutionText(i.Resolution)</span></td>
-                                        <td>@(i.RequirementId.Length > 0 ? i.RequirementId : "—")</td><td class="dq-path">@i.SpecificationPath</td>
-                                        <td><code>@i.V1</code></td><td><code>@(i.V2.Length > 0 ? i.V2 : "—")</code></td><td>@i.DocumentsWithSameV1</td>
-                                        <td class="dq-muted">@i.TestCases.Count test cases · @i.PlanItems.Count test plan items · @i.ReadinessDecisions.Count readiness decisions · @i.Approvals.Count approvals · @i.Executions.Count executions</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                        @if (affected.Count > _identityLimit) { <button type="button" class="msb-link" @onclick="() => _identityLimit += 100" data-testid="dq-more-identities">Show more (@(affected.Count - _identityLimit) left)</button> }
-                    </section>
-                }
 
-                @if (report.Skipped.Count + report.FollowUps.Count > 0)
-                {
-                    <section class="dq-followups" data-testid="dq-followups">
-                        @if (report.Skipped.Count > 0) { <h3>Not checked</h3><ul>@foreach (var s in report.Skipped) { <li>@s</li> }</ul> }
-                        @if (report.FollowUps.Count > 0) { <h3>Recommended follow-up</h3><ul>@foreach (var s in report.FollowUps) { <li>@s</li> }</ul> }
-                    </section>
-                }
+                        <div class="dq-results" data-testid="dq-results">
+                            @foreach (var group in VisibleChecks(report).GroupBy(c => c.Category).OrderBy(g => Array.FindIndex(Categories, o => o.Category == g.Key)))
+                            {
+                                var key = group.Key;
+                                var problems = group.Count(c => c.Status is DataQualityStatus.Fail or DataQualityStatus.Warning or DataQualityStatus.Inconclusive);
+                                <Details Open="IsGroupOpen(key)" OpenChanged="v => SetGroupOpen(key, v)" data-testid="dq-group" data-category="@key">
+                                    <SummaryContent>
+                                        <span class="dq-group-summary"><strong>@CategoryLabel(key)</strong>
+                                            <Tag Color="@(problems > 0 ? UiColor.Danger : UiColor.Success)" Text="@(problems > 0 ? $"{problems} to look at" : "No differences")" />
+                                            <span class="dq-muted">@group.Count() checks</span></span>
+                                    </SummaryContent>
+                                    <ChildContent>
+                                        <Table Caption="@($"{CategoryLabel(key)} checks")" Compact="true">
+                                            <thead><tr><th scope="col">Result</th><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Found</th><th scope="col">Difference</th><th scope="col"><span class="ui-visually-hidden">Details</span></th></tr></thead>
+                                            <tbody>
+                                                @foreach (var c in group)
+                                                {
+                                                    var check = c; var open = _open.Contains(check.Id);
+                                                    <tr data-testid="dq-check" data-id="@check.Id" data-status="@check.Status">
+                                                        <td><Tag Color="StatusColor(check.Status)" Icon="StatusIcon(check.Status)" Text="@StatusText(check.Status)" Title="@StatusHelp(check.Status)" /></td>
+                                                        <td>@check.Metric<div class="dq-muted" title="@StageHelp(check.Stage)">@StageText(check.Stage)@(check.Scope.Length > 0 ? $" · {check.Scope}" : "")</div></td>
+                                                        <td>@(check.Expected ?? "—")</td><td>@(check.Actual ?? "—")</td><td>@(check.Difference ?? "—")</td>
+                                                        <td><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" aria-expanded="@(open ? "true" : "false")" Title="What was compared and the records behind it."
+                                                                    OnClick="() => ToggleOpen(check.Id)" data-testid="dq-check-toggle">@(open ? "Hide" : $"Details ({check.Records.Count + check.RecordsOmitted})")</Button></td>
+                                                    </tr>
+                                                    @if (open)
+                                                    {
+                                                        <tr class="dq-detail" data-testid="dq-check-detail"><td colspan="6">
+                                                            @if (check.Explanation.Length > 0) { <p>@check.Explanation</p> }
+                                                            <p class="dq-muted"><strong>Counting rule:</strong> @(check.Contract.Length > 0 ? check.Contract : "—")@(check.Cause == DataQualityCause.None ? "" : $" · Likely cause: {CauseText(check.Cause)}")</p>
+                                                            @if (check.Records.Count > 0)
+                                                            {
+                                                                <ul class="dq-records">
+                                                                    @foreach (var r in check.Records.Where(r => MatchesSearch(r)).Take(_recordLimit))
+                                                                    {
+                                                                        <li data-testid="dq-record"><strong>@r.Kind</strong>: <code>@r.Key</code>@(r.Path is { } p && p != r.Key ? $" · {p}" : "")@(r.Text is { } t ? $" — {t}" : "")</li>
+                                                                    }
+                                                                </ul>
+                                                                @if (check.Records.Count(MatchesSearch) > _recordLimit) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" OnClick="() => _recordLimit += 100" data-testid="dq-more-records">Show more</Button> }
+                                                                @if (check.RecordsOmitted > 0) { <p class="dq-muted">@check.RecordsOmitted more records are only in the JSON report.</p> }
+                                                            }
+                                                        </td></tr>
+                                                    }
+                                                }
+                                            </tbody>
+                                        </Table>
+                                    </ChildContent>
+                                </Details>
+                            }
+                            @if (!VisibleChecks(report).Any()) { <p class="dq-muted" data-testid="dq-no-match">No check matches the filter.</p> }
+                        </div>
+
+                        @if (report.Kpis.Count > 0)
+                        {
+                            <Details Summary="Dashboard figures as the browser shows them" Open="_uiOpen" OpenChanged="v => _uiOpen = v" data-testid="dq-ui">
+                                <p class="dq-muted">The browser calculates the figures with the dashboard's own code and compares them with the independent count. A figure that is wrong both on the server and in the dashboard is still caught.</p>
+                                @if (_ui is null) { <p class="dq-muted" data-testid="dq-ui-pending">@(_uiError ?? "Loading the dashboard figures…")</p> }
+                                else
+                                {
+                                    <Table Caption="Dashboard figures" Compact="true">
+                                        <thead><tr><th scope="col">Result</th><th scope="col">Figure</th><th scope="col">Expected</th><th scope="col">Shown in the dashboard</th><th scope="col">Counting rule</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var u in _ui)
+                                            {
+                                                <tr data-testid="dq-ui-row" data-id="@u.Kpi.Id" data-status="@u.Status">
+                                                    <td><Tag Color="StatusColor(u.Status)" Icon="StatusIcon(u.Status)" Text="@StatusText(u.Status)" Title="@StatusHelp(u.Status)" /></td>
+                                                    <td>@u.Kpi.Metric</td><td>@(u.Kpi.Expected?.ToString() ?? "—")</td><td>@(u.Actual?.ToString() ?? "—")</td><td class="dq-muted">@u.Kpi.Contract</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </Table>
+                                }
+                            </Details>
+                        }
+
+                        @if (report.Identities.Count > 0)
+                        {
+                            var affected = report.Identities.Where(i => i.Resolution != IdentityResolution.NotAffected && (_resolution is null || i.Resolution == _resolution)
+                                && (_search.Length == 0 || $"{i.RequirementId} {i.SpecificationPath} {i.V1} {i.V2}".Contains(_search, StringComparison.OrdinalIgnoreCase))).ToList();
+                            <Details Summary="Requirement identities (dry run — nothing is changed)" Open="_identitiesOpen" OpenChanged="v => _identitiesOpen = v" data-testid="dq-identities">
+                                <div class="dq-filters">
+                                    <Select AriaLabel="Resolution" Help="Show only requirements with this outcome." EmptyText="All affected" Items="ResolutionItems" Value="@(_resolution?.ToString() ?? "")"
+                                            ValueChanged="v => _resolution = Enum.TryParse<IdentityResolution>(v, out var r) ? r : null" TestId="dq-filter-resolution" />
+                                    <span class="dq-muted" data-testid="dq-identity-count">@affected.Count affected · @report.Identities.Count(i => i.Resolution == IdentityResolution.NotAffected) not affected</span>
+                                </div>
+                                <Table Caption="Requirement identities" Compact="true">
+                                    <thead><tr><th scope="col">Outcome</th><th scope="col">Requirement</th><th scope="col">Specification</th><th scope="col" title="The identity BirkNext uses today (v1).">Current id</th>
+                                        <th scope="col" title="The identity a source-aware scheme would give (v2, simulated).">Proposed id</th><th scope="col" title="Documents that share the current id.">Documents</th><th scope="col">Linked to</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var i in affected.Take(_identityLimit))
+                                        {
+                                            <tr data-testid="dq-identity" data-resolution="@i.Resolution" title="@i.Note">
+                                                <td><Tag Color="ResolutionColor(i.Resolution)" Text="@ResolutionText(i.Resolution)" Title="@ResolutionHelp(i.Resolution)" /></td>
+                                                <td>@(i.RequirementId.Length > 0 ? i.RequirementId : "—")</td><td class="dq-path">@i.SpecificationPath</td>
+                                                <td><code>@i.V1</code></td><td><code>@(i.V2.Length > 0 ? i.V2 : "—")</code></td><td>@i.DocumentsWithSameV1</td>
+                                                <td class="dq-muted">@i.TestCases.Count test cases · @i.PlanItems.Count testplan items · @i.ReadinessDecisions.Count readiness decisions · @i.Approvals.Count approvals · @i.Executions.Count executions</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </Table>
+                                @if (affected.Count > _identityLimit) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" OnClick="() => _identityLimit += 100" data-testid="dq-more-identities">Show more (@(affected.Count - _identityLimit) left)</Button> }
+                            </Details>
+                        }
+
+                        @if (report.Skipped.Count > 0)
+                        {
+                            <Details Summary="@($"Not checked ({report.Skipped.Count})")" Quiet="true" Open="_skippedOpen" OpenChanged="v => _skippedOpen = v" data-testid="dq-followups">
+                                <ul class="dq-list">@foreach (var s in report.Skipped) { <li>@s</li> }</ul>
+                            </Details>
+                        }
+                    </ChildContent>
+                </Card>
             }
         }
 
-        <section class="dq-recent" aria-label="Recent checks" data-testid="dq-recent">
-            <h3>Recent checks</h3>
-            @if (_recent.Count == 0) { <p class="dq-muted" data-testid="dq-recent-empty">No checks have been run yet.</p> }
+        </div>
+
+        <section class="dq-recent" aria-labelledby="dq-recent-title" data-testid="dq-recent">
+            <h3 id="dq-recent-title" class="dq-recent-title">Recent checks</h3>
+            @if (_recent.Count == 0)
+            {
+                <EmptyState Icon="IconName.Clock" Compact="true" Title="No checks yet" Message="Checks you start appear here, newest first." data-testid="dq-recent-empty" />
+            }
             else
             {
-                <ul>
-                    @foreach (var r in _recent)
-                    {
-                        var id = r.RunId;
-                        <li data-testid="dq-recent-run"><button type="button" class="msb-link" disabled="@Running" @onclick="() => OpenAsync(id)">@r.StartedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @r.ProjectKey</button>
-                            <span class="dq-muted">@StateText(r.State) · @r.Pass PASS · @r.Fail FAIL · @r.Warning WARNING · @r.Inconclusive INCONCLUSIVE · @r.NotVerified NOT VERIFIED</span></li>
-                    }
-                </ul>
+                <Table Caption="Recent checks" Compact="true">
+                    <thead><tr><th scope="col">When</th><th scope="col">Project</th><th scope="col">Outcome</th><th scope="col">Results</th><th scope="col"><span class="ui-visually-hidden">Open</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _recent)
+                        {
+                            var id = r.RunId;
+                            var o = Outcome(r.State, r.Pass, r.Fail, r.Warning, r.Inconclusive, r.NotVerified);
+                            <tr data-testid="dq-recent-run" data-id="@id" class="@(_run?.RunId == id ? "dq-recent-current" : null)">
+                                <td>@r.StartedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                <td data-testid="dq-recent-project">@ProjectName(r.ProjectKey)</td>
+                                <td><Tag Color="o.Color" Text="@o.Text" /></td>
+                                <td class="dq-muted">@r.Pass passed · @r.Fail failed@(r.Warning + r.Inconclusive > 0 ? $" · {r.Warning + r.Inconclusive} to look at" : "")@(r.NotVerified > 0 ? $" · {r.NotVerified} not verified" : "")</td>
+                                <td><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Disabled="Running" Title="@(Running ? "Wait for the running check to finish." : "Show this check's result.")"
+                                            OnClick="() => OpenAsync(id)">Open</Button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </Table>
             }
         </section>
     }
-</div>
+</Card>
 
 @code {
     /// <summary>Poll interval while a run is in progress (tests set it to zero).</summary>
     [Parameter] public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
-    private static readonly (DataQualityCategory Category, string Label, string Hint)[] Categories =
+    private sealed record CategoryOption(DataQualityCategory Category, string Label, string Plain, string Help, IconName Icon, bool Heavier);
+
+    private static readonly CategoryOption[] Categories =
     [
-        (DataQualityCategory.Dashboard, "Dashboard figures", "stored data → API → display, against an independent reference"),
-        (DataQualityCategory.RequirementIdentity, "Requirement identities", "shared v1 identities, ambiguous relations, simulated v2"),
-        (DataQualityCategory.SourceImport, "Source and import", "stored source text read again with a separate reference reader"),
+        new(DataQualityCategory.Dashboard, "Dashboard figures", "The numbers on the Testoversikt dashboard match a fresh count of the stored data.",
+            "Stored data → API → display, each compared with an independent reference calculation.", IconName.BarChart, false),
+        new(DataQualityCategory.RequirementIdentity, "Requirement identities", "Each requirement can be told apart, so test cases and approvals point to the right one.",
+            "Shared v1 identities, ambiguous relations and a simulated v2 resolution (dry run — nothing is migrated).", IconName.Link, false),
+        new(DataQualityCategory.SourceImport, "Source and import", "The imported specification texts say the same as the stored source files.",
+            "The stored source text is read again with a separate reference reader and compared with the import's parse.", IconName.FileText, true),
     ];
     private static readonly DataQualityStatus[] Statuses = [DataQualityStatus.Pass, DataQualityStatus.Fail, DataQualityStatus.Warning, DataQualityStatus.Inconclusive, DataQualityStatus.NotVerified];
+    private static readonly IReadOnlyList<Select.Item> StatusItems = [.. Statuses.Select(s => new Select.Item(s.ToString(), StatusText(s)))];
+    private static readonly IReadOnlyList<Select.Item> CategoryItems = [.. Categories.Select(c => new Select.Item(c.Category.ToString(), c.Label))];
+    private static readonly IReadOnlyList<Select.Item> ResolutionItems =
+        [.. new[] { IdentityResolution.Unique, IdentityResolution.Ambiguous, IdentityResolution.Unresolved }.Select(r => new Select.Item(r.ToString(), ResolutionText(r)))];
 
     private IDataQualityApiService? _api;
+    private IWorkspaceArtifactRepository? _workspace;
     private List<DataQualityProjectOption> _projects = [];
     private List<DataQualityRunSummary> _recent = [];
     private readonly HashSet<DataQualityCategory> _categories = [DataQualityCategory.Dashboard, DataQualityCategory.RequirementIdentity, DataQualityCategory.SourceImport];
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
-    private string? _project, _error, _uiError;
-    private bool _forbidden;
+    private readonly Dictionary<DataQualityCategory, bool> _groupOpen = [];
+    private string? _project, _error, _uiError, _loadError;
+    private bool _forbidden, _loaded, _howOpen, _uiOpen = true, _identitiesOpen, _skippedOpen;
     private DataQualityRun? _run;
     private List<DataQualityUiStage.Comparison>? _ui;
     private string _search = string.Empty;
@@ -239,39 +337,138 @@
     private CancellationTokenSource? _poll;
 
     private bool Running => _run?.State == DataQualityRunState.Running;
+    private DataQualityProjectOption? Chosen => _projects.FirstOrDefault(p => p.ProjectKey == _project);
 
-    private string BaselineText => _projects.FirstOrDefault(p => p.ProjectKey == _project) is { } p
-        ? p.Baselines.FirstOrDefault() is { } b ? $"Latest specification catalog: {b.Label} (the same baseline the dashboard uses)" : "No specification catalog — scenarios cannot be checked."
-        : "Choose a project.";
+    // ---- names: never the internal key when a name is known ----
 
-    private string Workload => _categories.Count == 0 ? "Choose at least one check."
-        : _categories.Contains(DataQualityCategory.SourceImport) ? "Workload: heavier — reads all stored source text in the baseline. Runs on the server; others can keep using BirkNext meanwhile."
-        : "Workload: medium — reads the project's stored records once. Runs on the server.";
+    private SddProjectImportRecord? ImportOf(string key) =>
+        ProjectImportScope.ImportIdOf(key) is { } id ? _workspace?.SddLifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) : null;
+
+    /// <summary>What people read for a project: the workspace's name for the import, else the server's (archive) name, else a plain stand-in.</summary>
+    internal string ProjectName(string key)
+    {
+        if (ImportOf(key) is { ProjectName.Length: > 0 } record) return record.ProjectName;
+        if (_projects.FirstOrDefault(p => p.ProjectKey == key) is { } p && p.Name.Length > 0 && p.Name != key) return p.Name;
+        return ProjectImportScope.IsImport(key) ? "Imported project (name not known)" : key;
+    }
+
+    private DateTimeOffset? ImportedAt(DataQualityProjectOption p) => ImportOf(p.ProjectKey)?.ImportedAt ?? p.ImportedAt ?? p.Baselines.LastOrDefault()?.CapturedAt;
+
+    private string OptionText(DataQualityProjectOption p)
+    {
+        var name = ProjectName(p.ProjectKey);
+        var archive = ImportOf(p.ProjectKey)?.ArchiveFileName is { Length: > 0 } a ? a : p.ArchiveFileName;
+        var parts = new List<string> { name };
+        if (archive is { Length: > 0 } && !string.Equals(System.IO.Path.GetFileNameWithoutExtension(archive), name, StringComparison.OrdinalIgnoreCase)) parts.Add(archive);
+        if (ImportedAt(p) is { } at) parts.Add($"imported {at.ToLocalTime():dd.MM.yyyy HH:mm}");
+        if (ImportOf(p.ProjectKey) is { } r && r.ImportId == _workspace?.SddLifecycle.CurrentProjectImportId) parts.Add("open now");
+        return string.Join(" · ", parts);
+    }
+
+    private IReadOnlyList<Select.Item> ProjectItems => [.. _projects.Select(p => new Select.Item(p.ProjectKey, OptionText(p)))];
+
+    // ---- baseline ----
+
+    private DataQualityBaseline? Baseline => Chosen?.Baselines.FirstOrDefault();
+
+    private string BaselineText => Chosen is null ? "Choose a project first."
+        : Baseline is { } b ? BaselineLabel(b) : "No specification catalog — scenarios cannot be checked.";
+
+    internal static string BaselineLabel(DataQualityBaseline b) => b.Revision is { } rev
+        ? $"Revision {rev}{(b.CapturedAt is { } at ? $" · imported {at.ToLocalTime():dd.MM.yyyy HH:mm}" : "")}"
+        : b.Label.Length > 0 ? b.Label : "Not known";
+
+    private string? BaselineHash => Baseline?.ArchiveSha256 is { Length: >= 12 } sha ? sha[..12] : null;
+    private string? BaselineHashTooltip => Baseline?.ArchiveSha256 is { Length: > 0 } sha ? $"Archive fingerprint (SHA-256): {sha}" : null;
+
+    // ---- the action ----
+
+    private string? StartBlockedReason =>
+        Running ? "A check is running — wait for it or cancel it."
+        : _loadError is not null ? "The projects could not be read — retry above."
+        : _projects.Count == 0 ? "Import a project first."
+        : _project is null ? "Choose a project."
+        : _categories.Count == 0 ? "Choose at least one check."
+        : null;
+
+    private string Workload
+    {
+        get
+        {
+            if (_categories.Count == 0 || _project is null) return "Nothing is changed by a check.";
+            var n = _categories.Count;
+            var what = _categories.Contains(DataQualityCategory.SourceImport) ? "reads all stored source text" : "reads the project's stored records once";
+            var last = _recent.Where(r => r.ProjectKey == _project && r.State == DataQualityRunState.Completed && r.FinishedAt is not null)
+                .OrderByDescending(r => r.StartedAt).FirstOrDefault();
+            var took = last is { FinishedAt: { } f } ? $" · last time it took {Duration(f - last.StartedAt)}" : "";
+            return $"{n} check{(n == 1 ? "" : "s")} on {ProjectName(_project)} · {what}{took} · nothing is changed";
+        }
+    }
+
+    private static string Duration(TimeSpan t) => t.TotalSeconds < 60 ? $"{Math.Max(1, (int)Math.Round(t.TotalSeconds))} s" : $"about {Math.Max(1, (int)Math.Round(t.TotalMinutes))} min";
+
+    /// <summary>The steps a run reports as done: reading the snapshot, then one per chosen check.</summary>
+    private static int PhaseCount(DataQualityRun run) => 1 + Math.Max(1, run.Categories.Count);
 
     protected override async Task OnInitializedAsync()
     {
         _api = Services.GetService<IDataQualityApiService>();
+        _workspace = Services.GetService<IWorkspaceArtifactRepository>();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         if (_api is null) return;
         var (projects, error, forbidden) = await _api.ProjectsAsync();
         _forbidden = forbidden;
         if (forbidden) return;
-        _projects = projects ?? []; _error = error;
-        _project = _projects.Count == 1 ? _projects[0].ProjectKey : null;
+        _projects = projects ?? [];
+        _loadError = projects is null ? error ?? "The server did not answer." : null;
+        _project ??= DefaultProject();
         var (recent, _) = await _api.RecentAsync();
         _recent = recent ?? [];
+        _loaded = true;
+    }
+
+    /// <summary>The open project when it can be checked; else the only one; else none (the person chooses).</summary>
+    private string? DefaultProject()
+    {
+        var open = ProjectImportScope.For(_workspace?.SddLifecycle.CurrentProjectImportId);
+        if (open is not null && _projects.Any(p => p.ProjectKey == open)) return open;
+        if (_workspace?.CurrentProject is { Length: > 0 } current && _projects.Any(p => p.ProjectKey == current)) return current;
+        return _projects.Count == 1 ? _projects[0].ProjectKey : null;
     }
 
     private void ChooseProject(string? key) => _project = string.IsNullOrEmpty(key) ? null : key;
     private void Toggle(DataQualityCategory c, bool on) { if (on) _categories.Add(c); else _categories.Remove(c); }
+    private void SelectAll() { foreach (var c in Categories) _categories.Add(c.Category); }
+    private void SelectNone() => _categories.Clear();
     private void ToggleOpen(string id) { if (!_open.Remove(id)) _open.Add(id); _recordLimit = 100; }
+
+    /// <summary>A group opens by itself once when its run is shown (when it has something to look at); after that only the person opens or closes it.</summary>
+    private bool IsGroupOpen(DataQualityCategory c) => _groupOpen.TryGetValue(c, out var open) && open;
+    private void SetGroupOpen(DataQualityCategory c, bool open) => _groupOpen[c] = open;
+
+    private void ShowRun(DataQualityRun run)
+    {
+        var first = _run?.RunId != run.RunId || _run.Report is null;
+        _run = run;
+        if (first && run.Report is { } report)
+        {
+            _groupOpen.Clear();
+            foreach (var g in report.Checks.GroupBy(c => c.Category))
+                _groupOpen[g.Key] = g.Any(c => c.Status is DataQualityStatus.Fail or DataQualityStatus.Warning or DataQualityStatus.Inconclusive);
+        }
+    }
 
     private async Task StartAsync()
     {
-        if (_api is null || _project is null) return;
+        if (_api is null || _project is null || StartBlockedReason is not null) return;
         _error = null; _ui = null; _uiError = null; _open.Clear();
-        var (run, error) = await _api.StartAsync(new DataQualityRunRequest(_project, [.. _categories]));
+        var (run, error) = await _api.StartAsync(new DataQualityRunRequest(_project, [.. Categories.Select(c => c.Category).Where(_categories.Contains)]));
         if (run is null) { _error = error ?? "The check could not be started."; return; }
-        _run = run;
+        ShowRun(run);
         await PollAsync(run.RunId);
     }
 
@@ -280,7 +477,9 @@
         if (_api is null) return;
         var (run, error) = await _api.GetAsync(runId);
         if (run is null) { _error = error ?? "The check no longer exists."; return; }
-        _run = run; _ui = null; _uiError = null; _open.Clear(); _project = run.ProjectKey;
+        _error = null; _ui = null; _uiError = null; _open.Clear();
+        ShowRun(run);
+        if (_projects.Any(p => p.ProjectKey == run.ProjectKey)) _project = run.ProjectKey;
         if (run.State == DataQualityRunState.Running) await PollAsync(runId);
         else await UiStageAsync();
     }
@@ -293,7 +492,7 @@
         {
             try { await Task.Delay(PollInterval, ct); } catch (TaskCanceledException) { return; }
             var (run, error) = await _api.GetAsync(runId, ct);
-            if (run is not null) _run = run; else if (error is not null) { _error = error; break; }
+            if (run is not null) ShowRun(run); else if (error is not null) { _error = error; break; }
             StateHasChanged();
         }
         if (_run is { State: not DataQualityRunState.Running })
@@ -308,19 +507,19 @@
     private async Task UiStageAsync()
     {
         if (_run?.Report is not { Kpis.Count: > 0 } report || _api is null) return;
-        if (Services.GetService<ITestPlanSuggestionsApiService>() is not { } plans) { _uiError = "The dashboard data cannot be read here: API → display was not checked (NOT VERIFIED)."; return; }
+        if (Services.GetService<ITestPlanSuggestionsApiService>() is not { } plans) { _uiError = "The dashboard data cannot be read here, so the figures in the browser were not checked (Not verified)."; return; }
         var (overview, error) = await plans.OverviewAsync(report.ProjectKey);
-        if (overview is null) { _uiError = $"The dashboard data could not be loaded ({error ?? "unknown error"}): API → display was not checked (NOT VERIFIED)."; return; }
+        if (overview is null) { _uiError = $"The dashboard data could not be loaded ({error ?? "unknown error"}), so the figures in the browser were not checked (Not verified)."; return; }
         _ui = DataQualityUiStage.Compare(overview, report.Kpis);
         var (updated, _) = await _api.UiValuesAsync(report.RunId, [.. _ui.Select(u => new DataQualityUiValue(u.Kpi.Id, u.Actual))]);
-        if (updated is not null) _run = updated;
+        if (updated is not null) ShowRun(updated);
     }
 
     private async Task CancelAsync()
     {
         if (_api is null || _run is null) return;
         var (run, _) = await _api.CancelAsync(_run.RunId);
-        if (run is not null) _run = run;
+        if (run is not null) ShowRun(run);
     }
 
     private async Task DownloadAsync(string format)
@@ -338,17 +537,60 @@
 
     private static string Elapsed(DataQualityRun run) => $"{((run.FinishedAt ?? DateTimeOffset.UtcNow) - run.StartedAt).TotalSeconds:0} s";
 
+    private static string CategoryLabel(DataQualityCategory c) => Categories.FirstOrDefault(o => o.Category == c)?.Label ?? c.ToString();
+
+    // ---- plain words (technical terms only in tooltips) ----
+
+    internal sealed record RunOutcome(string Text, UiColor Color);
+
+    internal static RunOutcome Outcome(DataQualityRunState state, int pass, int fail, int warning, int inconclusive, int notVerified) => state switch
+    {
+        DataQualityRunState.Running => new("Running", UiColor.Info),
+        DataQualityRunState.Cancelled => new("Cancelled", UiColor.Neutral),
+        DataQualityRunState.Failed => new("Could not finish", UiColor.Danger),
+        _ when fail > 0 => new("Failed", UiColor.Danger),
+        _ when warning + inconclusive > 0 => new("Needs a look", UiColor.Warning),
+        _ when pass == 0 => new("Not verified", UiColor.Neutral),
+        _ when notVerified > 0 => new("Passed · some not verified", UiColor.Success),
+        _ => new("Passed", UiColor.Success),
+    };
+
     public static string StatusText(DataQualityStatus s) => s switch
     {
-        DataQualityStatus.Pass => "PASS", DataQualityStatus.Fail => "FAIL", DataQualityStatus.Warning => "WARNING", DataQualityStatus.Inconclusive => "INCONCLUSIVE", _ => "NOT VERIFIED",
+        DataQualityStatus.Pass => "Passed", DataQualityStatus.Fail => "Failed", DataQualityStatus.Warning => "Warning", DataQualityStatus.Inconclusive => "Inconclusive", _ => "Not verified",
+    };
+    private static string StatusHelp(DataQualityStatus s) => s switch
+    {
+        DataQualityStatus.Pass => "Matches the independent count (PASS).",
+        DataQualityStatus.Fail => "Differs from the independent count (FAIL).",
+        DataQualityStatus.Warning => "Looks off, but is not clearly wrong (WARNING).",
+        DataQualityStatus.Inconclusive => "The data changed during the check or the evidence is not enough (INCONCLUSIVE).",
+        _ => "Could not be checked; never counts as passed (NOT VERIFIED).",
+    };
+    private static UiColor StatusColor(DataQualityStatus s) => s switch
+    {
+        DataQualityStatus.Pass => UiColor.Success, DataQualityStatus.Fail => UiColor.Danger, DataQualityStatus.Warning => UiColor.Warning, DataQualityStatus.Inconclusive => UiColor.Info, _ => UiColor.Neutral,
+    };
+    private static IconName StatusIcon(DataQualityStatus s) => s switch
+    {
+        DataQualityStatus.Pass => IconName.CheckmarkCircle, DataQualityStatus.Fail => IconName.XMarkOctagon, DataQualityStatus.Warning => IconName.ExclamationmarkTriangle,
+        DataQualityStatus.Inconclusive => IconName.QuestionmarkCircle, _ => IconName.MinusCircle,
     };
     private static string StateText(DataQualityRunState s) => s switch
     {
         DataQualityRunState.Running => "Running", DataQualityRunState.Completed => "Completed", DataQualityRunState.Cancelled => "Cancelled", _ => "Failed",
     };
+    private static UiColor StateColor(DataQualityRunState s) => s switch
+    {
+        DataQualityRunState.Running => UiColor.Info, DataQualityRunState.Completed => UiColor.Success, DataQualityRunState.Cancelled => UiColor.Neutral, _ => UiColor.Danger,
+    };
     private static string StageText(DataQualityStage s) => s switch
     {
-        DataQualityStage.SourceToStored => "Source → stored", DataQualityStage.StoredToApi => "Stored → API", DataQualityStage.ApiToUi => "API → display", _ => "Identity",
+        DataQualityStage.SourceToStored => "Import", DataQualityStage.StoredToApi => "Server", DataQualityStage.ApiToUi => "Dashboard", _ => "Identity",
+    };
+    private static string StageHelp(DataQualityStage s) => s switch
+    {
+        DataQualityStage.SourceToStored => "Source text → stored parse.", DataQualityStage.StoredToApi => "Stored records → API.", DataQualityStage.ApiToUi => "API → display.", _ => "Requirement identity dry run.",
     };
     private static string CauseText(DataQualityCause c) => c switch
     {
@@ -359,11 +601,18 @@
     };
     private static string ResolutionText(IdentityResolution r) => r switch
     {
-        IdentityResolution.Unique => "UNIQUE", IdentityResolution.Ambiguous => "AMBIGUOUS", IdentityResolution.Unresolved => "UNRESOLVED", _ => "NOT AFFECTED",
+        IdentityResolution.Unique => "Resolvable", IdentityResolution.Ambiguous => "Ambiguous", IdentityResolution.Unresolved => "Unresolved", _ => "Not affected",
     };
-    private static string ResolutionClass(IdentityResolution r) => r switch
+    private static string ResolutionHelp(IdentityResolution r) => r switch
     {
-        IdentityResolution.Unique => "pass", IdentityResolution.Ambiguous => "warning", IdentityResolution.Unresolved => "fail", _ => "notverified",
+        IdentityResolution.Unique => "The proposed id points to exactly one document (UNIQUE).",
+        IdentityResolution.Ambiguous => "More than one document could be meant (AMBIGUOUS).",
+        IdentityResolution.Unresolved => "No document matches (UNRESOLVED).",
+        _ => "The current id is already unique (NOT AFFECTED).",
+    };
+    private static UiColor ResolutionColor(IdentityResolution r) => r switch
+    {
+        IdentityResolution.Unique => UiColor.Success, IdentityResolution.Ambiguous => UiColor.Warning, IdentityResolution.Unresolved => UiColor.Danger, _ => UiColor.Neutral,
     };
 
     public void Dispose() { _poll?.Cancel(); _poll?.Dispose(); }

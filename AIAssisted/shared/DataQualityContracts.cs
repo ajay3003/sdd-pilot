@@ -153,4 +153,10 @@ public sealed record DataQualityReport
 public sealed record DataQualityRunSummary(string RunId, string ProjectKey, DataQualityRunState State, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     int Pass, int Fail, int Warning, int Inconclusive, int NotVerified, string Baseline);
 
-public sealed record DataQualityProjectOption(string ProjectKey, string Name, List<DataQualityBaseline> Baselines);
+/// <summary>A project that can be checked. <see cref="Name"/> is what people read (2026-12-13: never the internal key when a name is known);
+/// <see cref="ArchiveFileName"/> and <see cref="ImportedAt"/> say which import it is.</summary>
+public sealed record DataQualityProjectOption(string ProjectKey, string Name, List<DataQualityBaseline> Baselines)
+{
+    public string? ArchiveFileName { get; init; }
+    public DateTimeOffset? ImportedAt { get; init; }
+}

@@ -24,16 +24,41 @@ public sealed class DataQualityController(DataQualityRunCoordinator runs) : Cont
     public async Task<ActionResult<List<DataQualityProjectOption>>> Projects([FromServices] AppDbContext db, CancellationToken ct)
     {
         var catalogs = await db.SpecificationCatalogs.AsNoTracking()
-            .Select(c => new { c.Id, c.ProjectKey, c.Revision, c.ArchiveSha256, c.CapturedAt }).ToListAsync(ct);
+            .Select(c => new { c.Id, c.ProjectKey, c.Revision, c.ArchiveSha256, c.CapturedAt, c.SnapshotId }).ToListAsync(ct);
         var discovered = await db.ScenarioDiscoveryResults.AsNoTracking().Select(d => new { d.ProjectKey, d.ApplicationKey }).Distinct().ToListAsync(ct);
+        // 2026-12-13 (user: the picker showed «import:import-94416e7ddc535550»): the archive an import came from names it. Only the small index
+        // columns are read, never the stored source.
+        var archives = (await db.SourceSchemaArtifacts.AsNoTracking()
+            .Select(a => new { a.SnapshotId, a.ProjectImportId, a.SourceArchiveName, a.CapturedAt }).ToListAsync(ct))
+            .Select(a => new ProjectArchive(a.SnapshotId, a.ProjectImportId, a.SourceArchiveName, a.CapturedAt)).ToList();
         var keys = catalogs.Select(c => c.ProjectKey).Concat(discovered.Select(d => d.ProjectKey)).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal);
-        return keys.Select(k => new DataQualityProjectOption(k, k, [.. catalogs.Where(c => c.ProjectKey == k).OrderByDescending(c => c.Revision).Take(10).Select(c => new DataQualityBaseline
+        return keys.Select(k =>
         {
-            CatalogId = c.Id, CatalogProjectKey = c.ProjectKey, Revision = c.Revision, ArchiveSha256 = c.ArchiveSha256, CapturedAt = c.CapturedAt,
-            Application = discovered.FirstOrDefault(d => d.ProjectKey == k && d.ApplicationKey is not null)?.ApplicationKey,
-            Label = $"Revision {c.Revision} · {c.CapturedAt:yyyy-MM-dd HH:mm}{(c.ArchiveSha256 is { Length: >= 12 } sha ? $" · archive {sha[..12]}" : "")}",
-        })])).ToList();
+            var mine = catalogs.Where(c => c.ProjectKey == k).OrderByDescending(c => c.Revision).ToList();
+            var archive = ArchiveOf(k, [.. mine.Where(c => c.SnapshotId is not null).Select(c => c.SnapshotId!.Value)], archives);
+            return new DataQualityProjectOption(k, NameOf(k, archive), [.. mine.Take(10).Select(c => new DataQualityBaseline
+            {
+                CatalogId = c.Id, CatalogProjectKey = c.ProjectKey, Revision = c.Revision, ArchiveSha256 = c.ArchiveSha256, CapturedAt = c.CapturedAt,
+                Application = discovered.FirstOrDefault(d => d.ProjectKey == k && d.ApplicationKey is not null)?.ApplicationKey,
+                Label = $"Revision {c.Revision} · {c.CapturedAt:yyyy-MM-dd HH:mm}{(c.ArchiveSha256 is { Length: >= 12 } sha ? $" · archive {sha[..12]}" : "")}",
+            })])
+            { ArchiveFileName = archive?.ArchiveName is { Length: > 0 } a ? a : null, ImportedAt = archive?.CapturedAt ?? mine.LastOrDefault()?.CapturedAt };
+        }).ToList();
     }
+
+    internal sealed record ProjectArchive(Guid SnapshotId, string? ProjectImportId, string ArchiveName, DateTimeOffset CapturedAt);
+
+    /// <summary>The archive a project was imported from: by its import id (<c>import:{id}</c>), else by a snapshot its catalog was read from.</summary>
+    internal static ProjectArchive? ArchiveOf(string projectKey, IReadOnlyCollection<Guid> snapshotIds, IReadOnlyList<ProjectArchive> archives)
+    {
+        var importId = projectKey.StartsWith("import:", StringComparison.Ordinal) ? projectKey["import:".Length..] : null;
+        return archives.Where(a => a.ArchiveName.Length > 0 && ((importId is not null && a.ProjectImportId == importId) || snapshotIds.Contains(a.SnapshotId)))
+            .OrderBy(a => a.CapturedAt).FirstOrDefault();
+    }
+
+    /// <summary>What people read: the archive name without «.zip»; a key that is not an import id is already a name. The key stays the value.</summary>
+    internal static string NameOf(string projectKey, ProjectArchive? archive) =>
+        archive is { ArchiveName.Length: > 0 } ? System.IO.Path.GetFileNameWithoutExtension(archive.ArchiveName) : projectKey;
 
     [HttpPost("runs")]
     public ActionResult<DataQualityRun> Start([FromBody] DataQualityRunRequest request)

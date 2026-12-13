@@ -387,6 +387,26 @@ public sealed class DataQualityTests
         typeof(DataQualityController).GetMethods().SelectMany(m => m.GetCustomAttributes(typeof(AllowAnonymousAttribute), true)).Should().BeEmpty();
     }
 
+    /// <summary>2026-12-13 (user: the project picker showed «import:import-94416e7ddc535550»): a project is named by the archive it was imported
+    /// from — matched by its import id, else by a snapshot its catalog was read from — and a key without a known archive stays as it is.</summary>
+    [Fact]
+    public void DQ19b_a_project_is_named_by_its_imported_archive_not_by_its_internal_key()
+    {
+        var snapshot = Guid.NewGuid();
+        List<DataQualityController.ProjectArchive> archives =
+        [
+            new(Guid.NewGuid(), "import-other", "Other.zip", DateTimeOffset.UtcNow),
+            new(Guid.NewGuid(), "import-94416e7ddc535550", "M2LB.zip", new DateTimeOffset(2026, 12, 13, 13, 44, 0, TimeSpan.Zero)),
+            new(snapshot, null, "Library.zip", DateTimeOffset.UtcNow),
+        ];
+        var byImport = DataQualityController.ArchiveOf("import:import-94416e7ddc535550", [], archives);
+        DataQualityController.NameOf("import:import-94416e7ddc535550", byImport).Should().Be("M2LB");
+        byImport!.CapturedAt.Should().Be(new DateTimeOffset(2026, 12, 13, 13, 44, 0, TimeSpan.Zero));
+        DataQualityController.NameOf("sample:x", DataQualityController.ArchiveOf("sample:x", [snapshot], archives)).Should().Be("Library");
+        DataQualityController.NameOf("import:import-unknown", DataQualityController.ArchiveOf("import:import-unknown", [], archives)).Should().Be("import:import-unknown",
+            "without a known archive the page names the project from the workspace");
+    }
+
     // ---- 15. cancellation, partial runs, store ----
 
     [Fact]
