@@ -93,7 +93,6 @@
     "Pages/TestDataPage.razor": 2
   },
   "inline-colour": {
-    "Pages/Admin/SystemSettings.razor": 5,
     "Pages/ArtifactTraceability.razor": 1,
     "Pages/QualityReview.razor": 2
   },
@@ -151,7 +150,6 @@
     "Components/DeliveryWorkspace.razor": 9,
     "Components/DeltaResultCard.razor": 1,
     "Components/DependencyHealthResult.razor": 15,
-    "Components/DiagnosticPageRenderer.razor": 10,
     "Components/DocumentArtifactRow.razor": 1,
     "Components/DocumentView.razor": 10,
     "Components/DocumentationDriftPanel.razor": 4,
@@ -291,7 +289,6 @@
     "Components/ProjectSelector.razor": 1,
     "Components/WorkspaceActionsMenu.razor": 2,
     "Components/WorkspaceManager.razor": 3,
-    "Pages/Admin/SystemSettings.razor": 1,
     "Pages/DeclaredIntegrationJourneys.razor": 1,
     "Pages/ManualTestingRun.razor": 1,
     "Pages/SampleProjects.razor": 2,
@@ -432,7 +429,7 @@
     "Layout/NavMenu.razor": 8,
     "Layout/WorkspaceSaveIndicator.razor": 1,
     "Layout/WorkspaceScopeNotice.razor": 2,
-    "Pages/Admin/SystemSettings.razor": 13,
+    "Pages/Admin/SystemSettings.razor": 12,
     "Pages/AiGeneratedCodeReview.razor": 11,
     "Pages/AllModules.razor": 1,
     "Pages/ApiQualityReview.razor": 9,

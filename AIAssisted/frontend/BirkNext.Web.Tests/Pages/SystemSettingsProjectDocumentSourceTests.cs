@@ -225,11 +225,73 @@ public sealed class SystemSettingsProjectDocumentSourceTests : BunitContext
         JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
         var cut = Open("Runtime Diagnostics");
 
-        cut.WaitForAssertion(() => cut.FindAll("button").Any(b => b.TextContent.Trim() == "Reset Workspace").Should().BeTrue());
-        cut.FindAll("button").First(b => b.TextContent.Trim() == "Reset Workspace").Click();
+        // 2026-12-13 (Diagnostics overhaul): sentence case, inside the collapsed «Developer actions» (the details body is in the DOM).
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=runtime-reset-workspace]").Should().ContainSingle());
+        cut.Find("[data-testid=runtime-reset-workspace]").TextContent.Trim().Should().Be("Reset workspace");
+        cut.Find("[data-testid=runtime-reset-workspace]").Click();
 
         cut.WaitForAssertion(() => _workspace.Get(WorkspaceArtifactKind.Tasks).Should().BeNull());
         _workspace.CurrentProject.Should().Be("autorisasjon", "the selected project is persisted identity, not session state");
+    }
+
+    // 2026-12-13 (Diagnostics overhaul; user screenshot: «Overall Status: Warning» beside «Warnings 0»): the headline comes from the counts.
+    [Fact]
+    public void RuntimeDiagnosticsHeadlineNeverClaimsAWarningThatIsNotCounted()
+    {
+        var cut = Open("Runtime Diagnostics");
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=diag-headline]").Should().ContainSingle());
+        cut.FindAll("[data-testid=diag-warning-count]").Should().BeEmpty("nothing in an empty session is a warning");
+        cut.Find("[data-testid=diag-headline]").TextContent.Should().NotContainEquivalentOf("warning");
+        cut.Find("[data-testid=diag-summary]").TextContent.Should().NotContain("Overall Status");
+        cut.FindAll(".ss-health-sev").Should().BeEmpty("rows use the kit CheckRow, statuses in sentence case");
+        Text(cut).Should().NotContain("NOT EVALUATED").And.NotContain("Runtime Summary");
+    }
+
+    // Empty facts read «Info» and «not run» reads «Not run» — neither is «Not evaluated» nor a problem; healthy groups start closed.
+    [Fact]
+    public void RuntimeDiagnosticsGroupsAndEmptyStates()
+    {
+        var cut = Open("Runtime Diagnostics");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=diag-group]").Should().NotBeEmpty());
+
+        var groups = cut.FindAll("[data-testid=diag-group]").ToDictionary(g => g.GetAttribute("data-group")!);
+        groups.Keys.Should().Contain(["Workspace", "Markdown engine", "Runtime services", "Analysis sessions", "Application"]);
+        groups["Runtime services"].HasAttribute("open").Should().BeFalse("all services answered: the group starts closed");
+        groups["Runtime services"].QuerySelector(".diag-group-line")!.TextContent.Should().Be("5 passed");
+        var selected = cut.FindAll("[data-testid=diag-row]").First(r => r.QuerySelector(".ui-check-row-label")!.TextContent == "Selected project");
+        selected.QuerySelector(".ui-check-row-status")!.TextContent.Trim().Should().Be("Info");
+        var traceability = cut.FindAll("[data-testid=diag-row]").First(r => r.QuerySelector(".ui-check-row-label")!.TextContent == "Requirements Traceability");
+        traceability.QuerySelector(".ui-check-row-status")!.TextContent.Trim().Should().Be("Not run");
+        var imported = cut.FindAll("[data-testid=diag-row]").First(r => r.QuerySelector(".ui-check-row-id")?.TextContent == "WorkspaceArtifactRepository");
+        imported.QuerySelector(".ui-check-row-label")!.TextContent.Should().Be("Imported files", "a plain label first, the class name under it");
+    }
+
+    // Developer actions come after the checks, start closed, and a destructive action does nothing when the confirmation is declined.
+    [Fact]
+    public void RuntimeDeveloperActionsAreLastCollapsedAndAskFirst()
+    {
+        _workspace.Set(WorkspaceArtifactKind.Tasks, "# Tasks");
+        JSInterop.Setup<bool>("confirm", _ => true).SetResult(false);
+        var cut = Open("Runtime Diagnostics");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=runtime-dev-actions]").Should().ContainSingle());
+
+        var actions = cut.Find("[data-testid=runtime-dev-actions]");
+        actions.HasAttribute("open").Should().BeFalse("developer actions start collapsed");
+        cut.Markup.IndexOf("data-testid=\"runtime-dev-actions\"", StringComparison.Ordinal)
+            .Should().BeGreaterThan(cut.Markup.LastIndexOf("data-testid=\"diag-group\"", StringComparison.Ordinal), "the actions come after every group");
+        cut.Markup.IndexOf("data-testid=\"runtime-export\"", StringComparison.Ordinal)
+            .Should().BeLessThan(cut.Markup.IndexOf("data-testid=\"diag-group\"", StringComparison.Ordinal), "Export sits in the summary, above the checks");
+        actions.QuerySelectorAll(".ui-btn").Select(b => b.TextContent.Trim())
+            .Should().Equal("Reset workspace", "Clear runtime sessions", "Clear analysis sessions", "Clear caches");
+        actions.QuerySelectorAll(".ui-btn").Should().OnlyContain(b => b.ClassList.Contains("ui-btn-secondary") && b.ClassList.Contains("ui-color-danger"),
+            "danger outline, not full red");
+
+        cut.Find("[data-testid=runtime-reset-workspace]").Click();
+
+        JSInterop.Invocations.Should().Contain(i => i.Identifier == "confirm");
+        _workspace.Get(WorkspaceArtifactKind.Tasks).Should().NotBeNull("declined: nothing is cleared");
+        cut.FindAll("[data-testid=diag-message]").Should().BeEmpty();
     }
 
     private sealed class FakeResolver(string slug, IReadOnlyDictionary<string, string> files) : ISampleProjectDocumentResolver

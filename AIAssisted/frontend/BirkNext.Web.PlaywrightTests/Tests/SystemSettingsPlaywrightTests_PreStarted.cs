@@ -110,26 +110,24 @@ public sealed class SystemSettingsPlaywrightTests_PreStarted : IAsyncLifetime
         await page.GotoAsync($"{_fixture.FrontendUrl}/admin/system-settings?section=maintenance",
             new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 60000 });
 
-        // The Maintenance diagnostic section (the old "text=Maintenance" → ../.. root matched the settings navigation first).
-        var root = page.Locator(".dev-diag-section").Filter(new() { HasText = "Reset capability and database mode" });
+        // 2026-12-13 (Diagnostics overhaul): the shared page is a kit StatusSummary + kit CheckRows (was a .dev-diag-section with a
+        // settings-table and .ss-health-sev badges). Maintenance has one section named like the page, so its rows render without a group.
+        var root = page.Locator("[data-testid=diag-page]").Filter(new() { HasText = "Reset capability and database mode" });
         await root.WaitForAsync(new LocatorWaitForOptions { Timeout = 120000 });
+        (await root.Locator("[data-testid=diag-summary]").CountAsync()).Should().Be(1);
 
-        // Verify diagnostic section contains table
-        (await root.Locator(".settings-table").CountAsync()).Should().BeGreaterThan(0);
-
-        // Verify rows contain Database Reset and Database Mode with their values
-        var resetRow = root.Locator("tr:has-text('Reset capability')");
+        var resetRow = root.Locator("[data-testid=diag-row]").Filter(new() { HasText = "Reset capability" });
         (await resetRow.CountAsync()).Should().Be(1);
-        (await resetRow.Locator("td:has-text('Allowed')").CountAsync()).Should().Be(1);
-        (await resetRow.Locator(".ss-health-sev").CountAsync()).Should().Be(1);
+        (await resetRow.Locator(".ui-check-row-value-text").InnerTextAsync()).Should().MatchRegex("Allowed|Not allowed");
+        (await resetRow.Locator(".ui-check-row-status .ui-tag").CountAsync()).Should().Be(1);
 
-        var modeRow = root.Locator("tr:has-text('Database mode')");
+        var modeRow = root.Locator("[data-testid=diag-row]").Filter(new() { HasText = "Database mode" });
         (await modeRow.CountAsync()).Should().Be(1);
-        (await modeRow.Locator("td:has-text('Local')").CountAsync()).Should().Be(1);
-        (await modeRow.Locator(".ss-health-sev").CountAsync()).Should().Be(1);
+        (await modeRow.Locator(".ui-check-row-value-text").CountAsync()).Should().Be(1);
+        (await modeRow.Locator(".ui-check-row-status .ui-tag").CountAsync()).Should().Be(1);
 
-        // Verify status badges are compact (not full page width)
-        var badges = root.Locator(".ss-health-sev");
+        // Verify status tags are compact (not full page width)
+        var badges = root.Locator(".ui-check-row-status .ui-tag");
         var badgeWidth = await badges.First.EvaluateAsync<float>("el => el.getBoundingClientRect().width");
         badgeWidth.Should().BeLessThan(120);
 

@@ -56,8 +56,8 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
     {
         var cut = RenderEnvironmentDiagnostics();
 
-        cut.Markup.Should().Contain("Overall Status");
-        cut.Markup.Should().Contain("Not Run");
+        // 2026-12-13 (Diagnostics overhaul): the kit StatusSummary says «Not run yet» (was the «Overall Status: Not Run» pill).
+        cut.Find("[data-testid=diag-headline]").TextContent.Should().Be("Not run yet");
         cut.Markup.Should().Contain("Diagnostics have not been executed yet.");
         cut.Markup.Should().NotContain(">Fail<");
     }
@@ -230,7 +230,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
         cut.Find("[data-testid=diag-info-count]").TextContent.Should().Contain("3");
         cut.Markup.Should().Contain("Active Workspace Loaded");
         cut.Markup.Should().Contain("Current Workspace Saved/Unsaved");
-        var rowBadges = cut.FindAll(".ss-health-sev").Select(badge => badge.TextContent.Trim()).ToList();
+        var rowBadges = cut.FindAll("[data-testid=diag-row] .ui-check-row-status").Select(badge => badge.TextContent.Trim()).ToList();
         rowBadges.Count(badge => badge == "Not evaluated").Should().Be(3);
         rowBadges.Should().NotContain("Info").And.NotContain("Unavailable");
     }
@@ -271,7 +271,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
             .Click();
 
         cut.Markup.Should().Contain("System Diagnostics");
-        cut.Markup.Should().Contain("Checks Executed");
+        cut.Find("[data-testid=diag-total-count]").TextContent.Should().EndWith("checks run");
         cut.Markup.Should().Contain("Application");
         cut.Markup.Should().Contain("Frontend");
         cut.Markup.Should().Contain("Backend");

@@ -555,7 +555,15 @@ public class SettingsItemDto
     [JsonPropertyName("description")] public string Description { get; set; } = "";
     [JsonPropertyName("recommendation")] public string? Recommendation { get; set; }
     [JsonPropertyName("isRequired")] public bool IsRequired { get; set; }
+    /// <summary>2026-12-13 (Diagnostics overhaul, frontend only): what kind of fact an <see cref="SystemSettingsStatus.Info"/> row is — not
+    /// evaluated (the default, as the backend means it), not run in this session, or simply empty («None selected», «0»).</summary>
+    [JsonIgnore] public DiagnosticInfoKind InfoKind { get; set; }
+    /// <summary>Frontend only: the technical name (class or service) shown in monospace under the plain <see cref="Name"/>.</summary>
+    [JsonIgnore] public string? TechnicalId { get; set; }
 }
+
+/// <summary>What an Info row says: Not evaluated, Not run, or Info (an empty state, not a check).</summary>
+public enum DiagnosticInfoKind { NotEvaluated, NotRun, Empty }
 
 public class StatusSummaryDto
 {

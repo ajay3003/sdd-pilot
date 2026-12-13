@@ -31,9 +31,9 @@ public sealed class LiveDOMInspectionTest : IAsyncLifetime
 
         // Check for structured presentation elements
         var hasSsStatusPill = await page.Locator(".ss-status-pill").CountAsync() > 0;
-        var hasSettingsTable = await page.Locator("table.settings-table").CountAsync() > 0;
-        var hasHealthSev = await page.Locator(".ss-health-sev").CountAsync() > 0;
-        var hasDevDiagSection = await page.Locator(".dev-diag-section").CountAsync() > 0;
+        var hasSettingsTable = await page.Locator("[data-testid=diag-row]").CountAsync() > 0; // 2026-12-13: kit CheckRow (was table.settings-table)
+        var hasHealthSev = await page.Locator(".ui-check-row-status .ui-tag").CountAsync() > 0; // kit Tag (was .ss-health-sev)
+        var hasDevDiagSection = await page.Locator("[data-testid=diag-summary]").CountAsync() > 0; // kit StatusSummary (was .dev-diag-section)
 
         // Check for raw concatenation
         var bodyContent = await page.ContentAsync();

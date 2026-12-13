@@ -1,6 +1,14 @@
 @using BirkNext.Web.Services
+@* The shared page of every System Settings › Diagnostics section built from sections of checks (System, Environment, Runtime, Documentation
+   Health, ReviewContext Validation, Maintenance).
+   2026-12-13 (Diagnostics overhaul; user: overlapping text, seven narrow cards, «Warning» beside «Warnings 0», red buttons on top):
+   1. explanation and the Run button (setup above the action);
+   2. kit StatusSummary — one headline computed from the counts (never contradicts them), count tags in sentence case, SummaryActions (Copy/Export);
+   3. one full-width group per section (kit Details): groups with a failed, warning or unavailable check open, healthy groups closed with a
+      one-line summary; each check a kit CheckRow (plain name + technical name, one-line value, status in sentence case);
+   4. ChildContent (Developer actions, Danger Zone) after the results when ContentAfterStatus. *@
 
-<section class="settings-card settings-card-full-width" aria-labelledby="@TitleId">
+<section class="settings-card settings-card-full-width diag-page" aria-labelledby="@TitleId" data-testid="diag-page">
     <h2 class="settings-card-title" id="@TitleId">@Title</h2>
     @if (!string.IsNullOrWhiteSpace(Description))
     {
@@ -9,140 +17,59 @@
 
     @if (!string.IsNullOrWhiteSpace(Message))
     {
-        <div class="notification notification-success" role="status">@Message</div>
+        <Alert Severity="AlertSeverity.Success" Compact="true" data-testid="diag-message">@Message</Alert>
     }
 
     @if (ShowRunArea && OnRun.HasDelegate)
     {
-        <div class="diag-actions">
-            <PrimaryButton OnClick="OnRun" Disabled="@IsRunning">
-                @(IsRunning ? RunningLabel : RunLabel)
-            </PrimaryButton>
+        <ActionBar Label="@RunAreaTitle" Summary="@RunSummary">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="@IsRunning" OnClick="() => OnRun.InvokeAsync()" data-testid="diag-run">@(IsRunning ? RunningLabel : RunLabel)</Button>
             @Actions
-        </div>
+        </ActionBar>
     }
     else if (ShowRunArea && Actions is not null)
     {
-        <div class="diag-actions">
-            @Actions
-        </div>
+        <div class="diag-actions">@Actions</div>
     }
 
     @if (!ContentAfterStatus) { @ChildContent }
 
     @if (!HasRun)
     {
-        <div class="diag-status-section diag-status-section-empty" role="status">
-            <div class="ss-status-bar">
-                <span class="ss-status-pill">
-                    <span class="ss-status-label">Overall Status</span>
-                    <span class="ss-status-value">Not Run</span>
-                </span>
-            </div>
-            <p class="diag-status-note">@NotRunText</p>
-        </div>
+        <StatusSummary Headline="Not run yet" Status="CheckState.Info" Note="@NotRunText" HeadlineTestId="diag-headline" data-testid="diag-summary" />
     }
     else
     {
-        <div class="diag-status-section">
-            <div class="ss-status-bar">
-                <span class="ss-status-pill @StatusPillClass(OverallStatus)">
-                    <span class="ss-status-label">Overall Status</span>
-                    <span class="ss-status-value">@StatusLabel(OverallStatus)</span>
-                </span>
-                @if (GeneratedAt is not null)
-                {
-                    <span class="ss-status-pill">
-                        <span class="ss-status-label">Generated</span>
-                        <span class="ss-status-value">@GeneratedAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span>
-                    </span>
-                }
-                @if (!string.IsNullOrWhiteSpace(EnvironmentName))
-                {
-                    <span class="ss-status-pill">
-                        <span class="ss-status-label">Environment</span>
-                        <span class="ss-status-value">@EnvironmentName</span>
-                    </span>
-                }
-            </div>
+        var (headline, overall) = DiagnosticOverall.Describe(EffectiveSummary);
+        <StatusSummary Headline="@headline" Status="@overall" Counts="@DiagnosticOverall.Counts(EffectiveSummary)" CountsLabel="Counts"
+                       Note="@GeneratedNote" HeadlineTestId="diag-headline" data-testid="diag-summary" Actions="@SummaryActions" />
 
-            @if (Summary is not null)
-            {
-                <div class="ss-status-bar diag-summary-bar">
-                    <span class="ss-status-pill">
-                        <span class="ss-status-label">Checks Executed</span>
-                        <span class="ss-status-value">@Summary.TotalCount</span>
-                    </span>
-                    <span class="ss-status-pill ss-status-pill-ok">
-                        <span class="ss-status-label">Passed</span>
-                        <span class="ss-status-value">@Summary.PassCount</span>
-                    </span>
-                    <span class="ss-status-pill ss-status-pill-warn">
-                        <span class="ss-status-label">Warnings</span>
-                        <span class="ss-status-value">@Summary.WarningCount</span>
-                    </span>
-                    <span class="ss-status-pill ss-status-pill-error">
-                        <span class="ss-status-label">Failed</span>
-                        <span class="ss-status-value">@Summary.FailCount</span>
-                    </span>
-                    <span class="ss-status-pill">
-                        <span class="ss-status-label">Unavailable</span>
-                        <span class="ss-status-value">@Summary.UnavailableCount</span>
-                    </span>
-                    @if (Summary.InfoCount > 0)
-                    {
-                        @* Not loaded / not evaluated / not run: facts, not checks, and never a warning. *@
-                        <span class="ss-status-pill" data-testid="diag-info-count">
-                            <span class="ss-status-label">Not loaded / not evaluated</span>
-                            <span class="ss-status-value">@Summary.InfoCount</span>
-                        </span>
-                    }
-                </div>
-            }
-        </div>
-
-        @if (Sections.Count > 0)
+        @if (Sections.Count == 1 && ShouldSuppressSectionTitle(Sections[0]))
         {
-            <div class="dev-diag-subgrid">
-                @foreach (var diagSection in Sections)
-                {
-                    var suppressTitle = ShouldSuppressSectionTitle(diagSection);
-                    <section class="dev-diag-section">
-                        @if (!suppressTitle)
-                        {
-                            <h3 class="dev-diag-section-title">@diagSection.Title</h3>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(diagSection.Description))
-                        {
-                            <p class="diag-section-description @(suppressTitle ? "diag-section-description-primary" : "")">@diagSection.Description</p>
-                        }
-                        @if (diagSection.Items.Count == 0)
-                        {
-                            <p class="diag-empty-section">No diagnostics returned for this section.</p>
-                        }
-                        <table class="settings-table" aria-label="@diagSection.Title diagnostic results">
-                            <tbody>
-                            @foreach (var item in diagSection.Items)
-                            {
-                                <tr class="diag-row">
-                                    <th scope="row" class="diag-row-label">@item.Name</th>
-                                    <td class="diag-row-value">
-                                        <div class="diag-value">@item.Value</div>
-                                        @if (!string.IsNullOrWhiteSpace(item.Recommendation))
-                                        {
-                                            <p class="diag-recommendation">→ @item.Recommendation</p>
-                                        }
-                                    </td>
-                                    <td class="diag-row-status">
-                                        <span class="ss-health-sev @StatusClass(item.Status)">@StatusLabel(item.Status)</span>
-                                    </td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    </section>
-                }
-            </div>
+            var only = Sections[0];
+            @if (!string.IsNullOrWhiteSpace(only.Description)) { <p class="diag-section-description">@only.Description</p> }
+            @Rows(only)
+        }
+        else
+        {
+            @foreach (var diagSection in Sections)
+            {
+                var (line, status) = DiagnosticOverall.Group(diagSection.Items);
+                var title = diagSection.Title;
+                <Details @key="title" Open="@IsOpen(diagSection, status)" OpenChanged="v => _open[title] = v" Class="diag-group"
+                         SummaryTestId="diag-group-summary" data-testid="diag-group" data-group="@title" data-status="@status">
+                    <SummaryContent>
+                        <span class="diag-group-head">
+                            <span class="diag-group-title">@title</span>
+                            <span class="diag-group-line">@line</span>
+                        </span>
+                    </SummaryContent>
+                    <ChildContent>
+                        @if (!string.IsNullOrWhiteSpace(diagSection.Description)) { <p class="diag-section-description">@diagSection.Description</p> }
+                        @Rows(diagSection)
+                    </ChildContent>
+                </Details>
+            }
         }
     }
     @if (ContentAfterStatus) { @ChildContent }
@@ -150,7 +77,7 @@
 
 @code {
     /// <summary>2026-12-13 layout rule: when the status and sections explain the action in ChildContent (Maintenance: whether reset is
-    /// allowed, the database mode), they render first and the action after them.</summary>
+    /// allowed; Runtime: the developer actions), they render first and the action after them.</summary>
     [Parameter] public bool ContentAfterStatus { get; set; }
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string Description { get; set; } = "";
@@ -161,7 +88,10 @@
     [Parameter] public string RunAreaTitle { get; set; } = "Run Diagnostics";
     [Parameter] public string RunLabel { get; set; } = "Run Diagnostics";
     [Parameter] public string RunningLabel { get; set; } = "Running...";
+    /// <summary>One line beside the Run button: what running does.</summary>
+    [Parameter] public string? RunSummary { get; set; }
     [Parameter] public string NotRunText { get; set; } = "Diagnostics have not been executed yet.";
+    /// <summary>Kept for callers; the headline is computed from <see cref="Summary"/> (or the rows) so it never contradicts the counts.</summary>
     [Parameter] public SystemSettingsStatus OverallStatus { get; set; } = SystemSettingsStatus.Unavailable;
     [Parameter] public StatusSummaryDto? Summary { get; set; }
     [Parameter] public IReadOnlyList<SettingsSectionDto> Sections { get; set; } = [];
@@ -169,35 +99,62 @@
     [Parameter] public string? EnvironmentName { get; set; }
     [Parameter] public EventCallback OnRun { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }
+    /// <summary>Copy / Export next to the summary.</summary>
+    [Parameter] public RenderFragment? SummaryActions { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
+    /// <summary>The groups a person opened or closed; the rest follow the default (open when something needs attention).</summary>
+    private readonly Dictionary<string, bool> _open = new();
+
     private string TitleId => $"diagnostic-page-{Title.ToLowerInvariant().Replace(' ', '-').Replace('/', '-')}";
+
+    private StatusSummaryDto EffectiveSummary => Summary ?? Summarize(Sections);
+
+    private string? GeneratedNote =>
+        string.Join(" · ", new[]
+        {
+            GeneratedAt is { } at ? $"Generated {at.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : null,
+            string.IsNullOrWhiteSpace(EnvironmentName) ? null : $"Environment {EnvironmentName}",
+        }.Where(x => x is not null)) is { Length: > 0 } note ? note : null;
+
+    private bool IsOpen(SettingsSectionDto section, CheckState status) =>
+        _open.TryGetValue(section.Title, out var open) ? open : Sections.Count == 1 || section.Items.Count == 0 || CheckStateStyle.IsProblem(status);
 
     private bool ShouldSuppressSectionTitle(SettingsSectionDto section) =>
         Sections.Count == 1 && string.Equals(section.Title, Title, StringComparison.OrdinalIgnoreCase);
 
-    private static string StatusClass(SystemSettingsStatus status) => status switch
+    private RenderFragment Rows(SettingsSectionDto section) => __builder =>
     {
-        SystemSettingsStatus.Pass => "ss-health-sev-ok",
-        SystemSettingsStatus.Warning => "ss-health-sev-warn",
-        SystemSettingsStatus.Fail => "ss-health-sev-error",
-        _ => "ss-health-sev-na"
+        if (section.Items.Count == 0)
+        {
+            <p class="diag-empty-section">No diagnostics returned for this section.</p>
+            return;
+        }
+        <CheckList Label="@($"{section.Title} checks")" data-testid="diag-check-list">
+            @foreach (var item in section.Items)
+            {
+                <CheckRow Label="@item.Name" TechnicalId="@item.TechnicalId" TechnicalIdTooltip="Name in the code"
+                          LabelTooltip="@(string.IsNullOrWhiteSpace(item.Description) || item.Description == item.Value ? null : item.Description)"
+                          Value="@item.Value" MoreLabel="more"
+                          Detail="@(string.IsNullOrWhiteSpace(item.Recommendation) ? null : item.Recommendation)"
+                          Status="@DiagnosticOverall.ToCheckState(item.Status, item.InfoKind)"
+                          StatusText="@DiagnosticOverall.Label(item.Status, item.InfoKind)"
+                          StatusTooltip="@DiagnosticOverall.Tooltip(item.Status, item.InfoKind)"
+                          data-testid="diag-row" />
+            }
+        </CheckList>
     };
 
-    private static string StatusPillClass(SystemSettingsStatus status) => status switch
+    private static StatusSummaryDto Summarize(IEnumerable<SettingsSectionDto> sections)
     {
-        SystemSettingsStatus.Pass => "ss-status-pill-ok",
-        SystemSettingsStatus.Fail => "ss-status-pill-error",
-        SystemSettingsStatus.Warning => "ss-status-pill-warn",
-        _ => ""
-    };
-
-    private static string StatusLabel(SystemSettingsStatus status) => status switch
-    {
-        SystemSettingsStatus.Pass => "Pass",
-        SystemSettingsStatus.Warning => "Warning",
-        SystemSettingsStatus.Fail => "Fail",
-        SystemSettingsStatus.Info => "Not evaluated",
-        _ => "Unavailable"
-    };
+        var items = sections.SelectMany(s => s.Items).ToList();
+        return new StatusSummaryDto
+        {
+            PassCount = items.Count(i => i.Status == SystemSettingsStatus.Pass),
+            WarningCount = items.Count(i => i.Status == SystemSettingsStatus.Warning),
+            FailCount = items.Count(i => i.Status == SystemSettingsStatus.Fail),
+            UnavailableCount = items.Count(i => i.Status == SystemSettingsStatus.Unavailable),
+            InfoCount = items.Count(i => i.Status == SystemSettingsStatus.Info),
+        };
+    }
 }

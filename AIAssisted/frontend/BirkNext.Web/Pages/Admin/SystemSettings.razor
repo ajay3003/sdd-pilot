@@ -789,46 +789,38 @@ else if (_settings is not null)
             @* Runtime Diagnostics *@
             @if (_activeSection == "ui-migration")
             {
+                @* 2026-12-13 (Diagnostics overhaul): status first (kit StatusSummary + groups), Export next to the summary, the destructive developer
+                   actions last in a collapsed section — each with its effect in one line and a kit confirmation. *@
                 <DiagnosticPageRenderer
                     Title="Runtime Diagnostics"
-                    Description="Live runtime state for the current BirkNext session."
+                    Description="Live runtime state for the current BirkNext session: what is imported, which services answer and which analyses ran."
                     Message="@_runtimeActionMessage"
                     HasRun="true"
                     ShowRunArea="false"
+                    ContentAfterStatus="true"
                     OverallStatus="@RuntimeDiagnosticSummary.OverallStatus"
                     Summary="@RuntimeDiagnosticSummary"
                     Sections="@RuntimeDiagnosticSections">
+                    <SummaryActions>
+                        <Button Size="UiSize.Sm" Icon="IconName.Files" OnClick="ExportRuntimeDiagnosticsAsync" Title="Copies the runtime state, counts, warnings and failures to the clipboard" data-testid="runtime-export">Export diagnostics</Button>
+                    </SummaryActions>
                     <ChildContent>
-                    <div class="dev-diag-section" style="margin-top:1.5rem">
-                        <div class="dev-diag-section-title">Developer Actions</div>
-                        <div class="runtime-action-grid">
-                            <div class="runtime-action-card">
-                                <strong>Reset Workspace</strong>
-                                <span>Clears artifacts imported into this browser session. The selected project, saved workspaces and database schema are kept.</span>
-                                <DangerButton OnClick="ResetWorkspaceDiagnosticsAsync">Reset Workspace</DangerButton>
-                            </div>
-                            <div class="runtime-action-card">
-                                <strong>Clear Runtime Sessions</strong>
-                                <span>Clears browser runtime review results only. Does not delete saved workspaces or modify database schema.</span>
-                                <DangerButton OnClick="ClearRuntimeSessionsAsync">Clear Runtime Sessions</DangerButton>
-                            </div>
-                            <div class="runtime-action-card">
-                                <strong>Clear Analysis Sessions</strong>
-                                <span>Clears in-memory analysis snapshots and extraction session state. Does not delete saved workspaces or modify database schema.</span>
-                                <DangerButton OnClick="ClearAnalysisSessionsAsync">Clear Analysis Sessions</DangerButton>
-                            </div>
-                            <div class="runtime-action-card">
-                                <strong>Clear Caches</strong>
-                                <span>Clears supported browser/API caches. Does not delete saved workspaces or modify database schema.</span>
-                                <DangerButton OnClick="ClearRuntimeCachesAsync">Clear Caches</DangerButton>
-                            </div>
-                            <div class="runtime-action-card runtime-action-card-export">
-                                <strong>Export Diagnostics</strong>
-                                <span>Copies current runtime state, status summary, warnings, failures, timestamp, and workspace details.</span>
-                                <SecondaryButton OnClick="ExportRuntimeDiagnosticsAsync">Export Diagnostics</SecondaryButton>
-                            </div>
-                        </div>
-                    </div>
+                    <Details Summary="Developer actions" Icon="IconName.Wrench" Class="runtime-dev-actions" SummaryTestId="runtime-dev-actions-summary"
+                             SummaryTitle="Clear session state while developing; saved workspaces and the database are never touched" data-testid="runtime-dev-actions">
+                        <p class="settings-card-note">For developers: each action clears state held in this browser session only. Saved workspaces, the selected project and the database schema are kept. Each one asks first.</p>
+                        <ActionBar Label="Reset workspace" Summary="Clears the files imported into this browser session. The selected project is kept.">
+                            <Button Size="UiSize.Sm" Color="UiColor.Danger" OnClick="ResetWorkspaceDiagnosticsAsync" data-testid="runtime-reset-workspace">Reset workspace</Button>
+                        </ActionBar>
+                        <ActionBar Label="Clear runtime sessions" Summary="Clears the runtime security and performance review results of this session.">
+                            <Button Size="UiSize.Sm" Color="UiColor.Danger" OnClick="ClearRuntimeSessionsAsync" data-testid="runtime-clear-sessions">Clear runtime sessions</Button>
+                        </ActionBar>
+                        <ActionBar Label="Clear analysis sessions" Summary="Clears in-memory analysis results and the extraction session.">
+                            <Button Size="UiSize.Sm" Color="UiColor.Danger" OnClick="ClearAnalysisSessionsAsync" data-testid="runtime-clear-analysis">Clear analysis sessions</Button>
+                        </ActionBar>
+                        <ActionBar Label="Clear caches" Summary="Clears the Azure DevOps, security and performance caches of this browser.">
+                            <Button Size="UiSize.Sm" Color="UiColor.Danger" OnClick="ClearRuntimeCachesAsync" data-testid="runtime-clear-caches">Clear caches</Button>
+                        </ActionBar>
+                    </Details>
                     </ChildContent>
                 </DiagnosticPageRenderer>
             }
@@ -846,31 +838,25 @@ else if (_settings is not null)
                     Sections="@(_envDiagReport?.Sections ?? [])"
                     GeneratedAt="@_envDiagReport?.GeneratedAt"
                     EnvironmentName="@_envDiagReport?.Environment"
+                    RunSummary="Asks the backend to check the database, migrations, API and workspace tables. Reads only; changes nothing."
                     OnRun="RunEnvironmentDiagnosticsAsync">
-                    <Actions>
-                        <SecondaryButton OnClick="ExportEnvironmentDiagnosticsJsonAsync" Disabled="@(_envDiagReport is null)">Export JSON</SecondaryButton>
-                        <SecondaryButton OnClick="ExportEnvironmentDiagnosticsHtmlAsync" Disabled="@(_envDiagReport is null)">Export HTML</SecondaryButton>
-                    </Actions>
+                    <SummaryActions>
+                        <Button Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportEnvironmentDiagnosticsJsonAsync" Title="Downloads this report as JSON">Export JSON</Button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportEnvironmentDiagnosticsHtmlAsync" Title="Downloads this report as an HTML page">Export HTML</Button>
+                    </SummaryActions>
                     <ChildContent>
                         @if (_envDiagErrorDetails is not null)
                         {
-                            <div style="margin-bottom:1.5rem;padding:1rem;background:#fee2e2;border:1px solid #fecaca;border-radius:var(--radius-default)">
-                                <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
-                                    <span style="font-weight:600;color:#991b1b">Diagnostics Failed</span>
-                                </div>
-                                <div style="font-size:0.9rem;color:#7c2d12;font-family:monospace;white-space:pre-wrap;word-break:break-word;margin-bottom:0.75rem">@_envDiagErrorDetails</div>
+                            @* 2026-12-13 (Diagnostics overhaul): kit Alert + Details instead of inline colours and a show/hide button. *@
+                            <Alert Severity="AlertSeverity.Danger" Title="Diagnostics failed" data-testid="env-diag-error">
+                                <p class="diag-error-text">@_envDiagErrorDetails</p>
                                 @if (!string.IsNullOrWhiteSpace(_envDiagStackTrace))
                                 {
-                                    <button class="btn-text" style="color:#991b1b;font-size:0.85rem;padding:0;margin-top:0.5rem"
-                                            @onclick='() => _envDiagShowStackTrace = !_envDiagShowStackTrace'>
-                                        @(_envDiagShowStackTrace ? "Hide Stack Trace" : "Show Stack Trace")
-                                    </button>
-                                    @if (_envDiagShowStackTrace)
-                                    {
-                                        <div style="font-size:0.8rem;color:#7c2d12;font-family:monospace;white-space:pre-wrap;word-break:break-word;margin-top:0.5rem;padding:0.5rem;background:#fee2e2;border-radius:0.25rem;max-height:400px;overflow-y:auto">@_envDiagStackTrace</div>
-                                    }
+                                    <Details Summary="Stack trace" Quiet="true" @bind-Open="_envDiagShowStackTrace" SummaryTestId="env-diag-stack-summary">
+                                        <pre class="diag-error-text diag-error-trace">@_envDiagStackTrace</pre>
+                                    </Details>
                                 }
-                            </div>
+                            </Alert>
                         }
                     </ChildContent>
                 </DiagnosticPageRenderer>
@@ -889,11 +875,15 @@ else if (_settings is not null)
                     OverallStatus="@ReviewContextValidationSummary.OverallStatus"
                     Summary="@ReviewContextValidationSummary"
                     Sections="@ReviewContextValidationSections"
+                    RunSummary="Builds a ReviewContext from the current project's documents and checks its metrics. Reads only."
                     OnRun="RunReviewContextValidationAsync">
-                    <Actions>
-                        <SecondaryButton OnClick="ExportReviewContextValidationJsonAsync" Disabled="@(_reviewContextReport is null)">Export JSON</SecondaryButton>
-                        <SecondaryButton OnClick="ExportReviewContextValidationHtmlAsync" Disabled="@(_reviewContextReport is null)">Export HTML</SecondaryButton>
-                    </Actions>
+                    <SummaryActions>
+                        @if (_reviewContextReport is not null)
+                        {
+                            <Button Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportReviewContextValidationJsonAsync" Title="Downloads this validation as JSON">Export JSON</Button>
+                            <Button Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportReviewContextValidationHtmlAsync" Title="Downloads this validation as an HTML page">Export HTML</Button>
+                        }
+                    </SummaryActions>
                 </DiagnosticPageRenderer>
             }
 
@@ -1401,8 +1391,8 @@ else if (_settings is not null)
             DiagnosticItem("Name", OrUnknown(_settings.Application.ApplicationName), SystemSettingsStatus.Pass, "Configured application name.", ""),
             DiagnosticItem("Environment", OrUnknown(_settings.Application.Environment), SystemSettingsStatus.Pass, "Configured application environment.", ""),
             DiagnosticItem("Version", OrUnknown(_settings.Application.Version), SystemSettingsStatus.Pass, "Application version.", ""),
-            DiagnosticItem("Build", OrUnknown(_settings.Application.BuildNumber), string.IsNullOrWhiteSpace(_settings.Application.BuildNumber) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Build number.", ""),
-            DiagnosticItem("Commit", OrUnknown(_settings.Application.CommitSha), string.IsNullOrWhiteSpace(_settings.Application.CommitSha) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Source commit SHA.", ""),
+            DiagnosticItem("Build", OrUnknown(_settings.Application.BuildNumber), string.IsNullOrWhiteSpace(_settings.Application.BuildNumber) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Build number.", "", DiagnosticInfoKind.Empty),
+            DiagnosticItem("Commit", OrUnknown(_settings.Application.CommitSha), string.IsNullOrWhiteSpace(_settings.Application.CommitSha) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Source commit SHA.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Package Mode", OrUnknown(_settings.Application.PackageMode), SystemSettingsStatus.Pass, "Application package mode.", "")
         ]),
         DiagnosticSection("Frontend", "Frontend endpoint and hosting configuration",
@@ -1437,7 +1427,7 @@ else if (_settings is not null)
             DiagnosticItem("Compose Project", OrUnknown(_settings.Runtime.ComposeProjectName), string.IsNullOrWhiteSpace(_settings.Runtime.ComposeProjectName) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Docker Compose project name.", ""),
             DiagnosticItem("Expected Volume", OrUnknown(_settings.Runtime.ExpectedDatabaseVolume), string.IsNullOrWhiteSpace(_settings.Runtime.ExpectedDatabaseVolume) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Expected database volume.", ""),
             DiagnosticItem("Package Mode", OrUnknown(_settings.Runtime.PackageMode), SystemSettingsStatus.Pass, "Runtime package mode.", ""),
-            DiagnosticItem("Package Root", OrUnknown(_settings.Runtime.LocalPackageRoot), string.IsNullOrWhiteSpace(_settings.Runtime.LocalPackageRoot) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Local package root.", ""),
+            DiagnosticItem("Package Root", OrUnknown(_settings.Runtime.LocalPackageRoot), string.IsNullOrWhiteSpace(_settings.Runtime.LocalPackageRoot) ? UnconfiguredMetadataStatus : SystemSettingsStatus.Pass, "Local package root.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Published", _settings.Runtime.RunningFromPublishedArtifact ? "Yes" : "No", SystemSettingsStatus.Pass, "Whether the app is running from a published artifact.", "")
         ]),
         DiagnosticSection("Stored Project Documents (backend store)",
@@ -1478,25 +1468,25 @@ else if (_settings is not null)
 
     private IReadOnlyList<SettingsSectionDto> RuntimeDiagnosticSections =>
     [
-        DiagnosticSection("Runtime Summary", "Runtime status summary",
-            RuntimeSummaryRows.Select(row => DiagnosticItem(row.Label, row.Value, ToSystemSettingsStatus(row.Status), row.Detail, ""))),
-        DiagnosticSection("Workspace", "Current browser/session workspace diagnostics",
-            WorkspaceDiagnosticRows.Select(row => DiagnosticItem(row.Name, row.Value, ToSystemSettingsStatus(row.Status), row.Reason, ""))),
-        DiagnosticSection("Markdown Engine", "Markdown parser diagnostics",
-            MarkdownEngineDiagnosticRows.Select(row => DiagnosticItem(row.Name, row.Value, ToSystemSettingsStatus(row.Status), row.Reason, ""))),
-        DiagnosticSection("Runtime Services", "Runtime service state",
-            RuntimeServiceRows.Select(row => DiagnosticItem(row.Name, row.Reason, ToSystemSettingsStatus(row.Status), row.Reason, ""))),
-        DiagnosticSection("Next step and review decisions", "Next-step and review-decision diagnostics (Project Dashboard)",
-            WorkflowDiagnosticRows.Select(row => DiagnosticItem(row.Name, row.Value, ToSystemSettingsStatus(row.Status), row.Reason, ""))),
-        DiagnosticSection("Analysis Sessions", "Analysis session state",
-            AnalysisSessionRows.Select(row => DiagnosticItem(row.Name, row.Reason, ToSystemSettingsStatus(row.Status), row.Prerequisites, ""))),
+        // 2026-12-13 (Diagnostics overhaul): the «Runtime summary» group repeated the counts (and counted itself as checks); the page's
+        // StatusSummary says it now. Empty facts are Info, «not run» is Not run — neither is «Not evaluated» or a warning.
+        DiagnosticSection("Workspace", "What this browser session holds and where the project's documents come from.",
+            WorkspaceDiagnosticRows.Select(row => RuntimeItem(row.Name, row.Value, row.Status, row.Reason))),
+        DiagnosticSection("Markdown engine", "The Markdown parser the explorers and reviews use.",
+            MarkdownEngineDiagnosticRows.Select(row => RuntimeItem(row.Name, row.Value, row.Status, row.Reason))),
+        DiagnosticSection("Runtime services", "The services that hold this session's state. The name in the code is shown under each.",
+            RuntimeServiceRows.Select(row => RuntimeItem(RuntimeServiceLabel(row.Name), row.Reason, row.Status, row.Reason, row.Name.Contains(' ') ? null : row.Name))),
+        DiagnosticSection("Next step and review decisions", "Next-step and review-decision diagnostics (Project Dashboard).",
+            WorkflowDiagnosticRows.Select(row => RuntimeItem(row.Name, row.Value, row.Status, row.Reason))),
+        DiagnosticSection("Analysis sessions", "Which analyses ran in this browser session. Hover a name for what it needs.",
+            AnalysisSessionRows.Select(row => RuntimeItem(row.Name, row.Reason, row.Status, row.Prerequisites))),
         DiagnosticSection("Application", "Application runtime details",
         [
             DiagnosticItem("Build version", OrUnavailable(_settings?.Application.Version), SystemSettingsStatus.Pass, "Configured application version.", ""),
             DiagnosticItem("Build number", OrUnavailable(_settings?.Application.BuildNumber), SystemSettingsStatus.Pass, "Configured application build number.", ""),
             DiagnosticItem("Environment", OrUnavailable(_settings?.Application.Environment), SystemSettingsStatus.Pass, "Configured application environment.", ""),
             DiagnosticItem("Host environment", OrUnavailable(HostEnvironment.Environment), SystemSettingsStatus.Pass, "Current frontend host environment.", ""),
-            DiagnosticItem("Current project", OrUnavailable(Workspace.CurrentProject), string.IsNullOrWhiteSpace(Workspace.CurrentProject) ? SystemSettingsStatus.Unavailable : SystemSettingsStatus.Pass, "Current browser/session project.", ""),
+            DiagnosticItem("Current project", OrNone(Workspace.CurrentProject), string.IsNullOrWhiteSpace(Workspace.CurrentProject) ? SystemSettingsStatus.Info : SystemSettingsStatus.Pass, "Current browser/session project.", "", DiagnosticInfoKind.Empty),
             DiagnosticItem("Feature flags", FeatureFlagSummary, AllEditableFeatures.Any() ? SystemSettingsStatus.Pass : SystemSettingsStatus.Unavailable, "Feature visibility summary.", "")
         ])
     ];
@@ -1638,7 +1628,7 @@ else if (_settings is not null)
         {
             yield return new("Requirements Traceability",
                 AnalysisSessions.TraceabilityReport is null ? StatusNotRun : StatusPass,
-                AnalysisSessions.TraceabilityReport is null ? "Analysis exists but has not been executed in this session." : "Traceability session completed.",
+                AnalysisSessions.TraceabilityReport is null ? "Not run in this session." : "Traceability session completed.",
                 "Requires loaded workspace and at least two artifacts",
                 AnalysisSessions.TraceabilityRunAt);
 
@@ -1662,7 +1652,7 @@ else if (_settings is not null)
 
             yield return new("Change Traceability",
                 AdoApi.GetCached() is null ? StatusNotRun : StatusPass,
-                AdoApi.GetCached() is null ? "Analysis exists but has not been executed in this session." : "Change Traceability cache is available.",
+                AdoApi.GetCached() is null ? "Not run in this session." : "Change Traceability cache is available.",
                 "Requires spec.md and tasks.md",
                 null);
 
@@ -2188,8 +2178,10 @@ else if (_settings is not null)
         StateHasChanged();
     }
 
+    /// <summary>2026-12-13 (Diagnostics overhaul): the kit's confirmation dialog (ConfirmHost) instead of the browser's confirm(); outside the
+    /// app layout it falls back to confirm() — never a silent yes.</summary>
     private async Task<bool> ConfirmRuntimeActionAsync(string title, string message) =>
-        await JS.InvokeAsync<bool>("confirm", $"{title}\n\n{message}");
+        await ServiceProvider.ConfirmAsync(JS, new ConfirmOptions(title + "?", message, title, "Cancel", Danger: true));
 
     private string BuildRuntimeDiagnosticsExport()
     {
@@ -2458,7 +2450,9 @@ else if (_settings is not null)
         string value,
         SystemSettingsStatus status,
         string description,
-        string? recommendation)
+        string? recommendation,
+        DiagnosticInfoKind infoKind = DiagnosticInfoKind.NotEvaluated,
+        string? technicalId = null)
     {
         return new SettingsItemDto
         {
@@ -2467,9 +2461,34 @@ else if (_settings is not null)
             Status = status,
             Description = description,
             Recommendation = recommendation,
-            IsRequired = false
+            IsRequired = false,
+            InfoKind = infoKind,
+            TechnicalId = technicalId
         };
     }
+
+    /// <summary>2026-12-13 (Diagnostics overhaul): a Runtime Diagnostics row. «NOT RUN» reads «Not run»; «INFO» is an empty fact («None
+    /// selected», «0») and reads «Info»; «NOT AVAILABLE» (a prerequisite missing, a state that cannot be observed now) is not evaluated —
+    /// none of them is a problem.</summary>
+    private static SettingsItemDto RuntimeItem(string name, string value, string status, string description, string? technicalId = null) =>
+        status switch
+        {
+            StatusNotRun => DiagnosticItem(name, value, SystemSettingsStatus.Info, description, "", DiagnosticInfoKind.NotRun, technicalId),
+            StatusInfo => DiagnosticItem(name, value, SystemSettingsStatus.Info, description, "", DiagnosticInfoKind.Empty, technicalId),
+            StatusNotAvailable => DiagnosticItem(name, value, SystemSettingsStatus.Info, description, "", DiagnosticInfoKind.NotEvaluated, technicalId),
+            _ => DiagnosticItem(name, value, ToSystemSettingsStatus(status), description, "", DiagnosticInfoKind.NotEvaluated, technicalId),
+        };
+
+    /// <summary>Plain words for the runtime services; the class name is shown under it in monospace.</summary>
+    private static string RuntimeServiceLabel(string service) => service switch
+    {
+        "WorkspaceArtifactRepository" => "Imported files",
+        "RuntimeReviewSessionService" => "Runtime review results",
+        "ExtractionSessionService" => "Extraction session",
+        "Markdown Engine" => "Markdown parser",
+        "Analysis Services" => "Analysis results",
+        _ => service,
+    };
 
     private IReadOnlyList<SettingsItemDto> BuildLoggingDiagnosticItems()
     {
@@ -2495,7 +2514,8 @@ else if (_settings is not null)
                 // Not created yet is a lifecycle fact (nothing has written to it), not a missing capability.
                 logFile.Exists ? SystemSettingsStatus.Pass : SystemSettingsStatus.Info,
                 "Known log file path.",
-                logFile.Exists ? "" : "The log file has not been created yet."));
+                logFile.Exists ? "" : "The log file has not been created yet.",
+                DiagnosticInfoKind.Empty));
         }
 
         return items;
@@ -2520,7 +2540,8 @@ else if (_settings is not null)
                     doc is not null ? $"{doc.ContentLengthChars:N0} chars" : "Empty",
                     doc is not null ? SystemSettingsStatus.Pass : SystemSettingsStatus.Info,
                     "Backend store entry (not project-scoped).",
-                    "");
+                    "",
+                    DiagnosticInfoKind.Empty);
             })
             .ToList();
     }
@@ -2622,7 +2643,7 @@ else if (_settings is not null)
         StatusWarning => "Session is currently running or may be incomplete.",
         StatusFail => "Session failed. Review the feature page for error details.",
         StatusNotAvailable => "Feature is disabled or prerequisites are missing.",
-        StatusNotRun => "Analysis exists but has not been executed in this session.",
+        StatusNotRun => "Not run in this session.",
         _ => "Status could not be classified."
     };
 
