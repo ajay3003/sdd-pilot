@@ -21,7 +21,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
     ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
     BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null,
-    ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null)
+    ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null, ApiSignInKnownApis? knownApis = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>
@@ -49,7 +49,10 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         if (attended is null || TransientAuthenticatedApiContextStore.Area(api.IdnHost, api.AbsolutePath) is not { } area) return null;
         var calls = proxy?.ObservedCallsForProfile(request.ProfileId, fingerprint).Calls ?? [];
         var path = area[api.IdnHost.Length..];
-        return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId, fingerprint), _clock.GetUtcNow())
+        // 2026-12-13: the same list as Sign-in per API, known-but-unused APIs included, so a held case names the same step («Not used yet … /person»).
+        knownApis?.Remember(request.ProfileId, calls);
+        return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId, fingerprint), _clock.GetUtcNow(),
+                knownApis?.For(request.ProfileId, request.TargetUrl))
             .FirstOrDefault(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 

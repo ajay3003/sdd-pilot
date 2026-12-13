@@ -58,8 +58,11 @@
     <h3 id="sign-in-per-api" class="ug-subtitle">Sign-in per API</h3>
     <p data-testid="guide-sign-in-per-api">Some applications (M2LB among them) sign in once <em>per API</em>: Autorisasjon, Person, Skole and so on each have their own sign-in.
         The dedicated browser only gets an API's sign-in when the application calls that API — opening a page is not always enough (Person is called when you search).
-        The step <strong>Sign-in per API</strong> in Target Environments → Authentication lists every API — the ones the session has seen and the ones Endpoint Discovery knows —
-        with its state (<em>Signed in</em>, <em>Not signed in</em>, <em>Refused (401)</em>, <em>Expired</em>), the action in the application that calls it (for example
+        The step <strong>Sign-in per API</strong> in Target Environments → Authentication lists every API — the ones the session has seen and the ones the application is known to
+        call: the environment's API areas, saved «Real calls», earlier sessions of the same environment and Endpoint Discovery. So Person is listed before you have been on
+        /person, also after a restart, a new proxy session or a changed environment; an API not called yet in this session says <em>Not used yet</em> and has the same one-click sign-in.
+        An API that needs no sign-in, or that BirkNext does not support (API key, ingest), is never counted as remaining. Each line has
+        its state (<em>Signed in</em>, <em>Not used yet</em>, <em>Not signed in</em>, <em>Refused (401)</em>, <em>Expired</em>), the action in the application that calls it (for example
         <em>On /person: search (searchBarn)</em>) and its operations. Search and filter the list.
         <strong>Open in dedicated browser</strong> on a line (or <strong>Sign in to all remaining</strong>) does the action for you: BirkNext opens the API's page in the dedicated
         browser, in the tab you signed in with, and — where the application calls the API from a search — types a search term in the page's search box (M2LB's /person has no

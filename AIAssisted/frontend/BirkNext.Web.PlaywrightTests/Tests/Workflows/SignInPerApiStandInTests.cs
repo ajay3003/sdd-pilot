@@ -26,6 +26,12 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// sign-in), and the one click still searches in the tab the tester signed in with. A run on Person before its sign-in is refused (401); after
 /// the environment changes, that «Refused (401)» is not shown for the new environment.
 /// </para>
+/// <para>
+/// 2026-12-13 (user: «In the older version we had /person in Check sign-ins. How is it handled now?»): after the environment change the proxy
+/// runs a FRESH session in which the dedicated browser has called nothing yet; Person is still listed («Not used yet», known from the earlier
+/// session) with its «Open in dedicated browser» on /person and the Test Data term, and «Sign in to all remaining» counts it — before /person
+/// is visited in the new session.
+/// </para>
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncLifetime
@@ -278,7 +284,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                     + $"other tab {otherTab.Url} · automatic reads {checksPressed - before} · searches [{string.Join(", ", standIn.Searches.Select(s => $"{s.Person}:{s.Name}"))}]";
             });
 
-            await steps.RunAsync("The environment changes: the old «Refused (401)» is not shown for the new environment, not even briefly", async () =>
+            await steps.RunAsync("The environment changes: the old «Refused (401)» is not shown for the new environment, not even briefly; Person is listed «Not used yet» in the fresh session", async () =>
             {
                 // The Target Environment is changed (its health endpoint is part of the context fingerprint), as in Kode67StandInTests.
                 var saved = await page.EvaluateAsync<string>("() => localStorage.getItem('birknext:frontend-analysis-settings')");
@@ -292,6 +298,8 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 var sessionId = proxy!["sessionId"]!.GetValue<string>();
                 var forChanged = (await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId, profileId = ProfileId, contextFingerprint = changedFingerprint })).AsArray();
                 forChanged.Should().NotContain(a => a!["state"]!.GetValue<string>() == "Refused", "a refusal belongs to the environment context it happened in");
+                forChanged.Should().Contain(a => a!["path"]!.GetValue<string>() == "/api/person" && a["state"]!.GetValue<string>() == "NotSignedIn" && a["notUsedYet"]!.GetValue<bool>(),
+                    "Person is known from the earlier session and listed before the dedicated browser calls it in this context");
 
                 // The proxy restarts for the changed environment; its Authentication tab shows no stale «Refused (401)».
                 await ApiAsync("POST", "/api/local-https-proxy/stop", new { sessionId, profileId = ProfileId, contextFingerprint = fingerprint });
@@ -311,6 +319,15 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 await TargetEnvironmentSettingsPage.OpenTabAsync(tab, "Authentication");
                 await Assertions.Expect(tab.GetByTestId("awf-api-check")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(tab.Locator("[data-testid=awf-api][data-state=Refused]")).ToHaveCountAsync(0);
+                // The fresh session has called nothing: Person is still listed, with its one-click sign-in on /person and the Test Data term.
+                var freshPerson = tab.Locator("[data-testid=awf-api][data-api='/api/person']");
+                await Assertions.Expect(freshPerson).ToHaveAttributeAsync("data-state", "NotSignedIn", new() { Timeout = 60000 });
+                await Assertions.Expect(freshPerson.GetByTestId("awf-api-state")).ToHaveTextAsync("Not used yet");
+                await Assertions.Expect(freshPerson.GetByTestId("awf-api-open")).ToHaveAttributeAsync("data-route", "/person");
+                await Assertions.Expect(freshPerson.GetByTestId("awf-api-open")).ToHaveAttributeAsync("data-search", new Regex(".+"), new() { Timeout = 30000 });
+                await Assertions.Expect(tab.GetByTestId("awf-api-open-all")).ToContainTextAsync("Sign in to all remaining");
+                var refreshed = (await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId = proxy!["sessionId"]!.GetValue<string>(), profileId = ProfileId, contextFingerprint = fingerprint })).AsArray();
+                refreshed.Single(a => a!["path"]!.GetValue<string>() == "/api/person")!["notUsedYet"]!.GetValue<bool>().Should().BeTrue("/person has not been visited in the fresh session");
                 var lines = await tab.Locator("[data-testid=awf-api]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.api + ':' + e.dataset.state)");
                 await tab.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-03-changed-environment-no-stale-refusal.png"), FullPage = true });
                 return $"changed environment: server [{string.Join(", ", forChanged.Select(a => $"{a!["path"]}:{a["state"]}"))}] · panel [{string.Join(", ", lines)}]";

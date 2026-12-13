@@ -996,6 +996,11 @@ public sealed record ApiSignInArea(string Name, string Path, ApiSignInState Stat
     public List<ApiSignInOperation> Operations { get; init; } = [];
     /// <summary>What the tester does in the application so it calls this API («On /person: search (searchBarn)»); null when nothing is known.</summary>
     public string? Action { get; init; }
+    /// <summary>2026-12-13 (user: «In the older version we had /person in Check sign-ins»): the application is known to call this API, but the
+    /// dedicated browser has not called it in this environment context yet. Shown as «Not used yet»; the state stays NotSignedIn.</summary>
+    public bool NotUsedYet { get; init; }
+    /// <summary>Where BirkNext knows the API from when it was not used yet: «the application's API areas», «saved real calls», «an earlier session».</summary>
+    public string? KnownFrom { get; init; }
 }
 
 /// <summary>

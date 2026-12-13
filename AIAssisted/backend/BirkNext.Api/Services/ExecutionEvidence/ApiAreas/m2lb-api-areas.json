@@ -9,7 +9,9 @@
       "area": "/api/person/graphql",
       "name": "Person (GraphQL)",
       "service": "PersonService",
-      "signIn": "Person"
+      "signIn": "Person",
+      "page": "/person",
+      "operation": "SearchBarn"
     },
     {
       "area": "/api/skole/graphql",

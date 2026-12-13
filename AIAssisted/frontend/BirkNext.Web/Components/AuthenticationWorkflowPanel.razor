@@ -97,7 +97,7 @@
                                     <Details Open="@(item.State == ApiSignInState.Refused)">
                                         <SummaryContent>
                                             <span class="awf-api-name"><strong>@item.Name</strong> <code>@item.Path</code></span>
-                                            <Tag Color="@ApiColor(item.State)" Size="UiSize.Sm">@ApiLabel(item)</Tag>
+                                            <span title="@ApiLabelTitle(item)" data-testid="awf-api-state"><Tag Color="@ApiColor(item.State)" Size="UiSize.Sm">@ApiLabel(item)</Tag></span>
                                             @if (item.Action is { } act && item.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded))
                                             {
                                                 <span class="awf-api-action" data-testid="awf-api-action">@act</span>
@@ -286,7 +286,11 @@
     /// <summary>2026-12-13: what BirkNext does for the tester, what is left to them (only a sign-in the application asks for) and that the check is automatic.</summary>
     private static string AssistAdvice(ApiSignInArea item, ApiSignInRecipe recipe, string? term)
     {
-        var state = item.State switch { ApiSignInState.Expired => "The sign-in expired.", ApiSignInState.Refused => "A run was refused (HTTP 401).", _ => "Not signed in yet." };
+        var state = item.State switch
+        {
+            ApiSignInState.Expired => "The sign-in expired.", ApiSignInState.Refused => "A run was refused (HTTP 401).",
+            _ when item.NotUsedYet => "Not used yet in this session, so the dedicated browser has no sign-in for it.", _ => "Not signed in yet.",
+        };
         var does = recipe.Search && term is not null
             ? $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with and searches for «{term}»"
             : $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with";
@@ -318,7 +322,7 @@
 
     private static string OpTitle(ApiSignInOperation op) => op.Calls > 0
         ? $"Called {op.Calls} time(s) in this session" + (op.Page is { } p ? $" from {p}" : "")
-        : "Known from Endpoint Discovery; not called in this session";
+        : "Known (from Endpoint Discovery, saved real calls, the application's API areas or an earlier session); not called in this session";
 
     private bool ApiVisible(ApiSignInArea api)
     {
@@ -354,8 +358,20 @@
         ApiSignInState.SignedIn => api.SeenAt is { } at ? $"Signed in · {at.ToLocalTime():HH:mm}" : "Signed in",
         ApiSignInState.Refused => "Refused (401)",
         ApiSignInState.Expired => "Expired",
-        ApiSignInState.NotSignedIn => "Not signed in",
+        ApiSignInState.NotSignedIn => api.NotUsedYet ? "Not used yet" : "Not signed in",
         _ => "No sign-in needed",
+    };
+
+    /// <summary>2026-12-13: why a line is there before the dedicated browser called the API («Not used yet»), and what each state means.</summary>
+    private static string ApiLabelTitle(ApiSignInArea api) => api.State switch
+    {
+        ApiSignInState.NotSignedIn when api.NotUsedYet =>
+            $"The application is known to call this API{(api.KnownFrom is { } from ? $" (from {from})" : "")}, but the dedicated browser has not called it in this session yet. Its runs are refused (HTTP 401) until it does.",
+        ApiSignInState.NotSignedIn => "The dedicated browser called this API without a sign-in BirkNext could keep. Use it once in the tab you signed in with.",
+        ApiSignInState.SignedIn => "The dedicated browser has a sign-in for this API; runs use it.",
+        ApiSignInState.Refused => "A run on this API was refused (HTTP 401) in this environment.",
+        ApiSignInState.Expired => "The sign-in for this API expired. Use the API once more in the dedicated browser.",
+        _ => "The application calls this API without a sign-in.",
     };
     [Parameter] public FrontendAuthenticationSettings? Settings { get; set; }
     [Parameter] public AuthenticationAdoptionHistory? History { get; set; }

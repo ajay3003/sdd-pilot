@@ -34,6 +34,11 @@ public sealed record ApiAreaDefinition
     public string? NotSupportedReason { get; init; }
     /// <summary>What a tester should know («Not routed by the M2LB gateway …»).</summary>
     public string? Note { get; init; }
+    /// <summary>2026-12-13: the application's page that calls this area for a person's sign-in («/person»); null = not known. Used by Sign-in per API
+    /// before the dedicated browser has called the API.</summary>
+    public string? Page { get; init; }
+    /// <summary>2026-12-13: the operation a tester's plain action on <see cref="Page"/> makes the application call («SearchBarn»); null = not known.</summary>
+    public string? Operation { get; init; }
     /// <summary>The seed that added it (null = added by a person).</summary>
     public string? SeedKey { get; init; }
     /// <summary>A person changed a seeded area (Reset to default puts BirkNext's values back).</summary>

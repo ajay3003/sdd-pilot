@@ -112,3 +112,38 @@ searches in the signed-in tab; after an environment change no stale «Refused (4
 Tests: `backend/BirkNext.Api.Tests/Services/LocalHttpsProxy/ApiSignInOpenerTests.cs`,
 `frontend/BirkNext.Web.Tests/Services/ApiSignInAssistTests.cs`, `frontend/BirkNext.Web.Tests/Components/ApiSignInOpenPanelTests.cs`,
 Playwright `frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/SignInPerApiStandInTests.cs` (local stand-in, not M2LB QA).
+
+## 7. Known APIs listed before first use (2026-12-13, user: «In the older version we had /person in Check sign-ins. How is it handled now?»)
+
+**Finding (G7, Correctness).** `LocalHttpsProxyController.SignInAreas` built the list from
+`proxy.ObservedCallsForProfile(profile, fingerprint).Calls` only, so an API was listed only after the dedicated browser had called it in the
+current environment context. After a restart, a new proxy session or a changed fingerprint only the start page's API (Autorisasjon) was there;
+Person (`/api/person/graphql`, `SearchBarn` on /person) — and with it «Open in dedicated browser» and «Sign in to all remaining» — was missing
+until the tester went to /person by hand, which the assist exists to avoid. The frontend added Endpoint Discovery's APIs, but only when Endpoint
+Discovery had run for the environment.
+
+**Fix.**
+
+- `backend/BirkNext.Api/Services/LocalHttpsProxy/ApiSignInKnownApis.cs` (singleton): the APIs the application is known to call, per environment,
+  from (1) its API areas (`ApiAreaStore`; supported areas with a person's sign-in → needs a sign-in, `None` → no sign-in needed; areas that are not
+  supported or only use an API credential are not listed by their definition), (2) the saved «Real calls» (`SavedCallStore`) and (3) the calls the
+  dedicated browser made in earlier contexts of the same environment (memory only: area, page, operation names; no header, body, value or token).
+  With a Target Environment address, only its host (an earlier address is not listed again).
+- Seed data: `m2lb-api-areas.json` gives Person `page: /person` and `operation: SearchBarn` (new optional `ApiAreaDefinition.Page/Operation`); an
+  environment seeded before gets them from the seed unless a person edited the area.
+- `ApiSignInOverview.Build(…, known)`: a known API that this context has not called is listed with state `NotSignedIn`, `NotUsedYet = true` and
+  `KnownFrom`, advice «Not used yet in this session (known from …) …», its page and operations (Calls = 0), so the action is «On /person: search —
+  the application then calls SearchBarn» and `ApiSignInRecipes.For` gives /person + search. A known area that needs no sign-in is
+  `NoSignInNeeded` and is never remaining. A seen API keeps its state; it only gains a page and operations it lacked.
+- G4 kept: known APIs bring a page and operations only, never a sign-in or a refusal; those still come from the store for this context only.
+- Same list everywhere: the `sign-in-areas` endpoint (Authentication panel, API Quality Review › Automated testplans) and
+  `ApiCaseDirectRunService.Known` (the held case's note) both pass the known APIs. The header pill's next step is built from the prerequisite
+  model (`AuthenticationReadinessPresentation`) and counts no APIs; `SignInNextStep` shows the pill's step, so neither can disagree with the list.
+- UI: the line's state tag says «Not used yet» (tooltip: known from where, and that runs are refused until it is used); the API Quality Review
+  plans panel says the same. Kit components only.
+
+Tests: `ApiSignInOverviewTests` (known areas before first use; only sign-in areas remaining; a called known API is signed in; saved calls and
+earlier sessions known without their sign-in or refusal; another environment's calls and an earlier address left out), bUnit
+`ApiSignInOpenPanelTests.Person_is_offered_before_first_use_when_only_Autorisasjon_has_been_seen`, Playwright `SignInPerApiStandInTests` (after
+the environment change the fresh proxy session lists Person «Not used yet» with /person + the Test Data term before /person is visited; local
+stand-in only).

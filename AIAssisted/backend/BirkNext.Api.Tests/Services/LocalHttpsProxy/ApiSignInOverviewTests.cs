@@ -1,4 +1,6 @@
+using BirkNext.Api.Services.ExecutionEvidence;
 using BirkNext.Api.Services.LocalHttpsProxy;
+using BirkNext.ExecutionEvidence;
 using BirkNext.LocalHttpsProxy;
 using FluentAssertions;
 using Xunit;
@@ -109,5 +111,88 @@ public sealed class ApiSignInOverviewTests
             .Should().NotContain(a => a.State == ApiSignInState.Refused);
         ApiSignInOverview.Build([call], store.AreaSignIns("p1", "fp-old"), store.Refusals("p1", "fp-old"), Now)
             .Should().Contain(a => a.State == ApiSignInState.Refused);
+    }
+
+    private static string TempDir() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "birknext-known-apis-" + Guid.NewGuid().ToString("N"))).FullName;
+
+    /// <summary>2026-12-13 (user: «In the older version we had /person in Check sign-ins. How is it handled now?»): after a restart, a new proxy
+    /// session or a changed environment only the start page's API (Autorisasjon) had been called, so Person — and its «Open in dedicated browser» —
+    /// was missing. The environment's API areas list it before first use; an area that needs no sign-in or is not supported is never remaining.</summary>
+    [Fact]
+    public void Known_API_areas_are_listed_before_first_use_and_only_sign_in_areas_count_as_remaining()
+    {
+        var dir = TempDir();
+        try
+        {
+            var areas = new ApiAreaStore(dir);
+            areas.Save("qa", new() { Area = "/api/person/graphql", Name = "Person", SignIn = ApiAreaSignIn.Person, Page = "/person", Operation = "SearchBarn" });
+            areas.Save("qa", new() { Area = "/api/autorisasjon", Name = "Autorisasjon", SignIn = ApiAreaSignIn.Person });
+            areas.Save("qa", new() { Area = "/api/versions", Name = "Versions", SignIn = ApiAreaSignIn.None });
+            areas.Save("qa", new() { Area = "/api/person/v1/ingest", Name = "Ingest", SignIn = ApiAreaSignIn.ApiKey, Supported = false, NotSupportedReason = "Writes only." });
+            areas.Save("qa", new() { Area = "/api/hendelse/v1/ingest", Name = "Hendelse ingest", SignIn = ApiAreaSignIn.ApiKey, Supported = false, NotSupportedReason = "Writes only." });
+            areas.Save("qa", new() { Area = "/api/skole/v1/utdanning", Name = "Utdanning", SignIn = ApiAreaSignIn.ClientCredentials });
+            var known = new ApiSignInKnownApis(areas).For("qa", $"https://{Host}/");
+            var calls = new[] { Call("/api/autorisasjon/graphql", true, $"https://{Host}/") };
+            var signIns = new[] { ($"{Host}/api/autorisasjon", Now.AddMinutes(-2), Now.AddMinutes(50)) };
+
+            var list = ApiSignInOverview.Build(calls, signIns, [], Now, known);
+
+            list.Select(a => (a.Name, a.State, a.NotUsedYet)).Should().Equal(
+                ("Person", ApiSignInState.NotSignedIn, true), ("Autorisasjon", ApiSignInState.SignedIn, false), ("Versions", ApiSignInState.NoSignInNeeded, true));
+            var person = list[0];
+            person.KnownFrom.Should().Be(ApiSignInKnownApis.FromAreas);
+            person.Page.Should().Be($"https://{Host}/person");
+            person.Action.Should().Be("On /person: search — the application then calls SearchBarn");
+            person.Advice.Should().StartWith("Not used yet in this session").And.Contain("On /person: search");
+            ApiSignInRecipes.For(person, $"https://{Host}/").Should().BeEquivalentTo(new ApiSignInRecipe { Api = "/api/person", Route = "/person", Search = true, Operation = "SearchBarn" });
+            list.Where(a => ApiSignInRecipes.For(a, $"https://{Host}/") is not null).Select(a => a.Name).Should().Equal(["Person"],
+                "«Sign in to all remaining» counts Person only: Autorisasjon is signed in and Versions needs no sign-in");
+            list.Should().NotContain(a => a.Path == "/api/skole" || a.Path == "/api/hendelse", "API credentials and not supported areas are never a dedicated-browser sign-in");
+            list.Should().NotContain(a => a.State == ApiSignInState.Refused);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_known_API_that_the_dedicated_browser_has_called_is_signed_in_not_not_used_yet()
+    {
+        var known = new[] { new KnownApi($"{Host}/api/person", true, $"https://{Host}/person", [new ApiSignInOperation("SearchBarn", $"https://{Host}/person", 0)], ApiSignInKnownApis.FromAreas) };
+        var calls = new[] { Call("/api/person/graphql", true, $"https://{Host}/person", "getBarn") };
+        var signIns = new[] { ($"{Host}/api/person", Now.AddMinutes(-1), Now.AddMinutes(50)) };
+
+        var person = ApiSignInOverview.Build(calls, signIns, [], Now, known).Single();
+
+        person.State.Should().Be(ApiSignInState.SignedIn);
+        person.NotUsedYet.Should().BeFalse();
+        person.Operations.Select(o => (o.Name, o.Calls)).Should().Equal(("getBarn", 1), ("SearchBarn", 0));
+    }
+
+    /// <summary>Saved real calls and an earlier context of the same environment are known too; they bring a page and operations, never a sign-in
+    /// or a refusal (G4), and an earlier address of the environment is left out.</summary>
+    [Fact]
+    public void Saved_real_calls_and_earlier_sessions_are_known_without_their_sign_in_or_refusal()
+    {
+        var dir = TempDir();
+        try
+        {
+            var saved = new SavedCallStore(dir);
+            saved.Add("qa", [Call("/api/skole/graphql", true, $"https://{Host}/skole", "getSkolerapporter") with { Id = "c1" }]);
+            var known = new ApiSignInKnownApis(saved: saved);
+            known.Remember("qa", [Call("/api/person/graphql", true, $"https://{Host}/person", "searchBarn"), Call("/api/kodeverk/v1/list", false, $"https://{Host}/"),
+                new ObservedCall { Host = "old.example.test", Path = "/api/person/graphql", Method = "POST", BearerSent = true, ObservedAt = Now }]);
+            known.Remember("other", [Call("/api/tjeneste/graphql", true, $"https://{Host}/")]);
+            var store = new TransientAuthenticatedApiContextStore(() => Now);
+            store.NoteRefused("qa", "fp-old", new Uri($"https://{Host}/api/person/graphql"));
+
+            var list = ApiSignInOverview.Build([], store.AreaSignIns("qa", "fp-new"), store.Refusals("qa", "fp-new"), Now, known.For("qa", $"https://{Host}/"));
+
+            list.Select(a => (a.Name, a.State, a.KnownFrom)).Should().Equal(
+                ("Person", ApiSignInState.NotSignedIn, ApiSignInKnownApis.FromEarlierSession), ("Skole", ApiSignInState.NotSignedIn, ApiSignInKnownApis.FromSavedCalls),
+                ("Kodeverk", ApiSignInState.NoSignInNeeded, ApiSignInKnownApis.FromEarlierSession));
+            list.Single(a => a.Name == "Person").Action.Should().Be("On /person: search — the application then calls searchBarn");
+            list.Should().NotContain(a => a.Name == "Tjeneste", "another environment's calls are its own");
+            list.Should().ContainSingle(a => a.Path == "/api/person", "the earlier address of the environment is not listed again");
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

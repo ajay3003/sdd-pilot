@@ -142,7 +142,7 @@
                                 <span class="atp-muted">@api.Cases @(api.Cases == 1 ? "case" : "cases") · @string.Join(", ", api.Operations.Take(4))@(api.Operations.Count > 4 ? $" +{api.Operations.Count - 4}" : "")</span>
                                 @if (api.SignIn is { } si)
                                 {
-                                    <Tag Color="@SignInColor(si.State)" Size="UiSize.Sm" data-testid="atp-api-signin">@SignInText(si.State)</Tag>
+                                    <Tag Color="@SignInColor(si.State)" Size="UiSize.Sm" data-testid="atp-api-signin">@SignInText(si)</Tag>
                                     @if (si.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn) { <span class="atp-api-advice" data-testid="atp-api-advice">@si.Advice</span> }
                                 }
                                 else if (_signIns is not null)
@@ -418,6 +418,8 @@
         ApiSignInState.Refused => UiColor.Danger,
         _ => UiColor.Warning,
     };
+
+    private static string SignInText(ApiSignInArea area) => area.NotUsedYet && area.State == ApiSignInState.NotSignedIn ? "Not used yet" : SignInText(area.State);
 
     private static string SignInText(ApiSignInState state) => state switch
     {

@@ -179,4 +179,35 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
         await panel.InvokeAsync(() => panel.Find("[data-api='/api/person'] [data-testid=awf-api-open]").Click());
         sent.Single().SearchTerm.Should().BeNull();
     }
+
+    /// <summary>2026-12-13 (user: «In the older version we had /person in Check sign-ins. How is it handled now?»): when only Autorisasjon has been
+    /// called in this session, Person — known from the application's API areas — is listed «Not used yet» with its one-click sign-in, and
+    /// «Sign in to all remaining» includes it.</summary>
+    [Fact]
+    public async Task Person_is_offered_before_first_use_when_only_Autorisasjon_has_been_seen()
+    {
+        IReadOnlyList<ApiSignInArea> apis =
+        [
+            Area("Person", ApiSignInState.NotSignedIn, $"{App}/person", new ApiSignInOperation("SearchBarn", $"{App}/person", 0)) with
+            {
+                NotUsedYet = true, KnownFrom = "the application's API areas", Advice = "Not used yet in this session (known from the application's API areas).",
+            },
+            Area("Autorisasjon", ApiSignInState.SignedIn, $"{App}/", new ApiSignInOperation("GET /api/autorisasjon/v1/me", $"{App}/", 1)),
+            Area("Versions", ApiSignInState.NoSignInNeeded, null) with { NotUsedYet = true, KnownFrom = "the application's API areas" },
+        ];
+        var sent = new List<ApiSignInOpenRequest>();
+        var panel = Panel(apis, await WithTermAsync(Assistant(sent)));
+
+        var person = panel.Find("[data-api='/api/person']");
+        person.GetAttribute("data-state").Should().Be("NotSignedIn");
+        person.QuerySelector("[data-testid=awf-api-state]")!.TextContent.Trim().Should().Be("Not used yet");
+        person.QuerySelector("[data-testid=awf-api-state]")!.GetAttribute("title").Should().Contain("known to call this API (from the application's API areas)");
+        panel.Find("[data-api='/api/versions'] [data-testid=awf-api-state]").TextContent.Trim().Should().Be("No sign-in needed");
+        panel.Find("[data-testid=awf-api-open-all]").TextContent.Should().Contain("Sign in to all remaining (1)", "Versions needs no sign-in and Autorisasjon is signed in");
+        panel.Find("[data-api='/api/person'] [data-testid=awf-api-open-what]").TextContent.Should().Be("Opens /person and searches for «Anand»");
+
+        await panel.InvokeAsync(() => panel.Find("[data-testid=awf-api-open-all]").Click());
+
+        sent.Should().ContainSingle().Which.Should().Match<ApiSignInOpenRequest>(r => r.Api == "/api/person" && r.Route == "/person" && r.SearchTerm == "Anand");
+    }
 }

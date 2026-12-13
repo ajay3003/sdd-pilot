@@ -383,6 +383,9 @@
             <Step Title="Logg inn på hvert API med ett klikk" Where="Target Environments → «Authentication» → «Sign-in per API»" WhereHref="/admin/system-settings?section=target-environments"
                   Result="Linjen går fra «Not signed in» til «Signed in» av seg selv. Du trenger ikke trykke «Check sign-ins»; knappen er der hvis du vil sjekke på nytt.">
                 Noen applikasjoner (M2LB er en av dem) logger inn én gang per API: Person får sin innlogging først når du søker etter et barn på /person.
+                Linjen for Person står i listen før du har vært på /person, også etter en omstart, en ny proxy-økt eller et endret miljø: BirkNext kjenner API-ene applikasjonen
+                bruker (API-områdene til miljøet, lagrede «Real calls» og tidligere økter i samme miljø). Et API den dedikerte nettleseren ikke har kalt ennå i denne økten, står som
+                «Not used yet», med samme knapp og søk. API-er som ikke trenger innlogging, eller som BirkNext ikke støtter (API-nøkkel, innlesing), telles aldri med i «remaining».
                 Trykk «Open in dedicated browser» på linjen, eller «Sign in to all remaining». BirkNext åpner siden i den dedikerte nettleseren, i fanen du logget inn med,
                 og søker der etter «Anand» (standard søkeord: etternavnet til QA-testbarnet M2LB Ajaybarn Anand; Test Data kan foreslå et annet). Den blå boksen på linjen
                 viser «Search: Anand» med «Copy» og «Change», hva BirkNext gjør, og hva du gjør hvis søket ikke kan kjøres automatisk.

@@ -40,6 +40,9 @@ public interface ILocalHttpsProxyService
     Task<int> ClearObservedCallsAsync(LocalHttpsProxySessionRequest session) => Task.FromResult(0);
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint) => new();
+    /// <summary>2026-12-13: the Target Environment address of the running session of this environment context (Sign-in per API: the host of its API
+    /// areas); null without one.</summary>
+    string? TargetUrlForProfile(string profileId, string contextFingerprint) => null;
     /// <summary>One captured call of the running session, with bodies as the values switch allows; null when it is gone (2026-12-06, API cases).</summary>
     Task<ObservedCall?> ObservedCallAsync(LocalHttpsProxySessionRequest session, string callId) => Task.FromResult<ObservedCall?>(null);
     /// <summary>Adds a call the tester resent to the running session's inspector (marked as resent, never counted as real use).</summary>
@@ -305,6 +308,13 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             return cleared;
         }
         finally { _gate.Release(); }
+    }
+
+    public string? TargetUrlForProfile(string profileId, string contextFingerprint)
+    {
+        var session = _session;
+        return session is null || session.Stopped || !string.Equals(session.Scope.ProfileId, profileId, StringComparison.Ordinal)
+            || !string.Equals(session.Scope.ContextFingerprint, contextFingerprint, StringComparison.Ordinal) ? null : session.Scope.TargetUrl;
     }
 
     public ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint)

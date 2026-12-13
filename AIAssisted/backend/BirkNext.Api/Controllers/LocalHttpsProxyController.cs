@@ -202,14 +202,18 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         return Ok(store.For(query.ProfileId, query.PlanIds));
     }
 
-    /// <summary>2026-12-10: Target Environments → Authentication → Sign-in per API: which APIs the dedicated browser has signed in to. Never a token.</summary>
+    /// <summary>2026-12-10: Target Environments → Authentication → Sign-in per API: which APIs the dedicated browser has signed in to. Never a token.
+    /// 2026-12-13: also the APIs the application is known to call that this context has not used yet (<see cref="ApiSignInKnownApis"/>).</summary>
     [HttpPost("sign-in-areas")]
-    public IActionResult SignInAreas(LocalHttpsProxySessionRequest request, [FromServices] TransientAuthenticatedApiContextStore attended)
+    public IActionResult SignInAreas(LocalHttpsProxySessionRequest request, [FromServices] TransientAuthenticatedApiContextStore attended,
+        [FromServices] ApiSignInKnownApis? known = null)
     {
         Response.Headers.CacheControl = "no-store";
         if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint)) return BadRequest(new { message = "The environment and its context are required." });
         var calls = proxy.ObservedCallsForProfile(request.ProfileId, request.ContextFingerprint).Calls;
-        return Ok(ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, request.ContextFingerprint), attended.Refusals(request.ProfileId, request.ContextFingerprint), DateTimeOffset.UtcNow));
+        known?.Remember(request.ProfileId, calls);
+        var apis = known?.For(request.ProfileId, proxy.TargetUrlForProfile(request.ProfileId, request.ContextFingerprint));
+        return Ok(ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, request.ContextFingerprint), attended.Refusals(request.ProfileId, request.ContextFingerprint), DateTimeOffset.UtcNow, apis));
     }
 
     /// <summary>2026-12-13: Sign-in per API → «Open in dedicated browser»: opens the API's page there and types the search term, through the
