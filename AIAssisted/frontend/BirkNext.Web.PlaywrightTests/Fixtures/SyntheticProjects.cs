@@ -171,16 +171,25 @@ public static class SyntheticProjects
         await current.WaitForAsync(new() { Timeout = 120000 });
         // A Spec Kit project offers its feature folders first («ssp-feature», labelled «Spesifikasjon»), then the documents inside a chosen
         // feature; a project without feature folders offers the documents directly («ssp-specification»).
+        // 2026-12-13: a feature folder can have no spec.md of its own (M2LB AutorisasjonService «001-autorisasjon-initial»: plan, research and
+        // contracts only); the picker then says «… har ingen egen spesifikasjon. Velg en annen spesifikasjon» and the next feature is chosen, as a
+        // tester would. Before, the first feature stayed chosen and the helper waited for nothing.
         var deadline = DateTime.UtcNow.AddMinutes(2);
+        var tried = new HashSet<string>(StringComparer.Ordinal);
         while (await current.GetAttributeAsync("data-state") != "chosen")
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"No specification could be chosen (picker state «{await current.GetAttributeAsync("data-state")}»).");
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"No specification could be chosen (picker state «{await current.GetAttributeAsync("data-state")}», tried {string.Join(", ", tried)}): {await current.InnerTextAsync()}");
+            var noOwnSpecification = (await current.InnerTextAsync()).Contains("har ingen egen spesifikasjon", StringComparison.Ordinal);
             foreach (var testId in new[] { "ssp-feature", "ssp-specification" })
             {
                 var select = page.GetByTestId(testId);
-                if (await select.CountAsync() == 0 || !await select.IsEnabledAsync() || await select.InputValueAsync() != "") continue;
-                var first = (await page.Locator($"[data-testid={testId}] option").EvaluateAllAsync<string[]>("os => os.map(o => o.value).filter(Boolean)")).FirstOrDefault();
-                if (first is not null) { await select.SelectOptionAsync(first); break; }
+                if (await select.CountAsync() == 0 || !await select.IsEnabledAsync()) continue;
+                var value = await select.InputValueAsync();
+                if (value != "" && !(testId == "ssp-feature" && noOwnSpecification)) continue;
+                if (value != "") tried.Add(value);
+                var next = (await page.Locator($"[data-testid={testId}] option").EvaluateAllAsync<string[]>("os => os.map(o => o.value).filter(Boolean)"))
+                    .FirstOrDefault(o => !tried.Contains(o));
+                if (next is not null) { tried.Add(next); await select.SelectOptionAsync(next); break; }
             }
             await page.WaitForTimeoutAsync(500);
         }

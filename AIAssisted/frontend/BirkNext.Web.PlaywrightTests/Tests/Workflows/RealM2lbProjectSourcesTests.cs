@@ -79,7 +79,14 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             await page.GetByTestId("pi-header-folder").ClickAsync();
             await Assertions.Expect(page.GetByTestId("psi-tabs")).ToBeVisibleAsync(new() { Timeout = 60000 });
             if (await page.GetByTestId("psi-project").CountAsync() > 0) await page.GetByTestId("psi-project").SelectOptionAsync("m2lb");
-            await Assertions.Expect(page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']")).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = 30000 });
+            // The project ZIP is preselected only while the project is not imported yet; in the full run an earlier class (real-m2lb) has
+            // imported M2LB, so the tester chooses it (the queue then says AlreadyImported or Imported).
+            var projectChip = page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']");
+            var current = page.GetByTestId("pi-current-application");
+            var m2lbImported = await current.CountAsync() > 0 && (await current.InnerTextAsync()).Contains("M2LB", StringComparison.Ordinal);
+            await Assertions.Expect(projectChip).ToHaveAttributeAsync("aria-pressed", m2lbImported ? "false" : "true", new() { Timeout = 30000 });
+            if (m2lbImported) await projectChip.ClickAsync();
+            await Assertions.Expect(projectChip).ToHaveAttributeAsync("aria-pressed", "true");
             await page.Locator("[data-testid=psi-tabs] [data-key=Component]").ClickAsync();
             foreach (var n in componentNames)
             {
