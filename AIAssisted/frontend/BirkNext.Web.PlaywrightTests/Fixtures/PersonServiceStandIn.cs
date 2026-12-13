@@ -227,6 +227,10 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         {
             "/api/person/graphql" => "person",
             "/api/skole/graphql" => "skole",
+            // 2026-12-13 (status honesty): M2LB's API areas also name Tjeneste and Hendelse (person sign-in). The application calls them when it
+            // starts, so a signed-in dedicated browser holds every API's sign-in, as with the real application.
+            "/api/tjeneste/graphql" => "tjeneste",
+            "/api/hendelse/graphql" => "hendelse",
             _ when path.StartsWith("/api/autorisasjon/", StringComparison.Ordinal) => "autorisasjon",
             _ => null,
         };
@@ -247,6 +251,10 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
         var query = Regex.Replace(request["query"]?.GetValue<string>() ?? "", @"#[^\n]*", "").Trim();
         if (query.StartsWith("mutation", StringComparison.OrdinalIgnoreCase) || query.StartsWith("subscription", StringComparison.OrdinalIgnoreCase))
         { Interlocked.Increment(ref _refused); return (400, Json, Error("The stand-in answers queries only; a mutation is never accepted")); }
+        if (service is "tjeneste" or "hendelse")
+            return query.Contains("__typename", StringComparison.Ordinal)
+                ? Record(caller, service + ":__typename", (200, new JsonObject { ["data"] = new JsonObject { ["__typename"] = "Query" } }.ToJsonString()))
+                : Refuse("Unknown operation for this API");
         var field = Root.Match(query) is { Success: true } m ? m.Groups[1].Value : null;
         var variables = request["variables"] as JsonObject ?? [];
         if (field is null || (service == "skole") != (field == "reportMonth")) { Interlocked.Increment(ref _refused); return (400, Json, Error("Unknown operation for this API")); }
@@ -260,6 +268,8 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
             _ => ReportMonth(caller, Id(variables)),
         });
     }
+
+    private (int, string, string) Refuse(string message) { Interlocked.Increment(ref _refused); return (400, Json, Error(message)); }
 
     private (int, string, string) Record(Person caller, string operation, (int Status, string Content) answer)
     {
@@ -380,12 +390,14 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
           const who = token ? JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) : {};
           const auth = { 'Authorization': 'Bearer ' + token };
           const gql = (path, operationName, query, variables) => fetch(path, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ operationName, query, variables }) }).then(r => r.status);
+            body: JSON.stringify({ operationName, query, variables }) }).then(r => r.text().then(() => r.status));
           Promise.all([
             gql('/api/person/graphql/', 'SearchBarn', 'query SearchBarn($criteria: BarnSearchCriteriaInput!) { searchBarn(criteria: $criteria) { totalCount } }', { criteria: { name: 'Anand' } }),
-            fetch('/api/autorisasjon/v1/users/' + who.oid + '/barn', { headers: auth }).then(r => r.status),
+            fetch('/api/autorisasjon/v1/users/' + who.oid + '/barn', { headers: auth }).then(r => r.text().then(() => r.status)),
             gql('/api/skole/graphql/', 'GetReportMonth', 'query GetReportMonth($barnRegistreringId: UUID!, $period: String!) { reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) { readable } }',
-              { barnRegistreringId: '00000000-0000-0000-0000-000000000000', period: '2026-12' })
+              { barnRegistreringId: '00000000-0000-0000-0000-000000000000', period: '2026-12' }),
+            gql('/api/tjeneste/graphql/', 'Ping', 'query Ping { __typename }', {}),
+            gql('/api/hendelse/graphql/', 'Ping', 'query Ping { __typename }', {})
           ]).then(s => { document.getElementById('state').textContent = s.every(x => x === 200) ? 'Innlogget som ' + who.name : 'Feil ' + s.join(','); document.body.dataset.done = 'true'; })
             .catch(e => { document.getElementById('state').textContent = 'Feil ' + e; document.body.dataset.done = 'true'; });
         </script></body></html>
@@ -397,6 +409,9 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
     /// (signed in), and makes one quick person lookup with the Autorisasjon token, which PersonService refuses (401, wrong audience — the real
     /// M2LB incident: a token for /api/autorisasjon was refused by /api/person). The dedicated browser therefore has NO Person sign-in until
     /// someone searches on <c>/person</c>. The lookup is sent without a Referer, so BirkNext only knows Person's likely page.
+    /// Every answer's body is read, as the real application reads its JSON: Chromium records a fetch in the page's resource timing only once
+    /// its body has been read, and the Browser Companion finds the signed-in tab from those entries (2026-12-13: with r.status alone the
+    /// tab reported no API areas and «Open in dedicated browser» used the other tab).
     /// </summary>
     private static string StartPage() => """
         <!DOCTYPE html>
@@ -409,11 +424,11 @@ public sealed class PersonServiceStandIn : IAsyncDisposable
           const token = api => sessionStorage.getItem('pw-token-' + api) || '';
           const who = token('autorisasjon') ? JSON.parse(atob(token('autorisasjon').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) : {};
           Promise.all([
-            fetch('/api/autorisasjon/v1/users/' + who.oid + '/barn', { headers: { 'Authorization': 'Bearer ' + token('autorisasjon') } }).then(r => r.status),
+            fetch('/api/autorisasjon/v1/users/' + who.oid + '/barn', { headers: { 'Authorization': 'Bearer ' + token('autorisasjon') } }).then(r => r.text().then(() => r.status)),
             fetch('/api/person/graphql/', { method: 'POST', referrerPolicy: 'no-referrer',
               headers: { 'Authorization': 'Bearer ' + token('autorisasjon'), 'Content-Type': 'application/json' },
               body: JSON.stringify({ operationName: 'SearchBarn', query: 'query SearchBarn($criteria: BarnSearchCriteriaInput!) { searchBarn(criteria: $criteria) { totalCount } }',
-                variables: { criteria: { name: 'zz' } } }) }).then(r => r.status)
+                variables: { criteria: { name: 'zz' } } }) }).then(r => r.text().then(() => r.status))
           ]).then(s => { document.getElementById('state').textContent = s[0] === 200 && s[1] === 401 ? 'Innlogget som ' + who.name : 'Feil ' + s.join(','); document.body.dataset.done = 'true'; })
             .catch(e => { document.getElementById('state').textContent = 'Feil ' + e; document.body.dataset.done = 'true'; });
         </script></body></html>

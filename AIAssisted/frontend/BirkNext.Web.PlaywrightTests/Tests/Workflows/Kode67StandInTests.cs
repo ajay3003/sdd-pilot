@@ -314,6 +314,9 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 var person = page.Locator("[data-testid=awf-api]", new() { HasText = "/api/person" }).First;
                 await Assertions.Expect(person).ToHaveAttributeAsync("data-state", "SignedIn", new() { Timeout = 60000 });
                 var apis = await page.GetByTestId("awf-api").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.api + ' ' + e.dataset.state)");
+                // 2026-12-13 (status honesty): the header is green «Attended» only when the session is verified and every API listed here — the
+                // ones called and the ones known from M2LB's API areas — is signed in. The stand-in application calls all of them when it starts.
+                apis.Should().OnlyContain(a => a.EndsWith(" SignedIn") || a.EndsWith(" NoSignInNeeded"), "caseworker A's sign-in reached every API of the application");
                 return $"«{state}» · Sign-in per API: {string.Join(", ", apis)}";
             });
 
