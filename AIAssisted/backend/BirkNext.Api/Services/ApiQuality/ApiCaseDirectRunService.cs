@@ -49,7 +49,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         if (attended is null || TransientAuthenticatedApiContextStore.Area(api.IdnHost, api.AbsolutePath) is not { } area) return null;
         var calls = proxy?.ObservedCallsForProfile(request.ProfileId, fingerprint).Calls ?? [];
         var path = area[api.IdnHost.Length..];
-        return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId), _clock.GetUtcNow())
+        return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId, fingerprint), _clock.GetUtcNow())
             .FirstOrDefault(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -206,7 +206,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         // refused a run is not called again — every further case would only collect the same 401. The case says why and what to do, once per API.
         if (areaNote is not null && attended is not null && Uri.TryCreate(url, UriKind.Absolute, out var heldApi)
             && TransientAuthenticatedApiContextStore.Area(heldApi.IdnHost, heldApi.AbsolutePath) is { } heldArea
-            && attended.Refusals(request.ProfileId).Where(x => string.Equals(x.Area, heldArea, StringComparison.OrdinalIgnoreCase)).Select(x => (DateTimeOffset?)x.At).FirstOrDefault() is { } refusedAt)
+            && attended.Refusals(request.ProfileId, request.ContextFingerprint ?? "").Where(x => string.Equals(x.Area, heldArea, StringComparison.OrdinalIgnoreCase)).Select(x => (DateTimeOffset?)x.At).FirstOrDefault() is { } refusedAt)
             // 2026-12-12 (final hardening): Keep — recorded on the testplan as Blocked («Ikke kjørt»), not dropped.
             return await Keep(Result(ApiCaseOutcome.NotAssessed,
                 $"Not sent: waiting for sign-in to {heldApi.AbsolutePath}. A run on this API was refused (HTTP 401) at {refusedAt.ToLocalTime():HH:mm} and the dedicated browser has not signed in to it since, so this case would only be refused too.{areaNote}",
@@ -217,7 +217,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             // A refused unattended sign-in is not reused: the next run signs in again.
             if (sent.StatusCode == 401 && kind == ExecutionAuthenticationKind.UnattendedLogin) unattendedTokens?.Forget();
             // 2026-12-10: Target Environments → Authentication → Sign-in per API lists the API as refused until the dedicated browser signs in to it.
-            if (sent.StatusCode == 401 && areaNote is not null && Uri.TryCreate(url, UriKind.Absolute, out var refusedApi)) attended?.NoteRefused(request.ProfileId, refusedApi);
+            if (sent.StatusCode == 401 && areaNote is not null && Uri.TryCreate(url, UriKind.Absolute, out var refusedApi)) attended?.NoteRefused(request.ProfileId, request.ContextFingerprint ?? "", refusedApi);
             var id = Guid.NewGuid().ToString("N");
             var call = ObservedCallBuilder.FromInspection(sent, showValues: true, bearerSent: kind != ExecutionAuthenticationKind.None, _clock.GetUtcNow(), id)
                 with { Resent = true, SignedInAs = signedInAs ?? (kind == ExecutionAuthenticationKind.AttendedSession && request.ContextFingerprint is { } fp ? attended?.Describe(request.ProfileId, fp)?.Identity : null) };

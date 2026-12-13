@@ -3102,10 +3102,12 @@ else if (FaSettings.Settings.Profiles.Count == 0)
 
     private async Task LoadApiSignInsOnceAsync()
     {
-        var key = $"{CurrentProfile?.Id}|{ProxyStatus.SessionId}";
+        var key = ApiSignInsKey;
         // 2026-12-13: the automatic check stops when the tester leaves the tab or the environment/session changes.
         if (_activeTab != "auth" || (_apiSignInsFor is not null && _apiSignInsFor != key)) _apiSignInAssistant?.Stop();
         if (_activeTab != "auth" || _apiSignInsBusy || _apiSignInsFor == key) return;
+        // 2026-12-13 (audit G4): another environment, session or context: the previous list (and its «Refused (401)») is not shown while the new one loads.
+        if (_apiSignInsFor is not null) _apiSignIns = null;
         _apiSignInsFor = key;
         await CheckApiSignInsAsync();
         if (_apiSignIns is not null && CurrentProfile is { } profile)
@@ -3130,6 +3132,9 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     /// <summary>Reads the dedicated browser's sign-ins (never opens a tab) and adds the APIs Endpoint Discovery knows.</summary>
     private Task CheckApiSignInsAsync() => CheckApiSignInsCoreAsync(quiet: false);
 
+    /// <summary>Which environment, proxy session and context fingerprint the Sign-in per API list belongs to.</summary>
+    private string ApiSignInsKey => $"{CurrentProfile?.Id}|{ProxyStatus.SessionId}|{ProxyStatus.ContextFingerprint}";
+
     /// <param name="quiet">The automatic check: no spinner every few seconds.</param>
     private async Task CheckApiSignInsCoreAsync(bool quiet)
     {
@@ -3147,6 +3152,7 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         }
         try
         {
+            var asked = ApiSignInsKey;
             var seen = await api.SignInAreasAsync(new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(session, profile, fingerprint));
             IReadOnlyList<BirkNext.ApiReview.ApiReviewTarget> known = [];
             if (FaSettings.Settings.ActiveProfileId == profile)
@@ -3154,7 +3160,8 @@ else if (FaSettings.Settings.Profiles.Count == 0)
                 try { known = (await new AuthorizationCheckInputsLoader(ServiceProvider).LoadForActiveAsync(JS)).Targets; }
                 catch (Exception) { /* Endpoint Discovery is optional: the seen APIs are still listed */ }
             }
-            _apiSignIns = AuthenticationWorkflow.AllApis(seen, known, CurrentTargetUrl);
+            // An answer for an environment/session/context the tester has since left is dropped, never shown under the new one (G4).
+            if (asked == ApiSignInsKey) _apiSignIns = AuthenticationWorkflow.AllApis(seen, known, CurrentTargetUrl);
         }
         catch (Exception) { _apiSignIns ??= []; }
         finally

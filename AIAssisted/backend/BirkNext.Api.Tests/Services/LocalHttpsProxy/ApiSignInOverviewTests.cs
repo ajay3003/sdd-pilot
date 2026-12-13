@@ -67,10 +67,47 @@ public sealed class ApiSignInOverviewTests
     public void The_store_lists_area_sign_ins_and_refusals_without_any_token()
     {
         var store = new TransientAuthenticatedApiContextStore(() => Now);
-        store.NoteRefused("p1", new Uri($"https://{Host}/api/skole/graphql"));
-        store.Refusals("p1").Should().ContainSingle().Which.Area.Should().Be($"{Host}/api/skole");
-        store.Refusals("p2").Should().BeEmpty();
+        store.NoteRefused("p1", "fp-1", new Uri($"https://{Host}/api/skole/graphql"));
+        store.Refusals("p1", "fp-1").Should().ContainSingle().Which.Area.Should().Be($"{Host}/api/skole");
+        store.Refusals("p2", "fp-1").Should().BeEmpty();
         store.Invalidate("p1");
-        store.Refusals("p1").Should().BeEmpty("ending the session clears its refusals");
+        store.Refusals("p1", "fp-1").Should().BeEmpty("ending the session clears its refusals");
+    }
+
+    /// <summary>2026-12-13 (audit G4): a «Refused (401)» belongs to the environment context it happened in.</summary>
+    [Fact]
+    public void A_refusal_is_kept_per_environment_context_and_an_environment_change_drops_the_old_ones()
+    {
+        var store = new TransientAuthenticatedApiContextStore(() => Now);
+        store.NoteRefused("p1", "fp-old", new Uri($"https://{Host}/api/skole/graphql"));
+
+        store.Refusals("p1", "fp-new").Should().BeEmpty("another context never shows the old refusal, not even briefly");
+        store.Refusals("p1", "fp-old").Should().ContainSingle();
+
+        // The environment changed: the dedicated browser signs in under the new context — the old context's refusals go.
+        ((ITransientCredentialSink)store).Store("p1", "fp-new", Host, ApprovedHostSet.Create($"https://{Host}/", null),
+            "eyJhbGciOiJub25lIn0.eyJvaWQiOiJhIn0.sig", Now.AddMinutes(30), "JWT", observedPath: "/api/person/graphql");
+        store.Refusals("p1", "fp-old").Should().BeEmpty("the environment changed");
+
+        // A refusal under the new context also drops what was left of an older one, and the other profile keeps its own.
+        store.NoteRefused("p2", "fp-x", new Uri($"https://{Host}/api/person/graphql"));
+        store.NoteRefused("p1", "fp-old", new Uri($"https://{Host}/api/skole/graphql"));
+        store.NoteRefused("p1", "fp-new", new Uri($"https://{Host}/api/person/graphql"));
+        store.Refusals("p1", "fp-old").Should().BeEmpty();
+        store.Refusals("p1", "fp-new").Should().ContainSingle().Which.Area.Should().Be($"{Host}/api/person");
+        store.Refusals("p2", "fp-x").Should().ContainSingle("another environment is not touched");
+    }
+
+    [Fact]
+    public void The_sign_in_overview_shows_no_refusal_of_another_context()
+    {
+        var store = new TransientAuthenticatedApiContextStore(() => Now);
+        store.NoteRefused("p1", "fp-old", new Uri($"https://{Host}/api/skole/graphql"));
+        var call = new ObservedCall { Host = Host, Path = "/api/skole/graphql", Method = "POST" };
+
+        ApiSignInOverview.Build([call], store.AreaSignIns("p1", "fp-new"), store.Refusals("p1", "fp-new"), Now)
+            .Should().NotContain(a => a.State == ApiSignInState.Refused);
+        ApiSignInOverview.Build([call], store.AreaSignIns("p1", "fp-old"), store.Refusals("p1", "fp-old"), Now)
+            .Should().Contain(a => a.State == ApiSignInState.Refused);
     }
 }

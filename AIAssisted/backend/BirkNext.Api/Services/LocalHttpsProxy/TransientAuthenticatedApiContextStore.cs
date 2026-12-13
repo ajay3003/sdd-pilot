@@ -62,8 +62,11 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     private readonly ConcurrentDictionary<string, int> _generations = new(StringComparer.Ordinal);
     /// <summary>The newest bearer per API area («profile|host/api/person»), next to the newest bearer of the environment (the fallback).</summary>
     private readonly ConcurrentDictionary<string, Entry> _areas = new(StringComparer.Ordinal);
-    /// <summary>2026-12-10: API areas a run was refused on (HTTP 401) while the dedicated browser had no sign-in for them («profile|area» → when).</summary>
+    /// <summary>2026-12-10: API areas a run was refused on (HTTP 401) while the dedicated browser had no sign-in for them. 2026-12-13 (audit G4): per
+    /// environment context, «profile|fingerprint|area» → when, so a changed environment never shows (or holds runs on) an old refusal.</summary>
     private readonly ConcurrentDictionary<string, DateTimeOffset> _refused = new(StringComparer.Ordinal);
+
+    private static string RefusalPrefix(string profileId, string contextFingerprint) => $"{profileId}|{contextFingerprint}|";
 
     /// <summary>The API area of a request: host and the first two path segments («m2lbqa.example.no/api/person»); null without a path.</summary>
     internal static string? Area(string host, string? path)
@@ -79,14 +82,29 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
         [.. _areas.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal) && string.Equals(p.Value.ContextFingerprint, contextFingerprint, StringComparison.Ordinal))
             .Select(p => (p.Key[(profileId.Length + 1)..], p.Value.ObservedAt, p.Value.ExpiresAt))];
 
-    /// <summary>2026-12-10: a run on this API was refused (HTTP 401) without a sign-in of the dedicated browser for it.</summary>
-    public void NoteRefused(string profileId, Uri uri)
+    /// <summary>2026-12-10: a run on this API was refused (HTTP 401) without a sign-in of the dedicated browser for it. 2026-12-13 (G4): kept for this
+    /// environment context only; refusals of the profile's other (earlier) contexts are dropped.</summary>
+    public void NoteRefused(string profileId, string contextFingerprint, Uri uri)
     {
-        if (Area(uri.IdnHost, uri.AbsolutePath) is { } area) _refused[AreaKey(profileId, area)] = _clock();
+        if (string.IsNullOrWhiteSpace(profileId) || string.IsNullOrWhiteSpace(contextFingerprint) || Area(uri.IdnHost, uri.AbsolutePath) is not { } area) return;
+        ForgetRefusalsOfOtherContexts(profileId, contextFingerprint);
+        _refused[RefusalPrefix(profileId, contextFingerprint) + area] = _clock();
     }
 
-    public IReadOnlyList<(string Area, DateTimeOffset At)> Refusals(string profileId) =>
-        [.. _refused.Where(p => p.Key.StartsWith(profileId + "|", StringComparison.Ordinal)).Select(p => (p.Key[(profileId.Length + 1)..], p.Value))];
+    /// <summary>The refused API areas of exactly this environment context. Another context's refusals are never shown.</summary>
+    public IReadOnlyList<(string Area, DateTimeOffset At)> Refusals(string profileId, string contextFingerprint)
+    {
+        var prefix = RefusalPrefix(profileId, contextFingerprint);
+        return [.. _refused.Where(p => p.Key.StartsWith(prefix, StringComparison.Ordinal)).Select(p => (p.Key[prefix.Length..], p.Value))];
+    }
+
+    /// <summary>2026-12-13 (G4): the environment changed (a sign-in or refusal under a new context): the old context's refusals go.</summary>
+    private void ForgetRefusalsOfOtherContexts(string profileId, string contextFingerprint)
+    {
+        var keep = RefusalPrefix(profileId, contextFingerprint);
+        foreach (var key in _refused.Keys.Where(k => k.StartsWith(profileId + "|", StringComparison.Ordinal) && !k.StartsWith(keep, StringComparison.Ordinal)).ToArray())
+            _refused.TryRemove(key, out _);
+    }
 
     public bool IsAuthenticatedApiContextAvailable(string profileId, string contextFingerprint) => Current(profileId, contextFingerprint) is not null;
 
@@ -128,6 +146,7 @@ public sealed class TransientAuthenticatedApiContextStore(Func<DateTimeOffset>? 
     {
         if (string.IsNullOrWhiteSpace(profileId) || string.IsNullOrWhiteSpace(contextFingerprint) || !BearerTokenInspector.LooksLikeBearerToken(bearerToken))
             throw new ArgumentException("A profile, context fingerprint and well-formed bearer credential are required.");
+        ForgetRefusalsOfOtherContexts(profileId, contextFingerprint);
         var bytes = Encoding.UTF8.GetBytes(bearerToken);
         var hash = SHA256.HashData(bytes);
         // The proxy re-stores the credential on every successful observed request: the same token keeps its generation, a new one increments it.
