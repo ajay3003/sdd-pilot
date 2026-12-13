@@ -53,7 +53,7 @@ public sealed partial class SourceDrivenPlanningTests
         view = await x.Plans.ExecutionAsync(plan.Id, default);
         (view.Passed, view.Failed, view.NotRun).Should().Be((1, 0, 0));
         var overview = await x.Plans.OverviewAsync("import:m", default);
-        overview.Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0));
+        overview.Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0) { Cases = 2, CasesRun = 2 }, "both cases have a result, so the run is finished");
     }
 
     [Fact]
@@ -85,6 +85,6 @@ public sealed partial class SourceDrivenPlanningTests
         var first = await x.Plans.ExecutionAsync(plan.Id, 1, default);
         first.Occurrences.Single().Status.Should().Be(ScenarioExecutionStatus.Failed, "round 1 keeps its result");
         first.EarlierRound.Should().BeTrue();
-        (await x.Plans.OverviewAsync("import:m", default)).Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0), "the plan's counts are the current round's");
+        (await x.Plans.OverviewAsync("import:m", default)).Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0) { Cases = 1, CasesRun = 1 }, "the plan's counts are the current round's");
     }
 }
