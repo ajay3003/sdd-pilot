@@ -97,7 +97,8 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         var cut = Open(serverAnswers: true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").GetAttribute("data-counts").Should().Be("complete"));
         var before = _requests.Count;
-        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == nameof(Q.NeedsClarification)).Click();
+        // Found and clicked in one dispatcher step: the page keeps rendering while its counts arrive (a found button can be re-rendered away).
+        StableEvents.Click(cut, () => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == nameof(Q.NeedsClarification)));
         cut.WaitForAssertion(() => _requests.Count.Should().BeGreaterThan(before));
         _requests[^1].Filter.Queue.Should().Be(Q.NeedsClarification);
     }

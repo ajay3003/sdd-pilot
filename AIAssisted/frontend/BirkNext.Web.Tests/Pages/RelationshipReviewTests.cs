@@ -257,8 +257,9 @@ public sealed class RelationshipReviewTests : BunitContext
         await AnalyzedM2lb();
         var cut = Render<CorrelationReview>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=cr-tab-overview]"));
-        cut.Find("[data-testid=cr-tab-overview]").KeyDown("End");
-        cut.Find("[data-testid=cr-tab-history]").GetAttribute("aria-selected").Should().Be("true");
+        // Found and pressed in one dispatcher step: the page keeps rendering while its analysis loads (a found tab can be re-rendered away).
+        StableEvents.Raise(cut, () => cut.Find("[data-testid=cr-tab-overview]"), e => e.KeyDown("End"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=cr-tab-history]").GetAttribute("aria-selected").Should().Be("true"));
         cut.Find("[data-testid=cr-tab-history]").GetAttribute("tabindex").Should().Be("0");
     }
 

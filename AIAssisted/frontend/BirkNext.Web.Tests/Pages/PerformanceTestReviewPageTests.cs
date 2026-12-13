@@ -1970,7 +1970,8 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         var pressed = cut.InvokeAsync(() => panel.Instance.OnPrepare.InvokeAsync((plan, plan.Cases[0])));
         _api.OverviewGate.SetResult();
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-page]").GetAttribute("aria-busy").Should().Be("false", "the first load ends"));
-        cut.WaitForAssertion(() => pressed.IsCompleted.Should().BeTrue(), TimeSpan.FromSeconds(5));
+        // The press's own task, awaited directly: a WaitForAssertion re-checks only on a render, and the press may finish after the last one.
+        pressed.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue("the press completes once the load has ended");
 
         cut.WaitForAssertion(() => Nav.Uri.Should().EndWith("definition=new"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-header-name]").TextContent.Should().Contain("Søk svarer raskt", "the case's new draft is open in the editor"));

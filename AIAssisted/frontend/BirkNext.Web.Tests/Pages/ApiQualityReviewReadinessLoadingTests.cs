@@ -243,15 +243,16 @@ public sealed class ApiQualityReviewReadinessLoadingTests : BunitContext
     [Fact]
     public void Refresh_keeps_the_last_assessed_readiness_while_evidence_reloads()
     {
-        var runtime = new Queue<Task<LocalHttpsProxyStatus>>();
-        var slow = new TaskCompletionSource<LocalHttpsProxyStatus>();
-        runtime.Enqueue(Task.FromResult(Live(Traffic())));
-        runtime.Enqueue(slow.Task);
+        // The live capture answers at once until Refresh is pressed, then slowly. Not a queue of answers: the page's other readers of the capture
+        // (Real calls, Seen in real use) ask too, in an order of their own, and must never take the refresh's slow answer or the first one.
+        var slow = new TaskCompletionSource<LocalHttpsProxyStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshing = false;
         var proxy = new Mock<ILocalHttpsProxyApiService>();
-        proxy.Setup(p => p.GetRuntimeAsync()).Returns(() => runtime.Count > 0 ? runtime.Dequeue() : slow.Task);
+        proxy.Setup(p => p.GetRuntimeAsync()).Returns(() => Volatile.Read(ref refreshing) ? slow.Task : Task.FromResult(Live(Traffic())));
         var page = Render(new EndpointDiscoveryService(), proxy.Object);
         var before = Final(page);
 
+        Volatile.Write(ref refreshing, true);
         page.Find("[data-testid=aqr-refresh-readiness]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-refreshing]").TextContent.Should().Be("Refreshing evidence…"), Wait);
         Final(page).Should().Be(before, "the last assessed readiness stays while refreshing — no Assessing or Blocked flash");

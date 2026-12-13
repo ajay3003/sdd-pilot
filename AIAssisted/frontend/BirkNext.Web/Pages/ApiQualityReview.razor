@@ -1145,6 +1145,8 @@
     private int _generation;
     private ReviewAssessment? _assessment;
     private bool _evaluated, _assessing;
+    /// <summary>The staged progress (AssessingPanel) is what the page shows: nothing was assessed yet.</summary>
+    private bool StagesVisible => _report is null && !_evaluated;
     private string? _assessmentError;
     private RuntimeEvidence? _runtime;
     /// <summary>The active environment as soon as the assessment's «target» stage has it (Automation needs nothing else).</summary>
@@ -1158,15 +1160,20 @@
         _assessment = a;
         _assessing = true;
         _assessmentError = null;
-        void Changed() { if (_generation == a.Generation) _ = InvokeAsync(StateHasChanged); }
+        // 2026-12-13: stage changes render only while the staged progress is on screen. A refresh keeps the last assessed readiness and shows
+        // «Refreshing evidence…» (rendered by the click itself), so its stages change nothing visible — and every render of this page re-renders
+        // all of its panels: two renders per stage made a refresh take seconds on a busy machine and kept the dispatcher busy meanwhile.
+        void Changed() { if (_generation == a.Generation && StagesVisible) _ = InvokeAsync(StateHasChanged); }
         try
         {
             await History.LoadAsync(JS);
             var context = await a.StageAsync("target", _ => ContextFactory.GetActiveContextAsync(), Changed);
             if (!a.IsCurrent(_generation)) return;
+            var automationChanged = _automationEnvironmentId != context.ActiveProfileOrNull?.Id;
             _automationEnvironmentId = context.ActiveProfileOrNull?.Id;
             _automationProfile = context.ActiveProfileOrNull;
-            Changed();
+            if (automationChanged && _generation == a.Generation) _ = InvokeAsync(StateHasChanged); // Automation needs only the environment
+            else Changed();
             if (context.ActiveTargetError is not null)
             {
                 foreach (var key in AssessmentStages.Skip(1).Select(s => s.Key)) a.Skip(key, "no active target");
