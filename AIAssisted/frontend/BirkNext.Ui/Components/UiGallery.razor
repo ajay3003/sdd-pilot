@@ -38,6 +38,15 @@
         </div>
     </Card>
 
+    <Card Title="ActionBar" Icon="IconName.Play" Description="The page's main action, below everything that sets it up and above the results. One-line summary; says why the button is disabled." data-ui-component="ActionBar">
+        <ActionBar Label="Run the review" Summary="Checks 12 pages in QA with your sign-in.">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play">Run review</Button>
+        </ActionBar>
+        <ActionBar Label="Import" DisabledReason="Choose a ZIP file first.">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" Disabled="true">Import</Button>
+        </ActionBar>
+    </Card>
+
     <Card Title="SeedTag" Icon="IconName.Plant" Description="The one mark for anything BirkNext seeded (testplans, Test Data, settings). The tooltip says when it is seeded." data-ui-component="SeedTag">
         <div class="ui-gallery-row">
             <SeedTag Title="Seeded when M2LB is imported. Deleted stays deleted until Restore." />

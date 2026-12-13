@@ -99,6 +99,18 @@ public sealed class DependencyReviewEvidenceModeTests : BunitContext
         return cut;
     }
 
+    /// <summary>2026-12-13 layout rule: what readiness means and the readiness details come before the next action; status after it.</summary>
+    [Fact]
+    public void ReadinessExplanationAndDetailsComeBeforeTheNextAction()
+    {
+        var cut = RunInventoryReview();
+        cut.Find("[data-testid='dr-mode'][data-mode='Sbom']").Click();
+
+        var order = new[] { "dr-readiness-state", "dr-readiness-help", "dr-ready-details", "dr-next-action", "dr-status" }
+            .Select(id => cut.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
+        order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder();
+    }
+
     [Fact]
     public void ReviewSbomWithoutAnSbom_NeverShowsThePreviousInventoryResultAsCurrent()
     {

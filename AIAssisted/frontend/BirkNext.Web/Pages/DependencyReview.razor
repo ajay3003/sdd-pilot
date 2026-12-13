@@ -450,14 +450,6 @@
                 <p class="dr-muted" data-testid="dr-next-reason">@next.Reason</p>
             </div>
         }
-        <div class="dr-actions">
-            <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
-            @if (_mode != DependencyReviewMode.None) { <span class="dr-muted">Dependency evidence: <strong data-testid="dr-next-mode">@DependencyReviewReadiness.ModeName(_mode)</strong></span> }
-        </div>
-        <p class="dr-status" role="status" aria-live="polite" data-testid="dr-status">@_status</p>
-        <p class="dr-status" role="status" aria-live="polite" data-testid="dh-status">@_healthStatus</p>
-        @if (_error is { } error) { <p class="dr-error" role="alert" data-testid="dr-error">@error</p> }
-        @if (_healthError is { } healthError) { <p class="dr-error" role="alert" data-testid="dh-error">@healthError</p> }
         <p class="dr-muted" data-testid="dr-readiness-help">@DependencyReviewReadiness.ReadinessMeaning</p>
 
         <details class="dr-ready-details" data-testid="dr-ready-details">
@@ -484,6 +476,14 @@
                 </div>
             }
         </details>
+        <div class="dr-actions">
+            <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
+            @if (_mode != DependencyReviewMode.None) { <span class="dr-muted">Dependency evidence: <strong data-testid="dr-next-mode">@DependencyReviewReadiness.ModeName(_mode)</strong></span> }
+        </div>
+        <p class="dr-status" role="status" aria-live="polite" data-testid="dr-status">@_status</p>
+        <p class="dr-status" role="status" aria-live="polite" data-testid="dh-status">@_healthStatus</p>
+        @if (_error is { } error) { <p class="dr-error" role="alert" data-testid="dr-error">@error</p> }
+        @if (_healthError is { } healthError) { <p class="dr-error" role="alert" data-testid="dh-error">@healthError</p> }
     </section>
     }
 

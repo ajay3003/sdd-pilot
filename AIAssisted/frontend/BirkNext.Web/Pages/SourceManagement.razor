@@ -26,6 +26,18 @@
             <h1>Source Management</h1>
             <div class="page-header-project"><BirkNext.Web.Components.ProjectSelector /></div>
             <p class="sm-lead">Manage imported sources, their versions, capabilities and application associations.</p>
+    @if (HasImports || !_loaded)
+    {
+    <details class="sm-origins" data-testid="sm-origin-help">
+        <summary>ZIP or Git — how sources are updated</summary>
+        <dl>
+            <dt><span class="sm-chip sm-chip-zip">ZIP</span></dt>
+            <dd>An archive you uploaded. It never changes by itself; upload a newer ZIP to add a revision. Earlier revisions and their snapshots are kept.</dd>
+            <dt><span class="sm-chip sm-chip-git">Git</span></dt>
+            <dd>A linked Git repository and branch (or pinned commit). <em>Check for updates</em> only compares the remote commit with the imported one; a new revision is imported only when you choose <em>Import revision</em>, through the normal import review.</dd>
+        </dl>
+    </details>
+    }
         </div>
         <div class="sm-head-actions" role="group" aria-label="Source actions">
             @if (_links.Count > 0)
@@ -41,18 +53,6 @@
         </div>
     </header>
 
-    @if (HasImports || !_loaded)
-    {
-    <details class="sm-origins" data-testid="sm-origin-help">
-        <summary>ZIP or Git — how sources are updated</summary>
-        <dl>
-            <dt><span class="sm-chip sm-chip-zip">ZIP</span></dt>
-            <dd>An archive you uploaded. It never changes by itself; upload a newer ZIP to add a revision. Earlier revisions and their snapshots are kept.</dd>
-            <dt><span class="sm-chip sm-chip-git">Git</span></dt>
-            <dd>A linked Git repository and branch (or pinned commit). <em>Check for updates</em> only compares the remote commit with the imported one; a new revision is imported only when you choose <em>Import revision</em>, through the normal import review.</dd>
-        </dl>
-    </details>
-    }
 
     @if (_error is not null) { <LoadError Title="Something could not be completed" Message="@_error" TestId="sm-error" /> }
     @if (_linksError is not null) { <LoadError Title="Linked repositories could not be read" Message="@_linksError" OnRetry="ReloadAsync" TestId="sm-links-error" /> }

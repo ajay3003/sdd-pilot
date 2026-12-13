@@ -159,6 +159,25 @@
                 </ChildContent>
             </Details>
         }
+        @* 2026-12-13 layout rule: the planned APIs and sign-in come above; Run all, then progress, the last run's
+           summary and the case list (with its own filters, then the cases that cannot run) after it. The button is outside the collapsible case list, so it is never hidden. *@
+        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null)))
+        {
+            var runnable = allGroups.SelectMany(g => g.Rows).Count(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null);
+            <ActionBar Label="Run the cases" Summary="@($"Runs the {runnable} {(runnable == 1 ? "case" : "cases")} that can run, one after the other. A case waiting for a sign-in is not sent.")"
+                       DisabledReason="@(_running.Count > 0 && _runAllTotal == 0 ? "Wait for the case that is running to finish." : null)" data-testid="atp-run-bar">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" Title="Run every listed case that can run, one after the other; a case waiting for a sign-in is not sent" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
+            </ActionBar>
+        }
+        @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress under the button. *@
+        @if (_runAllTotal > 0)
+        {
+            <div class="atp-runbar"><InlineLoading Text="@RunAllProgress" TestId="atp-run-all-progress" /></div>
+        }
+        else if (_runAllSummary is { } done)
+        {
+            <div class="atp-runbar"><span class="atp-runbar-done" role="status" data-testid="atp-run-all-done"><Icon Name="IconName.Checkmark" /> Done: @done</span></div>
+        }
         @* 2026-12-10 (user: «a grouped why summary at the top of a plan run»): the newest run of each listed case, summed up per cause and API. *@
         var latest = P.Latest(_runs, allGroups.SelectMany(g => g.Rows).Select(r => $"{r.PlanId}|{r.Case.CaseId}").ToHashSet());
         var whyLines = P.Why(latest);
@@ -194,23 +213,10 @@
             var shownRows = readable.Where(r => CaseVisible(r)).ToList();
         }
         <div class="atp-toolbar">
-            @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive, EnvironmentKnown, _runAs, _signIn) is null)))
-            {
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="atp-run-all" Busy="@(_runAllTotal > 0)" Disabled="@(_running.Count > 0)" Title="Run every listed case that can run, one after the other; a case waiting for a sign-in is not sent" OnClick="RunAllAsync">@(_runAllTotal > 0 ? "Running …" : "Run all cases that can run")</Button>
-            }
             <ToggleGroup Label="Show" title="Filter by the result of each case's last run" Value="@_caseFilter" ValueChanged="v => _caseFilter = v" data-testid="atp-case-filter" Items="@CaseFilterItems(readable)" />
             <input type="search" class="atp-search" placeholder="Search cases, routes, operations …" aria-label="Search the cases" title="Searches the case title, its id, the route or GraphQL operation and the testplan name" value="@_caseSearch"
                    @oninput="e => _caseSearch = e.Value?.ToString() ?? string.Empty" data-testid="atp-case-search" />
         </div>
-        @* 2026-12-10 (user: «When I click on Run all … nothing happens. Maybe need spinner there too»): progress under the button. *@
-        @if (_runAllTotal > 0)
-        {
-            <div class="atp-runbar"><InlineLoading Text="@RunAllProgress" TestId="atp-run-all-progress" /></div>
-        }
-        else if (_runAllSummary is { } done)
-        {
-            <div class="atp-runbar"><span class="atp-runbar-done" role="status" data-testid="atp-run-all-done"><Icon Name="IconName.Checkmark" /> Done: @done</span></div>
-        }
         @if (shownRows.Count == 0 && readable.Count > 0)
         {
             <p class="atp-muted" data-testid="atp-case-filter-empty">No case matches. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="ClearCaseFilter">Show all cases</Button></p>

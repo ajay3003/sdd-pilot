@@ -164,13 +164,14 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
     // 1, 2, 3, 4, 5.
     [Fact]
-    public void PreRunReadsTheRunDecisionFirst_ThenTargetScopeAccess()
+    public void PreRunReadsTargetScopeAccessFirst_ThenTheRunDecisionWithRunLast()
     {
         var page = Landing();
 
-        // The run decision (with Run inside it) answers "can this review run?" first; target, scope and access follow.
+        // 2026-12-13 layout rule: target, scope, access, coverage and the collapsed technical setup come first; the run decision with Run is
+        // the last block, so nothing that sets up or explains the review is below the button.
         PreRunOrder(page).Should().Equal(
-            "aqr-readiness", "aqr-run-row", "aqr-environment", "aqr-scope", "aqr-access", "aqr-domains", "aqr-details");
+            "aqr-environment", "aqr-scope", "aqr-access", "aqr-domains", "aqr-details", "aqr-readiness", "aqr-run-row");
 
         var run = page.Find("[data-testid=aqr-run-row] [data-testid=aqr-run]");
         run.TextContent.Trim().Should().Be("Run API Quality Review");

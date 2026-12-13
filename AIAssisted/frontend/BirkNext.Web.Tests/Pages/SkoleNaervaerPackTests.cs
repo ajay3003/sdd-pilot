@@ -537,15 +537,15 @@ public sealed class SkoleNaervaerPackTests : BunitContext
     // ── Rapportmottak ───────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Rapportmottak_is_action_first_then_categorized_blockers_then_the_run_and_collapsed_details()
+    public void Rapportmottak_shows_status_blockers_and_collapsed_details_before_its_action_then_the_run()
     {
         WithTarget();
         var page = Open("rapportmottak");
 
         page.WaitForAssertion(() => page.Find("[data-testid=snt-status]").TextContent.Should().Contain("Execution readiness").And.Contain("Blocked"));
-        var order = new[] { "snt-status", "snt-rapport-actions", "snt-needs-attention", "snt-rapport-run", "snt-rapport-details" }
+        var order = new[] { "snt-status", "snt-needs-attention", "snt-rapport-details", "snt-open-run-note", "snt-rapport-actions", "snt-rapport-run" }
             .Select(id => page.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
-        order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder("status and actions first, then blockers, then the run, then technical details");
+        order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder("2026-12-13 layout rule: status, blockers and the collapsed technical details first, then the action, then the run");
         page.FindAll("[data-testid=snt-rapport-actions] button, [data-testid=snt-rapport-actions] a").Select(e => e.TextContent)
             .Should().Equal("Forbered Rapportmottak-kjøring", "Se Altinn-oppsett");
         page.Find("[data-testid=snt-open-run]").ClassList.Should().Contain("ui-btn-secondary", "no strong run action while clearly blocked");
@@ -1081,6 +1081,25 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         page.Find("[data-testid=snt-real-calls-aqr]").GetAttribute("href").Should().Be(ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende"));
         _journeys.Calls.Should().Contain("sn-dry-runs").And.NotContain(c => c.StartsWith("sn-default-setup"), "the default setup is applied by the seed engine only");
         _journeys.Calls.Should().NotContain("sn-locks", "period locks are read for a Local environment only");
+    }
+
+    [Fact]
+    public void The_one_click_run_comes_after_the_view_and_after_its_own_setup_and_its_result_after_it()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.DryRun = new SkoleNaervaerDryRunResult(DryRun(DryScenario("a", true), DryScenario("b", false)), null);
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-run-all]").Should().ContainSingle());
+        page.Find("[data-testid=snt-run-all]").Click();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-dry-run]").Should().ContainSingle());
+
+        // 2026-12-13 layout rule: the view's own setup (Oversikt) first; in the one-click panel the default setup and the real-call
+        // alternative above «Kjør alle tester», the stored dry run after it.
+        var order = new[] { "snt-context", "snt-quickrun", "snt-default-setup", "snt-real-calls", "snt-run-bar", "snt-run-all", "snt-dry-run" }
+            .Select(id => page.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
+        order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder();
+        page.Find("[data-testid=snt-run-bar]").HasAttribute("data-ui-action-bar").Should().BeTrue("the kit ActionBar holds the run");
+        page.Find("[data-testid=snt-cleanup]").Closest("[data-testid=snt-run-bar]").Should().NotBeNull("no control was lost in the move");
     }
 
     [Fact]

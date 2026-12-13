@@ -27,6 +27,24 @@
 
     <p class="aic-disclaimer" role="note" data-testid="aic-disclaimer">@AiCodeReviewText.Disclaimer</p>
 
+    @if (_result is null)
+    {
+        <section class="aic-card" aria-labelledby="aic-readiness-heading" data-testid="aic-readiness">
+            <h2 id="aic-readiness-heading">Review readiness</h2>
+            <p class="aic-muted">Missing evidence only blocks the checks that need it; it is never reported as a code finding.</p>
+            <ul class="aic-readiness">
+                @foreach (var item in Readiness)
+                {
+                    <li data-testid="aic-ready" data-key="@item.Key" data-available="@(item.Available ? "true" : "false")">
+                        <span class="aic-dot aic-dot-@(item.Available ? "clear" : "neutral")" aria-hidden="true"></span>
+                        <strong>@item.Label</strong> <span class="aic-status-word">@(item.Available ? "available" : "not available")</span>
+                        <span class="aic-muted">— @item.Detail@(item.Available || item.Blocks is null ? "" : $" (affects: {item.Blocks})")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
     <section class="aic-card" aria-labelledby="aic-inputs-heading" data-testid="aic-inputs">
         <h2 id="aic-inputs-heading">Review input</h2>
         <dl class="aic-facts">
@@ -106,24 +124,6 @@
             @if (_runError is not null) { <p class="aic-error" role="alert" data-testid="aic-error">@_runError</p> }
         </SourceEvidencePrerequisite>
     </section>
-
-    @if (_result is null)
-    {
-        <section class="aic-card" aria-labelledby="aic-readiness-heading" data-testid="aic-readiness">
-            <h2 id="aic-readiness-heading">Review readiness</h2>
-            <p class="aic-muted">Missing evidence only blocks the checks that need it; it is never reported as a code finding.</p>
-            <ul class="aic-readiness">
-                @foreach (var item in Readiness)
-                {
-                    <li data-testid="aic-ready" data-key="@item.Key" data-available="@(item.Available ? "true" : "false")">
-                        <span class="aic-dot aic-dot-@(item.Available ? "clear" : "neutral")" aria-hidden="true"></span>
-                        <strong>@item.Label</strong> <span class="aic-status-word">@(item.Available ? "available" : "not available")</span>
-                        <span class="aic-muted">— @item.Detail@(item.Available || item.Blocks is null ? "" : $" (affects: {item.Blocks})")</span>
-                    </li>
-                }
-            </ul>
-        </section>
-    }
 
     @if (_result is { } r)
     {

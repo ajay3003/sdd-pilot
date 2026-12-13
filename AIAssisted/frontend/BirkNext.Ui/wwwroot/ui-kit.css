@@ -147,6 +147,13 @@
 .ui-details-quiet > .ui-details-summary { display: inline-flex; min-height: 0; padding: 0; gap: var(--ui-space-1); font-weight: inherit; color: var(--ui-color-accent-text-default); }
 .ui-details-quiet > .ui-details-body { padding: var(--ui-space-2) 0 0; }
 
+/* ActionBar: the main action after its setup; summary and «why disabled» beside the buttons. */
+.ui-action-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-3); margin: var(--ui-space-3) 0; padding: var(--ui-space-3) var(--ui-space-4); border: 1px solid var(--ui-color-accent-border-subtle, var(--ui-color-neutral-border-subtle)); border-radius: var(--ui-radius-md); background: var(--ui-color-accent-surface-tinted); }
+.ui-action-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.ui-action-bar-text { display: flex; flex-direction: column; gap: var(--ui-space-1); min-width: 12rem; flex: 1 1 16rem; }
+.ui-action-bar-summary { color: var(--ui-color-neutral-text-default); }
+.ui-action-bar-why { display: inline-flex; align-items: center; gap: var(--ui-space-1); color: var(--ui-color-neutral-text-subtle); font-size: 0.875rem; }
+
 .ui-divider { border: 0; border-top: 1px solid var(--ui-color-neutral-border-subtle); margin: var(--ui-space-4) 0; }
 
 /* ── Spinner / skeleton ───────────────────────────────────────────────────── */

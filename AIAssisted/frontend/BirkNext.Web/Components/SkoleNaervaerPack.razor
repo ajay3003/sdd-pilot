@@ -31,87 +31,6 @@
             <Button Variant="ButtonVariant.Link" Href="/admin/system-settings?section=target-environments" data-testid="snt-select-environment">Velg målmiljø</Button></Alert>
     }
 
-    @* 2026-12-06 Skolenærvær med ett klikk (Norwegian): stored dry run of every scenario, local period lock (local M2LB only) and cleanup. *@
-    @if (_initialized && _profile is not null)
-    {
-        <section class="snt-quickrun" aria-labelledby="snt-quickrun-heading" data-testid="snt-quickrun">
-            <div class="snt-quickrun-head">
-                <div>
-                    <h2 id="snt-quickrun-heading">Kjør alle Skolenærvær-tester</h2>
-                    <p class="snt-muted">Tørrkjøring – ingen innsending til TT02. Alle scenarioer kontrolleres, XML lages fra XSD-en for hver kjøring, og resultatet lagres. Du kan kjøre så ofte du vil.</p>
-                </div>
-                <div class="snt-quickrun-actions">
-                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="_quickBusy" OnClick="RunAllAsync" data-testid="snt-run-all"
-                            Title="Kontrollerer alle scenarioer og lager XML fra XSD-en. Ingenting sendes til TT02.">Kjør alle tester</Button>
-                    <Button Icon="IconName.Trash" Disabled="_quickBusy" OnClick="CleanupAsync" data-testid="snt-cleanup"
-                            Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Fjerner BirkNexts egne tørrkjøringer og periodelåsforsøk for dette målmiljøet. En låst periode forblir låst.")">Rydd opp etter kjøring</Button>
-                </div>
-            </div>
-            @if (_profile is { } seedProfile && seedProfile.EnvironmentType != FrontendEnvironmentType.Production)
-            {
-                @* 2026-12-09 (shared seed engine): the default setup is seeded content like every other — the seed mark, Restore missing, Reset to default.
-                   2026-12-11: applied only by the seed engine (never when this tab opens); Altinn values land in Connected Systems → Altinn. *@
-                <p class="snt-muted" data-testid="snt-default-setup">Standardoppsettet (Altinn-verdiene i Connected Systems → Altinn og rapportmottaket i Integration Catalog) legges inn av BirkNext og kan endres der.</p>
-                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.SkoleNaervaerSetup" Scope="@SeedsApiService.For(null, seedProfile)" Norwegian="true" TestId="snt-seed" />
-            }
-            @if (_quickMessage is { } message) { <p class="snt-quickrun-note" role="status" data-testid="snt-quickrun-message">@message</p> }
-            @if (_dryRuns.FirstOrDefault() is { } latest)
-            {
-                var latestRow = HistoryRows.FirstOrDefault(r => r.RunId == $"dry-{latest.Id:N}");
-                <div class="snt-quickrun-result" data-testid="snt-dry-run" data-ready="@latest.ReadyCount" data-blocked="@latest.BlockedCount">
-                    <p><strong>@SkoleNaervaerQuickRun.Summary(latest)</strong> <span class="snt-muted">@latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
-                        @if (latestRow is not null) { @RecordButton(latestRow) }</p>
-                    <ul class="snt-quickrun-list">
-                        @foreach (var scenario in latest.Scenarios)
-                        {
-                            <li data-testid="snt-dry-run-scenario" data-ready="@(scenario.Ready ? "true" : "false")">
-                                <Tag Color="@(scenario.Ready ? UiColor.Success : UiColor.Warning)">@(scenario.Ready ? "Klar" : "Mangler")</Tag>
-                                @scenario.JourneyName – @scenario.ScenarioName@if (scenario.PayloadGenerated) { <span class="snt-muted"> · XML laget</span> }
-                                @if (scenario.Blockers.Count > 0) { <span class="snt-muted snt-quickrun-why">@string.Join(" ", scenario.Blockers)</span> }
-                            </li>
-                        }
-                    </ul>
-                    @if (latest.Scenarios.FirstOrDefault(s => s.RealSendNote is not null)?.RealSendNote is { } note) { <p class="snt-muted" data-testid="snt-real-send-note">@note</p> }
-                    @if (_dryRuns.Count > 1) { <p class="snt-muted" data-testid="snt-dry-run-count">@_dryRuns.Count lagrede kjøringer for dette målmiljøet.</p> }
-                </div>
-            }
-            <div class="snt-quickrun-real" data-testid="snt-real-calls">
-                <h3>Ekte kall mot M2LB</h3>
-                <p class="snt-muted">Logg inn i M2LB gjennom proxyen og bruk skolesidene. Testplanen «Skolenærvær – API-kall ende til ende» kjøres på de ekte kallene i API Quality Review.</p>
-                <p><Button Variant="ButtonVariant.Link" Href="@ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende")" data-testid="snt-real-calls-aqr"
-                           Title="SN-API-09 og SN-API-11 kjøres på ekte kall i API Quality Review; resten av testplanen får resultat fra kjøringene her.">Test med ekte kall i API Quality Review</Button></p>
-                @if (_trust is { } trust)
-                {
-                    <p class="snt-muted" data-testid="snt-trust" data-trusted="@(trust.Trusted ? "true" : "false")">@(trust.Trusted ? "Ekte innsending fra BirkNext er tillatt for dette målmiljøet (Local Tester trust)." : "Ekte innsending fra BirkNext er ikke tillatt for dette målmiljøet: " + trust.Detail)
-                        <a class="snt-inline-link" href="/admin/system-settings?section=target-environments">Innstillinger</a></p>
-                }
-            </div>
-            @if (SkoleNaervaerQuickRun.IsLocal(_profile.EnvironmentType))
-            {
-                <div class="snt-quickrun-lock" data-testid="snt-period-lock">
-                    <h3>Lås testperiode lokalt</h3>
-                    <p class="snt-muted">Bare mot lokal M2LB. Låsing kan ikke angres for en periode; låser du samme periode igjen, vises «Allerede låst», som ikke er en feil.</p>
-                    <div class="snt-quickrun-fields">
-                        <TextInput Label="SkoleService-adresse" Type="url" Value="@_lockUrl" ValueChanged="v => _lockUrl = v" TestId="snt-lock-url" Hint="Må være på denne maskinen (lokal M2LB)." />
-                        <TextInput Label="Periode (åååå-mm)" Value="@_lockPeriod" ValueChanged="v => _lockPeriod = v" TestId="snt-lock-period" />
-                        <Button Icon="IconName.PadlockLocked" Disabled="_quickBusy" OnClick="LockPeriodAsync" data-testid="snt-lock-run"
-                                Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Låser perioden i lokal SkoleService. Kan ikke angres for perioden.")">Lås perioden</Button>
-                    </div>
-                    @if (_locks.Count > 0)
-                    {
-                        <ul class="snt-quickrun-list" data-testid="snt-lock-history">
-                            @foreach (var run in _locks.Take(5))
-                            {
-                                <li data-testid="snt-lock-entry" data-outcome="@run.Outcome"><Tag Color="@(SkoleNaervaerQuickRun.LockOk(run.Outcome) ? UiColor.Success : UiColor.Warning)">@SkoleNaervaerQuickRun.LockLabel(run.Outcome)</Tag>
-                                    @run.Message <span class="snt-muted">@run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></li>
-                            }
-                        </ul>
-                    }
-                </div>
-            }
-        </section>
-    }
-
     @if (CurrentView is { Kind: TestPackViewKind.Overview })
     {
         <section id="snt-overview" class="snt-panel" aria-labelledby="snt-overview-heading">
@@ -362,7 +281,10 @@
                         <div><dt>Kjøring</dt><dd data-testid="snt-handoff-readiness">@(blocked ? "Blokkert" : "Kan kjøres etter bekreftelse")</dd></div>
                     </dl>
                     @* 2026-12-11: the Utdanningsdata active events run here (moved from the former Test & Verify view); the engine, safety checks and Event
-                       Hub configuration (owned by the Integration Catalog's platforms) are shared. Every send needs confirmation. *@
+                       Hub configuration (owned by the Integration Catalog's platforms) are shared. Every send needs confirmation.
+                       2026-12-13 layout rule: the confirmation note and the prerequisites come before the run panel. *@
+                    <p class="snt-muted">Hver kjøring må bekreftes, og backenden sjekker alle sikkerhetsporter på nytt. Kjøringene vises i Historikk og kan registreres i testplaner.</p>
+                    @PrerequisiteDetails(view)
                     <section class="snt-summary-card" aria-label="Utdanningsdata-kjøring" data-testid="snt-education-run" data-blocked="@(blocked ? "true" : "false")">
                         @if (_profile is { } educationProfile)
                         {
@@ -370,12 +292,15 @@
                                                      SelectedIntegrationId="@EducationIntegrationId(view)" SelectedIntegrationName="Utdanningsdata" />
                         }
                     </section>
-                    <p class="snt-muted">Hver kjøring må bekreftes, og backenden sjekker alle sikkerhetsporter på nytt. Kjøringene vises i Historikk og kan registreres i testplaner.</p>
-                    @PrerequisiteDetails(view)
                 }
                 else
                 {
                     @PrerequisiteDetails(view)
+                    @if (journeyId == RapportmottakId)
+                    {
+                        @RapportmottakDetails(view)
+                        @RapportmottakAction(view)
+                    }
                     <div id="@($"{SectionId(journeyId)}-run")" class="snt-focus-target" tabindex="-1">
                         @if (journeyId == RapportmottakId)
                         {
@@ -390,7 +315,6 @@
                             </ReviewDisclosure>
                         }
                     </div>
-                    @if (journeyId == RapportmottakId) { @RapportmottakDetails(view) }
                 }
             }
         </section>
@@ -521,6 +445,90 @@
                 </Details>
             }
             @if (_recordNotice is { } recordNotice) { <Alert Severity="@(_recordOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="snt-record-notice">@recordNotice</Alert> }
+        </section>
+    }
+
+    @* 2026-12-06 Skolenærvær med ett klikk (Norwegian): stored dry run of every scenario, local period lock (local M2LB only) and cleanup. *@
+    @if (_initialized && _profile is not null)
+    {
+        <section class="snt-quickrun" aria-labelledby="snt-quickrun-heading" data-testid="snt-quickrun">
+            <div class="snt-quickrun-head">
+                <div>
+                    <h2 id="snt-quickrun-heading">Kjør alle Skolenærvær-tester</h2>
+                    <p class="snt-muted">Tørrkjøring – ingen innsending til TT02. Alle scenarioer kontrolleres, XML lages fra XSD-en for hver kjøring, og resultatet lagres. Du kan kjøre så ofte du vil.</p>
+                </div>
+            </div>
+            @if (_profile is { } seedProfile && seedProfile.EnvironmentType != FrontendEnvironmentType.Production)
+            {
+                @* 2026-12-09 (shared seed engine): the default setup is seeded content like every other — the seed mark, Restore missing, Reset to default.
+                   2026-12-11: applied only by the seed engine (never when this tab opens); Altinn values land in Connected Systems → Altinn. *@
+                <p class="snt-muted" data-testid="snt-default-setup">Standardoppsettet (Altinn-verdiene i Connected Systems → Altinn og rapportmottaket i Integration Catalog) legges inn av BirkNext og kan endres der.</p>
+                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.SkoleNaervaerSetup" Scope="@SeedsApiService.For(null, seedProfile)" Norwegian="true" TestId="snt-seed" />
+            }
+            <div class="snt-quickrun-real" data-testid="snt-real-calls">
+                <h3>Ekte kall mot M2LB</h3>
+                <p class="snt-muted">Logg inn i M2LB gjennom proxyen og bruk skolesidene. Testplanen «Skolenærvær – API-kall ende til ende» kjøres på de ekte kallene i API Quality Review.</p>
+                <p><Button Variant="ButtonVariant.Link" Href="@ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende")" data-testid="snt-real-calls-aqr"
+                           Title="SN-API-09 og SN-API-11 kjøres på ekte kall i API Quality Review; resten av testplanen får resultat fra kjøringene her.">Test med ekte kall i API Quality Review</Button></p>
+                @if (_trust is { } trust)
+                {
+                    <p class="snt-muted" data-testid="snt-trust" data-trusted="@(trust.Trusted ? "true" : "false")">@(trust.Trusted ? "Ekte innsending fra BirkNext er tillatt for dette målmiljøet (Local Tester trust)." : "Ekte innsending fra BirkNext er ikke tillatt for dette målmiljøet: " + trust.Detail)
+                        <a class="snt-inline-link" href="/admin/system-settings?section=target-environments">Innstillinger</a></p>
+                }
+            </div>
+                @* 2026-12-13 layout rule: the default setup and the real-call alternative above, the run's message and stored dry run after. The
+                   pack-wide run comes after the current view, so a view's own setup and run are never below it. *@
+                <ActionBar Label="Kjør alle Skolenærvær-tester" Class="snt-quickrun-actions" Summary="Tørrkjøring av alle scenarioer for dette målmiljøet. Ingenting sendes til TT02."
+                           DisabledReason="@(_quickBusy ? "Kjøringen pågår." : null)" data-testid="snt-run-bar">
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="_quickBusy" OnClick="RunAllAsync" data-testid="snt-run-all"
+                            Title="Kontrollerer alle scenarioer og lager XML fra XSD-en. Ingenting sendes til TT02.">Kjør alle tester</Button>
+                    <Button Icon="IconName.Trash" Disabled="_quickBusy" OnClick="CleanupAsync" data-testid="snt-cleanup"
+                            Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Fjerner BirkNexts egne tørrkjøringer og periodelåsforsøk for dette målmiljøet. En låst periode forblir låst.")">Rydd opp etter kjøring</Button>
+                </ActionBar>
+            @if (_quickMessage is { } message) { <p class="snt-quickrun-note" role="status" data-testid="snt-quickrun-message">@message</p> }
+            @if (_dryRuns.FirstOrDefault() is { } latest)
+            {
+                var latestRow = HistoryRows.FirstOrDefault(r => r.RunId == $"dry-{latest.Id:N}");
+                <div class="snt-quickrun-result" data-testid="snt-dry-run" data-ready="@latest.ReadyCount" data-blocked="@latest.BlockedCount">
+                    <p><strong>@SkoleNaervaerQuickRun.Summary(latest)</strong> <span class="snt-muted">@latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                        @if (latestRow is not null) { @RecordButton(latestRow) }</p>
+                    <ul class="snt-quickrun-list">
+                        @foreach (var scenario in latest.Scenarios)
+                        {
+                            <li data-testid="snt-dry-run-scenario" data-ready="@(scenario.Ready ? "true" : "false")">
+                                <Tag Color="@(scenario.Ready ? UiColor.Success : UiColor.Warning)">@(scenario.Ready ? "Klar" : "Mangler")</Tag>
+                                @scenario.JourneyName – @scenario.ScenarioName@if (scenario.PayloadGenerated) { <span class="snt-muted"> · XML laget</span> }
+                                @if (scenario.Blockers.Count > 0) { <span class="snt-muted snt-quickrun-why">@string.Join(" ", scenario.Blockers)</span> }
+                            </li>
+                        }
+                    </ul>
+                    @if (latest.Scenarios.FirstOrDefault(s => s.RealSendNote is not null)?.RealSendNote is { } note) { <p class="snt-muted" data-testid="snt-real-send-note">@note</p> }
+                    @if (_dryRuns.Count > 1) { <p class="snt-muted" data-testid="snt-dry-run-count">@_dryRuns.Count lagrede kjøringer for dette målmiljøet.</p> }
+                </div>
+            }
+            @if (SkoleNaervaerQuickRun.IsLocal(_profile.EnvironmentType))
+            {
+                <div class="snt-quickrun-lock" data-testid="snt-period-lock">
+                    <h3>Lås testperiode lokalt</h3>
+                    <p class="snt-muted">Bare mot lokal M2LB. Låsing kan ikke angres for en periode; låser du samme periode igjen, vises «Allerede låst», som ikke er en feil.</p>
+                    <div class="snt-quickrun-fields">
+                        <TextInput Label="SkoleService-adresse" Type="url" Value="@_lockUrl" ValueChanged="v => _lockUrl = v" TestId="snt-lock-url" Hint="Må være på denne maskinen (lokal M2LB)." />
+                        <TextInput Label="Periode (åååå-mm)" Value="@_lockPeriod" ValueChanged="v => _lockPeriod = v" TestId="snt-lock-period" />
+                        <Button Icon="IconName.PadlockLocked" Disabled="_quickBusy" OnClick="LockPeriodAsync" data-testid="snt-lock-run"
+                                Title="@(_quickBusy ? "Vent til kjøringen er ferdig." : "Låser perioden i lokal SkoleService. Kan ikke angres for perioden.")">Lås perioden</Button>
+                    </div>
+                    @if (_locks.Count > 0)
+                    {
+                        <ul class="snt-quickrun-list" data-testid="snt-lock-history">
+                            @foreach (var run in _locks.Take(5))
+                            {
+                                <li data-testid="snt-lock-entry" data-outcome="@run.Outcome"><Tag Color="@(SkoleNaervaerQuickRun.LockOk(run.Outcome) ? UiColor.Success : UiColor.Warning)">@SkoleNaervaerQuickRun.LockLabel(run.Outcome)</Tag>
+                                    @run.Message <span class="snt-muted">@run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
         </section>
     }
 </div>
@@ -973,12 +981,19 @@
             </div>
         }
         @if (_applyError is not null) { <p role="alert" data-testid="snt-apply-error">@_applyError</p> }
+    };
+
+    /// <summary>Rapportmottak's main action (2026-12-13 layout rule): after the header, Klargjør, what needs follow-up and the prerequisites;
+    /// before the run panel. Prepare while blocked, Start when executable after confirmation.</summary>
+    private RenderFragment RapportmottakAction(IntegrationJourneyView view) => __builder =>
+    {
+        var executable = SkoleNaervaerReadinessPresentation.Decision(SkoleNaervaerReadinessPresentation.NeedsAttention(view.Prerequisites)).Code == "A";
+        <p class="snt-muted" data-testid="snt-open-run-note">Å åpne kjøringen sender ingenting. En ekte innsending til TT02 starter først når du bekrefter den, og backenden sjekker alle porter på nytt.</p>
         <div class="snt-actions" data-testid="snt-rapport-actions">
             <Button Variant="@(executable ? ButtonVariant.Primary : ButtonVariant.Secondary)" OnClick="() => OpenRapportmottakAsync(null)" data-testid="snt-open-run"
                     Title="Åpner kjøringen uten å sende noe. En ekte innsending til TT02 starter først når du bekrefter den.">@(executable ? "Start Rapportmottak-kjøring" : "Forbered Rapportmottak-kjøring")</Button>
             <Button Variant="ButtonVariant.Link" Href="@AltinnEnvironmentPresentation.AltinnHref(_profile!.Id)" data-testid="snt-configure-altinn" Title="Altinn-verdiene eies av Connected Systems → Altinn">Se Altinn-oppsett</Button>
         </div>
-        <p class="snt-muted">Å åpne kjøringen sender ingenting. En ekte innsending til TT02 starter først når du bekrefter den, og backenden sjekker alle porter på nytt.</p>
     };
 
     /// <summary>Rapportmottak's technical details (provider configuration and every prerequisite), collapsed by default.</summary>

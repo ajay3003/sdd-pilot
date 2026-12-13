@@ -116,6 +116,7 @@
         }
     </section>
 
+    <p class="sd-boundary" data-testid="az-boundary">@AzureEnvironmentText.Boundary</p>
     @* ── Scope ─────────────────────────────────────────────────────────────────────────────────────────── *@
     @if (_profile is null)
     {
@@ -182,7 +183,6 @@
             @RenderSnapshot(snap)
         }
     }
-    <p class="sd-boundary" data-testid="az-boundary">@AzureEnvironmentText.Boundary</p>
     <section class="sd-panel" aria-labelledby="az-quality-h" data-testid="az-quality">
         <h2 id="az-quality-h">Runtime quality evidence @CapabilityBadge("runtime-quality")</h2>
         @CapabilityNote("runtime-quality")

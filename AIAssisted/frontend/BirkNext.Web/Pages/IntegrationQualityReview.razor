@@ -164,7 +164,6 @@
                             </ul>
                         }
                         else { <p class="iqr-muted" data-testid="iqr-attention-none">Nothing limits the review that you can resolve here.</p> }
-                        @RunBar(readiness, profile, "iqr-run")
                         @if (readiness.CanRun && readiness.Reasons.Count > 0)
                         {
                             <ReviewDisclosure Text="All limitation details" CollapseText="Hide limitation details" Hint="@($"{readiness.Reasons.Count} item{(readiness.Reasons.Count == 1 ? "" : "s")}")" TestId="iqr-limitation-details" Class="disclosure-inline">
@@ -172,14 +171,17 @@
                             </ReviewDisclosure>
                         }
                     </section>
-                    <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ReviewAreasHref">What can be reviewed</a> (below) shows what each review area can assess now; <a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
+                    @* 2026-12-13 layout rule: what the review covers (scope and «What can be reviewed») comes before Run review; only the run's
+                       progress, the report and Previous runs come after it. *@
+                    <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
+                    @ReviewCoverage(readiness, profile)
+                    @RunBar(readiness, profile, "iqr-run")
                 }
             }
             </div>
             @if (_readiness is { } coverage)
             {
-                <p class="iqr-review-scope" data-testid="iqr-review-scope" data-scope="@(coverage.ScopeIntegrationId ?? AllIntegrations)">@IntegrationReviewPrerunPresentation.ReviewScope(coverage)</p>
-                @DomainTable(coverage, profile)
+                @if (IntegrationReviewPrerunPresentation.NoEnabledIntegrations(coverage)) { @ReviewCoverage(coverage, profile) }
                 @if (_history.Count > 0)
                 {
                     <ReviewDisclosure Text="Previous runs" CollapseText="Hide previous runs" Hint="@($"{_history.Count} run{(_history.Count == 1 ? "" : "s")}")" TestId="iqr-history" Class="iqr-detail-disclosure">
@@ -1174,6 +1176,13 @@
         _readiness is { } r ? IntegrationReviewPrerunPresentation.Subject(r, _subjectId)?.DisplayName : null,
     }.OfType<string>().DefaultIfEmpty("Read-only review of the configured integrations"));
     private string ActiveTestsLabel => _journeySummary is null ? "Not known" : _journeySummary.Ready > 0 ? "Executable after confirmation" : "Blocked";
+
+    /// <summary>What the review will cover: the scope sentence and the «What can be reviewed» table (above Run review).</summary>
+    private RenderFragment ReviewCoverage(IntegrationReviewReadiness coverage, FrontendAnalysisProfile profile) => __builder =>
+    {
+        <p class="iqr-review-scope" data-testid="iqr-review-scope" data-scope="@(coverage.ScopeIntegrationId ?? AllIntegrations)">@IntegrationReviewPrerunPresentation.ReviewScope(coverage)</p>
+        @DomainTable(coverage, profile)
+    };
 
     /// <summary>The run bar: "Run review" is read-only and offered only when the review can run.</summary>
     private RenderFragment RunBar(IntegrationReviewReadiness readiness, FrontendAnalysisProfile profile, string testId) => __builder =>

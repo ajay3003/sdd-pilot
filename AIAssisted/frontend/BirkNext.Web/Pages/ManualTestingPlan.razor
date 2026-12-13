@@ -1469,6 +1469,11 @@
                             @if (!readonlyCase)
                             {
                                 var problems = P.ReadyProblems(current);
+                                @if (problems.Count > 0 && !Dirty)
+                                {
+                                    <div class="mtp-readiness" data-testid="mtp-readiness"><span class="mtp-ctx-label">Hindrer godkjenning</span>
+                                        <ul class="mtp-problems" data-testid="mtp-problems">@foreach (var pr in problems) { <li>@pr</li> }</ul></div>
+                                }
                                 <div class="mtp-actions is-sticky" role="toolbar" aria-label="Handlinger for testtilfellet" data-testid="mtp-actions">
                                     @if (Dirty) { <span class="mtp-dirty-dot" data-testid="mtp-dirty">Ulagrede endringer</span> }
                                     @* V5 (2026-11-26): three groups — edit (Lagre/Forkast), Forhåndsvisning, review — and ONE primary action per state:
@@ -1533,11 +1538,6 @@
                                         </div>
                                     }
                                 </div>
-                                @if (problems.Count > 0 && !Dirty)
-                                {
-                                    <div class="mtp-readiness" data-testid="mtp-readiness"><span class="mtp-ctx-label">Hindrer godkjenning</span>
-                                        <ul class="mtp-problems" data-testid="mtp-problems">@foreach (var pr in problems) { <li>@pr</li> }</ul></div>
-                                }
                             }
                             else if (current.Review == TestCaseReviewState.Excluded && CanWrite && !ReadOnlyPlan)
                             {

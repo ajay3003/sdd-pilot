@@ -481,13 +481,13 @@
                 </div>
             </section>
         }
+        <p class="ct-muted">A changed file becomes the next version of the contract it was imported as; existing tests stay on their version until you review the update. Nothing is sent to any API.</p>
         <div class="ct-row ct-runbar ct-sticky" data-testid="ct-bulk-bar">
             <span aria-live="polite" data-testid="ct-source-selected"><strong>@_sourceSelected.Count</strong> selected@(hidden > 0 ? $" · {hidden} hidden by filters" : "")</span>
             <Button Variant="ButtonVariant.Primary" data-testid="ct-bulk-import" Disabled="@(_busy || _sourceSelected.Count == 0)" OnClick="() => { _importPreview = true; _error = null; }">Import selected (@_sourceSelected.Count)</Button>
             @if (selectableCount(visible) > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-source-select-all" OnClick="() => ToggleGroup(visible, true)">Select all shown</Button> }
             @if (_sourceSelected.Count > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-source-clear" OnClick="() => { _sourceSelected.Clear(); _importPreview = false; }">Clear selection</Button> }
         </div>
-        <p class="ct-muted">A changed file becomes the next version of the contract it was imported as; existing tests stay on their version until you review the update. Nothing is sent to any API.</p>
         if (_bulkResult is { } r)
         {
             @BulkResult(r)
@@ -1401,19 +1401,6 @@
                     </select>
                 </label>
             </div>
-            <div class="ct-row ct-runbar" data-testid="ct-runbar">
-                <Checkbox TestId="ct-select-ready" Label="@($"Select every ready test{(_confirmMutating ? "" : " (read-only)")}")" OnChange="SelectReady"
-                          Checked="@(VisibleTests.Where(t => t.Readiness.State == ContractTestReadinessState.Ready && (_confirmMutating || !ExecutionRunService_Mutating(t.Test))).All(t => _selected.Contains(t.Test.Id)) && _selected.Count > 0)"
-                          Help="Selects the tests shown that are Ready; data-changing tests only after you confirm data-changing calls." />
-                <Checkbox TestId="ct-confirm-mutating" Label="Confirm data-changing calls (POST, PUT, PATCH, DELETE, mutations) for this run" @bind-Checked="_confirmMutating"
-                          Help="Without this, tests that can change data in the environment are never sent." />
-                @{ var runBlocked = RP.RunDisabledReason(_busy, _environment is not null, _selected.Count); }
-                <Button Variant="ButtonVariant.Primary" data-testid="ct-run" Disabled="@(runBlocked is not null)" OnClick="RunAsync"
-                        title="@(runBlocked ?? $"Sends the selected tests to {_environmentName}; more than {RP.ConfirmAbove} asks first.")">Run selected (@_selected.Count)</Button>
-                @if (runBlocked is not null) { <span class="ct-muted" data-testid="ct-run-why">@runBlocked</span> }
-                @if (mutatingSelected > 0 && !_confirmMutating) { <span class="ct-missing" data-testid="ct-mutating-warning">@mutatingSelected selected test(s) change data: they are not sent unless you confirm data-changing calls.</span> }
-                @if (_runId is { } runId) { <a data-testid="ct-run-link" href="@($"execution-results?run={runId}")">Open the run in Execution Results →</a> }
-            </div>
             var chosenTests = _tests.Where(t => _selected.Contains(t.Test.Id)).ToList();
             @if (chosenTests.Count > 0)
             {
@@ -1431,6 +1418,19 @@
                 </ul>
             }
             @RunOptions()
+            <div class="ct-row ct-runbar" data-testid="ct-runbar">
+                <Checkbox TestId="ct-select-ready" Label="@($"Select every ready test{(_confirmMutating ? "" : " (read-only)")}")" OnChange="SelectReady"
+                          Checked="@(VisibleTests.Where(t => t.Readiness.State == ContractTestReadinessState.Ready && (_confirmMutating || !ExecutionRunService_Mutating(t.Test))).All(t => _selected.Contains(t.Test.Id)) && _selected.Count > 0)"
+                          Help="Selects the tests shown that are Ready; data-changing tests only after you confirm data-changing calls." />
+                <Checkbox TestId="ct-confirm-mutating" Label="Confirm data-changing calls (POST, PUT, PATCH, DELETE, mutations) for this run" @bind-Checked="_confirmMutating"
+                          Help="Without this, tests that can change data in the environment are never sent." />
+                @{ var runBlocked = RP.RunDisabledReason(_busy, _environment is not null, _selected.Count); }
+                <Button Variant="ButtonVariant.Primary" data-testid="ct-run" Disabled="@(runBlocked is not null)" OnClick="RunAsync"
+                        title="@(runBlocked ?? $"Sends the selected tests to {_environmentName}; more than {RP.ConfirmAbove} asks first.")">Run selected (@_selected.Count)</Button>
+                @if (runBlocked is not null) { <span class="ct-muted" data-testid="ct-run-why">@runBlocked</span> }
+                @if (mutatingSelected > 0 && !_confirmMutating) { <span class="ct-missing" data-testid="ct-mutating-warning">@mutatingSelected selected test(s) change data: they are not sent unless you confirm data-changing calls.</span> }
+                @if (_runId is { } runId) { <a data-testid="ct-run-link" href="@($"execution-results?run={runId}")">Open the run in Execution Results →</a> }
+            </div>
             <div class="ct-scroll">
                 <table class="ct-table" data-testid="ct-test-table">
                     <caption class="visually-hidden">Contract tests with readiness, contract impact and the latest result</caption>

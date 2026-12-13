@@ -77,6 +77,17 @@ public sealed class AiGeneratedCodeReviewPageTests : BunitContext
         Limitations = ["TypeScript: 4 file(s) present — No TypeScript code-risk analyzer."],
     };
 
+    /// <summary>2026-12-13 layout rule: «Review readiness» (what is not available and which checks it affects) comes before the inputs and Run.</summary>
+    [Fact]
+    public void Review_readiness_comes_before_the_inputs_and_the_run_button()
+    {
+        Sources();
+        var cut = Render<AiGeneratedCodeReview>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=aic-readiness]"));
+        cut.Markup.IndexOf("data-testid=\"aic-readiness\"", StringComparison.Ordinal)
+            .Should().BeLessThan(cut.Markup.IndexOf("data-testid=\"aic-inputs\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Without_a_source_snapshot_the_page_asks_for_source_analysis_and_never_offers_upload()
     {

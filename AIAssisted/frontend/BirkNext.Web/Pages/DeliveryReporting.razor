@@ -472,7 +472,6 @@
                             </select>
                         </label>
                     }
-                    <button type="button" class="btn-primary" data-testid="dlr-generate-run" disabled="@(_busy || RunningGeneration is not null || _baselineId is null || _currentId is null || _comparison is { CanGenerate: false } || _comparison is { RequiresConfirmation: true } && !_confirmDirection)" @onclick="Generate">@(_comparison is { RequiresConfirmation: true } && _confirmDirection ? "Generate anyway" : "Generate report")</button>
                 </div>
                 <p class="dlr-muted dlr-sort-note">@BirkNext.Snapshots.SnapshotSelectionLabels.SortExplanation “Current” marks the newest snapshot imported as current.</p>
                 @if (_selectionNotice is not null) { <p class="dlr-warning" role="status" data-testid="dlr-selection-notice">@_selectionNotice</p> }
@@ -482,6 +481,9 @@
                     <p class="dlr-muted" data-testid="dlr-suggestion" role="status">@(_suggestion.SnapshotId is null ? "No baseline suggested: " : "Suggested baseline: ")@_suggestion.Reason</p>
                 }
                 @if (SelectedPeriod() is { } period) { <p class="dlr-muted" data-testid="dlr-generate-period">Period: @period</p> }
+                <div class="dlr-generate-actions" data-testid="dlr-generate-actions">
+                    <button type="button" class="btn-primary" data-testid="dlr-generate-run" disabled="@(_busy || RunningGeneration is not null || _baselineId is null || _currentId is null || _comparison is { CanGenerate: false } || _comparison is { RequiresConfirmation: true } && !_confirmDirection)" @onclick="Generate">@(_comparison is { RequiresConfirmation: true } && _confirmDirection ? "Generate anyway" : "Generate report")</button>
+                </div>
             }
             <p class="dlr-hint">Need an earlier baseline? Export the repository at the desired Git commit or date (for example <code>git archive --format=zip -o m2lb-monday.zip &lt;commit&gt;</code>) and import the ZIP with that effective date.</p>
         </section>

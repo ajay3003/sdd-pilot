@@ -684,13 +684,13 @@
                                     }
                                 </div>
                             }
-                            <p class="ss-muted" role="status" data-testid="ss-run-scope">@SchemaTestDesign.SampleSummary(selection, package.GeneratedTests.Count)</p>
-                            <div class="ss-actions"><button type="button" class="btn-primary" data-testid="ss-run-tests" disabled="@(selection.Count == 0)" @onclick="RunGeneratedTests">@RunLabel(package, selection.Count)</button></div>
-                        </fieldset>
                         <p class="ss-muted" data-testid="ss-test-semantics">A positive test passes when Expected = Valid and the local validator accepts it; a negative test passes when Expected = Invalid and the validator rejects it.</p>
                         <ReviewDisclosure Text="How generated tests work" CollapseText="Hide how generated tests work" TestId="ss-test-how" Class="disclosure-small">
                             <p class="ss-muted"><strong>Expected</strong> is what the XSD should do with the case. <strong>Actual</strong> is what the local XSD validator did. <strong>Result</strong> is Pass when they agree. The schema is the oracle: a valid case the validator rejects is a generator defect candidate, not an application or schema defect; an invalid case the validator accepts means the mutation did not break its rule. The representative sample is deterministic for the same schema, profile, size and generator version.</p>
                         </ReviewDisclosure>
+                            <p class="ss-muted" role="status" data-testid="ss-run-scope">@SchemaTestDesign.SampleSummary(selection, package.GeneratedTests.Count)</p>
+                            <div class="ss-actions"><button type="button" class="btn-primary" data-testid="ss-run-tests" disabled="@(selection.Count == 0)" @onclick="RunGeneratedTests">@RunLabel(package, selection.Count)</button></div>
+                        </fieldset>
                         @if (_testResults.Count > 0)
                         {
                             var classified = _testResults.Select(r => (Result: r, Class: SchemaTestDesign.Classify(r))).ToList();

@@ -236,21 +236,11 @@
                     </div>
                 </details>
             }
-            <div class="adx-bar">
-                <button type="button" class="adx-btn" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="() => DownloadAsync(AdoExportFormat.Xlsx)" data-testid="adx-download-xlsx">Last ned Excel (.xlsx)</button>
-                <button type="button" class="adx-btn adx-btn-quiet" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="() => DownloadAsync(AdoExportFormat.Csv)" data-testid="adx-download-csv">Last ned CSV</button>
-                <button type="button" class="adx-btn adx-btn-quiet" disabled="@(_working || _preview is null)" @onclick="ReportAsync" data-testid="adx-download-report">Last ned koblingsrapport</button>
-                @if (Hierarchical)
-                {
-                    <button type="button" class="adx-btn" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="PackageAsync" data-testid="adx-download-package">Last ned eksportpakke (.zip)</button>
-                }
-            </div>
             @if (Hierarchical)
             {
                 <p class="adx-muted" data-testid="adx-package-note">Testplanen har testgrupper i flere nivåer. <strong>Eksportpakken</strong> har én importfil per testgruppe, en oversikt over testgruppe-strukturen og en importveiledning.
                     Import fra fil oppretter ikke testgruppene: opprett dem som Static Test Suites i Azure DevOps først, og importer hver fil i sin testgruppe. Én enkelt Excel-fil legger alle testtilfellene i samme testgruppe.</p>
             }
-            @if (_downloaded is not null) { <p class="adx-ok" role="status" data-testid="adx-downloaded">@_downloaded</p> }
             <details class="adx-advanced" data-testid="adx-howto-details">
             <summary>Vis importveiledning</summary>
             <p class="adx-muted" data-testid="adx-format-note">Filen er i formatet til <strong>Azure Test Plans → Import test cases</strong> (Microsoft: «Bulk import or export test cases»): én rad per steg med handling og forventet resultat. Den importeres i en testgruppe som finnes fra før — filen oppretter ikke testplanen eller testgruppen.</p>
@@ -262,6 +252,16 @@
             </ol>
             <p class="adx-muted adx-small" data-testid="adx-boundary">BirkNext lager bare filen. Å laste ned er ikke å importere, og BirkNext kan ikke kontrollere at Area Path, bruker eller status finnes i organisasjonen deres.</p>
             </details>
+            <div class="adx-bar">
+                <button type="button" class="adx-btn" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="() => DownloadAsync(AdoExportFormat.Xlsx)" data-testid="adx-download-xlsx">Last ned Excel (.xlsx)</button>
+                <button type="button" class="adx-btn adx-btn-quiet" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="() => DownloadAsync(AdoExportFormat.Csv)" data-testid="adx-download-csv">Last ned CSV</button>
+                <button type="button" class="adx-btn adx-btn-quiet" disabled="@(_working || _preview is null)" @onclick="ReportAsync" data-testid="adx-download-report">Last ned koblingsrapport</button>
+                @if (Hierarchical)
+                {
+                    <button type="button" class="adx-btn" disabled="@(_working || _preview is not { CanDownload: true })" @onclick="PackageAsync" data-testid="adx-download-package">Last ned eksportpakke (.zip)</button>
+                }
+            </div>
+            @if (_downloaded is not null) { <p class="adx-ok" role="status" data-testid="adx-downloaded">@_downloaded</p> }
         </fieldset>
     }
 </section>

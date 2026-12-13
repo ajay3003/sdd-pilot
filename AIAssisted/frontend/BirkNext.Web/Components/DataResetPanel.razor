@@ -9,7 +9,6 @@
    backend says so. *@
 <div class="drp" data-testid="data-reset">
     <div class="drp-intro">
-        <p class="drp-lead">Manage local BirkNext data.</p>
         <p class="drp-muted" data-testid="reset-summary">Remove all local data, all except protected Test Data, all project data while keeping settings, or only Delivery Management data. Installation settings, the database schema and external systems are never affected.</p>
         @if (!Allowed && !string.IsNullOrWhiteSpace(NotAllowedReason)) { <p class="drp-reason" data-testid="reset-not-allowed">@NotAllowedReason</p> }
     </div>

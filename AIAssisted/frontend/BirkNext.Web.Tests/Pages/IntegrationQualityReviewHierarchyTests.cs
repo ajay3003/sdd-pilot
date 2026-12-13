@@ -135,7 +135,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.Find("[data-testid=iqr-group-evidence]").HasAttribute("hidden").Should().BeTrue("one view at a time");
         var order = new[]
         {
-            "iqr-group-coverage", "iqr-review-landing", "iqr-run-decision", "iqr-readiness", "iqr-review-scope", "iqr-domain-readiness",
+            "iqr-group-coverage", "iqr-review-landing", "iqr-run-decision", "iqr-readiness", "iqr-review-scope", "iqr-domain-readiness", "iqr-run",
             "iqr-group-evidence", "iqr-evidence-stages", "iqr-source-evidence", "iqr-contracts", "iqr-evidence-sources",
             "iqr-setup-advanced", "iqr-systems", "iqr-servicebus", "iqr-scim", "iqr-messaging",
         }.Select(id => Position(cut, id)).ToList();
@@ -143,7 +143,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.Find("[data-testid=iqr-readiness]").GetAttribute("data-state").Should().Be("Partially reviewable");
         cut.Find("[data-testid=iqr-review-readiness]").TextContent.Should().Be("Partially reviewable", "review-scoped wording, never \"Ready\"");
         cut.Find("[data-testid=iqr-active-tests-readiness]").Should().NotBeNull("active-test readiness is a separate answer");
-        cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review", "the run gate is at the top of Review");
+        cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review", "the run gate ends the Review landing, after what will be reviewed (2026-12-13 layout rule)");
         cut.Find("[data-testid=iqr-group-coverage]").TextContent.Should().Contain("Read-only review. No messages are published, consumed or changed.");
         cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-run]").Should().HaveCount(1);
         cut.FindAll("[data-testid=iqr-run-from-review]").Should().BeEmpty("one Run review button per view");
@@ -255,7 +255,7 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.FindAll("[data-testid=iqr-source-setup] h2").Should().BeEmpty("the summary card carries the Source evidence heading");
         cut.FindAll("[data-testid=iqr-evidence-details-body] [data-testid=iqr-evidence-source]").Should().HaveCount(4);
         cut.FindAll("[data-testid=iqr-messaging-details-body] [data-testid=iqr-messaging-app]").Should().HaveCount(2);
-        cut.FindAll("[data-testid=iqr-review-landing] table").Should().BeEmpty("the run landing holds the run state only; the domain table follows it");
+        cut.FindAll("[data-testid=iqr-review-landing] table:not([data-testid=iqr-domain-table])").Should().BeEmpty("the run landing holds the run state and, above Run, what can be reviewed (2026-12-13 layout rule) — no other table");
         cut.FindAll("[data-testid=iqr-group-coverage] table").Should().ContainSingle().Which.GetAttribute("data-testid").Should().Be("iqr-domain-table");
         cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-evidence-detail-table]").Should().BeEmpty();
     }

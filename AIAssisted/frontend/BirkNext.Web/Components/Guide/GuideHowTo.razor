@@ -440,7 +440,7 @@
     <Card id="tt-aqr" Title="7 · Test API-ene (API Quality Review)" HeadingLevel="3" Icon="IconName.Code" Color="UiColor.Accent" Class="ug-howto-card">
         <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
             <Step Title="Gå gjennom de ekte kallene" Where="Verktøy → API Quality Review → «Review real calls»" WhereHref="/api-quality-review">
-                Kjør API Quality Review på API-ene applikasjonen bruker. Resultatfanene: oversikt, kontrakter, sikkerhet, ytelse, REST, GraphQL og feil.
+                Kjør API Quality Review på API-ene applikasjonen bruker. Først står det som blir gjennomgått (API-ene, dekningen, begrensningene og de valgfrie aktive sjekkene), så «Run API Quality Review» nederst. Resultatfanene: oversikt, kontrakter, sikkerhet, ytelse, REST, GraphQL og feil.
             </Step>
             <Step Title="Lagre kallene du vil beholde">
                 Kallene fanges opp mens du bruker applikasjonen gjennom Local HTTPS proxy, og forsvinner når den stopper. Kryss av for dem og velg «Save selected», eller «Save this call» på et åpent kall. Innloggingen lagres aldri.
@@ -460,7 +460,7 @@
                 </Table>
             </Step>
             <Step Result="«Automatic run: N sent — X passed, Y failed», og hvert testtilfelle Passed eller Failed med grunnen. Resultatet skrives til testplanen." Title="Kjør automatiserte testplaner" Where="«Automated testplans»" WhereHref="/api-quality-review?view=testplaner">
-                Kryss av for testplanene, og velg «Run all cases that can run». Hvert testtilfelle sender sitt eget kall og sjekker svaret.
+                Kryss av for testplanene, og velg «Run all cases that can run». Knappen står under API-ene og innloggingen, over listen med testtilfeller; fremdriften og «Last run» kommer rett under den. Hvert testtilfelle sender sitt eget kall og sjekker svaret.
                 Første gang er alle testplanene valgt. Valget ditt huskes: etter «Clear all» forblir listen tom også når du laster siden på nytt eller trykker «Refresh»,
                 og siden sier «No testplans selected — choose one to run». «Run all cases that can run» er da slått av og sier hvorfor.
             </Step>
@@ -475,9 +475,9 @@
 
     <Card id="tt-iqr" Title="8 · Test integrasjonene (Integration Quality Review)" HeadingLevel="3" Icon="IconName.ArrowRightLeft" Color="UiColor.Info" Class="ug-howto-card">
         <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
-            <Step Title="Les gjennomgangen" Where="Verktøy → Integration Quality Review → «Review»" WhereHref="/integration-quality-review">Hver integrasjon med underlaget sitt; «Setup &amp; evidence» viser hva som er satt opp.</Step>
+            <Step Title="Les gjennomgangen" Where="Verktøy → Integration Quality Review → «Review»" WhereHref="/integration-quality-review">Hver integrasjon med underlaget sitt. «What can be reviewed» står over «Run review»; resultatet og «Previous runs» kommer etter knappen. «Setup &amp; evidence» viser hva som er satt opp.</Step>
             <Step Result="«N av M scenarioer er klare». En prøvekjøring blir aldri registrert i en testplan." Title="Skolenærvær: prøvekjør først" Where="«Skolenærvær» → «Kjør alle»">
-                Sjekker hvert scenario og lager XML-en uten å sende noe.
+                Sjekker hvert scenario og lager XML-en uten å sende noe. «Kjør alle tester» står nederst i fanen, etter standardoppsettet og «Ekte kall mot M2LB»; den lagrede prøvekjøringen vises under knappen.
             </Step>
             <Step Result="En dom per påstand (for eksempel «MM delivered» → «Skoletjenesten answered 200 Mottatt») og en samlet dom, lagret under «Earlier verifications». «Not evaluated» betyr at bevisene ikke viser det — aldri at meldingen feilet." Title="Verifiser én melding (bare lesing)" Where="«Skolenærvær» → «Verifisering» → «Runtime Message Verification»">
                 Skriv inn MU-meldings-id-en du har, og velg forventet utfall. MM- og Skoletjenesten-bevis leses bare når integrasjonene deres er satt opp i Target Environment → Integrations, på en plattform med Log Analytics-arbeidsområde (Service Bus: «Configure Azure runtime access»).

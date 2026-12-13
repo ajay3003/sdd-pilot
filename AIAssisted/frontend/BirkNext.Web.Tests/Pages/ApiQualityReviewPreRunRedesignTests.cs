@@ -62,9 +62,10 @@ public sealed partial class ApiQualityReviewLandingUITests
         var page = Render<ApiQualityReview>();
         page.WaitForAssertion(() => page.Find("[data-testid=aqr-run]"));
 
-        page.FindAll("[data-testid=aqr-overview], [data-testid=aqr-run-row], [data-testid=aqr-domains], [data-testid=aqr-target-section], [data-testid=aqr-additional-checks], [data-testid=aqr-details]")
+        // 2026-12-13 layout rule: everything that sets up or explains the review comes before «Run API Quality Review».
+        page.FindAll("[data-testid=aqr-steps], [data-testid=aqr-overview], [data-testid=aqr-run-row], [data-testid=aqr-domains], [data-testid=aqr-target-section], [data-testid=aqr-additional-checks], [data-testid=aqr-details], [data-testid=aqr-readiness], [data-testid=aqr-readiness-details]")
             .Select(e => e.GetAttribute("data-testid"))
-            .Should().Equal("aqr-run-row", "aqr-overview", "aqr-target-section", "aqr-domains", "aqr-additional-checks", "aqr-details");
+            .Should().Equal("aqr-steps", "aqr-overview", "aqr-target-section", "aqr-domains", "aqr-additional-checks", "aqr-details", "aqr-readiness", "aqr-readiness-details", "aqr-run-row");
         page.FindAll("[data-testid=aqr-domains], [data-testid=aqr-known-limitations], [data-testid=aqr-additional-checks]")
             .Select(e => e.GetAttribute("data-testid")).Should().Equal("aqr-domains", "aqr-known-limitations", "aqr-additional-checks");
         // Optional active checks: state only until expanded (Task 9 §12, §55).

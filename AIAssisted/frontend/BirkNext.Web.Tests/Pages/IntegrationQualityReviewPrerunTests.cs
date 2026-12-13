@@ -44,7 +44,7 @@ public sealed class IntegrationQualityReviewPrerunTests : BunitContext
         cut.Find("[data-testid=iqr-active-tests-readiness]").TextContent.Should().Be("Not known", "active-test readiness is its own answer, read from the journeys");
         cut.Find("[data-testid=iqr-attention-count]").TextContent.Should().Be("4 things need attention");
         cut.FindAll("[data-testid=iqr-review-landing] [data-testid^=iqr-summary-]").Should().BeEmpty("counts of systems and topics are not decisions");
-        cut.FindAll("[data-testid=iqr-review-landing] table, [data-testid=iqr-group-coverage] [data-testid=iqr-evidence-source]").Should().BeEmpty();
+        cut.FindAll("[data-testid=iqr-review-landing] table:not([data-testid=iqr-domain-table]), [data-testid=iqr-group-coverage] [data-testid=iqr-evidence-source]").Should().BeEmpty("only «What can be reviewed» (above Run, 2026-12-13 layout rule) is a table on the landing");
     }
 
     [Fact]

@@ -1,0 +1,28 @@
+@* The page's main action, after its setup (2026-12-13 layout rule): everything that configures or explains the action sits above the bar,
+   only progress, results and history come after it. A one-line Summary says what pressing the button does; DisabledReason says, next to the
+   button, why it cannot be pressed yet. ChildContent holds the primary button (and at most a few secondary ones). *@
+<div class="@UiClass.Join("ui-action-bar", DisabledReason is { Length: > 0 } ? "is-blocked" : null, Class)" role="group" aria-label="@Label" data-ui-action-bar @attributes="AdditionalAttributes">
+    <div class="ui-action-bar-actions">@ChildContent</div>
+    @if (Summary is { Length: > 0 } || SummaryContent is not null || DisabledReason is { Length: > 0 })
+    {
+        <div class="ui-action-bar-text">
+            @if (SummaryContent is not null) { <span class="ui-action-bar-summary">@SummaryContent</span> }
+            else if (Summary is { Length: > 0 }) { <span class="ui-action-bar-summary">@Summary</span> }
+            @if (DisabledReason is { Length: > 0 }) { <span class="ui-action-bar-why" data-testid="@WhyTestId"><Icon Name="IconName.InformationSquare" />@DisabledReason</span> }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The group's accessible name, e.g. «Run the review».</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>One line: what pressing the main button does (scope, target), in the page's language.</summary>
+    [Parameter] public string? Summary { get; set; }
+    [Parameter] public RenderFragment? SummaryContent { get; set; }
+    /// <summary>Why the main button is disabled; shown next to it. Leave empty when it can be pressed.</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+    [Parameter] public string? WhyTestId { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

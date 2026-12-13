@@ -81,14 +81,6 @@
                         @if (step.Id == "1")
                         {
                             <div class="pi-zip-step" data-testid="pi-method-zip">
-                                <div class="pi-actions">
-                                    <label class="pi-file-button">
-                                        <InputFile @key="_inputGeneration" id="pi-choose-file" class="pi-file-input" accept=".zip" OnChange="ChooseAsync" disabled="@Session.IsBusy"
-                                                   aria-label="Velg ZIP-filen (høyst 50 MB)" data-testid="pi-choose-file" data-generation="@_inputGeneration" />
-                                        <span aria-hidden="true"><Icon Name="IconName.Upload" /> Velg ZIP-fil</span>
-                                    </label>
-                                    <Button Variant="ButtonVariant.Tertiary" data-testid="pi-choose-cancel" OnClick="CloseUpload">Avbryt</Button>
-                                </div>
                                 <p class="pi-chips">
                                     <Tag Color="UiColor.Neutral">Høyst 50 MB · dokumenter høyst 1 MB hver</Tag>
                                     @if (Activation.Current is { } keep)
@@ -97,6 +89,14 @@
                                     }
                                 </p>
                                 <p class="pi-muted pi-small" data-testid="pi-source-only-note">Vil du analysere et kildearkiv alene, uten å gjøre det til et prosjekt, laster du det opp i <a href="source-analysis">Source Analysis</a>.</p>
+                                <div class="pi-actions">
+                                    <label class="pi-file-button">
+                                        <InputFile @key="_inputGeneration" id="pi-choose-file" class="pi-file-input" accept=".zip" OnChange="ChooseAsync" disabled="@Session.IsBusy"
+                                                   aria-label="Velg ZIP-filen (høyst 50 MB)" data-testid="pi-choose-file" data-generation="@_inputGeneration" />
+                                        <span aria-hidden="true"><Icon Name="IconName.Upload" /> Velg ZIP-fil</span>
+                                    </label>
+                                    <Button Variant="ButtonVariant.Tertiary" data-testid="pi-choose-cancel" OnClick="CloseUpload">Avbryt</Button>
+                                </div>
                             </div>
                         }
                     </StepContent>
@@ -640,6 +640,9 @@
                                         }
                                     </dl>
                                 }
+                                @if (appChoiceBlocking) { <p class="pi-muted pi-small" data-testid="pi-app-required">Velg Ny komponent eller Ny versjon i steg 2 først.</p> }
+                                @if (_formatChoiceRequired) { <p class="pi-muted pi-small" data-testid="pi-format-required">Velg spesifikasjonsformatet i steg 4 først.</p> }
+                                @if (!RolesAnswered) { <p class="pi-muted pi-small" data-testid="pi-roles-required">Kryss av for hva den inneholder i steg 3, eller la BirkNext finne det ut.</p> }
                                 <div class="pi-actions">
                                     <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" data-testid="pi-import" Disabled="@(!importable || duplicateOpen || nameProblem is not null || appChoiceBlocking || _formatChoiceRequired || !RolesAnswered)" OnClick="ImportAsync">@(_failure is null ? "Importer prosjektet" : "Prøv importen på nytt")</Button>
                                     @if (Session.GitRevision is not null)
@@ -652,9 +655,6 @@
                                     }
                                     <Button Variant="ButtonVariant.Tertiary" data-testid="pi-preview-back" OnClick="LeavePreview" Title="Går ut uten å importere. Arkivet som er lastet opp, slippes.">Avbryt import</Button>
                                 </div>
-                                @if (appChoiceBlocking) { <p class="pi-muted pi-small" data-testid="pi-app-required">Velg Ny komponent eller Ny versjon i steg 2 først.</p> }
-                                @if (_formatChoiceRequired) { <p class="pi-muted pi-small" data-testid="pi-format-required">Velg spesifikasjonsformatet i steg 4 først.</p> }
-                                @if (!RolesAnswered) { <p class="pi-muted pi-small" data-testid="pi-roles-required">Kryss av for hva den inneholder i steg 3, eller la BirkNext finne det ut.</p> }
                             </div>
                             break;
                     }

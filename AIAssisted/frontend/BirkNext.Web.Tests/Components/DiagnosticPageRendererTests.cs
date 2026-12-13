@@ -20,6 +20,32 @@ public class DiagnosticPageRendererTests : BunitContext
         cut.Find("p.settings-card-note").TextContent.Should().Be("A diagnostic description.");
     }
 
+    /// <summary>2026-12-13 layout rule (Maintenance): with ContentAfterStatus the status and sections that explain the action render first,
+    /// the action (ChildContent) after them; without it the order is unchanged (results after the action).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContentAfterStatus_puts_the_action_after_the_sections_that_explain_it(bool after)
+    {
+        var cut = Render<DiagnosticPageRenderer>(parameters => parameters
+            .Add(p => p.Title, "Maintenance")
+            .Add(p => p.HasRun, true)
+            .Add(p => p.ShowRunArea, false)
+            .Add(p => p.ContentAfterStatus, after)
+            .Add(p => p.Sections, new List<SettingsSectionDto>
+            {
+                new() { Title = "Maintenance", Status = SystemSettingsStatus.Pass, Items = [new SettingsItemDto { Name = "Reset capability", Value = "Allowed", Status = SystemSettingsStatus.Pass }] }
+            })
+            .AddChildContent("<button data-testid=\"reset-open\">Reset data\u2026</button>"));
+
+        var section = cut.Markup.IndexOf("Reset capability", StringComparison.Ordinal);
+        var action = cut.Markup.IndexOf("data-testid=\"reset-open\"", StringComparison.Ordinal);
+        section.Should().BeGreaterThan(0);
+        action.Should().BeGreaterThan(0);
+        (action > section).Should().Be(after);
+        cut.FindAll("[data-testid=reset-open]").Should().ContainSingle("the action renders once either way");
+    }
+
     [Fact]
     public void RendersEmptyState()
     {

@@ -259,6 +259,25 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.WaitForAssertion(() => sent.Should().BeEquivalentTo(["g", "r"]));
     }
 
+    /// <summary>2026-12-13 layout rule: the planned APIs and sign-in come above «Run all cases that can run», which is outside the collapsible
+    /// case list (never hidden in it); the last run's summary and the case list come after it.</summary>
+    [Fact]
+    public void Run_all_is_after_the_setup_outside_the_case_list_and_the_last_run_comes_after_it()
+    {
+        _planList = [_kode67];
+        Session(showValues: true, GraphQl("call-7", "getBarn", T0));
+        _proxy.Setup(p => p.ApiCaseRunsAsync(Profile, It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync(
+            [new ApiCaseRunResult(Guid.NewGuid(), _kode67.PlanId.ToString(), _kode67.PlanName, "k1", "Case k1", Profile, ApiCaseOutcome.Passed, "All checks passed.", 200, [], null, null, T0)]);
+        var cut = Open();
+
+        var order = new[] { "atp-apis", "atp-run-bar", "atp-run-all", "atp-why", "atp-cases-wrap" }
+            .Select(id => cut.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
+        order.Should().OnlyContain(position => position >= 0).And.BeInAscendingOrder();
+        cut.Find("[data-testid=atp-run-all]").Closest("details").Should().BeNull("the main action is never inside a collapsed block");
+        cut.Find("[data-testid=atp-run-bar]").TextContent.Should().Contain("that can run, one after the other");
+        cut.Find("[data-testid=atp-case-search]").Closest("[data-testid=atp-cases-wrap]").Should().NotBeNull("the list's own filters stay with the list");
+    }
+
     [Fact]
     public void Unchecking_a_plan_hides_its_cases_and_saves_the_choice()
     {

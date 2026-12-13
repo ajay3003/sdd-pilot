@@ -171,20 +171,10 @@
                         project's work items in Delivery Reports, then analyze it from there or here.</p>
                 }
                 <p class="cr-muted" data-testid="cr-source-outcomes">@string.Join(" · ", _rows.GroupBy(r => r.Outcome).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.First().OutcomeLabel.ToLowerInvariant()}"))</p>
-                <div class="cr-actions">
-                    <button type="button" class="btn btn-primary" disabled="@(AnalyzeBlockedReason is not null)" @onclick="InterpretAsync" data-testid="cr-interpret-run"
-                            aria-describedby="@(AnalyzeBlockedReason is null ? "cr-interpret-what" : "cr-interpret-blocked")">Analyze relationships</button>
+                <div class="cr-actions cr-actions-sources">
                     <button type="button" class="btn btn-secondary" aria-expanded="@(_customizeSources ? "true" : "false")" aria-controls="cr-source-list"
                             data-testid="cr-customize" @onclick="() => _customizeSources = !_customizeSources">@(_customizeSources ? "Hide sources" : "Customize sources")</button>
                 </div>
-                @if (AnalyzeBlockedReason is { } blocked) { <p id="cr-interpret-blocked" class="cr-muted cr-small" data-testid="cr-interpret-blocked">@blocked</p> }
-                else
-                {
-                    @* What a (re)analysis does, before it runs: a new frozen version only when inputs changed; earlier results and decisions are kept. *@
-                    <p id="cr-interpret-what" class="cr-muted cr-small" data-testid="cr-interpret-what">@(_summary is { InterpretationId: not null } current
-                        ? $"The current analysis is from {current.InterpretedAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Analyzing again records a new frozen version only if the selected sources or rules changed (otherwise it is reused); earlier versions and review decisions are kept, and the current results stay visible while it runs."
-                        : "The first analysis is recorded as a frozen version; nothing is counted as established before it.")</p>
-                }
                 @if (_customizeSources)
                 {
                     <ul class="cr-sources" id="cr-source-list" aria-label="Sources to analyze">
@@ -200,6 +190,18 @@
                         }
                     </ul>
                     <button type="button" class="btn btn-secondary btn-sm" data-testid="cr-reset-sources" @onclick="ResetSelection">Reset to the default selection</button>
+                }
+                <div class="cr-actions">
+                    <button type="button" class="btn btn-primary" disabled="@(AnalyzeBlockedReason is not null)" @onclick="InterpretAsync" data-testid="cr-interpret-run"
+                            aria-describedby="@(AnalyzeBlockedReason is null ? "cr-interpret-what" : "cr-interpret-blocked")">Analyze relationships</button>
+                </div>
+                @if (AnalyzeBlockedReason is { } blocked) { <p id="cr-interpret-blocked" class="cr-muted cr-small" data-testid="cr-interpret-blocked">@blocked</p> }
+                else
+                {
+                    @* What a (re)analysis does, before it runs: a new frozen version only when inputs changed; earlier results and decisions are kept. *@
+                    <p id="cr-interpret-what" class="cr-muted cr-small" data-testid="cr-interpret-what">@(_summary is { InterpretationId: not null } current
+                        ? $"The current analysis is from {current.InterpretedAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm} UTC. Analyzing again records a new frozen version only if the selected sources or rules changed (otherwise it is reused); earlier versions and review decisions are kept, and the current results stay visible while it runs."
+                        : "The first analysis is recorded as a frozen version; nothing is counted as established before it.")</p>
                 }
             }
             @if (_interpreting is { } run)
