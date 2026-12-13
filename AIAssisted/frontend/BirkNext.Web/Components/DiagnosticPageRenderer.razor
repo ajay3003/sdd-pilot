@@ -28,7 +28,7 @@
         </div>
     }
 
-    @ChildContent
+    @if (!ContentAfterStatus) { @ChildContent }
 
     @if (!HasRun)
     {
@@ -145,9 +145,13 @@
             </div>
         }
     }
+    @if (ContentAfterStatus) { @ChildContent }
 </section>
 
 @code {
+    /// <summary>2026-12-13 layout rule: when the status and sections explain the action in ChildContent (Maintenance: whether reset is
+    /// allowed, the database mode), they render first and the action after them.</summary>
+    [Parameter] public bool ContentAfterStatus { get; set; }
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string Description { get; set; } = "";
     [Parameter] public string? Message { get; set; }
