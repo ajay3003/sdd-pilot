@@ -68,6 +68,19 @@ public sealed class ReadinessKitTests : BunitContext
     }
 
     [Fact]
+    public void Readiness_reads_as_the_kit_check_states_so_the_tones_match_CheckList_and_StatusSummary()
+    {
+        ReadinessReport.CheckStateOf(ToolReadinessState.Ready).Should().Be(CheckState.Passed);
+        ReadinessReport.CheckStateOf(ToolReadinessState.ReadyWithLimits).Should().Be(CheckState.Warning);
+        ReadinessReport.CheckStateOf(ToolReadinessState.NotReady).Should().Be(CheckState.Failed);
+        foreach (var state in new[] { ToolReadinessState.Ready, ToolReadinessState.ReadyWithLimits, ToolReadinessState.NotReady })
+        {
+            ReadinessReport.ColorOf(state).Should().Be(CheckStateStyle.Color(ReadinessReport.CheckStateOf(state)));
+            ReadinessReport.IconOf(state).Should().Be(CheckStateStyle.Icon(ReadinessReport.CheckStateOf(state)));
+        }
+    }
+
+    [Fact]
     public void The_pill_text_names_the_state_and_counts_what_is_missing()
     {
         ReadinessReport.From([], "Ready", Checked).PillText.Should().Be("Readiness: Ready");

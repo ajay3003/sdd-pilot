@@ -62,21 +62,20 @@ public sealed record ReadinessReport
     public UiColor Color => ColorOf(State);
     public IconName Icon => IconOf(State);
 
-    public static UiColor ColorOf(ToolReadinessState state) => state switch
+    /// <summary>The kit check status a readiness state reads as (Ready = Passed, Ready with limits = Warning, Not ready = Failed), so readiness
+    /// uses the same tones and icons as CheckList and StatusSummary. Checking is in progress: Info.</summary>
+    public static CheckState CheckStateOf(ToolReadinessState state) => state switch
     {
-        ToolReadinessState.Ready => UiColor.Success,
-        ToolReadinessState.ReadyWithLimits => UiColor.Warning,
-        ToolReadinessState.NotReady => UiColor.Danger,
-        _ => UiColor.Info,
+        ToolReadinessState.Ready => CheckState.Passed,
+        ToolReadinessState.ReadyWithLimits => CheckState.Warning,
+        ToolReadinessState.NotReady => CheckState.Failed,
+        _ => CheckState.Info,
     };
 
-    public static IconName IconOf(ToolReadinessState state) => state switch
-    {
-        ToolReadinessState.Ready => IconName.CheckmarkCircleFill,
-        ToolReadinessState.ReadyWithLimits => IconName.ExclamationmarkTriangleFill,
-        ToolReadinessState.NotReady => IconName.XMarkOctagonFill,
-        _ => IconName.Hourglass,
-    };
+    /// <summary>CheckStateStyle's colour; Checking is work in progress, so it is the kit's neutral blue (Info), as progress bars are.</summary>
+    public static UiColor ColorOf(ToolReadinessState state) => state == ToolReadinessState.Checking ? UiColor.Info : CheckStateStyle.Color(CheckStateOf(state));
+
+    public static IconName IconOf(ToolReadinessState state) => state == ToolReadinessState.Checking ? IconName.Hourglass : CheckStateStyle.Icon(CheckStateOf(state));
 
     private static string Labels(ToolReadinessState state, int missing, bool withCount = false) => state switch
     {

@@ -34,7 +34,7 @@
                 @foreach (var item in Report.Items)
                 {
                     <li @key="@($"{item.Blocking}|{item.Text}")" class="@UiClass.Join("ui-readiness-item", item.Blocking ? "is-blocking" : "is-limit")" data-blocking="@(item.Blocking ? "true" : "false")">
-                        <Icon Name="@(item.Blocking ? IconName.XMarkOctagon : IconName.ExclamationmarkTriangle)" Label="@(item.Blocking ? T("Missing") : T("Limit"))" />
+                        <Icon Name="@CheckStateStyle.Icon(item.Blocking ? CheckState.Failed : CheckState.Warning)" Label="@(item.Blocking ? T("Missing") : T("Limit"))" />
                         <span>@item.Text</span>
                         @if (item.FixHref is { Length: > 0 })
                         {
