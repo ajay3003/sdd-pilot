@@ -257,5 +257,12 @@ internal static class RealM2lb
         var started = DateTime.UtcNow;
         var states = await RealM2lbImport.ImportAsync(page, folder);
         output.WriteLine($"[setup] Project Sources import ({(DateTime.UtcNow - started).TotalSeconds:0} s): {string.Join(" | ", states)}");
+        await WorkspaceSavedAsync(page);
     }
+
+    /// <summary>2026-12-13: after an import the workspace saves its documents («Saving workspace…»). Leaving the page while that save runs makes
+    /// the save guard ask «Leave page?», which a browser under test dismisses, so the next page never opens (net::ERR_ABORTED, seen in
+    /// IqrLocalVerificationTests under load). Wait, as a tester would, until nothing is unsaved.</summary>
+    public static Task WorkspaceSavedAsync(IPage page) =>
+        Assertions.Expect(page.GetByTestId("workspace-save-status")).ToHaveAttributeAsync("data-unsaved", "false", new() { Timeout = 120000 });
 }
