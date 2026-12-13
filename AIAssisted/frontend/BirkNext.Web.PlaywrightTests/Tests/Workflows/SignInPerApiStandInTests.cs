@@ -52,6 +52,11 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
 
     private static string Flat(string text) => Regex.Replace(text, @"\s+", " ").Trim();
 
+    /// <summary>An API's sign-in state from /api/local-https-proxy/sign-in-areas: the API writes the enum as its number (no string enum
+    /// converter), the panel shows its name, so the journey compares names.</summary>
+    private static string StateOf(JsonNode? area) => area!["state"] is JsonValue v && v.TryGetValue<int>(out var n)
+        ? ((BirkNext.LocalHttpsProxy.ApiSignInState)n).ToString() : area["state"]!.GetValue<string>();
+
     private async Task<JsonNode> ApiAsync(string method, string path, object? body = null)
     {
         var options = new APIRequestContextOptions { Headers = Headers, Method = method };
@@ -215,8 +220,10 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                     pages = companion["live"]?["livePages"]?.AsArray() ?? [];
                     if (pages.Count == 2 && pages.Any(CalledAutorisasjon)) break;
                 }
-                pages.Count.Should().Be(2, "the companion reports both open tabs of the stand-in");
-                pages.Count(CalledAutorisasjon).Should().Be(1, "only the signed-in tab's call to Autorisasjon answered 2xx");
+                // What the signed-in tab's own resource timing holds (the extension reads the same entries): names the cause when no area arrives.
+                var timing = await appTab.EvaluateAsync<string>("() => JSON.stringify(performance.getEntriesByType('resource').map(e => [new URL(e.name).pathname, e.initiatorType, e.responseStatus ?? 'n/a']))");
+                pages.Count.Should().Be(2, $"the companion reports both open tabs of the stand-in (live pages {pages.ToJsonString()})");
+                pages.Count(CalledAutorisasjon).Should().Be(1, $"only the signed-in tab's call to Autorisasjon answered 2xx (live pages {pages.ToJsonString()}; signed-in tab's resource timing {timing})");
                 return $"extension {extensionId} paired · «{await appTab.Locator("#state").InnerTextAsync()}» · second tab «{await otherTab.Locator("#state").InnerTextAsync()}» · "
                     + $"live tabs [{string.Join("; ", pages.Select(p => $"{p!["pageId"]} {p["route"]} areas={p["apiAreas"]?.ToJsonString()}"))}] · "
                     + $"stand-in hits {string.Join(", ", standIn.Hits.Select(h => $"{h.Person}:{h.Operation}:{h.Status}"))} · unauthorized {standIn.Unauthorized}";
@@ -233,7 +240,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 });
                 run["status"]?.GetValue<int>().Should().Be(401, $"the environment's newest sign-in (Autorisasjon's) is refused by Person: {run.ToJsonString()}");
                 var areas = await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId = proxy!["sessionId"]!.GetValue<string>(), profileId = ProfileId, contextFingerprint = fingerprint });
-                var personState = areas.AsArray().Single(a => a!["path"]!.GetValue<string>() == "/api/person")!["state"]!.GetValue<string>();
+                var personState = StateOf(areas.AsArray().Single(a => a!["path"]!.GetValue<string>() == "/api/person"));
                 personState.Should().Be("Refused");
                 return $"run {run["outcome"]} {run["status"]} · Person {personState}";
             });
@@ -297,8 +304,8 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 // While the old session still runs, the changed environment's list has no refusal (G4: it was kept per profile before).
                 var sessionId = proxy!["sessionId"]!.GetValue<string>();
                 var forChanged = (await ApiAsync("POST", "/api/local-https-proxy/sign-in-areas", new { sessionId, profileId = ProfileId, contextFingerprint = changedFingerprint })).AsArray();
-                forChanged.Should().NotContain(a => a!["state"]!.GetValue<string>() == "Refused", "a refusal belongs to the environment context it happened in");
-                forChanged.Should().Contain(a => a!["path"]!.GetValue<string>() == "/api/person" && a["state"]!.GetValue<string>() == "NotSignedIn" && a["notUsedYet"]!.GetValue<bool>(),
+                forChanged.Should().NotContain(a => StateOf(a) == "Refused", "a refusal belongs to the environment context it happened in");
+                forChanged.Should().Contain(a => a!["path"]!.GetValue<string>() == "/api/person" && StateOf(a) == "NotSignedIn" && a["notUsedYet"]!.GetValue<bool>(),
                     "Person is known from the earlier session and listed before the dedicated browser calls it in this context");
 
                 // The proxy restarts for the changed environment; its Authentication tab shows no stale «Refused (401)».
@@ -330,7 +337,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 refreshed.Single(a => a!["path"]!.GetValue<string>() == "/api/person")!["notUsedYet"]!.GetValue<bool>().Should().BeTrue("/person has not been visited in the fresh session");
                 var lines = await tab.Locator("[data-testid=awf-api]").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.api + ':' + e.dataset.state)");
                 await tab.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-03-changed-environment-no-stale-refusal.png"), FullPage = true });
-                return $"changed environment: server [{string.Join(", ", forChanged.Select(a => $"{a!["path"]}:{a["state"]}"))}] · panel [{string.Join(", ", lines)}]";
+                return $"changed environment: server [{string.Join(", ", forChanged.Select(a => $"{a!["path"]}:{StateOf(a)}"))}] · panel [{string.Join(", ", lines)}]";
             });
 
             steps.AssertAllPassed();
