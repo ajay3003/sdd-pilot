@@ -128,7 +128,13 @@ public sealed class TechnicalDashboardTrustTests : BunitContext
         rows[0].QuerySelector("[data-testid=sto-plans]")!.TextContent.Should().Be("Felles testplan · Teknisk testplan");
         // 2026-12-13: the same shared section as Manual Testing — results bar per row (kit StatusBar), summary bar, status chips, search.
         rows[0].QuerySelector("[data-testid=sto-bar] .ui-statusbar-track")!.GetAttribute("aria-label").Should().StartWith("Bestått ").And.Contain("Ikke kjørt");
-        cut.Find("[data-testid=sto-summary] .ui-statusbar-track").GetAttribute("aria-label").Should().StartWith("Til sammen for 1 brukerhistorie: Bestått");
+        // 2026-12-13: the summary is a plain heading first; its bar is drawn once a case has a result (bestått, feilet or blokkert).
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-heading").TextContent.Should().StartWith("Til sammen for 1 brukerhistorie: ");
+        var results = rows[0].QuerySelector("[data-testid=sto-results]")!;
+        var tested = new[] { "data-passed", "data-failed", "data-blocked" }.Sum(a => int.TryParse(results.GetAttribute(a), out var n) ? n : 0) > 0;
+        cut.Find("[data-testid=sto-summary]").GetAttribute("data-tested").Should().Be(tested ? "true" : "false");
+        if (tested) cut.Find("[data-testid=sto-summary] .ui-statusbar-track").GetAttribute("aria-label").Should().StartWith("Til sammen for 1 brukerhistorie: Bestått");
+        else cut.Find("[data-testid=sto-summary] .ui-statusbar-heading").TextContent.Should().EndWith("— ingen scenarioer testet ennå.");
         cut.FindAll("[data-testid=sto-filter]").Select(c => c.GetAttribute("data-filter")).Should().Equal("All", "NeedsTest", "Failed", "FollowUp");
         cut.FindAll("[data-testid=sto-search]").Should().ContainSingle();
     }

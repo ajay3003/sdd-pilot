@@ -308,6 +308,31 @@ public static class StoryOverviewPresentation
             list.Sum(r => r.Results?.NotRun ?? 0)), list.Sum(r => r.Uncovered.Count));
     }
 
+    /// <summary>Whether any test case of the rows has a result (bestått, feilet or blokkert) — else the summary is a text line, not a mostly hatched bar.</summary>
+    public static bool AnyTested(IEnumerable<Row> rows) => rows.Any(r => r.Results is { } x && x.Passed + x.Failed + x.Blocked > 0);
+
+    /// <summary>
+    /// The plain caption over the list (2026-12-13, user: «grey thick line … testers don't understand it»): «Til sammen for 17 brukerhistorier:
+    /// 1 testtilfelle ikke kjørt · 16 scenarioer uten testtilfelle — ingen scenarioer testet ennå.» Test cases and scenarios are named apart (the
+    /// results are per test case, «uten testtilfelle» counts scenarios); a 0 is left out.
+    /// </summary>
+    public static string SummaryCaption(IReadOnlyCollection<Row> rows)
+    {
+        var head = $"Til sammen for {rows.Count} {(rows.Count == 1 ? "brukerhistorie" : "brukerhistorier")}";
+        int passed = rows.Sum(r => r.Results?.Passed ?? 0), failed = rows.Sum(r => r.Results?.Failed ?? 0), blocked = rows.Sum(r => r.Results?.Blocked ?? 0),
+            notRun = rows.Sum(r => r.Results?.NotRun ?? 0), uncovered = rows.Sum(r => r.Uncovered.Count), cases = passed + failed + blocked + notRun;
+        if (cases + uncovered == 0) return $"{head}: {ResultsEmpty.ToLowerInvariant()}.";
+        var parts = new List<string>();
+        if (cases > 0)
+        {
+            var statuses = new[] { (passed, "bestått"), (failed, "feilet"), (blocked, "blokkert"), (notRun, "ikke kjørt") }.Where(s => s.Item1 > 0).ToList();
+            var noun = cases == 1 ? "testtilfelle" : "testtilfeller";
+            parts.Add(statuses.Count == 1 ? $"{cases} {noun} {statuses[0].Item2}" : $"{cases} {noun} ({string.Join(", ", statuses.Select(s => $"{s.Item1} {s.Item2}"))})");
+        }
+        if (uncovered > 0) parts.Add($"{uncovered} {(uncovered == 1 ? "scenario" : "scenarioer")} uten testtilfelle");
+        return $"{head}: {string.Join(" · ", parts)}{(passed + failed + blocked == 0 ? " — ingen scenarioer testet ennå" : "")}.";
+    }
+
     /// <summary>After the counts in the bar's text: «av 5 scenarioer» (so «Uten testtilfelle 1 av 5 scenarioer»).</summary>
     public static string? ResultsSuffix(Row r) => r.Scenarios is { } n && n > 0 ? $"av {n} {(n == 1 ? "scenario" : "scenarioer")}" : null;
 

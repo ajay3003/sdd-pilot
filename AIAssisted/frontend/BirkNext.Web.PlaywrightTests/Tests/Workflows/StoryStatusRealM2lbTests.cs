@@ -484,6 +484,18 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await Assertions.Expect(Row(page, Overview009, "US1").GetByTestId("sto-change")).ToHaveTextAsync("—");
             (await page.GetByTestId("sto-only-changed").IsDisabledAsync()).Should().BeTrue("no previous import: the filter is off and says why");
             await Assertions.Expect(Row(page, Overview009, "US6")).ToHaveCountAsync(0);
+            // 2026-12-13 (user: «What is this orange box?»): the classification rules are never a tile among the key figures; when they need a look,
+            // a compact notice stands directly after «Neste steg» in plain words.
+            await Assertions.Expect(page.Locator("[data-testid=mto-kpis-secondary] [data-widget='metric.classificationRules'], [data-testid=mto-kpis] [data-widget='metric.classificationRules']")).ToHaveCountAsync(0);
+            var rulesNotice = page.Locator("[data-testid=mto-next] + [data-widget='metric.classificationRules']");
+            var anyNotice = await page.Locator("[data-widget='metric.classificationRules']").CountAsync();
+            (await rulesNotice.CountAsync()).Should().Be(anyNotice, "a notice shown stands directly after «Neste steg»");
+            if (anyNotice > 0)
+            {
+                await Assertions.Expect(rulesNotice.GetByTestId("mto-rules-text")).ToHaveTextAsync(new Regex(@"^(\d+ (regel|regler) sorterer scenarioer mellom Manuell og Teknisk testing\.|Klassifiseringsreglene er av: .+)$"));
+                Log($"Classification notice ({await rulesNotice.GetAttributeAsync("data-state")}): {await rulesNotice.InnerTextAsync()}");
+            }
+            else Log("Classification notice: none (the rules need no attention)");
             await ShotAsync(page, "1-manual-v1");
 
             // ── 2. Next import (v2): «Fullført nå» and «Ny» on Manual Testing's board, the banner and the filter. ──
@@ -547,8 +559,18 @@ public sealed class StoryStatusRealM2lbTests(ITestOutputHelper output) : IAsyncL
             await Assertions.Expect(spec).ToHaveTextAsync(Overview009); // short; module, name and path are its tooltip
             await Assertions.Expect(spec).ToHaveAttributeAsync("title", new Regex($"Frontend · Frontend / {Overview009} — Frontend/specs/{Overview009}/spec\\.md$"));
             (await firstRow.GetByTestId("sto-open").GetAttributeAsync("title")).Should().StartWith("US1 ");
-            await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-track")).ToHaveAttributeAsync("aria-label",
-                new Regex($"^Til sammen for {total} brukerhistorier: Bestått \\d+ · Feilet \\d+ · Blokkert \\d+ · Ikke kjørt \\d+ · Uten testtilfelle \\d+$"));
+            // 2026-12-13: the summary stands before the search and filters with a plain caption; its bar is drawn once a test case has a result.
+            await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-heading")).ToHaveTextAsync(new Regex($"^Til sammen for {total} brukerhistorier: .+\\.$"));
+            (await page.Locator("[data-testid=sto] [data-testid=sto-summary] ~ [data-testid=sto-tools]").CountAsync()).Should().Be(1, "the summary comes before the filters");
+            if (await page.GetByTestId("sto-summary").GetAttributeAsync("data-tested") == "true")
+                await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-track")).ToHaveAttributeAsync("aria-label",
+                    new Regex($"^Til sammen for {total} brukerhistorier: Bestått \\d+ · Feilet \\d+ · Blokkert \\d+ · Ikke kjørt \\d+ · Uten testtilfelle \\d+$"));
+            else
+            {
+                await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-heading")).ToContainTextAsync("ingen scenarioer testet ennå");
+                await Assertions.Expect(page.Locator("[data-testid=sto-summary] .ui-statusbar-track")).ToHaveCountAsync(0);
+            }
+            Log($"Summary: {await page.Locator("[data-testid=sto-summary] .ui-statusbar-heading").InnerTextAsync()}");
             await ShotAsync(page, "2b-manual-page-1");
             await page.GetByTestId("sto-pg-next").ClickAsync();
             await Assertions.Expect(page.GetByTestId("sto-pg-page")).ToHaveTextAsync($"Viser 11–{Math.Min(20, total)} av {total} brukerhistorier · side 2 av {pages}");

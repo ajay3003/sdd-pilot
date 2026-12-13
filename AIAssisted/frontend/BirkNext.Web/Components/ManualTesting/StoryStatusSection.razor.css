@@ -2,7 +2,8 @@
 ::deep .sto-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 .75rem; }
 ::deep .sto-search { min-width: 14rem; flex: 0 1 18rem; }
 ::deep .sto-filters { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
-::deep .sto-summary { margin: 0 0 .75rem; max-width: 40rem; }
+/* 2026-12-13: the summary over the search and filters (kit StatusBar with Heading, Thin; the bar only once something is tested). */
+::deep .sto-summary { display: flex; margin: .25rem 0 .25rem; max-width: 40rem; }
 ::deep .sto-story { text-align: left; font-weight: normal; }
 ::deep .sto-line { display: flex; align-items: center; gap: .25rem; flex-wrap: nowrap; min-width: 0; max-width: 22rem; }
 ::deep .sto-line .ui-tag { flex: none; white-space: nowrap; }

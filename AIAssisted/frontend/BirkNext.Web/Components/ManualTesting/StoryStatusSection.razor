@@ -11,7 +11,8 @@
    Tooltip, Button, StatusBar, Pagination, EmptyState).
    2026-12-13 (user: «should not be longer than this»): 10 rows per page with the kit Pagination; the default order puts what needs attention on
    page 1 (S.Order); search on id/title and status chips with counts; one line per row (long titles and the specification chip are cut, the full
-   text is the tooltip); the results are one coloured StatusBar per row (the kit's status colours) with a summary bar and legend above the list.
+   text is the tooltip); the results are one coloured StatusBar per row (the kit's status colours) with a caption, summary bar and legend above the
+   search and filters (2026-12-13).
    Filters, search and page live in the component (Testoversikt keeps no list state in the URL); every change of filter or search goes to page 1. *@
 <Card Title="Brukerhistorier" Element="section" Class="sto" data-testid="sto" data-board="@(Board == S.Board.Technical ? "technical" : "manual")" data-rows="@Rows.Count"
       Description="@(Board == S.Board.Technical ? "Den tekniske delen av hver brukerhistorie: tekniske scenarioer, testtilfeller i Teknisk testing og resultatene deres." : "Hver brukerhistorie i utvalget: implementering fra tasks.md, manuelle scenarioer, testtilfeller og resultatene deres.")">
@@ -37,6 +38,16 @@
         var changedOnly = _onlyChanged ? S.OnlyChanged(Rows) : Rows;
         var searched = changedOnly.Where(r => S.Matches(r, _query)).ToList();
         var shown = searched.Where(r => S.Matches(r, _filter)).ToList();
+        @* 2026-12-13 (user: «grey thick line under Søk på id eller tittel»): the summary stands ABOVE the search and filters (it summarises the shown
+           stories, the filters act on them) and starts with a plain caption. The bar — as thin as the rows' bars, with a compact legend — is drawn only
+           once a test case has a result; before that the caption says «ingen scenarioer testet ennå» and a nearly all-hatched band would add nothing. *@
+        @if (shown.Count > 0)
+        {
+            var tested = S.AnyTested(shown);
+            <StatusBar Segments="S.Segments(shown)" Label="@($"Til sammen for {shown.Count} {(shown.Count == 1 ? "brukerhistorie" : "brukerhistorier")}")"
+                       Heading="@S.SummaryCaption(shown)" ShowTrack="tested" Legend="true" Thin="true"
+                       EmptyText="Ingen testtilfeller eller scenarioer uten testtilfelle i de viste brukerhistoriene" Class="sto-summary" data-testid="sto-summary" data-tested="@(tested ? "true" : "false")" />
+        }
         <div class="sto-tools" data-testid="sto-tools" data-shown="@shown.Count">
             <SearchInput Label="Søk i brukerhistorier" Placeholder="Søk på id eller tittel" Value="@_query" ValueChanged="SearchAsync" Class="sto-search"
                          title="Søker i brukerhistoriens id, tittel, spesifikasjon og modul." data-testid="sto-search" />
@@ -68,8 +79,6 @@
         }
         else
         {
-            <StatusBar Segments="S.Segments(shown)" Label="@($"Til sammen for {shown.Count} {(shown.Count == 1 ? "brukerhistorie" : "brukerhistorier")}")" Legend="true"
-                       EmptyText="Ingen testtilfeller eller scenarioer uten testtilfelle i de viste brukerhistoriene" Class="sto-summary" data-testid="sto-summary" />
             <Table Caption="Brukerhistorier i utvalget" Compact="true" Zebra="true" Class="sto-table" data-testid="sto-table">
                 <thead>
                     <tr>

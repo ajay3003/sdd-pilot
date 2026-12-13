@@ -4,8 +4,14 @@
    light hatched). Widths are proportional to the counts; a segment with 0 is not drawn. Never colour alone: the bar is role="img" with an
    accessible name that reads every count (also its tooltip), an optional short Caption beside it, and an optional Legend that writes each
    status with its count. Nothing to count → an empty track and EmptyText. Test ids: data-testid on the root (extra attributes); segments are
-   .ui-statusbar-seg with data-status and data-count; the track carries data-total. *@
-<span class="@UiClass.Join("ui-statusbar", Legend ? "ui-statusbar-has-legend" : null, Class)" @attributes="AdditionalAttributes">
+   .ui-statusbar-seg with data-status and data-count; the track carries data-total.
+   2026-12-13 (additive; user: «grey thick line … testers don't understand it»): an optional visible Heading above the bar (a plain sentence that
+   says what it sums up), Thin (the row height also with a legend) and ShowTrack=false (only the heading, e.g. while nothing has a result yet and a
+   nearly all-hatched band would add nothing). *@
+<span class="@UiClass.Join("ui-statusbar", Legend && ShowTrack ? "ui-statusbar-has-legend" : null, Thin ? "ui-statusbar-thin" : null, Class)" @attributes="AdditionalAttributes">
+    @if (Heading is { Length: > 0 } heading) { <span class="ui-statusbar-heading">@heading</span> }
+    @if (ShowTrack)
+    {
     <span class="ui-statusbar-line">
         <span class="ui-statusbar-track" role="img" aria-label="@Text" title="@Text" data-total="@Total">
             @foreach (var s in Segments.Where(s => s.Count > 0))
@@ -15,7 +21,8 @@
         </span>
         @if (Caption is { Length: > 0 } caption) { <span class="ui-statusbar-caption" aria-hidden="true">@caption</span> }
     </span>
-    @if (Legend)
+    }
+    @if (Legend && ShowTrack)
     {
         <span class="ui-statusbar-legend" aria-hidden="true">
             @foreach (var s in Segments)
@@ -42,6 +49,12 @@
     [Parameter] public string? Caption { get; set; }
     /// <summary>Writes each status with its count under the bar (a summary bar above a list).</summary>
     [Parameter] public bool Legend { get; set; }
+    /// <summary>A visible sentence above the bar that says what it sums up («Til sammen for 17 brukerhistorier: …»); read by screen readers too.</summary>
+    [Parameter] public string? Heading { get; set; }
+    /// <summary>false = only the Heading (no track, no legend), e.g. while nothing has a result yet. Default true.</summary>
+    [Parameter] public bool ShowTrack { get; set; } = true;
+    /// <summary>Keeps the thin track of a row bar also with a Legend (a summary bar over rows of bars).</summary>
+    [Parameter] public bool Thin { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 

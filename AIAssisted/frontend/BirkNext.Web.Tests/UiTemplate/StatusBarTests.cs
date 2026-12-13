@@ -20,6 +20,27 @@ public sealed class StatusBarTests : BunitContext
         new("Ikke kjørt", 1, TestStatus.NotRun), new("Uten testtilfelle", 1, TestStatus.NoTestCase),
     ];
 
+    /// <summary>2026-12-13 (additive): a visible Heading above the bar, Thin keeps the row height with a legend, ShowTrack=false leaves only the heading.</summary>
+    [Fact]
+    public void Heading_is_visible_text_above_the_bar_thin_keeps_the_row_height_and_ShowTrack_false_leaves_only_the_heading()
+    {
+        var cut = Render<StatusBar>(p => p.Add(x => x.Segments, Five).Add(x => x.Heading, "Til sammen: 4 testtilfeller").Add(x => x.Legend, true).Add(x => x.Thin, true).Add(x => x.EmptyText, "Ingen"));
+        var root = cut.Find(".ui-statusbar");
+        root.ClassList.Should().Contain("ui-statusbar-thin");
+        root.FirstElementChild!.ClassList.Should().Contain("ui-statusbar-heading", "the heading comes before the bar");
+        root.FirstElementChild!.TextContent.Should().Be("Til sammen: 4 testtilfeller");
+        root.FirstElementChild!.HasAttribute("aria-hidden").Should().BeFalse("the heading is read too");
+        cut.FindAll(".ui-statusbar-track, .ui-statusbar-legend").Should().HaveCount(2);
+
+        var only = Render<StatusBar>(p => p.Add(x => x.Segments, Five).Add(x => x.Heading, "Ingen testet ennå").Add(x => x.Legend, true).Add(x => x.ShowTrack, false).Add(x => x.EmptyText, "Ingen"));
+        only.FindAll(".ui-statusbar-track, .ui-statusbar-legend").Should().BeEmpty();
+        only.Find(".ui-statusbar-heading").TextContent.Should().Be("Ingen testet ennå");
+        only.Find(".ui-statusbar").ClassList.Should().NotContain("ui-statusbar-has-legend");
+
+        var plain = Render<StatusBar>(p => p.Add(x => x.Segments, Five).Add(x => x.EmptyText, "Ingen"));
+        plain.FindAll(".ui-statusbar-heading").Should().BeEmpty("no heading unless asked for");
+    }
+
     [Fact]
     public void Segments_are_proportional_and_a_zero_count_is_not_drawn()
     {

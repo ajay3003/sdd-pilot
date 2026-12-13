@@ -309,6 +309,8 @@
 .ui-statusbar-track { display: flex; flex: 1 1 auto; min-width: 4rem; height: .625rem; overflow: hidden; border-radius: var(--ui-radius-full);
     background: var(--ui-color-neutral-surface-tinted); box-shadow: inset 0 0 0 1px var(--ui-color-neutral-border-subtle); }
 .ui-statusbar-has-legend .ui-statusbar-track { height: .875rem; }
+.ui-statusbar-thin .ui-statusbar-track { height: .625rem; }
+.ui-statusbar-heading { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-default); }
 .ui-statusbar-seg { display: block; height: 100%; background: var(--ui-status); }
 .ui-statusbar-seg + .ui-statusbar-seg { box-shadow: inset 1px 0 0 var(--ui-color-neutral-surface-default); }
 .ui-statusbar-seg.ui-status-no-test-case, .ui-statusbar-swatch.ui-status-no-test-case {

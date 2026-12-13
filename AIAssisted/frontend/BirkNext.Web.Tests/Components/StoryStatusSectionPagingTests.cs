@@ -186,4 +186,50 @@ public sealed class StoryStatusSectionPagingTests : BunitContext
         cut.Find("[data-testid=sto-filter][data-filter=Failed]").Click();
         cut.Find("[data-testid=sto-none-match]").TextContent.Should().Contain("filteret «Feilet»");
     }
+
+    /// <summary>
+    /// 2026-12-13 (user: «grey thick line under Søk på id eller tittel»): the summary stands before the search and filters, starts with a plain
+    /// caption, and — while no test case has a result — is only that caption («ingen scenarioer testet ennå»), not a mostly hatched band.
+    /// </summary>
+    [Fact]
+    public void Summary_before_the_filters_is_a_plain_caption_while_nothing_is_tested()
+    {
+        var rows = S.Order([R("US1", uncovered: 9), R("US2", uncovered: 7), R("US3", results: new S.Results(0, 0, 0, 1))]).ToList();
+        var cut = Section(rows);
+        var summary = cut.Find("[data-testid=sto-summary]");
+        summary.GetAttribute("data-tested").Should().Be("false");
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-heading").TextContent.Should()
+            .Be("Til sammen for 3 brukerhistorier: 1 testtilfelle ikke kjørt · 16 scenarioer uten testtilfelle — ingen scenarioer testet ennå.");
+        summary.QuerySelectorAll(".ui-statusbar-track, .ui-statusbar-legend").Should().BeEmpty("nothing has a result yet: the caption says it, no bar");
+        var order = cut.FindAll("[data-testid=sto-summary], [data-testid=sto-tools], [data-testid=sto-table]").Select(e => e.GetAttribute("data-testid")).ToList();
+        order.Should().Equal(["sto-summary", "sto-tools", "sto-table"], "the summary comes before the search and filters, the list after them");
+    }
+
+    [Fact]
+    public void Summary_has_a_caption_and_a_thin_bar_with_legend_once_a_case_has_a_result_and_follows_the_filters()
+    {
+        var rows = S.Order([R("US1", S.Tone.Red, results: new S.Results(1, 2, 0, 0)), R("US2", results: new S.Results(3, 0, 1, 0), uncovered: 1), R("US3", uncovered: 2)]).ToList();
+        var cut = Section(rows);
+        cut.Find("[data-testid=sto-summary]").GetAttribute("data-tested").Should().Be("true");
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-heading").TextContent.Should()
+            .Be("Til sammen for 3 brukerhistorier: 7 testtilfeller (4 bestått, 2 feilet, 1 blokkert) · 3 scenarioer uten testtilfelle.");
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-track").GetAttribute("aria-label").Should()
+            .Be("Til sammen for 3 brukerhistorier: Bestått 4 · Feilet 2 · Blokkert 1 · Ikke kjørt 0 · Uten testtilfelle 3");
+        cut.FindAll("[data-testid=sto-summary] .ui-statusbar-key").Should().HaveCount(5, "the legend names every status with its count");
+
+        cut.Find("[data-testid=sto-filter][data-filter=NeedsTest]").Click();
+        var shown = Shown(cut);
+        cut.Find("[data-testid=sto-summary] .ui-statusbar-heading").TextContent.Should().StartWith($"Til sammen for {shown.Length} {(shown.Length == 1 ? "brukerhistorie" : "brukerhistorier")}:",
+            "the summary is the shown set");
+    }
+
+    [Fact]
+    public void Summary_caption_reads_one_story_and_nothing_to_count()
+    {
+        S.SummaryCaption([R("US1", results: new S.Results(2, 0, 0, 0))]).Should().Be("Til sammen for 1 brukerhistorie: 2 testtilfeller bestått.");
+        S.SummaryCaption([R("US1")]).Should().Be("Til sammen for 1 brukerhistorie: ingen testtilfeller eller scenarioer uten testtilfelle.");
+        S.SummaryCaption([R("US1", uncovered: 1)]).Should().Be("Til sammen for 1 brukerhistorie: 1 scenario uten testtilfelle — ingen scenarioer testet ennå.");
+        S.AnyTested([R("US1", results: new S.Results(0, 0, 0, 3))]).Should().BeFalse("«ikke kjørt» is not a result");
+        S.AnyTested([R("US1", results: new S.Results(0, 0, 1, 3))]).Should().BeTrue();
+    }
 }

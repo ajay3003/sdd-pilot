@@ -61,6 +61,8 @@
                 På hvert testplankort viser stolpen «Gjennomføring» scenarioene i testplanen: grønn = Bestått, rød = Feilet, oransje = Blokkert, grå = Ikke kjørt
                 og lys skravert = Uten testtilfelle. Under stolpen står bare det som har skjedd, for eksempel «Bestått 2 · Ikke kjørt 3». Pek på stolpen for alle tallene.
                 Stolper som bare viser hvor langt noe har kommet (for eksempel «2 av 3 testtilfeller godkjent»), er blå: de er ikke testresultater.
+                Står det en gul merknad under «Neste steg», for eksempel «31 regler sorterer scenarioer mellom Manuell og Teknisk testing. 1 regel treffer ingen spesifikasjon — sjekk den.»,
+                er det klassifiseringsreglene som trenger en titt. «Gå gjennom reglene» åpner dem. Merknaden vises bare når noe må sjekkes.
             </Step>
             <Step Title="Velg modulen" Where="Manual Testing → Finn og forstå" WhereHref="/manual-testing/discover">
                 Et stort prosjekt har flere moduler (for eksempel SkoleService). Velg én i «Velg modul og spesifikasjon». Før du gjør det, sier siden «Velg en modul ovenfor» og viser ingenting — med vilje.
@@ -253,7 +255,8 @@
                 Stolpen viser testtilfellene i testplanens gjeldende testrunde: grønn = Bestått, rød = Feilet, oransje = Blokkert, grå = Ikke kjørt, og lys skravert = scenarioer uten testtilfelle.
                 Pek på stolpen for tallene, for eksempel «Bestått 2 · Feilet 1 · Blokkert 0 · Ikke kjørt 1 · Uten testtilfelle 1 av 5 scenarioer». Ved siden av står for eksempel «2/4 bestått»,
                 eller «ikke testet» når ingen scenarioer har testtilfelle. «—» betyr at det ikke finnes noe å vise, aldri 0.
-                Stolpen øverst i seksjonen er summen for radene som vises, med tallene skrevet ut.
+                Øverst i seksjonen, over søkefeltet, står summen for radene som vises i klartekst, for eksempel «Til sammen for 17 brukerhistorier: 1 testtilfelle ikke kjørt · 16 scenarioer uten testtilfelle — ingen scenarioer testet ennå.»
+                Når minst ett testtilfelle har et resultat, står en tynn farget stolpe med fargeforklaring under teksten.
             </Step>
             <Step Title="Se fargen" Result="Rød «Må følges opp», gul «Testet, ikke ferdig», grå «Ikke vurdert» og grønn «Ferdig og bestått».">
                 Rød: oppgavene er fullført, men et testtilfelle feilet eller ingen test har bestått ennå. Gul: det er testet, men implementeringen pågår fortsatt.
@@ -619,7 +622,7 @@
                 og testtilfellene i testplanene «Teknisk» og «Manuell og teknisk». For M2LB står for eksempel «US1 Developer Onboards and Runs the Service Locally» fra «Proxy · 001-proxy-initial-setup».
                 En brukerhistorie med både manuelle og tekniske scenarioer står på begge oversiktene, hver med sin del.
             </Step>
-            <Step Title="Les raden og fargen" Result="De samme kolonnene, den samme fargede stolpen og de samme fargene som i Manual Testing.">Se <a href="/user-guide#mt-stories">Slik tester du manuelt → 14</a>. Resultatene er fra testplanene i Teknisk testing.</Step>
+            <Step Title="Les raden og fargen" Result="Den samme summen over søkefeltet, de samme kolonnene, den samme fargede stolpen og de samme fargene som i Manual Testing.">Se <a href="/user-guide#mt-stories">Slik tester du manuelt → 14</a>. Resultatene er fra testplanene i Teknisk testing.</Step>
             <Step Title="Bla, søk og filtrer" Result="10 brukerhistorier per side, det som trenger oppmerksomhet først, søkefeltet og knappene «Alle» · «Trenger test» · «Feilet» · «Må følges opp».">
                 Det virker som i Manual Testing (<a href="/user-guide#mt-stories">14</a>): endrer du søk eller filter, starter listen på side 1.
             </Step>
