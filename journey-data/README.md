@@ -46,6 +46,15 @@ from a real project: the files are **hand-written and synthetic** («shop», `ex
 
 Run: `scripts\run-workflow-tests.ps1 -Classes InfrastructureWorkspaceWorkflowTests` (no M2LB archive needed).
 
+## infrastructure-review/
+
+Used by `InfrastructureReviewWorkflowTests` (Verktøy › Infrastructure Review). Hand-written and synthetic like infrastructure-workspace, whose
+Terraform it reuses: `terraform/infra/review.tf` adds an API app (HTTPS only, TLS 1.0, a health probe), Key Vault access and a sensitive
+variable; its `qa.tfvars`/`tt02.tfvars` replace the workspace's (different `sku`, a synthetic plain secret in QA). The test zips it in memory
+with a small synthetic shop; nothing is written to `AIAssisted/testdata`. See `infrastructure-review/README.md`.
+
+Run: `scripts\run-workflow-tests.ps1 -Classes InfrastructureReviewWorkflowTests` (no M2LB archive needed).
+
 ## dependency-review-gaps/
 
 Used by `DependencyReviewGapsWorkflowTests` (Dependency Review › Build & supply chain) and `DependencyReviewGapsTests` (BirkNext.Api.Tests).
