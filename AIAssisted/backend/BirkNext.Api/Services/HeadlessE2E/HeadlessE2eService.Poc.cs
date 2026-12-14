@@ -434,7 +434,9 @@ public sealed partial class HeadlessE2eService
         {
             var (ok, text) = await compiler.CompileAsync(prepared.Generated.Files, RepositoryName(prepared.RepositoryUrl), ct);
             items.Add(ok ? new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Ok, text)
-                : new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Problem, text, "Rett testflyten (dokumentet eller sjekkene) og generer på nytt.", FlowsHref));
+                : HeadlessE2eDotnetCompiler.IsMachineProblem(text)
+                    ? new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Problem, text, "Rett det på denne maskinen og trykk «Sjekk før sending» igjen. Testflytene trenger ingen endring.")
+                    : new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Problem, text, "Rett testflyten (dokumentet eller sjekkene) og generer på nytt.", FlowsHref));
         }
         var passed = items.All(i => i.State == HeadlessE2eCheckState.Ok || (i.Key == "compile" && compiler is null));
         writer.CheckedPreviewId = passed ? previewId : null;

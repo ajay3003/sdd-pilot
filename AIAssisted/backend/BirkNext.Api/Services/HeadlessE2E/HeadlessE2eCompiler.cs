@@ -18,6 +18,23 @@ public sealed class HeadlessE2eDotnetCompiler(string root) : IHeadlessE2eCompile
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
+    /// <summary>Missing things 3.8: dotnet is not on this machine (said plainly; before, Process.Start threw and the check failed without a reason).</summary>
+    public const string DotnetMissing = "dotnet er ikke funnet på denne maskinen. Sjekken bygger de genererte testene med .NET SDK 8; installer den og start BirkNext på nytt.";
+
+    /// <summary>Missing things 3.8: the packages could not be fetched (NuGet not reachable or the package not found in the configured feeds).</summary>
+    public const string NuGetUnreachable = "Pakkene kunne ikke hentes fra NuGet, så testene ble ikke bygget. Det gjelder maskinen, ikke testflyten: sjekk at denne maskinen når nuget.org (eller pakkekilden i NuGet-oppsettet) og prøv igjen.";
+
+    /// <summary>Whether the compile text is about this machine (dotnet or NuGet), not about the generated tests.</summary>
+    public static bool IsMachineProblem(string text) => text.StartsWith(DotnetMissing, StringComparison.Ordinal) || text.StartsWith(NuGetUnreachable, StringComparison.Ordinal);
+
+    /// <summary>The text for a failed build: a NuGet restore error (NU1101, NU1102, NU1301) is explained first, then the error lines as dotnet wrote them.</summary>
+    internal static string FailureText(string errors, int exitCode)
+    {
+        if (errors.Contains("NU1301", StringComparison.Ordinal) || errors.Contains("NU1101", StringComparison.Ordinal) || errors.Contains("NU1102", StringComparison.Ordinal))
+            return NuGetUnreachable + "\n" + errors;
+        return errors.Length > 0 ? errors : $"dotnet build stoppet (kode {exitCode}).";
+    }
+
     public async Task<(bool Ok, string Text)> CompileAsync(IReadOnlyDictionary<string, string> files, string repository, CancellationToken ct)
     {
         var folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
@@ -34,8 +51,11 @@ public sealed class HeadlessE2eDotnetCompiler(string root) : IHeadlessE2eCompile
             {
                 RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
             };
-            using var process = Process.Start(start);
-            if (process is null) return (false, "dotnet kunne ikke startes på denne maskinen.");
+            Process? started;
+            try { started = Process.Start(start); }
+            catch (System.ComponentModel.Win32Exception) { started = null; }
+            using var process = started;
+            if (process is null) return (false, DotnetMissing);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(Timeout);
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
@@ -48,7 +68,7 @@ public sealed class HeadlessE2eDotnetCompiler(string root) : IHeadlessE2eCompile
             }
             var text = string.Join("\n", ((await output) + "\n" + (await error)).Split('\n').Select(l => l.Trim())
                 .Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(l => l.Replace(folder, "", StringComparison.OrdinalIgnoreCase)).Distinct().Take(5));
-            return process.ExitCode == 0 ? (true, "De genererte testene kompilerer.") : (false, text.Length > 0 ? text : $"dotnet build stoppet (kode {process.ExitCode}).");
+            return process.ExitCode == 0 ? (true, "De genererte testene kompilerer.") : (false, FailureText(text, process.ExitCode));
         }
         finally
         {

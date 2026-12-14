@@ -35,12 +35,13 @@ public sealed class HeadlessE2ePocTests : IDisposable
     private sealed class FakeCompiler : IHeadlessE2eCompiler
     {
         public bool Ok { get; set; } = true;
+        public string? FailureText { get; set; }
         public int Calls { get; private set; }
         public Task<(bool Ok, string Text)> CompileAsync(IReadOnlyDictionary<string, string> files, string repository, CancellationToken ct)
         {
             Calls++;
             files.Should().ContainKey($"tests/{repository}.csproj");
-            return Task.FromResult(Ok ? (true, "De genererte testene kompilerer.") : (false, "tests/Flows/X.cs(3,1): error CS1002: ; expected"));
+            return Task.FromResult(Ok ? (true, "De genererte testene kompilerer.") : (false, FailureText ?? "tests/Flows/X.cs(3,1): error CS1002: ; expected"));
         }
     }
 
@@ -252,6 +253,28 @@ public sealed class HeadlessE2ePocTests : IDisposable
         // A new preview needs a new check.
         var again = await _service.PrepareAsync(default);
         (await _service.SendAsync(new(again.PreviewId!, "Ajay", false), default)).Sent.Should().BeFalse();
+    }
+
+    /// <summary>Missing things 3.8: when dotnet or NuGet is the problem, the check says it is this machine, not the testflyt, and does not send the tester to the flows.</summary>
+    [Fact]
+    public async Task A_missing_dotnet_or_unreachable_NuGet_is_reported_as_this_machine_not_the_testflyt()
+    {
+        _compiler.Ok = false;
+        _compiler.FailureText = HeadlessE2eDotnetCompiler.FailureText("error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.", 1);
+        var prepared = await _service.PrepareAsync(default);
+
+        var check = await _service.SendCheckAsync(prepared.PreviewId!, default);
+
+        check.Passed.Should().BeFalse("a build that did not run is never shown as passed");
+        var compile = check.Items.Single(i => i.Key == "compile");
+        compile.State.Should().Be(HeadlessE2eCheckState.Problem);
+        compile.Text.Should().StartWith(HeadlessE2eDotnetCompiler.NuGetUnreachable).And.Contain("NU1301", "the lines dotnet wrote are kept below the explanation");
+        compile.FixText.Should().Contain("på denne maskinen").And.Contain("Testflytene trenger ingen endring");
+        compile.FixHref.Should().BeNull("the flows are not where this is fixed");
+
+        HeadlessE2eDotnetCompiler.IsMachineProblem(HeadlessE2eDotnetCompiler.DotnetMissing).Should().BeTrue();
+        HeadlessE2eDotnetCompiler.FailureText("tests/Flows/X.cs(3,1): error CS1002: ; expected", 1).Should().Be("tests/Flows/X.cs(3,1): error CS1002: ; expected");
+        HeadlessE2eDotnetCompiler.FailureText("", 3).Should().Be("dotnet build stoppet (kode 3).");
     }
 
     [Fact]
