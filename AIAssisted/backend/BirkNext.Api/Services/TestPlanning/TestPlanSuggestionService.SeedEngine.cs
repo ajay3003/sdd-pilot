@@ -31,6 +31,7 @@ public sealed partial class TestPlanSuggestionService
     public async Task<IReadOnlyList<SeedPlanState>> SeedPlansAsync(string projectKey, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
+        await RegisterGatewaySmokePlansAsync(projectKey, ct);
         (string? Application, IReadOnlyCollection<string> Paths) facts;
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }

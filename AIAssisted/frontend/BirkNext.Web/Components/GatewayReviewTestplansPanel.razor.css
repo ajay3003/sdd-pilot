@@ -1,0 +1,6 @@
+/* 2026-12-14: Gateway Review → Testplans. Layout only; the rows are kit CheckRows. */
+.gwt { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.gwt-head h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.gwt-muted { margin: .25rem 0 0; color: var(--ui-color-neutral-text-subtle); }
+.gwt-plan-name { font-weight: 600; overflow-wrap: anywhere; }
+::deep .gwt-plan > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

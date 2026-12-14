@@ -839,6 +839,16 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<BirkNext.Api.Services.PipelineReview.IPipelineMetadataSource, BirkNext.Api.Services.PipelineReview.AzureDevOpsPipelineMetadataSource>(client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.IPipelineReviewService, BirkNext.Api.Services.PipelineReview.PipelineReviewService>();
+// 2026-12-14: Gateway Review — routes from the stored snapshot, tester-started safe checks (no redirects followed: a 3xx is evidence), runs kept in App_Data.
+builder.Services.AddHttpClient(BirkNext.Api.Services.GatewayReview.GatewayReviewService.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.GatewayReview.GatewayCheckRunStore(
+    BirkNext.Api.Services.GatewayReview.GatewayCheckRunStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddScoped<BirkNext.Api.Services.GatewayReview.IGatewayReviewService>(sp => new BirkNext.Api.Services.GatewayReview.GatewayReviewService(
+    sp.GetRequiredService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>(), sp.GetRequiredService<BirkNext.Api.Services.GatewayReview.GatewayCheckRunStore>(),
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiAreaStore>(),
+    sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore>(), sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver>(),
+    sp.GetService<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>(), sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.TransientAuthenticatedApiContextStore>()));
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.DeliveryEvidenceService>();
 // 2026-12-14 Resilience overview: one adapter per layer. Messaging comes from Messaging Review (the same review builder and cache entry);
 // Gateway is a stub («Not reviewed yet») until Gateway Review is wired: replace the stub registration with the real source then.

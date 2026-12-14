@@ -331,6 +331,7 @@
         <Button Href="/user-guide#tt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">18 Etter ny import</Button>
         <Button Href="/user-guide#finn-qa-adresser" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">19 QA-adresser fra Terraform</Button>
         <Button Href="/user-guide#tt-story-closure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">20 Lukke brukerhistorie</Button>
+        <Button Href="/user-guide#tt-gateway" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">21 Røyktest proxyen</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -786,6 +787,17 @@
                 Lim den inn i diskusjonen på arbeidselementet selv. BirkNext legger aldri inn noe i Azure DevOps.
             </Step>
             <Step Title="Slå sjekken av eller på" Where="System Settings → Feature Visibility → «Story Closure Check»" WhereHref="/admin/system-settings?section=feature-visibility" Result="På som standard. Slått av forsvinner den fra menyen, og en lenke til siden sier at den er slått av og hvor du slår den på."></Step>
+        </StepList>
+    </Card>
+
+    @* 2026-12-14: Gateway Review — smoke-test the proxy after a change. *@
+    <Card id="tt-gateway" Title="21 · Røyktest proxyen etter en endring (Gateway Review)" HeadingLevel="3" Icon="IconName.ShieldCheckmark" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen" Where="Prosjektkilder" WhereHref="/project-import" Result="Kilden med proxyen (for M2LB: M2LB.Proxy.Api) er analysert.">Som i <a href="/user-guide#tt-import">1</a>. Gatewayen leses ved import; en eldre import må analyseres på nytt.</Step>
+            <Step Title="Se om verktøyet er klart" Where="Verktøy → Gateway Review → «Readiness»" WhereHref="/gateway-review" Result="«Ready», «Ready with limits» eller «Not ready», med hva som mangler.">Kortet sier om gatewayen er gjennomgått, om det er funn som bør sees på, og om sjekkene kan kjøres i miljøet du har valgt.</Step>
+            <Step Title="Les rutene og endringene" Where="«Routes» → miljø (for eksempel QA)" Result="Rutene med policy, destinasjon og fil:linje; «Changes since the previous import» viser hva som er nytt eller løsere.">En løsere policy eller en ny destinasjon er markert «Attention».</Step>
+            <Step Title="Velg QA og kjør sjekkene" Where="Toppfeltet → Target Environment «QA»; så «Checks» → «Run checks»" Result="«N passed · N failed · N warnings · N not run», én rad per sjekk.">Skriv inn p95-grensen hvis ytelsen skal bedømmes. Bare sikre GET-kall sendes, og aldri til produksjon. «Show call» viser forespørsel og svar.</Step>
+            <Step Title="Registrer i testplanen" Where="«Testplans» → «Record in testplans»" Result="«Recorded N results: X passed, Y failed» i «Proxy røyktest».">Robusthet i QA er manuell: registrer den for hånd i testplanen.</Step>
         </StepList>
     </Card>
 </section>

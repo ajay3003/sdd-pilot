@@ -535,3 +535,33 @@
     <h3 id="messaging-review-testplans" class="ug-subtitle" data-testid="guide-messaging-testplans">Testplans — «Meldinger røyktest»</h3>
     <p>Når prosjektets import bruker Wolverine, legges testplanen <strong>«Meldinger røyktest»</strong> til én gang (seedet; deretter din å endre, arkivere eller slette). De automatiske tilfellene (P1: melding kommer fram, ingen tap med outbox, dead-letter; P2: nye forsøk etter policy, duplikat) får resultatet fra stand-in-sjekkene med <strong>Record in testplans</strong> — Bestått eller Feilet én gang per tilfelle og kildeversjon, med kildearkivet som grunnlag, aldri et testmiljø. QA-tilfellene er manuelle, for eksempel: «Sjekk i Azure Portal / Service Bus Explorer at dead-letter-køen for køen er tom etter endringen». Endrer en brukerhistorie en håndterer, WolverineFx eller meldingsbiblioteket, bør «Meldinger røyktest» kjøres før historien lukkes; Messaging Review gir lukkesjekken dette rådet sammen med siste resultat.</p>
 </section>
+
+@* 2026-12-14: Gateway Review (Verktøy). Norwegian like the rest of the guide; page names and buttons as the page shows them (English). *@
+<section id="gateway-review" class="ug-section ug-topic" data-topic="gateway-review" aria-labelledby="gateway-review-title">
+    <h2 id="gateway-review-title" class="ug-section-title" tabindex="-1">Gateway Review</h2>
+    <GuideArticleMeta Topic="gateway-review" />
+    <p class="ug-lead"><a href="/gateway-review">Gateway Review</a> viser hvordan gatewayen foran API-ene (for M2LB: M2LB Proxy, bygget på YARP) ruter, krever innlogging og beskytter hvert API — lest fra kildekoden — og lar deg røykteste den i et testmiljø etter en endring. Tittelen sier hvilken gateway som ble funnet, for eksempel «Gateway Review · M2LB Proxy (YARP)».</p>
+    <p data-testid="guide-gateway-location">Siden ligger under <strong>Verktøy</strong> i hovedmenyen og i sidemenyen for Teknisk testing. En administrator kan skjule den i <a href="/admin/system-settings?section=feature-visibility">System Settings › Feature Visibility</a> (bryteren «Gateway Review», på som standard). Er den skjult, vises den ikke i menyen, og en lenke til siden sier at den er slått av og hvor den slås på igjen.</p>
+    <p data-testid="guide-gateway-detection"><strong>Hvilke gatewayer leses?</strong> YARP leses fullt ut. Azure API Management (i Terraform/Bicep) og nginx blir <em>oppdaget, ikke gjennomgått</em>: siden sier at de finnes, men leser ikke rutene deres. Ruter som YARP lager i kode (LoadFromMemory) leses ikke.</p>
+
+    <h3 id="gateway-review-routes" class="ug-subtitle">Routes</h3>
+    <p>Én rad per rute for valgt miljø (lokal, dev, test/TT02 og QA — aldri produksjon; produksjon og ukjente miljøer telles bare som skjult): match (sti, metoder, verter), cluster og destinasjoner, tjenesten med lenke til API-området, innloggingspolicy, transformer (sti, headere, forwarded, korrelasjon), timeout, retries, health check, affinity, lastbalansering, rate limiting, CORS og maks størrelse på forespørsler. Hvert faktum viser filen og linjen det er lest fra.</p>
+    <p><strong>Findings</strong> er ting verdt å se på, ikke bevis på feil: en rute uten policy som ikke er uttrykkelig anonym, en http-destinasjon utenfor lokal, en catch-all-rute, ingen timeout eller health check, CORS som tillater alle opprinnelser sammen med credentials, en korrelasjons-id som ikke sendes videre, og ruter som overlapper eller skygger for hverandre. <strong>Changes since the previous import</strong> sammenligner med forrige import av samme kilde: nye og fjernede ruter, endret policy (løsere policy er markert «Attention») og endret destinasjon.</p>
+
+    <h3 id="gateway-review-checks" class="ug-subtitle">Checks</h3>
+    <p>Du starter sjekkene selv mot valgt Target Environment. Bare sikre GET-kall sendes, bare til gateway-adressen («Expected API gateway», ellers REST-adressen), med API-områdets innlogging. Ingenting endres. Knappen er grået ut med en forklaring når det ikke er valgt miljø, når miljøet er produksjon eller ukjent, eller når gatewayen ikke er gjennomgått.</p>
+    <ul class="ug-list" data-testid="guide-gateway-checks">
+        <li><strong>Anonymous</strong>: et kall uten innlogging gir 401/403 (en uttrykkelig anonym rute gir 2xx/3xx).</li>
+        <li><strong>Signed in</strong>: et kall med innlogging når tjenesten (ikke 401/403/502/504).</li>
+        <li><strong>Unknown path</strong>: en sti ingen rute tar gir 404.</li>
+        <li><strong>Correlation id</strong>: en id du sender, kommer tilbake (eller gatewayen setter sin egen, som M2LB gjør).</li>
+        <li><strong>Security headers</strong>: headerne koden setter, finnes i svaret.</li>
+        <li><strong>Latency</strong>: p50 og p95 over noen kall. Det finnes ingen standardgrense — du skriver inn p95-grensen; uten grense vises tallene uten å bli bedømt.</li>
+        <li><strong>Robustness</strong> (en backend som er nede gir 502/504 raskt, ikke heng): bare mot en lokal stand-in. I QA er det et manuelt testtilfelle.</li>
+    </ul>
+    <p>«Show call» åpner forespørselen og svaret i den vanlige kallvisningen. <strong>Frontend uses only the gateway</strong> leses fra siste <a href="/frontend-quality-review">Frontend Quality Review</a> i nettleseren: står det «Not checked», kjør Frontend Quality Review først.</p>
+
+    <h3 id="gateway-review-testplans" class="ug-subtitle">Testplans</h3>
+    <p>Når den importerte kilden har en gjennomgått gateway, legger BirkNext til testplanen <strong>«Proxy røyktest»</strong> (for API Management: «Gateway røyktest») én gang. Den er din etter det: du kan endre og slette den, og den blir aldri lagt til på nytt med dobbelt innhold. Kritiske testtilfeller: anonym avvist, tilgangskontroll, ruting, ukjent sti. Høye: ytelse (grensen setter du), robusthet (manuell i QA), logging og sporbarhet (korrelasjons-id), sikkerhetsheadere. <strong>Record in testplans</strong> skriver Bestått eller Feilet fra siste kjøring på testtilfellene, én gang per testtilfelle og kjøring.</p>
+    <p data-testid="guide-gateway-closure">Når en brukerhistorie endrer proxyen eller en pakke den bruker (for eksempel M2LB.Common), anbefaler BirkNext å kjøre «Proxy røyktest» i QA før historien lukkes, og viser siste resultat.</p>
+</section>

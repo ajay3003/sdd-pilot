@@ -58,6 +58,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("FrontendQualityReview",      "Frontend Quality Review"),
         ("ApiQualityReview",           "API Quality Review"),
         ("IntegrationQualityReview",   "Integration Quality Review"),
+        // 2026-12-14: Verktøy → Gateway Review, on by default like the other tools.
+        ("GatewayReview",              "Gateway Review"),
         // 2026-12-14: Verktøy → Resilience (retries, timeouts and fallbacks per service), on by default.
         ("ResilienceReview",           "Resilience"),
         // 2026-12-14: Verktøy → Messaging Review (asynchronous messaging from source + stand-in checks); on by default.
@@ -359,6 +361,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             FrontendQualityReview       = s.GetValue("FrontendQualityReview",       true),
             ApiQualityReview            = s.GetValue("ApiQualityReview",            true),
             IntegrationQualityReview    = s.GetValue("IntegrationQualityReview",    true),
+            GatewayReview               = s.GetValue("GatewayReview",               true),
             ResilienceReview            = s.GetValue("ResilienceReview",            true),
             MessagingReview             = s.GetValue("MessagingReview",             true),
             BlazorWasmSecurityReview    = s.GetValue("BlazorWasmSecurityReview",    true),

@@ -279,7 +279,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
     [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "integration-suites", "execution-results", "parquet-viewer", "integration-topology", "integration-journeys", "ui-test-automation" })]
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
-    [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "resilience-review", "messaging-review", "dependency-review" })]
+    [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "gateway-review", "resilience-review", "messaging-review", "dependency-review" })]
     // 2026-12-11: no «Prosjektutvidelser» section — Skolenærvær is a tab of Integration Quality Review, Kode 6/7 a testplan in API Quality Review.
     // 2026-12-13: no «Logging» row — it is System Settings → Logging.
     [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]

@@ -254,6 +254,8 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         await ReportProgressAsync("Analyzing security expectations", "Deriving source-based identity and endpoint expectations.");
         snapshot = snapshot with { SecurityExpectationsEvidence = SecurityExpectations.SecurityExpectationSourceAnalyzer.Analyze(snapshot, architectureInput,
             architectureResults.SelectMany(r => r.Facts).ToList(), workspace.Limitations, ct, configuration) };
+        // 2026-12-14 (Gateway Review): the reverse proxy's routes, clusters and code facts, read while the archive is in memory (it is never stored).
+        snapshot = snapshot with { GatewayEvidence = GatewayReview.GatewaySourceAnalyzer.Analyze(workspace) };
         // Source integration discovery signals (capture-technology markers, orchestration-declared channels): identifiers only, read from the same workspace.
         await ReportProgressAsync("Detecting integration signals", "Reading integration markers from the validated source inventory.");
         snapshot = snapshot with { IntegrationSignals = SourceDiscovery.SourceIntegrationSignalExtractor.Extract(workspace, snapshot.Architecture) };

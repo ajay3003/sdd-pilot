@@ -241,6 +241,8 @@ public static class NavigationCatalog
             // 2026-12-11 (user: «And this should be moved to verktøy»): Pipeline Review — delivery flow and security scanning of the pipeline
             // definitions, with the testplans its checks prove (?view=testplans).
             new("pipeline-review", "Pipeline Review", "nav-icon-task-alignment", Always, ReviewId: "pipeline-review", Aliases: ["Pipelines", "Trivy", "MSDO", "Security scanning", "Sikkerhetsskanning"]),
+            // 2026-12-14: Gateway Review — the reverse proxy / API gateway (M2LB Proxy, YARP): routes from source, live checks, Proxy røyktest.
+            new("gateway-review", "Gateway Review", "nav-icon-task-alignment", f => f.GatewayReview, ReviewId: "gateway-review", Aliases: ["Proxy", "YARP", "API gateway", "Reverse proxy", "Proxy røyktest", "Gateway røyktest", "M2LB Proxy"]),
             // 2026-12-14: Resilience — what happens when a service is slow or down (retries, timeouts, circuit breakers and fallbacks per service,
             // from the HTTP calls, the gateway and messaging). Hidden with Feature Visibility → Resilience.
             new(ResilienceRoute, "Resilience", "nav-icon-source-analysis", f => f.ResilienceReview, WrapLabel: true,
@@ -507,7 +509,7 @@ public static class WorkspaceViews
     /// views that show all tools.</summary>
     /// (A property, not a field: <see cref="All"/> is initialised before the fields below it.)
     public static IReadOnlyList<string> ToolRoutes =>
-        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"];
+        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "gateway-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"];
 
     private static IReadOnlyList<WorkspaceViewDefinition> Definitions() =>
     [
@@ -576,7 +578,7 @@ public static class WorkspaceViews
             new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability", StoryClosurePresentation.Route]),
             new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
             // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"]),
+            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", "gateway-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"]),
             new("dev-impact", "Change impact & tests", "nav-icon-impact-analysis", ["impact-analysis", "execution-results"]),
             new("dev-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),
@@ -587,7 +589,7 @@ public static class WorkspaceViews
                 ["sources", "source-analysis", "technology-coverage", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
             new("arch-data", "Data models & schemas", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio"]),
             // 2026-12-11: the tools an architect uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "integration-quality-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),
+            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "integration-quality-review", "gateway-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),
             new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "change-review", "artifact-traceability", "snapshots", "azure-environment"]),
             new("arch-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),

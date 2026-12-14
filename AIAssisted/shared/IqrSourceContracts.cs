@@ -53,6 +53,8 @@ public sealed record IqrSourceSnapshot
     public BirkNext.Dependencies.SourceDependencyEvidence? DependencyEvidence { get; init; }
     /// <summary>Allow-listed security source facts, not approved expectations or runtime verification. Null in historical snapshots.</summary>
     public BirkNext.SecurityExpectations.SecuritySourceEvidence? SecurityExpectationsEvidence { get; init; }
+    /// <summary>2026-12-14: the reverse proxy / API gateway (routes, clusters, policies, code facts) for Gateway Review. Null in historical snapshots.</summary>
+    public BirkNext.GatewayReview.GatewaySourceEvidence? GatewayEvidence { get; init; }
     /// <summary>Classification-relevant source observations for Security Classification (facts and locations, never a review result). Null in historical snapshots.</summary>
     public ClassificationSnapshotEvidence? SecurityClassificationEvidence { get; init; }
     /// <summary>Application-messaging (Wolverine) observations of this snapshot for Integration Quality Review. Null in historical snapshots.</summary>

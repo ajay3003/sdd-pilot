@@ -1,0 +1,17 @@
+/* 2026-12-14: Gateway Review. Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone. */
+.gwr { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 100%; }
+.gwr-lead { margin: 0; color: var(--ui-color-neutral-text-subtle); }
+.gwr-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.gwr-section { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.gwr-section h2 { margin: 0; font-size: 1.15rem; }
+.gwr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2, .5rem); }
+.gwr-sub { margin: var(--ui-space-2, .5rem) 0 0; font-size: 1rem; }
+.gwr-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); }
+.gwr-facts { display: grid; gap: .4rem; min-width: 0; }
+.gwr-inputs { display: flex; flex-wrap: wrap; gap: var(--ui-space-3, .75rem); }
+.gwr-refs { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+.gwr-route-id { font-weight: 600; overflow-wrap: anywhere; }
+.gwr-route-path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--ui-font-size-sm, .875rem); overflow-wrap: anywhere; min-width: 0; }
+.gwr-call { min-width: 0; max-width: 100%; overflow-x: auto; }
+::deep .gwr-route > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+::deep .gwr-ref { margin-left: .5rem; }

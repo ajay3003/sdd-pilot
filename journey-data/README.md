@@ -93,3 +93,9 @@ new project; nothing is written to `AIAssisted/testdata`. No message is sent any
 | `Messaging-shop-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-messaging-zip.ps1` |
 
 Run: `scripts\run-workflow-tests.ps1 -Classes MessagingReviewWorkflowTests` (no M2LB archive needed).
+
+## gateway-review/
+
+Used by `GatewayReviewWorkflowTests`. Synthetic (a small shop with a YARP proxy, written by hand; no M2LB source): see
+[gateway-review/README.md](gateway-review/README.md). The test builds its files in memory; `build-gateway-zip.ps1` writes the same project as
+`Shop-gateway.zip` (git-ignored) for a manual run.

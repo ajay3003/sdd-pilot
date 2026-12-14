@@ -1,0 +1,353 @@
+@page "/gateway-review"
+@using BirkNext.GatewayReview
+@using BirkNext.Web.Components
+@using BirkNext.Web.Models
+@using BirkNext.Web.Services
+@using G = BirkNext.Web.Services.GatewayReviewPresentation
+@implements IDisposable
+@inject IGatewayReviewApiService Api
+@inject IFrontendAnalysisContextFactory ContextFactory
+@inject FeatureVisibilityService Features
+@inject IServiceProvider Services
+
+@*
+    2026-12-14: Gateway Review (Verktøy). The reverse proxy / API gateway of the imported project (M2LB Proxy, YARP; Azure API Management and
+    nginx are detected, not reviewed). Routes: what the source configures per environment (never production), findings and changes since the
+    previous import, every fact with its file:line. Checks: safe GET calls the tester starts against a test environment. Testplans: the seeded
+    «Proxy røyktest» and «Record in testplans». English page; the testplan is Norwegian. BirkNext.Ui only. Hidden when Feature Visibility says so.
+*@
+<PageTitle>@Title</PageTitle>
+
+<div class="gwr" data-testid="gw-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
+    @if (!Features.GatewayReview)
+    {
+        <PageTitleRow Title="@Title" HeadingClass="gwr-title" />
+        @* A deep link to a hidden page says why and where to switch it on; nothing else of the page is shown. *@
+        <EmptyState Icon="IconName.EyeSlash" Title="Gateway Review is turned off" data-testid="gw-hidden"
+                    Message="An administrator has hidden Gateway Review in System Settings › Feature Visibility, so its menu entry and this page are not shown.">
+            <Actions><Button Href="@G.FeatureVisibilityHref" Icon="IconName.Cog" Title="Switch Gateway Review on again in System Settings › Feature Visibility" data-testid="gw-hidden-settings">Open Feature Visibility</Button></Actions>
+        </EmptyState>
+    }
+    else
+    {
+        <PageTitleRow Title="@Title" HeadingClass="gwr-title">
+            <Status><ReadinessPill Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="gw-readiness-pill" /></Status>
+        </PageTitleRow>
+        <p class="gwr-lead">See how the gateway routes, signs in and protects each API — read from the source — and smoke-test it in a test environment after a change.</p>
+
+        <Tabs Items="@G.Views(_review?.Routes.Count(r => r.Environment == _routeEnvironment) ?? 0, _run?.Results.Count ?? 0)" Selected="@View" Label="Gateway Review views" data-testid="gw-views" />
+
+        @if (!_loaded)
+        {
+            <Spinner Label="Reading the gateway from the source …" data-testid="gw-loading" />
+        }
+        else
+        {
+            <ReadinessCard Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="gw-readiness-card" OnCheckAgain="LoadAsync" Latest="@G.Latest(_review)" />
+
+            <Details Summary="How to read this page" Quiet="true" Class="gwr-how" data-testid="gw-how-to-read">
+                <ul class="gwr-list">
+                    <li><strong>Routes</strong> come from the gateway's source (for YARP: the ReverseProxy section of appsettings and Program.cs). Nothing is called. Every fact shows the file and line it was read from.</li>
+                    <li>Only test environments are shown (local, dev, test/TT02, QA). Production and unknown environments are hidden, and checks never call them.</li>
+                    <li><strong>Findings</strong> are things worth a look, not proof of a fault: a route with no sign-in policy, a plain-http destination, a catch-all route, no timeout or health check, CORS that allows any origin with credentials, a correlation id that is not forwarded, a route hidden by another.</li>
+                    <li><strong>Checks</strong> send safe GET calls only, to the gateway address of the chosen Target Environment, with that API's sign-in. They never change data.</li>
+                    <li><strong>Testplans</strong> shows the seeded «Proxy røyktest» and writes the results of a run onto its cases when you click «Record in testplans».</li>
+                </ul>
+            </Details>
+
+            @if (_review is { State: not GatewayReviewStates.Reviewed } state)
+            {
+                <EmptyState Icon="IconName.Branching" Title="@EmptyTitle(state.State)" Message="@state.StateReason" data-testid="gw-state" data-state="@state.State">
+                    <Actions>
+                        <Button Href="/project-import" Variant="ButtonVariant.Primary" Title="Import the project that holds the gateway">Open Prosjektkilder</Button>
+                        <Button Href="/source-analysis" Title="Analyse an imported source again">Open Source Analysis</Button>
+                    </Actions>
+                </EmptyState>
+            }
+            else if (_review is { } review)
+            {
+                @if (View == G.ChecksView) { @ChecksView(review) }
+                else if (View == G.TestplansView) { <GatewayReviewTestplansPanel EnvironmentId="@EnvironmentId" RunId="@_run?.RunId" /> }
+                else { @RoutesView(review) }
+            }
+            else if (_error is { } error)
+            {
+                <Alert Severity="AlertSeverity.Warning" data-testid="gw-error">@error</Alert>
+            }
+        }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+    [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
+
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private DateTimeOffset? _checkedAt;
+    private FrontendAnalysisProfile? _profile;
+    private GatewayReviewSources _sources = new(true, [], null);
+    private GatewayReviewResult? _review;
+    private GatewayCheckRun? _run;
+    private GatewayFrontendReport? _frontend;
+    private string? _error, _runError, _routeEnvironment, _query, _openCall;
+    private bool _loaded, _running;
+    private int? _p95;
+    private int? _samples = 5;
+    private int _page;
+
+    private string View => G.View(ViewParam);
+    private string EnvironmentId => _profile?.Id ?? "";
+    private string Title => GatewayNames.PageTitle(_review?.Gateway);
+    private ReadinessReport ReadinessNow() => G.Readiness(_loaded, _sources, _review, _error, _profile, _run, _checkedAt);
+    private string? RunBlocked => _running ? "The checks are running." : G.RunBlockedReason(_profile, _review);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Features.Changed += OnFeaturesChanged;
+        if (Features.GatewayReview) await LoadAsync();
+        _loaded = true;
+    }
+
+    private void OnFeaturesChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Features.Changed -= OnFeaturesChanged;
+
+    private async Task LoadAsync()
+    {
+        _profile = (await ContextFactory.GetActiveContextAsync()).ActiveProfileOrNull;
+        _sources = await Api.SourcesAsync();
+        var snapshot = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.DefaultSnapshotId;
+        (_review, _error) = await Api.ReviewAsync(EnvironmentId, snapshot);
+        if (_review is { Environments.Count: > 0 } r)
+            _routeEnvironment = GatewayEnvironments.Match(r.Environments, _profile?.Name) ?? GatewayEnvironments.Match(r.Environments, _profile?.EnvironmentType.ToString())
+                ?? r.Environments[0];
+        _run = _profile is null ? null : await Api.LatestAsync(EnvironmentId);
+        _frontend = G.FrontendHosts(await LatestFqrAsync(), _profile);
+        _checkedAt = DateTimeOffset.Now;
+    }
+
+    /// <summary>The latest Frontend Quality Review capture of the environment (kept in this browser).</summary>
+    private async Task<FrontendQualityReviewHistoryEntry?> LatestFqrAsync()
+    {
+        if (_profile is null || Services.GetService<FrontendQualityReviewHistory>() is not { } history) return null;
+        try { await history.LoadAsync(_profile.Id); return history.For(_profile.Id).FirstOrDefault(); }
+        catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { return null; }
+    }
+
+    private static string EmptyTitle(string state) => state switch
+    {
+        GatewayReviewStates.NoGateway => "No gateway in this source",
+        GatewayReviewStates.NotReviewed => "Gateway detected, not reviewed",
+        _ => "No gateway evidence yet",
+    };
+
+    private IReadOnlyList<GatewayRoute> RoutesIn(GatewayReviewResult review) =>
+        [.. review.Routes.Where(r => r.Environment == _routeEnvironment)
+            .Where(r => _query is not { Length: > 0 } q || r.RouteId.Contains(q, StringComparison.OrdinalIgnoreCase) || (r.Path ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (r.ApiAreaName ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) || (r.ClusterId ?? "").Contains(q, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(r => r.Order ?? 0).ThenBy(r => r.RouteId, StringComparer.OrdinalIgnoreCase)];
+
+    private void Search(string value) { _query = value; _page = 0; }
+    private void ChooseEnvironment(string value) { _routeEnvironment = value; _page = 0; }
+
+    private async Task RunAsync()
+    {
+        if (RunBlocked is not null || _review is null || _profile is null) return;
+        _running = true; _runError = null;
+        try
+        {
+            var (run, error) = await Api.RunAsync(G.Request(_profile, _review, _routeEnvironment, _p95, _samples));
+            if (run is null) _runError = error ?? "The checks could not start.";
+            else _run = run;
+        }
+        finally { _running = false; }
+    }
+
+    private void ToggleCalls(string id) => _openCall = _openCall == id ? null : id;
+
+    private static string AreaHref(string environmentId) => $"/admin/system-settings?section=target-environments&tab=auth&profile={Uri.EscapeDataString(environmentId)}";
+
+    // ── Routes ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment RoutesView(GatewayReviewResult review) => __builder =>
+    {
+        var routes = RoutesIn(review);
+        var findings = review.Findings.Where(f => f.Environment == _routeEnvironment).ToList();
+        var changes = review.Changes.Where(c => c.Environment == _routeEnvironment).ToList();
+        <section class="gwr-section" aria-labelledby="gw-routes-h" data-testid="gw-routes">
+            <div class="gwr-head">
+                <h2 id="gw-routes-h">Routes</h2>
+                <ToggleGroup Label="Environment" Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" data-testid="gw-env"
+                             Items="@([.. review.Environments.Select(e => new ToggleGroup.ToggleItem(e, e))])"
+                             title="The environment whose configuration is shown: the base settings merged with that environment's file. Production is never shown." />
+            </div>
+            @if (review.HiddenEnvironments > 0)
+            {
+                <p class="gwr-muted" data-testid="gw-hidden-envs">@G.Plural(review.HiddenEnvironments, "environment") not shown: production and unknown environments are never reviewed or called.</p>
+            }
+
+            <h3 class="gwr-sub">Findings</h3>
+            @if (findings.Count == 0) { <p class="gwr-muted" data-testid="gw-no-findings">No findings in @_routeEnvironment.</p> }
+            else
+            {
+                <CheckList Label="Findings" data-testid="gw-findings">
+                    @foreach (var f in findings)
+                    {
+                        <CheckRow Label="@f.Title" Detail="@f.Detail" TechnicalId="@f.Rule" TechnicalIdTooltip="The finding rule" Status="@G.State(f.Severity)"
+                                  StatusText="@(f.Severity == GatewayFindingSeverity.Attention ? "Attention" : "Info")"
+                                  StatusTooltip="@(f.Severity == GatewayFindingSeverity.Attention ? "Worth a look before release; not proof of a fault." : "For information.")"
+                                  data-testid="gw-finding" data-rule="@f.Rule">
+                            <Actions>@foreach (var e in f.Evidence.Take(3)) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" /> }</Actions>
+                        </CheckRow>
+                    }
+                </CheckList>
+            }
+
+            <h3 class="gwr-sub">Changes since the previous import</h3>
+            @if (review.PreviousSnapshotId is null) { <p class="gwr-muted" data-testid="gw-no-previous">This is the first import with gateway evidence: nothing to compare with yet.</p> }
+            else if (changes.Count == 0) { <p class="gwr-muted" data-testid="gw-no-changes">No route changed in @_routeEnvironment since @review.PreviousAnalyzedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm").</p> }
+            else
+            {
+                <CheckList Label="Changes" data-testid="gw-changes">
+                    @foreach (var c in changes)
+                    {
+                        <CheckRow Label="@c.Text" TechnicalId="@c.RouteId" Status="@(c.Attention ? CheckState.Warning : CheckState.Info)" StatusText="@G.ChangeText(c.Kind)"
+                                  StatusTooltip="@(c.Attention ? "Attention: a looser sign-in, a removed route or a new destination." : "A change in the routes.")"
+                                  data-testid="gw-change" data-kind="@c.Kind" />
+                    }
+                </CheckList>
+            }
+
+            <h3 class="gwr-sub">All routes in @_routeEnvironment</h3>
+            <SearchInput Label="Search routes" Placeholder="Route, path, cluster or API" Value="@(_query ?? "")" ValueChanged="Search" data-testid="gw-search" />
+            @if (routes.Count == 0) { <p class="gwr-muted" data-testid="gw-no-routes">No route matches.</p> }
+            @foreach (var r in routes.Skip(_page * G.PageSize).Take(G.PageSize))
+            {
+                <Details Class="gwr-route" data-testid="gw-route" data-route="@r.RouteId">
+                    <SummaryContent>
+                        <span class="gwr-route-id">@r.RouteId</span>
+                        <span class="gwr-route-path">@(r.Path ?? "(no path)")</span>
+                        <Tag Color="@(r.ExplicitlyAnonymous ? UiColor.Warning : r.AuthorizationPolicy is null && !review.Code.FallbackRequiresSignIn ? UiColor.Danger : UiColor.Info)"
+                             Title="The sign-in this route requires">@G.PolicyText(r, review.Code)</Tag>
+                    </SummaryContent>
+                    <ChildContent>
+                        <div class="gwr-facts">
+                            @Fact("Match", G.MatchText(r), "Which requests this route takes: path, methods and hosts.", G.EvidenceOf(r, "Match.Path"))
+                            @Fact("Cluster", r.ClusterId ?? "—", "The backend group the route sends to.", G.EvidenceOf(r, "Route "))
+                            @Fact("Destinations", G.DestinationsText(r), "Where the gateway forwards the request.", r.Destinations.FirstOrDefault()?.Evidence)
+                            <FactRow Label="Service" Tooltip="The API area of this path (Target Environments › Authentication › API areas)." data-testid="gw-route-service">
+                                @if (r.ApiAreaName is { } area) { <a href="@AreaHref(EnvironmentId)" title="Open the API areas of this Target Environment">@G.ServiceText(r)</a> }
+                                else { <span title="No API area covers this path in the chosen Target Environment.">No API area</span> }
+                            </FactRow>
+                            @Fact("Sign-in policy", G.PolicyText(r, review.Code), "The authorization policy the gateway applies before forwarding.", G.EvidenceOf(r, "AuthorizationPolicy"))
+                            @Fact("Transforms", G.TransformsText(r), "Changes to the path and headers on the way in or out (incl. forwarded and correlation headers).", r.Transforms.FirstOrDefault()?.Evidence)
+                            @Fact("Timeout", r.Timeout ?? review.Code.DefaultTimeout ?? "None set", "How long the gateway waits for the backend.", G.EvidenceOf(r, "Timeout"))
+                            @Fact("Retries", r.Retries ?? "None configured", "YARP itself does not retry; a retry would come from code (e.g. a resilience handler).", null)
+                            @Fact("Health check", G.HealthText(r), "Whether the gateway checks that the backend is up.", G.EvidenceOf(r, "health check"))
+                            @Fact("Session affinity", r.SessionAffinity ?? "None", "Whether a caller sticks to one backend.", null)
+                            @Fact("Load balancing", r.LoadBalancing ?? "Default", "How the gateway picks a destination.", null)
+                            @Fact("Rate limiting", r.RateLimiterPolicy ?? "None", "A limit on calls per caller or time.", G.EvidenceOf(r, "RateLimiterPolicy"))
+                            @Fact("CORS", r.CorsPolicy ?? "Default", "Which browser origins may call this route.", G.EvidenceOf(r, "CorsPolicy"))
+                            @Fact("Request size limit", G.SizeText(r), "The largest request body the route accepts.", null)
+                        </div>
+                    </ChildContent>
+                </Details>
+            }
+            <Pagination Total="routes.Count" PageSize="G.PageSize" Page="_page" PageChanged="p => _page = p" Label="Route pages" Noun="routes" TestIdPrefix="gw-routes" />
+
+            <Details Summary="Gateway code facts" Quiet="true" data-testid="gw-code">
+                <div class="gwr-facts">
+                    @foreach (var (label, value, tip) in G.CodeFacts(review.Code)) { <FactRow Label="@label" Value="@value" Tooltip="@tip" /> }
+                    <div class="gwr-refs">@foreach (var e in review.Code.Evidence.Take(12)) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" /> }</div>
+                </div>
+            </Details>
+        </section>
+    };
+
+    /// <summary>One fact of a route with the file:line it was read from.</summary>
+    private RenderFragment Fact(string label, string value, string tip, GatewayEvidence? e) => __builder =>
+    {
+        <FactRow Label="@label" Tooltip="@tip">
+            <span>@value</span>
+            @if (e is not null) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Fact" Class="gwr-ref" /> }
+        </FactRow>
+    };
+
+    // ── Checks ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment ChecksView(GatewayReviewResult review) => __builder =>
+    {
+        var blocked = RunBlocked;
+        <section class="gwr-section" aria-labelledby="gw-checks-h" data-testid="gw-checks">
+            <h2 id="gw-checks-h">Checks</h2>
+            <div class="gwr-facts" data-testid="gw-setup">
+                <FactRow Label="Target Environment" Value="@(_profile?.Name ?? "None selected")" Tooltip="Choose it in the header. Production is never called." data-testid="gw-target" />
+                <FactRow Label="Gateway address" Value="@(G.BaseUrl(_profile) ?? "Not set")" Tooltip="«Expected API gateway» of the Target Environment, else its REST base address." data-testid="gw-base-url" />
+                <FactRow Label="Routes from" Tooltip="The environment configuration the checks are planned from.">
+                    <Select Value="@_routeEnvironment" ValueChanged="ChooseEnvironment" AriaLabel="Routes from" TestId="gw-check-env" Items="@([.. review.Environments.Select(e => new Select.Item(e, e))])" />
+                </FactRow>
+            </div>
+            <div class="gwr-inputs">
+                <NumberInput TValue="int?" Label="p95 threshold (ms)" Help="No default: blank means latency is measured, not judged." @bind-Value="_p95" min="1" TestId="gw-p95"
+                             title="The tester sets the limit for the 95th percentile. Without one the latency check shows the numbers and is not judged." />
+                <NumberInput TValue="int?" Label="Latency samples" @bind-Value="_samples" min="1" max="20" TestId="gw-samples" title="How many calls the latency check sends (1–20)." />
+            </div>
+            <ActionBar Label="Run the checks" Summary="Safe GET calls to the gateway only; nothing is changed." DisabledReason="@blocked" WhyTestId="gw-run-why" data-testid="gw-run-bar">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(blocked is not null)" Busy="_running" OnClick="RunAsync" data-testid="gw-run"
+                        Title="@(blocked ?? "Send the checks now: anonymous, signed in, unknown path, correlation id, security headers and latency")">Run checks</Button>
+            </ActionBar>
+            @if (_runError is { } runError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gw-run-error">@runError</Alert> }
+
+            @if (_run is { } run)
+            {
+                <StatusSummary Headline="@G.RunHeadline(run)" HeadlineTestId="gw-run-headline" Status="@G.RunState(run)" Counts="@G.RunCounts(run)"
+                               Note="@G.RunNote(run)" data-testid="gw-run" />
+                <CheckList Label="Check results" data-testid="gw-results">
+                    @foreach (var result in run.Results)
+                    {
+                        var id = result.Check.Id;
+                        <CheckRow Label="@G.KindText(result.Check.Kind)" TechnicalId="@($"{result.Check.Method} {result.Check.Path}")" TechnicalIdTooltip="@result.Check.Expect"
+                                  Value="@(result.Check.RouteId is { } rid ? $"Route {rid}" : null)" Detail="@($"{result.Summary} {G.LatencyText(result)}".Trim())"
+                                  Status="@G.State(result.Outcome)" StatusText="@G.Text(result.Outcome)" StatusTooltip="@G.Tip(result.Outcome)"
+                                  data-testid="gw-result" data-kind="@result.Check.Kind" data-outcome="@result.Outcome">
+                            <Actions>
+                                @if (result.Calls.Count > 0)
+                                {
+                                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Eye" OnClick="() => ToggleCalls(id)" data-testid="gw-result-calls"
+                                            Title="Show the request sent and the response received">@(_openCall == id ? "Hide call" : "Show call")</Button>
+                                }
+                            </Actions>
+                        </CheckRow>
+                        @if (_openCall == id && result.Calls.Count > 0)
+                        {
+                            <div class="gwr-call" data-testid="gw-call">
+                                <CallInspector Call="@G.Call(result.Calls[^1], $"{run.RunId}-{id}", run.At)" ValuesOn="true" />
+                            </div>
+                        }
+                    }
+                </CheckList>
+            }
+            else if (blocked is null)
+            {
+                <p class="gwr-muted" data-testid="gw-no-run">No checks run in @(_profile?.Name) yet.</p>
+            }
+
+            <h3 class="gwr-sub">Frontend uses only the gateway</h3>
+            @if (_frontend is { } fe)
+            {
+                <CheckList Label="Frontend hosts" data-testid="gw-frontend">
+                    <CheckRow Label="API calls of the frontend go through the gateway" Detail="@fe.Summary" Status="@G.State(fe.Verdict)" StatusText="@G.Text(fe.Verdict)"
+                              StatusTooltip="Read from the latest Frontend Quality Review capture of this environment (kept in this browser)."
+                              data-testid="gw-frontend-row" data-verdict="@fe.Verdict">
+                        <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@G.FqrHref" Icon="IconName.ArrowRight" Title="Capture the frontend's calls in Frontend Quality Review" data-testid="gw-open-fqr">Open Frontend Quality Review</Button></Actions>
+                    </CheckRow>
+                    @foreach (var host in fe.Hosts)
+                    {
+                        <CheckRow Label="@host.Host" Value="@G.RoleText(host.Role)" Detail="@($"{host.ApiCalls} API calls · e.g. {host.Example}")"
+                                  Status="@(host.Role == GatewayHostRole.Backend ? CheckState.Warning : CheckState.Info)" StatusText="@G.RoleText(host.Role)" data-testid="gw-frontend-host" />
+                    }
+                </CheckList>
+            }
+            <p class="gwr-muted">Robustness (a backend that is down gives 502/504 quickly, not a hang) is only checked against a local stand-in; in QA it is a manual case in «@GatewayNames.SmokePlanName(review.Gateway?.Kind ?? GatewayKind.Yarp)».</p>
+        </section>
+    };
+}

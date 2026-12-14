@@ -1,0 +1,131 @@
+@using BirkNext.GatewayReview
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using G = BirkNext.Web.Services.GatewayReviewPresentation
+@inject IGatewayReviewApiService Api
+@inject IServiceProvider Services
+
+@*
+    2026-12-14: Gateway Review › Testplans. The project's testplan cases that name Gateway Review checks («Sjekk i Gateway Review»), including
+    the seeded «Proxy røyktest» (add-missing only, editable), what the shown run says for each, the result the testplan holds, and «Record in
+    testplans» (the shared write-back, once per case and run). English page; the testplan content stays Norwegian.
+*@
+<section class="gwt" aria-labelledby="gwt-heading" data-testid="gw-testplans">
+    <div class="gwt-head">
+        <h2 id="gwt-heading">Testplans checked by Gateway Review
+            <Tooltip Text="A case that names checks in «Sjekk i Gateway Review» (for example «anonym; ukjent sti») gets its result from the latest run of the checks: every named check passed gives Bestått, one failed gives Feilet. Not run or partly run is not recorded. Robustness in QA stays manual." Focusable="true" data-testid="gwt-info"><Icon Name="IconName.Information" /></Tooltip>
+            <Button Href="/user-guide#gateway-review" Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.QuestionmarkCircle" AriaLabel="Gateway Review in the user guide" Title="Gateway Review in the user guide" data-testid="gwt-guide" />
+        </h2>
+        <p class="gwt-muted" data-testid="gwt-run">
+            @if (_view?.Run is { } run) { <text>Judged against the run in <strong>@run.EnvironmentName</strong> at @run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm").</text> }
+            else { <text>No run yet: run the checks under Checks first.</text> }
+        </p>
+    </div>
+
+    @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="gwt-notice">@notice</Alert> }
+
+    <ActionBar Label="Record in testplans" Summary="Writes Bestått / Feilet on the cases whose named checks ran — once per case and run." DisabledReason="@RecordReason" WhyTestId="gwt-record-why">
+        <Button Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" data-testid="gwt-refresh" Title="Read the testplans again">Refresh</Button>
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" Disabled="@(RecordReason is not null)" Busy="_recording" OnClick="RecordAsync" data-testid="gwt-record"
+                Title="@(RecordReason ?? "Write the results of the shown run onto the testplan cases")">Record in testplans</Button>
+    </ActionBar>
+
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="gwt-error">@error</Alert>
+    }
+    else if (_view is { } view)
+    {
+        @if (view.Plans.Count == 0)
+        {
+            <EmptyState Icon="IconName.ClipboardCheckmark" Compact="true" Title="No testplan uses Gateway Review yet" data-testid="gwt-none"
+                        Message="@($"«{view.SmokePlanName}» is added when the imported project has a reviewed gateway. In a technical case you can also name checks in «Sjekk i Gateway Review».")" />
+        }
+        @foreach (var plan in view.Plans)
+        {
+            <Details Open="@(!plan.Archived)" Class="gwt-plan" data-testid="gwt-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey"
+                     title="@(plan.Archived ? ApiTestPlansPresentation.ArchivedTip : null)">
+                <SummaryContent>
+                    <span class="gwt-plan-name">@plan.PlanName</span>
+                    @if (plan.SeedKey is { Length: > 0 }) { <Tag Color="UiColor.Info" Title="Added by BirkNext from the gateway in the source; editable like any testplan">Fra BirkNext</Tag> }
+                    @if (plan.Archived) { <Tag Color="UiColor.Neutral" Title="@ApiTestPlansPresentation.ArchivedTip">Archived</Tag> }
+                    <Tag Color="UiColor.Neutral" Title="Cases in this testplan that use Gateway Review">@G.Plural(plan.Cases.Count, "case")</Tag>
+                </SummaryContent>
+                <ChildContent>
+                    <p><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Href="@G.PlanHref(plan)" Title="Open the testplan in Planlegg og klargjør" data-testid="gwt-plan-open">Open the testplan</Button></p>
+                    <CheckList Label="@plan.PlanName">
+                        @foreach (var c in plan.Cases)
+                        {
+                            <CheckRow Label="@c.Title" TechnicalId="@c.StableId" TechnicalIdTooltip="@($"Priority {c.Priority ?? "—"}")"
+                                      Tags="@c.Checks" TagsLabel="Checks" TagsTooltip="The Gateway Review checks this case names"
+                                      Detail="@(c.Now?.Summary ?? (c.Execution == TestExecutionMethod.Manual ? "Manual: a tester gives the result." : null))"
+                                      Status="@(c.Now is { } now ? NowState(now.Kind) : CheckState.NotRun)" StatusText="@(c.Now is { } n ? G.NowText(n.Kind) : "Manual")"
+                                      StatusTooltip="@(c.Now is { } t ? G.NowTip(t.Kind) : "No check named: a tester gives the result")"
+                                      data-testid="gwt-case" data-case="@c.CaseId" data-now="@(c.Now?.Kind.ToString() ?? "none")">
+                                <Actions><Tag Color="@G.RecordedColor(c)" Title="@G.RecordedTip(c)" data-testid="gwt-case-recorded">@G.RecordedText(c)</Tag></Actions>
+                            </CheckRow>
+                        }
+                    </CheckList>
+                </ChildContent>
+            </Details>
+        }
+    }
+    else if (_loading)
+    {
+        <Spinner Label="Reading the testplans …" data-testid="gwt-loading" />
+    }
+</section>
+
+@code {
+    [Parameter] public string EnvironmentId { get; set; } = "";
+    [Parameter] public string? RunId { get; set; }
+    /// <summary>The project whose testplans are listed; null = the selected project.</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private GatewayCheckedView? _view;
+    private string? _error, _notice, _project;
+    private bool _loading, _recording, _noticeOk;
+
+    private string? RecordReason => _recording ? "Recording …" : _project is not { Length: > 0 } ? "Choose a project first."
+        : _view?.Run is null ? "Run the checks under Checks first." : !(_view.Plans.Any(p => !p.Archived && p.Cases.Any(c => c.Now is not null)))
+            ? "No active testplan has a case that names a Gateway Review check." : null;
+
+    private static CheckState NowState(ReviewCaseVerdictKind kind) => kind switch
+    {
+        ReviewCaseVerdictKind.Passed => CheckState.Passed,
+        ReviewCaseVerdictKind.Failed => CheckState.Failed,
+        ReviewCaseVerdictKind.PartlyChecked => CheckState.Warning,
+        _ => CheckState.NotRun,
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            _project = ProjectKey;
+            if (_project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { _project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (view, error) = await Api.TestplansAsync(EnvironmentId, _project, RunId);
+            if (view is null) { _error = error ?? "The testplans could not be read."; return; }
+            _view = view;
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (_view?.Run is not { } run || _project is not { Length: > 0 } project) return;
+        _recording = true; _notice = null;
+        try
+        {
+            var (writes, error) = await Api.RecordAsync(project, run.RunId);
+            if (writes is null) { _noticeOk = false; _notice = error ?? "Nothing was recorded."; return; }
+            (_noticeOk, _notice) = (true, G.RecordSummary(writes));
+            await LoadAsync();
+        }
+        finally { _recording = false; }
+    }
+}

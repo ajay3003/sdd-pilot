@@ -388,6 +388,9 @@ builder.Services.AddHttpClient<IResilienceReviewApiService, ResilienceReviewApiS
 // 2026-12-14: Messaging Review (source review, stand-in checks, Meldinger røyktest).
 builder.Services.AddHttpClient<IMessagingReviewApiService, MessagingReviewApiService>(client =>
     client.BaseAddress = backendBase);
+// 2026-12-14: Gateway Review (routes from source, tester-started safe checks, testplans).
+builder.Services.AddHttpClient<IGatewayReviewApiService, GatewayReviewApiService>(client =>
+    client.BaseAddress = backendBase);
 // 2026-12-12: accept / dismiss decisions on Dependency Review and Pipeline Review findings.
 builder.Services.AddHttpClient<IFindingDecisionApiService, FindingDecisionApiService>(client =>
     client.BaseAddress = backendBase);
