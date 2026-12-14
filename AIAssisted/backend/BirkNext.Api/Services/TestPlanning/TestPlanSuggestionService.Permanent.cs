@@ -290,6 +290,10 @@ public sealed partial class TestPlanSuggestionService
         var plan = await PermanentPlanAsync(d.Key, ct);
         // 2026-12-12 (DEF-D1 recovery): a plan that an interrupted seeding gave empty duplicate cases is repaired first (see RepairInterruptedSeedingAsync).
         if (plan is not null) plan = await RepairInterruptedSeedingAsync(d, plan, ct);
+        // Backfill newly defined technical check values only when no tester has edited that case's template values. Seeded plans remain
+        // tester-owned; this repairs BirkNext-authored older seeds without replacing a person's deliberate edits.
+        if (plan is not null && await PlanLifecycleAsync(plan.Id, ct) == TestPlanLifecycle.Active)
+            plan = await RepairMissingPermanentTechnicalValuesAsync(d, plan, ct);
         // A seeded plan (2026-12-04) belongs to the testers once it exists: nothing is added to it or refreshed again, in any lifecycle.
         if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return await RealignCaseKindsAsync(d, await InitialKindAsync(d, plan, ct), ct);
         if (plan is null)
@@ -328,6 +332,31 @@ public sealed partial class TestPlanSuggestionService
         plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
         plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
         PermanentPlanErrors.TryRemove(d.Key, out _);
+        return plan;
+    }
+
+    private async Task<TestPlanDraft> RepairMissingPermanentTechnicalValuesAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, CancellationToken ct)
+    {
+        var definitions = d.Cases.Where(c => c.Technical is { Count: > 0 }).ToDictionary(c => c.Id, StringComparer.Ordinal);
+        foreach (var current in plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)))
+        {
+            var id = StableId(current);
+            if (id is null || !definitions.TryGetValue(id, out var definition)) continue;
+            if (current.EditHistory.Any(e => e.Editor != PermanentActor && e.Fields.Contains("Template values", StringComparer.Ordinal))) continue;
+            var expected = definition.Edits(d.BlockedBy, d.Kind).TemplateValues?
+                .Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal)).ToList() ?? [];
+            if (expected.Count == 0) continue;
+            var values = new Dictionary<string, string>(current.Edits.TemplateValues ?? [], StringComparer.Ordinal);
+            var added = expected.Where(kv => !values.ContainsKey(kv.Key)).ToList();
+            if (added.Count == 0) continue;
+            foreach (var (key, value) in added) values[key] = value;
+            plan = await SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+            {
+                BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+                ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+                Cases = [new TestCaseHumanPart { ScenarioId = current.Source.ScenarioId, SuiteId = current.SuiteId, Edits = current.Edits with { TemplateValues = values } }],
+            }, PermanentActor, ct);
+        }
         return plan;
     }
 

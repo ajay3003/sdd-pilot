@@ -85,6 +85,33 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
         await Assertions.Expect(page.GetByTestId("iqr-integrations-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
     }
 
+    /// <summary>Choose the exact M2LB snapshot as the target application's primary source after IQR binds that same snapshot to its integration.</summary>
+    private static async Task ChooseCanonicalM2lbProjectEvidenceAsync(IPage page, Guid snapshotId)
+    {
+        await TargetEnvironmentSettingsPage.OpenAsync(page);
+        await TargetEnvironmentSettingsPage.SelectAsync(page, "M2LB (tool tabs, local)");
+        await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Project");
+        var role = page.Locator("[data-testid=tep-role][data-role='application-source']");
+        var action = role.GetByTestId("tep-role-action");
+        if (await action.GetAttributeAsync("aria-expanded") != "true") await action.ClickAsync();
+        var candidate = page.Locator($"[data-testid=tep-picker-candidate][data-snapshot='{snapshotId:D}']");
+        await Assertions.Expect(candidate).ToBeVisibleAsync(new() { Timeout = 60000 });
+        var importId = (await candidate.GetAttributeAsync("data-import"))!;
+        if (await candidate.GetAttributeAsync("data-bound") != "true") await candidate.GetByTestId("tep-bind").ClickAsync();
+        var row = page.Locator($"[data-testid=tep-associated-row][data-import='{importId}']");
+        await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 60000 });
+        await row.GetByTestId("tep-edit-roles").ClickAsync();
+        var editor = page.Locator($"[data-testid=tep-role-editor][data-import='{importId}']");
+        var appRole = editor.Locator("[data-testid=tep-role-option][data-role='application-source']");
+        var roleCheck = appRole.GetByTestId("tep-role-check");
+        if (!await roleCheck.IsCheckedAsync()) await roleCheck.CheckAsync();
+        var primary = appRole.GetByTestId("tep-role-primary");
+        if (!await primary.IsCheckedAsync()) await primary.CheckAsync();
+        await editor.GetByTestId("tep-role-save").ClickAsync();
+        await Assertions.Expect(page.Locator($"[data-testid=tep-associated-row][data-import='{importId}'] [data-testid=tep-row-role][data-role='application-source']"))
+            .ToBeVisibleAsync(new() { Timeout = 60000 });
+    }
+
     // The domain notes of IntegrationQualityReview.razor DomainNote(): each domain tab states its own boundary.
     private static readonly (string Tab, string Slug, string Label, string Note)[] IqrDomainTabs =
     [
@@ -525,6 +552,9 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                     r => r.Request.Method == "PUT" && r.Url.Contains("/api/integration-review/evidence-bindings"), new() { Timeout = 120000 });
                 bound.Ok.Should().BeTrue($"the binding is saved (HTTP {bound.Status})");
                 await Assertions.Expect(page.GetByTestId("iqr-bound-empty")).ToHaveCountAsync(0, new() { Timeout = 120000 });
+                // Project Evidence must name the same exact M2LB snapshot as primary; multiple imported M2LB versions
+                // deliberately remain ambiguous until the tester makes this separate evidence decision.
+                await ChooseCanonicalM2lbProjectEvidenceAsync(page, Guid.Parse(await primary.InputValueAsync()));
 
                 await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
                 await Assertions.Expect(page.GetByTestId("snt-rule").First).ToBeAttachedAsync(new() { Timeout = 120000 });
@@ -989,6 +1019,8 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Contract checks › Import › From Source Analysis: one of M2LB's contracts is imported with its tests generated", async () =>
             {
                 await ReadyAsync("api-quality-review?view=contracts&mode=import");
+                await SelectContainingAsync(page.GetByTestId("ct-project"), "M2LB");
+                await page.Locator("[data-testid=ct-page][aria-busy=false]").WaitForAsync(new() { Timeout = 120000 });
                 await page.GetByTestId("ct-import-source-mode").CheckAsync(new() { Timeout = 120000 });
                 var rows = page.Locator("[data-testid=ct-source-contract]:has([data-testid=ct-source-import-generate]:enabled)");
                 await Assertions.Expect(rows.First).ToBeVisibleAsync(new() { Timeout = 120000 });

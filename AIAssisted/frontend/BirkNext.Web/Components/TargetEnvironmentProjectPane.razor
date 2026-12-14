@@ -686,7 +686,7 @@
                 @foreach (var candidate in row.Candidates)
                 {
                     var p = candidate.Package;
-                    <li class="tep-candidate" data-testid="tep-picker-candidate" data-import="@p.ImportId" data-bound="@(candidate.Bound ? "true" : "false")">
+                    <li class="tep-candidate" data-testid="tep-picker-candidate" data-import="@p.ImportId" data-snapshot="@p.SnapshotId" data-bound="@(candidate.Bound ? "true" : "false")">
                         <div class="tep-candidate-main">
                             <strong>@p.ArchiveFileName</strong> <span class="tep-classification">@p.Classification</span>
                             <dl class="tep-candidate-facts">

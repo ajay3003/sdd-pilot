@@ -904,7 +904,12 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         await page.GetByTestId("ssp-module").SelectOptionAsync(skole[0]);
         await SyntheticProjects.ChooseSpecificationAsync(page);
         await page.Locator("[data-testid=mtd][aria-busy=false]").WaitForAsync(new() { Timeout = 300000 });
-        if (await page.Locator("[data-testid=mtd-kind-view-option][data-view=All]").CountAsync() > 0) await page.Locator("[data-testid=mtd-kind-view-option][data-view=All]").ClickAsync();
+        var allKinds = page.Locator("[data-testid=mtd-kind-view-option][data-view=All]");
+        if (await allKinds.CountAsync() > 0 && await allKinds.GetAttributeAsync("aria-checked") != "true")
+            await allKinds.ClickAsync();
+        if (await allKinds.CountAsync() > 0)
+            await Assertions.Expect(allKinds).ToHaveAttributeAsync("aria-checked", "true", new() { Timeout = 60000 });
+        await page.Locator("[data-testid=mtd][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
         await page.GetByTestId("mtd-story").First.WaitForAsync(new() { Timeout = 240000 });
         var scenario = page.Locator("[data-testid=mtd-scenario]", new() { HasText = "It arrives when a report without a child identifier" }).First; // AC 7 · US1
         if (!await scenario.IsVisibleAsync()) await page.GetByTestId("mtd-story").First.ClickAsync();
@@ -1698,6 +1703,43 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         foreach (var item in await page.GetByTestId("tep-review-item").AllInnerTextsAsync()) Log("Needs review: " + item.Replace('\n', ' '));
     }
 
+    /// <summary>Resolve duplicate M2LB application archives explicitly for this target application before binding its environment.</summary>
+    private async Task ChooseCanonicalM2lbEvidenceAsync(IPage page, string importId)
+    {
+        await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Project");
+        var canonicalRow = page.Locator($"[data-testid=tep-associated-row][data-import='{importId}']");
+        if (await canonicalRow.CountAsync() == 0)
+        {
+            var candidate = page.Locator($"[data-testid=tep-review-item][data-import='{importId}']");
+            await Assertions.Expect(candidate).ToBeVisibleAsync(new() { Timeout = 60000 });
+            await candidate.GetByTestId("tep-review-associate").ClickAsync();
+        }
+        else
+        {
+            await canonicalRow.GetByTestId("tep-edit-roles").ClickAsync();
+        }
+
+        var editor = page.Locator($"[data-testid=tep-role-editor][data-import='{importId}']");
+        var applicationRole = editor.Locator("[data-testid=tep-role-option][data-role='application-source']");
+        var roleCheck = applicationRole.GetByTestId("tep-role-check");
+        if (!await roleCheck.IsCheckedAsync()) await roleCheck.CheckAsync();
+        var primary = applicationRole.GetByTestId("tep-role-primary");
+        if (!await primary.IsCheckedAsync()) await primary.CheckAsync();
+        await editor.GetByTestId("tep-role-save").ClickAsync();
+
+        // Same-named archive imports remain separate evidence. Keep the selected version and explicitly exclude same-named duplicates.
+        var duplicates = await page.GetByTestId("tep-review-item").EvaluateAllAsync<string[]>(
+            "items => items.filter(i => i.querySelector('strong')?.textContent?.trim() === 'M2LB.zip').map(i => i.dataset.import)");
+        foreach (var duplicateId in duplicates.Where(id => id != importId))
+        {
+            var duplicate = page.Locator($"[data-testid=tep-review-item][data-import='{duplicateId}']");
+            if (await duplicate.CountAsync() > 0) await duplicate.GetByTestId("tep-review-ignore").ClickAsync();
+        }
+        await Assertions.Expect(page.Locator($"[data-testid=tep-associated-row][data-import='{importId}'] [data-testid=tep-row-role][data-role='application-source']"))
+            .ToBeVisibleAsync(new() { Timeout = 60000 });
+        Log($"Canonical M2LB application evidence selected: import {importId}; other same-named archives excluded for this target.");
+    }
+
     [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
     public async Task A_local_test_environment_of_another_project_is_refused_and_once_bound_to_M2LB_the_Testrapport_names_it()
     {
@@ -1742,6 +1784,10 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
                 // Knytt: application M2LB, its sources, then «Knytt testmiljøet til denne versjonen» for the current M2LB import.
                 await ChooseTargetApplicationAsync(page, "M2LB");
                 await AssociateProjectAsync(page);
+                var copiedPlan = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{copy.Id}");
+                var copiedProject = copiedPlan["projectKey"]?.GetValue<string>() ?? "";
+                copiedProject.Should().StartWith("import:", "the copied M2LB plan keeps the exact source version it was copied from");
+                await ChooseCanonicalM2lbEvidenceAsync(page, copiedProject["import:".Length..]);
                 await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Target Application");
                 var bind = page.GetByTestId("tai-bind-version");
                 await page.Locator("[data-testid=tai-bind-version], [data-testid=tai-binding-no-version], [data-testid=tai-binding-ok]").First.WaitForAsync(new() { Timeout = 60000 });

@@ -280,8 +280,14 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             step = "5-plans";
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            // The list shows 8 plans first («Vis n flere»); a seeded M2LB plan on the first page is run.
+            // The list is progressively revealed in batches; find the seeded M2LB plan across the full list.
             var seeded = page.Locator("[data-testid=mt-plan]", new() { HasText = "Skolenærvær – API-kall ende til ende" }).First;
+            for (var batch = 0; batch < 20 && await seeded.CountAsync() == 0; batch++)
+            {
+                var more = page.GetByTestId("mt-plans-more");
+                await Assertions.Expect(more).ToBeVisibleAsync(new() { Timeout = 30000 });
+                await more.ClickAsync();
+            }
             await Assertions.Expect(seeded).ToBeVisibleAsync(new() { Timeout = 300000 });
             var planRows = await page.GetByTestId("mt-plan").EvaluateAllAsync<string[]>("els => els.map(e => (e.querySelector('.msb-plan-name')?.textContent ?? '').trim() + ' — ' + (e.querySelector('[data-testid=mt-plan-facts]')?.textContent ?? '').trim())");
             Log($"Technical plans ({planRows.Length}): " + string.Join(" | ", planRows));

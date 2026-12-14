@@ -247,6 +247,9 @@ internal static class RealM2lb
             // The import itself (named M2LB), not only its application: synthetic imports of M2LB's folders belong to application M2LB too.
             await Assertions.Expect(page.GetByTestId("pi-current-name")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^\\s*M2LB\\s*$"), new() { Timeout = 45000 });
             output.WriteLine("[setup] M2LB is already the current project");
+            // Earlier journeys can leave a cut or changed M2LB snapshot as the analysis baseline while the
+            // project name remains M2LB. Real-data reviews must explicitly restore the archive under test.
+            await RealM2lbImport.UseAsAnalysisBaselineAsync(page);
             return;
         }
         catch (PlaywrightException) { }
