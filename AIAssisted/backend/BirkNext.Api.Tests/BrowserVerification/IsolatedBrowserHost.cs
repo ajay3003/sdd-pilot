@@ -72,7 +72,7 @@ public sealed class IsolatedBrowserHost : IAsyncLifetime
             : $"Isolated browser verification not run (environment prerequisite): set {WebRootVariable} to a built BirkNext.Web " +
               "(its staticwebassets.runtime.json, or a published wwwroot); AIAssisted/scripts/run-testoverview-browser-verification.ps1 builds one, proves isolation and runs these tests.";
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // Not configured: every journey is reported SKIPPED with the prerequisite (IsolatedBrowserFact); nothing is started.
         if (NotConfiguredReason() is not null) return;
@@ -127,7 +127,7 @@ public sealed class IsolatedBrowserHost : IAsyncLifetime
         Browser = await _playwright.Chromium.LaunchAsync(new() { Headless = Environment.GetEnvironmentVariable(HeadedVariable) != "1" });
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (Browser is not null) await Browser.CloseAsync();
         _playwright?.Dispose();

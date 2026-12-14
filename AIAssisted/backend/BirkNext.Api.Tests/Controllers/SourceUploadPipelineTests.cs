@@ -24,7 +24,7 @@ public sealed class SourceUploadPipelineTests : IAsyncLifetime
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _client = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         var database = Guid.NewGuid().ToString();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -38,10 +38,10 @@ public sealed class SourceUploadPipelineTests : IAsyncLifetime
             });
         });
         _client = _factory.CreateLocalSessionClient();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _factory.DisposeAsync();

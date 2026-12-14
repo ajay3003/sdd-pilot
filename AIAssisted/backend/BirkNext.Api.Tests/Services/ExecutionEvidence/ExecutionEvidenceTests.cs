@@ -29,7 +29,7 @@ public sealed class ExecutionEvidenceTests : IAsyncLifetime
     private int _flaky;
     private ServiceProvider _services = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(Handle);
         _server.Start();
@@ -45,10 +45,10 @@ public sealed class ExecutionEvidenceTests : IAsyncLifetime
         services.AddSingleton<IApiEnvironmentSafetyPolicy>(ApiEnvironmentSafetyPolicy.Default);
         services.AddSingleton<ExecutionRunService>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync() { await _server.StopAsync(); await _services.DisposeAsync(); }
+    public async ValueTask DisposeAsync() { await _server.StopAsync(); await _services.DisposeAsync(); }
 
     private async Task Handle(HttpListenerContext c)
     {

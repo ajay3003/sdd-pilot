@@ -25,14 +25,14 @@ public sealed class AdminServiceResetDatabaseTests : IAsyncLifetime
     private static readonly Guid SuiteRow = Guid.Parse("11111111-2222-3333-4444-555555555555");
     private static readonly Guid RunRow = Guid.Parse("66666666-7777-8888-9999-000000000000");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute(TestPostgres.Admin().ConnectionString, $"CREATE DATABASE \"{_database}\"");
         await using var db = Db();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute(TestPostgres.Admin().ConnectionString, $"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

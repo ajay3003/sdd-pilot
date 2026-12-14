@@ -22,14 +22,14 @@ public sealed class UnattendedScreenshotMaskTests : IAsyncLifetime
     private IBrowser? _browser;
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-shotmask-" + Guid.NewGuid().ToString("N"));
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         if (!ExternalFrontendQualityTestGate.IsEnabled) return;
         (_playwright, _browser) = await new PlaywrightUnattendedLoginBrowserLauncher().LaunchAsync(UnattendedLoginBrowser.Chromium, UnattendedLoginBrowser.Chromium, default);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_browser is not null) await _browser.CloseAsync();
         _playwright?.Dispose();

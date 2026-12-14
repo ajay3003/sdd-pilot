@@ -191,7 +191,7 @@ public sealed class AdoTestPlanTransferTests : IAsyncLifetime, IDisposable
     // ── Fixture ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(TestPostgres.Temporary(_database).ConnectionString).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
@@ -200,7 +200,7 @@ public sealed class AdoTestPlanTransferTests : IAsyncLifetime, IDisposable
         _connection = _connections.Save(null, new("Bufdir", "bufdir", Pat)).Connection!.Id;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

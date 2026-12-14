@@ -35,14 +35,14 @@ public sealed class ProjectImportPipelineTests : IAsyncLifetime
         });
     });
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _factory = CreateHost();
         _client = _factory.CreateLocalSessionClient();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _factory.DisposeAsync();

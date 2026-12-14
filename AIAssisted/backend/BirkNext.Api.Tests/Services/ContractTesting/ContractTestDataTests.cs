@@ -74,7 +74,7 @@ public sealed class ContractTestDataTests : IAsyncLifetime
         type Mutation { createChild(input: NewChildInput!): Child! }
         """;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(Handle);
@@ -101,10 +101,10 @@ public sealed class ContractTestDataTests : IAsyncLifetime
         services.AddScoped<IExecutionContractValidator, ContractCallValidator>();
         services.AddScoped<ContractTestDataService>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();

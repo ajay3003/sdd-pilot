@@ -50,7 +50,7 @@ public sealed class ContractBulkBindingTests : IAsyncLifetime
     private readonly Dictionary<string, string> _keys = [];
     private static readonly ContractTestEnvironment Local = new() { EnvironmentId = "local-synthetic", TargetUrl = "http://127.0.0.1:5099/", EnvironmentType = "Local" };
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         var authored = new AuthoredTestDataStore(_dir);
@@ -88,7 +88,7 @@ public sealed class ContractBulkBindingTests : IAsyncLifetime
                 _keys[$"{ContractRegistryService.ProjectKeyOf(s)}:{c.File}"] = (await reg.ImportFromSourceAsync(new(s.Id, c.Id, null, null), default)).Key!;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _services.DisposeAsync();
         try { Directory.Delete(_dir, true); } catch (IOException) { }

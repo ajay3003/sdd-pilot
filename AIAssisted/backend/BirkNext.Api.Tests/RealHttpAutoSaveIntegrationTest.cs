@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests;
 

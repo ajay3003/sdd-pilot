@@ -84,14 +84,14 @@ public sealed class UserStoryStatusHistoryTests : IAsyncLifetime
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

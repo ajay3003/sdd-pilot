@@ -25,8 +25,8 @@ public sealed class SetupProfileServiceTests : IAsyncLifetime
     private readonly Catalog _catalog = new();
     private readonly Bindings _bindings = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public async Task DisposeAsync() => await _harness.DisposeAsync();
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync() => await _harness.DisposeAsync();
 
     /// <summary>A catalog that records writes (create/update) so tests can prove what was — and was not — changed.</summary>
     private sealed class Catalog : IIntegrationCatalogService

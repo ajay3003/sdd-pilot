@@ -191,7 +191,7 @@ public sealed class EmbeddedOfflineTranslationTests
 /// The real packaged model (opt-in: BIRKNEXT_OFFLINE_TRANSLATION_DIR = a folder built by scripts/build-offline-translation.ps1, its "translation"
 /// subfolder). Starts the helper, translates M2LB-style test text and checks identifiers, glossary terms and that the helper stops with the engine.
 /// </summary>
-public sealed class RealModelTests(Xunit.Abstractions.ITestOutputHelper output)
+public sealed class RealModelTests(ITestOutputHelper output)
 {
     /// <summary>M2LB terminology (the nine terms of the 2026-11-20 brief): English test text, and the Norwegian term a reviewer expects in it.</summary>
     public static readonly (string English, string ExpectedTerm, string Reference)[] Terminology =

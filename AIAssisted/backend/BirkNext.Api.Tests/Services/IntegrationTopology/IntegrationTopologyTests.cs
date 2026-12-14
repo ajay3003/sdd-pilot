@@ -26,8 +26,8 @@ public sealed class IntegrationTopologyTests : IAsyncLifetime
     private readonly IntegrationJourneyHarness _harness = new();
     private readonly FakeHttp _http = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public async Task DisposeAsync() => await _harness.DisposeAsync();
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync() => await _harness.DisposeAsync();
 
     private sealed class FakeHttp : HttpMessageHandler, IHttpClientFactory
     {

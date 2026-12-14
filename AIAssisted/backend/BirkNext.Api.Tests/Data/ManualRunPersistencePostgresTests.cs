@@ -9,7 +9,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
-using Xunit.Abstractions;
 using E = BirkNext.Api.Services.TestPlanning.TestPlanSuggestionEngine;
 
 namespace BirkNext.Api.Tests.Data;
@@ -31,14 +30,14 @@ public sealed class ManualRunPersistencePostgresTests(ITestOutputHelper output) 
     private readonly string _database = TestPostgres.TemporaryName("birknext_manual_runs");
     private string Connection => TestPostgres.Temporary(_database).ConnectionString;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute(TestPostgres.Admin().ConnectionString, $"CREATE DATABASE \"{_database}\"");
         await using var db = Db();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute(TestPostgres.Admin().ConnectionString, $"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

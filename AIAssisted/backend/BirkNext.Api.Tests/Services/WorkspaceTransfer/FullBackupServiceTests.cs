@@ -27,7 +27,7 @@ public sealed class FullBackupServiceTests : IAsyncLifetime
     private readonly List<string> _created = [];
     private string Source => TestPostgres.Temporary(_source).ConnectionString;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (PostgresToolsTestGate.SkipReason is not null) return;
         await Execute(TestPostgres.Admin().ConnectionString, $"CREATE DATABASE \"{_source}\"");
@@ -43,7 +43,7 @@ public sealed class FullBackupServiceTests : IAsyncLifetime
         Write("App_Data/api-service-credentials/secret-0123456789abcdef.bin", "NOT-FOR-BACKUP");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (PostgresToolsTestGate.SkipReason is not null) return;
         NpgsqlConnection.ClearAllPools();

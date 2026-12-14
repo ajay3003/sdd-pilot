@@ -8,7 +8,6 @@ using BirkNext.TestCoverage;
 using BirkNext.TestPlanning;
 using FluentAssertions;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.TestPlanning;
 

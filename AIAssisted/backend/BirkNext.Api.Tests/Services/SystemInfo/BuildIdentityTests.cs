@@ -142,14 +142,14 @@ public sealed class BuildInfoSchemaPostgresTests : IAsyncLifetime
     private readonly string _database = BirkNext.Api.Tests.TestInfrastructure.TestPostgres.TemporaryName("birknext_buildinfo");
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(BirkNext.Api.Tests.TestInfrastructure.TestPostgres.Temporary(_database).ConnectionString).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await BirkNext.Api.Data.DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         Npgsql.NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

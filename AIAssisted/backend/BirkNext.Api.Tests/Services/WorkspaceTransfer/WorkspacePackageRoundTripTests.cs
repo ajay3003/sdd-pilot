@@ -21,14 +21,14 @@ public sealed class WorkspacePackageRoundTripTests : IAsyncLifetime
     private TransferInstallation _source = null!;
     private TransferInstallation _destination = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _source = await CreateAsync("birknext_xfersrc");
         _destination = await CreateAsync("birknext_xferdst");
         await _source.SeedAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _source.DisposeAsync();
         await _destination.DisposeAsync();

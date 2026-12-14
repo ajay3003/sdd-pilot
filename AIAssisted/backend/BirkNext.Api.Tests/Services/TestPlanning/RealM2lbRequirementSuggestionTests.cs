@@ -6,7 +6,6 @@ using BirkNext.Api.Services.Specifications;
 using BirkNext.TestPlanning;
 using FluentAssertions;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.TestPlanning;
 

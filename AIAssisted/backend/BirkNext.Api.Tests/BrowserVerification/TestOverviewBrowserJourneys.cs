@@ -28,7 +28,7 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
     private static F.Spec Spec(F.Application app, string module, string pack) => app.Specs.Single(s => s.Module == module && s.Pack == pack);
     private static F.Spec Booking1 => Spec(A, "Booking", "001-reservations");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (IsolatedBrowserHost.NotConfiguredReason() is not null) return;
         _context = await host.NewContextAsync();
@@ -60,7 +60,7 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
         lock (host.Violations) host.Violations.Clear();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_context is null) return;
         await host.FinishContextAsync(_context, _name, !_passed);

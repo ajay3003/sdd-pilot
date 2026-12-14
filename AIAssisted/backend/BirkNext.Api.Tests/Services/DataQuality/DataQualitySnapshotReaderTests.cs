@@ -23,14 +23,14 @@ public sealed class DataQualitySnapshotReaderTests : IAsyncLifetime
     private readonly string _database = TestPostgres.TemporaryName("birknext_dq");
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(TestPostgres.Temporary(_database).ConnectionString).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

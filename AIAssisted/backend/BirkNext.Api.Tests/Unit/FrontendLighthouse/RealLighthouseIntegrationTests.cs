@@ -5,7 +5,6 @@ using BirkNext.Api.Services.FrontendBrowserRuntime;
 using BirkNext.Api.Services.FrontendLighthouse;
 using BirkNext.Api.Tests.TestInfrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Unit.FrontendLighthouse;
 
@@ -18,7 +17,7 @@ public sealed class RealLighthouseIntegrationTests : IAsyncLifetime
     private FrontendLighthouseReviewService? _service;
     public RealLighthouseIntegrationTests(ITestOutputHelper output) => _output = output;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _server = new LocalServer();
         await _server.StartAsync();
@@ -29,7 +28,7 @@ public sealed class RealLighthouseIntegrationTests : IAsyncLifetime
             new LighthouseEvidenceSanitizer(new BrowserEvidenceSanitizer()), runner, "node");
     }
 
-    public async Task DisposeAsync() { if (_server is not null) await _server.DisposeAsync(); }
+    public async ValueTask DisposeAsync() { if (_server is not null) await _server.DisposeAsync(); }
 
     [Fact]
     public async Task Lighthouse_HealthyPage_ProducesRealLabMetrics()

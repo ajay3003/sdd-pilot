@@ -37,16 +37,16 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-entra-fake-" + Guid.NewGuid().ToString("N"));
     private readonly ListLogger<UnattendedLoginRunner> _runnerLog = new();
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(c => ServeAsync(c, entra: false));
         _server.Start();
         _entra = new LoopbackHttpTestServer(c => ServeAsync(c, entra: true));
         _entra.Start();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.DisposeAsync();
         await _entra.DisposeAsync();

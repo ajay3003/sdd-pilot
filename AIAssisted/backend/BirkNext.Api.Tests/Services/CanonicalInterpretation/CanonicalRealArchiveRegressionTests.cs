@@ -6,7 +6,6 @@ using BirkNext.Interpretation;
 using BirkNext.TestEvidence;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.CanonicalInterpretation;
 

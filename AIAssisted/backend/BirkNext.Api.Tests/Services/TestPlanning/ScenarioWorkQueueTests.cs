@@ -319,14 +319,14 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
             Array.Empty<IIntegrationJourneyPack>(), new CriticalE2EStore(Path.Combine(_dir, "e2e"), NullLogger<CriticalE2EStore>.Instance), discoveries: _discoveries);
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

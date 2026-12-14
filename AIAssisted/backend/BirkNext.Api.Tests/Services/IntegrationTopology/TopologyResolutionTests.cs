@@ -26,8 +26,8 @@ public sealed class TopologyResolutionTests : IAsyncLifetime
     private const string Env = BirkNext.Api.Tests.Services.ActiveEventTesting.ActiveEventTestHarness.Env;
     private readonly IntegrationJourneyHarness _harness = new();
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public async Task DisposeAsync() => await _harness.DisposeAsync();
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync() => await _harness.DisposeAsync();
 
     private sealed class NoHttp : IHttpClientFactory { public HttpClient CreateClient(string name) => throw new InvalidOperationException("No network in topology tests."); }
 

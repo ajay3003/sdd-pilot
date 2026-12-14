@@ -300,7 +300,7 @@ public sealed class ScenarioClassificationTests : IDisposable
     public void M2lb_is_recognised_by_its_application_key_or_its_folders_whatever_the_archive_is_called()
     {
         ClassificationSeeds.For("m2lb", [])!.Key.Should().Be("m2lb");
-        ClassificationSeeds.For("m2lb-language", M2lbDocuments.Select(d => "M2LB-language/" + (string)d[0]))!.Key.Should().Be("m2lb", "the module folders identify the application");
+        ClassificationSeeds.For("m2lb-language", M2lbDocuments.Select(d => "M2LB-language/" + d.Data.Item1))!.Key.Should().Be("m2lb", "the module folders identify the application");
         ClassificationSeeds.For("pyxis", ["Pyxis/specs/001/spec.md"]).Should().BeNull("a project without a seed starts without rules");
     }
 
@@ -323,7 +323,7 @@ public sealed class ScenarioClassificationTests : IDisposable
     [Fact]
     public void M2lb_with_Tiltak2_and_Terraform_components_gets_all_three_seeds_each_on_its_own_folders()
     {
-        var paths = M2lbDocuments.Select(d => (string)d[0])
+        var paths = M2lbDocuments.Select(d => d.Data.Item1)
             .Concat(["Buf.Meldingsutveksler.Service/Api/SendController.cs", "Buf.Meldingsutveksler.SkjemaVerktoy/Validator.cs", "Buf.Meldingsutveksler.BusIntegration/Client.cs"])
             .Concat(["terraform/layers/04-apps/main.tf", "docs/superpowers/specs/2026-09-03-avm-versjonsstyring-design.md"]);
         var seed = ClassificationSeeds.For(["m2lb"], paths)!;

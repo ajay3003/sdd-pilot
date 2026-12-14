@@ -11,7 +11,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Testcontainers.PostgreSql;
-using Xunit.Abstractions;
 using BirkNext.Api.Tests.Utilities;
 
 namespace BirkNext.Api.Tests.Integration;
@@ -38,7 +37,7 @@ public abstract class ScenariosQueryHost : IAsyncLifetime
             .Build();
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
 
@@ -62,7 +61,7 @@ public abstract class ScenariosQueryHost : IAsyncLifetime
         Client = Factory.CreateLocalSessionClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         Client.Dispose();
         await Factory.DisposeAsync();

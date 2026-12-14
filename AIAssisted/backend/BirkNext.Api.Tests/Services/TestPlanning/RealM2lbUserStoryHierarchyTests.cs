@@ -4,7 +4,6 @@ using System.Text;
 using BirkNext.Web.Services;
 using FluentAssertions;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.TestPlanning;
 

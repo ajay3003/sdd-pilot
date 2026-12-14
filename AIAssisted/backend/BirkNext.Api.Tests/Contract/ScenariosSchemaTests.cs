@@ -4,7 +4,7 @@ using HotChocolate.Execution;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Snapshooter.Xunit;
+using Snapshooter.Xunit3;
 
 namespace BirkNext.Api.Tests.Contract;
 

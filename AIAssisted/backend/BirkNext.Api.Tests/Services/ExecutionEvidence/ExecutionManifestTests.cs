@@ -40,7 +40,7 @@ public sealed class ExecutionManifestTests : IAsyncLifetime
     private TestDataRegistryStore _registry = null!;
     private TestDataCatalog _catalog = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(Handle);
@@ -65,10 +65,10 @@ public sealed class ExecutionManifestTests : IAsyncLifetime
         services.AddScoped<ContractTestService>();
         services.AddScoped<IExecutionContractValidator, ContractCallValidator>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();
@@ -334,14 +334,14 @@ public sealed class ExecutionManifestPostgresTests : IAsyncLifetime
     private readonly string _database = TestPostgres.TemporaryName("birknext_manifest");
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(TestPostgres.Temporary(_database).ConnectionString).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

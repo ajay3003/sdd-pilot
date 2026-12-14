@@ -43,7 +43,7 @@ public sealed class ReadinessPayloadRuleTests
     [Fact]
     public void The_rule_sees_the_contracts_it_guards()
     {
-        ReadinessContracts().Select(row => (string)row[0]).Should().Contain(typeof(IntegrationReviewReadiness).FullName!);
+        ReadinessContracts().Select(row => row.Data).Should().Contain(typeof(IntegrationReviewReadiness).FullName!);
         Reachable(typeof(Holder)).Should().ContainSingle(path => path.EndsWith(nameof(IqrSourceSnapshot), StringComparison.Ordinal), "the walk finds a blob inside a list");
     }
 

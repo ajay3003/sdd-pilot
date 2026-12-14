@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Diagnostics;
 
@@ -24,9 +23,9 @@ public sealed class TestHostMemoryDiagnostics(ITestOutputHelper output) : IAsync
 {
     private readonly string _database = TestPostgres.TemporaryName("birknext_hostmem");
 
-    public async Task InitializeAsync() => await Execute($"CREATE DATABASE \"{_database}\"");
+    public async ValueTask InitializeAsync() => await Execute($"CREATE DATABASE \"{_database}\"");
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

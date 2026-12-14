@@ -17,7 +17,7 @@ public sealed class RealAxeIntegrationTests : IAsyncLifetime
     private LocalHtmlServer? _server;
     private FrontendAccessibilityReviewService? _service;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _server = new LocalHtmlServer();
         await _server.StartAsync();
@@ -29,7 +29,7 @@ public sealed class RealAxeIntegrationTests : IAsyncLifetime
             options);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_server is not null) await _server.DisposeAsync();
     }

@@ -41,7 +41,7 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
     private TransientAuthenticatedApiContextStore _attended = null!;
     private ApiAreaStore _areas = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(Handle);
@@ -74,10 +74,10 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
         services.AddScoped<IExecutionContractValidator, ContractCallValidator>();
         _services = services.BuildServiceProvider();
         ExecutionCredentialResolver.Forget("local-synthetic");
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();

@@ -47,15 +47,15 @@ public sealed class DeliveryAzureDevOpsTests : IAsyncLifetime
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(Handle);
         _server.Start();
         _store = new AzureDevOpsConnectionStore(_directory);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         try { Directory.Delete(_directory, true); } catch (IOException) { }

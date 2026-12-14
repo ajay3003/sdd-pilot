@@ -10,7 +10,6 @@ using BirkNext.ProjectImport;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Services.SourceAnalysis.GeneratedDocumentation;
 

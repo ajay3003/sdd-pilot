@@ -110,7 +110,7 @@ public class CompositeSuiteTests : IAsyncLifetime
     protected virtual Task PrepareDatabaseAsync() => Task.CompletedTask;
     protected virtual Task DropDatabaseAsync() => Task.CompletedTask;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await PrepareDatabaseAsync();
         Directory.CreateDirectory(_dir);
@@ -146,7 +146,7 @@ public class CompositeSuiteTests : IAsyncLifetime
         _services = services.BuildServiceProvider();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { await DropDatabaseAsync(); } catch (Npgsql.NpgsqlException) { }
         await _server.StopAsync();

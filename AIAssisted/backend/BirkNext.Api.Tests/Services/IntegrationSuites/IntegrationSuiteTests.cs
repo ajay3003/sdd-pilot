@@ -75,7 +75,7 @@ public sealed class IntegrationSuiteTests : IAsyncLifetime
         ("other/src/Other.Api/openapi.json", OpenApiV1.Replace("Ward API", "Other API", StringComparison.Ordinal)),
     ];
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(async c =>
@@ -116,10 +116,10 @@ public sealed class IntegrationSuiteTests : IAsyncLifetime
         services.AddScoped<ContractTestDataService>();
         services.AddScoped<IntegrationSuiteService>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();

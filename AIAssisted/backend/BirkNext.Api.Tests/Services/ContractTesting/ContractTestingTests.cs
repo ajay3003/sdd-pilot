@@ -185,7 +185,7 @@ public sealed class ContractTestingTests : IAsyncLifetime
             "NewChild": { "type": "object", "required": ["name", "age", "birthYear"], "properties": { "name": { "type": "string" }, "age": { "type": "integer" }, "nickname": { "type": "string" }, "birthYear": { "type": "integer" } } } } } }
         """;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(Handle);
@@ -209,10 +209,10 @@ public sealed class ContractTestingTests : IAsyncLifetime
         services.AddScoped<ContractTestService>();
         services.AddScoped<IExecutionContractValidator, ContractCallValidator>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();

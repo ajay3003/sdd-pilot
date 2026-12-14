@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using System.Net;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Api.Tests.Unit.FrontendBrowserRuntime;
 
@@ -25,18 +24,18 @@ public sealed class RealPlaywrightIntegrationTests : IAsyncLifetime
         _output = output;
     }
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(ServePageAsync);
         _server.Start();
 
         _service = CreateService();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     // Deterministic shutdown (see LoopbackHttpTestServer): a stopped listener's pending accept is a normal stop on every
     // platform; any other server failure fails the test here.
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_server != null)
             await _server.DisposeAsync();

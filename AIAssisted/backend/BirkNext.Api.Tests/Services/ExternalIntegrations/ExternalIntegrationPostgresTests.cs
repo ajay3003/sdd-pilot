@@ -30,14 +30,14 @@ public sealed class ExternalIntegrationPostgresTests : IAsyncLifetime
     private string Target => TestPostgres.Temporary(_database).ConnectionString;
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Target).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute(Admin, $"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute(Admin, $"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

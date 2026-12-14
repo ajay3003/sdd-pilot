@@ -46,7 +46,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
     private FakeUpstream _upstream = null!;
     private LocalHttpsProxyService _service = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _upstream = await FakeUpstream.StartAsync();
         // A unique CA common name per test: SslStreamCertificateContext.Create caches the intermediate into the SChannel CurrentUser\CA
@@ -56,7 +56,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         _service = Create(new AuthenticatedReviewOptions { Enabled = true, Runtime = "LocalWorkstation" });
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _service.Dispose();
         _authority.Dispose();

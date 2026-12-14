@@ -27,7 +27,7 @@ public class ScenariosBatchMutationTests : IAsyncLifetime
             .Build();
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
 
@@ -51,7 +51,7 @@ public class ScenariosBatchMutationTests : IAsyncLifetime
         _client = _factory.CreateLocalSessionClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _factory.DisposeAsync();

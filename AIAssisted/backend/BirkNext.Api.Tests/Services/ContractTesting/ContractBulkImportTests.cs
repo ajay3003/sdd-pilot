@@ -48,7 +48,7 @@ public sealed class ContractBulkImportTests : IAsyncLifetime
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-cbi-" + Guid.NewGuid().ToString("N"));
     private ServiceProvider _services = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         var authored = new AuthoredTestDataStore(_dir);
@@ -74,10 +74,10 @@ public sealed class ContractBulkImportTests : IAsyncLifetime
         services.AddScoped<ContractTestDataService>();
         services.AddScoped<ContractBulkImportService>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _services.DisposeAsync();
         try { Directory.Delete(_dir, true); } catch (IOException) { }

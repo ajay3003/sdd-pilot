@@ -21,14 +21,14 @@ public sealed class PerformanceRequestResponseTests : IAsyncLifetime
     private readonly ConcurrentQueue<(string Method, string Path, string Query, string? ContentType, string Body, string? Authorization)> _received = new();
     private LoopbackHttpTestServer _server = null!;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(Handle);
         _server.Start();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync() => await _server.StopAsync();
+    public async ValueTask DisposeAsync() => await _server.StopAsync();
 
     private async Task Handle(HttpListenerContext c)
     {

@@ -50,7 +50,7 @@ public sealed class ContractProjectCoverageTests : IAsyncLifetime
     private LoopbackHttpTestServer _server = null!;
     private int _requests;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_dir);
         _server = new LoopbackHttpTestServer(async c =>
@@ -86,10 +86,10 @@ public sealed class ContractProjectCoverageTests : IAsyncLifetime
         services.AddScoped<ContractProjectCoverageService>();
         services.AddScoped<ContractChainSuggestionService>();
         _services = services.BuildServiceProvider();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.StopAsync();
         await _services.DisposeAsync();

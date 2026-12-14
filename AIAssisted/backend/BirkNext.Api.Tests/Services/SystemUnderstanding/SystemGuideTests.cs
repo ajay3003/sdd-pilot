@@ -31,14 +31,14 @@ public sealed class SystemGuideTests : IAsyncLifetime
     private AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(TestPostgres.Temporary(_database).ConnectionString).Options);
     private SystemGuideService Service(AppDbContext db, params SystemGuideCatalogEntry[] entries) => new(db, entries.Length == 0 ? [Skole] : entries, Array.Empty<IIntegrationJourneyPack>());
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await Execute($"CREATE DATABASE \"{_database}\"");
         await using var db = Context();
         await DatabaseMigrationLock.MigrateAsync(db);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");

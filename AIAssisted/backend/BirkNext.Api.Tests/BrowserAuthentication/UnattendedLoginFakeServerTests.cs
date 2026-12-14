@@ -30,14 +30,14 @@ public sealed class UnattendedLoginFakeServerTests : IAsyncLifetime
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-unattended-fake-" + Guid.NewGuid().ToString("N"));
     private readonly ListLogger<UnattendedLoginRunner> _runnerLog = new();
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _server = new LoopbackHttpTestServer(ServeAsync);
         _server.Start();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _server.DisposeAsync();
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
