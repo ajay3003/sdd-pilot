@@ -165,6 +165,8 @@ public class FeatureVisibilityInfo
     public bool GatewayReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Infrastructure Review (Terraform vs Target Environments); on by default like the other tools.</summary>
     public bool InfrastructureReview { get; set; } = true;
+    /// <summary>2026-12-14: Headless E2E (menu section next to Manuell/Teknisk testing); on by default.</summary>
+    public bool HeadlessE2E { get; set; } = true;
     public bool ApiQualityReview { get; set; } = true;
     public bool IntegrationQualityReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Resilience; on by default.</summary>

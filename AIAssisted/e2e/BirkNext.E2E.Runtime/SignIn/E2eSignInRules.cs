@@ -66,7 +66,7 @@ public static class E2eSignInScreens
 
     public static readonly Regex ConditionalAccessText = new(
         @"conditional access|you can't get there from here|you cannot access this right now|device (is not|must be) (managed|compliant|registered)|blocked by (your|an?) (organization|admin|policy)|sign-?in (was )?blocked|access (has been |is )?blocked",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static readonly Regex MfaText = new(
         @"approve (the |this |your )?sign[- ]?in( request)?|enter (the )?code|verify your identity|godkjenn påloggings(forespørsel|forespørselen)|bekreft identiteten|skriv inn kode",

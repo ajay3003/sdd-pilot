@@ -28,7 +28,7 @@ public static class E2eSession
         var safety = E2eProductionGuard.Evaluate(target);
         if (!safety.Allowed || target is null) return Blocked(flow, E2eBlockCause.Environment, safety.Reason, output);
         if (Environment.GetEnvironmentVariable(PasswordVariable) is not { Length: > 0 } password)
-            return Blocked(flow, E2eBlockCause.SignIn, $"{PasswordVariable} er ikke satt: legg testkontoens passord inn som hemmelig variabel i pipelinen.", output);
+            return Blocked(flow, E2eBlockCause.SignIn, $"{PasswordVariable} er ikke satt: legg testkontoens passord inn som hemmelig verdi i variabelgruppen (Pipelines › Library), og gi pipelinen tilgang til gruppen.", output);
 
         E2eSignInTokenSource tokens;
         lock (Gate)

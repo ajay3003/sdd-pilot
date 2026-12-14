@@ -242,6 +242,7 @@
     <Compile Include="../../shared/GatewayReviewContracts.cs" Link="Models/GatewayReviewContracts.cs" />
     <Compile Include="../../shared/GatewayReviewRules.cs" Link="Models/GatewayReviewRules.cs" />
     <Compile Include="../../shared/InfrastructureReviewContracts.cs" Link="Models/InfrastructureReviewContracts.cs" />
+    <Compile Include="../../shared/HeadlessE2eContracts.cs" Link="Models/HeadlessE2eContracts.cs" />
     <Compile Include="../../shared/InfrastructureReviewRules.cs" Link="Models/InfrastructureReviewRules.cs" />
     <Compile Include="../../shared/IntegrationReviewChecks.cs" Link="Models/IntegrationReviewChecks.cs" />
     <Compile Include="../../shared/ContractTestDataContracts.cs" Link="Models/ContractTestDataContracts.cs" />
@@ -301,6 +302,10 @@
   </Target>
   <ItemGroup>
     <Using Include="BirkNext.SourceEvidence" />
+  </ItemGroup>
+  <!-- 2026-12-14 Headless E2E: the generator (and through it the runtime library it copies into M2lbE2eTests/lib). -->
+  <ItemGroup>
+    <ProjectReference Include="../../e2e/BirkNext.E2E.Generator/BirkNext.E2E.Generator.csproj" />
   </ItemGroup>
   <!-- Project Import document-role discovery runs here, on the same source as the browser (Sample Projects and explorer uploads still classify
        in the browser): the artifact classifier and its Markdown extractors are compiled into both projects, never copied. BIRKNEXT_SERVER

@@ -66,6 +66,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("ResilienceReview",           "Resilience"),
         // 2026-12-14: Verktøy → Messaging Review (asynchronous messaging from source + stand-in checks); on by default.
         ("MessagingReview",            "Messaging Review"),
+        // 2026-12-14: Headless E2E (own menu section next to Manuell/Teknisk testing): generated API tests in M2lbE2eTests; on by default.
+        ("HeadlessE2E",                "Headless E2E"),
         ("CriticalE2ERegression",      "UI Test Automation"),
         ("ImplementationReview",       "Task Alignment Review"),
         ("ImplementationTraceability", "Change Traceability"),
@@ -367,6 +369,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             InfrastructureReview        = s.GetValue("InfrastructureReview",        true),
             ResilienceReview            = s.GetValue("ResilienceReview",            true),
             MessagingReview             = s.GetValue("MessagingReview",             true),
+            HeadlessE2E                 = s.GetValue("HeadlessE2E",                 true),
             BlazorWasmSecurityReview    = s.GetValue("BlazorWasmSecurityReview",    true),
             BlazorWasmPerformanceReview = s.GetValue("BlazorWasmPerformanceReview", true),
             TaskExplorer                = s.GetValue("TaskExplorer",                true),

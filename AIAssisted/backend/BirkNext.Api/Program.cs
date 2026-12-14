@@ -886,6 +886,20 @@ builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureInfrastruc
 // Infrastructure Review (2026-12-14): Terraform from Source Analysis snapshots vs the Target Environments the page sends; no network.
 builder.Services.AddScoped<BirkNext.Api.Services.InfrastructureReview.IInfrastructureReviewService>(sp => new BirkNext.Api.Services.InfrastructureReview.InfrastructureReviewService(
     sp.GetRequiredService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>()));
+// Headless E2E (2026-12-14): generator + Git writing with the machine's own git/GCM (no credential in BirkNext), TRX import from a file; no network
+// to M2LB, Entra or Azure DevOps' API. The working clone and state live in App_Data/headless-e2e.
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore(
+    BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddSingleton<BirkNext.Api.Services.HeadlessE2E.IHeadlessE2eGit>(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGit(
+    sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect().Path, sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>().HooksFolder));
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.IHeadlessE2eGit>(),
+    sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eService(
+    sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>(), sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter>(),
+    sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),
+    () => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>().View().TestIdentity,
+    () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGitInstallation.Of(sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect()),
+    sp.GetService<TimeProvider>() ?? TimeProvider.System));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
