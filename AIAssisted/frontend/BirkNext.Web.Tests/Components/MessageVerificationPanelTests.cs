@@ -57,6 +57,28 @@ public sealed class MessageVerificationPanelTests : BunitContext
         _api.Started.Should().BeEmpty();
     }
 
+    /// <summary>2026-12-14 (ToolTabsRealM2lb step 24): a tester leaves the tab while the panel is still loading; the load must stop quietly, never
+    /// throw (an ObjectDisposedException reached the error boundary and the whole Integration Quality Review page said «could not be shown»).</summary>
+    [Fact]
+    public async Task LeavingTheTabWhileItLoads_StopsTheLoadQuietly()
+    {
+        var gate = new TaskCompletionSource<ExecutionAccessView>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IExecutionAccessApiService>(new PendingAccess(gate.Task));
+        var cut = Render();
+
+        cut.Instance.Dispose();
+        gate.SetResult(new ExecutionAccessView(ExecutionAccessMode.LocalTrusted, true, "Local trusted execution."));
+        await Task.Delay(100);
+
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse("the cut-short load stops quietly instead of reaching the error boundary");
+        _api.Started.Should().BeEmpty();
+    }
+
+    private sealed class PendingAccess(Task<ExecutionAccessView> answer) : IExecutionAccessApiService
+    {
+        public Task<ExecutionAccessView> GetAsync(CancellationToken ct = default) => answer;
+    }
+
     [Fact]
     public void WithoutExecutionAccess_NothingCanBeStarted()
     {

@@ -275,6 +275,7 @@
             _window = Options(WindowKey).Skip(1).FirstOrDefault()?.Value ?? Options(WindowKey).FirstOrDefault()?.Value ?? "";
             await LoadHistoryAsync();
         }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _error = "The verification scenario could not be loaded."; }
         finally { _loading = false; }
     }
@@ -339,9 +340,9 @@
         catch (JSException) { _error = "The report could not be downloaded."; }
     }
 
-    public void Dispose()
-    {
-        _disposed.Cancel();
-        _disposed.Dispose();
-    }
+    // 2026-12-14 (ToolTabsRealM2lb step 24): leaving the Runtime Message Verification tab while the panel was still loading disposed the source;
+    // the load then read _disposed.Token (ObjectDisposedException) and the error boundary replaced the whole Integration Quality Review page
+    // with «This page could not be shown». The source is only cancelled (it holds no timer, so nothing is leaked): a load that is still running
+    // sees a cancelled token and stops quietly.
+    public void Dispose() => _disposed.Cancel();
 }
