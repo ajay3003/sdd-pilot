@@ -1,14 +1,16 @@
 @* SourceRef (kit, 2026-12-14, Messaging Review; «Evidence file:line for every fact»): where a fact is written in the analysed source, as a short
    monospace «OrderHandler.cs:42». The full path and line are the hover text and the accessible name («Source: src/Orders/OrderHandler.cs, line
    42»); Full writes the whole path instead. It wraps anywhere, so a long path never widens the page (390 px). With Href it is a link (for
-   example to the file in a repository view). Not for code excerpts (BirkNext never shows source text). Test id: data-source-ref = the path:line. *@
+   example to the file in a repository view). Not for code excerpts (BirkNext never shows source text). Test id: data-source-ref = the path:line.
+   2026-12-14 (one SourceRef for Messaging Review and Gateway Review): without Href it is focusable (tabindex 0), so the hover text with the
+   full path and the note is reachable by keyboard too; every reference carries data-ui-source-ref, the kit marker pages and tests look for. *@
 @if (Href is { Length: > 0 } href)
 {
-    <a class="@UiClass.Join("ui-source-ref", Class)" href="@href" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" @attributes="AdditionalAttributes">@Shown</a>
+    <a class="@UiClass.Join("ui-source-ref", Class)" href="@href" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" data-ui-source-ref @attributes="AdditionalAttributes">@Shown</a>
 }
 else
 {
-    <code class="@UiClass.Join("ui-source-ref", Class)" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" @attributes="AdditionalAttributes">@Shown</code>
+    <code class="@UiClass.Join("ui-source-ref", Class)" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" data-ui-source-ref tabindex="0" @attributes="AdditionalAttributes">@Shown</code>
 }
 
 @code {
