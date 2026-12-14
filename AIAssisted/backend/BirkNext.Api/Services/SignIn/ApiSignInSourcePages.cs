@@ -113,6 +113,10 @@ public sealed class ApiSignInSourcePageProvider(IServiceScopeFactory scopes, Tim
     private IReadOnlyList<ApiSignInSourcePages.SignInPage> _cached = [];
     private DateTimeOffset _at = DateTimeOffset.MinValue;
 
+    /// <summary>Tests: a provider that always answers <paramref name="pages"/> (no source store is read).</summary>
+    internal static ApiSignInSourcePageProvider Fixed(IReadOnlyList<ApiSignInSourcePages.SignInPage> pages) =>
+        new(null!) { _cached = pages, _at = DateTimeOffset.MaxValue };
+
     /// <summary>The last pages read (empty before the first read): for callers that cannot wait.</summary>
     public IReadOnlyList<ApiSignInSourcePages.SignInPage> Cached => _cached;
 

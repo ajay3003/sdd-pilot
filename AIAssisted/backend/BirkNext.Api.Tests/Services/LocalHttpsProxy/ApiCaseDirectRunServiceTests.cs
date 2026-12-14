@@ -199,6 +199,30 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
         sent.Should().Be(1, "the second case on the same API is held back, not sent for another 401");
     }
 
+    /// <summary>2026-12-14 (missing things, section 6): a held case names the page from the imported source that signs the API in, as Sign-in per API
+    /// does, instead of only «use the part of the application that calls it».</summary>
+    [Fact]
+    public async Task A_held_case_names_the_source_page_that_signs_the_API_in_as_Sign_in_per_API_does()
+    {
+        var attended = new TransientAuthenticatedApiContextStore();
+        using var execution = new AuthenticatedApiExecutionService(new Mock<ILocalHttpsProxySessionAccess>().Object, attended, Options.Create(new LocalHttpsProxyOptions()), _handler);
+        var token = "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"aud":"api://autorisasjon","exp":4102444800}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
+        ((ITransientCredentialSink)attended).Store("m2lb-qa", "fp-1", Host, ApprovedHostSet.Create($"https://{Host}/", null), token, DateTimeOffset.UtcNow.AddMinutes(30), "JWT",
+            observedPath: "/api/autorisasjon/graphql");
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("") };
+        var pages = BirkNext.Api.Services.SignIn.ApiSignInSourcePageProvider.Fixed(
+            [new("/skole/rapport", false, null, ["/api/skole"], "Pages/Skole/Rapport.razor")]);
+        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended), attended,
+            sourcePages: pages);
+
+        await service.RunAsync(Request("POST /api/skole/graphql reportMonth"), default);
+        var held = await service.RunAsync(Request("POST /api/skole/graphql reportMonth") with { CaseId = "US51990-02" }, default);
+
+        held.Outcome.Should().Be(ApiCaseOutcome.NotAssessed);
+        held.Message.Should().StartWith("Not sent: waiting for sign-in to /api/skole/graphql")
+            .And.Contain("open /skole/rapport", "the page from the imported source, as Sign-in per API names it");
+    }
+
     [Fact]
     public void A_refused_operation_is_reported_as_the_users_permission_not_as_a_missing_sign_in()
     {

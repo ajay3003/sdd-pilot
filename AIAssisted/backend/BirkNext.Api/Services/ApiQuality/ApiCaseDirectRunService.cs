@@ -20,7 +20,8 @@ namespace BirkNext.Api.Services.ApiQuality;
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
     BirkNext.Api.Services.SignIn.RuntimeSignInEngine? signIn = null, TransientAuthenticatedApiContextStore? attended = null,
     BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null, ILocalHttpsProxyService? proxy = null,
-    ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null, ApiSignInKnownApis? knownApis = null)
+    ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null, ApiSignInKnownApis? knownApis = null,
+    BirkNext.Api.Services.SignIn.ApiSignInSourcePageProvider? sourcePages = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>
@@ -49,9 +50,11 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         var calls = proxy?.ObservedCallsForProfile(request.ProfileId, fingerprint).Calls ?? [];
         var path = area[api.IdnHost.Length..];
         // 2026-12-13: the same list as Sign-in per API, known-but-unused APIs included, so a held case names the same step («Not used yet … /person»).
+        // 2026-12-14 (missing things, section 6): and the same source pages, so a held case names the page that signs the API in («open /x»,
+        // «search on /x and open …») exactly as Sign-in per API does. The pages were read just before (RunAsync); the cache is not read again here.
         knownApis?.Remember(request.ProfileId, calls);
         return ApiSignInOverview.Build(calls, attended.AreaSignIns(request.ProfileId, fingerprint), attended.Refusals(request.ProfileId, fingerprint), _clock.GetUtcNow(),
-                knownApis?.For(request.ProfileId, request.TargetUrl))
+                knownApis?.For(request.ProfileId, request.TargetUrl), sourcePages?.Cached)
             .FirstOrDefault(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -202,6 +205,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             return applied.Headers;
         }
 
+        if (kind == ExecutionAuthenticationKind.AttendedSession && sourcePages is not null) await sourcePages.GetAsync(ct);
         var areaNote = kind == ExecutionAuthenticationKind.AttendedSession ? AttendedAreaNote(request, url) : null;
         // 2026-12-10 (user: «smart enough … know why skole is not working»): an API without a sign-in in the dedicated browser that already
         // refused a run is not called again — every further case would only collect the same 401. The case says why and what to do, once per API.
