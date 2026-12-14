@@ -1,0 +1,15 @@
+@* 2026-12-14 (Testflyt): «Slik gjør du» — one link from a page or tab to the matching part of the user guide (/user-guide#anchor). A kit Link
+   button with the question-mark icon; Title is the tooltip and says what the guide part covers. The caller owns the anchor (a guard test checks
+   that it exists in the guide), so a renamed guide part never leaves a silent dead link. *@
+<Button Variant="ButtonVariant.Link" Icon="IconName.QuestionmarkCircle" Href="@Href" Title="@Title" Class="@UiClass.Join("ui-guide-link", Class)"
+        data-ui-guide-link="@Href" @attributes="AdditionalAttributes">@Text</Button>
+
+@code {
+    /// <summary>The guide address, e.g. «/user-guide#headless-e2e-oppsett».</summary>
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    /// <summary>What the guide part covers (the tooltip), e.g. «Slik fyller du ut oppsettet, steg for steg».</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string Text { get; set; } = "Slik gjør du";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

@@ -1,0 +1,48 @@
+@using BirkNext.HeadlessE2E
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@*
+    2026-12-14 (Testflyt): on a case in Teknisk testing — «Klar for generering» (or what is missing, in plain Norwegian) and «Brukt i testflyt:
+    <navn>, steg n» with a link to the testflyt. The readiness comes from the same shared mapping the testflyt uses (TestflowCases), so it is never
+    greener than the step would be. Read from the saved case: an unsaved edit shows after «Lagre». Hidden when Headless E2E is hidden.
+*@
+@if (_view is { } view)
+{
+    <div class="mtp-testflow" data-testid="mtp-testflow" data-state="@view.State">
+        <Tag Text="@view.ReadinessText" Color="@(view.State switch { TestflowReadinessState.Ready => UiColor.Success, TestflowReadinessState.ReadyWithLimits => UiColor.Warning, _ => UiColor.Neutral })"
+             Title="@($"Headless E2E: {view.ReadinessDetail}")" data-testid="mtp-testflow-readiness" />
+        @if (view.State != TestflowReadinessState.Ready) { <span class="mt-muted msb-small" data-testid="mtp-testflow-detail">@view.ReadinessDetail</span> }
+        @foreach (var use in view.UsedIn)
+        {
+            <span class="msb-small" data-testid="mtp-testflow-used">Brukt i testflyt:
+                <Button Variant="ButtonVariant.Link" Href="@($"/{HeadlessE2ePresentation.FlowsRoute}#testflyt-{use.FlowId.Replace(':', '-')}")"
+                        Title="Åpner testflyten i Headless E2E › Testflyter. Endrer du testtilfellet, blir testflyten «Utdatert» til den er oppdatert">@use.FlowName, steg @use.Step</Button></span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid PlanId { get; set; }
+    [Parameter, EditorRequired] public string CaseId { get; set; } = "";
+    /// <summary>Changes when the case is saved, so the readiness is read again.</summary>
+    [Parameter] public int Revision { get; set; }
+
+    private TestflowCaseView? _view;
+    private (Guid, string, int)? _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (PlanId, CaseId, Revision)) return;
+        _loaded = (PlanId, CaseId, Revision);
+        if (Services.GetService<FeatureVisibilityService>() is { HeadlessE2E: false } || Services.GetService<IHeadlessE2eApiService>() is not { } api) { _view = null; return; }
+        if (Services.GetService<ICurrentWorkspaceProjection>() is { } workspace)
+        {
+            try { api.UseProject((await workspace.GetAsync()).ProjectSlug); }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { }
+        }
+        var (cases, _) = await api.TestflowCasesAsync();
+        // Keep what is shown until the new answer is in (no flicker); a case the answer does not have shows nothing.
+        _view = cases?.Plans.FirstOrDefault(p => p.PlanId == PlanId)?.Cases.FirstOrDefault(c => c.CaseId == CaseId);
+    }
+}

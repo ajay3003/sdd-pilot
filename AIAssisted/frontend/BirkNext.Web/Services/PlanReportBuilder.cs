@@ -91,6 +91,11 @@ public static class PlanReportBuilder
                 if (i.BoundEnvironment is { Length: > 0 } bound) parts.Add($"testmiljø knyttet til prosjektet: {bound}");
                 if (i.Environment is { Length: > 0 } stated) parts.Add($"oppgitt miljø: {stated}");
                 break;
+            // 2026-12-14 (Testflyt): a result a generated Headless E2E test gave the case through a testflyt step (imported from a TRX file).
+            case ScenarioResultOrigin.Testflow:
+                parts.Add("fra testflyt");
+                if (i.Basis is { Length: > 0 } flowBasis) parts.Add(flowBasis);
+                break;
             case ScenarioResultOrigin.Tool:
                 parts.Add($"kjørt av {i.By ?? "verktøy"}");
                 if (i.Environment is { Length: > 0 } env) parts.Add($"miljø: {env}");

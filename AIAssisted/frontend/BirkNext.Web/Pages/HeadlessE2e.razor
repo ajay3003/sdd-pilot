@@ -41,6 +41,7 @@
         <p class="hle-lead">BirkNext lager API-tester for godkjente forretningsflyter i M2LB og legger dem i repoet M2lbE2eTests. Testene kjører i repoets egen pipeline mot QA som testkontoen — BirkNext kaller ikke QA selv.</p>
 
         <Tabs Items="@H.Views()" Selected="@View" Label="Headless E2E" data-testid="he-views" TestIdPrefix="he-tab-" />
+        <p class="hle-muted" data-testid="he-guide"><GuideLink Href="@H.GuideHref(H.GuideFor(View).Anchor)" Title="@H.GuideFor(View).Tooltip" data-testid="he-guide-link" data-anchor="@H.GuideFor(View).Anchor" /></p>
 
         @if (!_loaded)
         {
@@ -94,6 +95,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // 2026-12-14 (Testflyt): the selected project's testplans are the cases testflyt steps refer to.
+        if (Services.GetService<ICurrentWorkspaceProjection>() is { } workspace)
+        {
+            try { Api.UseProject((await workspace.GetAsync()).ProjectSlug); }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or Microsoft.JSInterop.JSException) { }
+        }
         Features.Changed += OnFeaturesChanged;
         Nav.LocationChanged += OnLocationChanged;
         _view = H.ViewOf(Nav.ToBaseRelativePath(Nav.Uri));
@@ -205,7 +212,7 @@
     private RenderFragment NextStepCard(HeadlessE2eNextStep next) => __builder =>
     {
         <Card Title="@($"Neste steg ({next.Number} av {next.Of}): {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
-            <p data-testid="he-next-step-text">@next.Text</p>
+            <p data-testid="he-next-step-text">@next.Text <GuideLink Href="@H.GuideHref(H.GuideForNextStep(next.Key).Anchor)" Title="@H.GuideForNextStep(next.Key).Tooltip" data-testid="he-next-step-guide" data-anchor="@H.GuideForNextStep(next.Key).Anchor" /></p>
             <ActionBar Label="Neste steg" DisabledReason="@(_busy ? "Venter på BirkNext …" : null)">
                 @if (next.Key == "pipeline")
                 {
@@ -241,11 +248,11 @@
     private RenderFragment SourceGroups(IReadOnlyList<HeadlessE2eSourceGroup> groups) => __builder =>
     {
         <section class="hle-section" aria-labelledby="he-groups-h" data-testid="he-source-groups">
-            <h2 id="he-groups-h">Flyter per kilde</h2>
+            <h2 id="he-groups-h">Testflyter per kilde</h2>
             @if (groups.Count == 0)
             {
-                <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt under Flyter: fra lagrede kall, fra koden eller for hånd." Compact="true" data-testid="he-groups-empty">
-                    <Actions><Button Href="@($"/{H.FlowsRoute}")" Icon="IconName.Plus" Title="Gå til Flyter">Åpne Flyter</Button></Actions>
+                <EmptyState Icon="IconName.Branching" Title="Ingen testflyter" Message="Lag en testflyt under Testflyter: fra lagrede kall, fra koden eller for hånd." Compact="true" data-testid="he-groups-empty">
+                    <Actions><Button Href="@($"/{H.FlowsRoute}")" Icon="IconName.Plus" Title="Gå til Testflyter">Åpne Testflyter</Button></Actions>
                 </EmptyState>
             }
             @foreach (var group in groups)
@@ -394,7 +401,7 @@
         }
     };
 
-    // ── Flyter ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── Testflyter ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Phase 2: the flows, a new flow from saved calls, edit, approve and delete (<see cref="HeadlessE2eFlowsPanel"/>).</summary>
     private RenderFragment FlowsView() => __builder =>
@@ -470,7 +477,7 @@
 
         var own = prepared.Files.Where(f => !f.InLibrary).ToList();
         var library = prepared.Files.Where(f => f.InLibrary).ToList();
-        <h3 class="hle-h3">Flyter</h3>
+        <h3 class="hle-h3">Testflyter</h3>
         <ul class="hle-list" data-testid="he-changed-flows">
             @foreach (var f in prepared.Flows)
             {
@@ -481,7 +488,7 @@
         {
             <Alert Severity="AlertSeverity.Info" Live="false" Title="Ikke generert (ikke godkjent)" data-testid="he-not-generated">
                 <ul class="hle-list">@foreach (var n in prepared.NotGenerated) { <li>@n</li> }</ul>
-                <p class="hle-muted"><a href="/@H.FlowsRoute">Åpne Flyter</a> for å se over og godkjenne dem.</p>
+                <p class="hle-muted"><a href="/@H.FlowsRoute">Åpne Testflyter</a> for å se over og godkjenne dem.</p>
             </Alert>
         }
         <p class="hle-muted" data-testid="he-branch">Gren: <code>@prepared.Branch</code>@(prepared.UpdatesOpenBranch ? " (den forrige grenen er ikke flettet ennå, så den oppdateres i stedet for å lage en ny pull request)" : "")</p>
@@ -489,7 +496,7 @@
         @if (prepared.Drift.Count > 0)
         {
             <Alert Severity="AlertSeverity.Warning" Live="false" Title="Endret utenfor BirkNext" data-testid="he-drift">
-                <p>Disse filene er endret for hånd siden BirkNext skrev dem. Sender du, blir endringene overskrevet. Endre heller flyten i BirkNext.</p>
+                <p>Disse filene er endret for hånd siden BirkNext skrev dem. Sender du, blir endringene overskrevet. Endre heller testflyten i BirkNext.</p>
                 <ul class="hle-list">@foreach (var d in prepared.Drift) { <li><code>@d.Path</code>: @d.Text</li> }</ul>
                 <Checkbox Label="Overskriv filene som er endret utenfor BirkNext" @bind-Checked="_confirmOverwrite" TestId="he-confirm-overwrite" />
             </Alert>
@@ -526,7 +533,7 @@
         <CopyText Label="Tittel" Text="@prepared.PullRequestTitle" CopyLabel="Kopier" CopyTooltip="Kopierer tittelen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-pr-title" />
 
         <h3 class="hle-h3">Sjekk før sending</h3>
-        <p class="hle-muted">Før noe sendes, sjekker BirkNext at bare godkjente flyter er med, at alle inndata kommer fra Test Data, at filene ikke har hemmeligheter eller personidentifikatorer, at låsefilen stemmer, og at testene kompilerer.</p>
+        <p class="hle-muted">Før noe sendes, sjekker BirkNext at bare godkjente testflyter er med, at alle inndata kommer fra Test Data, at filene ikke har hemmeligheter eller personidentifikatorer, at låsefilen stemmer, og at testene kompilerer.</p>
         <ActionBar Label="Sjekk" DisabledReason="@SendCheckDisabledReason" WhyTestId="he-send-check-why">
             <Button Icon="IconName.CheckmarkCircle" OnClick="SendCheckAsync" Busy="@_busy" Disabled="@(SendCheckDisabledReason is not null)"
                     Title="@(SendCheckDisabledReason ?? "Sjekker denne forhåndsvisningen. Kompileringen kan ta et minutt. Ingenting sendes.")" data-testid="he-send-check">Sjekk før sending</Button>
@@ -678,7 +685,7 @@
                 }
                 <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
                         Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
-                <Switch Label="Flyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Låst: en flyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne flyten oppretter data»." data-testid="he-read-only" />
+                <Switch Label="Testflyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Låst: en testflyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne testflyten oppretter data»." data-testid="he-read-only" />
                 <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
             </Card>
 

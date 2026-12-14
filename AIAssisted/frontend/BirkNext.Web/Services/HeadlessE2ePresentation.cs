@@ -41,17 +41,47 @@ public static class HeadlessE2ePresentation
     public static IReadOnlyList<Tabs.TabItem> Views() =>
     [
         new(OverviewView, "Oversikt", IconName.House, Href: "/" + Route, Tip: "Hva som er klart, hva som mangler og siste resultater"),
-        new(FlowsView, "Flyter", IconName.Branching, Href: "/" + FlowsRoute, Tip: "Flytene BirkNext genererer tester for: steg eller stadier, inndata og sjekker"),
+        new(FlowsView, "Testflyter", IconName.Branching, Href: "/" + FlowsRoute, Tip: "Testflytene BirkNext genererer tester for: steg eller stadier, inndata og sjekker"),
         new(ReviewView, "Generer og gjennomgå", IconName.FileCode, Href: "/" + ReviewRoute, Tip: "Lag testene, se endringene og send dem som en gren til M2lbE2eTests"),
-        new(ResultsView, "Resultater", IconName.TestFlask, Href: "/" + ResultsRoute, Tip: "Importer TRX-filen fra pipelinen og se resultatet per flyt og steg"),
+        new(ResultsView, "Resultater", IconName.TestFlask, Href: "/" + ResultsRoute, Tip: "Importer TRX-filen fra pipelinen og se resultatet per testflyt og steg"),
         new(SetupView, "Oppsett", IconName.Cog, Href: "/" + SetupRoute, Tip: "Repo, målgren, variabelgruppe, testkonto og QA-miljø"),
     ];
+
+    // ── «Slik gjør du» (2026-12-14): each tab and each «Neste steg» links to its part of «Slik lager du automatiserte headless-tester» ──
+
+    /// <summary>The guide part each tab links to («Slik gjør du»), with the tooltip.</summary>
+    public static (string Anchor, string Tooltip) GuideFor(string view) => view switch
+    {
+        FlowsView => ("headless-e2e-testflyt", "Slik lager du en testflyt fra testplan, lagrede kall, kode eller for hånd, og hva «Klar for generering» betyr"),
+        ReviewView => ("headless-e2e-generer", "Slik genererer, sjekker og sender du testene, og hva den som godkjenner pull requesten ser på"),
+        ResultsView => ("headless-e2e-resultater", "Slik laster du ned og importerer TRX-filen, og hva statusene betyr"),
+        SetupView => ("headless-e2e-oppsett", "Slik setter du opp git, Oppsett, variabelgruppen, pipelinen og testbrukerne, klikk for klikk"),
+        _ => ("headless-e2e-innhold", "Hele veien fra tom maskin til resultater på testtilfellene, steg for steg"),
+    };
+
+    /// <summary>The guide step for each «Neste steg» (key from the backend: setup, flow, approve, send, pipeline, results, done).</summary>
+    public static (string Anchor, string Tooltip) GuideForNextStep(string key) => key switch
+    {
+        "setup" => ("headless-e2e-oppsett", "Slik fullfører du oppsettet"),
+        "flow" => ("headless-e2e-testflyt", "Slik lager du en testflyt"),
+        "approve" => ("headless-e2e-godkjenn", "Slik godkjenner du en testflyt for kjøring"),
+        "send" => ("headless-e2e-generer", "Slik genererer og sender du testene"),
+        "pipeline" => ("headless-e2e-azure", "Slik lager du pipelinen og variabelgruppen i Azure DevOps"),
+        _ => ("headless-e2e-resultater", "Slik importerer og leser du resultatene"),
+    };
+
+    /// <summary>Every guide anchor these pages link to (HeadlessE2eGuideLinkTests checks each exists in the guide).</summary>
+    public static IReadOnlyList<string> GuideAnchors =>
+        [.. new[] { OverviewView, FlowsView, ReviewView, ResultsView, SetupView }.Select(v => GuideFor(v).Anchor)
+            .Concat(new[] { "setup", "flow", "approve", "send", "pipeline", "results", "done" }.Select(k => GuideForNextStep(k).Anchor)).Distinct()];
+
+    public static string GuideHref(string anchor) => UserGuideContent.Href(anchor);
 
     // ── Phase 2: flow state (an approval state, not a test result) ──
 
     public static string StateText(HeadlessE2eFlowState state) => state switch
     {
-        HeadlessE2eFlowState.Godkjent => "Godkjent",
+        HeadlessE2eFlowState.Godkjent => "Godkjent for kjøring",
         HeadlessE2eFlowState.Utdatert => "Utdatert",
         _ => "Utkast",
     };
@@ -68,7 +98,7 @@ public static class HeadlessE2ePresentation
     {
         HeadlessE2eFlowState.Godkjent when flow.Problems.Count > 0 => $"{flow.StateReason}. Kan likevel ikke genereres nå: {flow.Problems[0]}",
         HeadlessE2eFlowState.Godkjent => $"{flow.StateReason}. Genereres med «Generer og gjennomgå».",
-        HeadlessE2eFlowState.Utdatert => $"{flow.StateReason} Se over flyten og godkjenn den på nytt; den genereres ikke før det.",
+        HeadlessE2eFlowState.Utdatert => $"{flow.StateReason} Se over testflyten og godkjenn den på nytt; den genereres ikke før det.",
         _ => "Ikke godkjent ennå, så den genereres ikke. Se over steg, sjekker og Test Data, og godkjenn den.",
     };
 
@@ -76,7 +106,7 @@ public static class HeadlessE2ePresentation
         flow.LastResult is { } r ? StatusText(r) + (flow.LastResultCause is { Length: > 0 } c ? $" · {c}" : "") : "Ikke kjørt";
 
     public static string LastResultTooltip(HeadlessE2eFlowView flow) =>
-        flow.LastResult is { } r ? $"{StatusTooltip(r)}{(flow.LastResultAt is { } at ? $" (kjøring {at.ToLocalTime():dd.MM.yyyy HH:mm})" : "")}" : "Flyten finnes ikke i noen importert TRX-fil ennå";
+        flow.LastResult is { } r ? $"{StatusTooltip(r)}{(flow.LastResultAt is { } at ? $" (kjøring {at.ToLocalTime():dd.MM.yyyy HH:mm})" : "")}" : "Testflyten finnes ikke i noen importert TRX-fil ennå";
 
     public static string SavedCallText(HeadlessE2eSavedCallView call) =>
         $"{call.Name} · {call.SubGroup} · {call.StatusCode} · lagret {call.SavedAt.ToLocalTime():dd.MM.yyyy HH:mm}";

@@ -1,10 +1,14 @@
 @* 2026-12-09 (user: «seeded data or panel or row should have seed badge»): the one mark for anything BirkNext seeded — a testplan, Test Data,
    a project's sources. A Tag with the plant icon; Text is the caller's language («Seeded», «Fra BirkNext»), Title says WHEN it is seeded and what
    happens after a delete or a reset (also read by screen readers). Seeded things are always editable, so the mark never means «read-only». *@
-<Tag Color="UiColor.Success" Icon="IconName.Plant" Text="@Text" Size="@Size" Class="@UiClass.Join("ui-seed-tag", Class)" Title="@Title" role="note"
+<Tag Color="@(Shared ? UiColor.Brand1 : UiColor.Success)" Icon="@(Shared ? IconName.PadlockLocked : IconName.Plant)" Text="@Text" Size="@Size" Class="@UiClass.Join("ui-seed-tag", Class)" Title="@Title" role="note"
      aria-label="@(Title is { Length: > 0 } t ? $"{Text}. {t}" : Text)" @attributes="AdditionalAttributes" />
 
+@* 2026-12-14 (Testflyt): Shared = the protected («felles») variant of the same badge — a padlock instead of the plant, «Fra BirkNext · felles»;
+   read-only things (a protected testflyt) say so in the Title. One badge for both, never two. *@
 @code {
+    /// <summary>The protected («felles») variant: padlock icon and brand colour; the Title says what that means.</summary>
+    [Parameter] public bool Shared { get; set; }
     [Parameter] public string Text { get; set; } = "Seeded";
     /// <summary>When it is seeded and what a delete or reset does, e.g. «Seeded when M2LB is imported. Deleted stays deleted until Restore.»</summary>
     [Parameter] public string? Title { get; set; }

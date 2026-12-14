@@ -977,6 +977,8 @@
                                     </div>
                                 }
 
+                                @* 2026-12-14 (Testflyt): «Klar for generering» and «Brukt i testflyt» on a technical case. *@
+                                @if (Technical && _plan is { } tfPlan) { <BirkNext.Web.Components.TestflowCaseStatus PlanId="@tfPlan.Id" CaseId="@current.Source.ScenarioId" Revision="@tfPlan.Revision" /> }
                                 @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current), _activeEnvironment); }
                                 @* 2026-12-08 (user: «testilfelle form should be stylish - not old school UI and we need to remove noise»): the case is cards —
                                    «Hva testes» (title, purpose), «Før du starter» (folded), the steps, the classification with one suggestion bar, and «Mer» (folded). *@

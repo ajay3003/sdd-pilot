@@ -34,6 +34,16 @@ public interface IHeadlessE2eApiService
     Task<(HeadlessE2eSetupCheck? View, string? Error)> SetupCheckAsync(CancellationToken ct = default);
     Task<(HeadlessE2eSendCheck? View, string? Error)> SendCheckAsync(string previewId, CancellationToken ct = default);
     Task<string?> PipelineCreatedAsync(bool created, CancellationToken ct = default);
+    // 2026-12-14 Testflyt: the selected project's testplans (cases a testflyt step refers to), «Ny testflyt › Fra testplan», «Oppdater fra
+    // testtilfellet», «Lag kopi», «Tilbakestill til BirkNext-versjonen».
+    /// <summary>The project whose testplans the testflyter read (sent as <c>?project=</c> with every request; the backend remembers it).</summary>
+    void UseProject(string? project);
+    Task<(TestflowCasesView? View, string? Error)> TestflowCasesAsync(CancellationToken ct = default);
+    Task<HeadlessE2eProposeResult> ProposeFromCasesAsync(TestflowFromCasesRequest request, CancellationToken ct = default);
+    Task<(HeadlessE2eRefreshPreview? View, string? Error)> CaseRefreshPreviewAsync(string flowId, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> CaseRefreshAsync(string flowId, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> CopyFlowAsync(string flowId, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> ResetFlowAsync(string flowId, CancellationToken ct = default);
 }
 
 public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiService
@@ -41,6 +51,37 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string Base = "api/headless-e2e";
     private const string Area = "Headless E2E";
+    private string? _project;
+
+    public void UseProject(string? project) => _project = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
+
+    /// <summary>The request address with the selected project (<c>?project=</c>) when there is one.</summary>
+    private string Q(string path) => _project is null ? path : path + (path.Contains('?') ? "&" : "?") + "project=" + Uri.EscapeDataString(_project);
+
+    public Task<(TestflowCasesView? View, string? Error)> TestflowCasesAsync(CancellationToken ct = default) => GetAsync<TestflowCasesView>("testflow-cases", ct);
+
+    public async Task<HeadlessE2eProposeResult> ProposeFromCasesAsync(TestflowFromCasesRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync(Q($"{Base}/flows/from-cases"), request, Json, ct);
+            if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eProposeResult>(Json, ct) ?? new(false, "Tomt svar.", null, [], []);
+            return new(false, $"BirkNext kunne ikke lage testflyten (HTTP {(int)response.StatusCode}).", null, [], []);
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/flows/from-cases", ct).UserMessage, null, [], []); }
+    }
+
+    public Task<(HeadlessE2eRefreshPreview? View, string? Error)> CaseRefreshPreviewAsync(string flowId, CancellationToken ct = default) =>
+        GetAsync<HeadlessE2eRefreshPreview>($"flows/{Uri.EscapeDataString(flowId)}/case-refresh", ct);
+
+    public Task<HeadlessE2eFlowActionResult> CaseRefreshAsync(string flowId, CancellationToken ct = default) =>
+        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/case-refresh", null, "Testflyten ble ikke oppdatert", ct);
+
+    public Task<HeadlessE2eFlowActionResult> CopyFlowAsync(string flowId, CancellationToken ct = default) =>
+        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/copy", null, "Kopien ble ikke laget", ct);
+
+    public Task<HeadlessE2eFlowActionResult> ResetFlowAsync(string flowId, CancellationToken ct = default) =>
+        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/reset", null, "Testflyten ble ikke tilbakestilt", ct);
 
     public Task<(HeadlessE2eOverview? View, string? Error)> OverviewAsync(CancellationToken ct = default) => GetAsync<HeadlessE2eOverview>("overview", ct);
     public Task<(HeadlessE2eSettingsView? View, string? Error)> SettingsAsync(CancellationToken ct = default) => GetAsync<HeadlessE2eSettingsView>("settings", ct);
@@ -53,7 +94,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PutAsJsonAsync($"{Base}/settings", update, Json, ct);
+            using var response = await http.PutAsJsonAsync(Q($"{Base}/settings"), update, Json, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<HeadlessE2eSettingsView>(Json, ct), []);
             var text = await response.Content.ReadAsStringAsync(ct);
             try
@@ -71,7 +112,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsync($"{Base}/prepare", null, ct);
+            using var response = await http.PostAsync(Q($"{Base}/prepare"), null, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2ePrepareResult>(Json, ct) ?? new() { State = HeadlessE2ePrepareState.Failed, Message = "Tomt svar." };
             return new() { State = HeadlessE2ePrepareState.Failed, Message = $"BirkNext kunne ikke generere (HTTP {(int)response.StatusCode})." };
         }
@@ -85,7 +126,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsJsonAsync($"{Base}/send", request, Json, ct);
+            using var response = await http.PostAsJsonAsync(Q($"{Base}/send"), request, Json, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eSendResult>(Json, ct) ?? new() { Message = "Tomt svar." };
             return new() { Message = $"BirkNext kunne ikke sende (HTTP {(int)response.StatusCode})." };
         }
@@ -96,7 +137,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsJsonAsync($"{Base}/runs", new HeadlessE2eImportRequest(fileName, Convert.ToBase64String(content)), Json, ct);
+            using var response = await http.PostAsJsonAsync(Q($"{Base}/runs"), new HeadlessE2eImportRequest(fileName, Convert.ToBase64String(content)), Json, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eImportResult>(Json, ct) ?? new(false, "Tomt svar.", null);
             return new(false, $"Filen ble ikke importert (HTTP {(int)response.StatusCode}).", null);
         }
@@ -111,9 +152,9 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsJsonAsync($"{Base}/flows/propose", request, Json, ct);
+            using var response = await http.PostAsJsonAsync(Q($"{Base}/flows/propose"), request, Json, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eProposeResult>(Json, ct) ?? new(false, "Tomt svar.", null, [], []);
-            return new(false, $"BirkNext kunne ikke foreslå en flyt (HTTP {(int)response.StatusCode}).", null, [], []);
+            return new(false, $"BirkNext kunne ikke foreslå en testflyt (HTTP {(int)response.StatusCode}).", null, [], []);
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/flows/propose", ct).UserMessage, null, [], []); }
     }
@@ -122,15 +163,15 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
         FlowActionAsync(HttpMethod.Put, $"{Base}/flows/{Uri.EscapeDataString(flowId)}", edit, "Endringene ble ikke lagret", ct);
 
     public Task<HeadlessE2eFlowActionResult> ApproveFlowAsync(string flowId, HeadlessE2eApproveRequest request, CancellationToken ct = default) =>
-        FlowActionAsync(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/approve", request, "Flyten ble ikke godkjent", ct);
+        FlowActionAsync(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/approve", request, "Testflyten ble ikke godkjent", ct);
 
     public async Task<string?> DeleteFlowAsync(string flowId, CancellationToken ct = default)
     {
         var path = $"{Base}/flows/{Uri.EscapeDataString(flowId)}";
         try
         {
-            using var response = await http.DeleteAsync(path, ct);
-            return response.IsSuccessStatusCode ? null : $"Flyten ble ikke slettet (HTTP {(int)response.StatusCode}).";
+            using var response = await http.DeleteAsync(Q(path), ct);
+            return response.IsSuccessStatusCode ? null : $"Testflyten ble ikke slettet (HTTP {(int)response.StatusCode}).";
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return BackendRequestClassifier.FromException(Area, e, "DELETE " + path, ct).UserMessage; }
     }
@@ -141,9 +182,9 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsJsonAsync($"{Base}/flows/from-code", request, Json, ct);
+            using var response = await http.PostAsJsonAsync(Q($"{Base}/flows/from-code"), request, Json, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eProposeResult>(Json, ct) ?? new(false, "Tomt svar.", null, [], []);
-            return new(false, $"BirkNext kunne ikke lage flyten (HTTP {(int)response.StatusCode}).", null, [], []);
+            return new(false, $"BirkNext kunne ikke lage testflyten (HTTP {(int)response.StatusCode}).", null, [], []);
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/flows/from-code", ct).UserMessage, null, [], []); }
     }
@@ -152,7 +193,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
         GetAsync<HeadlessE2eRefreshPreview>($"flows/{Uri.EscapeDataString(flowId)}/refresh", ct);
 
     public Task<HeadlessE2eFlowActionResult> RefreshAsync(string flowId, CancellationToken ct = default) =>
-        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/refresh", null, "Flyten ble ikke oppdatert", ct);
+        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/refresh", null, "Testflyten ble ikke oppdatert", ct);
 
     public Task<(HeadlessE2eSetupCheck? View, string? Error)> SetupCheckAsync(CancellationToken ct = default) => PostForAsync<HeadlessE2eSetupCheck>("setup-check", ct);
 
@@ -164,7 +205,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
         var path = $"{Base}/pipeline-created?created={(created ? "true" : "false")}";
         try
         {
-            using var response = await http.PutAsync(path, null, ct);
+            using var response = await http.PutAsync(Q(path), null, ct);
             return response.IsSuccessStatusCode ? null : $"Ble ikke lagret (HTTP {(int)response.StatusCode}).";
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return BackendRequestClassifier.FromException(Area, e, "PUT " + path, ct).UserMessage; }
@@ -174,7 +215,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.PostAsync($"{Base}/{path}", null, ct);
+            using var response = await http.PostAsync(Q($"{Base}/{path}"), null, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(Json, ct), null);
             return (null, $"Sjekken kunne ikke kjøres (HTTP {(int)response.StatusCode}).");
         }
@@ -185,7 +226,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body, options: Json) };
+            using var request = new HttpRequestMessage(method, Q(path)) { Content = JsonContent.Create(body, options: Json) };
             using var response = await http.SendAsync(request, ct);
             if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eFlowActionResult>(Json, ct) ?? new(false, "Tomt svar.", null, []);
             return new(false, $"{failed} (HTTP {(int)response.StatusCode}).", null, []);
@@ -197,7 +238,7 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
     {
         try
         {
-            using var response = await http.GetAsync($"{Base}/{path}", ct);
+            using var response = await http.GetAsync(Q($"{Base}/{path}"), ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(Json, ct), null);
             return (null, $"Kunne ikke lese Headless E2E (HTTP {(int)response.StatusCode}).");
         }

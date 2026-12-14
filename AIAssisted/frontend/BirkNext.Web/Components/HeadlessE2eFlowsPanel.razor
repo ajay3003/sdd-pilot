@@ -6,20 +6,21 @@
 @inject IJSRuntime JS
 
 @*
-    2026-12-14 Headless E2E phase 2 «Flyter» (Norwegian, kit only). Setup above the action: the tester picks saved real calls (AQR › Real calls of
-    the QA environment on Oppsett), orders them and names the flow; «Foreslå flyt» stores a draft. Below: the flows with source, status (Utkast /
+    2026-12-14 Headless E2E phase 2 «Testflyter» (Norwegian, kit only). Setup above the action: the tester picks saved real calls (AQR › Real calls of
+    the QA environment on Oppsett), orders them and names the flow; «Foreslå testflyt» stores a draft. Below: the flows with source, status (Utkast /
     Godkjent / Utdatert — never greener than the details) and last result; each flow shows its steps, variables (from step + JSON path, used where),
     checks, Test Data inputs and role, and can be edited (rename, reorder or remove steps, checks on/off, Test Data per input), approved («Godkjenn
-    flyt», only approved flows are generated) and deleted. Nothing is sent to QA from here.
+    testflyt», only approved flows are generated) and deleted. Nothing is sent to QA from here.
     Integration flows (2026-12-14, «Skolenærvær rapport»): the chain as a kit StepList — per stage its kind, system, identity, wait limit
     («antatt» when it is BirkNext's default), what it follows and whether BirkNext can observe it («Ikke observerbar» says why) — with «Endrer
-    data i TT02/QA» and an extra confirmation «Denne flyten oppretter data» before «Godkjenn flyt». The stages are shipped by BirkNext; an edit
+    data i TT02/QA» and an extra confirmation «Denne testflyten oppretter data» before «Godkjenn testflyt». The stages are shipped by BirkNext; an edit
     changes only name, description and role, and the child and reporter are chosen on Oppsett.
 *@
 <section class="hlf" aria-labelledby="he-flows-h" data-testid="he-flows">
-    <h2 id="he-flows-h">Flyter</h2>
-    <p class="hlf-muted">Flytene BirkNext lager tester for. Flyter fra lagrede kall leser bare (ingen data endres), og inndata hentes fra Test Data, aldri skrevet inn i testen. Integrasjonsflyter (merket «Integrasjon») sender inn i Altinn TT02 og endrer data; de kjøres bare om natten. Bare godkjente flyter genereres.</p>
+    <h2 id="he-flows-h">Testflyter</h2>
+    <p class="hlf-muted">Testflytene BirkNext lager tester for. Testflyter fra lagrede kall leser bare (ingen data endres), og inndata hentes fra Test Data, aldri skrevet inn i testen. Integrasjonsflyter (merket «Integrasjon») sender inn i Altinn TT02 og endrer data; de kjøres bare om natten. Bare godkjente testflyter genereres.</p>
 
+    @FromPlanSection()
     @NewFlowSection()
     @FromCodeSection()
 
@@ -29,26 +30,26 @@
     }
     @if (_refused.Count > 0)
     {
-        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Ikke tatt med (flyten skal bare lese)" data-testid="he-propose-refused">
+        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Ikke tatt med (testflyten skal bare lese)" data-testid="he-propose-refused">
             <ul class="hlf-list">@foreach (var r in _refused) { <li data-call="@r.CallId"><strong>@r.Name</strong>: @r.Reason</li> }</ul>
         </Alert>
     }
 
-    <h3 class="hlf-h3">Alle flyter (@Flows.Count)</h3>
+    <h3 class="hlf-h3">Alle testflyter (@Flows.Count)</h3>
     @if (Flows.Count == 0)
     {
-        <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt fra lagrede kall eller fra koden over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." Compact="true" />
+        <EmptyState Icon="IconName.Branching" Title="Ingen testflyter" Message="Lag en testflyt fra lagrede kall eller fra koden over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." Compact="true" />
     }
     else
     {
-        <Table Caption="Flyter" Zebra="true" Compact="true" Stacked="true" data-testid="he-flow-table">
-            <thead><tr><th scope="col">Flyt</th><th scope="col">Kilde</th><th scope="col">Status</th><th scope="col">Siste resultat</th></tr></thead>
+        <Table Caption="Testflyter" Zebra="true" Compact="true" Stacked="true" data-testid="he-flow-table">
+            <thead><tr><th scope="col">Testflyt</th><th scope="col">Kilde</th><th scope="col">Status</th><th scope="col">Siste resultat</th></tr></thead>
             <tbody>
                 @foreach (var flow in Flows)
                 {
                     <tr data-testid="he-flow-row" data-flow="@flow.FlowId" data-state="@flow.State">
-                        <th scope="row"><span class="hlf-row"><Button Variant="ButtonVariant.Link" Href="@($"#{Anchor(flow)}")" Title="Gå til flyten under">@flow.Name</Button>@if (flow.IsIntegration) { <Tag Text="@H.IntegrationTag" Color="UiColor.Warning" Title="@H.IntegrationTagTooltip" data-testid="he-flow-integration" /> }</span></th>
-                        <td><span class="hlf-row">@flow.SourceText @if (flow.Seeded) { <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes; en slettet flyt kommer bare tilbake med «Gjenopprett manglende»" /> }</span></td>
+                        <th scope="row"><span class="hlf-row"><Button Variant="ButtonVariant.Link" Href="@($"#{Anchor(flow)}")" Title="Gå til testflyten under">@flow.Name</Button>@if (flow.IsIntegration) { <Tag Text="@H.IntegrationTag" Color="UiColor.Warning" Title="@H.IntegrationTagTooltip" data-testid="he-flow-integration" /> }</span></th>
+                        <td><span class="hlf-row">@flow.SourceText @SeedBadge(flow)</span></td>
                         <td><Tag Text="@H.StateText(flow.State)" Color="@H.StateColor(flow)" Title="@H.StateTooltip(flow)" data-testid="he-flow-state" /></td>
                         <td><Tag Text="@H.LastResultText(flow)" Color="@(flow.LastResult is { } r ? H.Color(r) : UiColor.Neutral)" Title="@H.LastResultTooltip(flow)" data-testid="he-flow-last-result" /></td>
                     </tr>
@@ -123,25 +124,26 @@
         (_source, _sourceError) = await Api.SourceAsync();
         var (settings, _) = await Api.SettingsAsync();
         _identities = settings?.Identities ?? [];
+        (_cases, _casesError) = await Api.TestflowCasesAsync();
     }
 
-    // ── Ny flyt fra koden eller for hånd ──────────────────────────────────────────────────────────────────────────────────────
+    // ── Ny testflyt fra koden eller for hånd ──────────────────────────────────────────────────────────────────────────────────────
 
     private string? FromPageDisabledReason => _busy ? "Venter på BirkNext …"
         : _source is not { Problem: null } ? "Ingen kode er importert ennå."
         : _page.Length == 0 ? "Velg en side."
-        : string.IsNullOrWhiteSpace(_codeName) ? "Gi flyten et navn."
+        : string.IsNullOrWhiteSpace(_codeName) ? "Gi testflyten et navn."
         : null;
 
     private string? FromOpsDisabledReason => _busy ? "Venter på BirkNext …"
         : _source is not { Problem: null } ? "Ingen kode er importert ennå."
         : _ops.Count == 0 ? "Velg minst én operasjon."
-        : string.IsNullOrWhiteSpace(_codeName) ? "Gi flyten et navn."
+        : string.IsNullOrWhiteSpace(_codeName) ? "Gi testflyten et navn."
         : null;
 
     private RenderFragment FromCodeSection() => __builder =>
     {
-        <Details Summary="Ny flyt fra koden eller for hånd" Quiet="true" data-testid="he-from-code"
+        <Details Summary="Ny testflyt fra koden eller for hånd" Quiet="true" data-testid="he-from-code"
                  SummaryTitle="Bruk operasjonene i den importerte M2LB-koden (GraphQL-skjema, spørringene i frontend, OpenAPI og sidenes API-kall)">
             <p class="hlf-muted">BirkNext leser operasjonene fra M2LB-koden du har importert under Prosjektkilder. Velg en side for å få kallene den gjør i rekkefølge, eller velg operasjoner selv. Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og årsaken står ved den. Forslaget blir et Utkast merket «Forslag fra kode».</p>
             @if (_sourceError is { } error)
@@ -157,7 +159,7 @@
             else if (_source is { } source)
             {
                 <p class="hlf-muted" data-testid="he-source-snapshot">Fra @source.SnapshotText · @source.Operations.Count operasjoner · @source.Pages.Count sider</p>
-                <TextInput Label="Navn på flyten" Help="Blir navnet på testen i M2lbE2eTests" @bind-Value="_codeName" TestId="he-code-name" />
+                <TextInput Label="Navn på testflyten" Help="Blir navnet på testen i M2lbE2eTests" @bind-Value="_codeName" TestId="he-code-name" />
                 <Checkbox Label="Legg til et negativt oppslag" Checked="@_addNegative" CheckedChanged="on => _addNegative = on"
                           Description="Et ekstra steg med en verdi som aldri finnes (Test Data › negative-verdier): 404 eller tomt svar er bestått, en serverfeil er feilet." TestId="he-code-negative" />
                 @if (source.Pages.Count > 0)
@@ -167,7 +169,7 @@
                             Value="@_page" ValueChanged="v => _page = v" TestId="he-code-page" />
                     <ActionBar Label="Fra siden" DisabledReason="@FromPageDisabledReason" WhyTestId="he-code-page-why">
                         <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="() => FromCodeAsync(page: true, manual: false)" Busy="@_busy" Disabled="@(FromPageDisabledReason is not null)"
-                                Title="@(FromPageDisabledReason ?? "Lager et utkast fra kallene på siden. Ingenting sendes til QA.")" data-testid="he-code-propose-page">Foreslå flyt fra siden</Button>
+                                Title="@(FromPageDisabledReason ?? "Lager et utkast fra kallene på siden. Ingenting sendes til QA.")" data-testid="he-code-propose-page">Foreslå testflyt fra siden</Button>
                     </ActionBar>
                 }
                 <p class="hlf-label">Eller velg operasjoner</p>
@@ -183,9 +185,9 @@
                 </ul>
                 <ActionBar Label="Fra operasjoner" DisabledReason="@FromOpsDisabledReason" WhyTestId="he-code-ops-why">
                     <Button Icon="IconName.Plus" OnClick="() => FromCodeAsync(page: false, manual: false)" Busy="@_busy" Disabled="@(FromOpsDisabledReason is not null)"
-                            Title="@(FromOpsDisabledReason ?? "Foreslår en flyt fra operasjonene du valgte, i den rekkefølgen du valgte dem")" data-testid="he-code-propose-ops">Foreslå flyt</Button>
+                            Title="@(FromOpsDisabledReason ?? "Foreslår en testflyt fra operasjonene du valgte, i den rekkefølgen du valgte dem")" data-testid="he-code-propose-ops">Foreslå testflyt</Button>
                     <Button Icon="IconName.Pencil" OnClick="() => FromCodeAsync(page: false, manual: true)" Busy="@_busy" Disabled="@(FromOpsDisabledReason is not null)"
-                            Title="@(FromOpsDisabledReason ?? "Lager en manuell flyt du fyller ut selv under «Endre flyt»: Test Data per inngang, sjekker og identitet")" data-testid="he-code-manual">Lag flyt for hånd</Button>
+                            Title="@(FromOpsDisabledReason ?? "Lager en manuell testflyt du fyller ut selv under «Endre testflyt»: Test Data per inngang, sjekker og identitet")" data-testid="he-code-manual">Lag testflyt for hånd</Button>
                 </ActionBar>
             }
         </Details>
@@ -239,7 +241,7 @@
     private RenderFragment RefreshView(HeadlessE2eFlowView flow) => __builder =>
     {
         <Alert Severity="AlertSeverity.Warning" Live="false" Title="Utdatert: operasjonen er endret i et nyere lagret kall" data-testid="he-flow-outdated">
-            <p>Se forskjellen før du oppdaterer. Etter oppdateringen er flyten et Utkast, og endringen står i merknadene; den godkjennes aldri av seg selv.</p>
+            <p>Se forskjellen før du oppdaterer. Etter oppdateringen er testflyten et Utkast, og endringen står i merknadene; den godkjennes aldri av seg selv.</p>
             @if (_refreshFlow != flow.FlowId)
             {
                 <Button Icon="IconName.ArrowsCirclepath" OnClick="() => ShowRefreshAsync(flow)" Busy="@_busy" Disabled="@_busy" Title="Viser den gamle og den nye operasjonen per steg. Ingenting endres ennå" data-testid="he-refresh-preview">Oppdater fra nyeste kall</Button>
@@ -253,16 +255,194 @@
                 }
                 <ActionBar Label="Oppdater" DisabledReason="@(preview.CanRefresh ? null : preview.Message)">
                     <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => RefreshAsync(flow)" Busy="@_busy" Disabled="@(_busy || !preview.CanRefresh)"
-                            Title="@(preview.CanRefresh ? "Tar inn de nyeste kallene. Flyten blir et Utkast som du godkjenner på nytt" : preview.Message)" data-testid="he-refresh">Oppdater flyten</Button>
+                            Title="@(preview.CanRefresh ? "Tar inn de nyeste kallene. Testflyten blir et Utkast som du godkjenner på nytt" : preview.Message)" data-testid="he-refresh">Oppdater testflyten</Button>
                     <Button OnClick="() => (_refresh, _refreshFlow) = (null, null)" Disabled="@_busy" Title="Lukker forskjellen uten å endre noe" data-testid="he-refresh-cancel">Avbryt</Button>
                 </ActionBar>
             }
         </Alert>
     };
 
-    private static string Anchor(HeadlessE2eFlowView flow) => "flyt-" + flow.FlowId.Replace(':', '-');
+    // ── Testflyt fra testplan (2026-12-14) ───────────────────────────────────────────────────────────────────────────────────────────
 
-    // ── Ny flyt fra lagrede kall ──────────────────────────────────────────────────────────────────────────────────────────────
+    private TestflowCasesView? _cases;
+    private string? _casesError;
+    private string _planId = "";
+    private readonly HashSet<string> _chosenCases = [];
+    private string _planFlowName = "";
+    private HeadlessE2eRefreshPreview? _caseRefresh;
+    private string? _caseRefreshFlow;
+
+    /// <summary>The case in Teknisk testing (the plan editor opens it).</summary>
+    private static string CaseHref(TestflowCoverView c) => $"/{TechnicalTestingPresentation.PlanRoute}?draft={c.PlanId}&case={Uri.EscapeDataString(c.CaseId)}";
+
+    private RenderFragment SeedBadge(HeadlessE2eFlowView flow) => __builder =>
+    {
+        @if (flow.Protected)
+        {
+            <SeedTag Text="Fra BirkNext · felles" Shared="true" Title="Felles testflyt fra BirkNext: kan ikke endres eller slettes. Bruk «Lag kopi» for å endre den" data-testid="he-flow-protected" />
+        }
+        else if (flow.Seeded)
+        {
+            <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes; en slettet testflyt kommer bare tilbake med «Gjenopprett manglende». «Tilbakestill til BirkNext-versjonen» setter den tilbake" data-testid="he-flow-seeded" />
+        }
+    };
+
+    private TestflowPlanView? ChosenPlan => _cases?.Plans.FirstOrDefault(p => p.PlanId.ToString() == _planId);
+
+    private string? FromPlanDisabledReason => _busy ? "Venter på BirkNext …"
+        : _cases is null ? "Testplanene kunne ikke leses."
+        : ChosenPlan is null ? "Velg en testplan."
+        : _chosenCases.Count == 0 ? "Velg minst ett testtilfelle som er klart for generering."
+        : string.IsNullOrWhiteSpace(_planFlowName) ? "Gi testflyten et navn."
+        : null;
+
+    private static UiColor ReadinessColor(TestflowReadinessState state) => state switch
+    {
+        TestflowReadinessState.Ready => UiColor.Success,
+        TestflowReadinessState.ReadyWithLimits => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
+
+    private RenderFragment FromPlanSection() => __builder =>
+    {
+        <Details Summary="Ny testflyt fra testplan" Quiet="true" data-testid="he-from-plan"
+                 SummaryTitle="Velg testtilfeller fra en testplan i Teknisk testing; stegene viser til testtilfellene og følger testplanens rekkefølge">
+            <p class="hlf-muted">Hvert steg viser til et teknisk testtilfelle (for eksempel US51990-01): kallet, Test Data og sjekkene hentes fra testtilfellet. Testflyten legger bare til rekkefølgen, variabler mellom stegene, identitet per steg og egne sjekker. Endres testtilfellet senere, blir testflyten «Utdatert». Bare testtilfeller som er «Klar for generering» kan velges.</p>
+            @if (_casesError is { } error)
+            {
+                <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-cases-error">@error</Alert>
+            }
+            else if (_cases is { Problem: { } problem })
+            {
+                <Alert Severity="AlertSeverity.Info" Live="false" data-testid="he-cases-problem">@problem</Alert>
+            }
+            else if (_cases is { } cases)
+            {
+                <Select Label="Testplan" Items="@([new Select.Item("", "Velg testplan"), .. cases.Plans.Select(p => new Select.Item(p.PlanId.ToString(), p.PlanName))])"
+                        Value="@_planId" ValueChanged="v => { _planId = v; _chosenCases.Clear(); }" TestId="he-from-plan-plan" />
+                @if (ChosenPlan is { } plan)
+                {
+                    <ul class="hlf-calls" data-testid="he-plan-cases">
+                        @foreach (var c in plan.Cases.Where(x => !x.Removed && x.Technical))
+                        {
+                            <li data-testid="he-plan-case" data-case="@c.CaseId" data-state="@c.State">
+                                <Checkbox Label="@($"{c.Display} – {c.Title}")" Checked="@_chosenCases.Contains(c.CaseId)"
+                                          CheckedChanged="on => { if (on) _chosenCases.Add(c.CaseId); else _chosenCases.Remove(c.CaseId); }"
+                                          Disabled="@(c.State == TestflowReadinessState.NotReady || _busy)" Description="@(c.State == TestflowReadinessState.Ready ? null : c.ReadinessDetail)"
+                                          title="@c.ReadinessDetail" TestId="@($"he-plan-case-{c.CaseId}")" />
+                                <span class="hlf-row">
+                                    <Tag Text="@c.ReadinessText" Color="@ReadinessColor(c.State)" Title="@c.ReadinessDetail" data-testid="he-case-readiness" />
+                                    @foreach (var use in c.UsedIn) { <Tag Text="@($"Brukt i {use.FlowName}, steg {use.Step}")" Title="Testflyten som allerede viser til dette testtilfellet" /> }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <p class="hlf-muted">Stegene får testplanens rekkefølge. Leser et senere testtilfelle en verdi et tidligere svar har (for eksempel barnRegistreringId), foreslår BirkNext en variabel i stedet for Test Data; forslaget står i merknadene.</p>
+                    <TextInput Label="Navn på testflyten" Help="Blir navnet på testen i M2lbE2eTests, f.eks. «Skoletjeneste US 51990»" @bind-Value="_planFlowName" TestId="he-from-plan-name" />
+                    <ActionBar Label="Lag testflyt" DisabledReason="@FromPlanDisabledReason" WhyTestId="he-from-plan-why">
+                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="FromPlanAsync" Busy="@_busy" Disabled="@(FromPlanDisabledReason is not null)"
+                                Title="@(FromPlanDisabledReason ?? "Lager et utkast der hvert steg viser til et testtilfelle. Ingenting sendes til QA.")" data-testid="he-from-plan-make">Lag testflyt</Button>
+                    </ActionBar>
+                }
+            }
+        </Details>
+    };
+
+    private async Task FromPlanAsync()
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.ProposeFromCasesAsync(new TestflowFromCasesRequest(_planFlowName.Trim(), Guid.Parse(_planId), [.. _chosenCases]));
+            (_message, _messageOk, _refused) = (result.Message, result.Created, result.Refused);
+            if (result.Created && result.Flow is { } flow)
+            {
+                _chosenCases.Clear();
+                _planFlowName = "";
+                await FlowsChanged.InvokeAsync([.. Flows, flow]);
+                (_cases, _casesError) = await Api.TestflowCasesAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private RenderFragment CaseRefreshView(HeadlessE2eFlowView flow) => __builder =>
+    {
+        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Utdatert: et testtilfelle testflyten viser til er endret" data-testid="he-flow-case-outdated">
+            <p>Se forskjellen før du oppdaterer. Etter oppdateringen er testflyten et Utkast; variabler, identitet og sjekkene du har lagt til, beholdes. Den godkjennes aldri av seg selv.</p>
+            @if (flow.Protected)
+            {
+                <p class="hlf-muted">Testflyten er felles og kan ikke endres. Bruk «Lag kopi» og oppdater kopien.</p>
+            }
+            else if (_caseRefreshFlow != flow.FlowId)
+            {
+                <Button Icon="IconName.ArrowsCirclepath" OnClick="() => ShowCaseRefreshAsync(flow)" Busy="@_busy" Disabled="@_busy" Title="Viser steget slik det er og slik testtilfellet er nå. Ingenting endres ennå" data-testid="he-case-refresh-preview">Oppdater fra testtilfellet</Button>
+            }
+            else if (_caseRefresh is { } preview)
+            {
+                <p class="hlf-muted" data-testid="he-case-refresh-message">@preview.Message</p>
+                @foreach (var step in preview.Steps.Where(st => st.Changed))
+                {
+                    <DiffView Path="@step.Name" Diff="@DiffText(step)" Truncated="false" EmptyText="Ingen endring." TruncatedText="" CountsTooltip="Linjer i steget nå (−) og fra testtilfellet (+)" data-testid="he-case-refresh-diff" />
+                }
+                <ActionBar Label="Oppdater" DisabledReason="@(preview.CanRefresh ? null : preview.Message)">
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => CaseRefreshAsync(flow)" Busy="@_busy" Disabled="@(_busy || !preview.CanRefresh)"
+                            Title="@(preview.CanRefresh ? "Tar inn testtilfellene slik de er nå. Testflyten blir et Utkast som du godkjenner på nytt" : preview.Message)" data-testid="he-case-refresh">Oppdater testflyten</Button>
+                    <Button OnClick="() => (_caseRefresh, _caseRefreshFlow) = (null, null)" Disabled="@_busy" Title="Lukker forskjellen uten å endre noe" data-testid="he-case-refresh-cancel">Avbryt</Button>
+                </ActionBar>
+            }
+        </Alert>
+    };
+
+    private async Task ShowCaseRefreshAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var (preview, error) = await Api.CaseRefreshPreviewAsync(flow.FlowId);
+            (_caseRefresh, _caseRefreshFlow) = (preview, flow.FlowId);
+            if (error is not null) (_message, _messageOk) = (error, false);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CaseRefreshAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.CaseRefreshAsync(flow.FlowId);
+            (_caseRefresh, _caseRefreshFlow) = (null, null);
+            await Done(result);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task CopyAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.CopyFlowAsync(flow.FlowId);
+            (_message, _messageOk, _refused) = (result.Problems.Count > 0 ? $"{result.Message} {string.Join(" ", result.Problems)}" : result.Message, result.Ok, []);
+            if (result.Ok && result.Flow is { } copy) await FlowsChanged.InvokeAsync([.. Flows, copy]);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ResetAsync(HeadlessE2eFlowView flow)
+    {
+        var yes = await Services.ConfirmAsync(JS, new ConfirmOptions($"Tilbakestille «{flow.Name}» til BirkNext-versjonen?",
+            "Endringene dine i denne testflyten forsvinner. Andre testflyter berøres ikke.", "Tilbakestill", "Avbryt"));
+        if (!yes) return;
+        _busy = true;
+        try { await Done(await Api.ResetFlowAsync(flow.FlowId)); }
+        finally { _busy = false; }
+    }
+
+    private static string Anchor(HeadlessE2eFlowView flow) => "testflyt-" + flow.FlowId.Replace(':', '-');
+
+    // ── Ny testflyt fra lagrede kall ──────────────────────────────────────────────────────────────────────────────────────────────
 
     private IReadOnlyList<HeadlessE2eSavedCallView> Chosen =>
         [.. _chosen.Select(id => _calls?.Calls.FirstOrDefault(c => c.Id == id)).OfType<HeadlessE2eSavedCallView>()];
@@ -271,7 +451,7 @@
         : _calls is null ? "De lagrede kallene kunne ikke leses."
         : _calls.Problem is { } p ? p
         : _chosen.Count == 0 ? "Velg minst ett lagret kall."
-        : string.IsNullOrWhiteSpace(_newName) ? "Gi flyten et navn."
+        : string.IsNullOrWhiteSpace(_newName) ? "Gi testflyten et navn."
         : null;
 
     private void Toggle(string id, bool on)
@@ -282,9 +462,9 @@
 
     private RenderFragment NewFlowSection() => __builder =>
     {
-        <Details Summary="Ny flyt fra lagrede kall" Quiet="true" Open="@(Flows.Count <= 1)" data-testid="he-new-flow"
+        <Details Summary="Ny testflyt fra lagrede kall" Quiet="true" Open="@(Flows.Count <= 1)" data-testid="he-new-flow"
                  SummaryTitle="Velg kall du har lagret i API Quality Review › Real calls; BirkNext foreslår steg, variabler, sjekker og Test Data">
-            <p class="hlf-muted">Lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> mens du går gjennom flyten i QA (med verdier på). Bare lesende kall kan være med: GET og GraphQL query. Innlogging og informasjonskapsler tas aldri med, og verdier fra svarene blir aldri fasit; testbarnet hentes fra Test Data.</p>
+            <p class="hlf-muted">Lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> mens du går gjennom testflyten i QA (med verdier på). Bare lesende kall kan være med: GET og GraphQL query. Innlogging og informasjonskapsler tas aldri med, og verdier fra svarene blir aldri fasit; testbarnet hentes fra Test Data.</p>
             @if (_callsError is { } error)
             {
                 <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-saved-calls-error">@error</Alert>
@@ -308,16 +488,16 @@
                 </ul>
                 @if (_chosen.Count > 1)
                 {
-                    <p class="hlf-label">Rekkefølge i flyten</p>
+                    <p class="hlf-label">Rekkefølge i testflyten</p>
                     <ReorderList TItem="HeadlessE2eSavedCallView" Items="@Chosen" ItemsChanged="list => { _chosen.Clear(); _chosen.AddRange(list.Select(c => c.Id)); }"
-                                 ItemKey="c => c.Id" ItemName="c => c.Name" Label="Rekkefølgen på kallene i flyten" Norwegian="true" data-testid="he-chosen-order">
+                                 ItemKey="c => c.Id" ItemName="c => c.Name" Label="Rekkefølgen på kallene i testflyten" Norwegian="true" data-testid="he-chosen-order">
                         <ItemTemplate Context="call"><span>@call.Name</span></ItemTemplate>
                     </ReorderList>
                 }
-                <TextInput Label="Navn på flyten" Help="Blir navnet på testen i M2lbE2eTests, f.eks. «Barn og tjenester»" @bind-Value="_newName" TestId="he-new-flow-name" />
-                <ActionBar Label="Foreslå flyt" DisabledReason="@ProposeDisabledReason" WhyTestId="he-propose-why">
+                <TextInput Label="Navn på testflyten" Help="Blir navnet på testen i M2lbE2eTests, f.eks. «Barn og tjenester»" @bind-Value="_newName" TestId="he-new-flow-name" />
+                <ActionBar Label="Foreslå testflyt" DisabledReason="@ProposeDisabledReason" WhyTestId="he-propose-why">
                     <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="ProposeAsync" Busy="@_busy" Disabled="@(ProposeDisabledReason is not null)"
-                            Title="@(ProposeDisabledReason ?? "Lager et utkast med steg, variabler, sjekker og Test Data. Ingenting sendes til QA.")" data-testid="he-propose">Foreslå flyt</Button>
+                            Title="@(ProposeDisabledReason ?? "Lager et utkast med steg, variabler, sjekker og Test Data. Ingenting sendes til QA.")" data-testid="he-propose">Foreslå testflyt</Button>
                 </ActionBar>
             }
         </Details>
@@ -354,14 +534,23 @@
             }
             else
             {
-                <Tag Text="@flow.Classification" Color="UiColor.Info" Title="Flyten bruker bare lesende kall (GET og GraphQL query)" data-testid="he-flow-classification" />
+                <Tag Text="@flow.Classification" Color="UiColor.Info" Title="Testflyten bruker bare lesende kall (GET og GraphQL query)" data-testid="he-flow-classification" />
             }
             <Tag Text="@($"Rolle: {(flow.RequiredRole is { Length: > 0 } role ? role : "ikke valgt")}")" Title="Rollen testkontoen trenger i QA" data-testid="he-flow-role" />
-            <Tag Text="@($"Kilde: {flow.SourceText}")" Title="Hvor flyten kommer fra" />
-            @if (flow.Seeded) { <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes" /> }
+            <Tag Text="@($"Kilde: {flow.SourceText}")" Title="Hvor testflyten kommer fra" />
+            @SeedBadge(flow)
         </div>
         <p class="hlf-muted" data-testid="he-flow-state-reason">@flow.StateReason</p>
-        @if (flow.State == HeadlessE2eFlowState.Utdatert) { @RefreshView(flow) }
+        @if (flow.Covers.Count > 0)
+        {
+            <p class="hlf-row" data-testid="he-flow-covers"><span class="hlf-label">Dekker:</span>
+                @foreach (var c in flow.Covers)
+                {
+                    <Button Variant="ButtonVariant.Link" Href="@CaseHref(c)" Title="@($"Steg {c.Step}: testtilfellet «{c.Title}» i testplanen «{c.PlanName}». Åpner testtilfellet i Teknisk testing")" data-testid="he-flow-cover" data-case="@c.CaseId">@c.Display</Button>
+                }
+            </p>
+        }
+        @if (flow.State == HeadlessE2eFlowState.Utdatert) { @(flow.OutdatedByCase ? CaseRefreshView(flow) : RefreshView(flow)) }
         @if (flow.Problems.Count > 0)
         {
             <Alert Severity="AlertSeverity.Warning" Live="false" Title="Kan ikke godkjennes eller genereres ennå" data-testid="he-flow-problems">
@@ -377,7 +566,7 @@
         @if (flow.IsIntegration) { @IntegrationDetail(flow) }
         <h3 class="hlf-h3">@(flow.IsIntegration ? "Identiteter (fra Oppsett)" : "Inndata (fra Test Data)")</h3>
         <DescriptionList Dense="true" data-testid="he-flow-inputs"
-                         Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry($"{i.Key} – {i.Description}", i.Value ?? i.Problem ?? "Ikke valgt", true, flow.IsIntegration ? "Alias i Test Data › Altinn. Identifikatoren ligger bare i variabelgruppen" : i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre flyt»"))])" />
+                         Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry($"{i.Key} – {i.Description}", i.Value ?? i.Problem ?? "Ikke valgt", true, flow.IsIntegration ? "Alias i Test Data › Altinn. Identifikatoren ligger bare i variabelgruppen" : i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre testflyt»"))])" />
         @if (flow.IsIntegration)
         {
             <p class="hlf-muted"><a href="/@H.SetupRoute">Åpne Oppsett</a> for å velge barnet og innsenderen.</p>
@@ -389,7 +578,7 @@
         @if (flow.Variables.Count > 0)
         {
             <h3 class="hlf-h3">Variabler</h3>
-            <Table Caption="Variabler i flyten" Compact="true" Stacked="true" data-testid="he-flow-variables">
+            <Table Caption="Variabler i testflyten" Compact="true" Stacked="true" data-testid="he-flow-variables">
                 <thead><tr><th scope="col">Variabel</th><th scope="col">Hentes fra</th><th scope="col">Brukes i</th></tr></thead>
                 <tbody>
                     @foreach (var v in flow.Variables)
@@ -418,6 +607,12 @@
                                 @if (step.Identity is { } who) { <Tag Text="@($"Som {who}")" Title="Steget logger inn som denne identiteten (Oppsett › Identiteter)" data-testid="he-step-identity" /> }
                             </div>
                         }
+                        @if (step.Case is { } stepCase)
+                        {
+                            <p class="hlf-row" data-testid="he-step-case">Steg @step.Number = testtilfelle
+                                <Button Variant="ButtonVariant.Link" Href="@CaseHref(stepCase)" Title="@($"Kallet, Test Data og sjekkene kommer fra testtilfellet «{stepCase.Title}» i testplanen «{stepCase.PlanName}». Testflyten legger bare til rekkefølge, variabler, identitet og egne sjekker")">@stepCase.Display</Button>
+                            </p>
+                        }
                         <DescriptionList Dense="true" Entries="@StepEntries(step)" />
                         <p class="hlf-label">Sjekker</p>
                         <ul class="hlf-list" data-testid="he-flow-checks">
@@ -444,21 +639,28 @@
         }
 
         <h3 class="hlf-h3">Godkjenn</h3>
-        <TextInput Label="Godkjent av" Help="Navnet ditt; står ved flyten og i pull requesten" @bind-Value="_approvedBy" TestId="@($"he-approve-by-{Anchor(flow)}")" />
+        <TextInput Label="Godkjent av" Help="Navnet ditt; står ved testflyten og i pull requesten" @bind-Value="_approvedBy" TestId="@($"he-approve-by-{Anchor(flow)}")" />
         @if (flow.IsIntegration && flow.State != HeadlessE2eFlowState.Godkjent)
         {
-            <Checkbox Label="Denne flyten oppretter data" Checked="@_createsDataConfirmed.Contains(flow.FlowId)"
+            <Checkbox Label="Denne testflyten oppretter data" Checked="@_createsDataConfirmed.Contains(flow.FlowId)"
                       CheckedChanged="on => { if (on) _createsDataConfirmed.Add(flow.FlowId); else _createsDataConfirmed.Remove(flow.FlowId); }"
                       Description="Hver nattlige kjøring sender inn en rapport i Altinn TT02 for det syntetiske barnet, og kjeden behandler den videre i QA. Den kan ikke angres fra BirkNext."
                       TestId="he-confirm-creates-data" />
         }
-        <ActionBar Label="Flyt" DisabledReason="@ApproveDisabledReason(flow)" WhyTestId="he-approve-why">
+        <ActionBar Label="Testflyt" DisabledReason="@ApproveDisabledReason(flow)" WhyTestId="he-approve-why">
             <Button Variant="ButtonVariant.Primary" Icon="IconName.CheckmarkCircle" OnClick="() => ApproveAsync(flow)" Busy="@_busy" Disabled="@(ApproveDisabledReason(flow) is not null)"
-                    Title="@(ApproveDisabledReason(flow) ?? "Godkjenner flyten slik den er nå; den genereres neste gang du bruker «Generer og gjennomgå».")" data-testid="he-approve">Godkjenn flyt</Button>
-            <Button Icon="IconName.Pencil" OnClick="() => StartEdit(flow)" Disabled="@(_busy || _editing is not null)"
-                    Title="@(_editing is not null ? "Lagre eller avbryt den andre endringen først." : "Endre navn, steg, sjekker og Test Data. En endring gjør flyten til utkast igjen.")" data-testid="he-edit">Endre flyt</Button>
-            <Button Icon="IconName.Trash" Color="UiColor.Danger" OnClick="() => DeleteAsync(flow)" Disabled="@_busy"
-                    Title="@(flow.Seeded ? "Sletter flyten. En flyt fra BirkNext kommer bare tilbake med «Gjenopprett manglende»." : "Sletter flyten. Testen fjernes neste gang du genererer.")" data-testid="he-delete">Slett</Button>
+                    Title="@(ApproveDisabledReason(flow) ?? "Godkjenner testflyten slik den er nå; den genereres neste gang du bruker «Generer og gjennomgå».")" data-testid="he-approve">Godkjenn for kjøring</Button>
+            <Button Icon="IconName.Pencil" OnClick="() => StartEdit(flow)" Disabled="@(_busy || _editing is not null || flow.Protected)"
+                    Title="@(flow.Protected ? "Testflyten er felles og kan ikke endres. Bruk «Lag kopi»." : _editing is not null ? "Lagre eller avbryt den andre endringen først." : "Endre navn, steg, sjekker og Test Data. En endring gjør testflyten til utkast igjen.")" data-testid="he-edit">Endre testflyt</Button>
+            <Button Icon="IconName.Files" OnClick="() => CopyAsync(flow)" Disabled="@_busy"
+                    Title="Lager en kopi du kan endre. Kopien er et Utkast og beholder koblingene til testtilfellene" data-testid="he-copy">Lag kopi</Button>
+            @if (flow.Seeded)
+            {
+                <Button Icon="IconName.ArrowUndo" OnClick="() => ResetAsync(flow)" Disabled="@(_busy || !flow.CanReset)"
+                        Title="@(flow.CanReset ? "Setter testflyten tilbake slik BirkNext leverer den. Endringene dine i den forsvinner; andre testflyter berøres ikke" : "Testflyten er allerede slik BirkNext leverer den.")" data-testid="he-reset">Tilbakestill til BirkNext-versjonen</Button>
+            }
+            <Button Icon="IconName.Trash" Color="UiColor.Danger" OnClick="() => DeleteAsync(flow)" Disabled="@(_busy || flow.Protected)"
+                    Title="@(flow.Protected ? "En felles testflyt fra BirkNext kan ikke slettes." : flow.Seeded ? "Sletter testflyten. En testflyt fra BirkNext kommer bare tilbake med «Gjenopprett manglende»." : "Sletter testflyten. Testen fjernes neste gang du genererer.")" data-testid="he-delete">Slett</Button>
         </ActionBar>
     };
 
@@ -471,16 +673,17 @@
         .. step.OperationName is { } op ? [new DescriptionList.Entry("Operasjon", op, true)] : Array.Empty<DescriptionList.Entry>(),
         .. step.Variables is { } vars ? [new DescriptionList.Entry("Variabler", vars, true)] : Array.Empty<DescriptionList.Entry>(),
         .. step.Captures.Count > 0 ? [new DescriptionList.Entry("Tar vare på", string.Join(", ", step.Captures), true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.Bindings.Count > 0 ? [new DescriptionList.Entry("Fra tidligere steg", string.Join(", ", step.Bindings), true, "Inndata testtilfellet leser fra Test Data, men som testflyten tar fra svaret i et tidligere steg ({var:…})")] : Array.Empty<DescriptionList.Entry>(),
         .. step.SourceCall is { } call ? [new DescriptionList.Entry("Lagret kall", call, false, "Det lagrede kallet steget er laget fra")] : Array.Empty<DescriptionList.Entry>(),
         new("Kilde", step.Origin, true, "Hvor kallet er hentet fra"),
     ];
 
     private string? ApproveDisabledReason(HeadlessE2eFlowView flow) => _busy ? "Venter på BirkNext …"
         : _editing == flow.FlowId ? "Lagre eller avbryt endringene først."
-        : flow.State == HeadlessE2eFlowState.Utdatert ? "Oppdater fra nyeste kall først, og se forskjellen."
+        : flow.State == HeadlessE2eFlowState.Utdatert ? (flow.OutdatedByCase ? "Oppdater fra testtilfellet først, og se forskjellen." : "Oppdater fra nyeste kall først, og se forskjellen.")
         : flow.ApproveBlockedReason is { } reason ? reason
         : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
-        : flow.IsIntegration && !_createsDataConfirmed.Contains(flow.FlowId) ? "Kryss av for «Denne flyten oppretter data» først."
+        : flow.IsIntegration && !_createsDataConfirmed.Contains(flow.FlowId) ? "Kryss av for «Denne testflyten oppretter data» først."
         : null;
 
     /// <summary>The integration chain: what changes data, how the run is followed, and each stage with its identity, wait limit and observability.</summary>
@@ -539,7 +742,7 @@
 
     private async Task DeleteAsync(HeadlessE2eFlowView flow)
     {
-        var yes = await Services.ConfirmAsync(JS, new ConfirmOptions($"Slette flyten «{flow.Name}»?",
+        var yes = await Services.ConfirmAsync(JS, new ConfirmOptions($"Slette testflyten «{flow.Name}»?",
             flow.Seeded ? "Den kommer bare tilbake med «Gjenopprett manglende» i Systeminnstillinger › Seeded content." : "Den kan ikke hentes tilbake; lag den på nytt fra lagrede kall.",
             "Slett", "Avbryt", Danger: true));
         if (!yes) return;
@@ -561,7 +764,7 @@
         if (result.Flow is { } updated) await FlowsChanged.InvokeAsync([.. Flows.Select(f => f.FlowId == updated.FlowId ? updated : f)]);
     }
 
-    // ── Endre flyt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── Endre testflyt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private bool _editIntegration;
 
@@ -582,8 +785,8 @@
 
     private string? SaveDisabledReason => _busy ? "Venter på BirkNext …"
         : _edit is null ? "Ingenting å lagre."
-        : string.IsNullOrWhiteSpace(_edit.Name) ? "Gi flyten et navn."
-        : _edit.Steps.Count == 0 && !_editIntegration ? "En flyt må ha minst ett steg. Slett flyten i stedet."
+        : string.IsNullOrWhiteSpace(_edit.Name) ? "Gi testflyten et navn."
+        : _edit.Steps.Count == 0 && !_editIntegration ? "En testflyt må ha minst ett steg. Slett testflyten i stedet."
         : null;
 
     private IReadOnlyList<Select.Item> OptionItems(string current) =>
@@ -613,7 +816,7 @@
                     <div class="hlf-edit-step" data-testid="he-edit-step" data-key="@step.View.Key">
                         <div class="hlf-row">
                             <TextInput Label="Steg" @bind-Value="step.Name" TestId="@($"he-edit-step-name-{step.View.Key}")" />
-                            <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => edit.Steps.Remove(step)" Title="Tar steget ut av flyten. «Avbryt» angrer." data-testid="he-edit-remove-step">Fjern steg</Button>
+                            <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => edit.Steps.Remove(step)" Title="Tar steget ut av testflyten. «Avbryt» angrer." data-testid="he-edit-remove-step">Fjern steg</Button>
                         </div>
                         @{ var checks = CheckItems(step.View); }
                         <ul class="hlf-checks">
@@ -653,7 +856,7 @@
 
             <ActionBar Label="Endringer" DisabledReason="@SaveDisabledReason" WhyTestId="he-save-why">
                 <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => SaveAsync(flow)" Busy="@_busy" Disabled="@(SaveDisabledReason is not null)"
-                        Title="@(SaveDisabledReason ?? "Lagrer endringene. En godkjent flyt blir utkast igjen hvis noe er endret.")" data-testid="he-edit-save">Lagre</Button>
+                        Title="@(SaveDisabledReason ?? "Lagrer endringene. En godkjent testflyt blir utkast igjen hvis noe er endret.")" data-testid="he-edit-save">Lagre</Button>
                 <Button OnClick="CancelEdit" Disabled="@_busy" Title="Forkaster endringene" data-testid="he-cancel">Avbryt</Button>
             </ActionBar>
         </div>
@@ -665,6 +868,7 @@
         new("Denied", "Forventer nektet (403 eller 404)"),
         new("NotFoundOrEmpty", "Forventer 404 eller tomt svar (negativt oppslag)"),
         new("HiddenOrDenied", "Forventer skjult eller nektet (Kode 6/7)"),
+        new("NotServerError", "Forventer ikke 5xx (alt under 500 er bestått)"),
     ];
 
     private static readonly IReadOnlyList<Select.Item> CheckKindItems =
@@ -675,6 +879,7 @@
         new("CountEquals", "Listen har antall"),
         new("EqualsValue", "Feltet er lik (fra Test Data eller et tidligere steg)"),
         new("AbsentOrMasked", "Feltet mangler eller er maskert (Kode 6/7)"),
+        new("Absent", "Feltet er fraværende (felt fraværende)"),
         new("Readable", "Tjenesten sier at posten kan leses"),
     ];
 
