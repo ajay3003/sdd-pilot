@@ -163,6 +163,8 @@ public class FeatureVisibilityInfo
     public bool FrontendQualityReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Gateway Review (reverse proxy / API gateway); on by default like the other tools.</summary>
     public bool GatewayReview { get; set; } = true;
+    /// <summary>2026-12-14: Verktøy → Infrastructure Review (Terraform vs Target Environments); on by default like the other tools.</summary>
+    public bool InfrastructureReview { get; set; } = true;
     public bool ApiQualityReview { get; set; } = true;
     public bool IntegrationQualityReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Resilience; on by default.</summary>

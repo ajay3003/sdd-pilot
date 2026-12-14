@@ -34,7 +34,9 @@ public static class CaseTools
     public const string FrontendQualityReview = "Frontend Quality Review";
     /// <summary>2026-12-14: live checks of the reverse proxy / API gateway (Proxy røyktest) — cases naming «Sjekk i Gateway Review».</summary>
     public const string GatewayReview = "Gateway Review";
-    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility, PipelineReview, FrontendQualityReview, MessagingReview, GatewayReview];
+    /// <summary>2026-12-14: Infrastructure Review (Terraform vs Target Environments; «Infrastruktur røyktest i QA» is run by a tester in QA).</summary>
+    public const string InfrastructureReview = "Infrastructure Review";
+    public static readonly IReadOnlyList<string> All = [Manual, ApiQualityReview, EndpointDiscovery, Kode67, Skolenaervaer, ContractTesting, Performance, Accessibility, PipelineReview, FrontendQualityReview, MessagingReview, GatewayReview, InfrastructureReview];
 
     /// <summary>The tools written on the case (tech.tools, separated by «;» or «,»), in the catalogue's spelling; unknown names are kept as written.</summary>
     public static IReadOnlyList<string> Explicit(TestCaseEdits edits) => Parse(TechnicalCaseTemplates.Value(edits, Key));

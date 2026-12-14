@@ -58,6 +58,9 @@ public sealed record StoryClosureEvidence
     /// <summary>Gateway Review's closure hook (2026-12-14): «Run Proxy røyktest in QA» and the latest check run, when the story changes the gateway's
     /// project or a package it uses. Already as checks.</summary>
     public List<ClosureCheck> GatewayExtra { get; init; } = [];
+    /// <summary>Infrastructure Review's closure hook (2026-12-14): «Run Infrastruktur røyktest i QA in QA» when the story changes Terraform or other
+    /// infrastructure files. Already as checks.</summary>
+    public List<ClosureCheck> InfrastructureExtra { get; init; } = [];
     public List<ClosureTestResult> TestResults { get; init; } = [];
     public ClosureDependencyFacts Dependencies { get; init; } = new();
     public bool ScopeLimitedByUser { get; init; }

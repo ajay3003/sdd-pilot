@@ -247,6 +247,7 @@ public static partial class StoryClosureRules
         checks.AddRange(e.TestExtra);
         checks.AddRange(e.MessagingExtra);
         checks.AddRange(e.GatewayExtra);
+        checks.AddRange(e.InfrastructureExtra);
         var relevant = e.TestResults.Where(r => mergedAt is { } m && r.RunAt is { } at && at >= m).ToList();
         var older = e.TestResults.Count - relevant.Count;
         if (relevant.Count == 0)

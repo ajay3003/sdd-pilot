@@ -167,12 +167,14 @@ public sealed partial class TestPlanSuggestionService
             }
             if (applies) list.Add(MessagingTestPlans.Definition(application));
         }
+        // 2026-12-14: Infrastructure Review's «Infrastruktur røyktest i QA» when the import holds Terraform.
+        if (await InfrastructureAppliesAsync(snapshotId, ct)) list.Add(InfrastructureTestPlans.Definition(application));
         return list;
     }
 
     /// <summary>A definition by key: an embedded one, or a tool-seeded one whose key alone names it (null = unknown).</summary>
     internal static PermanentTestPlanDefinition? DefinitionByKey(string? key) =>
-        PermanentTestPlans.All.FirstOrDefault(d => d.Key == key) ?? MessagingTestPlans.ByKey(key);
+        PermanentTestPlans.All.FirstOrDefault(d => d.Key == key) ?? MessagingTestPlans.ByKey(key) ?? InfrastructureTestPlans.ByKey(key);
 
     /// <summary>A definition by key, including the tool-seeded ones built from <paramref name="projectKey"/>'s current import (Gateway Review's
     /// smoke plan needs the import's gateway). Null = unknown.</summary>

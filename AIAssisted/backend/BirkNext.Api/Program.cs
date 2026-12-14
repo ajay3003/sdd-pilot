@@ -877,6 +877,11 @@ builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureDependency
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureMessagingFacts, BirkNext.Api.Services.StoryClosure.MessagingReviewClosureFacts>();
 // Gateway Review's closure hook (2026-12-14): «Run Proxy røyktest in QA» when a story changes the gateway or a package it uses.
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureGatewayFacts, BirkNext.Api.Services.StoryClosure.GatewayReviewClosureFacts>();
+// Infrastructure Review's closure hook (2026-12-14): «Run Infrastruktur røyktest i QA in QA» when a story changes Terraform or other infrastructure files.
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureInfrastructureFacts, BirkNext.Api.Services.StoryClosure.InfrastructureReviewClosureFacts>();
+// Infrastructure Review (2026-12-14): Terraform from Source Analysis snapshots vs the Target Environments the page sends; no network.
+builder.Services.AddScoped<BirkNext.Api.Services.InfrastructureReview.IInfrastructureReviewService>(sp => new BirkNext.Api.Services.InfrastructureReview.InfrastructureReviewService(
+    sp.GetRequiredService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>()));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
