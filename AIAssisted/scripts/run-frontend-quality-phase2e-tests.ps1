@@ -3,10 +3,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "..\..\scripts\BirkNextDotnetTest.psm1") -Force
 $project = Join-Path $PSScriptRoot "..\frontend\BirkNext.Web.Tests\BirkNext.Web.Tests.csproj"
-$resultArgs = @()
-if ($env:TEST_RESULTS_DIRECTORY) { New-Item -ItemType Directory -Force -Path $env:TEST_RESULTS_DIRECTORY | Out-Null; $resultArgs = @('--logger', 'trx', '--results-directory', $env:TEST_RESULTS_DIRECTORY) }
-$discovery = & dotnet test $project -c Release --no-build --list-tests --filter $TestFilter 2>&1
+$resultArgs = @{}
+if ($env:TEST_RESULTS_DIRECTORY) { New-Item -ItemType Directory -Force -Path $env:TEST_RESULTS_DIRECTORY | Out-Null; $resultArgs = @{ Trx = $true; ResultsDirectory = $env:TEST_RESULTS_DIRECTORY } }
+$discovery = Invoke-BirkNextDotnetTest -Project $project -Configuration Release -NoBuild -ListTests -Filter $TestFilter
 $discovery | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -18,5 +19,5 @@ if ($selected -eq 0)
     exit 2
 }
 
-& dotnet test $project -c Release --no-build --filter $TestFilter @resultArgs
+Invoke-BirkNextDotnetTest -Project $project -Configuration Release -NoBuild -Filter $TestFilter @resultArgs
 exit $LASTEXITCODE

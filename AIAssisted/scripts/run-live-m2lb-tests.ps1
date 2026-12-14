@@ -8,11 +8,10 @@ param(
 # Only unauthenticated public discovery GETs against https://m2lbdev.bufetat.no/ are performed.
 
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "..\..\scripts\BirkNextDotnetTest.psm1") -Force
 $project = Join-Path $PSScriptRoot "..\backend\BirkNext.Api.Tests\BirkNext.Api.Tests.csproj"
-$buildArgs = @()
-if ($NoBuild) { $buildArgs = @("--no-build") }
 
-$discovery = & dotnet test $project -c Release @buildArgs --list-tests --filter $TestFilter 2>&1
+$discovery = Invoke-BirkNextDotnetTest -Project $project -Configuration Release -NoBuild:$NoBuild -ListTests -Filter $TestFilter
 $discovery | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
@@ -28,7 +27,7 @@ if ($selected -eq 0) {
 $previous = $env:RUN_LIVE_M2LB_TESTS
 try {
     $env:RUN_LIVE_M2LB_TESTS = "true"
-    & dotnet test $project -c Release @buildArgs --filter $TestFilter
+    Invoke-BirkNextDotnetTest -Project $project -Configuration Release -NoBuild:$NoBuild -Filter $TestFilter
     exit $LASTEXITCODE
 }
 finally {

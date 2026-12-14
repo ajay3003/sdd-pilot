@@ -19,6 +19,7 @@ $BirkNextWebPath = Join-Path $FrontendRoot "BirkNext.Web"
 $WebProjectFile = Join-Path $BirkNextWebPath "BirkNext.Web.csproj"
 $TestsProjectPath = Join-Path $FrontendRoot "BirkNext.Web.Tests"
 $setupScript = Join-Path $FrontendRoot "setup-dev-scoped-css.ps1"
+Import-Module (Join-Path $PSScriptRoot "..\..\scripts\BirkNextDotnetTest.psm1") -Force
 
 function Cleanup-CSS {
     & $setupScript -Clean -BirkNextWebPath "$BirkNextWebPath"
@@ -70,7 +71,7 @@ if ($Test) {
     }
 
     Write-Host "Running tests..." -ForegroundColor Cyan
-    dotnet test "$TestsProjectPath"
+    Invoke-BirkNextDotnetTest -Project "$TestsProjectPath"
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Tests failed!" -ForegroundColor Red
         exit 1

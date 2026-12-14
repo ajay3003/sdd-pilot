@@ -27,6 +27,7 @@ param(
 # Exit code: 0 = all selected journeys passed; 1 = a journey failed; 2 = prerequisite missing (nothing verified).
 
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "..\..\scripts\BirkNextDotnetTest.psm1") -Force
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $testProject = Join-Path $root "backend\BirkNext.Api.Tests\BirkNext.Api.Tests.csproj"
 
@@ -63,8 +64,7 @@ try {
         $env:BIRKNEXT_M2LB_ARCHIVE = (Resolve-Path -LiteralPath $M2lbArchive).Path
     }
     $trx = "testoverview-browser-$(Get-Date -Format yyyyMMdd-HHmmss).trx"
-    & dotnet test $testProject --artifacts-path $art --no-build --filter $Filter --results-directory $ResultsPath `
-        --logger "trx;LogFileName=$trx" --logger "console;verbosity=minimal"
+    Invoke-BirkNextDotnetTest -Project $testProject -ArtifactsPath $art -NoBuild -Filter $Filter -ResultsDirectory $ResultsPath -TrxFileName $trx
     $code = $LASTEXITCODE
     Write-Host "Result: $(Join-Path $ResultsPath $trx)"
     if ($code -ne 0) { Write-Host "Failure evidence (screenshots, traces): $env:BIRKNEXT_ISOLATED_EVIDENCE_DIR" -ForegroundColor Red; exit 1 }

@@ -21,6 +21,7 @@
 # (gitignored). Without an archive the test is skipped with "External real-project dataset not configured.".
 
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "..\..\scripts\BirkNextDotnetTest.psm1") -Force
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $backendDir = Join-Path $root "backend\BirkNext.Api"
 $frontendDir = Join-Path $root "frontend\BirkNext.Web"
@@ -98,7 +99,7 @@ try {
     $env:BIRKNEXT_ACCEPTANCE_FRONTEND_BACKEND_URL = (Get-Content (Join-Path $frontendDir "wwwroot\appsettings.json") -Raw | ConvertFrom-Json).BackendUrl
     $env:BIRKNEXT_ACCEPTANCE_COMMIT = (& git -C $root rev-parse --short HEAD)
 
-    & dotnet test $testProject --no-build --filter "Category=RealProjectAcceptance" --logger "console;verbosity=normal"
+    Invoke-BirkNextDotnetTest -Project $testProject -NoBuild -Filter "Category=RealProjectAcceptance"
     exit $LASTEXITCODE
 }
 finally {

@@ -52,6 +52,7 @@ param(
     [switch]$KeepDatabase
 )
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'BirkNextDotnetTest.psm1') -Force
 $repo = Split-Path -Parent $PSScriptRoot
 $ai = Join-Path $repo 'AIAssisted'
 $apiDir = Join-Path $OutDir 'api'
@@ -330,10 +331,12 @@ try {
         # Windows PowerShell turns a native tool's stderr into error records; a failing test must be reported, never stop the script.
         $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         $log = Join-Path $logs "tests-$($run.Name).log"
-        & cmd.exe /c "dotnet test BirkNext.Web.PlaywrightTests --no-build --artifacts-path `"$testArtifacts`" --filter `"$($run.Filter)`" --logger `"trx;LogFileName=$trx`" --results-directory `"$results`" > `"$log`" 2>&1"
+        # 2026-12-14 (xUnit v3): dotnet test, or dotnet <assembly>.dll with the same filter and TRX where this machine will not start the test .exe.
+        if (Test-Path $log) { Remove-Item $log }
+        Invoke-BirkNextDotnetTest -Project BirkNext.Web.PlaywrightTests -NoBuild -ArtifactsPath $testArtifacts -Filter $run.Filter -TrxFileName $trx -ResultsDirectory $results -LogPath $log
         $code = $LASTEXITCODE
         $ErrorActionPreference = $previous
-        Select-String -Path $log -Pattern 'Passed!|Failed!|^\s+Failed |^\s+Skipped ' | ForEach-Object { Write-Host $_.Line }
+        Select-String -Path $log -Pattern 'Passed!|Failed!|^\s+Failed |^\s+Skipped |\[FAIL\]|\[SKIP\]|Total: \d+, Errors:' | ForEach-Object { Write-Host $_.Line }
         if ($code -ne 0) { $failed++; Write-Host "  details: $log" }
         $file = Join-Path $results $trx
         if (Test-Path $file) {
