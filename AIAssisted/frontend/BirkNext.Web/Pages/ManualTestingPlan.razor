@@ -978,7 +978,7 @@
                                 }
 
                                 @* 2026-12-14 (Testflyt): «Klar for generering» and «Brukt i testflyt» on a technical case. *@
-                                @if (Technical && _plan is { } tfPlan) { <BirkNext.Web.Components.TestflowCaseStatus PlanId="@tfPlan.Id" CaseId="@current.Source.ScenarioId" Revision="@tfPlan.Revision" /> }
+                                @if (Technical && _plan is { } tfPlan) { <BirkNext.Web.Components.TestflowCaseStatus PlanId="@tfPlan.Id" CaseId="@current.Source.ScenarioId" Revision="@tfPlan.Revision" Live="@LiveTestflowInput(current)" /> }
                                 @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current), _activeEnvironment); }
                                 @* 2026-12-08 (user: «testilfelle form should be stylish - not old school UI and we need to remove noise»): the case is cards —
                                    «Hva testes» (title, purpose), «Før du starter» (folded), the steps, the classification with one suggestion bar, and «Mer» (folded). *@
@@ -1872,6 +1872,11 @@
     /// silently held until something reopened the form (e.g. «Godkjent»).
     /// </summary>
     private bool Dirty => _form is not null && _formBase is { } b && P.IdOf(b) == _selectedId && _form.IsDirty(b);
+
+    /// <summary>2026-12-14 (missing things 3.4): the case as «Lagre» would store it, while the editor has unsaved changes — «Klar for generering»
+    /// follows the editor live (TestflowCaseStatus marks it «(ikke lagret)»). Null when nothing is unsaved.</summary>
+    private BirkNext.HeadlessE2E.TestflowCaseInput? LiveTestflowInput(TestCaseDraft current) =>
+        Dirty && _form is { } f && _formBase is { } b && P.IdOf(b) == P.IdOf(current) ? BirkNext.HeadlessE2E.TestflowCases.Of(current.Source.ScenarioId, f.Title, f.ToEdits(b)) : null;
 
     /// <summary>The case version <see cref="_form"/> was built from (set with it in <see cref="Open"/> and <see cref="Discard"/>).</summary>
     private TestCaseDraft? _formBase;

@@ -5,14 +5,21 @@
 @*
     2026-12-14 (Testflyt): on a case in Teknisk testing — «Klar for generering» (or what is missing, in plain Norwegian) and «Brukt i testflyt:
     <navn>, steg n» with a link to the testflyt. The readiness comes from the same shared mapping the testflyt uses (TestflowCases), so it is never
-    greener than the step would be. Read from the saved case: an unsaved edit shows after «Lagre». Hidden when Headless E2E is hidden.
+    greener than the step would be. Hidden when Headless E2E is hidden.
+    2026-12-14 (missing things 3.4): while the editor has unsaved changes, the readiness is computed from the editor's state (<see cref="Live"/>,
+    the same mapping on what «Lagre» would store) and marked «(ikke lagret)»; after «Lagre» the saved case is read again. Computed from the
+    parameters on every render, never toggled by an event, so it follows the typing without flicker.
 *@
 @if (_view is { } view)
 {
-    <div class="mtp-testflow" data-testid="mtp-testflow" data-state="@view.State">
-        <Tag Text="@view.ReadinessText" Color="@(view.State switch { TestflowReadinessState.Ready => UiColor.Success, TestflowReadinessState.ReadyWithLimits => UiColor.Warning, _ => UiColor.Neutral })"
-             Title="@($"Headless E2E: {view.ReadinessDetail}")" data-testid="mtp-testflow-readiness" />
-        @if (view.State != TestflowReadinessState.Ready) { <span class="mt-muted msb-small" data-testid="mtp-testflow-detail">@view.ReadinessDetail</span> }
+    var readiness = Live is { } live ? TestflowCases.Readiness(live) : null;
+    var state = readiness?.State ?? view.State;
+    var text = readiness is null ? view.ReadinessText : $"{readiness.Text} {UnsavedSuffix}";
+    var detail = readiness?.Detail ?? view.ReadinessDetail;
+    <div class="mtp-testflow" data-testid="mtp-testflow" data-state="@state" data-unsaved="@(readiness is null ? null : "true")">
+        <Tag Text="@text" Color="@(state switch { TestflowReadinessState.Ready => UiColor.Success, TestflowReadinessState.ReadyWithLimits => UiColor.Warning, _ => UiColor.Neutral })"
+             Title="@(readiness is null ? $"Headless E2E: {detail}" : $"Headless E2E, med endringene som ikke er lagret: {detail} Lagre testtilfellet for at testflyter skal bruke endringene.")" data-testid="mtp-testflow-readiness" />
+        @if (state != TestflowReadinessState.Ready) { <span class="mt-muted msb-small" data-testid="mtp-testflow-detail">@detail</span> }
         @foreach (var use in view.UsedIn)
         {
             <span class="msb-small" data-testid="mtp-testflow-used">Brukt i testflyt:
@@ -27,6 +34,10 @@
     [Parameter, EditorRequired] public string CaseId { get; set; } = "";
     /// <summary>Changes when the case is saved, so the readiness is read again.</summary>
     [Parameter] public int Revision { get; set; }
+    /// <summary>The case as the editor holds it now, while it has unsaved changes (null = nothing unsaved: the saved readiness is shown).</summary>
+    [Parameter] public TestflowCaseInput? Live { get; set; }
+
+    public const string UnsavedSuffix = "(ikke lagret)";
 
     private TestflowCaseView? _view;
     private (Guid, string, int)? _loaded;
