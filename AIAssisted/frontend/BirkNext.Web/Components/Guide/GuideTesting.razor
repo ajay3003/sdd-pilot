@@ -447,23 +447,24 @@
     <h2 id="headless-e2e-title" class="ug-section-title" tabindex="-1">Headless E2E</h2>
     <GuideArticleMeta Topic="headless-e2e" />
     <p class="ug-lead"><a href="/headless-e2e">Headless E2E</a> lager API-tester for godkjente forretningsflyter i M2LB og legger dem i repoet <strong>M2lbE2eTests</strong> i Azure DevOps. Testene kjører i repoets egen pipeline mot QA som testkontoen (testbruker01) — BirkNext kaller ikke QA, Entra eller Azure DevOps sitt API selv.</p>
-    <p data-testid="guide-he-location">Headless E2E har sin egen del i hovedmenyen, ved siden av Manuell og Teknisk testing: <strong>Oversikt</strong>, <strong>Flyter</strong>, <strong>Generer og gjennomgå</strong>, <strong>Resultater</strong> og <strong>Oppsett</strong>. En administrator kan skjule den i <a href="/admin/system-settings?section=feature-visibility">System Settings › Feature Visibility</a> (bryteren «Headless E2E», på som standard).</p>
+    <p data-testid="guide-he-howto-link">Første gang? Følg <a href="/user-guide#headless-e2e-slik">Slik lager du automatiserte headless-tester</a> steg for steg.</p>
+    <p data-testid="guide-he-location">Headless E2E har sin egen del i hovedmenyen, ved siden av Manuell og Teknisk testing: <strong>Oversikt</strong>, <strong>Testflyter</strong>, <strong>Generer og gjennomgå</strong>, <strong>Resultater</strong> og <strong>Oppsett</strong>. En administrator kan skjule den i <a href="/admin/system-settings?section=feature-visibility">System Settings › Feature Visibility</a> (bryteren «Headless E2E», på som standard).</p>
 
-    <h3 id="headless-e2e-flyt" class="ug-subtitle">Flyten Barneprofil</h3>
-    <p>Første versjon har én flyt som bare leser: saksbehandleren åpner barnets profil. Stegene er GraphQL-kallene M2LB-frontenden gjør (søk etter barnet, hent barnet, tjenestene og hendelsene). Testbarnet hentes fra <a href="/test-data">Test Data</a> (qa-testbarn, B022-0059) og skrives aldri rett inn i testen. Henvisning og handlingsplan har ikke noe API ennå, så det steget står som <em>Ikke dekket</em> — det telles aldri som bestått.</p>
+    <h3 id="headless-e2e-flyt" class="ug-subtitle">Testflyten Barneprofil</h3>
+    <p>Første versjon har én testflyt som bare leser: saksbehandleren åpner barnets profil. Stegene er GraphQL-kallene M2LB-frontenden gjør (søk etter barnet, hent barnet, tjenestene og hendelsene). Testbarnet hentes fra <a href="/test-data">Test Data</a> (qa-testbarn, B022-0059) og skrives aldri rett inn i testen. Henvisning og handlingsplan har ikke noe API ennå, så det steget står som <em>Ikke dekket</em> — det telles aldri som bestått.</p>
 
-    <h3 id="headless-e2e-flyter" class="ug-subtitle">Flyter fra lagrede kall</h3>
-    <p data-testid="guide-he-saved-calls">Du kan lage flere flyter selv fra kall du har gjort i QA. Gå gjennom flyten i M2LB med BirkNext sin proxy, og lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> (med verdier på). Under <strong>Flyter › Ny flyt fra lagrede kall</strong> velger du kallene, setter dem i riktig rekkefølge, gir flyten et navn og trykker <strong>Foreslå flyt</strong>. Kallene som vises, er de lagrede kallene for QA-miljøet du har valgt under Oppsett.</p>
+    <h3 id="headless-e2e-flyter" class="ug-subtitle">Testflyter fra lagrede kall</h3>
+    <p data-testid="guide-he-saved-calls">Du kan lage flere testflyter selv fra kall du har gjort i QA. Gå gjennom testflyten i M2LB med BirkNext sin proxy, og lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> (med verdier på). Under <strong>Testflyter › Ny testflyt fra lagrede kall</strong> velger du kallene, setter dem i riktig rekkefølge, gir testflyten et navn og trykker <strong>Foreslå testflyt</strong>. Kallene som vises, er de lagrede kallene for QA-miljøet du har valgt under Oppsett.</p>
     <ul class="ug-list" data-testid="guide-he-proposal">
         <li><strong>Bare lesende kall.</strong> GET og GraphQL query (også når den sendes som POST) kan være med. POST som endrer data, PUT, PATCH, DELETE og GraphQL mutation kan ikke velges, og grunnen står ved kallet. Et kall som svarte med feil da det ble lagret, kan heller ikke velges.</li>
-        <li><strong>Variabler.</strong> Brukes en verdi fra ett svar i et senere kall (for eksempel barnets id), blir den en variabel. Flyten viser hvor den hentes fra (steg og sti i svaret, som <code>data.searchBarn.results[0].barnRegistreringId</code>) og hvor den brukes.</li>
-        <li><strong>Test Data, aldri faste verdier.</strong> Verdier du skrev inn (som BirkId B022-0059) kobles til <a href="/test-data">Test Data</a>. Finner BirkNext ikke verdien der, står det «Velg Test Data for …» til du har valgt en verdi under <em>Endre flyt</em>. Personopplysninger fra svarene blir aldri fasit i testen.</li>
+        <li><strong>Variabler.</strong> Brukes en verdi fra ett svar i et senere kall (for eksempel barnets id), blir den en variabel. Testflyten viser hvor den hentes fra (steg og sti i svaret, som <code>data.searchBarn.results[0].barnRegistreringId</code>) og hvor den brukes.</li>
+        <li><strong>Test Data, aldri faste verdier.</strong> Verdier du skrev inn (som BirkId B022-0059) kobles til <a href="/test-data">Test Data</a>. Finner BirkNext ikke verdien der, står det «Velg Test Data for …» til du har valgt en verdi under <em>Endre testflyt</em>. Personopplysninger fra svarene blir aldri fasit i testen.</li>
         <li><strong>Sjekker.</strong> BirkNext foreslår status, at det ikke kom GraphQL-feil, at lister ikke er tomme, at det er samme barn i senere steg, og at feltene i svaret finnes. Verdier som endrer seg (datoer, tellere, navn) blir aldri sjekket som tekst. Du kan slå hver sjekk av og på.</li>
-        <li><strong>Hemmeligheter tas aldri med.</strong> Innlogging, informasjonskapsler og parametere som ser ut som nøkler blir aldri med i flyten eller i den genererte koden. Et kall der noe slikt står igjen i selve spørringen, kan ikke brukes.</li>
+        <li><strong>Hemmeligheter tas aldri med.</strong> Innlogging, informasjonskapsler og parametere som ser ut som nøkler blir aldri med i testflyten eller i den genererte koden. Et kall der noe slikt står igjen i selve spørringen, kan ikke brukes.</li>
     </ul>
-    <p data-testid="guide-he-states">Hver flyt har kilde (<em>Lagrede kall</em>, <em>Forslag fra kode</em> eller <em>Manuell</em>), status og siste resultat. <strong>Utkast</strong> genereres ikke. <strong>Godkjent</strong> genereres neste gang du bruker «Generer og gjennomgå». <strong>Utdatert</strong> betyr at et nyere lagret kall av samme forespørsel har en annen operasjon (andre felt, ny sti eller andre parametere). Den kan ikke godkjennes som den er: trykk <strong>Oppdater fra nyeste kall</strong>, se den gamle og den nye operasjonen side om side, og trykk <em>Oppdater flyten</em>. Da blir den et <em>Utkast</em> med endringen i merknadene, og du godkjenner den på nytt; den godkjennes aldri av seg selv. <em>Endre flyt</em> lar deg gi nytt navn, flytte eller fjerne steg, slå sjekker av og på, legge til sjekker, velge forventet svar og identitet per steg, velge Test Data og rolle. En endring gjør en godkjent flyt til utkast igjen. <strong>Godkjenn flyt</strong> er grået ut med en forklaring så lenge noe mangler. En godkjent flyt som likevel ikke kan genereres (for eksempel fordi testbarnet mangler i Test Data), vises aldri grønn.</p>
-    <p data-testid="guide-he-seeded">«Barneprofil» følger med BirkNext (merket «Fra BirkNext») og er godkjent slik den leveres, fordi testbarnet B022-0059 alltid finnes i Test Data. «Skolenærvær lesing» (rapportmåneden for barna i Test Data us51990) og «Kode 6 og 7 synlighet» følger også med, men som <em>Utkast</em>: godkjenningen sjekker at Test Data og identiteten finnes. Du kan endre og slette dem. En slettet flyt fra BirkNext kommer bare tilbake med <em>Restore missing</em> i System Settings › Seeded content.</p>
-    <p data-testid="guide-he-from-code"><strong>Flyter fra koden.</strong> Under <em>Ny flyt fra koden eller for hånd</em> leser BirkNext operasjonene i M2LB-koden du har importert under Prosjektkilder: GraphQL-skjemaet, spørringene i frontend, OpenAPI og hvilke API-er hver side kaller. Velg en side for å få kallene i rekkefølge, der en id fra ett kall brukes i det neste, eller velg operasjoner selv. Inndata bindes til Test Data når navnet passer; ellers står det «Velg Test Data». Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og grunnen står ved den. <em>Lag flyt for hånd</em> lager en <em>Manuell</em> flyt av operasjonene du valgte, som du fyller ut under <em>Endre flyt</em>. Uten importert kode sier siden hvor du importerer.</p>
+    <p data-testid="guide-he-states">Hver testflyt har kilde (<em>Lagrede kall</em>, <em>Forslag fra kode</em> eller <em>Manuell</em>), status og siste resultat. <strong>Utkast</strong> genereres ikke. <strong>Godkjent</strong> genereres neste gang du bruker «Generer og gjennomgå». <strong>Utdatert</strong> betyr at et nyere lagret kall av samme forespørsel har en annen operasjon (andre felt, ny sti eller andre parametere). Den kan ikke godkjennes som den er: trykk <strong>Oppdater fra nyeste kall</strong>, se den gamle og den nye operasjonen side om side, og trykk <em>Oppdater testflyten</em>. Da blir den et <em>Utkast</em> med endringen i merknadene, og du godkjenner den på nytt; den godkjennes aldri av seg selv. <em>Endre testflyt</em> lar deg gi nytt navn, flytte eller fjerne steg, slå sjekker av og på, legge til sjekker, velge forventet svar og identitet per steg, velge Test Data og rolle. En endring gjør en godkjent testflyt til utkast igjen. <strong>Godkjenn testflyt</strong> er grået ut med en forklaring så lenge noe mangler. En godkjent testflyt som likevel ikke kan genereres (for eksempel fordi testbarnet mangler i Test Data), vises aldri grønn.</p>
+    <p data-testid="guide-he-seeded">«Barneprofil» følger med BirkNext (merket «Fra BirkNext») og er godkjent slik den leveres, fordi testbarnet B022-0059 alltid finnes i Test Data. «Skolenærvær lesing» (rapportmåneden for barna i Test Data us51990) og «Kode 6 og 7 synlighet» følger også med, men som <em>Utkast</em>: godkjenningen sjekker at Test Data og identiteten finnes. Du kan endre og slette dem. En slettet testflyt fra BirkNext kommer bare tilbake med <em>Restore missing</em> i System Settings › Seeded content.</p>
+    <p data-testid="guide-he-from-code"><strong>Testflyter fra koden.</strong> Under <em>Ny testflyt fra koden eller for hånd</em> leser BirkNext operasjonene i M2LB-koden du har importert under Prosjektkilder: GraphQL-skjemaet, spørringene i frontend, OpenAPI og hvilke API-er hver side kaller. Velg en side for å få kallene i rekkefølge, der en id fra ett kall brukes i det neste, eller velg operasjoner selv. Inndata bindes til Test Data når navnet passer; ellers står det «Velg Test Data». Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og grunnen står ved den. <em>Lag testflyt for hånd</em> lager en <em>Manuell</em> testflyt av operasjonene du valgte, som du fyller ut under <em>Endre testflyt</em>. Uten importert kode sier siden hvor du importerer.</p>
     <ul class="ug-list" data-testid="guide-he-expect">
         <li><strong>Forventet nektet.</strong> Et steg kan forvente 403 eller 404. Treffer det, er steget <em>Bestått</em>; ellers er det <em>Feilet</em> med forventet og faktisk status. Det er ikke det samme som <em>Blokkert</em>, som betyr at steget ikke kunne prøves.</li>
         <li><strong>Negative oppslag.</strong> Et steg kan bruke en verdi som aldri finnes (Test Data › negative-verdier, for eksempel BirkId B000-0000). 404 eller et tomt svar er bestått; en serverfeil (5xx) er feilet.</li>
@@ -473,32 +474,279 @@
 
     <h3 id="headless-e2e-send" class="ug-subtitle">Generer, gjennomgå og send</h3>
     <ul class="ug-list" data-testid="guide-he-send">
-        <li><strong>Generer og vis endringer</strong> henter repoet til BirkNext sin egen arbeidsmappe på denne maskinen, skriver testene, testdata/qa.json, birknext.lock.json, pipelinen og en kopi av kjøringsbiblioteket (lib/BirkNext.E2E.Runtime), og viser endringene fil for fil. Biblioteket er en egen gruppe som er lukket. Bare godkjente flyter genereres; flyter som ikke er godkjent, står under <em>Ikke generert</em> med grunnen.</li>
-        <li><strong>Sjekk før sending</strong> sjekker forhåndsvisningen: bare godkjente flyter, all Test Data er bundet, ingen hemmeligheter eller personidentifikatorer i filene (et funn viser fil og linje, aldri verdien), låsefilen stemmer, og testene kompilerer. <em>Godkjenn og send</em> er grået ut til alle punktene er grønne, og sjekken må kjøres igjen etter <em>Generer på nytt</em>.</li>
-        <li>Er en fil endret for hånd siden BirkNext skrev den, står den under <em>Endret utenfor BirkNext</em>. Du må bekrefte at den skal overskrives. Endre heller flyten i BirkNext.</li>
+        <li><strong>Generer og vis endringer</strong> henter repoet til BirkNext sin egen arbeidsmappe på denne maskinen, skriver testene, testdata/qa.json, birknext.lock.json, pipelinen og en kopi av kjøringsbiblioteket (lib/BirkNext.E2E.Runtime), og viser endringene fil for fil. Biblioteket er en egen gruppe som er lukket. Bare godkjente testflyter genereres; testflyter som ikke er godkjent, står under <em>Ikke generert</em> med grunnen.</li>
+        <li><strong>Sjekk før sending</strong> sjekker forhåndsvisningen: bare godkjente testflyter, all Test Data er bundet, ingen hemmeligheter eller personidentifikatorer i filene (et funn viser fil og linje, aldri verdien), låsefilen stemmer, og testene kompilerer. <em>Godkjenn og send</em> er grået ut til alle punktene er grønne, og sjekken må kjøres igjen etter <em>Generer på nytt</em>.</li>
+        <li>Er en fil endret for hånd siden BirkNext skrev den, står den under <em>Endret utenfor BirkNext</em>. Du må bekrefte at den skal overskrives. Endre heller testflyten i BirkNext.</li>
         <li><strong>Godkjenn og send</strong> lager en commit og sender en egen gren <code>birknext/headless-e2e/&lt;dato-tid&gt;</code> med git på denne maskinen. BirkNext sender aldri til main og tvinger aldri en push. Er den forrige grenen ikke flettet ennå, oppdateres den i stedet for å lage en ny pull request.</li>
         <li>Knappen <strong>Opprett pull request</strong> åpner Azure DevOps med grenen og main ferdig utfylt. Tittelen og beskrivelsen kan kopieres.</li>
     </ul>
     <GuideCallout Kind="CalloutKind.Important"><p>Ingen PAT eller passord legges inn i BirkNext. Git logger inn med Git Credential Manager, som når du kjører git selv. Får du «Logg inn med git én gang på denne maskinen», kjør for eksempel <code>git clone</code> av M2lbE2eTests i et terminalvindu én gang. «main er beskyttet – riktig» betyr at repoet stopper en push rett til main, slik det skal.</p></GuideCallout>
 
-    <h3 id="headless-e2e-resultater" class="ug-subtitle">Resultater</h3>
-    <p data-testid="guide-he-results">Last ned artefaktet <strong>headless-e2e-trx</strong> fra pipeline-kjøringen og velg TRX-filen under <strong>Resultater</strong>. Hver flyt og hvert steg får én status, for alle flytene, også de du har laget selv: <em>Bestått</em>, <em>Feilet</em>, <em>Blokkert</em> eller <em>Ikke kjørt</em>. Blokkert har alltid en årsak — innlogging, rolle, QA ikke tilgjengelig eller miljø — og er ikke en feil i M2LB. Svarer QA 403, er flyten Blokkert (rolle), aldri Feilet.</p>
+    <h3 id="headless-e2e-resultatstatus" class="ug-subtitle">Resultater</h3>
+    <p data-testid="guide-he-results">Last ned artefaktet <strong>headless-e2e-trx</strong> fra pipeline-kjøringen og velg TRX-filen under <strong>Resultater</strong>. Hver testflyt og hvert steg får én status, for alle testflytene, også de du har laget selv: <em>Bestått</em>, <em>Feilet</em>, <em>Blokkert</em> eller <em>Ikke kjørt</em>. Blokkert har alltid en årsak — innlogging, rolle, QA ikke tilgjengelig eller miljø — og er ikke en feil i M2LB. Svarer QA 403, er testflyten Blokkert (rolle), aldri Feilet.</p>
 
     <h3 id="headless-e2e-forutsetninger" class="ug-subtitle">Forutsetninger</h3>
     <p data-testid="guide-he-prereqs"><strong>Oversikt</strong> viser hva som må være på plass. En rad er grønn bare når BirkNext har sett det selv: tilgangen til repoet etter første push («Bekreftet (første push …)»), variabelgruppen og påloggingen når en importert TRX viser at påloggingen kjørte, og rollen etter første grønne kjøring. At testkontoen ser testbarnet B022-0059, er <em>Bekreftet av bruker (manuelt)</em> til en kjøring viser det. Testkontoens passord legges som hemmelig <code>E2E_TEST_PASSWORD</code> i variabelgruppen <strong>M2lbE2eTests</strong> (Pipelines › Library), og pipelinen må ha tilgang til gruppen. Passordet havner aldri i koden, i qa.json eller i låsefilen.</p>
-    <p data-testid="guide-he-next-step"><strong>Neste steg</strong> øverst på Oversikt sier alltid det ene du skal gjøre nå: fullføre oppsettet, lage en flyt, godkjenne den, sende den, opprette pipelinen i Azure DevOps (trykk <em>Pipelinen er opprettet</em> når den finnes) eller importere resultatene. Under står <strong>Flyter per kilde</strong> med historikken til hver flyt: når den ble laget, godkjent, sendt (med lenke til pull requesten) og når resultater ble importert. <strong>Sjekk oppsettet</strong> under Oppsett sjekker git, påloggingen til Azure DevOps (bare når den kan leses uten å spørre deg; ellers <em>Ukjent</em> til første push), adressen til repoet, Test Data og navnene på variablene. Feil viser hva du gjør og lenker til riktig sted i Azure DevOps: variabelgruppen, pipelinene eller tilgangen til repoet.</p>
+    <p data-testid="guide-he-next-step"><strong>Neste steg</strong> øverst på Oversikt sier alltid det ene du skal gjøre nå: fullføre oppsettet, lage en testflyt, godkjenne den, sende den, opprette pipelinen i Azure DevOps (trykk <em>Pipelinen er opprettet</em> når den finnes) eller importere resultatene. Under står <strong>Testflyter per kilde</strong> med historikken til hver testflyt: når den ble laget, godkjent, sendt (med lenke til pull requesten) og når resultater ble importert. <strong>Sjekk oppsettet</strong> under Oppsett sjekker git, påloggingen til Azure DevOps (bare når den kan leses uten å spørre deg; ellers <em>Ukjent</em> til første push), adressen til repoet, Test Data og navnene på variablene. Feil viser hva du gjør og lenker til riktig sted i Azure DevOps: variabelgruppen, pipelinene eller tilgangen til repoet.</p>
     <p data-testid="guide-he-production"><strong>Aldri produksjon.</strong> Under Oppsett kan du bare velge QA-, test- og dev-miljøer fra Target Environments. Både BirkNext og biblioteket i pipelinen stopper produksjon og ukjente miljøer.</p>
 
     <h3 id="headless-e2e-integrasjon" class="ug-subtitle">Integrasjonsflyter (Skolenærvær rapport)</h3>
-    <p data-testid="guide-he-integration">En integrasjonsflyt starter en kjede i Altinn TT02 og venter på hvert stadium videre. Den første, <strong>Skolenærvær rapport</strong>, følger med BirkNext (merket «Fra BirkNext» og «Integrasjon»): en syntetisk innsender logger inn med ID-porten TEST og sender inn en skolenærværsrapport for et syntetisk barn, og BirkNext venter til Altinn-instansen er avsluttet. Den <strong>endrer data i TT02/QA</strong>, så den leveres som <em>Utkast</em> og godkjennes bare når du krysser av for «Denne flyten oppretter data».</p>
+    <p data-testid="guide-he-integration">En integrasjonsflyt starter en kjede i Altinn TT02 og venter på hvert stadium videre. Den første, <strong>Skolenærvær rapport</strong>, følger med BirkNext (merket «Fra BirkNext» og «Integrasjon»): en syntetisk innsender logger inn med ID-porten TEST og sender inn en skolenærværsrapport for et syntetisk barn, og BirkNext venter til Altinn-instansen er avsluttet. Den <strong>endrer data i TT02/QA</strong>, så den leveres som <em>Utkast</em> og godkjennes bare når du krysser av for «Denne testflyten oppretter data».</p>
     <ul class="ug-list" data-testid="guide-he-integration-stages">
-        <li><strong>Stadier i stedet for steg.</strong> <em>Start</em> sendes én gang og aldri på nytt. <em>Vent til</em> leser til tilstanden er nådd eller tidsgrensen går ut. <em>Følg</em> tar med referansen til neste system. Flyter viser kjeden med system, identitet (innsenderen, testkontoen eller ingen), tidsgrense og hva som ventes.</li>
-        <li><strong>Tidsgrenser.</strong> Finnes det ingen målte tider, er grensen 10 minutter og merket <em>antatt</em>. For Meldingsutveksler kommer grensen fra Terraform: pollingintervallet på 10 minutter i QA pluss 5 minutter margin, merket «fra Terraform». Går tiden ut, er flyten <em>Blokkert (tidsavbrudd)</em> med siste tilstand som ble sett, og stadiene etter er <em>Ikke nådd</em>.</li>
-        <li><strong>Ærlig om hva som kan sees.</strong> Kjeden følger testplanen «Skolenærvær – API-kall ende til ende» (SN-API-01–08), og hvert stadium viser testtilfellet det dekker. Innsendingen og at Altinn-instansen er avsluttet, leses i Altinn. At Meldingsutveksler har hentet rapporten, sees som nedlastingsbekreftelsen fra buf på Altinn-instansen. Mottaket i M2LB har ikke noe lese-API og står som <em>Bekreftet indirekte av stadium 6</em>, aldri grønt alene. Hendelsen på Service Bus kan ikke leses og står som <em>Ikke observerbar</em>; testplanen dekker den i BirkNext med tester til stede. Rapporten leses med <code>reportMonth</code> som testbruker01: rapporten finnes, status og samme barn. Svarer SkoleService <code>readable: false</code>, er flyten <em>Blokkert (rolle)</em>, fordi testbruker01 mangler SkoleService:ViewReport for barnet. Leveransen til Bufdata er <em>Ikke implementert</em> ennå (bekreftet av produkteier 2026-12-14): aldri grønn, aldri en feil, og utenfor dommen, som bare gjelder de implementerte stadiene. Flyten viser for eksempel «4 av 7 stadier kan observeres; 1 er ikke implementert ennå».</li>
+        <li><strong>Stadier i stedet for steg.</strong> <em>Start</em> sendes én gang og aldri på nytt. <em>Vent til</em> leser til tilstanden er nådd eller tidsgrensen går ut. <em>Følg</em> tar med referansen til neste system. Testflyter viser kjeden med system, identitet (innsenderen, testkontoen eller ingen), tidsgrense og hva som ventes.</li>
+        <li><strong>Tidsgrenser.</strong> Finnes det ingen målte tider, er grensen 10 minutter og merket <em>antatt</em>. For Meldingsutveksler kommer grensen fra Terraform: pollingintervallet på 10 minutter i QA pluss 5 minutter margin, merket «fra Terraform». Går tiden ut, er testflyten <em>Blokkert (tidsavbrudd)</em> med siste tilstand som ble sett, og stadiene etter er <em>Ikke nådd</em>.</li>
+        <li><strong>Ærlig om hva som kan sees.</strong> Kjeden følger testplanen «Skolenærvær – API-kall ende til ende» (SN-API-01–08), og hvert stadium viser testtilfellet det dekker. Innsendingen og at Altinn-instansen er avsluttet, leses i Altinn. At Meldingsutveksler har hentet rapporten, sees som nedlastingsbekreftelsen fra buf på Altinn-instansen. Mottaket i M2LB har ikke noe lese-API og står som <em>Bekreftet indirekte av stadium 6</em>, aldri grønt alene. Hendelsen på Service Bus kan ikke leses og står som <em>Ikke observerbar</em>; testplanen dekker den i BirkNext med tester til stede. Rapporten leses med <code>reportMonth</code> som testbruker01: rapporten finnes, status og samme barn. Svarer SkoleService <code>readable: false</code>, er testflyten <em>Blokkert (rolle)</em>, fordi testbruker01 mangler SkoleService:ViewReport for barnet. Leveransen til Bufdata er <em>Ikke implementert</em> ennå (bekreftet av produkteier 2026-12-14): aldri grønn, aldri en feil, og utenfor dommen, som bare gjelder de implementerte stadiene. Testflyten viser for eksempel «4 av 7 stadier kan observeres; 1 er ikke implementert ennå».</li>
         <li><strong>Kjøringsreferanse.</strong> Skjemaet har ikke noe felt kjeden tar vare på, så kjøringen følges på Altinn-instansen (<code>inst-…</code>). Resultater viser referansen og tiden hvert stadium brukte.</li>
         <li><strong>Bare om natten.</strong> Testene får kategorien <code>Integrasjon</code>. Pull requests og kjøringer startet for hånd hopper over dem (<code>--filter "Category!=Integrasjon"</code>), men bygger dem. Bare den planlagte nattlige kjøringen kjører dem, én kjøring om gangen per barn og periode.</li>
     </ul>
-    <p data-testid="guide-he-integration-setup">Under <strong>Oppsett › Integrasjonsflyter</strong> velger du et eget syntetisk Test-Norge-barn fra Test Data › Altinn (samme datasett som testplanen bruker) og merker det for integrasjonsflyter, og skriver barnets <em>barnRegistreringId</em> i M2LB QA for rapportlesingen. Flyten låser aldri en periode; en 409 fordi perioden allerede er låst, er ikke en feil. Et vanlig QA-barn som B022-0059 avvises alltid. Et nytt barn må merkes på nytt. Velg også den syntetiske innsenderen. BirkNext lagrer bare alias. Identifikatorene og ID-porten TEST-klienten (den samme som i Integration Quality Review › Altinn-testkonfigurasjon) legges i variabelgruppen: <code>IDPORTEN_TEST_CLIENT_ID</code>, hemmelig <code>IDPORTEN_TEST_CLIENT_SECRET</code>, <code>IDPORTEN_TEST_REDIRECT_URI</code>, <code>IDPORTEN_TEST_SCOPES</code>, hemmelig <code>IDPORTEN_TEST_REPORTER_PID</code>, valgfri <code>IDPORTEN_TEST_ACR</code> og hemmelig <code>E2E_INTEGRATION_CHILD_PID</code>. Forutsetningene for klienten, innsenderen og barnet er aldri grønne før en importert nattlig kjøring viser dem.</p>
+    <p data-testid="guide-he-integration-setup">Under <strong>Oppsett › Integrasjonsflyter</strong> velger du et eget syntetisk Test-Norge-barn fra Test Data › Altinn (samme datasett som testplanen bruker) og merker det for integrasjonsflyter, og skriver barnets <em>barnRegistreringId</em> i M2LB QA for rapportlesingen. Testflyten låser aldri en periode; en 409 fordi perioden allerede er låst, er ikke en feil. Et vanlig QA-barn som B022-0059 avvises alltid. Et nytt barn må merkes på nytt. Velg også den syntetiske innsenderen. BirkNext lagrer bare alias. Identifikatorene og ID-porten TEST-klienten (den samme som i Integration Quality Review › Altinn-testkonfigurasjon) legges i variabelgruppen: <code>IDPORTEN_TEST_CLIENT_ID</code>, hemmelig <code>IDPORTEN_TEST_CLIENT_SECRET</code>, <code>IDPORTEN_TEST_REDIRECT_URI</code>, <code>IDPORTEN_TEST_SCOPES</code>, hemmelig <code>IDPORTEN_TEST_REPORTER_PID</code>, valgfri <code>IDPORTEN_TEST_ACR</code> og hemmelig <code>E2E_INTEGRATION_CHILD_PID</code>. Forutsetningene for klienten, innsenderen og barnet er aldri grønne før en importert nattlig kjøring viser dem.</p>
+</section>
+
+@* 2026-12-14 (Testflyt): «Slik lager du automatiserte headless-tester» — the whole road for a tester who has never done it, step by step, with
+   the same button names, order and texts as the pages. Stable anchors per part (headless-e2e-oppsett, -testflyt, -generer, -kjoring,
+   -resultater, -feilsoking …); every Headless E2E tab links to its part with «Slik gjør du», and each «Neste steg» on Oversikt to its step.
+   HeadlessE2eGuideLinkTests checks that every anchor a page links to exists here. *@
+<section id="headless-e2e-slik" class="ug-section ug-topic" data-topic="headless-e2e-slik" aria-labelledby="headless-e2e-slik-title">
+    <h2 id="headless-e2e-slik-title" class="ug-section-title" tabindex="-1">Slik lager du automatiserte headless-tester</h2>
+    <GuideArticleMeta Topic="headless-e2e-slik" />
+    <p class="ug-lead">Dette kapitlet tar deg gjennom hele veien, fra en tom maskin til resultater på testtilfellene dine: oppsett én gang, en testflyt, godkjenning, generering og sending, kjøring i Azure DevOps og resultatene tilbake i BirkNext. Knappene og tekstene heter det samme her som på sidene.</p>
+
+    <nav id="headless-e2e-innhold" class="ug-toc" aria-label="Innhold i kapitlet" data-testid="guide-he-toc">
+        <h3 class="ug-subtitle">Innhold</h3>
+        <ol class="ug-list">
+            <li><a href="/user-guide#headless-e2e-hva">Hva det er – og hva det ikke er</a></li>
+            <li><a href="/user-guide#headless-e2e-oppsett">Oppsett én gang</a>: <a href="/user-guide#headless-e2e-git">git</a>, <a href="/user-guide#headless-e2e-oppsett-felt">Oppsett-feltene</a>, <a href="/user-guide#headless-e2e-sjekk-oppsett">«Sjekk oppsettet»</a>, <a href="/user-guide#headless-e2e-azure">Azure DevOps</a> og <a href="/user-guide#headless-e2e-testbrukere">testbrukerne</a></li>
+            <li><a href="/user-guide#headless-e2e-testflyt">Lag en testflyt</a> (fra testplan, lagrede kall, kode eller for hånd)</li>
+            <li><a href="/user-guide#headless-e2e-endre">Endre en testflyt</a> og <a href="/user-guide#headless-e2e-sjekker">sjekkene</a></li>
+            <li><a href="/user-guide#headless-e2e-godkjenn">Godkjenn for kjøring</a></li>
+            <li><a href="/user-guide#headless-e2e-generer">Generer, sjekk og send</a></li>
+            <li><a href="/user-guide#headless-e2e-kjoring">Kjøring i Azure DevOps</a></li>
+            <li><a href="/user-guide#headless-e2e-resultater">Resultater</a></li>
+            <li><a href="/user-guide#headless-e2e-feilsoking">Feilsøking</a></li>
+            <li><a href="/user-guide#headless-e2e-felles">Testflyter fra BirkNext og felles testflyter</a></li>
+            <li><a href="/user-guide#headless-e2e-ordliste">Ordliste</a></li>
+        </ol>
+    </nav>
+
+    <h3 id="headless-e2e-hva" class="ug-subtitle">1. Hva det er – og hva det ikke er</h3>
+    <Table Caption="Testplan, testflyt og generert test" Zebra="true" Compact="true" data-testid="guide-he-what">
+        <thead><tr><th scope="col">Ting</th><th scope="col">Hva det er</th><th scope="col">Hvor det bor</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Testplan</th><td>Spesifikasjonen: testtilfellene, for eksempel US51990-01, med kall, Test Data og <code>api-expect</code> i den tekniske blokken. Resultatene havner her.</td><td>Manuell og Teknisk testing i BirkNext</td></tr>
+            <tr><th scope="row">Testflyt</th><td>En rekkefølge av API-kall som til sammen viser én forretningsatferd. Et steg kan vise til et testtilfelle («steg 2 = US51990-01»); testflyten legger bare til rekkefølgen, variabler mellom stegene, identitet per steg og egne sjekker. En testflyt er ikke en testplan.</td><td>Headless E2E › Testflyter i BirkNext</td></tr>
+            <tr><th scope="row">Generert test</th><td>C#-koden BirkNext skriver for hver godkjente testflyt. Den endres aldri for hånd.</td><td>Repoet M2lbE2eTests i Azure DevOps</td></tr>
+        </tbody>
+    </Table>
+    <ul class="ug-list">
+        <li><strong>Testflyt er eneste input til testautomatiseringen.</strong> Generatoren leser bare godkjente testflyter. k6 (Performance Test Review) og UI-automatisering kan bruke testflyter senere, hver etter sin egen beslutning.</li>
+        <li><strong>Hva kjører hvor.</strong> BirkNext kaller aldri QA, Entra eller Azure DevOps sitt API. BirkNext skriver testene, sender en gren med git på din maskin, og leser TRX-filen du laster opp. Testene kjører i pipelinen til M2lbE2eTests mot QA som testkontoen.</li>
+        <li><strong>Bare lesing.</strong> Testflyter fra testplaner, lagrede kall og kode leser bare: GET og GraphQL query. Et testtilfelle som endrer data, sier «endrer data – ikke støttet». Bare integrasjonsflyter fra BirkNext endrer data, og de godkjennes hver for seg.</li>
+        <li><strong>Ikke overlapp med utviklernes tester.</strong> Lag bare testflyter for det enhetstester og integrasjonstester i M2LB ikke kan vise: flere tjenester etter hverandre, ekte pålogging og roller i QA, og at riktig barn kommer igjen i neste steg. Validering av ett felt i én tjeneste hører hjemme i utviklernes tester.</li>
+    </ul>
+
+    <h3 id="headless-e2e-oppsett" class="ug-subtitle">2. Oppsett én gang</h3>
+    <h4 id="headless-e2e-git" class="ug-subtitle">Git på denne maskinen</h4>
+    <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+        <Step Title="Installer Git for Windows" Where="git-scm.com" Result="«git --version» i et terminalvindu svarer med en versjon.">Velg Git Credential Manager under installasjonen (standardvalget). Start BirkNext på nytt etterpå.</Step>
+        <Step Title="Logg inn én gang" Where="Et terminalvindu" Result="Repoet ligger i mappen, og Git Credential Manager husker påloggingen.">Kjør <code>git clone https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests</code> og logg inn i vinduet som åpnes, med jobbkontoen din. Mappen kan slettes etterpå. BirkNext ber aldri om passord eller PAT.</Step>
+    </StepList>
+
+    <h4 id="headless-e2e-oppsett-felt" class="ug-subtitle">Oppsett-fanen</h4>
+    <p>Åpne <a href="/headless-e2e/setup">Headless E2E › Oppsett</a>. Fyll inn feltene og trykk <strong>Lagre oppsett</strong>.</p>
+    <Table Caption="Feltene under Oppsett" Zebra="true" Compact="true" data-testid="guide-he-setup-fields">
+        <thead><tr><th scope="col">Felt</th><th scope="col">Hva du skriver eller velger</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Repo-adresse</th><td><code>https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests</code></td></tr>
+            <tr><th scope="row">Målgren</th><td><code>main</code>. BirkNext sender aldri hit; pull requesten går hit.</td></tr>
+            <tr><th scope="row">Variabelgruppe</th><td><code>M2lbE2eTests</code> (navnet under Pipelines › Library).</td></tr>
+            <tr><th scope="row">QA-miljø</th><td>QA-miljøet fra Target Environments. Produksjon og ukjente miljøer kan ikke velges.</td></tr>
+            <tr><th scope="row">Testkonto</th><td><code>testbruker01@@…</code> — bare navnet. Passordet ligger bare i variabelgruppen.</td></tr>
+            <tr><th scope="row">Identiteter</th><td><strong>Legg til identitet</strong> for hver ekstra testbruker et steg logger inn som, for eksempel <code>testbruker-begrenset</code>. Hver får sin egen passordvariabel <code>E2E_TEST_PASSWORD_&lt;NAVN&gt;</code>.</td></tr>
+            <tr><th scope="row">Syntetisk barn</th><td>Bare for integrasjonsflyter: et eget Test-Norge-barn fra Test Data › Altinn. Kryss av <strong>Barnet er merket for integrasjonsflyter</strong> og skriv <strong>barnRegistreringId for barnet i M2LB QA</strong>.</td></tr>
+            <tr><th scope="row">Syntetisk innsender (ID-porten TEST)</th><td>Bare for integrasjonsflyter: innsenderen fra Test Data › Altinn.</td></tr>
+        </tbody>
+    </Table>
+
+    <h4 id="headless-e2e-sjekk-oppsett" class="ug-subtitle">«Sjekk oppsettet»</h4>
+    <p>Trykk <strong>Sjekk oppsettet</strong> etter at du har lagret. Hver rad sier <em>I orden</em>, <em>Må rettes</em> eller <em>Ukjent</em>, med <strong>Rett det her</strong> der det trengs.</p>
+    <Table Caption="Radene i «Sjekk oppsettet»" Zebra="true" Compact="true" data-testid="guide-he-setup-check">
+        <thead><tr><th scope="col">Rad</th><th scope="col">Må rettes eller Ukjent – hva du gjør</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Git på denne maskinen</th><td>Installer Git for Windows og start BirkNext på nytt.</td></tr>
+            <tr><th scope="row">Git Credential Manager</th><td>Installer Git for Windows på nytt med Git Credential Manager.</td></tr>
+            <tr><th scope="row">Pålogging mot Azure DevOps (Git Credential Manager)</th><td><em>Ukjent</em> til den første sendingen: BirkNext spør aldri om påloggingen. Har du gjort <code>git clone</code> over, er den i orden; den blir grønn etter første «Godkjenn og send».</td></tr>
+            <tr><th scope="row">Adressen til repoet</th><td>Rett adressen under Oppsett. <em>Ukjent</em> betyr at adressen ikke er i Azure DevOps, så BirkNext kan ikke lage lenker til pull request og pipeline.</td></tr>
+            <tr><th scope="row">Testkontoen</th><td>Skriv testkontoen under Oppsett.</td></tr>
+            <tr><th scope="row">QA-miljøet</th><td>Velg QA-miljøet under Oppsett.</td></tr>
+            <tr><th scope="row">Test Data for godkjente testflyter</th><td>Velg Test Data under Testflyter (Endre testflyt) eller importer M2LB under Prosjektkilder.</td></tr>
+        </tbody>
+    </Table>
+
+    <h4 id="headless-e2e-azure" class="ug-subtitle">Azure DevOps, klikk for klikk</h4>
+    <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+        <Step Title="Lag variabelgruppen" Where="Azure DevOps › Pipelines › Library › + Variable group" Result="Gruppen «M2lbE2eTests» med variablene under; hemmelige har hengelås.">Navn: <code>M2lbE2eTests</code>. Legg til variablene i tabellen under. Trykk hengelåsen ved hver hemmelige verdi, og <strong>Save</strong>.</Step>
+        <Step Title="Lag pipelinen" Where="Pipelines › New pipeline › Azure Repos Git › M2lbE2eTests › Existing Azure Pipelines YAML file" Result="Pipelinen finnes og bruker azure-pipelines.yml.">Velg grenen <code>main</code> og stien <code>/azure-pipelines.yml</code> (BirkNext skriver den første gang du sender). Lagre (<strong>Save</strong>), ikke kjør ennå.</Step>
+        <Step Title="Gi pipelinen tilgang (Permit)" Where="Første kjøring av pipelinen" Result="Kjøringen fortsetter etter «Permit».">Første kjøring stopper med «needs permission» til variabelgruppen. Trykk <strong>View</strong> og <strong>Permit</strong>.</Step>
+        <Step Title="Si fra i BirkNext" Where="Headless E2E › Oversikt › «Neste steg» › «Pipelinen er opprettet»" WhereHref="/headless-e2e" Result="«Neste steg» går videre til «Importer resultatene».">Det lagres bare på denne maskinen.</Step>
+        <Step Title="Beskytt main" Where="Repos › Branches › main › … › Branch policies" Result="«Require a minimum number of reviewers» = 1; «Bypass policies when pushing» står som «Not set» for alle.">Da kan ingen (heller ikke BirkNext) sende rett til main. «main er beskyttet – riktig» i BirkNext betyr at dette virker.</Step>
+        <Step Title="Nattlig kjøring" Where="azure-pipelines.yml (schedules)" Result="«Nightly headless E2E» kl. 03:00 UTC hver natt på main.">Skrives av BirkNext; ingenting å gjøre. Integrasjonsflyter kjører bare her.</Step>
+    </StepList>
+    <Table Caption="Variablene i variabelgruppen M2lbE2eTests" Zebra="true" Compact="true" data-testid="guide-he-variables">
+        <thead><tr><th scope="col">Variabel</th><th scope="col">Hemmelig</th><th scope="col">Hva den er</th></tr></thead>
+        <tbody>
+            <tr><th scope="row"><code>E2E_TEST_PASSWORD</code></th><td>Ja</td><td>Passordet til testkontoen (testbruker01)</td></tr>
+            <tr><th scope="row"><code>E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET</code></th><td>Ja</td><td>Passordet til testbruker-begrenset (Kode 6 og 7 synlighet)</td></tr>
+            <tr><th scope="row"><code>E2E_INTEGRATION_CHILD_PID</code></th><td>Ja</td><td>Bare integrasjonsflyter: identifikatoren til det syntetiske barnet</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_CLIENT_ID</code></th><td>Nei</td><td>Bare integrasjonsflyter: ID-porten TEST-klienten</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_CLIENT_SECRET</code></th><td>Ja</td><td>Bare integrasjonsflyter: hemmeligheten til klienten</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_REDIRECT_URI</code></th><td>Nei</td><td>Bare integrasjonsflyter: redirect-adressen klienten er registrert med</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_SCOPES</code></th><td>Nei</td><td>Bare integrasjonsflyter: scopes, adskilt med mellomrom (med openid)</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_REPORTER_PID</code></th><td>Ja</td><td>Bare integrasjonsflyter: identifikatoren til den syntetiske innsenderen</td></tr>
+            <tr><th scope="row"><code>IDPORTEN_TEST_ACR</code></th><td>Nei</td><td>Valgfri: idporten-loa-substantial (standard) eller idporten-loa-high</td></tr>
+        </tbody>
+    </Table>
+
+    <h4 id="headless-e2e-testbrukere" class="ug-subtitle">Testbrukerne</h4>
+    <ul class="ug-list" data-testid="guide-he-test-users">
+        <li><strong>testbruker01</strong> — testkontoen. Trenger rollen for barna testflytene leser (for eksempel Hovedsaksbehandler for B022-0059) og <strong>SkoleService:ViewReport</strong> for barna i us51990-testflytene. Mangler rollen, blir resultatet <em>Blokkert (rolle)</em>, ikke Feilet.</li>
+        <li><strong>testbruker-begrenset</strong> — uten tilgang til barn med Kode 6 eller 7. Brukes av «Kode 6 og 7 synlighet» for å vise at feltene mangler eller er maskert.</li>
+        <li>Be om rollene i QA. BirkNext kan ikke gi roller og ser dem først når en kjøring har vist dem.</li>
+    </ul>
+
+    <h3 id="headless-e2e-testflyt" class="ug-subtitle">3. Lag en testflyt</h3>
+    <p>Alt skjer under <a href="/headless-e2e/flows">Headless E2E › Testflyter</a>. Det er fire startpunkter; alle gir et <em>Utkast</em>.</p>
+    <h4 class="ug-subtitle">Fra testplan (anbefalt)</h4>
+    <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+        <Step Title="Åpne «Ny testflyt fra testplan»" Where="Testflyter › Ny testflyt fra testplan" WhereHref="/headless-e2e/flows" Result="Testplanene i prosjektet du har valgt.">Har du ikke valgt prosjekt, står det «Testtilfellene kunne ikke leses». Velg prosjektet under Prosjektkilder og åpne Testflyter på nytt.</Step>
+        <Step Title="Velg testplanen" Where="Testplan" Result="De tekniske testtilfellene, hvert med «Klar for generering», «Klar med begrensninger» eller «Ikke klar for generering».">Eksempel: «US 51990 – Skoletjeneste via API Quality Review» med US51990-01 til -04.</Step>
+        <Step Title="Kryss av testtilfellene" Where="Avkrysningsboksene" Result="Bare testtilfeller som er klare, kan velges. Hvorfor et ikke er klart, står under det.">Stegene får testplanens rekkefølge, ikke rekkefølgen du krysset i.</Step>
+        <Step Title="Gi testflyten et navn og trykk «Lag testflyt»" Where="Navn på testflyten › Lag testflyt" Result="Et utkast der hvert steg sier «Steg n = testtilfelle US51990-01» og «Dekker: …» lenker til testtilfellene.">Leser et senere testtilfelle en verdi et tidligere svar har (for eksempel barnRegistreringId), foreslår BirkNext en variabel; det står i merknadene.</Step>
+        <Step Title="Velg rollen" Where="Endre testflyt › Rolle › Lagre" Result="Rollen står på testflyten.">Rollen testkontoen trenger i QA, for eksempel «Saksbehandler med SkoleService:ViewReport».</Step>
+    </StepList>
+    <Table Caption="Klar for generering – og hvordan du retter det" Zebra="true" Compact="true" data-testid="guide-he-readiness">
+        <thead><tr><th scope="col">Står det</th><th scope="col">Betyr</th><th scope="col">Slik retter du det (i testplanen, Teknisk testing)</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Klar for generering</th><td>Kallet, Test Data og sjekkene kan bli et steg.</td><td>Ingenting.</td></tr>
+            <tr><th scope="row">Klar med begrensninger</th><td>Steget lages, men noen sjekker kan ikke være med (tid, header, tekst, «samme svar som et barn som ikke finnes») eller «Kjør som» velges per steg i testflyten.</td><td>Les hva som ikke tas med; legg inn en sjekk selv under «Endre testflyt» om den trengs.</td></tr>
+            <tr><th scope="row">mangler api-expect</th><td>Testtilfellet sier ikke hva som er riktig.</td><td>Skriv <code>api-expect</code>, for eksempel <code>ingen feil; data.reportMonth.readable = true</code>.</td></tr>
+            <tr><th scope="row">testdata ikke koblet</th><td>En id er skrevet rett inn, eller en påkrevd variabel mangler verdi.</td><td>Skriv verdien som <code>{testdata:us51990-barn/barn-fire-anand/barnRegistreringId}</code> i <code>api-changes</code>.</td></tr>
+            <tr><th scope="row">endrer data – ikke støttet</th><td>Kallet er en mutation eller endrer data.</td><td>Ikke mulig i en testflyt som leser. Behold testtilfellet i API Quality Review.</td></tr>
+            <tr><th scope="row">manuelt testtilfelle</th><td>Testtilfellet er manuelt.</td><td>Flytt det til Teknisk testing eller velg et annet testtilfelle.</td></tr>
+        </tbody>
+    </Table>
+    <h4 class="ug-subtitle">Fra lagrede kall</h4>
+    <p>Gå gjennom forretningsflyten i M2LB QA med BirkNext sin proxy, og lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> med verdier på. Under <strong>Ny testflyt fra lagrede kall</strong>: kryss av kallene, sett rekkefølgen, skriv <strong>Navn på testflyten</strong> og trykk <strong>Foreslå testflyt</strong>.</p>
+    <h4 class="ug-subtitle">Fra kode eller for hånd</h4>
+    <p>Under <strong>Ny testflyt fra koden eller for hånd</strong> velger du en side (kallene den gjør, i rekkefølge) eller operasjoner selv. Krever at M2LB er importert under Prosjektkilder. En mutation tas aldri med, og grunnen står ved den.</p>
+
+    <h3 id="headless-e2e-endre" class="ug-subtitle">4. Endre en testflyt</h3>
+    <ul class="ug-list" data-testid="guide-he-edit">
+        <li><strong>Steg.</strong> Under <strong>Endre testflyt</strong> kan du gi nytt navn, flytte og fjerne steg, og slå sjekker av og på. Et steg som viser til et testtilfelle, henter kall og sjekker derfra; endre dem i testplanen.</li>
+        <li><strong>Variabler.</strong> <code>{var:barnId}</code> betyr «verdien steg 1 tok vare på under navnet barnId». Tabellen <em>Variabler</em> viser hvor den hentes fra og hvor den brukes. «Fra tidligere steg» på et steg viser hvilken Test Data-verdi som er byttet ut med en variabel.</li>
+        <li><strong>Test Data.</strong> <code>{testdata:qa-testbarn/anand-ordinaert/birkId}</code> betyr alias/rad/felt i Test Data. Verdien hentes når testene genereres og står i testdata/qa.json, aldri i koden.</li>
+        <li><strong>Identitet per steg.</strong> «Identitet» velger hvem steget logger inn som: testkontoen eller en identitet fra Oppsett.</li>
+    </ul>
+    <h4 id="headless-e2e-sjekker" class="ug-subtitle">Sjekkene</h4>
+    <Table Caption="Sjekker og forventninger, med eksempel" Zebra="true" Compact="true" data-testid="guide-he-checks">
+        <thead><tr><th scope="col">Sjekk</th><th scope="col">api-expect i testplanen</th><th scope="col">Bestått når</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Status</th><td><code>status = 200</code></td><td>Svaret er 2xx.</td></tr>
+            <tr><th scope="row">Ikke 5xx</th><td><code>ikke 5xx</code></td><td>Alt under 500. En serverfeil er Feilet.</td></tr>
+            <tr><th scope="row">Forventet nektet</th><td><code>status = 403 (forventet nektet)</code></td><td>Svaret er 403 (eller 404). 200 er Feilet med forventet og faktisk. Ikke det samme som Blokkert.</td></tr>
+            <tr><th scope="row">Felt fraværende (Kode 6/7)</th><td><code>felt fraværende: data.barn.kommuneNr</code></td><td>Feltet finnes ikke eller er tomt. Verdien skrives aldri ut.</td></tr>
+            <tr><th scope="row">Samme barn</th><td><code>data.barn.birkId = {testdata:qa-testbarn/anand-ordinaert/birkId}</code></td><td>Svaret har samme barn som Test Data (eller en variabel fra et tidligere steg).</td></tr>
+            <tr><th scope="row">Påkrevde felt</th><td><code>data.reportMonth.periodState finnes</code></td><td>Feltet finnes og er ikke tomt.</td></tr>
+            <tr><th scope="row">Ingen GraphQL-feil</th><td><code>ingen feil</code></td><td>Svaret har ingen <code>errors</code>.</td></tr>
+        </tbody>
+    </Table>
+    <Alert Severity="AlertSeverity.Info" Live="false" Title="Hvorfor verdier fra svarene aldri blir fasit">
+        <p>Et svar du så én gang, viser bare hvordan QA så ut den dagen. Navn, datoer og tellere endrer seg, og svaret kan inneholde personopplysninger. Forventede verdier kommer derfor alltid fra Test Data eller et tidligere steg.</p>
+    </Alert>
+
+    <h3 id="headless-e2e-godkjenn" class="ug-subtitle">5. Godkjenn for kjøring</h3>
+    <ul class="ug-list" data-testid="guide-he-approve">
+        <li>Skriv navnet ditt i <strong>Godkjent av</strong> og trykk <strong>Godkjenn for kjøring</strong>. Bare godkjente testflyter genereres. Knappen er grå med grunnen ved siden av til alt under «Kan ikke godkjennes eller genereres ennå» er rettet.</li>
+        <li>En integrasjonsflyt krever i tillegg avkrysningen <strong>Denne testflyten oppretter data</strong>.</li>
+        <li><strong>Utkast</strong> genereres ikke. <strong>Godkjent</strong> genereres neste gang. <strong>Utdatert</strong> betyr at et testtilfelle testflyten viser til, er endret, flyttet, fjernet eller slettet — eller at et nyere lagret kall har en annen operasjon. Den genereres ikke før du har sett forskjellen.</li>
+        <li><strong>Oppdater fra testtilfellet</strong> viser steget slik det er og slik testtilfellet er nå. <strong>Oppdater testflyten</strong> tar det inn; variabler, identitet og sjekkene du la til, beholdes. Testflyten blir et utkast du godkjenner på nytt — den godkjennes aldri av seg selv. For lagrede kall heter knappen <strong>Oppdater fra nyeste kall</strong>.</li>
+    </ul>
+
+    <h3 id="headless-e2e-generer" class="ug-subtitle">6. Generer, sjekk og send</h3>
+    <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+        <Step Title="Generer og vis endringer" Where="Headless E2E › Generer og gjennomgå" WhereHref="/headless-e2e/review" Result="Endringene fil for fil: tests/Flows (testene), testdata/qa.json (Test Data), lib/BirkNext.E2E.Runtime (biblioteket, egen lukket gruppe), azure-pipelines.yml (pipelinen) og birknext.lock.json. Testflyter som ikke er godkjent, står under «Ikke generert (ikke godkjent)».">Låsefilen viser hvilke testtilfeller og hvilken versjon av dem hvert steg er laget fra. En testflyt som fjernes, står som «flyt fjernet».</Step>
+        <Step Title="Sjekk før sending" Where="Sjekk før sending" Result="Seks punkter: Forhåndsvisningen, Bare godkjente testflyter, Test Data er bundet, Ingen hemmeligheter eller personidentifikatorer, Låsefilen stemmer, De genererte testene kompilerer.">Et rødt punkt sier fil og linje, aldri verdien, med «Rett det her». Etter «Generer på nytt» må sjekken kjøres igjen.</Step>
+        <Step Title="Godkjenn og send" Where="Godkjent av › Godkjenn og send" Result="En gren birknext/headless-e2e/&lt;dato-tid&gt; er sendt med git og din pålogging.">BirkNext sender aldri til main og tvinger aldri en push. Står noe under «Endret utenfor BirkNext», må du krysse av «Overskriv filene som er endret utenfor BirkNext».</Step>
+        <Step Title="Opprett pull request" Where="Opprett pull request" Result="Azure DevOps åpner seg med grenen og main fylt ut.">Kopier tittelen og beskrivelsen fra BirkNext, lim dem inn og velg en reviewer.</Step>
+    </StepList>
+    <p data-testid="guide-he-reviewer"><strong>Den som godkjenner pull requesten</strong> ser på: at bare testflyter som skal være med er lagt til eller endret, at testdata/qa.json bare har syntetiske QA-verdier, at lib/ ikke er endret uten at BirkNext er oppdatert, at låsefilen viser riktige testtilfeller, og at PR-kjøringen er grønn.</p>
+
+    <h3 id="headless-e2e-kjoring" class="ug-subtitle">7. Kjøring i Azure DevOps</h3>
+    <ul class="ug-list" data-testid="guide-he-running">
+        <li><strong>Pull request</strong>: pipelinen kjører testflytene som bare leser. Integrasjonsflyter bygges, men hoppes over.</li>
+        <li><strong>Nattlig</strong> (kl. 03:00 UTC på main): alle testflytene, også integrasjonsflytene.</li>
+        <li><strong>Finne kjøringen og TRX-filen:</strong> Pipelines › M2lbE2eTests › velg kjøringen › <strong>… › Artifacts</strong> (eller «1 published» under Summary) › <strong>headless-e2e-trx</strong> › last ned <code>headless-e2e.trx</code>.</li>
+    </ul>
+
+    <h3 id="headless-e2e-resultater" class="ug-subtitle">8. Resultater</h3>
+    <p>Åpne <a href="/headless-e2e/results">Headless E2E › Resultater</a> og trykk <strong>Velg TRX-fil</strong>. Hver testflyt og hvert steg får én status:</p>
+    <Table Caption="Statusene" Zebra="true" Compact="true" data-testid="guide-he-statuses">
+        <thead><tr><th scope="col">Status</th><th scope="col">Betyr</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Bestått</th><td>Alle sjekkene i steget holdt.</td></tr>
+            <tr><th scope="row">Feilet</th><td>M2LB svarte, men ikke som forventet. Forventet og faktisk står ved steget.</td></tr>
+            <tr><th scope="row">Blokkert (årsak)</th><td>Steget kunne ikke prøves: innlogging, rolle, QA ikke tilgjengelig eller miljø. Ikke en feil i M2LB.</td></tr>
+            <tr><th scope="row">Blokkert (tidsavbrudd)</th><td>Integrasjonsflyt: tidsgrensen gikk ut; siste tilstand som ble sett, står ved.</td></tr>
+            <tr><th scope="row">Ikke nådd</th><td>Stadiene etter det som stoppet kjeden.</td></tr>
+            <tr><th scope="row">Ikke observerbar</th><td>Et stadium uten API BirkNext kan lese. Aldri grønt, aldri rødt.</td></tr>
+            <tr><th scope="row">Ikke implementert</th><td>Ikke laget i M2LB ennå. Utenfor dommen.</td></tr>
+        </tbody>
+    </Table>
+    <p data-testid="guide-he-results-to-cases"><strong>Resultater «fra testflyt».</strong> Når filen er importert, får hvert testtilfelle et steg viser til, resultatet til steget, merket <em>fra testflyt</em> med testflyten, steget og kjøringen. Det vises i testplanen, i Testoversikt og i statusen til brukerhistorien. Et manuelt resultat overskrives aldri: begge står i historikken, nyeste først. Blokkert blir Blokkert, aldri Bestått. Samme kjøring registreres bare én gang.</p>
+
+    <h3 id="headless-e2e-feilsoking" class="ug-subtitle">9. Feilsøking</h3>
+    <Table Caption="Symptom, årsak og hva du gjør" Zebra="true" Compact="true" data-testid="guide-he-troubleshooting">
+        <thead><tr><th scope="col">Symptom</th><th scope="col">Årsak</th><th scope="col">Hva du gjør</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">«Logg inn med git én gang på denne maskinen»</th><td>Git Credential Manager har ingen pålogging.</td><td>Kjør <code>git clone</code> av M2lbE2eTests én gang og logg inn (<a href="/user-guide#headless-e2e-git">Git</a>).</td></tr>
+            <tr><th scope="row">«main er beskyttet – riktig»</th><td>En push rett til main ble stoppet.</td><td>Ingenting: slik skal det være. BirkNext sender til en egen gren.</td></tr>
+            <tr><th scope="row">Blokkert (innlogging), 401</th><td>Passordet mangler, er feil eller utløpt.</td><td>Oppdater <code>E2E_TEST_PASSWORD</code> i variabelgruppen.</td></tr>
+            <tr><th scope="row">Blokkert (rolle), 403</th><td>Testkontoen mangler rollen for barnet.</td><td>Be om rollen i QA (<a href="/user-guide#headless-e2e-testbrukere">Testbrukerne</a>).</td></tr>
+            <tr><th scope="row">«variabel mangler»</th><td>En variabel er ikke i gruppen, eller pipelinen har ikke fått «Permit».</td><td>Legg den til og gi tilgang (<a href="/user-guide#headless-e2e-azure">Azure DevOps</a>).</td></tr>
+            <tr><th scope="row"><code>readable:false</code></th><td>SkoleService sier at testkontoen ikke får lese barnet.</td><td>Be om SkoleService:ViewReport for barnet.</td></tr>
+            <tr><th scope="row">Entra stopper (CA/MFA)</th><td>Betinget tilgang krever MFA for testkontoen.</td><td>Be om at testkontoen unntas fra MFA i QA; BirkNext kan ikke gå rundt det.</td></tr>
+            <tr><th scope="row">Blokkert (tidsavbrudd)</th><td>Et stadium nådde ikke tilstanden i tide.</td><td>Se siste tilstand; prøv neste natt før du endrer tidsgrensen.</td></tr>
+            <tr><th scope="row">«De genererte testene kompilerer» er rødt, eller byggingen feiler</th><td>Testene bygger ikke.</td><td>Generer på nytt; vedvarer det, meld feil i BirkNext med fil og linje.</td></tr>
+            <tr><th scope="row">Utdatert etter ny M2LB-import</th><td>Et testtilfelle eller kall er endret.</td><td>Oppdater fra testtilfellet (eller nyeste kall), se forskjellen og godkjenn på nytt.</td></tr>
+            <tr><th scope="row">«Endret utenfor BirkNext»</th><td>Låsefilen viser at en fil er endret for hånd.</td><td>Endre testflyten i BirkNext i stedet, og overskriv filen.</td></tr>
+        </tbody>
+    </Table>
+
+    <h3 id="headless-e2e-felles" class="ug-subtitle">10. Testflyter fra BirkNext og felles testflyter</h3>
+    <ul class="ug-list" data-testid="guide-he-seeded-flows">
+        <li><strong>Fra BirkNext</strong>: følger med BirkNext (Barneprofil, Skolenærvær lesing, Skolenærvær rapport, Kode 6 og 7 synlighet). Kan endres og slettes; en slettet kommer bare tilbake med «Gjenopprett manglende». <strong>Tilbakestill til BirkNext-versjonen</strong> setter én testflyt tilbake slik BirkNext leverer den.</li>
+        <li><strong>Fra BirkNext · felles</strong> (hengelås): teamets testflyt. Kan ikke endres eller slettes. Trykk <strong>Lag kopi</strong> for å få et utkast du kan endre; kopien beholder koblingene til testtilfellene.</li>
+        <li>En testflyt forsvinner fra M2lbE2eTests bare ved neste generering, der endringen står som «flyt fjernet».</li>
+    </ul>
+
+    <h3 id="headless-e2e-ordliste" class="ug-subtitle">11. Ordliste</h3>
+    <dl class="ug-list" data-testid="guide-he-glossary">
+        <dt>Testflyt</dt><dd>Steg i rekkefølge som viser én forretningsatferd; eneste input til testautomatiseringen.</dd>
+        <dt>Steg</dt><dd>Ett API-kall med sjekker; kan vise til et teknisk testtilfelle.</dd>
+        <dt>Stadium</dt><dd>Del av en integrasjonsflyt: Start, Vent til, Følg eller Les.</dd>
+        <dt>Klar for generering</dt><dd>Testtilfellet kan bli et steg slik det er.</dd>
+        <dt>Utkast / Godkjent / Utdatert</dt><dd>Genereres ikke / genereres / må ses over før det genereres.</dd>
+        <dt>Godkjenn for kjøring</dt><dd>Knappen som gjør en testflyt Godkjent.</dd>
+        <dt>Variabel</dt><dd><code>{var:navn}</code>: en verdi et tidligere steg tok vare på.</dd>
+        <dt>Test Data-referanse</dt><dd><code>{testdata:alias/rad/felt}</code>: en verdi fra Test Data.</dd>
+        <dt>Identitet</dt><dd>Testbrukeren et steg logger inn som.</dd>
+        <dt>M2lbE2eTests</dt><dd>Repoet i Azure DevOps der testene ligger og kjører.</dd>
+        <dt>Variabelgruppe</dt><dd>Pipelines › Library › M2lbE2eTests: passord og andre hemmeligheter.</dd>
+        <dt>Låsefil</dt><dd>birknext.lock.json: hash for hver fil og hvilke testtilfeller hvert steg er laget fra.</dd>
+        <dt>TRX</dt><dd>Resultatfilen pipelinen lager (headless-e2e.trx i artefaktet headless-e2e-trx).</dd>
+        <dt>Fra testflyt</dt><dd>Et resultat et testtilfelle fikk fra en kjøring av en testflyt.</dd>
+        <dt>Integrasjonsflyt</dt><dd>En testflyt som sender inn i Altinn TT02 og følger kjeden; kjører bare om natten.</dd>
+        <dt>Git Credential Manager</dt><dd>Det som husker git-påloggingen din; BirkNext ser den aldri.</dd>
+    </dl>
 </section>
 
 <section id="parquet-viewer" class="ug-section ug-topic" data-topic="parquet-viewer" aria-labelledby="parquet-viewer-title">

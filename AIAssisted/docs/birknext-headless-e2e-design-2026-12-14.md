@@ -275,3 +275,27 @@ BirkNext's Oversikt shows these rows; a row is never greener than what BirkNext 
 | 7 | Git access | No PAT: push with local git/GCM, PR opened from a prefilled link (section 10) |
 
 No open points remain in this design. The prerequisites in section 12 still apply.
+
+## 16. Testflyt (2026-12-14, branch `feature/testflyt`)
+
+The pages say **testflyt/testflyter** (never a bare «flyt»), the same way Manual Testing says «testplan/testplaner».
+
+### Decisions
+
+- **D1 — a testflyt is the only input to test automation.** The generator reads only approved testflyter. Headless E2E uses them now. k6/Performance Test Review and UI automation may use them later, each by its own decision; nothing is built for them yet. Testplans stay the specification: they say what is tested and get the results back «fra testflyt».
+- **D2 — a testflyt is not a testplan.** It has its own type (`HeadlessE2eFlowRecord`), its own page (Headless E2E › Testflyter), its own approval («Godkjent for kjøring») and its own lock entry. A testplan case is never turned into a testflyt; a testflyt *step* refers to a case.
+
+### What a testflyt adds to a case
+
+A step can refer to a Technical Testing case (`HeadlessE2eDraftCase`: plan id and name, case id, stable id such as US51990-01, title, content hash, bindings). The call, Test Data and checks come from the case's technical block (`tech.operation`, `tech.graphql-query`, `tech.graphql-variables`, `tech.api-changes`, `tech.api-expect`; mapping in `shared/TestflowCases.cs`). The testflyt adds only what a single case cannot say: order, variables between steps, identity per step and the tester's extra checks.
+
+- **«Klar for generering»** per case (picker, and on the case in Teknisk testing): Klar for generering / Klar med begrensninger / Ikke klar, with the missing reasons in plain Norwegian (manuelt testtilfelle, mangler kall, mangler api-expect, endrer data, Test Data ikke koblet …). Never greener than the details: a limit is said, never hidden.
+- **`api-expect` words added:** `status = 403 (forventet nektet)`, `ikke 5xx` (anything under 500 passes) and `felt fraværende: <path>` (runtime `E2eExpectKind.NotServerError`, `E2eCheckKind.Absent`). Time, header and text checks are not carried into a testflyt.
+- **Outdated by the case.** The step keeps the case's content hash. When the case changes, is moved to another testplan or to Manual Testing, is removed («Fjernet») or deleted, the testflyt is **Utdatert** with the reason per step. «Oppdater fra testtilfellet» shows a diff and returns the testflyt to Utkast; it is never approved silently. When the cases cannot be read (no project), a case-referenced testflyt is never shown as Godkjent.
+- **Links both ways.** The case shows «Brukt i testflyt: <navn>, steg n»; the testflyt shows «Dekker: US51990-01 …» with a link to the case.
+- **Results back.** After a TRX import each referenced case gets an execution event with origin `Testflow` («fra testflyt», basis = testflyt, step, run). Never greener (a flow without step results gives only Bestått or Blokkert); never overwriting a manual result: both are kept, newest first, with source. Testoversikt and story status read the same events.
+- **Lock and generated code.** `birknext.lock.json` records the referenced case ids and content hashes per testflyt (`cases`); the generated test keeps a header line per step (`// Steg n = testtilfelle X (testplan «P», innhold <hash>)`). Golden folder `FromTestplanCases`.
+- **Seeding.** Same model as testplans: the shared seed engine, editable and deletable; protected testflyter are read-only with «Lag kopi»; one «Fra BirkNext» badge (kit `SeedTag`, `Shared` for felles); «Tilbakestill til BirkNext-versjonen» per testflyt. A testflyt leaves the repository only through generation, where the diff says «flyt fjernet».
+- **Menu and visibility.** The tab keeps its route (`/headless-e2e/flows`) and is relabelled «Testflyter»; Headless E2E's existing Feature Visibility switch covers it, because Headless E2E is the only consumer under D1. A new switch would only matter when a second consumer (k6, UI automation) is decided.
+
+The user guide chapter «Slik lager du automatiserte headless-tester» (`/user-guide#headless-e2e-slik`) is the step-by-step version; every Headless E2E tab and «Neste steg» links into it.

@@ -65,7 +65,7 @@ The status is never greener than the stages: a chain is Bestått only when every
 
 ## 5. Where integration flows come from
 
-1. **A composite chain in Integration Testing** (main source): an approved chain becomes a proposed integration flow. Its stages, identifier flow and boundaries are taken over, and the tester approves the flow on «Flyter» as usual.
+1. **A composite chain in Integration Testing** (main source): an approved chain becomes a proposed integration flow. Its stages, identifier flow and boundaries are taken over, and the tester approves the flow on «Testflyter» as usual.
 2. **A journey pack** (e.g. Skolenærvær): the pack's steps map one to one: its executor becomes Start, its observer becomes Wait/Read.
 3. **Code** (phase 3): queue and topic consumers, HTTP clients and message schemas in the imported source suggest stages the chain does not have yet. These are shown as «Forslag fra kode», never added silently.
 
@@ -96,12 +96,12 @@ A Start step creates a real report or case in TT02/QA, so the phase-1 read-only 
 - Integration flows are a separate test category (`Category=Integrasjon`) in `M2lbE2eTests`.
 - **On a PR:** read flows only (phase 1–3). Integration flows are compiled but not run, so a PR never creates data.
 - **Nightly:** read flows plus integration flows, against TT02/QA.
-- The time limits per stage come from evidence (Messaging/Gateway Review, the pack's documented times). Without evidence, a default (e.g. 10 min) is shown as «antatt» on «Flyter».
+- The time limits per stage come from evidence (Messaging/Gateway Review, the pack's documented times). Without evidence, a default (e.g. 10 min) is shown as «antatt» on «Testflyter».
 - Failed nightly runs are only reported, as decided.
 
 ## 9. BirkNext changes (additive)
 
-- **Flyter:** an integration flow shows its stages as a chain (kit StepList), with the identity per stage, the wait limits, the test data, and «Endrer data i TT02/QA».
+- **Testflyter:** an integration flow shows its stages as a chain (kit StepList), with the identity per stage, the wait limits, the test data, and «Endrer data i TT02/QA».
   - Approval requires an extra confirmation: «Denne flyten oppretter data».
 - **Generer og gjennomgå:** the diff marks integration flows, and the generated pipeline gets the nightly-only category filter.
 - **Resultater:** a chain view per run (stage, state, followed reference, time used).
@@ -181,3 +181,5 @@ The library observers are `AltinnSubmit`, `AltinnInstanceEnded`, `AltinnDownload
 - Prerequisite rows cover the ID-porten TEST client, the reporter, the child and the approved app. They are never green before an imported nightly run proves them.
 - Resultater shows the chain (stage, state, followed reference, time used).
 - The kit's StageChain gained a `Blocked` state.
+
+**Naming (2026-12-14):** the pages say «testflyt/testflyter»; an integration flow is a testflyt with stages. See the main design, section 16 «Testflyt» (D1: testflyt is the only input to test automation; D2: a testflyt is not a testplan).
