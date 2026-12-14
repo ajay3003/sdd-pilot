@@ -43,6 +43,12 @@ public sealed class BrowserAuthenticationController(UnattendedLoginService unatt
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public async Task<ActionResult<UnattendedLoginValidationResult>> Validate(CancellationToken ct) => await unattended.ValidateAsync(ct);
 
+    /// <summary>2026-12-14: «Validate with a visible window» — the same validation with the browser window shown, for comparison. It changes no saved
+    /// validation, mode or setting.</summary>
+    [HttpPost("unattended/validate-visible")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<UnattendedLoginValidationResult>> ValidateVisible(CancellationToken ct) => await unattended.ValidateAsync(visibleWindow: true, ct);
+
     [HttpDelete("unattended")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public IActionResult Clear()

@@ -82,31 +82,46 @@
                         <div><dt>Last validation</dt><dd data-testid="ba-validation">@ValidationText(view)</dd></div>
                     </dl>
                     <div class="ba-actions">
-                        <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || !view.Enabled)" Busy="_validating" OnClick="Validate" data-testid="ba-validate">Validate unattended login</Button>
+                        <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || !view.Enabled)" Busy="@(_validating && !_visibleRun)" OnClick="Validate" data-testid="ba-validate">Validate unattended login</Button>
+                        @* 2026-12-14: the same validation with the browser window shown, to compare with the hidden run. Still unattended; it never
+                           changes the saved validation or mode, and real runs never use it. Disabled with its reason where no window can be shown. *@
+                        <Button Variant="ButtonVariant.Secondary" Icon="IconName.Eye" Disabled="@(_busy || !view.Enabled || !view.VisibleWindowAvailable)" Busy="@(_validating && _visibleRun)"
+                                Title="@VisibleWindowTitle(view)" OnClick="ValidateVisible" data-testid="ba-validate-visible">Validate with a visible window</Button>
                         <Button Disabled="_busy" OnClick="OpenEditor" Icon="IconName.Pencil" data-testid="ba-edit">Edit</Button>
                         <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Danger" Disabled="_busy" OnClick="AskRemove" data-testid="ba-remove">Remove configuration</Button>
                     </div>
                     @if (!view.Enabled) { <p class="ba-muted">Switch unattended login on to validate it.</p> }
                     <div role="status" aria-live="polite" data-testid="ba-result">
                         @* 2026-12-10 (user: «spinner like in Testoversikt»): the shared InlineLoading spinner while the isolated browser signs in. *@
-                        @if (_busy && _validating) { <InlineLoading Text="Validating with an isolated automation browser … this can take up to a minute." TestId="ba-validating" /> }
+                        @if (_busy && _validating) { <InlineLoading Text="@(_visibleRun ? "Validating with a visible browser window … nothing to do: it signs in by itself. This can take up to a minute." : "Validating with an isolated automation browser … this can take up to a minute.")" TestId="ba-validating" /> }
                         @* 2026-12-10 (user: «I want that human readable message should be shown when Validate unattended login is pressed»):
                            what happened, why and what can be done, in plain words; Entra's code in words; the technical text behind «Technical details». *@
                         @if (_result is { } result)
                         {
-                            var plain = BrowserAuthenticationText.Explain(result.Outcome, result.Message);
+                            var plain = BrowserAuthenticationText.Explain(result.Outcome, result.Message, result.Run);
+                            @if (result.Comparison)
+                            {
+                                <p class="ba-muted" data-testid="ba-comparison-note">Comparison run with a visible window. The saved validation and the unattended mode are unchanged; real runs keep the hidden window.</p>
+                            }
                             <Alert Severity="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? AlertSeverity.Success : BrowserAuthenticationText.RequiresInteraction(result.Outcome) ? AlertSeverity.Warning : AlertSeverity.Danger)"
-                                   Live="false" Title="@plain.Headline" Class="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ba-result ok" : "ba-result fail")" data-testid="ba-result-box">
+                                   Live="false" Title="@plain.Headline" Class="@(result.Outcome == UnattendedLoginOutcome.Succeeded ? "ba-result ok" : "ba-result fail")" data-testid="ba-result-box"
+                                   data-cause="@BrowserAuthenticationText.Cause(result.Outcome, result.Message)">
                                 @PlainBody(plain, result.Message)
                             </Alert>
+                            @* 2026-12-14: how BirkNext signed in, from the run's structured facts (a validation without them says «not recorded»). *@
+                            @if (result.Run is not null || result.Outcome != UnattendedLoginOutcome.Succeeded)
+                            {
+                                <UnattendedHowSignedIn Run="result.Run" />
+                            }
                         }
                         else if (view.LastValidation is { Current: true, Outcome: not UnattendedLoginOutcome.Succeeded } previous && !_busy)
                         {
-                            var plain = BrowserAuthenticationText.Explain(previous.Outcome, previous.Message);
+                            var plain = BrowserAuthenticationText.Explain(previous.Outcome, previous.Message, previous.Run);
                             <Alert Severity="@(BrowserAuthenticationText.RequiresInteraction(previous.Outcome) ? AlertSeverity.Warning : AlertSeverity.Danger)"
-                                   Live="false" Title="@plain.Headline" Class="ba-result fail" data-testid="ba-result-box">
+                                   Live="false" Title="@plain.Headline" Class="ba-result fail" data-testid="ba-result-box" data-cause="@BrowserAuthenticationText.Cause(previous.Outcome, previous.Message)">
                                 @PlainBody(plain, previous.Message)
                             </Alert>
+                            <UnattendedHowSignedIn Run="previous.Run" />
                         }
                     </div>
                     @if (_actionError is not null) { <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ba-action-error">@_actionError</Alert> }
@@ -336,6 +351,7 @@
     private static RenderFragment PlainBody(BrowserAuthenticationText.PlainExplanation plain, string technical) => __builder =>
     {
         <p data-testid="ba-plain-what">@plain.What</p>
+        @if (plain.Context is { } context) { <p data-testid="ba-plain-context">@context</p> }
         @if (plain.Code is { } entraCode) { <p class="ba-muted" data-testid="ba-plain-code">@entraCode</p> }
         @if (plain.Next is { } next) { <p data-testid="ba-plain-next"><strong>What you can do:</strong> @next</p> }
         <Details Summary="Technical details" data-testid="ba-technical"><p class="ba-muted ba-technical">@technical</p></Details>
@@ -371,8 +387,24 @@
         _view = view;
         _loadError = error;
         _automated = await Api.AutomatedExecutionAsync();
+        // 2026-12-14 (user saw only the outcome sentence): «Last run» — the trace lines, screenshots and how BirkNext signed in — opens by itself
+        // when the current validation failed. Decided once, before the card first renders (no flicker); the user's own open/close is kept.
+        if (!_lastRunDecided && view is { Configured: true })
+        {
+            _lastRunDecided = true;
+            if (view.LastValidation is { Current: true, Outcome: not UnattendedLoginOutcome.Succeeded }) _lastRunOpen = true;
+        }
         _loaded = true;
     }
+
+    private bool _lastRunDecided, _visibleRun;
+
+    /// <summary>The visible-window button's tooltip: what it does, or why it is disabled.</summary>
+    internal static string VisibleWindowTitle(UnattendedLoginView view) =>
+        !view.Enabled ? "Switch unattended login on to validate it."
+        : !view.VisibleWindowAvailable ? view.VisibleWindowUnavailableReason ?? "No browser window can be shown here."
+        : "Runs the same validation with the browser window shown, to compare with the hidden run. Still unattended: nothing waits for you. "
+          + "It does not change the saved validation or the unattended mode, and real runs keep the hidden window.";
 
     /// <summary>2026-12-10: the embedding tab follows the card (its workflow steps show the identity and the last validation).</summary>
     [Parameter] public EventCallback<UnattendedLoginView> OnViewChanged { get; set; }
@@ -504,17 +536,25 @@
         finally { _busy = false; }
     }
 
-    private async Task Validate()
+    private Task Validate() => ValidateAsync(visibleWindow: false);
+
+    /// <summary>2026-12-14: «Validate with a visible window» — a comparison run; the server keeps the saved validation and mode as they are.</summary>
+    private Task ValidateVisible() => ValidateAsync(visibleWindow: true);
+
+    private async Task ValidateAsync(bool visibleWindow)
     {
         _busy = _validating = true;
+        _visibleRun = visibleWindow;
         _result = null;
         _actionError = null;
         try
         {
-            var (result, error) = await Api.ValidateAsync();
+            var (result, error) = visibleWindow ? await Api.ValidateVisibleAsync() : await Api.ValidateAsync();
             _result = result;
             _actionError = error;
             if (result is not null) _view = result.View;
+            // 2026-12-14: a failed run opens «Last run» (its trace lines, screenshots and facts).
+            if (result is { Outcome: not UnattendedLoginOutcome.Succeeded }) _lastRunOpen = true;
             _automated = await Api.AutomatedExecutionAsync();
         }
         finally { _busy = _validating = false; _traceKey++; } // 2026-12-13: «Last run» reads the new run

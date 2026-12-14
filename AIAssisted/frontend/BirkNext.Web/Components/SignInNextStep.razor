@@ -3,8 +3,10 @@
 @if (Step is { } s && SignInStatusLight.NoPersonSignIn(s))
 {
     <p class="sns" data-testid="@TestId" data-state="@s.Key">
-        <span>Missing sign-in step: <strong>@s.Label</strong>. @s.Tooltip</span>
-        <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.KeyHorizontal" Href="@s.Href" Title="Opens Authentication for the selected Target Environment at this step."
+        @* 2026-12-14: unattended login blocked by Entra is not a missing step: it names the cause, and the fix is to run attended. *@
+        <span>@(s.Key == SignInStatusLight.UnattendedBlocked ? "Sign-in blocked: " : "Missing sign-in step: ")<strong>@s.Label</strong>. @s.Tooltip</span>
+        <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.KeyHorizontal" Href="@s.Href"
+                Title="@(s.Key == SignInStatusLight.UnattendedBlocked ? "Opens Authentication, where unattended login is switched off to run attended, with the last run's details." : "Opens Authentication for the selected Target Environment at this step.")"
                 data-testid="@($"{TestId}-fix")">@SignInStatusLight.FixLabel(s)</Button>
     </p>
 }

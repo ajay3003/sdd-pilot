@@ -144,12 +144,35 @@ public sealed record LogEntriesPage(IReadOnlyList<LogEntryView> Entries, long La
 
 /// <summary>The last unattended login run's trace (System Settings → Logging → Unattended login trace): its lines and screenshots.</summary>
 public sealed record UnattendedLoginTraceView(bool Exists, DateTimeOffset? WrittenAt, IReadOnlyList<string> Lines, IReadOnlyList<string> Images,
-    IReadOnlyList<string> FailureLines);
+    IReadOnlyList<string> FailureLines)
+{
+    /// <summary>2026-12-14: how BirkNext signed in, persisted with the trace as structured fields; null for a trace written before they were
+    /// recorded («not recorded in this run»).</summary>
+    public BirkNext.BrowserAuthentication.UnattendedRunFacts? Run { get; init; }
+    /// <summary>2026-12-14: the run's outcome (an <see cref="BirkNext.BrowserAuthentication.UnattendedLoginOutcome"/> name), with the facts;
+    /// null for an older trace.</summary>
+    public string? Outcome { get; init; }
+    /// <summary>2026-12-14: the run was «Validate with a visible window» (a comparison: the saved validation is unchanged).</summary>
+    public bool Comparison { get; init; }
+    /// <summary>2026-12-14 (BirkNext run from a read-only shared folder): «The trace could not be saved: reason (folder: path)» when this BirkNext's
+    /// last run could not write its trace here; null when it could. Lines shown with it belong to an earlier run.</summary>
+    public string? SaveProblem { get; init; }
+    /// <summary>2026-12-14: the folder «Last run» reads.</summary>
+    public string? Folder { get; init; }
+
+    /// <summary>The run did not sign in (or its outcome is not known while it left a failure screen): «Last run» opens by itself.</summary>
+    public bool Failed => Outcome is { Length: > 0 } o ? o != nameof(BirkNext.BrowserAuthentication.UnattendedLoginOutcome.Succeeded) : FailureLines.Count > 0;
+}
+
+/// <summary>2026-12-14: what the facts file next to the trace holds (written by the run, read by «Last run»).</summary>
+public sealed record UnattendedTraceFacts(string Outcome, BirkNext.BrowserAuthentication.UnattendedRunFacts Run, bool Comparison = false);
 
 public static class UnattendedTraceFiles
 {
     public const string TraceFile = "last-run-trace.txt";
     public const string FailureFile = "last-failure-windows.txt";
+    /// <summary>2026-12-14: the run's structured facts (JSON), written with <see cref="TraceFile"/>.</summary>
+    public const string FactsFile = "last-run-facts.json";
 
     /// <summary>Only BirkNext's own screenshot names: step-NN.png and last-failure-N.png (nothing else, no path).</summary>
     public static bool IsImageName(string? name) =>

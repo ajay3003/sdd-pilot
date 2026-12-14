@@ -46,6 +46,16 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
         var below = await page.EvaluateAsync<bool>("() => { const v = document.querySelector('[data-testid=ba-validate]'), r = document.querySelector('[data-testid=ba-last-run]');"
             + " return !!v && !!r && (v.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }");
         below.Should().BeTrue("«Last run» is right below «Validate unattended login»");
+        // 2026-12-14: next to Validate, «Validate with a visible window» says what it does (or why it cannot run here); a recorded run shows
+        // «How BirkNext signed in» and whose run it is (an older run says «not recorded in this run»). Nothing is validated here.
+        var visible = page.GetByTestId("ba-validate-visible");
+        await Assertions.Expect(visible).ToBeVisibleAsync(new() { Timeout = 60000 });
+        (await visible.GetAttributeAsync("title")).Should().NotBeNullOrWhiteSpace("the button has a tooltip, also when disabled");
+        if (await page.Locator("[data-testid=ba-last-run] [data-testid=lg-trace-lines]").CountAsync() > 0)
+        {
+            await Assertions.Expect(page.Locator("[data-testid=ba-last-run] [data-testid=lg-trace-how]")).ToContainTextAsync("How BirkNext signed in");
+            await Assertions.Expect(page.Locator("[data-testid=ba-last-run] [data-testid=lg-trace-run-by]")).ToBeVisibleAsync();
+        }
     }
     private static Task Shot(IPage page, string name) => page.ScreenshotAsync(new() { Path = Path.Combine(RealM2lb.Shots, name), FullPage = true });
 

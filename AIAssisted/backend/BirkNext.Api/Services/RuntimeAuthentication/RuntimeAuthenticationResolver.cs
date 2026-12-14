@@ -39,6 +39,9 @@ public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery pr
             Attended = attended, AttendedReason = attendedReason, AttendedExpiresAt = expiresAt,
             AttendedIdentity = operation.AttendedSource == AttendedAuthenticationSource.LocalHttpsProxy ? "Your browser session (via the Local HTTPS proxy)" : "Your browser session",
             Unattended = state, UnattendedReason = reason, UnattendedIdentity = identity,
+            UnattendedLabel = state == RuntimeAuthenticationState.Failed && view is { Configured: true, Enabled: true, State: UnattendedLoginState.ValidationFailed }
+                && BrowserAuthenticationText.Cause(view.LastValidation) is var cause && cause != UnattendedBlockCause.None
+                    ? view.ConnectionStatusLabel : null,
         };
     }
 
@@ -71,6 +74,9 @@ public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery pr
         {
             UnattendedLoginState.Ready => (RuntimeAuthenticationState.Authenticated,
                 $"Validated{(view.LastValidation is { } v ? $" {v.ValidatedAt:yyyy-MM-dd HH:mm} UTC" : "")}. Each run signs in fresh with {identity} in an isolated browser.", identity),
+            // 2026-12-14 (one cause everywhere): the cause by name, and that attended stays available.
+            UnattendedLoginState.ValidationFailed when BrowserAuthenticationText.Cause(view.LastValidation) is var cause && cause != UnattendedBlockCause.None => (RuntimeAuthenticationState.Failed,
+                $"{BrowserAuthenticationText.CauseSentence(cause)} Unattended login does not bypass it. {BrowserAuthenticationText.RunAttendedFix}", identity),
             UnattendedLoginState.ValidationFailed when view.ConnectionStatus == UnattendedConnectionStatus.RequiresInteraction => (RuntimeAuthenticationState.Failed,
                 "The identity provider requires interaction (for example MFA or Conditional Access). Unattended login does not bypass it.", identity),
             UnattendedLoginState.ValidationFailed => (RuntimeAuthenticationState.Failed,

@@ -14,6 +14,11 @@ public interface IBrowserAuthenticationApiService
     Task<(UnattendedLoginView? View, string? Error)> SetEnabledAsync(bool enabled, CancellationToken ct = default);
     Task<(UnattendedLoginValidationResult? Result, string? Error)> ValidateAsync(CancellationToken ct = default);
     Task<string?> ClearAsync(CancellationToken ct = default);
+
+    /// <summary>2026-12-14: «Validate with a visible window» — the same validation with the browser window shown, for comparison. It changes no saved
+    /// validation, mode or setting.</summary>
+    Task<(UnattendedLoginValidationResult? Result, string? Error)> ValidateVisibleAsync(CancellationToken ct = default) =>
+        Task.FromResult<(UnattendedLoginValidationResult?, string?)>((null, "Validating with a visible window is not available here."));
 }
 
 public sealed class BrowserAuthenticationApiService(HttpClient http) : IBrowserAuthenticationApiService
@@ -43,6 +48,9 @@ public sealed class BrowserAuthenticationApiService(HttpClient http) : IBrowserA
 
     public Task<(UnattendedLoginValidationResult? Result, string? Error)> ValidateAsync(CancellationToken ct = default) =>
         SendAsync<UnattendedLoginValidationResult>(HttpMethod.Post, $"{Base}/unattended/validate", null, ct);
+
+    public Task<(UnattendedLoginValidationResult? Result, string? Error)> ValidateVisibleAsync(CancellationToken ct = default) =>
+        SendAsync<UnattendedLoginValidationResult>(HttpMethod.Post, $"{Base}/unattended/validate-visible", null, ct);
 
     public async Task<string?> ClearAsync(CancellationToken ct = default)
     {

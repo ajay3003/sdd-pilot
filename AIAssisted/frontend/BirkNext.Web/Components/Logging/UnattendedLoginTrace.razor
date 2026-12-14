@@ -13,16 +13,36 @@
                     Title="Read the last run again (after a validation or an automated run)" data-testid="lg-trace-refresh">Refresh</Button>
             @if (_trace?.WrittenAt is { } written) { <span class="lg-muted" data-testid="lg-trace-time">Last run: @written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span> }
         </div>
+        @* 2026-12-14 (BirkNext run from a read-only shared folder): a trace that could not be written says so plainly, with the folder; what is
+           shown below it (if anything) is an earlier run. The validation result above still has how BirkNext signed in. *@
+        @if (_trace?.SaveProblem is { } saveProblem)
+        {
+            <Alert Severity="AlertSeverity.Warning" Compact="true" Live="false" Title="The trace of your last run was not saved" data-testid="lg-trace-save-problem">
+                <p>@saveProblem. How BirkNext signed in is still shown with the validation result above.@(_trace.Exists ? " The trace below is from an earlier run." : "")</p>
+            </Alert>
+        }
         @if (_trace is not { Exists: true } trace)
         {
+            @if (_trace?.SaveProblem is null)
+            {
             <EmptyState Icon="IconName.Robot" Title="No unattended login run recorded yet" Message="No unattended login run recorded yet — press Validate unattended login."
                         Compact="true" data-testid="lg-trace-empty" />
+            }
         }
         else
         {
+            @* 2026-12-14 (user saw only the outcome sentence): first how BirkNext signed in (browser, window, profile, user agent, Entra ids) from
+               the run's structured facts — an older trace has none: «not recorded in this run» — then every trace line and screenshot. *@
+            @* Several people may share this folder: whose run this is, and on which machine. *@
+            <p class="lg-muted" data-testid="lg-trace-run-by">@(BirkNext.BrowserAuthentication.BrowserAuthenticationText.RunBy(trace.Run) is { } by ? $"Run by {by}." : "Who ran it: not recorded in this run.")@(trace.Folder is { } folder ? $" Folder: {folder}" : "")</p>
+            @if (trace.Comparison)
+            {
+                <p class="lg-muted" data-testid="lg-trace-comparison">This run was «Validate with a visible window» (a comparison; the saved validation is unchanged).</p>
+            }
+            <BirkNext.Web.Components.UnattendedHowSignedIn Run="trace.Run" TestId="lg-trace-how" />
             @if (trace.Lines.Count > 0)
             {
-                <Card Title="Steps of the last run" Description="Every screen the hidden browser landed on, what BirkNext did, and the details Microsoft Entra ID showed (for IT)." Compact="true">
+                <Card Title="@($"Steps of the last run ({trace.Lines.Count} lines)")" Description="Every screen the browser landed on, what BirkNext did, and the details Microsoft Entra ID showed (for IT). The password is never written: only «password typed (hidden)»." Compact="true">
                     <pre class="lg-trace-lines" data-testid="lg-trace-lines">@string.Join("\n", trace.Lines)</pre>
                 </Card>
             }

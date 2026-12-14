@@ -19,8 +19,13 @@ public sealed record UnattendedBrowserRun<T>(UnattendedLoginOutcome Outcome, str
 /// fingerprint, so an earlier validation stops counting and the state returns to Not verified.</para>
 /// <para>Validation and consumer runs happen only on an explicit request; reading the settings never starts a browser or a login.</para>
 /// </summary>
-public sealed class UnattendedLoginService(UnattendedLoginStore store, UnattendedLoginRunner runner, TimeProvider clock, ILogger<UnattendedLoginService> logger)
+/// <param name="visibleWindowUnavailable">2026-12-14: why no browser window can be shown here (null = it can); defaults to
+/// <see cref="UnattendedVisibleWindow.UnavailableReason"/>. Replaceable in tests.</param>
+public sealed class UnattendedLoginService(UnattendedLoginStore store, UnattendedLoginRunner runner, TimeProvider clock, ILogger<UnattendedLoginService> logger,
+    Func<string?>? visibleWindowUnavailable = null)
 {
+    private string? VisibleWindowUnavailable() => (visibleWindowUnavailable ?? UnattendedVisibleWindow.UnavailableReason)();
+
     private static readonly SemaphoreSlim RunGate = new(1, 1);
 
     public UnattendedLoginView View()
@@ -32,6 +37,7 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
         var fingerprint = Fingerprint(settings);
         var requirements = Requirements(settings, hasCredential, fingerprint);
         var state = State(settings, hasCredential, fingerprint);
+        var noWindow = VisibleWindowUnavailable();
         return new UnattendedLoginView
         {
             Configured = true,
@@ -57,9 +63,11 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
             AutomationBrowser = settings.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation,
             FallbackBrowser = settings.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback,
             ConnectionStatus = Connection(state, settings),
-            ConnectionStatusLabel = BrowserAuthenticationText.Connection(Connection(state, settings)),
+            ConnectionStatusLabel = ConnectionLabel(state, settings),
             LastValidation = settings.LastValidation is { } v && Enum.TryParse<UnattendedLoginOutcome>(v.Outcome, out var outcome)
-                ? new UnattendedLoginValidation(outcome, v.Message, v.ValidatedAt, v.Fingerprint == fingerprint, v.DurationMs) { Steps = v.Steps } : null,
+                ? new UnattendedLoginValidation(outcome, v.Message, v.ValidatedAt, v.Fingerprint == fingerprint, v.DurationMs) { Steps = v.Steps, Run = v.Run } : null,
+            VisibleWindowAvailable = noWindow is null,
+            VisibleWindowUnavailableReason = noWindow,
             Requirements = requirements,
             Audit = settings.Audit.AsEnumerable().Reverse().Take(10).Select(a => new UnattendedLoginAuditEntry(a.At, a.Event)).ToList(),
             CreatedAt = settings.CreatedAt == default ? null : settings.CreatedAt,
@@ -150,20 +158,37 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
     }
 
     /// <summary>Explicit validation: one isolated login with the stored configuration. Never runs on page load.</summary>
-    public async Task<UnattendedLoginValidationResult> ValidateAsync(CancellationToken ct)
+    public Task<UnattendedLoginValidationResult> ValidateAsync(CancellationToken ct) => ValidateAsync(visibleWindow: false, ct);
+
+    /// <summary>
+    /// 2026-12-14: <paramref name="visibleWindow"/> = «Validate with a visible window»: the same unattended validation with the browser window shown,
+    /// for comparison with the hidden one. Still unattended (nothing waits for a person). It changes nothing that is saved — not the last validation,
+    /// the readiness, the mode or the audit — so a comparison can never make hidden runs look ready. Refused where no window can be shown.
+    /// </summary>
+    public async Task<UnattendedLoginValidationResult> ValidateAsync(bool visibleWindow, CancellationToken ct)
     {
-        var run = await RunAsync<bool>(null, requireReady: false, ct);
+        if (visibleWindow && VisibleWindowUnavailable() is { } noWindow)
+            return new(UnattendedLoginOutcome.BrowserUnavailable, noWindow, null, 0, View()) { Comparison = true };
+        var run = await RunAsync<bool>(null, requireReady: false, ct, visibleWindow);
         var settings = store.Load();
-        if (settings is not null && run.Outcome is not (UnattendedLoginOutcome.NotConfigured or UnattendedLoginOutcome.Disabled))
+        if (!visibleWindow && settings is not null && run.Outcome is not (UnattendedLoginOutcome.NotConfigured or UnattendedLoginOutcome.Disabled))
         {
             var now = clock.GetUtcNow();
-            store.Save(settings with
+            try
             {
-                LastValidation = new StoredValidation(run.Outcome.ToString(), run.Message, now, Fingerprint(settings), run.DurationMs) { Steps = run.Steps },
-                Audit = [.. settings.Audit, new(now, $"Validation performed: {BrowserAuthenticationText.Outcome(run.Outcome)}")],
-            });
+                store.Save(settings with
+                {
+                    LastValidation = new StoredValidation(run.Outcome.ToString(), run.Message, now, Fingerprint(settings), run.DurationMs) { Steps = run.Steps, Run = run.Run },
+                    Audit = [.. settings.Audit, new(now, $"Validation performed: {BrowserAuthenticationText.Outcome(run.Outcome)}")],
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 2026-12-14 (BirkNext run from a read-only shared folder): the result — with how BirkNext signed in — is still returned and shown.
+                logger.LogWarning("Unattended login: the validation result could not be saved: {Reason}", ex.Message);
+            }
         }
-        return new(run.Outcome, run.Message, BrowserAuthenticationText.Recommendation(run.Outcome), run.DurationMs, View()) { Steps = run.Steps };
+        return new(run.Outcome, run.Message, BrowserAuthenticationText.Recommendation(run.Outcome), run.DurationMs, View()) { Steps = run.Steps, Run = run.Run, Comparison = visibleWindow };
     }
 
     /// <summary>
@@ -200,31 +225,35 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
             UnattendedLoginState.NotConfigured => "Unattended browser authentication not configured",
             UnattendedLoginState.Disabled => "Unattended browser authentication is disabled",
             UnattendedLoginState.NotVerified => "Unattended browser authentication has not been validated with the current configuration",
+            // 2026-12-14: a block at the identity provider names its cause, and attended stays available.
+            _ when BrowserAuthenticationText.Cause(view.LastValidation) is var cause && cause != UnattendedBlockCause.None =>
+                $"{BrowserAuthenticationText.CauseSentence(cause)} {BrowserAuthenticationText.RunAttendedFix}",
             _ => $"Unattended browser login validation failed: {(view.LastValidation is { } v ? BrowserAuthenticationText.Outcome(v.Outcome) : "unknown")}",
         };
         return new(false, "Automated browser execution unavailable", reason, view.State, view.Requirements);
     }
 
-    private async Task<(UnattendedLoginOutcome Outcome, string Message, long DurationMs, T? Result, List<UnattendedLoginStep> Steps)> RunAsync<T>(Func<IPage, CancellationToken, Task<T>>? consumer, bool requireReady, CancellationToken ct)
+    private async Task<(UnattendedLoginOutcome Outcome, string Message, long DurationMs, T? Result, List<UnattendedLoginStep> Steps, UnattendedRunFacts? Run)> RunAsync<T>(
+        Func<IPage, CancellationToken, Task<T>>? consumer, bool requireReady, CancellationToken ct, bool visibleWindow = false)
     {
         var settings = store.Load();
-        if (settings is null) return (UnattendedLoginOutcome.NotConfigured, "Unattended login is not configured.", 0, default, []);
-        if (!settings.Enabled) return (UnattendedLoginOutcome.Disabled, "Unattended login is disabled. Enable it to use it.", 0, default, []);
-        if (string.IsNullOrWhiteSpace(settings.IdentityAlias)) return (UnattendedLoginOutcome.IdentityMissing, "No automation identity is configured.", 0, default, []);
-        if (string.IsNullOrWhiteSpace(settings.LoginUrl)) return (UnattendedLoginOutcome.LoginTargetMissing, "No login URL is configured.", 0, default, []);
+        if (settings is null) return (UnattendedLoginOutcome.NotConfigured, "Unattended login is not configured.", 0, default, [], null);
+        if (!settings.Enabled) return (UnattendedLoginOutcome.Disabled, "Unattended login is disabled. Enable it to use it.", 0, default, [], null);
+        if (string.IsNullOrWhiteSpace(settings.IdentityAlias)) return (UnattendedLoginOutcome.IdentityMissing, "No automation identity is configured.", 0, default, [], null);
+        if (string.IsNullOrWhiteSpace(settings.LoginUrl)) return (UnattendedLoginOutcome.LoginTargetMissing, "No login URL is configured.", 0, default, [], null);
         if (!HasSuccessDetection(settings))
-            return (UnattendedLoginOutcome.SuccessDetectionMissing, "No success detection is configured.", 0, default, []);
+            return (UnattendedLoginOutcome.SuccessDetectionMissing, "No success detection is configured.", 0, default, [], null);
         var credential = store.ReadCredential();
-        if (credential is null) return (UnattendedLoginOutcome.CredentialMissing, "No usable credential is stored for the automation identity.", 0, default, []);
+        if (credential is null) return (UnattendedLoginOutcome.CredentialMissing, "No usable credential is stored for the automation identity.", 0, default, [], null);
         if (requireReady && State(settings, true, Fingerprint(settings)) != UnattendedLoginState.Ready)
-            return (UnattendedLoginOutcome.NotConfigured, "Unattended login is not Ready: validate it with the current configuration first.", 0, default, []);
+            return (UnattendedLoginOutcome.NotConfigured, "Unattended login is not Ready: validate it with the current configuration first.", 0, default, [], null);
 
         // One login at a time: concurrent runs could look like repeated failed logins to the identity provider.
         await RunGate.WaitAsync(ct);
         try
         {
-            var (attempt, result) = await runner.RunAsync(settings, credential, consumer, ct);
-            return (attempt.Outcome, attempt.Message, attempt.DurationMs, result, attempt.Steps);
+            var (attempt, result) = await runner.RunAsync(settings, credential, consumer, visibleWindow, ct);
+            return (attempt.Outcome, attempt.Message, attempt.DurationMs, result, attempt.Steps, attempt.Run);
         }
         finally { RunGate.Release(); }
     }
@@ -244,6 +273,20 @@ public sealed class UnattendedLoginService(UnattendedLoginStore store, Unattende
         UnattendedLoginState.ValidationFailed => UnattendedConnectionStatus.Failed,
         _ => UnattendedConnectionStatus.Configured,
     };
+
+    /// <summary>2026-12-14: «Requires interaction» names its cause on the card («Blocked by Entra: MFA registration»), from the same classification
+    /// as the headline and the header pill.</summary>
+    private static string ConnectionLabel(UnattendedLoginState state, UnattendedLoginSettings settings)
+    {
+        var connection = Connection(state, settings);
+        if (connection == UnattendedConnectionStatus.RequiresInteraction && settings.LastValidation is { } v && Enum.TryParse<UnattendedLoginOutcome>(v.Outcome, out var o)
+            && BrowserAuthenticationText.Cause(o, v.Message) is var cause && cause != UnattendedBlockCause.None)
+        {
+            var shortText = BrowserAuthenticationText.CauseShort(cause);
+            return char.ToUpperInvariant(shortText[0]) + shortText[1..];
+        }
+        return BrowserAuthenticationText.Connection(connection);
+    }
 
     private static UnattendedLoginState State(UnattendedLoginSettings settings, bool hasCredential, string fingerprint)
     {

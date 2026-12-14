@@ -95,6 +95,9 @@ public sealed record RuntimeAuthenticationFacts
     public RuntimeAuthenticationState Unattended { get; init; } = RuntimeAuthenticationState.NotConfigured;
     public string UnattendedReason { get; init; } = "";
     public string? UnattendedIdentity { get; init; }
+    /// <summary>2026-12-14: a short status naming why unattended login cannot sign in («Blocked by Entra: MFA registration»), shown instead of a
+    /// generic «Failed»; null = the state label.</summary>
+    public string? UnattendedLabel { get; init; }
 }
 
 public sealed record RuntimeAuthenticationRequest
@@ -128,13 +131,19 @@ public sealed record RuntimeAuthenticationResolution
     public string? Identity { get; init; }
     public DateTimeOffset? ExpiresAt { get; init; }
     public IReadOnlyList<RuntimeAuthenticationModeOption> Options { get; init; } = [];
+    /// <summary>2026-12-14: the effective mode's state in words when it names a cause («Blocked by Entra: MFA registration»); null = the state label.</summary>
+    public string? StateText { get; init; }
     /// <summary>The run may start with this resolution. Expired/Failed/NotConfigured/Unsupported block a mode that needs authentication.</summary>
     public bool CanStart => State is RuntimeAuthenticationState.NotRequired or RuntimeAuthenticationState.Configured or RuntimeAuthenticationState.Authenticated
         && !(Effective == RuntimeAuthenticationMode.Unattended && State != RuntimeAuthenticationState.Authenticated);
 }
 
 /// <summary>One selectable mode as the selector shows it.</summary>
-public sealed record RuntimeAuthenticationModeOption(RuntimeAuthenticationMode Mode, RuntimeAuthenticationSupport Support, RuntimeAuthenticationState State, string Detail);
+public sealed record RuntimeAuthenticationModeOption(RuntimeAuthenticationMode Mode, RuntimeAuthenticationSupport Support, RuntimeAuthenticationState State, string Detail)
+{
+    /// <summary>2026-12-14: the state in words when a generic label would hide the cause (unattended login blocked by Entra); null = the state label.</summary>
+    public string? Label { get; init; }
+}
 
 /// <summary>
 /// The one resolution policy. Pure: facts in, resolution out. Rules: an unsupported mode is never used; Auto picks a verified attended session
@@ -175,7 +184,7 @@ public static class RuntimeAuthenticationPolicy
         return new RuntimeAuthenticationResolution
         {
             OperationKey = operation.Key, EnvironmentId = environmentId, Requested = requested, Effective = effective, State = state, Reason = reason,
-            AutoReason = autoReason, Options = options,
+            AutoReason = autoReason, Options = options, StateText = option.Label,
             Identity = effective switch
             {
                 RuntimeAuthenticationMode.Attended => facts.AttendedIdentity ?? "Your browser session",
@@ -190,7 +199,8 @@ public static class RuntimeAuthenticationPolicy
     [
         new(RuntimeAuthenticationMode.Auto, RuntimeAuthenticationSupport.Supported, RuntimeAuthenticationState.Configured, "Chosen before the run; never switches mode after a failure."),
         Option(RuntimeAuthenticationMode.Attended, operation.Attended, facts.Attended, facts.AttendedReason, operation.ServiceAuthentication ? operation.UnattendedLimitation : null),
-        Option(RuntimeAuthenticationMode.Unattended, operation.Unattended, facts.Unattended, facts.UnattendedReason, operation.UnattendedLimitation),
+        Option(RuntimeAuthenticationMode.Unattended, operation.Unattended, facts.Unattended, facts.UnattendedReason, operation.UnattendedLimitation) is var unattended
+            && unattended.Support == RuntimeAuthenticationSupport.Supported ? unattended with { Label = facts.UnattendedLabel } : unattended,
         operation.Anonymous
             ? new(RuntimeAuthenticationMode.None, RuntimeAuthenticationSupport.Supported, RuntimeAuthenticationState.NotRequired, "No sign-in. Only public pages and APIs are assessed.")
             : new(RuntimeAuthenticationMode.None, RuntimeAuthenticationSupport.NotApplicable, RuntimeAuthenticationState.NotRequired,

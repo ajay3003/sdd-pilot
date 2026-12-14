@@ -1,0 +1,66 @@
+@using BirkNext.BrowserAuthentication
+@* 2026-12-14 (user: the test account signs in by hand in Edge, but unattended login is blocked — «we need to know HOW BirkNext signed in»):
+   one compact block with the run's facts — browser engine (and why not Edge), window, profile, user agent, time — and the identifiers the
+   Microsoft Entra ID page showed, ready to copy for whoever manages Entra. Read from the run's structured facts (never parsed from trace text);
+   a run recorded before these facts existed says «not recorded in this run». Shown on the validation result and in «Last run». Kit only.
+   English (System Settings). Nothing secret is part of the facts: no password, cookie or token. *@
+
+<Card Title="How BirkNext signed in" HeadingLevel="3" Compact="true" Icon="IconName.Robot" data-testid="@TestId">
+    <DescriptionList Entries="Entries()" Dense="true" data-testid="@($"{TestId}-list")" />
+    @if (Run is { } run && EntraIds(run) is { Length: > 0 } ids)
+    {
+        <CopyText Label="For whoever manages Microsoft Entra ID (Sign-in logs)" Text="@ids" CopyLabel="Copy ids"
+                  CopyTooltip="Copies the request id, correlation id and timestamp to the clipboard; nothing is sent anywhere." TestId="@($"{TestId}-entra")" />
+    }
+</Card>
+
+@code {
+    /// <summary>The run's facts; null = a run recorded before they were (every row says «not recorded in this run»).</summary>
+    [Parameter] public UnattendedRunFacts? Run { get; set; }
+    [Parameter] public string TestId { get; set; } = "ba-how";
+
+    private IReadOnlyList<DescriptionList.Entry> Entries()
+    {
+        const string none = BrowserAuthenticationText.NotRecorded;
+        if (Run is not { } run)
+            return
+            [
+                new("Browser", none), new("Window", none), new("Profile", none), new("User agent", none), new("Time", none),
+                new("Entra asked about", none), new("Stopped", none),
+                new("Entra request id", none), new("Entra correlation id", none), new("Entra timestamp", none), new("Run by", none), new("Trace", none),
+            ];
+        const string notShown = "not shown by Microsoft Entra ID in this run";
+        return
+        [
+            new("Browser", BrowserAuthenticationText.BrowserText(run) + (run.BrowserVersion is { Length: > 0 } v ? $" {v}" : ""),
+                Tooltip: run.EdgeBlockedByPolicy ? "The company policy RemoteDebuggingAllowed = 0 does not allow automating Microsoft Edge on this PC, so BirkNext used the next browser." : null),
+            new("Window", BrowserAuthenticationText.WindowText(run),
+                Tooltip: run.Hidden ? "The browser window was not shown (headless)." : "The browser window was shown («Validate with a visible window»); nothing waited for a person."),
+            new("Profile", run.FreshProfile ? BrowserAuthenticationText.ProfileText : "The browser's own profile",
+                Tooltip: "A new, empty browser context: no cookies or storage from your own browser, and no Windows or work-account sign-in."),
+            new("User agent", run.UserAgent ?? none, Mono: true),
+            new("Time", run.StartedAt is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture) : none),
+            // 2026-12-14 (AVD: Entra asked before any credential was typed): which account the blocking screen named (another address only as
+            // «a different account» and its domain) and where the sign-in stopped.
+            new("Entra asked about", BrowserAuthenticationText.EntraAccountText(run),
+                Tooltip: "The account the blocking Microsoft Entra ID screen named, compared with the test account. Another account is never shown, only its domain."),
+            new("Stopped", run.StoppedBefore is null ? none : char.ToUpperInvariant(BrowserAuthenticationText.StoppedText(run)[0]) + BrowserAuthenticationText.StoppedText(run)[1..]),
+            new("Entra request id", run.EntraRequestId ?? notShown, Mono: run.EntraRequestId is not null),
+            new("Entra correlation id", run.EntraCorrelationId ?? notShown, Mono: run.EntraCorrelationId is not null),
+            new("Entra timestamp", run.EntraTimestamp ?? notShown, Mono: run.EntraTimestamp is not null),
+            // 2026-12-14 (BirkNext run from a shared folder by several users): whose run, on which machine, and whether its trace was saved.
+            new("Run by", BrowserAuthenticationText.RunBy(run) ?? none),
+            new("Trace", run.TraceProblem is { } problem ? $"The trace could not be saved: {problem}{(run.TraceFolder is { } f ? $" (folder: {f})" : "")}"
+                : run.TraceFolder is { } folder ? $"Saved in {folder}" : run.Machine is null ? none : "Not saved (no folder configured)", Mono: false),
+        ];
+    }
+
+    /// <summary>The identifiers to paste for the Entra administrators; empty when the page showed none.</summary>
+    public static string EntraIds(UnattendedRunFacts run) => string.Join("\n", new[]
+    {
+        run.EntraRequestId is { } r ? $"Request Id: {r}" : null,
+        run.EntraCorrelationId is { } c ? $"Correlation Id: {c}" : null,
+        run.EntraTimestamp is { } t ? $"Timestamp: {t}" : null,
+        run.EntraErrorCode is { } e && (run.EntraRequestId ?? run.EntraCorrelationId) is not null ? $"Error Code: {e}" : null,
+    }.Where(l => l is not null));
+}

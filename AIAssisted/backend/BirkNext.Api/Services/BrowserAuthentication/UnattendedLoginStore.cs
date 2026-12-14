@@ -41,6 +41,8 @@ public sealed record UnattendedLoginSettings
 public sealed record StoredValidation(string Outcome, string Message, DateTimeOffset ValidatedAt, string Fingerprint, long DurationMs)
 {
     public List<UnattendedLoginStep> Steps { get; init; } = [];
+    /// <summary>2026-12-14: how BirkNext signed in; absent in validations stored before then.</summary>
+    public UnattendedRunFacts? Run { get; init; }
 }
 
 public sealed record StoredAuditEntry(DateTimeOffset At, string Event);

@@ -237,10 +237,11 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         Services.AddSingleton(logging.Object);
         _api.View = new UnattendedLoginView
         {
-            Configured = true, Enabled = true, IdentityAlias = "automation", State = UnattendedLoginState.ValidationFailed, StateLabel = "Validation failed",
-            LastValidation = new(UnattendedLoginOutcome.TargetUnavailable, "Login page did not load", DateTimeOffset.UtcNow, true, 900)
+            // 2026-12-14: a FAILED validation opens «Last run» by itself (UnattendedDiagnosticsUiTests); a passed one keeps it closed until asked.
+            Configured = true, Enabled = true, IdentityAlias = "automation", State = UnattendedLoginState.Ready, StateLabel = "Ready",
+            LastValidation = new(UnattendedLoginOutcome.Succeeded, "Signed in", DateTimeOffset.UtcNow, true, 900)
             {
-                Steps = [new("open", "Open the application", UnattendedLoginStepStatus.Failed, "No answer")],
+                Steps = [new("open", "Open the application", UnattendedLoginStepStatus.Passed, "Answered")],
             },
         };
         var page = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true));

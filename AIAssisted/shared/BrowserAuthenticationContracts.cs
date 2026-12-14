@@ -70,6 +70,95 @@ public enum UnattendedLoginOutcome
     IdentityNotVerified,
     /// <summary>The protected application resource was not accessible after sign-in.</summary>
     ProtectedResourceDenied,
+    /// <summary>2026-12-14: Microsoft Entra ID asks the test account to register security information first (proof-up, «Trenger mer informasjon»,
+    /// «More information required»). Older results stored this as <see cref="InteractiveChallengeDetected"/>.</summary>
+    MfaRegistrationRequired,
+    /// <summary>2026-12-14: Microsoft Entra ID asks for an authenticator approval or a code (an MFA prompt).</summary>
+    MfaPromptRequired,
+    /// <summary>2026-12-14 (AVD intern sone: «Trenger mer informasjon» before any credential was typed): Entra stopped before BirkNext entered the
+    /// test account, or showed a different account — the browser may have been signed in with the Windows account (single sign-on).</summary>
+    EntraUsedOtherSignIn,
+}
+
+/// <summary>2026-12-14: which account the blocking Entra screen named, compared with the configured test identity (case-insensitive).
+/// Any other address is never kept: only that it was another account, and its domain.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum UnattendedEntraAccount
+{
+    TestIdentity,
+    OtherAccount,
+    NotShown,
+}
+
+/// <summary>2026-12-14: where the sign-in stopped: before BirkNext typed the test account's username, before it submitted the password, or after.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum UnattendedStoppedBefore
+{
+    Username,
+    Password,
+    AfterPassword,
+}
+
+/// <summary>
+/// 2026-12-14 (user: «one cause, one headline»): why an unattended login stopped at the identity provider, classified once from the stored outcome
+/// (and, for older results stored as <see cref="UnattendedLoginOutcome.InteractiveChallengeDetected"/>, its message). The headline, the step text,
+/// the Alert, the Authentication card, the header pill and the tool pages all read this one value, so they never contradict each other.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum UnattendedBlockCause
+{
+    None,
+    /// <summary>Entra wants the test account to register security information (MFA setup) before it may sign in.</summary>
+    MfaRegistrationRequired,
+    /// <summary>Entra asks for an authenticator approval or a code.</summary>
+    MfaPromptRequired,
+    /// <summary>Conditional Access: «You cannot access this right now» — device or location not allowed.</summary>
+    ConditionalAccessBlocked,
+    /// <summary>An older result that only says «MFA or an interactive step» (the screen was not told apart then).</summary>
+    InteractiveStep,
+    /// <summary>2026-12-14: Entra stopped before the test account was used (or named another account): another sign-in (Windows SSO) may have been used.</summary>
+    OtherSignIn,
+}
+
+/// <summary>
+/// 2026-12-14 (user: «we need to know HOW BirkNext signed in»): the facts of one unattended login run, recorded as structured fields (never parsed
+/// from the trace text) — which browser engine started and why another did not, whether the window was hidden, the profile, the user agent, when it
+/// ran, and the identifiers the Microsoft Entra ID error page showed. No credential, cookie or token is ever part of it.
+/// </summary>
+public sealed record UnattendedRunFacts
+{
+    /// <summary>The engine that ran: <see cref="UnattendedLoginBrowser.Edge"/>, <see cref="UnattendedLoginBrowser.Chromium"/> or
+    /// <see cref="UnattendedLoginBrowser.Chrome"/>; null when no browser started.</summary>
+    public UnattendedLoginBrowser? Browser { get; init; }
+    public string? BrowserVersion { get; init; }
+    /// <summary>Microsoft Edge was configured but skipped: the company policy RemoteDebuggingAllowed = 0 forbids automating it on this PC.</summary>
+    public bool EdgeBlockedByPolicy { get; init; }
+    /// <summary>True: the window was hidden (headless). False: «Validate with a visible window».</summary>
+    public bool Hidden { get; init; } = true;
+    /// <summary>Always true today: a new, empty browser context — no profile, cookies or storage, not signed in to Windows or a work account.</summary>
+    public bool FreshProfile { get; init; } = true;
+    public string? UserAgent { get; init; }
+    public DateTimeOffset? StartedAt { get; init; }
+    /// <summary>From the Microsoft Entra ID error page or its «More details» section, when it showed them.</summary>
+    public string? EntraErrorCode { get; init; }
+    public string? EntraRequestId { get; init; }
+    public string? EntraCorrelationId { get; init; }
+    public string? EntraTimestamp { get; init; }
+    /// <summary>2026-12-14 (BirkNext run from a shared folder by several users): who ran it and on which machine, so another person's run in a
+    /// shared App_Data is not mistaken for yours.</summary>
+    public string? Machine { get; init; }
+    public string? User { get; init; }
+    /// <summary>2026-12-14: the folder the trace and screenshots were written to; null when none is configured.</summary>
+    public string? TraceFolder { get; init; }
+    /// <summary>2026-12-14: why the trace or its screenshots could not be saved (a read-only shared folder…); null = saved. The facts above are
+    /// kept in the validation result either way.</summary>
+    public string? TraceProblem { get; init; }
+    /// <summary>2026-12-14: which account the blocking Entra screen named; null = not recorded (an older run, or no blocking screen).</summary>
+    public UnattendedEntraAccount? EntraAccount { get; init; }
+    /// <summary>2026-12-14: the domain of the other account Entra named («bufdir.no»), never the whole address; null otherwise.</summary>
+    public string? EntraAccountDomain { get; init; }
+    /// <summary>2026-12-14: where the sign-in stopped; null = not recorded.</summary>
+    public UnattendedStoppedBefore? StoppedBefore { get; init; }
 }
 
 public sealed record UnattendedLoginRequirement(string Key, string Label, bool Met, string Detail);
@@ -77,6 +166,8 @@ public sealed record UnattendedLoginRequirement(string Key, string Label, bool M
 public sealed record UnattendedLoginValidation(UnattendedLoginOutcome Outcome, string Message, DateTimeOffset ValidatedAt, bool Current, long DurationMs)
 {
     public List<UnattendedLoginStep> Steps { get; init; } = [];
+    /// <summary>2026-12-14: how BirkNext signed in; null for a validation stored before these facts were recorded.</summary>
+    public UnattendedRunFacts? Run { get; init; }
 }
 
 public sealed record UnattendedLoginAuditEntry(DateTimeOffset At, string Event);
@@ -119,6 +210,9 @@ public sealed record UnattendedLoginView
     public UnattendedLoginValidation? LastValidation { get; init; }
     public List<UnattendedLoginRequirement> Requirements { get; init; } = [];
     public List<UnattendedLoginAuditEntry> Audit { get; init; } = [];
+    /// <summary>2026-12-14: «Validate with a visible window» can run here (a desktop session); otherwise <see cref="VisibleWindowUnavailableReason"/>.</summary>
+    public bool VisibleWindowAvailable { get; init; }
+    public string? VisibleWindowUnavailableReason { get; init; }
     public DateTimeOffset? CreatedAt { get; init; }
     public DateTimeOffset? UpdatedAt { get; init; }
 }
@@ -169,6 +263,10 @@ public static class UnattendedLoginBrowsers
 public sealed record UnattendedLoginValidationResult(UnattendedLoginOutcome Outcome, string Message, string? Recommendation, long DurationMs, UnattendedLoginView View)
 {
     public List<UnattendedLoginStep> Steps { get; init; } = [];
+    /// <summary>2026-12-14: how BirkNext signed in (browser, window, profile, user agent, Entra ids).</summary>
+    public UnattendedRunFacts? Run { get; init; }
+    /// <summary>2026-12-14: «Validate with a visible window»: a comparison run. It never changes the saved validation, mode or settings.</summary>
+    public bool Comparison { get; init; }
 }
 
 /// <summary>
@@ -218,7 +316,135 @@ public static class BrowserAuthenticationText
 
     /// <summary>MFA and conditional access need a person; every other failed outcome is a failure.</summary>
     public static bool RequiresInteraction(UnattendedLoginOutcome outcome) =>
-        outcome is UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.ConditionalAccessChallenge;
+        outcome is UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.ConditionalAccessChallenge
+            or UnattendedLoginOutcome.MfaRegistrationRequired or UnattendedLoginOutcome.MfaPromptRequired or UnattendedLoginOutcome.EntraUsedOtherSignIn;
+
+    /// <summary>Entra's security-information registration (proof-up) wording, Norwegian and English — the one rule the Entra flow and the
+    /// mapping of older stored results share.</summary>
+    public static readonly System.Text.RegularExpressions.Regex SecurityInfoRegistrationText = new(
+        @"register security information|more information (is )?(required|needed)|needs more information|(trenger|krever) mer informasjon|mer informasjon (er )?påkrevd|mer informasjon kreves|keep your account secure|help us protect your account",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 2026-12-14: the one classification of why an unattended login stopped at the identity provider. New results carry their own outcome; an older
+    /// <see cref="UnattendedLoginOutcome.InteractiveChallengeDetected"/> is registration only when its message says so, otherwise the conservative
+    /// «MFA or another interactive step» (never guessed to be a plain MFA prompt).
+    /// </summary>
+    public static UnattendedBlockCause Cause(UnattendedLoginOutcome outcome, string? message) => outcome switch
+    {
+        UnattendedLoginOutcome.MfaRegistrationRequired => UnattendedBlockCause.MfaRegistrationRequired,
+        UnattendedLoginOutcome.MfaPromptRequired => UnattendedBlockCause.MfaPromptRequired,
+        UnattendedLoginOutcome.ConditionalAccessChallenge => UnattendedBlockCause.ConditionalAccessBlocked,
+        UnattendedLoginOutcome.EntraUsedOtherSignIn => UnattendedBlockCause.OtherSignIn,
+        UnattendedLoginOutcome.InteractiveChallengeDetected when message is { Length: > 0 } && SecurityInfoRegistrationText.IsMatch(message) => UnattendedBlockCause.MfaRegistrationRequired,
+        UnattendedLoginOutcome.InteractiveChallengeDetected => UnattendedBlockCause.InteractiveStep,
+        _ => UnattendedBlockCause.None,
+    };
+
+    /// <summary>The cause of the last validation, when it is the current one (an outdated validation says nothing about now).</summary>
+    public static UnattendedBlockCause Cause(UnattendedLoginValidation? validation) =>
+        validation is { Current: true } v ? Cause(v.Outcome, v.Message) : UnattendedBlockCause.None;
+
+    /// <summary>The cause in a few words, for a pill or a tag («blocked by Entra: MFA registration»).</summary>
+    public static string CauseShort(UnattendedBlockCause cause) => cause switch
+    {
+        UnattendedBlockCause.MfaRegistrationRequired => "blocked by Entra: MFA registration",
+        UnattendedBlockCause.MfaPromptRequired => "blocked by Entra: MFA prompt",
+        UnattendedBlockCause.ConditionalAccessBlocked => "blocked by Conditional Access",
+        UnattendedBlockCause.InteractiveStep => "blocked by Entra: MFA or interactive step",
+        UnattendedBlockCause.OtherSignIn => "blocked: Entra used another sign-in",
+        _ => "",
+    };
+
+    /// <summary>The cause as one sentence, for tooltips and readiness reasons.</summary>
+    public static string CauseSentence(UnattendedBlockCause cause) => cause switch
+    {
+        UnattendedBlockCause.MfaRegistrationRequired => "Unattended: blocked by Entra: the test account must register MFA (security information, «Trenger mer informasjon») before it may sign in.",
+        UnattendedBlockCause.MfaPromptRequired => "Unattended: blocked by Entra: MFA prompt — Entra asks the test account for an authenticator approval or a code.",
+        UnattendedBlockCause.ConditionalAccessBlocked => "Unattended: blocked by Conditional Access — Entra does not let the test account sign in from this browser, device or location.",
+        UnattendedBlockCause.InteractiveStep => "Unattended: blocked by Entra: MFA or another interactive step a person has to answer.",
+        UnattendedBlockCause.OtherSignIn => "Unattended: blocked: Entra used another sign-in — Microsoft Entra ID stopped before BirkNext entered the test account; the browser may have been signed in with the Windows account on this machine.",
+        _ => "",
+    };
+
+    /// <summary>What a run that needs a sign-in does while unattended login is blocked: attended stays available.</summary>
+    public const string RunAttendedFix = "Run attended: switch unattended login off in Target Environments › Authentication and sign in yourself in the dedicated browser.";
+
+    // ── How BirkNext signed in (2026-12-14) ──────────────────────────────────────────────────────────────────────────────────────────────────
+    public const string NotRecorded = "not recorded in this run";
+    public const string ProfileText = "Separate empty BirkNext profile: not signed in to Windows or a work account";
+
+    public static string BrowserText(UnattendedRunFacts run) => run.Browser switch
+    {
+        UnattendedLoginBrowser.Edge => "Microsoft Edge",
+        UnattendedLoginBrowser.Chromium => run.EdgeBlockedByPolicy ? "Bundled Chromium (Edge not allowed: company policy RemoteDebuggingAllowed = 0)" : "Bundled Chromium",
+        UnattendedLoginBrowser.Chrome => run.EdgeBlockedByPolicy ? "Google Chrome (Edge not allowed: company policy RemoteDebuggingAllowed = 0)" : "Google Chrome",
+        _ => run.EdgeBlockedByPolicy ? "None started (Edge not allowed: company policy RemoteDebuggingAllowed = 0)" : "None started",
+    };
+
+    public static string WindowText(UnattendedRunFacts run) => run.Hidden ? "Hidden" : "Visible";
+
+    /// <summary>The Live log's short form: «browser Chromium (Edge blocked by policy); hidden; empty profile» (+ «; Entra asked about: …; stopped
+    /// before the username» when a blocking screen was recorded).</summary>
+    public static string LogSummary(UnattendedRunFacts? run) => run is null ? "browser not recorded"
+        : $"browser {run.Browser switch { UnattendedLoginBrowser.Edge => "Edge", UnattendedLoginBrowser.Chromium => "Chromium", UnattendedLoginBrowser.Chrome => "Chrome", _ => "none started" }}"
+          + (run.EdgeBlockedByPolicy ? " (Edge blocked by policy)" : "") + $"; {(run.Hidden ? "hidden" : "visible")}; {(run.FreshProfile ? "empty profile" : "own profile")}"
+          + (run.EntraAccount is null ? "" : $"; Entra asked about: {EntraAccountText(run)}")
+          + (run.StoppedBefore is null ? "" : $"; stopped {StoppedText(run)}");
+
+    /// <summary>2026-12-14: «the test account», «a different account than the test account (@domain)» or «no account shown»; the other address
+    /// itself is never kept or shown.</summary>
+    public static string EntraAccountText(UnattendedRunFacts? run) => run?.EntraAccount switch
+    {
+        UnattendedEntraAccount.TestIdentity => "the test account",
+        UnattendedEntraAccount.OtherAccount => "a different account than the test account" + (run.EntraAccountDomain is { Length: > 0 } d ? $" (@{d})" : ""),
+        UnattendedEntraAccount.NotShown => "no account shown on the screen",
+        _ => NotRecorded,
+    };
+
+    public static string StoppedText(UnattendedRunFacts? run) => run?.StoppedBefore switch
+    {
+        UnattendedStoppedBefore.Username => "before BirkNext typed the test account's username",
+        UnattendedStoppedBefore.Password => "after the username, before the password was submitted",
+        UnattendedStoppedBefore.AfterPassword => "after the password was submitted",
+        _ => NotRecorded,
+    };
+
+    /// <summary>2026-12-14: the e-mail addresses in a screen text, case-insensitively compared with the test identity: the test identity stays as
+    /// itself, any other address becomes «a different account (@domain)». Used for every text from an Entra screen that is shown or written.</summary>
+    public static string MaskAccounts(string text, string? testIdentity) =>
+        EmailPattern.Replace(text ?? "", m => testIdentity is { Length: > 0 } && string.Equals(m.Value, testIdentity.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? m.Value : $"a different account (@{m.Value[(m.Value.LastIndexOf('@') + 1)..]})");
+
+    public static readonly System.Text.RegularExpressions.Regex EmailPattern = new(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>2026-12-14: which account the screen named: the test identity when any shown address is it, another account (its domain only) when
+    /// only other addresses are shown, otherwise not shown. A display name without an address is not compared (not shown).</summary>
+    public static (UnattendedEntraAccount Account, string? Domain) ClassifyAccount(IEnumerable<string?> shown, string? testIdentity)
+    {
+        var addresses = shown.Where(t => t is { Length: > 0 }).SelectMany(t => EmailPattern.Matches(t!).Select(m => m.Value)).ToList();
+        if (testIdentity is { Length: > 0 } && addresses.Any(a => string.Equals(a, testIdentity.Trim(), StringComparison.OrdinalIgnoreCase)))
+            return (UnattendedEntraAccount.TestIdentity, null);
+        return addresses.FirstOrDefault() is { } other ? (UnattendedEntraAccount.OtherAccount, other[(other.LastIndexOf('@') + 1)..].ToLowerInvariant()) : (UnattendedEntraAccount.NotShown, null);
+    }
+
+    /// <summary>2026-12-14: the cause-specific outcome (registration, MFA prompt, Conditional Access) is kept only when the test account was used —
+    /// Entra named it, or BirkNext had typed its username — and Entra did not name another account; otherwise «Entra used another sign-in».</summary>
+    public static bool TestAccountReached(UnattendedEntraAccount account, UnattendedStoppedBefore stopped) =>
+        account != UnattendedEntraAccount.OtherAccount && (account == UnattendedEntraAccount.TestIdentity || stopped != UnattendedStoppedBefore.Username);
+
+    /// <summary>The Live log's trace part: «trace folder C:\…\unattended-login-diagnostics», or «trace not saved: reason (folder: …)».</summary>
+    public static string TraceLogText(UnattendedRunFacts? run) => run switch
+    {
+        { TraceProblem: { } problem } => $"trace not saved: {problem}{(run.TraceFolder is { } folder ? $" (folder: {folder})" : "")}",
+        { TraceFolder: { } folder } => $"trace folder {folder}",
+        _ => "trace not saved (no folder configured)",
+    };
+
+    /// <summary>«Run by ajaan on BUF-PC1»; null when not recorded.</summary>
+    public static string? RunBy(UnattendedRunFacts? run) => run is { Machine: { } machine }
+        ? $"{(run.User is { Length: > 0 } user ? $"{user} on " : "")}{machine}" : null;
 
     public static string State(UnattendedLoginState state) => state switch
     {
@@ -252,33 +478,94 @@ public static class BrowserAuthenticationText
         UnattendedLoginOutcome.IdentityMismatch => "Different account signed in",
         UnattendedLoginOutcome.IdentityNotVerified => "Test identity not verified",
         UnattendedLoginOutcome.ProtectedResourceDenied => "Protected resource not accessible",
+        UnattendedLoginOutcome.MfaRegistrationRequired => "Blocked by Entra: test account must register MFA",
+        UnattendedLoginOutcome.MfaPromptRequired => "Blocked by Entra: MFA prompt",
+        UnattendedLoginOutcome.EntraUsedOtherSignIn => "Entra stopped before the test account was used",
         _ => outcome.ToString(),
     };
 
     /// <summary>2026-12-10 (user: «I want that human readable message should be shown when Validate unattended login is pressed»): a validation
     /// result in plain words — what happened, why, and what can be done — plus Entra's error code in words when the screen showed one. The
     /// technical message stays available separately.</summary>
-    public sealed record PlainExplanation(string Headline, string What, string? Code, string? Next);
+    /// <param name="Context">2026-12-14: why Entra may treat BirkNext's sign-in differently from the tester's own Edge (managed device), when it
+    /// applies; null otherwise.</param>
+    public sealed record PlainExplanation(string Headline, string What, string? Code, string? Next, string? Context = null);
 
-    public static PlainExplanation Explain(UnattendedLoginOutcome outcome, string? message)
+    /// <summary>The real options when Entra blocks the test account: exclude it from the policy, allow automating Edge (only when Edge was the one
+    /// not allowed, or not known), or run attended. Never a bypass.</summary>
+    private static string BlockedOptions(UnattendedRunFacts? run, string policy) =>
+        $"Ask whoever manages Microsoft Entra ID to exclude the test account from that {policy} for this application" +
+        (run is null || run.EdgeBlockedByPolicy ? "; or have automating Microsoft Edge allowed on this PC (the Edge policy RemoteDebuggingAllowed), so BirkNext signs in with Edge" : "") +
+        "; or run attended for now (sign in yourself in the dedicated browser).";
+
+    /// <summary>
+    /// 2026-12-14 (user: the same account signs in by hand in Edge on the same PC): Entra decides per sign-in, and BirkNext's sign-in does not carry
+    /// the managed-device proof the tester's own Edge does. Said with «may», never «is»: only the sign-in log tells.
+    /// </summary>
+    public static string? ManagedDeviceContext(UnattendedBlockCause cause, UnattendedRunFacts? run)
     {
-        var code = EntraCode(message);
-        return outcome switch
+        if (cause is not (UnattendedBlockCause.MfaRegistrationRequired or UnattendedBlockCause.ConditionalAccessBlocked)) return null;
+        // Every unattended run uses a fresh, empty context; an older result without facts did too.
+        var fresh = run?.FreshProfile ?? true;
+        var otherEngine = run is { Browser: not UnattendedLoginBrowser.Edge and not null };
+        if (!fresh && !otherEngine && run is { Hidden: false }) return null;
+        var engine = otherEngine
+            ? $" in {(run!.Browser == UnattendedLoginBrowser.Chrome ? "Google Chrome" : "bundled Chromium")}{(run.EdgeBlockedByPolicy ? ", because the company policy RemoteDebuggingAllowed = 0 does not allow automating Edge on this PC" : "")}"
+            : "";
+        var lookup = run?.EntraRequestId is { Length: > 0 } ? "for the request id below" : "for the time of this sign-in";
+        return "Entra decides per sign-in. Your own Edge proves to Entra that this is a managed company device; BirkNext's sign-in uses a separate empty profile" +
+               engine + ", so Entra cannot see that and may demand MFA (or its registration) even though the same account signs in without it in your Edge. " +
+               $"Whoever manages Microsoft Entra ID can confirm this in Sign-in logs › Device info and Conditional Access {lookup}.";
+    }
+
+    public static PlainExplanation Explain(UnattendedLoginOutcome outcome, string? message) => Explain(outcome, message, null);
+
+    public static PlainExplanation Explain(UnattendedLoginOutcome outcome, string? message, UnattendedRunFacts? run)
+    {
+        var code = EntraCode(message) ?? (run?.EntraErrorCode is { Length: > 0 } c ? EntraCode($"AADSTS{c}") : null);
+        var cause = Cause(outcome, message);
+        var context = ManagedDeviceContext(cause, run);
+        return cause switch
         {
-            UnattendedLoginOutcome.Succeeded => new("Unattended login works", "BirkNext signed in with the test account by itself, without a person.", null, null),
-            UnattendedLoginOutcome.ConditionalAccessChallenge => new("Microsoft Entra ID does not let this account sign in from an automated browser",
+            UnattendedBlockCause.ConditionalAccessBlocked => new("Blocked by Conditional Access: Microsoft Entra ID does not let this account sign in from an automated browser",
                 "The username and password were accepted. Then a security rule in Microsoft Entra ID (conditional access) stopped the sign-in. " +
                 "Such a rule usually only lets people sign in from company-managed PCs, and the browser BirkNext uses for unattended login is not one. " +
                 "This cannot be fixed in BirkNext.", code,
                 // 2026-12-10 (user: «Maybe add one more line. Try in bufdir intern zone»): a location rule is met from Bufdir's internal network;
                 // a device rule (53000–53002) is not, so the line is left out then.
                 (DeviceRule(message) ? "" : "Try again from Bufdir's internal network (intern sone): if the rule is about where you sign in from, it may pass there. ") +
-                "Otherwise run your testplans attended for now (sign in yourself in the dedicated browser). For unattended runs, the test account has to be exempted " +
-                "from that rule by the people who manage Microsoft Entra ID."),
-            UnattendedLoginOutcome.InteractiveChallengeDetected => new("Microsoft Entra ID asks for MFA",
+                BlockedOptions(run, "Conditional Access policy"), context),
+            UnattendedBlockCause.MfaRegistrationRequired => new("Blocked by Entra: the test account must register MFA first",
+                "The username and password were accepted. Then Microsoft Entra ID showed «Trenger mer informasjon» (More information required): it asks the test " +
+                "account to register security information (MFA setup) before it may sign in. BirkNext never skips or answers that screen.", code,
+                BlockedOptions(run, "Conditional Access or MFA registration policy"), context),
+            UnattendedBlockCause.MfaPromptRequired => new("Microsoft Entra ID asks for MFA",
+                "The username and password were accepted, but Microsoft Entra ID then asked for a second step (an authenticator approval or a code) " +
+                "that a person has to answer.", code,
+                "Run attended for now (sign in yourself in the dedicated browser). For unattended runs, ask whoever manages Microsoft Entra ID to exclude the test account from MFA for this application."),
+            UnattendedBlockCause.OtherSignIn => new("Entra stopped before the test account was used",
+                OtherSignInText(run?.EntraAccount == UnattendedEntraAccount.OtherAccount || (message?.Contains("showed a different account", StringComparison.Ordinal) ?? false)), code,
+                "Check which account the Entra screen names (the screenshots in «Last run» below); " +
+                $"ask whoever manages Microsoft Entra ID which user the sign-in log shows {(run?.EntraRequestId is { Length: > 0 } ? "for the request id below" : "for the time of this sign-in")}; " +
+                "or run attended for now (sign in yourself in the dedicated browser)."),
+            UnattendedBlockCause.InteractiveStep => new("Microsoft Entra ID asks for MFA or another interactive step",
                 "The username and password were accepted, but Microsoft Entra ID then asked for a second step (an authenticator app, a code or similar) " +
                 "that a person has to answer.", code,
-                "Run attended for now. For unattended runs, the test account must not require MFA for this application."),
+                "Run attended for now. For unattended runs, the test account must not require MFA for this application. Validate again to see exactly which step it is."),
+            _ => ExplainOther(outcome, message, code),
+        };
+    }
+
+    /// <summary>2026-12-14: the plain words when Entra stopped before the test account was used. «may», never «is»: it is not proven.</summary>
+    public static string OtherSignInText(bool otherAccountShown) =>
+        $"Microsoft Entra ID stopped before BirkNext entered the test account{(otherAccountShown ? " and showed a different account" : "")}. " +
+        "The browser may have been signed in automatically with the Windows account on this machine (single sign-on), so Entra asked about that account, not the test account. " +
+        "Your own InPrivate window does not do this, which is why the manual sign-in works.";
+
+    private static PlainExplanation ExplainOther(UnattendedLoginOutcome outcome, string? message, string? code) =>
+        outcome switch
+        {
+            UnattendedLoginOutcome.Succeeded => new("Unattended login works", "BirkNext signed in with the test account by itself, without a person.", null, null),
             UnattendedLoginOutcome.UnsupportedAuthenticationFlow => new("Microsoft Entra ID asks for a sign-in BirkNext cannot do",
                 "The sign-in went to a step that needs a passkey, a certificate or another provider, not a username and password.", code,
                 "Run attended, or have password sign-in allowed for the test account."),
@@ -290,7 +577,6 @@ public static class BrowserAuthenticationText
             UnattendedLoginOutcome.BrowserUnavailable => new("The automation browser could not start", "BirkNext's built-in browser did not start on this PC.", code, "Restart BirkNext and try again."),
             _ => new(Outcome(outcome), message ?? Outcome(outcome), code, Recommendation(outcome)),
         };
-    }
 
     /// <summary>Entra said the device is the problem (not managed, not domain-joined, app not approved for it): another network does not help.</summary>
     public static bool DeviceRule(string? message) =>
@@ -323,8 +609,12 @@ public static class BrowserAuthenticationText
     /// <summary>What to do next. MFA and conditional access recommend attended login; nothing ever switches mode automatically.</summary>
     public static string? Recommendation(UnattendedLoginOutcome outcome) => outcome switch
     {
-        UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.ConditionalAccessChallenge =>
+        UnattendedLoginOutcome.InteractiveChallengeDetected or UnattendedLoginOutcome.ConditionalAccessChallenge or UnattendedLoginOutcome.MfaPromptRequired =>
             "This identity needs interactive authentication. Use attended login for it, or configure an automation identity that does not require MFA.",
+        UnattendedLoginOutcome.EntraUsedOtherSignIn =>
+            "Microsoft Entra ID stopped before the test account was used. Check which account its screen names, and run attended for now.",
+        UnattendedLoginOutcome.MfaRegistrationRequired =>
+            "Microsoft Entra ID wants the test account to register MFA first. Use attended login for now, or have the test account excluded from that policy for this application.",
         UnattendedLoginOutcome.AuthenticationRejected => "Check the login name and password. BirkNext does not retry rejected credentials, so the account is not locked by repeated attempts.",
         UnattendedLoginOutcome.SuccessNotConfirmed => "Check the success detection: the URL after login or the authenticated page marker did not appear.",
         UnattendedLoginOutcome.LoginPageNotRecognized => "Check the login URL, or set the username/password field selectors under Advanced.",

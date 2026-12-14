@@ -116,7 +116,10 @@ public sealed class LoggingController(LogLevelControl control, LoggingSettingsSt
 
     public static UnattendedLoginTraceView ReadTrace(string directory)
     {
-        if (!Directory.Exists(directory)) return new(false, null, [], [], []);
+        // 2026-12-14 (read-only shared App_Data): this BirkNext's last run could not write its trace here — said plainly, with the folder.
+        var saveProblem = BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginTrace.SaveProblem(directory) is { } problem
+            ? $"The trace could not be saved: {problem.Reason} (folder: {directory})" : null;
+        if (!Directory.Exists(directory)) return new(false, null, [], [], []) { SaveProblem = saveProblem, Folder = directory };
         var trace = System.IO.Path.Combine(directory, UnattendedTraceFiles.TraceFile);
         var failure = System.IO.Path.Combine(directory, UnattendedTraceFiles.FailureFile);
         var images = Directory.GetFiles(directory, "*.png").Select(System.IO.Path.GetFileName).OfType<string>().Where(UnattendedTraceFiles.IsImageName)
@@ -125,7 +128,12 @@ public sealed class LoggingController(LogLevelControl control, LoggingSettingsSt
         var failureLines = System.IO.File.Exists(failure) ? ReadLines(failure) : [];
         DateTimeOffset? written = System.IO.File.Exists(trace) ? System.IO.File.GetLastWriteTimeUtc(trace)
             : System.IO.File.Exists(failure) ? System.IO.File.GetLastWriteTimeUtc(failure) : null;
-        return new(lines.Count > 0 || failureLines.Count > 0 || images.Count > 0, written, lines, images, failureLines);
+        // 2026-12-14: how BirkNext signed in, from the structured facts written with the trace (an older trace has none: «not recorded»).
+        var facts = System.IO.File.Exists(trace) ? BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginTrace.ReadFacts(directory) : null;
+        return new(lines.Count > 0 || failureLines.Count > 0 || images.Count > 0, written, lines, images, failureLines)
+        {
+            Run = facts?.Run, Outcome = facts?.Outcome, Comparison = facts?.Comparison ?? false, SaveProblem = saveProblem, Folder = directory,
+        };
     }
 
     private static IReadOnlyList<string> ReadLines(string path)

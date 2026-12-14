@@ -48,7 +48,10 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     private const string ErrorElements = "#usernameError:not(:empty), #passwordError:not(:empty), #idTD_Error:not(:empty), #errorText:not(:empty)";
     private const string EntraChallenge = "#idDiv_SAOTCAS_Title, #idDiv_SAOTCC_Title, #idTxtBx_SAOTCC_OTC, #idDiv_SAOTCS_Title, #idDiv_ProofUp_Title, #idRichContext_DisplaySign";
     private const string Unsupported = "#fidoDialogTitle, #idDiv_RemoteNGC_PollingDescription, #certificateAuthBtn, [data-unsupported-auth]";
-    private static readonly Regex ProofUpText = new(@"more information (is )?(required|needed)|needs more information|(trenger|krever) mer informasjon|mer informasjon (er )?påkrevd|mer informasjon kreves|keep your account secure|help us protect your account", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>2026-12-14: the same wording rule that maps older stored results (BrowserAuthenticationText.Cause), so a screen and a stored message
+    /// are classified alike.</summary>
+    private static readonly Regex ProofUpText = BrowserAuthenticationText.SecurityInfoRegistrationText;
+    private const string ProofUpScreen = "#idDiv_ProofUp_Title";
     /// <summary>2026-12-11 (QA blocker): «Trenger mer informasjon» is Entra's security-info registration (proof-up) screen. It is a policy step a
     /// person answers; BirkNext never skips it («Hopp over»).</summary>
     internal static bool IsSecurityInfoRegistration(string text) => ProofUpText.IsMatch(text);
@@ -130,12 +133,16 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
 
         // 3–5. Entra ID screens until the browser is back on the application.
         var submitted = false;
+        // 2026-12-14 (AVD: «Trenger mer informasjon» before any credential was typed): whether the test account was entered (its username typed,
+        // its tile chosen, or its password screen already selected), so a stop before that is never blamed on the test account.
+        var usernameTyped = false;
+        UnattendedStoppedBefore Stopped() => submitted ? UnattendedStoppedBefore.AfterPassword : usernameTyped ? UnattendedStoppedBefore.Password : UnattendedStoppedBefore.Username;
         var screenDeadline = Stopwatch.StartNew();
         while (true)
         {
             ct.ThrowIfCancellationRequested();
             if (UnattendedLoginTrace.Current is { } trace && !login.IsClosed)
-                await trace.ScreenAsync(login, await ScreenNameAsync(login), submitted ? "after password" : "before password");
+                await trace.ScreenAsync(login, await ScreenNameAsync(login, credential.LoginName), submitted ? "after password" : "before password");
             // A sign-in window (popup) is done when it closes or is back on the application: the application page takes over.
             var url = login != page && login.IsClosed ? page.Url : login.Url;
             if (Uri.TryCreate(url, UriKind.Absolute, out var current) && string.Equals(current.Authority, appAuthority, StringComparison.OrdinalIgnoreCase) && !IsEntraHost(url))
@@ -159,28 +166,31 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             {
                 // 2026-12-10 (QA validation stopped here): name the screen and the words that decided it, so the tester can tell a device/
                 // conditional access policy from MFA without opening a browser. Identities are masked by ScreenNameAsync.
-                var screen = await ScreenNameAsync(login);
+                // 2026-12-14 (one cause, one headline): the outcome IS the cause (registration, MFA prompt, conditional access); the message, the
+                // step and the stored outcome are all made from it here, so they cannot say different things.
+                var screen = await ScreenNameAsync(login, credential.LoginName);
                 var matched = challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
                     ? UnattendedLoginRunner.ConditionalAccessText.Match(await UnattendedLoginRunner.BodyTextAsync(login)) is { Success: true } m ? m.Value : null
                     : null;
-                var message = (challenge == UnattendedLoginOutcome.ConditionalAccessChallenge
-                    ? "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed."
-                    : IsSecurityInfoRegistration(await UnattendedLoginRunner.BodyTextAsync(login))
-                        ? "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup, «Trenger mer informasjon») before it may sign in. BirkNext does not skip or answer it. The test account needs that registration done by a person once, or the people who manage Microsoft Entra ID must exempt it from the registration policy."
-                        : "Unattended login blocked: Microsoft Entra ID asks for MFA or another interactive verification. It was not answered.")
+                // Entra keeps the identifiers IT needs behind «More details»; opening it only shows information (no sign-in step is taken).
+                try
+                {
+                    var more = login.Locator("#idBtn_Error_Details, #idA_MoreDetails, a:has-text('More details'), a:has-text('Flere detaljer'), button:has-text('More details'), button:has-text('Flere detaljer')").First;
+                    if (await more.CountAsync() > 0 && await more.IsVisibleAsync()) { await more.ClickAsync(new LocatorClickOptions { Timeout = 2_000, NoWaitAfter = true }); await Task.Delay(500, ct); }
+                }
+                catch (PlaywrightException) { }
+                var fullText = await FullTextAsync(login);
+                RecordDetails(fullText);
+                // 2026-12-14: which account Entra asked about and where it stopped decide whether the cause is the test account's at all.
+                var (account, stopped) = await RecordAccountAsync(login, credential.LoginName, Stopped(), fullText);
+                challenge = BrowserAuthenticationText.TestAccountReached(account, stopped) ? challenge : UnattendedLoginOutcome.EntraUsedOtherSignIn;
+                var message = ChallengeMessage(challenge, account == UnattendedEntraAccount.OtherAccount)
                     + (screen is null ? "" : $" The screen said: «{screen}».")
                     + (matched is null || (screen?.Contains(matched, StringComparison.OrdinalIgnoreCase) ?? false) ? "" : $" Recognised by: «{matched}».")
-                    + (EntraDetails(await FullTextAsync(login)) is { Length: > 0 } details ? $" Details from Entra: {details}." : "");
+                    + (EntraDetails(fullText) is { Length: > 0 } details ? $" Details from Entra: {details}." : "");
                 if (UnattendedLoginTrace.Current is { } blocked)
                 {
-                    // Entra keeps the identifiers IT needs behind «More details»; opening it only shows information (no sign-in step is taken).
-                    try
-                    {
-                        var more = login.Locator("#idBtn_Error_Details, #idA_MoreDetails, a:has-text('More details'), a:has-text('Flere detaljer'), button:has-text('More details'), button:has-text('Flere detaljer')").First;
-                        if (await more.CountAsync() > 0 && await more.IsVisibleAsync()) { await more.ClickAsync(new LocatorClickOptions { Timeout = 2_000, NoWaitAfter = true }); await Task.Delay(500, ct); }
-                    }
-                    catch (PlaywrightException) { }
-                    blocked.Note($"stopped: {challenge}; Entra details (for IT, incl. IP): {TraceDetails(await FullTextAsync(login))}");
+                    blocked.Note($"stopped: {challenge}; Entra details (for IT, incl. IP): {TraceDetails(fullText)}");
                     await blocked.ScreenAsync(login, "blocked — details opened", "after password");
                 }
                 steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", message);
@@ -221,6 +231,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                     return new(UnattendedLoginOutcome.IdentityMismatch, message);
                 }
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Password screen with the test identity already selected.");
+                usernameTyped = true;
                 UnattendedLoginTrace.Current?.Note("action: password typed (hidden) and submitted once");
                 await login.Locator(PasswordField).First.FillAsync(credential.Password, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
                 await ClickPrimaryAsync(login, PasswordField);
@@ -235,6 +246,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 steps.Pass("login-form", "Microsoft Entra ID username and password screens.");
                 UnattendedLoginTrace.Current?.Note("action: username typed and Next pressed");
                 await login.Locator(UsernameField).First.FillAsync(credential.LoginName, new LocatorFillOptions { Timeout = timeouts.FieldWaitMs });
+                usernameTyped = true;
                 await ClickPrimaryAsync(login, UsernameField);
                 screenDeadline.Restart();
                 await Task.Delay(300, ct);
@@ -257,7 +269,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             if (!submitted && await AnyVisibleAsync(login, AccountTiles))
             {
                 var tile = login.Locator($"[data-test-id='{credential.LoginName.Replace("'", "")}'], #tilesHolder [role='button']:has-text('{credential.LoginName.Replace("'", "")}')").First;
-                if (await tile.CountAsync() > 0 && await tile.IsVisibleAsync()) await tile.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
+                if (await tile.CountAsync() > 0 && await tile.IsVisibleAsync()) { await tile.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true }); usernameTyped = true; }
                 else if (await AnyVisibleAsync(login, OtherAccountTile)) await login.Locator(OtherAccountTile).First.ClickAsync(new LocatorClickOptions { Timeout = 3_000, NoWaitAfter = true });
                 UnattendedLoginTrace.Current?.Note("action: account picker → test identity (or «Use another account»)");
                 if (!steps.Has("login-form")) steps.Pass("login-form", "Account picker: the test identity was chosen.");
@@ -266,20 +278,24 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             }
             if (screenDeadline.ElapsedMilliseconds > timeouts.FieldWaitMs * 2L)
             {
-                var screen = await ScreenNameAsync(login);
+                var screen = await ScreenNameAsync(login, credential.LoginName);
+                RecordDetails(await FullTextAsync(login));
                 if (UnattendedLoginTrace.Current is { } stuck)
                 {
                     var full = await FullTextAsync(login);
                     stuck.Note($"stuck on an unrecognised screen; username field on screen: {await OnScreenAsync(login, UsernameField)}, password field on screen: {await OnScreenAsync(login, PasswordField)}");
                     stuck.Note($"Entra details (for IT, incl. IP): {TraceDetails(full)}");
-                    var masked = System.Text.RegularExpressions.Regex.Replace(full, @"[^\s@]+@[^\s@]+", "…@…");
-                    stuck.Note($"visible text (identities masked): {masked[..Math.Min(masked.Length, 1500)]}");
+                    var masked = BrowserAuthenticationText.MaskAccounts(full, credential.LoginName);
+                    stuck.Note($"visible text (other accounts masked): {masked[..Math.Min(masked.Length, 1500)]}");
                 }
                 if (screen is not null && IsSecurityInfoRegistration(screen))
                 {
-                    const string proofUp = "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup) before it may sign in. BirkNext does not skip or answer it.";
-                    steps.Fail("authentication", proofUp + $" The screen said: «{screen}».");
-                    return new(UnattendedLoginOutcome.InteractiveChallengeDetected, proofUp + $" The screen said: «{screen}».");
+                    // 2026-12-14: the same cause, outcome and wording as the challenge path (it was «InteractiveChallengeDetected» with a Failed step).
+                    var (account, stopped) = await RecordAccountAsync(login, credential.LoginName, Stopped(), await FullTextAsync(login));
+                    var cause = BrowserAuthenticationText.TestAccountReached(account, stopped) ? UnattendedLoginOutcome.MfaRegistrationRequired : UnattendedLoginOutcome.EntraUsedOtherSignIn;
+                    var proofUp = ChallengeMessage(cause, account == UnattendedEntraAccount.OtherAccount) + $" The screen said: «{screen}».";
+                    steps.Interaction(submitted ? "authentication" : steps.Has("login-form") ? "credential-submission" : "login-form", proofUp);
+                    return new(cause, proofUp);
                 }
                 var message = (submitted
                     ? "After the password, Microsoft Entra ID showed a screen BirkNext does not recognise and did not return to the application."
@@ -359,15 +375,92 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
 
     /// <summary>Entra challenge screens by their element ids first; text only when no username/password field is on screen (the password
     /// screen itself may mention other sign-in options, which is not a challenge).</summary>
+    /// <para>2026-12-14 (one cause, one headline): the screen is classified once — security-info registration (proof-up) →
+    /// <see cref="UnattendedLoginOutcome.MfaRegistrationRequired"/>; an authenticator approval or a code → <see cref="UnattendedLoginOutcome.MfaPromptRequired"/>;
+    /// «You cannot access this right now» and the like → <see cref="UnattendedLoginOutcome.ConditionalAccessChallenge"/>.</para>
     private static async Task<UnattendedLoginOutcome?> ChallengeAsync(IPage page)
     {
-        if (await AnyVisibleAsync(page, EntraChallenge) || await UnattendedLoginRunner.VisibleAsync(page, UnattendedLoginRunner.ChallengeSelector))
-            return UnattendedLoginOutcome.InteractiveChallengeDetected;
         var text = await UnattendedLoginRunner.BodyTextAsync(page);
+        if (await AnyVisibleAsync(page, ProofUpScreen)) return UnattendedLoginOutcome.MfaRegistrationRequired;
+        if (await AnyVisibleAsync(page, EntraChallenge) || await UnattendedLoginRunner.VisibleAsync(page, UnattendedLoginRunner.ChallengeSelector))
+            return ProofUpText.IsMatch(text) ? UnattendedLoginOutcome.MfaRegistrationRequired : UnattendedLoginOutcome.MfaPromptRequired;
         if (UnattendedLoginRunner.ConditionalAccessText.IsMatch(text)) return UnattendedLoginOutcome.ConditionalAccessChallenge;
         if (await OnScreenAsync(page, PasswordField) || await OnScreenAsync(page, UsernameField)) return null;
-        return ProofUpText.IsMatch(text) || MfaText.IsMatch(text) ? UnattendedLoginOutcome.InteractiveChallengeDetected : null;
+        if (ProofUpText.IsMatch(text)) return UnattendedLoginOutcome.MfaRegistrationRequired;
+        return MfaText.IsMatch(text) ? UnattendedLoginOutcome.MfaPromptRequired : null;
     }
+
+    /// <summary>The first sentence of a blocked sign-in's message, made from its cause only.</summary>
+    internal static string ChallengeMessage(UnattendedLoginOutcome cause, bool otherAccountShown = false) => cause switch
+    {
+        UnattendedLoginOutcome.EntraUsedOtherSignIn => "Unattended login stopped: " + BrowserAuthenticationText.OtherSignInText(otherAccountShown) + " BirkNext does not skip or answer that screen.",
+        UnattendedLoginOutcome.ConditionalAccessChallenge => "Unattended login blocked: Microsoft Entra ID requires an interactive/conditional access step. It was not bypassed.",
+        UnattendedLoginOutcome.MfaRegistrationRequired => "Unattended login blocked: Microsoft Entra ID asks the test account to register security information (MFA setup, «Trenger mer informasjon») before it may sign in. BirkNext does not skip or answer it.",
+        _ => "Unattended login blocked: Microsoft Entra ID asks for MFA (an authenticator approval or a code). It was not answered.",
+    };
+
+    /// <summary>
+    /// 2026-12-14: the account the blocking Entra screen names (the account line, the tile, or an address in the heading or text), classified against
+    /// the test identity, and where the sign-in stopped — both recorded in the run's facts and noted in the trace. Another address is never kept:
+    /// only «a different account» and its domain.
+    /// </summary>
+    private static async Task<(UnattendedEntraAccount Account, UnattendedStoppedBefore Stopped)> RecordAccountAsync(IPage page, string testIdentity,
+        UnattendedStoppedBefore stopped, string fullText)
+    {
+        var shown = new List<string?>();
+        try
+        {
+            var all = page.Locator(AccountShown);
+            var count = Math.Min(await all.CountAsync(), 10);
+            for (var i = 0; i < count; i++)
+                if (await all.Nth(i).IsVisibleAsync()) shown.Add(await all.Nth(i).InnerTextAsync(new LocatorInnerTextOptions { Timeout = 1_000 }));
+        }
+        catch (Exception e) when (e is PlaywrightException or TimeoutException) { }
+        var (account, domain) = BrowserAuthenticationText.ClassifyAccount(shown, testIdentity);
+        if (account == UnattendedEntraAccount.NotShown) (account, domain) = BrowserAuthenticationText.ClassifyAccount([fullText], testIdentity);
+        UnattendedRunRecorder.Current?.Update(f => f with { EntraAccount = account, EntraAccountDomain = domain, StoppedBefore = stopped });
+        var facts = new UnattendedRunFacts { EntraAccount = account, EntraAccountDomain = domain, StoppedBefore = stopped };
+        UnattendedLoginTrace.Current?.Note($"Entra asked about: {BrowserAuthenticationText.EntraAccountText(facts)}; stopped {BrowserAuthenticationText.StoppedText(facts)}");
+        return (account, stopped);
+    }
+
+    /// <summary>Where Entra names the account a screen is about: the account line above the heading, the identity banner, a tile.</summary>
+    private const string AccountShown = "#displayName, #userDisplayName, .identity, [data-bind*='displayName'], [data-bind*='unsafe_displayName'], #tilesHolder [role='button'], .tile [data-test-id]";
+
+    /// <summary>2026-12-14: the identifiers on the Entra page go into the run's facts as fields (request id, correlation id, timestamp, error code).</summary>
+    private static void RecordDetails(string fullText)
+    {
+        var details = ParseDetails(fullText);
+        if (details == default) return;
+        UnattendedRunRecorder.Current?.Update(f => f with
+        {
+            EntraErrorCode = details.ErrorCode ?? f.EntraErrorCode, EntraRequestId = details.RequestId ?? f.EntraRequestId,
+            EntraCorrelationId = details.CorrelationId ?? f.EntraCorrelationId, EntraTimestamp = details.Timestamp ?? f.EntraTimestamp,
+        });
+    }
+
+    /// <summary>
+    /// 2026-12-14: «Request Id», «Correlation Id», «Timestamp» and the error code from the Entra error page or its «More details» section, as fields.
+    /// Values are kept only when they look like what Entra shows (a GUID for the ids; a date for the timestamp), so page prose never ends up here.
+    /// </summary>
+    internal static (string? ErrorCode, string? RequestId, string? CorrelationId, string? Timestamp) ParseDetails(string text)
+    {
+        string? code = null, request = null, correlation = null, timestamp = null;
+        foreach (var (label, value) in DetailPairs(text))
+        {
+            switch (label.ToLowerInvariant())
+            {
+                case "error code" when code is null && Regex.Match(value, @"\A(?:AADSTS)?(\d{5,6})\b") is { Success: true } c: code = c.Groups[1].Value; break;
+                case "request id" when request is null && Guid.TryParse(FirstToken(value), out _): request = FirstToken(value); break;
+                case "correlation id" when correlation is null && Guid.TryParse(FirstToken(value), out _): correlation = FirstToken(value); break;
+                case "timestamp" when timestamp is null && Regex.Match(value, @"\A\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?") is { Success: true } t: timestamp = t.Value; break;
+            }
+        }
+        if (code is null && Regex.Match(text, @"\bAADSTS(\d{5,6})\b") is { Success: true } aadsts) code = aadsts.Groups[1].Value;
+        return (code, request, correlation, timestamp);
+    }
+
+    private static string FirstToken(string value) => value.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
 
     /// <summary>Visible and on screen: Entra keeps an off-screen password input (class moveOffScreen) on the username screen.</summary>
     private static async Task<bool> OnScreenAsync(IPage page, string selector)
@@ -471,19 +564,29 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
     internal static string EntraDetails(string text)
     {
         var parts = new List<string>();
-        var labels = string.Join("|", DetailLabels.Select(System.Text.RegularExpressions.Regex.Escape));
-        var stop = "IP address|Device identifier|Device platform|Device state|Error Code|Request Id|Correlation Id|Timestamp|App name|App id|Sign out|Flag sign-in errors|Copy|Troubleshooting details|Advanced diagnostics|$";
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, $@"\b({labels})\s*:\s*(.+?)\s*(?=(?:{stop}))",
-                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        foreach (var (label, value) in DetailPairs(text))
         {
-            var value = m.Groups[2].Value.Trim();
-            if (value.Length is 0 or > 120 || parts.Any(p => p.StartsWith(m.Groups[1].Value + ":", StringComparison.OrdinalIgnoreCase))) continue;
-            parts.Add($"{m.Groups[1].Value}: {value}");
+            if (parts.Any(p => p.StartsWith(label + ":", StringComparison.OrdinalIgnoreCase))) continue;
+            parts.Add($"{label}: {value}");
         }
         if (!parts.Any(p => p.StartsWith("Error Code", StringComparison.OrdinalIgnoreCase))
             && System.Text.RegularExpressions.Regex.Match(text, @"\bAADSTS(\d{5,6})\b") is { Success: true } code)
             parts.Insert(0, $"Error Code: {code.Groups[1].Value}");
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>«Label: value» pairs of the Entra details section, in page order (values of 1–120 characters).</summary>
+    private static IEnumerable<(string Label, string Value)> DetailPairs(string text)
+    {
+        var labels = string.Join("|", DetailLabels.Select(System.Text.RegularExpressions.Regex.Escape));
+        var stop = "IP address|Device identifier|Device platform|Device state|Error Code|Request Id|Correlation Id|Timestamp|App name|App id|Sign out|Flag sign-in errors|Copy|Troubleshooting details|Advanced diagnostics|$";
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "", $@"\b({labels})\s*:\s*(.+?)\s*(?=(?:{stop}))",
+                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            var value = m.Groups[2].Value.Trim();
+            if (value.Length is 0 or > 120) continue;
+            yield return (m.Groups[1].Value, value);
+        }
     }
 
     /// <summary>2026-12-11: for the local trace only (never shown in the UI): <see cref="EntraDetails"/> plus the IP address, device and
@@ -498,7 +601,7 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
         return details.Length == 0 ? "(none on screen)" : details.TrimStart(' ', '·');
     }
 
-    private static async Task<string?> ScreenNameAsync(IPage page)
+    private static async Task<string?> ScreenNameAsync(IPage page, string? testIdentity)
     {
         try
         {
@@ -510,7 +613,8 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                 if (!await item.IsVisibleAsync()) continue;
                 var text = (await item.InnerTextAsync(new LocatorInnerTextOptions { Timeout = 1_000 })).Trim();
                 if (text.Length == 0) continue;
-                text = System.Text.RegularExpressions.Regex.Replace(text, @"[^\s@]+@[^\s@]+", "…@…");
+                // 2026-12-14: the test identity is shown as itself; any other address only as «a different account (@domain)».
+                text = BrowserAuthenticationText.MaskAccounts(text, testIdentity);
                 text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
                 return text.Length > 120 ? text[..120] + "…" : text;
             }

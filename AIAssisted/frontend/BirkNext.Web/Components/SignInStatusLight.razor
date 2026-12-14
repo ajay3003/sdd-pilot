@@ -72,9 +72,18 @@
         bool? signInRequired = null, IReadOnlyList<ApiSignInArea>? apiSignIns = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
-            return u.State == UnattendedLoginState.Ready
-                ? new("unattended", "Unattended", "ok", $"Automated runs sign in as {u.TestIdentity ?? u.IdentityAlias ?? "the automation identity"} (System Settings).", Settings)
-                : new("unattended-not-ready", "Unattended · not ready", "warn", $"Unattended login is on but {BrowserAuthenticationText.State(u.State).ToLowerInvariant()}: validate it in System Settings. Automated runs that need a sign-in stop until then.", Settings);
+        {
+            if (u.State == UnattendedLoginState.Ready)
+                return new("unattended", "Unattended", "ok", $"Automated runs sign in as {u.TestIdentity ?? u.IdentityAlias ?? "the automation identity"} (System Settings).", Settings);
+            // 2026-12-14 (user: «a status of its own, everywhere»): blocked at Entra names the cause — short in the pill, the sentence in the tooltip —
+            // from the same classification as the validation's headline. Amber like its Alert (never redder or greener than the details); attended
+            // stays available, so the fix is «Run attended».
+            if (u.State == UnattendedLoginState.ValidationFailed && BrowserAuthenticationText.Cause(u.LastValidation) is var cause && cause != UnattendedBlockCause.None)
+                return new(UnattendedBlocked, $"Unattended · {BrowserAuthenticationText.CauseShort(cause)}", "warn",
+                    $"{BrowserAuthenticationText.CauseSentence(cause)} Automated runs that need a sign-in stop until then. {BrowserAuthenticationText.RunAttendedFix}",
+                    "/" + LoggingRoutes.TraceSection(), IconName.ExclamationmarkTriangle);
+            return new("unattended-not-ready", "Unattended · not ready", "warn", $"Unattended login is on but {BrowserAuthenticationText.State(u.State).ToLowerInvariant()}: validate it in System Settings. Automated runs that need a sign-in stop until then.", Settings);
+        }
         var signIn = ApiReviewRunEligibility.AuthenticationHref(activeProfileId);
         switch (binding?.State)
         {
@@ -142,6 +151,8 @@
     }
 
     public const string NotStarted = "sign-in-not-started", BrowserNotOpen = "browser-not-open", NotSignedIn = "not-signed-in", NoSignInNeeded = "no-sign-in-needed";
+    /// <summary>2026-12-14: unattended login is on, and Microsoft Entra ID blocks it (MFA registration, MFA prompt or Conditional Access).</summary>
+    public const string UnattendedBlocked = "unattended-blocked";
 
     /// <summary>
     /// 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): attended sign-in for
@@ -191,13 +202,16 @@
         BrowserNotOpen => "Open dedicated browser",
         NotSignedIn => "Sign in",
         Expired or "attended-mismatch" => "Sign in again",
+        UnattendedBlocked => "Run attended",
         _ => "Set up sign-in",
     };
 
     /// <summary>2026-12-13: true when automated runs have no person sign-in (the cases that need one are held): Not connected, a proxy session
     /// bound to another sign-in (the server said so), and every attended step still missing. A sign-in that could not be checked is left to
     /// the server, which refuses regardless. «No sign-in needed» holds nothing.</summary>
-    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch" or Expired or NotSignedIn or NotStarted or BrowserNotOpen;
+    /// <para>2026-12-14: unattended login blocked by Entra also leaves runs without a sign-in (the server refuses them); the held case names the cause
+    /// and «Run attended».</para>
+    public static bool NoPersonSignIn(LightState state) => state.Key is "none" or "attended-mismatch" or Expired or NotSignedIn or NotStarted or BrowserNotOpen or UnattendedBlocked;
 
     /// <summary>2026-12-13: the toast is for the moment a sign-in that was in use expires — never again on later polls of the same state.
     /// (A page opened on an already expired sign-in: <see cref="ExpiredNoticeKey"/> decides, once per browser session and expiry.)</summary>

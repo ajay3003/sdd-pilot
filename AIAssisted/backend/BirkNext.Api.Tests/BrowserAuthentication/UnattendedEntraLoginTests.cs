@@ -23,6 +23,8 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
 {
     private const string TestUser = "testbruker01@bufdir.no";
     private const string Password = "fake-entra-password-1";
+    /// <summary>2026-12-14: the Windows user single sign-on may have used (never shown or written in full).</summary>
+    private const string OtherUser = "windows.bruker@bufdir.no";
     private LoopbackHttpTestServer _server = null!, _entra = null!;
     private readonly ConcurrentQueue<string> _passwordPosts = new();
     private readonly ConcurrentQueue<string> _firstAppCookies = new();
@@ -49,12 +51,12 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
     private string Entra(string path) => $"http://localhost:{_entra.Port}/fake-tenant/{path}";
 
     private UnattendedLoginService Service(string scenario, UnattendedLoginProvider provider = UnattendedLoginProvider.MicrosoftEntraId, string password = Password,
-        string? protectedResource = null, string? marker = null, int fieldWaitMs = 3_000)
+        string? protectedResource = null, string? marker = null, int fieldWaitMs = 3_000, string? diagnostics = null)
     {
         var store = new UnattendedLoginStore(_dir);
         var runner = new UnattendedLoginRunner(new PlaywrightUnattendedLoginBrowserLauncher(), _runnerLog,
             new UnattendedLoginTimeouts(LoginTimeoutMs: 40_000, NavigationTimeoutMs: 10_000, FieldWaitMs: fieldWaitMs, RedirectWaitMs: 10_000),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { $"localhost:{_entra.Port}" });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { $"localhost:{_entra.Port}" }, diagnostics);
         var service = new UnattendedLoginService(store, runner, TimeProvider.System, NullLogger<UnattendedLoginService>.Instance);
         service.Save(new SaveUnattendedLoginRequest
         {
@@ -142,9 +144,9 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("mfa", UnattendedLoginOutcome.InteractiveChallengeDetected)]
-    [InlineData("proofup", UnattendedLoginOutcome.InteractiveChallengeDetected)]
-    [InlineData("proofup-trenger", UnattendedLoginOutcome.InteractiveChallengeDetected)]
+    [InlineData("mfa", UnattendedLoginOutcome.MfaPromptRequired)]
+    [InlineData("proofup", UnattendedLoginOutcome.MfaRegistrationRequired)]
+    [InlineData("proofup-trenger", UnattendedLoginOutcome.MfaRegistrationRequired)]
     [InlineData("ca", UnattendedLoginOutcome.ConditionalAccessChallenge)]
     public async Task MfaProofUpAndConditionalAccess_StopTheLogin_RequiresInteraction(string scenario, UnattendedLoginOutcome expected)
     {
@@ -157,6 +159,83 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         result.Recommendation.Should().Contain("attended login");
         _passwordPosts.Should().ContainSingle();
         if (scenario == "ca") result.Message.Should().Contain("The screen said: «You can't get there from here»", "the tester sees which policy screen stopped it");
+        // 2026-12-14 (one cause, one headline): the stored outcome, the step text and the headline say the same cause.
+        var cause = BrowserAuthenticationText.Cause(result.Outcome, result.Message);
+        BrowserAuthenticationText.Cause(result.Outcome, Step(result, "authentication") == UnattendedLoginStepStatus.RequiresInteraction
+            ? result.Steps.Single(s => s.Key == "authentication").Detail : "").Should().Be(cause);
+        result.View.LastValidation!.Outcome.Should().Be(expected);
+        result.View.ConnectionStatusLabel.Should().Be(char.ToUpperInvariant(BrowserAuthenticationText.CauseShort(cause)[0]) + BrowserAuthenticationText.CauseShort(cause)[1..]);
+    }
+
+    /// <summary>2026-12-14 (AVD intern sone: «Trenger mer informasjon» before BirkNext typed anything): Entra stopped before the test account was
+    /// used — with another account named, or none — gives «Entra used another sign-in», the SSO explanation, the account as «a different account»
+    /// only (never its address in the result, the trace or the log), and no password typed.</summary>
+    [Theory]
+    [InlineData("sso-proofup", UnattendedEntraAccount.OtherAccount)]
+    [InlineData("sso-proofup-noaccount", UnattendedEntraAccount.NotShown)]
+    public async Task ProofUpBeforeTheUsername_IsAnotherSignIn_NotTheTestAccountsRegistration(string scenario, UnattendedEntraAccount account)
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var trace = Path.Combine(_dir, "diag-" + scenario);
+        var result = await Service(scenario, diagnostics: trace).ValidateAsync(default);
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.EntraUsedOtherSignIn, result.Message);
+        result.Run!.EntraAccount.Should().Be(account);
+        result.Run.StoppedBefore.Should().Be(UnattendedStoppedBefore.Username);
+        _passwordPosts.Should().BeEmpty("nothing was typed");
+        var plain = BrowserAuthenticationText.Explain(result.Outcome, result.Message, result.Run);
+        plain.Headline.Should().Be("Entra stopped before the test account was used");
+        plain.What.Should().Contain("stopped before BirkNext entered the test account").And.Contain("may have been signed in automatically with the Windows account")
+            .And.NotContain("must register");
+        if (account == UnattendedEntraAccount.OtherAccount)
+        {
+            plain.What.Should().Contain("and showed a different account");
+            result.Run.EntraAccountDomain.Should().Be("bufdir.no");
+        }
+        result.View.ConnectionStatusLabel.Should().Be("Blocked: Entra used another sign-in");
+        var lastRun = BirkNext.Api.Controllers.LoggingController.ReadTrace(trace);
+        lastRun.Lines.Should().Contain(l => l.Contains("Entra asked about:") && l.Contains("stopped before BirkNext typed the test account's username"));
+        var everything = string.Join("\n", lastRun.Lines) + "\n" + string.Join("\n", _runnerLog.Messages) + "\n" + result.Message
+            + "\n" + System.Text.Json.JsonSerializer.Serialize(result.Run) + "\n" + string.Join("\n", result.Steps.Select(x => x.Detail));
+        everything.Should().NotContain(OtherUser, "another account's address is never shown or written").And.NotContain(Password);
+        _runnerLog.Messages.Should().Contain(m => m.StartsWith("Unattended browser login finished.", StringComparison.Ordinal) && m.Contains("Entra asked about:"));
+    }
+
+    /// <summary>2026-12-14: proof-up after the password, naming the test account (any case): the test account's registration, as before.</summary>
+    [Fact]
+    public async Task ProofUpAfterThePassword_ForTheTestAccount_KeepsTheRegisterMfaText()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var result = await Service("proofup-test").ValidateAsync(default);
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.MfaRegistrationRequired, result.Message);
+        result.Run!.EntraAccount.Should().Be(UnattendedEntraAccount.TestIdentity);
+        result.Run.StoppedBefore.Should().Be(UnattendedStoppedBefore.AfterPassword);
+        BrowserAuthenticationText.Explain(result.Outcome, result.Message, result.Run).Headline.Should().Be("Blocked by Entra: the test account must register MFA first");
+    }
+
+    /// <summary>2026-12-14: the run's facts come back with the result (engine, window, profile, user agent) and the ids on the Entra page are
+    /// parsed into fields; the trace persists them.</summary>
+    [Fact]
+    public async Task BlockedWithEntraDetails_TheResultCarriesHowItSignedIn_AndTheEntraIds()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var trace = Path.Combine(_dir, "diag");
+        var result = await Service("ca-details", diagnostics: trace).ValidateAsync(default);
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.ConditionalAccessChallenge, result.Message);
+        result.Run.Should().NotBeNull();
+        result.Run!.Browser.Should().Be(UnattendedLoginBrowser.Chromium);
+        result.Run.Hidden.Should().BeTrue();
+        result.Run.FreshProfile.Should().BeTrue();
+        result.Run.UserAgent.Should().Contain("HeadlessChrome");
+        result.Run.EntraRequestId.Should().Be("7c1f2a3b-0d4e-4f5a-9b6c-1d2e3f4a5b6c");
+        result.Run.EntraCorrelationId.Should().Be("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+        result.Run.EntraTimestamp.Should().Be("2026-12-14T08:12:34.567Z");
+        result.View.LastValidation!.Run!.EntraRequestId.Should().Be(result.Run.EntraRequestId, "persisted with the validation");
+        var lastRun = BirkNext.Api.Controllers.LoggingController.ReadTrace(trace);
+        lastRun.Run!.EntraCorrelationId.Should().Be(result.Run.EntraCorrelationId);
+        lastRun.Lines.Should().NotContain(l => l.Contains(Password));
     }
 
     /// <summary>2026-12-11 (QA blocker): Entra's registration screen in its current Norwegian and English wording is proof-up, never
@@ -202,14 +281,15 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         result.Outcome.Should().Be(UnattendedLoginOutcome.Succeeded, string.Join("; ", result.Steps.Select(s => $"{s.Key}={s.Status}:{s.Detail}")));
     }
 
-    /// <summary>2026-12-10: an unknown screen after the password is named in the message (heading only, e-mail masked).</summary>
+    /// <summary>2026-12-10: an unknown screen after the password is named in the message (heading only). 2026-12-14 (which account Entra asked
+    /// about is the decisive clue): the configured test identity is shown as itself; any other address only as «a different account (@domain)».</summary>
     [Fact]
-    public async Task UnknownScreenAfterThePassword_IsNamed_WithoutTheIdentity()
+    public async Task UnknownScreenAfterThePassword_IsNamed_WithTheTestIdentityOnly()
     {
         if (!ExternalFrontendQualityTestGate.IsEnabled) return;
         var result = await Service("unknownscreen", fieldWaitMs: 1_500).ValidateAsync(default);
         result.Outcome.Should().Be(UnattendedLoginOutcome.UnsupportedAuthenticationFlow);
-        result.Message.Should().Contain("Review your session").And.NotContain(TestUser);
+        result.Message.Should().Contain($"Review your session, {TestUser}");
     }
 
     [Fact]
@@ -334,6 +414,10 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             if (step == "authorize")
             {
                 if (s == "passwordonly") { await Html(c, PasswordScreen(s, "")); return; }
+                // 2026-12-14 (AVD intern sone): Entra shows «Trenger mer informasjon» at once, before any username, for the account single sign-on
+                // used (the Windows user), or without naming one.
+                if (s == "sso-proofup") { await Html(c, $"<html><body><div id='displayName'>{OtherUser}</div><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p></body></html>"); return; }
+                if (s == "sso-proofup-noaccount") { await Html(c, "<html><body><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p></body></html>"); return; }
                 if (s == "passkey") { await Html(c, "<html><body><div id=\"fidoDialogTitle\">Logg på med en tilgangsnøkkel</div><p>Bruk sikkerhetsnøkkelen.</p></body></html>"); return; }
                 if (s == "picker")
                 {
@@ -363,11 +447,16 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                 {
                     case "mfa": await Html(c, "<html><body><div id=\"idDiv_SAOTCAS_Title\">Godkjenn påloggingsforespørsel</div><p>Åpne Authenticator-appen.</p></body></html>"); return;
                     case "proofup-trenger": await Html(c, "<html><body><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p><a>Hopp over for nå</a><input type='button' value='Neste'></body></html>"); return;
+                    case "proofup-test": await Html(c, $"<html><body><div id='displayName'>{TestUser.ToUpperInvariant()}</div><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon.</p></body></html>"); return;
                     case "proofup": await Html(c, "<html><body><div>Mer informasjon kreves</div><p>Organisasjonen trenger mer informasjon for å holde kontoen sikker.</p></body></html>"); return;
                     case "newkmsi":
                         await Html(c, $"""<html><body><div role="heading">Stay signed in?</div><p>Do this to reduce the number of times you are asked to sign in.</p><button id="acceptButton" data-testid="primaryButton">Yes</button><button id="declineButton" data-testid="secondaryButton" onclick="location.href='{Entra($"kmsi?s={s}")}'">No</button></body></html>"""); return;
                     case "unknownscreen": await Html(c, $"<html><body><div role=\"heading\">Review your session, {TestUser}</div><p>Next</p></body></html>"); return;
                     case "ca": await Html(c, "<html><body><h1>You can't get there from here</h1><p>This application contains sensitive information and can only be accessed from managed devices.</p></body></html>"); return;
+                    case "ca-details":
+                        // 2026-12-14: Entra's blocked page with its «More details» section (the identifiers an Entra administrator looks up).
+                        await Html(c, "<html><body><div role='heading'>You cannot access this right now</div><a id='idBtn_Error_Details' onclick=\"document.getElementById('d').style.display='block'\">More details</a>"
+                            + "<div id='d' style='display:none'>Troubleshooting details Error Code: 53003 Request Id: 7c1f2a3b-0d4e-4f5a-9b6c-1d2e3f4a5b6c Correlation Id: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Timestamp: 2026-12-14T08:12:34.567Z App name: M2LB</div></body></html>"); return;
                 }
                 await Html(c, $"""
                     <html><body><div id="KmsiCheckboxField"></div><div id="idDiv_KMSI_Title">Vil du forbli pålogget?</div>

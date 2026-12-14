@@ -59,7 +59,7 @@
                 {
                     <p class="rta-line" data-testid="rta-effective" data-effective="@r.Effective" data-state="@r.State">
                         <strong>Uses: @RuntimeAuthenticationPolicy.ModeLabel(r.Effective)</strong>
-                        <Tag Color="@UiTone.Color(Tone(r.State))" Class='@($"rta-badge rta-{(Tone(r.State))}")'>@RuntimeAuthenticationPolicy.StateLabel(r.State)</Tag>
+                        <Tag Color="@UiTone.Color(Tone(r.State))" Class='@($"rta-badge rta-{(Tone(r.State))}")' data-testid="rta-effective-state">@(r.StateText ?? RuntimeAuthenticationPolicy.StateLabel(r.State))</Tag>
                         @if (r.Identity is { } who) { <span class="rta-muted" data-testid="rta-identity"> · as @who</span> }
                     </p>
                     @if (_mode != RuntimeAuthenticationMode.Auto && r.AutoReason is null)
@@ -188,7 +188,7 @@
         RuntimeAuthenticationSupport.Unsupported => "Unsupported",
         RuntimeAuthenticationSupport.NotApplicable => "Not applicable",
         _ when option.Mode == RuntimeAuthenticationMode.Auto => "Recommended",
-        _ => RuntimeAuthenticationPolicy.StateLabel(option.State),
+        _ => option.Label ?? RuntimeAuthenticationPolicy.StateLabel(option.State),
     };
 
     private static string Tone(RuntimeAuthenticationState state) => state switch

@@ -118,7 +118,8 @@ public sealed class UnattendedLoginConfigurationTests : IDisposable
         var view = _service.View();
         view.State.Should().Be(UnattendedLoginState.ValidationFailed);
         view.LastValidation!.Outcome.Should().Be(UnattendedLoginOutcome.InteractiveChallengeDetected);
-        _service.AutomatedReadiness().Reason.Should().Contain("MFA or interactive challenge detected");
+        // 2026-12-14: a block at Entra names its cause (an older stored outcome maps to «MFA or another interactive step») and «Run attended».
+        _service.AutomatedReadiness().Reason.Should().Contain("MFA or another interactive step").And.Contain("Run attended");
     }
 
     [Fact]
@@ -244,7 +245,7 @@ public sealed class UnattendedLoginConfigurationTests : IDisposable
     {
         var methods = typeof(BrowserAuthenticationController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
         var mutating = methods.Where(m => m.GetCustomAttributes().Any(a => a is HttpPutAttribute or HttpPostAttribute or HttpDeleteAttribute)).ToList();
-        mutating.Should().HaveCount(4);
+        mutating.Should().HaveCount(5, "save, enable, validate, validate with a visible window (2026-12-14), clear");
         mutating.Should().OnlyContain(m => m.GetCustomAttribute<AuthorizeAttribute>()!.Policy == BirkNextPermissions.IntegrationConfigurationWritePolicy);
         typeof(UnattendedLoginView).GetProperties().Select(p => p.Name).Should().NotContain(["Password", "LoginName", "Secret", "Token", "Cookie"]);
     }

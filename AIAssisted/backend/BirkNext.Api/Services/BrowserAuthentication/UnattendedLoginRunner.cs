@@ -9,6 +9,37 @@ public sealed record UnattendedLoginAttempt(UnattendedLoginOutcome Outcome, stri
 {
     /// <summary>Per-step results (Microsoft Entra ID flow); empty for the generic login form.</summary>
     public List<UnattendedLoginStep> Steps { get; init; } = [];
+    /// <summary>2026-12-14: how BirkNext signed in (engine, window, profile, user agent, Entra ids), as structured fields.</summary>
+    public UnattendedRunFacts? Run { get; init; }
+}
+
+/// <summary>
+/// 2026-12-14 (user: «we need to know HOW BirkNext signed in»): the facts of the current run, filled in by whoever learns them — the launcher (which
+/// engine started, Edge skipped by policy), the runner (window, user agent, version) and the Entra ID flow (request id, correlation id, timestamp) —
+/// without new parameters, like <see cref="UnattendedLoginTrace.Current"/>. Structured fields only; nothing secret is ever put here.
+/// </summary>
+internal sealed class UnattendedRunRecorder
+{
+    private static readonly AsyncLocal<UnattendedRunRecorder?> CurrentRun = new();
+    private readonly object _gate = new();
+    private UnattendedRunFacts _facts;
+
+    private UnattendedRunRecorder(UnattendedRunFacts facts) => _facts = facts;
+
+    public static UnattendedRunRecorder? Current => CurrentRun.Value;
+
+    public UnattendedRunFacts Facts { get { lock (_gate) return _facts; } }
+
+    public static UnattendedRunRecorder Start(bool hidden, DateTimeOffset startedAt)
+    {
+        var recorder = new UnattendedRunRecorder(new UnattendedRunFacts { Hidden = hidden, FreshProfile = true, StartedAt = startedAt });
+        CurrentRun.Value = recorder;
+        return recorder;
+    }
+
+    public void Update(Func<UnattendedRunFacts, UnattendedRunFacts> change) { lock (_gate) _facts = change(_facts); }
+
+    public static void End() => CurrentRun.Value = null;
 }
 
 /// <param name="RedirectWaitMs">Microsoft Entra ID: how long the application may take (script start, sign-in button) to redirect to Entra ID.</param>
@@ -21,6 +52,34 @@ public interface IUnattendedLoginBrowserLauncher
 
     /// <summary>2026-12-11: the configured automation browser, then the fallback. Test launchers keep the one-argument form.</summary>
     Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, CancellationToken ct) => LaunchAsync(ct);
+
+    /// <summary>2026-12-14: «Validate with a visible window» starts the browser with its window shown (still unattended: nothing waits for a person).</summary>
+    Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, bool visibleWindow, CancellationToken ct) =>
+        LaunchAsync(automation, fallback, ct);
+}
+
+/// <summary>
+/// 2026-12-14: whether a browser window can be shown here. A Windows service runs in session 0 without a desktop; Linux needs a display server.
+/// Null = available; otherwise the reason «Validate with a visible window» is disabled.
+/// </summary>
+public static class UnattendedVisibleWindow
+{
+    public static string? UnavailableReason()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                if (Process.GetCurrentProcess().SessionId == 0 || !Environment.UserInteractive)
+                    return "BirkNext runs as a service without a desktop here, so no browser window can be shown.";
+            }
+            catch (InvalidOperationException) { }
+            return null;
+        }
+        if (OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+            return "BirkNext runs without a display here (no desktop session), so no browser window can be shown.";
+        return null;
+    }
 }
 
 /// <summary>
@@ -64,9 +123,14 @@ public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightU
         _ => null,
     };
 
-    public async Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, CancellationToken ct)
+    public Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, CancellationToken ct) =>
+        LaunchAsync(automation, fallback, visibleWindow: false, ct);
+
+    public async Task<(IPlaywright Playwright, IBrowser Browser)> LaunchAsync(UnattendedLoginBrowser automation, UnattendedLoginBrowser fallback, bool visibleWindow, CancellationToken ct)
     {
-        var engines = new[] { Engine(automation), automation == fallback ? null : Engine(fallback) }.OfType<(string? Channel, string Name)>().ToList();
+        var engines = new[] { automation, automation == fallback ? UnattendedLoginBrowser.None : fallback }
+            .Select(b => Engine(b) is { } e ? (e.Channel, e.Name, Browser: b) : ((string? Channel, string Name, UnattendedLoginBrowser Browser)?)null)
+            .OfType<(string? Channel, string Name, UnattendedLoginBrowser Browser)>().ToList();
         UnattendedLoginTrace.Current?.Note($"browser settings: automation {UnattendedLoginBrowsers.Text(automation)}, fallback {UnattendedLoginBrowsers.Text(fallback)}");
         IPlaywright playwright;
         try { playwright = await Playwright.CreateAsync(); }
@@ -75,7 +139,7 @@ public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightU
             throw new InvalidOperationException($"The Playwright driver could not start: {UnattendedLoginRunner.FirstLine(ex.Message)}", ex);
         }
         var problems = new List<string>();
-        foreach (var (channel, name) in engines)
+        foreach (var (channel, name, which) in engines)
         {
             ct.ThrowIfCancellationRequested();
             // 2026-12-11 (QA: the validation timed out after 196 s): Edge with RemoteDebuggingAllowed = 0 never answers the automation
@@ -84,15 +148,17 @@ public sealed class PlaywrightUnattendedLoginBrowserLauncher(ILogger<PlaywrightU
             {
                 problems.Add($"{name}: blocked by the Edge policy RemoteDebuggingAllowed = 0");
                 UnattendedLoginTrace.Current?.Note($"browser engine: {name} skipped — the Edge policy RemoteDebuggingAllowed = 0 forbids automation on this PC");
+                UnattendedRunRecorder.Current?.Update(f => f with { EdgeBlockedByPolicy = true });
                 continue;
             }
-            UnattendedLoginTrace.Current?.Note($"browser engine: starting {name} …");
+            UnattendedLoginTrace.Current?.Note($"browser engine: starting {name} ({(visibleWindow ? "visible window" : "hidden window")}) …");
             try
             {
-                var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = true, Timeout = LaunchTimeoutMs, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
+                var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = !visibleWindow, Timeout = LaunchTimeoutMs, Args = ["--no-sandbox", "--disable-dev-shm-usage"] });
                 if (problems.Count > 0) logger?.LogWarning("Unattended login browser: {Engine} started after {Failures}", name, string.Join(" | ", problems));
                 else logger?.LogInformation("Unattended login browser: {Engine}", name);
                 UnattendedLoginTrace.Current?.Note($"browser engine: {name} started");
+                UnattendedRunRecorder.Current?.Update(f => f with { Browser = which, Hidden = !visibleWindow });
                 return (playwright, browser);
             }
             catch (Exception ex) when (ex is PlaywrightException or System.ComponentModel.Win32Exception or IOException or TimeoutException)
@@ -166,8 +232,24 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
     }
 
     /// <summary>Signs in and, on success, runs <paramref name="consumer"/> on the authenticated page.</summary>
+    public Task<(UnattendedLoginAttempt Attempt, T? Result)> RunAsync<T>(UnattendedLoginSettings settings, UnattendedLoginCredential credential,
+        Func<IPage, CancellationToken, Task<T>>? consumer, CancellationToken ct) => RunAsync(settings, credential, consumer, visibleWindow: false, ct);
+
+    /// <param name="visibleWindow">2026-12-14: «Validate with a visible window» — the same unattended run with the browser window shown, for comparison.</param>
     public async Task<(UnattendedLoginAttempt Attempt, T? Result)> RunAsync<T>(UnattendedLoginSettings settings, UnattendedLoginCredential credential,
-        Func<IPage, CancellationToken, Task<T>>? consumer, CancellationToken ct)
+        Func<IPage, CancellationToken, Task<T>>? consumer, bool visibleWindow, CancellationToken ct)
+    {
+        var recorder = UnattendedRunRecorder.Start(hidden: !visibleWindow, DateTimeOffset.Now);
+        try
+        {
+            var (attempt, result) = await RunCoreAsync(settings, credential, consumer, visibleWindow, ct);
+            return (attempt with { Run = recorder.Facts }, result);
+        }
+        finally { UnattendedRunRecorder.End(); }
+    }
+
+    private async Task<(UnattendedLoginAttempt Attempt, T? Result)> RunCoreAsync<T>(UnattendedLoginSettings settings, UnattendedLoginCredential credential,
+        Func<IPage, CancellationToken, Task<T>>? consumer, bool visibleWindow, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
         var origin = SafeOrigin(settings.LoginUrl);
@@ -176,7 +258,7 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         var traceOutcome = "not finished"; var traceMessage = "";
         try
         {
-            try { (playwright, browser) = await launcher.LaunchAsync(settings.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation, settings.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback, ct); }
+            try { (playwright, browser) = await launcher.LaunchAsync(settings.AutomationBrowser ?? UnattendedLoginBrowsers.DefaultAutomation, settings.FallbackBrowser ?? UnattendedLoginBrowsers.DefaultFallback, visibleWindow, ct); }
             catch (Exception ex) when (ex is PlaywrightException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
             {
                 // 2026-12-10: the reason was discarded, so «Browser engine unavailable» could not be acted on. It is logged and shown (no secret is
@@ -188,10 +270,19 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             // A new context is empty: nothing from an attended session, profile or earlier run is visible to it.
             context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = false, AcceptDownloads = false });
             var page = await context.NewPageAsync();
+            string? userAgent = null;
+            try { userAgent = await page.EvaluateAsync<string>("() => navigator.userAgent"); } catch (PlaywrightException) { }
+            var started = browser;
+            // A launcher that does not say which engine it started (a test double) is read from the browser itself: Playwright's own Chromium.
+            UnattendedRunRecorder.Current?.Update(f => f with
+            {
+                Browser = f.Browser ?? (string.Equals(started.BrowserType.Name, "chromium", StringComparison.OrdinalIgnoreCase) ? UnattendedLoginBrowser.Chromium : null),
+                BrowserVersion = started.Version, UserAgent = userAgent, FreshProfile = true,
+            });
             if (trace is not null)
             {
-                trace.Note($"browser {browser.BrowserType.Name} {browser.Version}; fresh empty context (no profile, cookies or storage)");
-                try { trace.Note($"user agent {await page.EvaluateAsync<string>("() => navigator.userAgent")}"); } catch (PlaywrightException) { }
+                trace.Note($"browser {browser.BrowserType.Name} {browser.Version}; fresh empty context (no profile, cookies or storage); {(visibleWindow ? "visible window" : "hidden window (headless)")}");
+                if (userAgent is not null) trace.Note($"user agent {userAgent}");
                 page.FrameNavigated += (_, frame) => { if (frame.ParentFrame is null) trace.Note($"navigated {UnattendedLoginTrace.Address(frame.Url)}"); };
                 context.Page += (_, popup) => trace.Note($"new window opened {UnattendedLoginTrace.Address(popup.Url)}");
                 page.Response += (_, response) =>
@@ -225,7 +316,10 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         }
         finally
         {
-            if (trace is not null) await trace.SaveAsync(traceOutcome, traceMessage);
+            if (trace is not null) await trace.SaveAsync(traceOutcome, traceMessage, UnattendedRunRecorder.Current?.Facts);
+            // 2026-12-14 (a read-only shared App_Data): a trace that could not be saved is said in the Live log, with the folder and the reason.
+            if (UnattendedRunRecorder.Current?.Facts is { TraceProblem: { } problem } unsaved)
+                logger.LogWarning("Unattended login: the trace could not be saved: {Reason} (folder: {Folder})", problem, unsaved.TraceFolder);
             try { if (context is not null) await context.CloseAsync(); } catch (PlaywrightException) { }
             try { if (browser is not null) await browser.CloseAsync(); } catch (PlaywrightException) { }
             playwright?.Dispose();
@@ -383,8 +477,11 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
 
     private UnattendedLoginAttempt Done(UnattendedLoginOutcome outcome, string message, Stopwatch clock, string origin)
     {
-        logger.LogInformation("Unattended browser login finished. Mode {Mode}; outcome {Outcome}; duration {DurationMs} ms; target {TargetOrigin}",
-            "UnattendedBrowser", outcome, clock.ElapsedMilliseconds, origin);
+        // 2026-12-14: the Live log line also says how it signed in («browser Chromium (Edge blocked by policy); hidden; empty profile»).
+        // 2026-12-14: …and where its trace is (or «trace not saved» with the reason), for a BirkNext run from a shared folder.
+        var facts = UnattendedRunRecorder.Current?.Facts;
+        logger.LogInformation("Unattended browser login finished. Mode {Mode}; outcome {Outcome}; duration {DurationMs} ms; target {TargetOrigin}; {HowSignedIn}; {TraceFolder}",
+            "UnattendedBrowser", outcome, clock.ElapsedMilliseconds, origin, BrowserAuthenticationText.LogSummary(facts), BrowserAuthenticationText.TraceLogText(facts));
         return new(outcome, message, clock.ElapsedMilliseconds);
     }
 

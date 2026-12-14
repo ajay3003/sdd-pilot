@@ -704,6 +704,16 @@
             <Step Title="«Testmiljøet hører til et annet prosjekt»">Knytt miljøet til dette prosjektet med «Velg eller knytt testmiljø».</Step>
             <Step Title="«BirkNext was updated»">En ny versjon av BirkNext er tatt i bruk mens fanen var åpen. Lagre det du holder på med, og trykk «Reload». Fanen laster aldri på nytt av seg selv. Står det «BirkNext was rebuilt while loading» nederst, ble BirkNext bygget på nytt mens siden lastet: trykk «Reload».</Step>
             <Step Title="Se i loggen" Where="Felles → System Settings → Diagnostics → Live log" WhereHref="/admin/system-settings?section=live-log">«Live log» viser hva BirkNext gjorde, nyeste først. Stoppet innloggingen uten tilsyn: «Last run» rett under «Validate unattended login» (Target Environments → Authentication) viser stegene og skjermbildene. Loggnivåene endrer du i System Settings → Logging («Change log levels»).</Step>
+            @* 2026-12-14: why unattended sign-in stopped, in plain words — and what to send to whoever manages Microsoft Entra ID. *@
+            <Step Title="Finn ut hvorfor ubetjent pålogging stoppet" Where="Felles → System Settings → Target Environments → Authentication → «How BirkNext signed in» og «Last run»"
+                  WhereHref="/admin/system-settings?section=target-environments&amp;tab=auth&amp;focus=unattended-trace"
+                  Result="Årsaken (registrering av MFA, MFA-spørsmål eller Conditional Access), nettleseren, vinduet, profilen, hvem som kjørte, og Entra-ID-ene du kan kopiere." data-testid="guide-howto-unattended-why">
+                Microsoft Entra ID avgjør hver pålogging for seg. Din egen Edge viser Entra at PC-en er en administrert jobb-PC; BirkNext logger inn i en egen, tom profil (ofte i Chromium, fordi selskapets regel RemoteDebuggingAllowed = 0 ikke lar BirkNext styre Edge), så Entra kan kreve MFA eller registrering av MFA selv om den samme kontoen kommer rett inn i din Edge.
+                «How BirkNext signed in» viser hvordan BirkNext logget inn, og «Last run» åpner seg selv med alle stegene og skjermbildene når kjøringen feilet; «Validate with a visible window» kjører det samme med synlig vindu for å sammenligne, uten å endre noe som er lagret.
+                Se også «Entra asked about» og «Stopped»: stoppet Entra før BirkNext skrev inn testkontoen, eller viste Entra en annen konto, kan nettleseren ha blitt logget inn automatisk med Windows-kontoen på maskinen (enkel pålogging), og da gjelder spørsmålet den kontoen, ikke testkontoen. En annen kontos adresse vises aldri, bare domenet.
+                Send «Request Id», «Correlation Id» og «Timestamp» (knappen «Copy ids») til den som forvalter Microsoft Entra ID: de kan se Device info og Conditional Access i påloggingsloggen.
+                Til det er ordnet, kjør med tilsyn (slå av ubetjent pålogging og logg inn selv i den dedikerte nettleseren).
+            </Step>
         </StepList>
     </Card>
 
