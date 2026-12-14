@@ -367,11 +367,17 @@
         _sources = await Api.SourcesAsync(EnvironmentId);
         // The Target Application's own source (Project Evidence's main package) when it has pipelines; otherwise the newest snapshot with pipelines.
         // Never simply the package imported last (a shared library or infrastructure repository).
-        Guid? main = null;
+        // 2026-12-14 (full Playwright run, one database): first the selected project's own snapshot (the import the workspace shows, the shared
+        // ManualTestingWorkspace.ResolveSnapshot rule the other pages use). A Target Environment without Project evidence has no main package, so
+        // the page took the newest snapshot with pipelines of ANY project (another journey's synthetic import), and «Record in testplans» judged
+        // M2LB's testplan against that other project's pipelines («Nothing to judge … Not checked in PwClosure….zip»).
+        Guid? own = null, main = null;
+        try { own = ManualTestingWorkspace.ResolveSnapshot(Services).Id; } catch (InvalidOperationException) { own = null; }
         try { main = Services.GetService<BirkNext.Web.Services.ProjectEvidence.IProjectEvidenceService>()?.Peek(_profile?.Id).Main?.SnapshotId; }
         catch (InvalidOperationException) { main = null; }
         if (ViewParam == "security") _tab = "security";
-        _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.Snapshots.FirstOrDefault(s => s.Id == main && s.Pipelines > 0)?.Id
+        _snapshotId = _sources.Snapshots.FirstOrDefault(s => s.Id == SnapshotParam)?.Id ?? _sources.Snapshots.FirstOrDefault(s => s.Id == own && s.Pipelines > 0)?.Id
+            ?? _sources.Snapshots.FirstOrDefault(s => s.Id == main && s.Pipelines > 0)?.Id
             ?? _sources.DefaultSnapshotId ?? _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
         if (_snapshotId is not null) await Load();
         _readinessCheckedAt = DateTimeOffset.Now;
