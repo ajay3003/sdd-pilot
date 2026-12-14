@@ -117,6 +117,9 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
             await RealM2lbImport.MakeCurrentAsync(page);
+            await RealM2lbImport.UseAsAnalysisBaselineAsync(page); // another class may have imported another version of M2LB as the current one
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
             Log("Current application: " + (await page.GetByTestId("pi-current-application").InnerTextAsync()).Replace('\n', ' '));
             await StepDoneAsync(page, "tt-a-1-import.png");
 

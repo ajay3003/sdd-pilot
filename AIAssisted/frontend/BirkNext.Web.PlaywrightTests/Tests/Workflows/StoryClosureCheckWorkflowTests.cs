@@ -128,6 +128,9 @@ public sealed class StoryClosureCheckWorkflowTests(ITestOutputHelper output) : I
         {
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/admin/system-settings?section=azure-devops-test-plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("ats").Locator("#ats-title")).ToHaveTextAsync("Azure DevOps – Test Plans", new() { Timeout = 120000 });
+            // 2026-12-14: the title renders before the connections are read; deciding then skipped «Add a connection» and waited for a check
+            // button that never came. Decide once the section says which state it is in.
+            await page.Locator("[data-testid=ats-no-connection], [data-testid=ats-check]").First.WaitForAsync(new() { Timeout = 60000 });
             if (await page.GetByTestId("ats-no-connection").IsVisibleAsync())
             {
                 await page.GetByTestId("ats-org").FillAsync(AzureDevOpsStandIn.Organization);

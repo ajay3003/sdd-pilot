@@ -79,7 +79,9 @@ public sealed class NewTestPlanFromTemplateWorkflowTests(ITestOutputHelper outpu
 
             // 3. It opens in «Planlegg og klargjør» with exactly those groups and no test cases.
             await page.GetByTestId("mt-new-plan-done").GetByTestId("mt-new-plan-open").ClickAsync();
-            await page.WaitForURLAsync(new Regex(@"/manual-testing/plan\?draft="), new() { Timeout = 60000 });
+            // Client-side navigation: the URL is asserted (polled), never a navigation «load» wait. 2026-12-14 full run: WaitForURL timed out here
+            // although the API log shows the plan page loaded the new plan (GET drafts/{id}) within a second of the click.
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/manual-testing/plan\?draft="), new() { Timeout = 60000 });
             await page.Locator("[data-testid=mtp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
             var body = await page.Locator("[data-testid=mtp]").InnerTextAsync();
             foreach (var suite in suites) body.Should().Contain(suite, "every group of the template is in the plan");

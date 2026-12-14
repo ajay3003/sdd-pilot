@@ -122,6 +122,21 @@ public sealed class ProjectEvidenceVersionsTests
     }
 
     [Fact]
+    public void A_selected_baseline_without_a_confirmed_role_is_the_application_source_when_other_versions_have_a_confirmed_role()
+    {
+        // 2026-12-14 full Playwright run: two later imports of M2LB were confirmed as the primary application source at import; the first import,
+        // made the analysis baseline in Source versions, had no confirmed role.
+        Workspace();
+        foreach (var later in Lifecycle.ProjectImports.Where(i => i.ArchiveFileName is "M2LB (6).zip" or "M2LB (7).zip"))
+            later.ConfirmedRoles = [nameof(PackageEvidenceRole.PrimaryApplicationSource)];
+        var profile = Profile();
+        var associations = Associations(profile, Context("M2LB (3).zip"));
+        M2lb(associations).Single(a => a.State == EvidenceAssociationState.Associated).Package.ArchiveFileName.Should().Be("M2LB (3).zip");
+        ProjectEvidenceAssociation.Apply(profile, associations, T0);
+        profile.Project!.ProjectImportId.Should().Be("import-m2lb-3-zip");
+    }
+
+    [Fact]
     public void A_manual_main_package_is_never_moved_by_a_baseline()
     {
         Workspace();

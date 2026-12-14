@@ -1693,6 +1693,9 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
         }
         await Assertions.Expect(table).ToBeVisibleAsync(new() { Timeout = 60000 });
         Log("Project evidence: " + (await table.InnerTextAsync()).Replace('\n', ' '));
+        // What still needs a decision (and why) — a package that is not associated is otherwise invisible in this log.
+        Log("Project evidence decision: " + (await page.GetByTestId("tep-decision").InnerTextAsync()).Replace('\n', ' '));
+        foreach (var item in await page.GetByTestId("tep-review-item").AllInnerTextsAsync()) Log("Needs review: " + item.Replace('\n', ' '));
     }
 
     [BrowserFact(RealM2lbManualTestingTests.ArchiveVariable, RealM2lbProjectSourcesTests.ComponentsVariable, BrowserTestServers.FrontendVariable, BrowserTestServers.BackendVariable)]
@@ -1741,6 +1744,8 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
                 await AssociateProjectAsync(page);
                 await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Target Application");
                 var bind = page.GetByTestId("tai-bind-version");
+                await page.Locator("[data-testid=tai-bind-version], [data-testid=tai-binding-no-version], [data-testid=tai-binding-ok]").First.WaitForAsync(new() { Timeout = 60000 });
+                Log("Binding panel: " + (await page.GetByTestId("tai-binding").InnerTextAsync()).Replace('\n', ' '));
                 await Assertions.Expect(bind).ToContainTextAsync("Knytt testmiljøet til denne versjonen: M2LB", new() { Timeout = 60000 });
                 Log("Bind: " + await bind.InnerTextAsync());
                 await bind.ClickAsync();

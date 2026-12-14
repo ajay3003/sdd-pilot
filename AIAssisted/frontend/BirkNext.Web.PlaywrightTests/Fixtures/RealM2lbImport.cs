@@ -70,7 +70,49 @@ public static class RealM2lbImport
         states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
         await page.GetByTestId("psi-close").ClickAsync();
         await MakeCurrentAsync(page);
+        await UseAsAnalysisBaselineAsync(page);
         return states;
+    }
+
+    /// <summary>
+    /// 2026-12-14 (full run, one shared database): the real M2LB.zip as M2LB's analysis baseline (Kildeversjoner → «Use as analysis baseline»),
+    /// when another version is. Other journeys import other versions of the same application on purpose (StoryStatusRealM2lbTests: two small cuts
+    /// of M2LB; TesterJourneysRealM2lbTests: a changed copy), and a new version imported «as current» becomes the baseline. Importing the real
+    /// M2LB.zip again is then «Allerede importert» and changes nothing, so every later real-M2LB journey read the cut: Finn og forstå found no
+    /// SkoleService scenario, Testoversikt's chosen specification was not in its source basis, the environment's project had no main version to
+    /// bind, and Pipeline Review fell back to another project's snapshot. Choosing the analysed version is the tester's own, explicit step
+    /// (the product says «Velg kildeversjon under Kildeversjoner»); nothing happens when the real M2LB.zip already is the version in use.
+    /// </summary>
+    public static async Task UseAsAnalysisBaselineAsync(IPage page)
+    {
+        var archive = Environment.GetEnvironmentVariable(ArchiveVariable)!;
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var headers = new Dictionary<string, string> { ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" };
+        var response = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/source-context", new() { Headers = headers });
+        response.Ok.Should().BeTrue(await response.TextAsync());
+        using var context = JsonDocument.Parse(await response.TextAsync());
+        static JsonElement? Prop(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object ? e.EnumerateObject().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => (JsonElement?)p.Value).FirstOrDefault() : null;
+        var real = (Prop(context.RootElement, "Sources") is { ValueKind: JsonValueKind.Array } sources ? sources.EnumerateArray().ToList() : [])
+            .SelectMany(s => (Prop(s, "Snapshots") is { ValueKind: JsonValueKind.Array } versions ? versions.EnumerateArray().ToList() : [])
+                .Select(v => (Key: Prop(s, "RepositoryKey")?.GetString(), Count: Prop(s, "SnapshotCount")?.GetInt32() ?? 0, Id: Prop(v, "SnapshotId")?.GetString(),
+                    Sha: Prop(v, "ArchiveSha256")?.GetString(), Used: Prop(v, "UsedForAnalysis")?.GetBoolean() == true)))
+            .Where(v => string.Equals(v.Sha, sha, StringComparison.OrdinalIgnoreCase)).ToList();
+        real.Should().NotBeEmpty("the real M2LB.zip is imported before it is chosen as the analysis baseline");
+        if (real.Any(v => v.Used)) return;
+        var (key, _, id, _, _) = real.OrderByDescending(v => v.Count).First();
+
+        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/sources", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        var source = page.Locator($"[data-testid=scp-source][data-key='{key!.Replace("'", "\\'")}']");
+        await page.Locator("[data-testid=scp-expand], [data-testid=scp-source]").First.WaitForAsync(new() { Timeout = 120000 });
+        if (await page.GetByTestId("scp-expand").IsVisibleAsync()) await page.GetByTestId("scp-expand").ClickAsync();
+        await Assertions.Expect(source).ToBeVisibleAsync(new() { Timeout = 60000 });
+        var toggle = source.GetByTestId("scp-source-toggle");
+        if (await toggle.GetAttributeAsync("aria-expanded") != "true") await toggle.ClickAsync();
+        var version = source.Locator($"[data-testid=scp-snapshot][data-snapshot='{id}']");
+        await version.GetByTestId("scp-select").ClickAsync();
+        await Assertions.Expect(version).ToHaveAttributeAsync("data-used", "true", new() { Timeout = 60000 });
+        await Assertions.Expect(version.GetByTestId("scp-baseline-badge")).ToBeVisibleAsync();
     }
 
     /// <summary>
