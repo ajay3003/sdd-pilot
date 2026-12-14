@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\BirkNext.E2E.Runtime\BirkNext.E2E.Runtime.csproj" />
     <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\M2lbE2eTests\tests\Flows\*.cs" Link="Flows\%(Filename)%(Extension)" />
+    <!-- Phase 2: the golden flow made from saved calls («Barn og tjenester»). -->
+    <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\FromSavedCalls\tests\Flows\*.cs" Link="FromSavedCalls\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
