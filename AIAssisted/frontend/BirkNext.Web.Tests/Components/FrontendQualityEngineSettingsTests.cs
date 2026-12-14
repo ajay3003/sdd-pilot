@@ -8,7 +8,7 @@ using Xunit;
 
 namespace BirkNext.Web.Tests.Components;
 
-public sealed class FrontendQualityEngineSettingsTests : TestContext
+public sealed class FrontendQualityEngineSettingsTests : Bunit.TestContext
 {
     [Fact(DisplayName = "Component renders with basic parameters")]
     public void ComponentRendersSuccessfully()

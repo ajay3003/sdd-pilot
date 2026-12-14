@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using BirkNext.TestCoverage;
 using BirkNext.TestPlanning;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.Tests.Services;
 

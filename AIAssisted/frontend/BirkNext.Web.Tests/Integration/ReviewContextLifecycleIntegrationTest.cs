@@ -3,7 +3,6 @@ using BirkNext.Web.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.Tests.Integration;
 

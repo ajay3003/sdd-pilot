@@ -1,7 +1,6 @@
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.Tests.Integration;
 

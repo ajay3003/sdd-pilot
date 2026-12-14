@@ -1,0 +1,11 @@
+{
+  "$schema": "https://xunit.net/schema/current/xunit.runner.schema.json",
+  "parallelizeAssembly": false,
+  "parallelizeTestCollections": true,
+  "maxParallelThreads": "default",
+  "parallelAlgorithm": "aggressive",
+  "preEnumerateTheories": true,
+  "methodDisplay": "classAndMethod",
+  "methodDisplayOptions": "none",
+  "diagnosticMessages": false
+}

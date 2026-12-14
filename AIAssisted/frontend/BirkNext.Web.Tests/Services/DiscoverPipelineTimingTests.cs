@@ -4,7 +4,6 @@ using System.Text.Json;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Services;
 using FluentAssertions;
-using Xunit.Abstractions;
 using S = BirkNext.Web.Services.ScenarioBrowserPresentation;
 
 namespace BirkNext.Web.Tests.Services;

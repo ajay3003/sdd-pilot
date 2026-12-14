@@ -2,7 +2,6 @@ using BirkNext.Web.GraphQL;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using FluentAssertions;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.Tests.Services;
 

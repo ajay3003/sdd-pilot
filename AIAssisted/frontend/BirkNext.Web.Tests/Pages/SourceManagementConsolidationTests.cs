@@ -23,9 +23,9 @@ public sealed class SourceManagementConsolidationTests : BunitContext
     private readonly WorkspaceArtifactRepository _repository = new();
     private readonly FrontendAnalysisSettings _settings = new();
 
-    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+    private readonly ITestOutputHelper _output;
 
-    public SourceManagementConsolidationTests(Xunit.Abstractions.ITestOutputHelper output)
+    public SourceManagementConsolidationTests(ITestOutputHelper output)
     {
         _output = output;
         var context = new Mock<IFrontendAnalysisContextFactory>();

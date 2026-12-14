@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.Tests.Integration;
 

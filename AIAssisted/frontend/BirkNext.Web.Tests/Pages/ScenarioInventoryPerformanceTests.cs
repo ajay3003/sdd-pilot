@@ -7,7 +7,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using Xunit.Abstractions;
 using P = BirkNext.Web.Services.TestPlanSuggestionsPresentation;
 
 namespace BirkNext.Web.Tests.Pages;
