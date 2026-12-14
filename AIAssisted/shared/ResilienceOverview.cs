@@ -55,6 +55,8 @@ public static class ResilienceText
     public const string NotReviewed = "not reviewed";
     public const string StandardDefaults = "standard handler, defaults not shown";
     public const string Default = "Default";
+    /// <summary>The Messaging layer is missing from a result (Messaging Review did not read the snapshot).</summary>
+    public const string MessagingNotRead = "Messaging Review did not read this snapshot.";
 
     /// <summary>«500 ms», «30 s», «1.5 s», «2 min», «1 min 30 s».</summary>
     public static string Duration(TimeSpan t)
@@ -490,7 +492,7 @@ public static class ResilienceOverviewBuilder
             var set = overview.Layer(layer);
             if (set is { Read: true }) facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, $"{ResilienceText.LayerName(layer)} layer read"));
             else facts.Add(ReadinessFact.Limit(ReadinessAreas.Sources, $"{ResilienceText.LayerName(layer)} layer {ResilienceText.NotReviewed}",
-                (set?.Note ?? (layer == ResilienceLayer.Gateway ? GatewayResilienceFactSourceStub.Note : MessagingResilienceFactSourceStub.Note)).TrimEnd('.')));
+                (set?.Note ?? (layer == ResilienceLayer.Gateway ? GatewayResilienceFactSourceStub.Note : ResilienceText.MessagingNotRead)).TrimEnd('.')));
         }
 
         var gaps = overview.Services.SelectMany(s => s.Dependencies).Count(d => d.Fact.Gaps.Count > 0);

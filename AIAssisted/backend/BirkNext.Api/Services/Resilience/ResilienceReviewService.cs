@@ -13,7 +13,7 @@ public interface IResilienceReviewService
 
 /// <summary>
 /// 2026-12-14 (Resilience overview): reads a Source Analysis snapshot through every <see cref="IResilienceFactSource"/> (HTTP from the snapshot;
-/// Gateway and Messaging stubs until their reviews are wired). Read-only; nothing is called. Production never leaves: the HTTP source filters it
+/// Messaging from Messaging Review; a Gateway stub until Gateway Review is wired). Read-only; nothing is called. Production never leaves: the HTTP source filters it
 /// again, and every fact of every layer is checked once more here.
 /// </summary>
 public sealed class ResilienceReviewService(IReviewSourceEvidenceProvider sources, IEnumerable<IResilienceFactSource> layers) : IResilienceReviewService

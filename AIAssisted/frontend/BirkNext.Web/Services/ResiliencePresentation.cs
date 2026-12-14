@@ -54,6 +54,12 @@ public static class ResiliencePresentation
         _ => UiColor.Accent,
     };
 
+    public const string MessagingReviewHidden = "Messaging Review is turned off in System Settings › Feature Visibility.";
+
+    /// <summary>A layer's review link as the page shows it: Messaging Review's link works only while Messaging Review is visible.</summary>
+    public static ResilienceToolLink? ToolLink(ResilienceToolLink? tool, FeatureVisibilityService features) =>
+        tool is { Available: true, Route: "messaging-review" } && !features.MessagingReview ? tool with { Available = false, UnavailableReason = MessagingReviewHidden } : tool;
+
     public static CheckState LayerState(ResilienceFactSet? set) => set?.State switch
     {
         ResilienceSourceState.Reviewed => CheckState.Passed,

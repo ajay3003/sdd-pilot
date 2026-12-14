@@ -9,9 +9,10 @@ namespace BirkNext.Resilience;
 //               reads it itself, during Source Analysis (HttpResilienceSourceAnalyzer), and stores it on the snapshot.
 //   Gateway   — the reverse proxy's route timeouts, retries and health checks: Gateway Review's facts.
 //   Messaging — per-endpoint retry, dead-letter and outbox: Messaging Review's facts (shared/MessagingResilienceFacts.cs).
-// Each layer reaches the overview through one small adapter, IResilienceFactSource. Gateway and Messaging are stubs here that say «Not reviewed
-// yet» until their reviews are wired. Every fact keeps file:line; values nobody configured are null («not configured here»), values BirkNext
-// cannot see are a gap with the reason (standard handler defaults, configuration it cannot resolve). Production is never part of a fact set.
+// Each layer reaches the overview through one small adapter, IResilienceFactSource. Messaging comes from Messaging Review
+// (MessagingResilienceFactSource in the backend); Gateway is a stub here that says «Not reviewed yet» until Gateway Review is wired. Every
+// fact keeps file:line; values nobody configured are null («not configured here»), values BirkNext cannot see are a gap with the reason
+// (standard handler defaults, configuration it cannot resolve). Production is never part of a fact set.
 // Pure contracts: no I/O.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -170,15 +171,6 @@ public sealed class GatewayResilienceFactSourceStub : IResilienceFactSource
     public ResilienceLayer Layer => ResilienceLayer.Gateway;
     public ResilienceFactSet Read(IqrSourceSnapshot? snapshot) =>
         new(Layer, ResilienceSourceState.NotAvailable, Note, [], new("Gateway Review", "gateway-review", false, "Gateway Review is not available in this BirkNext version yet."));
-}
-
-/// <summary>The messaging layer until Messaging Review is wired: nothing, and why.</summary>
-public sealed class MessagingResilienceFactSourceStub : IResilienceFactSource
-{
-    public const string Note = "Not reviewed yet: Messaging Review not available.";
-    public ResilienceLayer Layer => ResilienceLayer.Messaging;
-    public ResilienceFactSet Read(IqrSourceSnapshot? snapshot) =>
-        new(Layer, ResilienceSourceState.NotAvailable, Note, [], new("Messaging Review", "messaging-review", false, "Messaging Review is not available in this BirkNext version yet."));
 }
 
 /// <summary>Production is never shown (the user's standing rule): the same marker rule as Infrastructure.</summary>

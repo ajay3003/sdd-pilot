@@ -69,12 +69,16 @@ public sealed class MessagingReviewService(IReviewSourceEvidenceProvider sources
             infrastructure = infrastructureSnapshotId is { } infraId ? await sources.ResolveAsync("", infraId, ct)
                 : (await sources.ListAsync("", ct)).Where(HasServiceBus).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault();
         }
-        var key = $"messaging-review:{snapshot.Id}:{infrastructure?.Id}:{MessagingReviewText.RulesVersion}";
+        var key = ReviewCacheKey(snapshot.Id, infrastructure?.Id);
         if (cache.TryGetValue(key, out MessagingReviewResult? cached) && cached is not null) return cached;
         var result = MessagingReviewBuilder.Build(snapshot, infrastructure);
         cache.Set(key, result, TimeSpan.FromMinutes(30));
         return result;
     }
+
+    /// <summary>The cache entry of one review (shared with the Resilience overview's Messaging layer: the same inputs give the same review).</summary>
+    public static string ReviewCacheKey(Guid snapshotId, Guid? infrastructureSnapshotId) =>
+        $"messaging-review:{snapshotId}:{infrastructureSnapshotId}:{MessagingReviewText.RulesVersion}";
 
     public async Task<MessagingReviewComparison?> ChangesAsync(Guid snapshotId, CancellationToken ct = default)
     {

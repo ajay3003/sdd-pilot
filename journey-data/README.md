@@ -62,7 +62,7 @@ written to disk. See `pipeline-test-runs/README.md`.
 ## resilience-overview/
 
 Used by `ResilienceOverviewWorkflowTests` (Verktøy › Resilience: the table per service with QA values first, the paths with their worst-case
-wait or «can't compute», the findings, Gateway/Messaging «not reviewed», and production never shown). Like infrastructure-workspace, nothing
+wait or «can't compute», the findings, Gateway «not reviewed», Messaging read from Messaging Review (no messaging here), and production never shown). Like infrastructure-workspace, nothing
 here comes from a real project: the files are **hand-written and synthetic** («shop», `example.test` hosts), so they are committed. The test
 zips them itself, in memory, at test time; nothing is written to `AIAssisted/testdata`.
 

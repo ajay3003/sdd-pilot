@@ -840,11 +840,12 @@ builder.Services.AddHttpClient<BirkNext.Api.Services.PipelineReview.IPipelineMet
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.IPipelineReviewService, BirkNext.Api.Services.PipelineReview.PipelineReviewService>();
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.DeliveryEvidenceService>();
-// 2026-12-14 Resilience overview: one adapter per layer. Gateway and Messaging are stubs («Not reviewed yet») until Gateway Review and
-// Messaging Review are wired: replace the stub registration with the real source.
+// 2026-12-14 Resilience overview: one adapter per layer. Messaging comes from Messaging Review (the same review builder and cache entry);
+// Gateway is a stub («Not reviewed yet») until Gateway Review is wired: replace the stub registration with the real source then.
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.HttpResilienceFactSource>();
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.GatewayResilienceFactSourceStub>();
-builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.MessagingResilienceFactSourceStub>();
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
+    new BirkNext.Api.Services.Resilience.MessagingResilienceFactSource(sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
 // 2026-12-14 Story closure check (Change Traceability › Story closure check): read-only Azure DevOps (work item, pull requests, builds after the merge)
 // through Change Traceability's AzureDevOps settings or the System Settings connection; Pipeline Review and Dependency Review facts through their

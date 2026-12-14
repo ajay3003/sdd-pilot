@@ -13,7 +13,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// StockService → BankService, with a custom pipeline, the standard handler, Polly v7, a client without resilience and a production
 /// appsettings; example.test hosts; zipped in memory, never into testdata) through the Source Analysis upload, then: the table per service
 /// with QA values first, the paths with their worst-case wait or «can't compute», the findings (stacked retries, timeout order, no timeout,
-/// retried POST), Gateway and Messaging «not reviewed» with the reason, production never on the page, no horizontal scroll at 1440 and
+/// retried POST), Gateway «not reviewed» with the reason, Messaging read from Messaging Review, production never on the page, no horizontal scroll at 1440 and
 /// 390 px, no flicker, screenshots. No environment is contacted: only BirkNext's own API is called.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
@@ -103,7 +103,9 @@ public sealed class ResilienceOverviewWorkflowTests(ITestOutputHelper output) : 
                 var bank = page.Locator("[data-testid=rs-service][data-service=PaymentService] [data-testid=rs-dependency][data-dependency=BankService]");
                 await Assertions.Expect(bank.Locator("[data-testid=rs-breaker]")).ToContainTextAsync("standard handler, defaults not shown");
                 await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Gateway]")).ToContainTextAsync("Not reviewed yet: Gateway Review not available.");
-                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Messaging]")).ToContainTextAsync("Not reviewed yet: Messaging Review not available.");
+                // Messaging comes from Messaging Review: this shop has no messaging, so the layer is read and says so; its link works.
+                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Messaging]")).ToContainTextAsync("No messaging framework was found");
+                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Messaging] [data-testid=rs-layer-link]")).Not.ToHaveAttributeAsync("data-available", "false");
                 await Assertions.Expect(page.Locator("[data-testid=rs-readiness-pill]")).ToContainTextAsync("limits");
                 return "OrderService → PaymentService 3 retries, 8 s per try (QA); StockService not configured; BankService standard defaults not shown";
             });

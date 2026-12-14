@@ -493,7 +493,7 @@
     <p class="ug-lead" data-testid="guide-resilience-lead"><a href="/resilience-review">Resilience</a> (under <strong>Verktøy</strong>) svarer på «hva skjer når tjeneste X er treg eller nede?»
         for hver tjeneste. Siden setter sammen tre lag: <em>HTTP</em> mellom tjenestene (HttpClient med Microsoft.Extensions.Http.Resilience, Polly v7/v8 og HttpClient.Timeout,
         lest fra kildekoden i Source Analysis), <em>Gateway</em> (Proxy-ens rutetidsavbrudd og gjentak fra Gateway Review) og <em>Messaging</em> (gjentak, dead-letter og outbox
-        fra Messaging Review). Et lag som ikke er gjennomgått ennå, står som <em>Not reviewed</em> med en lenke som sier hvorfor. BirkNext kaller aldri tjenestene fra denne siden.</p>
+        fra Messaging Review, slik kilden erklærer dem: gjentak og pauser, dead-letter, outbox og tidsavbrudd per kø, emne og håndterer, med fil og linje; knappen <em>Open Messaging Review</em> virker så lenge Messaging Review er synlig i Feature Visibility). Gateway-laget er ikke gjennomgått ennå og står som <em>Not reviewed</em> med en lenke som sier hvorfor. BirkNext kaller aldri tjenestene fra denne siden.</p>
     <h3 id="robusthet-tabell" class="ug-subtitle">Tabellen per tjeneste</h3>
     <p data-testid="guide-resilience-table">For hver tjeneste vises hver avhengighet den kaller, med kolonnene <em>Timeout</em> (per forsøk, totalt og HttpClient.Timeout),
         <em>Retries</em> (antall gjentak og <em>backoff</em> – ventetiden mellom gjentakene), <em>Circuit breaker</em> (en kretsbryter som slutter å kalle en tjeneste som feiler,

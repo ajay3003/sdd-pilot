@@ -76,7 +76,7 @@
                                   Status="@P.LayerState(set)" StatusTooltip="@(set?.Read == true ? "This layer was read." : "This layer was not read; its parts say «not reviewed».")"
                                   data-testid="rs-layer" data-layer="@layer" data-state="@(set?.State.ToString() ?? "NotAvailable")">
                             <Actions>
-                                @if (set?.Tool is { } tool)
+                                @if (P.ToolLink(set?.Tool, FeatureViz) is { } tool)
                                 {
                                     @if (tool.Available)
                                     {

@@ -59,7 +59,7 @@ public sealed class ResilienceJourneySourceTests
     {
         var evidence = Read();
         var http = new HttpResilienceFactSource().Read(new BirkNext.Integrations.IqrSourceSnapshot { HttpResilienceEvidence = evidence });
-        var overview = ResilienceOverviewBuilder.Build([new GatewayResilienceFactSourceStub().Read(null), http, new MessagingResilienceFactSourceStub().Read(null)], services: evidence.Services);
+        var overview = ResilienceOverviewBuilder.Build([new GatewayResilienceFactSourceStub().Read(null), http, new MessagingResilienceFactSource().Read(null)], services: evidence.Services);
         overview.Environment.Should().Be("QA");
         overview.Findings.Select(f => f.Kind).Should().Contain([ResilienceFindingKind.RetryAmplification, ResilienceFindingKind.TimeoutOrder,
             ResilienceFindingKind.NoTimeout, ResilienceFindingKind.RetryOnPost]);

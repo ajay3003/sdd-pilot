@@ -38,6 +38,26 @@ public sealed class ResilienceReviewPageTests : BunitContext
         Evidence = [new($"{service}/Program.cs", 12, "AddHttpClient")],
     };
 
+    private static readonly ResilienceToolLink MessagingTool = new("Messaging Review", "messaging-review", true);
+
+    /// <summary>The Messaging layer as the backend's MessagingResilienceFactSource gives it (read; no messaging in this source unless facts are given).</summary>
+    private static ResilienceFactSet Messaging(params ResilienceFact[] facts) => facts.Length == 0
+        ? new(ResilienceLayer.Messaging, ResilienceSourceState.NothingFound, "No messaging framework was found in this source.", [], MessagingTool)
+        : new(ResilienceLayer.Messaging, ResilienceSourceState.Reviewed, null, facts, MessagingTool);
+
+    private static ResilienceFact Queue(string service, string queue, int retries) => new()
+    {
+        Layer = ResilienceLayer.Messaging,
+        Service = service,
+        Dependency = queue,
+        Mechanism = $"Wolverine listener on queue «{queue}»",
+        Environment = "*",
+        Retries = retries,
+        Backoff = new(ResilienceBackoffKind.Explicit, null, Delays: [TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1)]),
+        DeadLetter = "the dead-letter queue",
+        Evidence = [new($"{service}/Program.cs", 14, "OnException")],
+    };
+
     private static ResilienceReviewResult Result(params ResilienceFact[] extra) => new(SnapshotId, "shop.zip", DateTimeOffset.Parse("2026-12-14T09:00:00Z"),
         ["OrderService", "PaymentService", "BankService"],
         [
@@ -45,7 +65,7 @@ public sealed class ResilienceReviewPageTests : BunitContext
             new(ResilienceLayer.Http, ResilienceSourceState.Reviewed, null,
                 [Http("OrderService", "PaymentService", 2, 3, post: true), Http("PaymentService", "BankService", 2, 2), Http("OrderService", "PaymentService", 1, 5, "Development"), .. extra],
                 Environments: ["QA", "Development"]),
-            new MessagingResilienceFactSourceStub().Read(null),
+            Messaging(),
         ]);
 
     public ResilienceReviewPageTests()
@@ -113,18 +133,49 @@ public sealed class ResilienceReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void Readiness_has_limits_while_gateway_and_messaging_are_not_reviewed_and_their_links_say_why()
+    public void Readiness_has_limits_while_the_gateway_is_not_reviewed_and_its_link_says_why()
     {
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.Contain("not reviewed");
-        page.Find("[data-testid=rs-readiness]").TextContent.Should().NotContain("Ready: every layer");
+        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.Contain("Gateway layer not reviewed");
+        page.Find("[data-testid=rs-readiness]").TextContent.Should().NotContain("Ready: every layer").And.NotContain("Messaging layer not reviewed");
         var links = page.FindAll("[data-testid=rs-layer-link][data-available=false]");
-        links.Should().HaveCount(2);
+        links.Should().ContainSingle();
         links.Should().OnlyContain(l => l.HasAttribute("disabled") || l.GetAttribute("aria-disabled") == "true");
-        page.FindAll("[data-testid=rs-layer-why]").Should().HaveCount(2).And.OnlyContain(w => w.TextContent.Contains("not available"));
+        page.FindAll("[data-testid=rs-layer-why]").Should().ContainSingle().Which.TextContent.Should().Contain("not available");
         page.Find("[data-testid=rs-layer][data-layer=Gateway]").TextContent.Should().Contain("Not reviewed yet: Gateway Review not available.");
-        page.Find("[data-testid=rs-layer][data-layer=Messaging]").TextContent.Should().Contain("Not reviewed yet: Messaging Review not available.");
+        var messaging = page.Find("[data-testid=rs-layer][data-layer=Messaging]");
+        messaging.TextContent.Should().NotContainEquivalentOf("not reviewed").And.Contain("No messaging framework was found");
+        messaging.QuerySelector("[data-testid=rs-layer-link]")!.GetAttribute("href").Should().EndWith("messaging-review");
+        messaging.QuerySelector("[data-testid=rs-layer-link]")!.HasAttribute("data-available").Should().BeFalse("Messaging Review is visible, so its link works");
+    }
+
+    [Fact]
+    public void Messaging_facts_are_rows_with_a_sentence_and_the_layer_counts_as_read()
+    {
+        _result = Result() with { Layers = [.. Result().Layers.Where(l => l.Layer != ResilienceLayer.Messaging), Messaging(Queue("OrderService", "payments", 2))] };
+        var page = Page();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
+
+        var row = page.Find("[data-testid=rs-service][data-service=OrderService] [data-testid=rs-dependency][data-layer=Messaging]");
+        row.GetAttribute("data-dependency").Should().Be("payments");
+        row.QuerySelector("[data-testid=rs-retries]")!.TextContent.Should().Contain("2×");
+        row.QuerySelector("[data-testid=rs-sentence]")!.TextContent.Should().Contain("dead-letter queue").And.Contain("Nobody waits for a message");
+        page.Find("[data-testid=rs-layer][data-layer=Messaging]").GetAttribute("data-state").Should().Be("Reviewed");
+        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.NotContain("Messaging layer");
+    }
+
+    [Fact]
+    public void With_Messaging_Review_hidden_its_link_is_off_and_says_why()
+    {
+        _features.ApplyLocalFlags(new FeatureVisibilityDto { MessagingReview = false });
+        var page = Page();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
+        var messaging = page.Find("[data-testid=rs-layer][data-layer=Messaging]");
+        var link = messaging.QuerySelector("[data-testid=rs-layer-link]")!;
+        link.GetAttribute("data-available").Should().Be("false");
+        (link.HasAttribute("disabled") || link.GetAttribute("aria-disabled") == "true").Should().BeTrue();
+        messaging.QuerySelector("[data-testid=rs-layer-why]")!.TextContent.Should().Be(ResiliencePresentation.MessagingReviewHidden);
     }
 
     [Fact]
@@ -140,7 +191,8 @@ public sealed class ResilienceReviewPageTests : BunitContext
     [Fact]
     public void A_snapshot_analysed_before_resilience_was_read_asks_to_analyse_again()
     {
-        _result = Result() with { Layers = [new GatewayResilienceFactSourceStub().Read(null), new HttpResilienceFactSource().Read(new()), new MessagingResilienceFactSourceStub().Read(null)] };
+        _result = Result() with { Layers = [new GatewayResilienceFactSourceStub().Read(null), new HttpResilienceFactSource().Read(new()),
+            new(ResilienceLayer.Messaging, ResilienceSourceState.NotAnalysed, "This snapshot was analysed before Messaging Review existed.", [], MessagingTool)] };
         var page = Page();
         page.WaitForAssertion(() => page.Find("[data-testid=rs-not-analysed]").TextContent.Should().Contain("Analyse the source again"));
         page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Not ready");

@@ -7,7 +7,7 @@ namespace BirkNext.Api.Tests.Services.Resilience;
 
 /// <summary>
 /// 2026-12-14 (Resilience overview): the overview built from the layers' facts — worst-case waits (and «can't compute»), the findings, readiness
-/// (never greener than the details), the adapter stubs, and production never shown.
+/// (never greener than the details), the gateway stub and the messaging source without a snapshot, and production never shown.
 /// </summary>
 public sealed class ResilienceOverviewBuilderTests
 {
@@ -39,7 +39,7 @@ public sealed class ResilienceOverviewBuilderTests
     [
         new GatewayResilienceFactSourceStub().Read(null),
         new(ResilienceLayer.Http, ResilienceSourceState.Reviewed, null, http, Environments: ["QA", "Default"]),
-        new MessagingResilienceFactSourceStub().Read(null),
+        new MessagingResilienceFactSource().Read(null),
     ];
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ResilienceOverviewBuilderTests
         [
             new(ResilienceLayer.Gateway, ResilienceSourceState.Reviewed, null, [gateway]),
             new(ResilienceLayer.Http, ResilienceSourceState.Reviewed, null, [Http("OrderService", "PaymentService", retries: 1, attempt: 10, backoff: NoWait), Http("PaymentService", "BankService", retries: 0, attempt: 2)]),
-            new MessagingResilienceFactSourceStub().Read(null),
+            new MessagingResilienceFactSource().Read(null),
         ];
         var chain = ResilienceOverviewBuilder.Build(sets).Chains.Should().ContainSingle().Subject;
         chain.Assumed.Should().BeFalse();
@@ -154,16 +154,19 @@ public sealed class ResilienceOverviewBuilderTests
     }
 
     [Fact]
-    public void The_adapter_stubs_say_the_review_is_not_available_and_never_count_as_read()
+    public void The_gateway_stub_says_the_review_is_not_available_and_the_messaging_source_never_counts_as_read_without_a_snapshot()
     {
         var gateway = new GatewayResilienceFactSourceStub().Read(null);
         gateway.Layer.Should().Be(ResilienceLayer.Gateway);
         gateway.Read.Should().BeFalse();
         gateway.Note.Should().Be("Not reviewed yet: Gateway Review not available.");
         gateway.Tool!.Available.Should().BeFalse();
-        var messaging = new MessagingResilienceFactSourceStub().Read(null);
-        messaging.Note.Should().Be("Not reviewed yet: Messaging Review not available.");
+        var messaging = new MessagingResilienceFactSource().Read(null);
+        messaging.Layer.Should().Be(ResilienceLayer.Messaging);
+        messaging.Read.Should().BeFalse();
+        messaging.Note.Should().Be(MessagingResilienceFactSource.NoSnapshot);
         messaging.Facts.Should().BeEmpty();
+        messaging.Tool!.Available.Should().BeTrue("Messaging Review exists; the page turns the link off only when it is hidden in Feature Visibility");
     }
 
     [Fact]
