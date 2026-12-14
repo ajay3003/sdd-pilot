@@ -899,7 +899,7 @@ builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE
     sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),
     () => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>().View().TestIdentity,
     () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGitInstallation.Of(sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect()),
-    sp.GetService<TimeProvider>() ?? TimeProvider.System));
+    sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>()));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
@@ -961,6 +961,8 @@ builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.A
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.LiveLogging.LoggingSettingsStore(
     BirkNext.Api.Services.LiveLogging.LoggingSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.LoggingSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.HeadlessE2eFlowSeedSource>(sp =>
+    new BirkNext.Api.Services.Seeding.HeadlessE2eFlowSeedSource(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>(), sp.GetService<TimeProvider>()));
 builder.Services.AddScoped<BirkNext.Api.Services.Seeding.SeedEngine>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(

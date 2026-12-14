@@ -1,0 +1,234 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using BirkNext.Api.Services.TestData;
+using BirkNext.E2E.Generator;
+using BirkNext.E2E.Runtime;
+using BirkNext.HeadlessE2E;
+using BirkNext.LocalHttpsProxy;
+using BirkNext.TestData;
+
+namespace BirkNext.Api.Services.HeadlessE2E;
+
+/// <summary>
+/// 2026-12-14 Headless E2E phase 2: the flows BirkNext ships, under the one seeding rule — added once (add missing only), editable and deletable
+/// like any flow, a delete stays deleted until «Gjenopprett manglende», «Tilbakestill» puts BirkNext's content back (flows a person made are kept).
+/// A seeded flow is approved as shipped; an edit makes it an «Utkast» until it is approved again.
+/// </summary>
+public static class HeadlessE2eFlowSeeds
+{
+    public const string ApprovedBy = "BirkNext (levert med)";
+
+    public static IReadOnlyList<(string SeedId, HeadlessE2eDraftFlow Draft)> All { get; } =
+        [.. HeadlessE2eSeedFlows.All.Select(f => (f.FlowId, HeadlessE2eDraftFlow.From(f)))];
+
+    public static HeadlessE2eFlowRecord Record(string seedId, HeadlessE2eDraftFlow draft, DateTimeOffset now) => new()
+    {
+        Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now,
+        ApprovedBy = ApprovedBy, ApprovedAt = now, ApprovedHash = draft.ContentHash(),
+    };
+
+    /// <summary>Adds every shipped flow that was never added (a deleted one stays deleted). Returns how many were added.</summary>
+    public static int Ensure(HeadlessE2eStore store, DateTimeOffset now)
+    {
+        var state = store.Read();
+        if (All.All(s => state.AppliedSeeds.Contains(s.SeedId))) return 0;
+        var added = 0;
+        store.Update(s =>
+        {
+            var flows = s.Flows.ToList();
+            var applied = s.AppliedSeeds.ToList();
+            foreach (var (id, draft) in All.Where(x => !s.AppliedSeeds.Contains(x.SeedId)))
+            {
+                if (flows.All(f => f.Draft.FlowId != draft.FlowId)) { flows.Add(Record(id, draft, now)); added++; }
+                applied.Add(id);
+            }
+            return s with { Flows = flows, AppliedSeeds = applied };
+        });
+        return added;
+    }
+
+    public static int Missing(HeadlessE2eState s) => All.Count(x => s.Flows.All(f => f.SeedId != x.SeedId));
+
+    public static int Edited(HeadlessE2eState s) => s.Flows.Count(f => f.SeedId is not null && f.Draft.ContentHash() != f.SeedHash);
+
+    /// <summary>«Gjenopprett manglende»: adds back the shipped flows that are not there; an edited one is left as it is.</summary>
+    public static int RestoreMissing(HeadlessE2eStore store, DateTimeOffset now)
+    {
+        var added = 0;
+        store.Update(s =>
+        {
+            var flows = s.Flows.ToList();
+            foreach (var (id, draft) in All.Where(x => s.Flows.All(f => f.SeedId != x.SeedId && f.Draft.FlowId != x.Draft.FlowId)))
+            {
+                flows.Add(Record(id, draft, now));
+                added++;
+            }
+            return s with { Flows = flows, AppliedSeeds = [.. s.AppliedSeeds.Union(All.Select(x => x.SeedId))] };
+        });
+        return added;
+    }
+
+    /// <summary>«Tilbakestill til standard»: BirkNext's shipped flows again, approved as shipped; flows a person made are kept.</summary>
+    public static int Reset(HeadlessE2eStore store, DateTimeOffset now)
+    {
+        store.Update(s =>
+        {
+            var seedIds = All.Select(x => x.SeedId).ToHashSet(StringComparer.Ordinal);
+            var flowIds = All.Select(x => x.Draft.FlowId).ToHashSet(StringComparer.Ordinal);
+            var kept = s.Flows.Where(f => f.SeedId is null ? !flowIds.Contains(f.Draft.FlowId) : !seedIds.Contains(f.SeedId)).ToList();
+            return s with { Flows = [.. kept, .. All.Select(x => Record(x.SeedId, x.Draft, now))], AppliedSeeds = [.. s.AppliedSeeds.Union(seedIds)] };
+        });
+        return All.Count;
+    }
+}
+
+/// <summary>
+/// Phase 2: AQR «Real calls» (saved on this PC, never pushed) as the proposer's input, and Test Data values as input candidates. The saved call
+/// keeps no sign-in (it was masked when captured) and the mapping takes no header at all.
+/// </summary>
+public static class HeadlessE2eSavedCalls
+{
+    public static HeadlessE2eRecordedCall Map(SavedCall saved)
+    {
+        var call = saved.Call;
+        var path = call.Path.Split('?', '#')[0];
+        return new HeadlessE2eRecordedCall(
+            saved.Id, saved.Name, call.Method, path, RealCallGrouping.ApiArea(path) ?? "/", RealCallGrouping.Template(path), RealCallGrouping.SameRequestKey(call),
+            [.. call.QueryParameters.Select(q => new HeadlessE2eRecordedField(q.Name, q.Value, q.Masked))],
+            call.GraphQlOperationType.ToString(), call.GraphQlOperationName, call.GraphQlQuery,
+            call.GraphQlVariables is { Kind: ObservedBodyKind.Json, Truncated: false } v ? v.Text : null,
+            call.StatusCode,
+            call.ResponseBody is { Kind: ObservedBodyKind.Json, Truncated: false } r ? r.Text : null,
+            call.ValuesShown, saved.SavedAt, call.SignedInRoles);
+    }
+
+    public static bool Offered(SavedCall saved) => !RealCallGrouping.IsNoise(saved.Call);
+
+    public static HeadlessE2eSavedCallView View(SavedCall saved)
+    {
+        var mapped = Map(saved);
+        return new HeadlessE2eSavedCallView(saved.Id, saved.Name, saved.Group ?? RealCallGrouping.For(saved.Call).Group, saved.SubGroup ?? RealCallGrouping.For(saved.Call).SubGroup,
+            mapped.Method.Trim().ToUpperInvariant(), mapped.Path, saved.Call.GraphQlOperationName, mapped.OperationType, saved.Call.StatusCode, saved.SavedAt, saved.Call.ValuesShown,
+            HeadlessE2eFlowProposer.Refusal(mapped));
+    }
+
+    /// <summary>Every value of a Test Data dataset row, as «{testdata:alias/row/field}». A row with a BirkId describes a child.</summary>
+    public static IReadOnlyList<HeadlessE2eTestDataCandidate> Candidates(AuthoredTestDataStore testData) =>
+        [.. testData.Resources().OrderBy(r => r.Alias, StringComparer.Ordinal).SelectMany(r => r.Current.Content.Rows.SelectMany(row => row.Values
+            .Where(v => !string.IsNullOrWhiteSpace(v.Value))
+            .Select(v => new HeadlessE2eTestDataCandidate($"{{testdata:{r.Alias}/{row.Id}/{v.Name}}}", $"{r.Alias}/{row.Id}", v.Name,
+                $"Test Data {r.Alias} › {row.Id} › {v.Name}", v.Value!.Trim(), row.Values.Any(x => x.Type == TestDataPrimitive.BirkId)))))];
+}
+
+/// <summary>Phase 2: a flow's state, variables and approval in plain Norwegian, from the same data the details show.</summary>
+public static class HeadlessE2eFlowRules
+{
+    public static string SourceText(HeadlessE2eFlowOrigin origin) => origin switch
+    {
+        HeadlessE2eFlowOrigin.SavedCalls => "Lagrede kall",
+        HeadlessE2eFlowOrigin.SourceCode => "Kildekode",
+        _ => "Manuell",
+    };
+
+    /// <summary>
+    /// Why the flow is «Utdatert», or null: a step made from a saved call whose request (same method, path template and operation) was saved again
+    /// later with another operation — another GraphQL document, path or set of query parameters. Values never count.
+    /// </summary>
+    public static string? Outdated(HeadlessE2eFlowRecord record, IReadOnlyList<SavedCall> calls)
+    {
+        if (record.Origin != HeadlessE2eFlowOrigin.SavedCalls || calls.Count == 0) return null;
+        var reasons = new List<string>();
+        foreach (var (step, i) in record.Draft.Steps.Select((s, i) => (s, i)))
+        {
+            if (step.SourceKey is null || step.SourceFingerprint is null || step.SourceSavedAt is null) continue;
+            var newer = calls.Where(c => c.SavedAt > step.SourceSavedAt && RealCallGrouping.SameRequestKey(c.Call) == step.SourceKey)
+                .OrderByDescending(c => c.SavedAt).FirstOrDefault();
+            if (newer is not null && HeadlessE2eFlowProposer.Fingerprint(HeadlessE2eSavedCalls.Map(newer)) != step.SourceFingerprint)
+                reasons.Add($"Steg {i + 1} «{step.Step.Name}»: operasjonen er endret i et nyere lagret kall ({newer.SavedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)}).");
+        }
+        return reasons.Count == 0 ? null : string.Join(" ", reasons);
+    }
+
+    /// <summary>Approving an «Utdatert» flow: the tester has checked it against the changed operation, so the newest calls become its source.</summary>
+    public static HeadlessE2eDraftFlow AcceptNewest(HeadlessE2eDraftFlow draft, IReadOnlyList<SavedCall> calls) => draft with
+    {
+        Steps = [.. draft.Steps.Select(step =>
+        {
+            if (step.SourceKey is null || step.SourceSavedAt is null) return step;
+            var newer = calls.Where(c => c.SavedAt > step.SourceSavedAt && RealCallGrouping.SameRequestKey(c.Call) == step.SourceKey).OrderByDescending(c => c.SavedAt).FirstOrDefault();
+            return newer is null ? step : step with { SourceFingerprint = HeadlessE2eFlowProposer.Fingerprint(HeadlessE2eSavedCalls.Map(newer)), SourceSavedAt = newer.SavedAt };
+        })],
+    };
+
+    public static HeadlessE2eFlowState State(HeadlessE2eFlowRecord record, string? outdated) =>
+        outdated is not null ? HeadlessE2eFlowState.Utdatert
+        : record.ApprovedHash is not null && record.ApprovedHash == record.Draft.ContentHash() ? HeadlessE2eFlowState.Godkjent
+        : HeadlessE2eFlowState.Utkast;
+
+    public static string StateReason(HeadlessE2eFlowRecord record, HeadlessE2eFlowState state, string? outdated) => state switch
+    {
+        HeadlessE2eFlowState.Utdatert => outdated! + " Se over flyten og godkjenn den på nytt.",
+        HeadlessE2eFlowState.Godkjent => $"Godkjent av {record.ApprovedBy} {record.ApprovedAt?.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}. Genereres.",
+        _ when record.ApprovedHash is not null => "Endret etter at den ble godkjent. Godkjenn flyten på nytt for å generere den.",
+        _ => "Utkast: genereres ikke før flyten er godkjent.",
+    };
+
+    /// <summary>Each captured value, the step and JSON path it comes from, and where later steps use it (variables, path or checks).</summary>
+    public static IReadOnlyList<HeadlessE2eVariableView> Variables(E2eFlow flow)
+    {
+        var list = new List<HeadlessE2eVariableView>();
+        foreach (var step in flow.Steps.OrderBy(s => s.Number))
+            foreach (var capture in step.Captures)
+            {
+                var token = $"{{var:{capture.Name}}}";
+                var used = new List<string>();
+                foreach (var later in flow.Steps.Where(s => s.Number > step.Number).OrderBy(s => s.Number))
+                {
+                    var where = new List<string>();
+                    if (later.Path.Contains(token, StringComparison.Ordinal)) where.Add(later.Kind == E2eStepKind.Rest ? "stien" : "adressen");
+                    where.AddRange(JsonPlaces(later.VariablesJson, token));
+                    where.AddRange(later.Checks.Where(c => c.Expected == token).Select(c => $"sjekken «{c.Describe()}»"));
+                    if (where.Count > 0) used.Add($"Steg {later.Number} «{later.Name}»: {string.Join(", ", where)}");
+                }
+                list.Add(new HeadlessE2eVariableView(capture.Name, step.Number, step.Name, capture.Path, used));
+            }
+        return list;
+    }
+
+    private static IEnumerable<string> JsonPlaces(string? json, string token)
+    {
+        if (string.IsNullOrWhiteSpace(json)) yield break;
+        JsonNode? root;
+        try { root = JsonNode.Parse(json); }
+        catch (JsonException) { yield break; }
+        var stack = new Stack<(JsonNode? Node, string Path)>([(root, "variables")]);
+        var found = new List<string>();
+        while (stack.Count > 0)
+        {
+            var (node, path) = stack.Pop();
+            switch (node)
+            {
+                case JsonObject o: foreach (var (k, v) in o) stack.Push((v, $"{path}.{k}")); break;
+                case JsonArray a: for (var i = 0; i < a.Count; i++) stack.Push((a[i], $"{path}[{i}]")); break;
+                case JsonValue v when v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() == token: found.Add(path); break;
+            }
+        }
+        foreach (var f in found.Order(StringComparer.Ordinal)) yield return f;
+    }
+
+    private static readonly Regex Slug = new("[^a-z0-9]+", RegexOptions.CultureInvariant);
+
+    /// <summary>«Barn og tjenester» → «hl-e2e:barn-og-tjenester» (æ/ø/å as ae/o/a), unique among <paramref name="taken"/>.</summary>
+    public static string FlowId(string name, IEnumerable<string> taken)
+    {
+        var folded = name.ToLowerInvariant().Replace("æ", "ae").Replace("ø", "o").Replace("å", "a");
+        var slug = Slug.Replace(folded, "-").Trim('-');
+        if (slug.Length == 0 || !char.IsAsciiLetterOrDigit(slug[0])) slug = "flyt" + (slug.Length == 0 ? "" : "-" + slug);
+        var set = taken.ToHashSet(StringComparer.Ordinal);
+        var id = $"hl-e2e:{slug}";
+        for (var n = 2; set.Contains(id); n++) id = $"hl-e2e:{slug}-{n.ToString(CultureInfo.InvariantCulture)}";
+        return id;
+    }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BirkNext.E2E.Generator;
 using BirkNext.HeadlessE2E;
 using Path = System.IO.Path;
 
@@ -19,6 +20,30 @@ public sealed record HeadlessE2eState
     public DateTimeOffset? FirstPushAt { get; init; }
     public string? FirstPushRepository { get; init; }
     public List<HeadlessE2eRunView> Runs { get; init; } = [];
+    /// <summary>Phase 2: every flow (seeded, from saved calls, by hand) with its source and approval.</summary>
+    public List<HeadlessE2eFlowRecord> Flows { get; init; } = [];
+    /// <summary>The seed flows BirkNext has added once (the seeding rule: a deleted seed is not added again until «Gjenopprett manglende»).</summary>
+    public List<string> AppliedSeeds { get; init; } = [];
+}
+
+/// <summary>
+/// One flow as BirkNext keeps it. «Godkjent» holds for exactly the content that was approved (<see cref="ApprovedHash"/>); any edit makes it an
+/// «Utkast» again. <see cref="SeedId"/> marks a flow BirkNext ships (<see cref="SeedHash"/> = its shipped content, to count «edited»).
+/// <see cref="ProfileId"/> is the Target Environment whose saved calls the flow came from (for «Utdatert»).
+/// </summary>
+public sealed record HeadlessE2eFlowRecord
+{
+    public HeadlessE2eDraftFlow Draft { get; init; } = new("", "", "", "", BirkNext.E2E.Runtime.E2eClassification.ReadOnly, [], []);
+    public HeadlessE2eFlowOrigin Origin { get; init; } = HeadlessE2eFlowOrigin.Manual;
+    public string? SeedId { get; init; }
+    public string? SeedHash { get; init; }
+    public string? ProfileId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public string? ApprovedBy { get; init; }
+    public DateTimeOffset? ApprovedAt { get; init; }
+    public string? ApprovedHash { get; init; }
+    public List<string> Notes { get; init; } = [];
 }
 
 /// <summary>App_Data/headless-e2e/state.json, plus the working clone of M2lbE2eTests in App_Data/headless-e2e/repository.</summary>

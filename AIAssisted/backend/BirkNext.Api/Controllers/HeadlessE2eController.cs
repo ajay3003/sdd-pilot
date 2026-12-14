@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BirkNext.Api.Controllers;
 
 /// <summary>
-/// 2026-12-14 Headless E2E (phase 1). Nothing here calls M2LB, Entra or Azure DevOps' API: generation writes a branch with the machine's own
+/// 2026-12-14 Headless E2E (phase 1; phase 2 adds flows from saved real calls: propose, edit, approve, delete). Nothing here calls M2LB, Entra or Azure DevOps' API: generation writes a branch with the machine's own
 /// git (the tester's Git Credential Manager), and results come only from a TRX file the tester uploads.
 /// </summary>
 [ApiController]
@@ -30,6 +30,28 @@ public sealed class HeadlessE2eController(HeadlessE2eService service) : Controll
 
     [HttpGet("flows")]
     public ActionResult<IReadOnlyList<HeadlessE2eFlowView>> Flows() => Ok(service.FlowViews());
+
+    [HttpGet("flows/{flowId}")]
+    public ActionResult<HeadlessE2eFlowView> Flow(string flowId) => service.FlowView(flowId) is { } flow ? Ok(flow) : NotFound();
+
+    /// <summary>Phase 2: the saved real calls (AQR › Real calls) of the QA environment chosen on Oppsett, to make a flow from.</summary>
+    [HttpGet("saved-calls")]
+    public ActionResult<HeadlessE2eSavedCallsView> SavedCalls() => Ok(service.SavedCalls());
+
+    [HttpPost("flows/propose")]
+    public ActionResult<HeadlessE2eProposeResult> Propose([FromBody] HeadlessE2eProposeRequest request) => Ok(service.Propose(request));
+
+    [HttpPut("flows/{flowId}")]
+    public ActionResult<HeadlessE2eFlowActionResult> Edit(string flowId, [FromBody] HeadlessE2eFlowEdit edit) => Ok(service.Edit(flowId, edit));
+
+    [HttpPost("flows/{flowId}/approve")]
+    public ActionResult<HeadlessE2eFlowActionResult> Approve(string flowId, [FromBody] HeadlessE2eApproveRequest request) => Ok(service.Approve(flowId, request));
+
+    [HttpDelete("flows/{flowId}")]
+    public IActionResult Delete(string flowId) => service.Delete(flowId) ? NoContent() : NotFound();
+
+    [HttpGet("test-data-options")]
+    public ActionResult<IReadOnlyList<HeadlessE2eTestDataOption>> TestDataOptions() => Ok(service.TestDataOptions());
 
     [HttpPost("prepare")]
     public async Task<ActionResult<HeadlessE2ePrepareResult>> Prepare(CancellationToken ct) => Ok(await service.PrepareAsync(ct));

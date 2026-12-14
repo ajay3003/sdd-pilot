@@ -61,11 +61,70 @@ public sealed record HeadlessE2eSettingsUpdate(string RepositoryUrl, string Targ
 
 public sealed record HeadlessE2eInputView(string Key, string Description, string Reference, string? Value, string? Problem);
 public sealed record HeadlessE2eStepView(int Number, string Name, string ApiArea, string Kind, string Method, string Path, string? OperationName, string? Document,
-    string? Variables, IReadOnlyList<string> Captures, IReadOnlyList<string> Checks, string Origin);
+    string? Variables, IReadOnlyList<string> Captures, IReadOnlyList<string> Checks, string Origin)
+{
+    /// <summary>Phase 2: the step's stable key (kept while steps move or are removed).</summary>
+    public string Key { get; init; } = "";
+    /// <summary>Phase 2: every check BirkNext proposed or the flow ships, on or off. <see cref="Checks"/> lists only the ones that are on.</summary>
+    public IReadOnlyList<HeadlessE2eCheckView> CheckItems { get; init; } = [];
+    /// <summary>The saved real call the step was made from («SearchBarn», 14.12.2026), or null.</summary>
+    public string? SourceCall { get; init; }
+}
+
+/// <summary>One check of a step: its text, whether it is on, and why BirkNext proposed it.</summary>
+public sealed record HeadlessE2eCheckView(int Index, string Text, string Kind, bool Enabled, string Reason);
+
+/// <summary>A value carried from one step's answer to later steps: where it comes from (step + JSON path) and where it is used.</summary>
+public sealed record HeadlessE2eVariableView(string Name, int FromStep, string FromStepName, string Path, IReadOnlyList<string> UsedIn);
+
+/// <summary>Phase 2: «Utkast» (proposed or edited, not generated), «Godkjent» (generated) and «Utdatert» (a source call's operation changed).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum HeadlessE2eFlowState { Utkast, Godkjent, Utdatert }
 public sealed record HeadlessE2eNotCoveredView(int Number, string Name, string Reason);
 
 public sealed record HeadlessE2eFlowView(string FlowId, string Name, string Description, string RequiredRole, string Classification, string ApprovedBy,
-    IReadOnlyList<HeadlessE2eInputView> Inputs, IReadOnlyList<HeadlessE2eStepView> Steps, IReadOnlyList<HeadlessE2eNotCoveredView> NotCovered, IReadOnlyList<string> Problems);
+    IReadOnlyList<HeadlessE2eInputView> Inputs, IReadOnlyList<HeadlessE2eStepView> Steps, IReadOnlyList<HeadlessE2eNotCoveredView> NotCovered, IReadOnlyList<string> Problems)
+{
+    /// <summary>Phase 2: «SavedCalls», «SourceCode» or «Manual»; <see cref="SourceText"/> says it in Norwegian.</summary>
+    public string Source { get; init; } = "SourceCode";
+    public string SourceText { get; init; } = "Kildekode";
+    public HeadlessE2eFlowState State { get; init; } = HeadlessE2eFlowState.Utkast;
+    /// <summary>Why the flow has its state («Godkjent av Ajay 14.12.2026», «Steg 2 «GetBarn»: operasjonen er endret …»).</summary>
+    public string StateReason { get; init; } = "";
+    /// <summary>Shipped by BirkNext (the seeding rule: editable and deletable, a delete stays deleted).</summary>
+    public bool Seeded { get; init; }
+    public DateTimeOffset? ApprovedAt { get; init; }
+    /// <summary>Why «Godkjenn flyt» cannot be used now, or null when it can.</summary>
+    public string? ApproveBlockedReason { get; init; }
+    public IReadOnlyList<HeadlessE2eVariableView> Variables { get; init; } = [];
+    /// <summary>Plain notes from the proposal (calls saved without values, parameters taken out …).</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>The flow's result in the newest imported run that has it; null = never run.</summary>
+    public HeadlessE2eStatus? LastResult { get; init; }
+    public string? LastResultCause { get; init; }
+    public DateTimeOffset? LastResultAt { get; init; }
+}
+
+/// <summary>A saved real call (AQR › Real calls) offered for a new flow. <see cref="Refusal"/> says why it cannot be a step (it changes data …).</summary>
+public sealed record HeadlessE2eSavedCallView(string Id, string Name, string Group, string SubGroup, string Method, string Path, string? OperationName, string OperationType,
+    int StatusCode, DateTimeOffset SavedAt, bool ValuesShown, string? Refusal);
+
+/// <summary>The saved calls of the QA environment chosen on «Oppsett»; <see cref="Problem"/> when none can be read (no environment chosen).</summary>
+public sealed record HeadlessE2eSavedCallsView(string? EnvironmentName, string? Problem, IReadOnlyList<HeadlessE2eSavedCallView> Calls);
+
+public sealed record HeadlessE2eProposeRequest(string Name, IReadOnlyList<string> CallIds);
+public sealed record HeadlessE2eRefusedCallView(string CallId, string Name, string Reason);
+public sealed record HeadlessE2eProposeResult(bool Created, string Message, HeadlessE2eFlowView? Flow, IReadOnlyList<HeadlessE2eRefusedCallView> Refused, IReadOnlyList<string> Notes);
+
+/// <summary>An edit of a flow: the steps to keep in their new order (a step left out is removed) with each check on or off, and the Test Data each input reads.</summary>
+public sealed record HeadlessE2eFlowEdit(string Name, string Description, string RequiredRole, IReadOnlyList<HeadlessE2eStepEdit> Steps, IReadOnlyList<HeadlessE2eInputBinding> Inputs);
+public sealed record HeadlessE2eStepEdit(string Key, string Name, IReadOnlyList<bool> Checks);
+public sealed record HeadlessE2eInputBinding(string Key, string Reference);
+public sealed record HeadlessE2eApproveRequest(string ApprovedBy);
+public sealed record HeadlessE2eFlowActionResult(bool Ok, string Message, HeadlessE2eFlowView? Flow, IReadOnlyList<string> Problems);
+
+/// <summary>A Test Data value an input can read: «{testdata:alias/row/field}», a label and the (synthetic QA) value.</summary>
+public sealed record HeadlessE2eTestDataOption(string Reference, string Label, string Value);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum HeadlessE2eFileChangeKind { Added, Changed, Removed, Unchanged }
@@ -91,6 +150,8 @@ public sealed record HeadlessE2ePrepareResult
     public string PullRequestTitle { get; init; } = "";
     public string PullRequestDescription { get; init; } = "";
     public DateTimeOffset? PreparedAt { get; init; }
+    /// <summary>Phase 2: flows that are not generated and why («Barn og tjenester: Utkast – godkjenn flyten først»).</summary>
+    public IReadOnlyList<string> NotGenerated { get; init; } = [];
 }
 
 public sealed record HeadlessE2eSendRequest(string PreviewId, string ApprovedBy, bool ConfirmOverwrite);

@@ -23,6 +23,8 @@ public static class SeedSources
     public const string ApiAreas = "api-areas";
     /// <summary>2026-12-11: System Settings → Logging — log levels and retention, seeded when BirkNext starts.</summary>
     public const string Logging = "logging";
+    /// <summary>2026-12-14: Headless E2E › Flyter — the flows BirkNext ships («Barneprofil»), approved as shipped, editable and deletable.</summary>
+    public const string HeadlessE2eFlows = "headless-e2e-flows";
 }
 
 /// <summary>Where a seed set lives: per project (testplans, rules), per Target Environment (Integration catalog, Skolenærvær) or global.</summary>

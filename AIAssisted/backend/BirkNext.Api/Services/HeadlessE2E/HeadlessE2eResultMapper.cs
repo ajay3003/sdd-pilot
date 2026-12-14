@@ -16,6 +16,9 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 /// </summary>
 public static class HeadlessE2eResultMapper
 {
+    /// <summary>The message of a known flow that the imported file does not have (a draft, or a flow added after the run).</summary>
+    public const string NotInFile = "Flyten er ikke med i filen.";
+
     public static string CauseText(E2eBlockCause cause) => cause switch
     {
         E2eBlockCause.SignIn => "Innlogging",
@@ -44,7 +47,7 @@ public static class HeadlessE2eResultMapper
             results.Add(MapOne(flow, execution, lines));
         }
         foreach (var missing in flows.Where(f => results.All(r => r.FlowId != f.FlowId)))
-            results.Add(new(missing.FlowId, missing.Name, HeadlessE2eStatus.IkkeKjort, null, "Flyten er ikke med i filen.",
+            results.Add(new(missing.FlowId, missing.Name, HeadlessE2eStatus.IkkeKjort, null, NotInFile,
                 [.. Steps(missing, [], HeadlessE2eStatus.IkkeKjort)]));
         var warnings = preview.Warnings.ToList();
         if (other > 0) warnings.Add($"{other} resultat(er) i filen hører ikke til en kjent flyt og er ikke vist.");

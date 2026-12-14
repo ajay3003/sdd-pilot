@@ -25,7 +25,8 @@ public sealed class HeadlessE2eFixture : IDisposable
         Writer = new HeadlessE2eRepositoryWriter(Git, Store, Clock);
         Remote = Path.Combine(Root, "remote", "M2lbE2eTests.git");
         CreateRemote(protectMain);
-        Service = new HeadlessE2eService(Store, Writer, TestData, () => "testbruker01@example.no", () => new HeadlessE2eGitInstallation(true, "2.47.0", true), Clock);
+        SavedCalls = new BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore(Path.Combine(Root, "app-data", "api-quality"));
+        Service = new HeadlessE2eService(Store, Writer, TestData, () => "testbruker01@example.no", () => new HeadlessE2eGitInstallation(true, "2.47.0", true), Clock, SavedCalls);
         Store.Update(s => s with
         {
             RepositoryUrl = Remote,
@@ -42,6 +43,8 @@ public sealed class HeadlessE2eFixture : IDisposable
     public HeadlessE2eGit Git { get; }
     public HeadlessE2eRepositoryWriter Writer { get; }
     public HeadlessE2eService Service { get; }
+    /// <summary>Phase 2: AQR «Real calls» saved on this PC for the Target Environment «qa» (stand-in calls, nothing is sent).</summary>
+    public BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore SavedCalls { get; }
 
     private void CreateRemote(bool protectMain)
     {
