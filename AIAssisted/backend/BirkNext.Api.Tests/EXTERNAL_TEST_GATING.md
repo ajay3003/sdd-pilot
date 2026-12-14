@@ -33,6 +33,11 @@ Three-layer defense:
 dotnet test BirkNext.Api.Tests -c Release
 ```
 
+BirkNext.Api.Tests is an xUnit v3 project (an executable). Where `dotnet test` cannot start the test `.exe` ("An error occurred trying to
+start process ... .exe"), run the built assembly instead, with the same filter: `dotnet BirkNext.Api.Tests.dll -filterVSTest "Category=..."`
+from `bin/Release/net8.0` (add `-result-trx <file>` for a TRX). The scripts in `AIAssisted/scripts` do this by themselves
+(`scripts/BirkNextDotnetTest.psm1`).
+
 Expected result:
 - 913 deterministic tests execute
 - 0 Chromium processes launched
@@ -181,7 +186,7 @@ This pattern:
 - Executes before any fixture initialization
 - Prevents external tool launches
 - Is repository-standard (matched existing A2/A3 tests)
-- Compatible with xUnit 2.5.3
+- Compatible with xUnit v3 (xunit.v3 4.0.4; moved from 2.5.3 on 2026-12-15)
 
 ## CI Integration
 
@@ -257,7 +262,7 @@ job:
 ✅ **Categories are selective** - can run one category at a time
 ✅ **Guards before startup** - external tools never launch without explicit gate
 ✅ **Deterministic tests unaffected** - ExternalEngineHardening and others run normally
-✅ **No special xUnit features needed** - works with xUnit 2.5.3
+✅ **No special xUnit features needed** - works with xUnit v3 (xunit.v3 4.0.4)
 ✅ **Three-layer defense** - runtime + test-time + execution gates
 
 ## Troubleshooting

@@ -119,7 +119,9 @@ Review) or browser performance (Frontend Quality Review).
 
 To run it yourself: start the stand-in with `performance-target/start-target.ps1`, start an isolated BirkNext, set
 `BIRKNEXT_PLAYWRIGHT_FRONTEND_URL`, `BIRKNEXT_PLAYWRIGHT_BACKEND_URL`, `BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE` and
-`BIRKNEXT_PERFORMANCE_TARGET_URL`, and run `dotnet test BirkNext.Web.PlaywrightTests --filter FullyQualifiedName~PerformanceTestReviewWorkflowTests`.
+`BIRKNEXT_PERFORMANCE_TARGET_URL`, and run `dotnet test BirkNext.Web.PlaywrightTests --filter FullyQualifiedName~PerformanceTestReviewWorkflowTests`
+(xUnit v3: where `dotnet test` cannot start the test `.exe`, run `dotnet BirkNext.Web.PlaywrightTests.dll -filterVSTest "FullyQualifiedName~PerformanceTestReviewWorkflowTests"`
+from its build folder; `scripts/run-workflow-tests.ps1` does this by itself).
 
 **Against a real environment (attended):** create a Target Environment for the DEV/QA/TEST service, check *Target reachability* first,
 start small (1–2 users, 10–30 s), agree the load with whoever owns the service, and promote a baseline only from a run you trust.
