@@ -19,11 +19,15 @@ internal static class GoldenInput
         {
             ["child.birkId"] = new("B022-0059", "Test Data qa-testbarn › anand-ordinaert › birkId"),
             ["child.barnRegistreringId"] = new("04cc7cef-923b-39a9-c5cc-e9b681bef83a", "Test Data qa-testbarn › anand-ordinaert › barnRegistreringId"),
+            ["skole.rapportBarn"] = new("72386de9-a127-b606-488b-004e5b573b9e", "Test Data us51990-barn › barn-rapport › barnRegistreringId"),
+            ["skole.rapportPeriode"] = new("2026-11", "Test Data us51990-barn › barn-rapport › periode"),
+            ["skole.manglerBarn"] = new("2efb4448-d4d3-a56b-ad13-3770b2a9f2f5", "Test Data us51990-barn › barn-fire-anand › barnRegistreringId"),
+            ["skole.manglerPeriode"] = new("2026-11", "Test Data us51990-barn › barn-fire-anand › periode"),
         },
     };
 
     public static HeadlessE2eGeneratorInput Input(IReadOnlyList<E2eFlow>? flows = null, E2eTestDataFile? data = null) =>
-        new(flows ?? HeadlessE2eSeedFlows.ReadFlows, data ?? TestData(), HeadlessE2eGeneratorSettings.Default("2026.12.14"));
+        new(flows ?? [HeadlessE2eSeedFlows.Barneprofil()], data ?? TestData(), HeadlessE2eGeneratorSettings.Default("2026.12.14"));
 
     public static string Folder([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Golden", "M2lbE2eTests");
     public static string RuntimeFolder([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "BirkNext.E2E.Runtime"));
@@ -73,7 +77,7 @@ public sealed class HeadlessE2eGeneratorGoldenTests
     [Fact]
     public void Generating_twice_gives_byte_identical_files()
     {
-        var a = HeadlessE2eGenerator.Generate(GoldenInput.Input()).Files;
+        var a = HeadlessE2eGenerator.Generate(GoldenInput.Input(HeadlessE2eSeedFlows.ReadFlows)).Files;
         var b = HeadlessE2eGenerator.Generate(GoldenInput.Input(HeadlessE2eSeedFlows.ReadFlows.Reverse().ToList())).Files;
         b.Should().Equal(a);
         a.Values.Should().OnlyContain(c => !c.Contains('\r') && c.EndsWith('\n'), "LF only, one final newline");

@@ -25,7 +25,13 @@ public sealed record E2eToken(string? Value, E2eBlockCause Cause = E2eBlockCause
 /// (later steps are «Ikke kjørt»). 401 → Blokkert (sign-in); 403 or «ikke tilgang» → Blokkert (role); no connection, a timeout or a gateway
 /// error (502/503/504) → Blokkert (QA not reachable); a wrong answer → Feilet. Messages name the step and the check, never a payload, and are masked.
 /// </summary>
-public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget target, IReadOnlyDictionary<string, E2eInputValue> inputs, Action<string>? output = null)
+/// <remarks>
+/// A step with <see cref="E2eStep.Identity"/> signs in as that named identity (<paramref name="identityTokens"/>, from qa.json and its own
+/// password variable); a step without one uses the primary test account. A step with <see cref="E2eStep.Expect"/> treats an expected refusal or
+/// an expected empty answer as Bestått and anything else as Feilet with expected vs actual (see <see cref="E2eExpect"/>).
+/// </remarks>
+public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget target, IReadOnlyDictionary<string, E2eInputValue> inputs, Action<string>? output = null,
+    IReadOnlyDictionary<string, IE2eTokenSource>? identityTokens = null)
 {
     public static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
     public const string CorrelationHeader = "x-correlation-id";
@@ -78,7 +84,14 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
         try { request = Build(step, values); }
         catch (E2eValueMissingException e) { return (Result(E2eOutcome.Failed, e.Message), E2eBlockCause.None); }
 
-        var token = await tokens.GetAsync(step.ApiArea, ct);
+        var source = tokens;
+        if (step.Identity is { Length: > 0 } identity && !E2eIdentities.IsPrimary(identity, target))
+        {
+            if (identityTokens is null || !identityTokens.TryGetValue(identity, out var named))
+                return (Result(E2eOutcome.Blocked, $"Identiteten «{identity}» er ikke satt opp: qa.json har ingen konto for den, eller {E2eIdentities.PasswordVariable(identity)} mangler i variabelgruppen."), E2eBlockCause.SignIn);
+            source = named;
+        }
+        var token = await source.GetAsync(step.ApiArea, ct);
         if (token.Value is null)
             return (Result(E2eOutcome.Blocked, token.Problem ?? $"Ingen innlogging for {step.ApiArea}."), token.Cause == E2eBlockCause.None ? E2eBlockCause.SignIn : token.Cause);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
@@ -103,6 +116,43 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
             return (Result(E2eOutcome.Blocked, $"QA kunne ikke nås ({e.HttpRequestError})."), E2eBlockCause.QaUnreachable);
         }
         var took = $"{(int)response.StatusCode} · {watch.ElapsedMilliseconds} ms";
+        var code = (int)response.StatusCode;
+
+        if (step.Expect is { } expect)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                return (Result(E2eOutcome.Blocked, $"QA svarte 401: {Who(step)} er ikke logget inn for {step.ApiArea}."), E2eBlockCause.SignIn);
+            if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+                return (Result(E2eOutcome.Blocked, $"QA svarte {code}: tjenesten er ikke tilgjengelig."), E2eBlockCause.QaUnreachable);
+            JsonNode? body0 = null;
+            if (body.Length > 0) { try { body0 = JsonNode.Parse(body); } catch (JsonException) { body0 = null; } }
+            var deniedInGraphQl = step.Kind == E2eStepKind.GraphQl && GraphQlAccessProblem(body0) is { Cause: E2eBlockCause.Role };
+            switch (expect.Kind)
+            {
+                case E2eExpectKind.Denied:
+                    if (expect.Status is { } wanted ? code == wanted : code is 403 or 404 || deniedInGraphQl)
+                        return (Result(E2eOutcome.Passed, $"Nektet som forventet ({(deniedInGraphQl ? "GraphQL «ikke tilgang»" : code.ToString(System.Globalization.CultureInfo.InvariantCulture))}) · {watch.ElapsedMilliseconds} ms"), E2eBlockCause.None);
+                    return (Result(E2eOutcome.Failed, $"Forventet {(expect.Status is { } w ? w.ToString(System.Globalization.CultureInfo.InvariantCulture) : "403 eller 404")}, fikk {code} ({took})."), E2eBlockCause.None);
+                case E2eExpectKind.NotFoundOrEmpty:
+                    if (code == 404) return (Result(E2eOutcome.Passed, $"Ikke funnet som forventet (404) · {watch.ElapsedMilliseconds} ms"), E2eBlockCause.None);
+                    if (code >= 500) return (Result(E2eOutcome.Failed, $"Forventet 404 eller tomt svar, fikk {code}: et ukjent oppslag skal aldri gi serverfeil ({took})."), E2eBlockCause.None);
+                    if (code == 403) return (Result(E2eOutcome.Blocked, $"QA svarte 403: {Who(step)} mangler rollen {flow.RequiredRole} eller tilgang til dataene."), E2eBlockCause.Role);
+                    if (code is < 200 or >= 300) return (Result(E2eOutcome.Failed, $"Forventet 404 eller tomt svar, fikk {code} ({took})."), E2eBlockCause.None);
+                    if (deniedInGraphQl) return (Result(E2eOutcome.Blocked, "GraphQL svarte «ikke tilgang»: testkontoen mangler rollen eller tilgang til dataene."), E2eBlockCause.Role);
+                    foreach (var check in step.Checks)
+                        if (Check(check, response.StatusCode, body0, values) is { } emptyProblem)
+                            return (Result(E2eOutcome.Failed, $"Forventet 404 eller tomt svar, men sjekken «{check.Describe()}» feilet: {emptyProblem} ({took})."), E2eBlockCause.None);
+                    return (Result(E2eOutcome.Passed, $"Tomt svar som forventet ({took})"), E2eBlockCause.None);
+                default:
+                    if (code is 403 or 404 || deniedInGraphQl)
+                        return (Result(E2eOutcome.Passed, $"Skjult som forventet: nektet ({(deniedInGraphQl ? "GraphQL «ikke tilgang»" : code.ToString(System.Globalization.CultureInfo.InvariantCulture))}) · {watch.ElapsedMilliseconds} ms"), E2eBlockCause.None);
+                    if (code is < 200 or >= 300) return (Result(E2eOutcome.Failed, $"Forventet 403/404 eller skjulte felt, fikk {code} ({took})."), E2eBlockCause.None);
+                    foreach (var check in step.Checks)
+                        if (Check(check, response.StatusCode, body0, values) is { } hiddenProblem)
+                            return (Result(E2eOutcome.Failed, $"Forventet skjult eller nektet: sjekken «{check.Describe()}» feilet: {hiddenProblem} ({took})."), E2eBlockCause.None);
+                    return (Result(E2eOutcome.Passed, $"Skjult som forventet: feltene mangler eller er skjermet ({took})"), E2eBlockCause.None);
+            }
+        }
 
         switch (response.StatusCode)
         {
@@ -125,6 +175,8 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
 
         foreach (var check in step.Checks)
         {
+            if (check.Kind == E2eCheckKind.Readable && E2eJsonPath.Scalar(E2eJsonPath.Select(json, check.Path ?? "")) is "false" or "False")
+                return (Result(E2eOutcome.Blocked, $"Tjenesten svarte at {Who(step)} ikke har tilgang til posten ({check.Path} = false): {check.Label ?? "tilgangen mangler"}. Ikke en feil i flyten ({took})."), E2eBlockCause.Role);
             if (Check(check, response.StatusCode, json, values) is { } problem)
                 return (Result(E2eOutcome.Failed, $"Sjekken «{check.Describe()}» feilet: {problem} ({took})."), E2eBlockCause.None);
         }
@@ -136,6 +188,8 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
         }
         return (Result(E2eOutcome.Passed, took), E2eBlockCause.None);
     }
+
+    private string Who(E2eStep step) => step.Identity is { Length: > 0 } identity && !E2eIdentities.IsPrimary(identity, target) ? $"identiteten «{identity}»" : "testkontoen";
 
     private HttpRequestMessage Build(E2eStep step, E2eValues values)
     {
@@ -198,6 +252,16 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
                 return E2eJsonPath.Scalar(At()) is { } actual
                     ? string.Equals(actual, expected, StringComparison.Ordinal) ? null : "verdien er en annen enn forventet"
                     : "verdien mangler";
+            case E2eCheckKind.AbsentOrMasked:
+                return At() switch
+                {
+                    null => null,
+                    JsonArray { Count: 0 } or JsonObject { Count: 0 } => null,
+                    JsonValue v when E2eJsonPath.Scalar(v) is not { Length: > 0 } text || E2eMasking.LooksMasked(text) => null,
+                    _ => "feltet er synlig",
+                };
+            case E2eCheckKind.Readable:
+                return E2eJsonPath.Scalar(At()) is "true" or "True" ? null : "tilgangsflagget mangler";
             default:
                 return $"ukjent sjekk {check.Kind}";
         }

@@ -5,19 +5,20 @@ using Xunit;
 
 namespace M2lbE2eTests.Flows;
 
-/// <summary>Skolenærvær rapport: Beviser kjeden fra Altinn via MU og MM til Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.</summary>
+/// <summary>Skolenærvær rapport: Beviser kjeden fra Altinn via Meldingsutveksler og M2LB-mottaket til SkoleService med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, Altinn-instansen avsluttes, MU bekrefter nedlastingen på instansen, og SkoleService viser rapporten for barnet og perioden (reportMonth som testkontoen). Bygget på testplanen «Skolenærvær – API-kall ende til ende» (SN-API-01, -02, -05, -06, -08); samme kjede gjøres manuelt i «M03 – Manuell integrasjonstest» (MT-01, MT-02), og lesingen for de faste QA-barna står i «US 51990 – Skoletjeneste via API Quality Review». Ikke overlapp med utviklertestene: mottaksmekanismen (Idempotency-Key, 422-avvisning, pause og nye forsøk, kontraktsbrudd, tilgang per app-rolle) dekkes av UtdanningIngestContractTests, ReportIntake*Tests, ErrorHandlingTests og CreateAndChangeTests. Flyten låser aldri en periode (SN-API-08 kan bare kjøres én gang per periode; en ny lås gir 409 og er ikke en feil).</summary>
 [Collection("Integrasjon")]
 public sealed class SkolenaervaerRapportTests
 {
     public static readonly E2eFlow Flow = new(
         FlowId: "hl-e2e:skolenaervaer-rapport",
         Name: "Skolenærvær rapport",
-        Description: "Beviser kjeden fra Altinn via MU og MM til Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.",
-        RequiredRole: "PRIV i Altinn TT02 (syntetisk innsender); ingen M2LB-rolle før M2LB-stadiet kan leses",
+        Description: "Beviser kjeden fra Altinn via Meldingsutveksler og M2LB-mottaket til SkoleService med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, Altinn-instansen avsluttes, MU bekrefter nedlastingen på instansen, og SkoleService viser rapporten for barnet og perioden (reportMonth som testkontoen). Bygget på testplanen «Skolenærvær – API-kall ende til ende» (SN-API-01, -02, -05, -06, -08); samme kjede gjøres manuelt i «M03 – Manuell integrasjonstest» (MT-01, MT-02), og lesingen for de faste QA-barna står i «US 51990 – Skoletjeneste via API Quality Review». Ikke overlapp med utviklertestene: mottaksmekanismen (Idempotency-Key, 422-avvisning, pause og nye forsøk, kontraktsbrudd, tilgang per app-rolle) dekkes av UtdanningIngestContractTests, ReportIntake*Tests, ErrorHandlingTests og CreateAndChangeTests. Flyten låser aldri en periode (SN-API-08 kan bare kjøres én gang per periode; en ny lås gir 409 og er ikke en feil).",
+        RequiredRole: "PRIV i Altinn TT02 (syntetisk innsender); SkoleService:ViewReport for barnet (vurderes per barn i SkoleService, ReportReadQuery.cs:9) for testkontoen",
         Classification: E2eClassification.ChangesData,
         Inputs:
         [
             new("integration.child", "Syntetisk barn merket for integrasjonsflyter", "{oppsett:integrasjonsbarn}"),
+            new("integration.child.barnRegistreringId", "Integrasjonsbarnets barnRegistreringId i M2LB QA", "{oppsett:integrasjonsbarn-registrering}"),
             new("integration.reporter", "Syntetisk innsender (ID-porten TEST)", "{oppsett:innsender}"),
         ],
         Steps:
@@ -47,31 +48,57 @@ public sealed class SkolenaervaerRapportTests
             Stages:
             [
                 new(1, "Send inn rapporten i Altinn TT02", E2eStageKind.Start, "Altinn TT02 (buf/skolenaervaer)", E2eIdentity.IdPortenTestReporter, E2eStageObserver.AltinnSubmit,
-                    Expectation: "Instansen er opprettet, skjemaet lagret og validert uten feil, og prosessen ført videre én gang (sendt inn ≠ mottatt i MU)",
-                    ChangesData: true),
+                    Expectation: "Instansen er opprettet med dataelementet bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn, skjemaet lagret og validert uten feil, og prosessen ført videre én gang",
+                    ChangesData: true,
+                    Covers: "SN-API-01 steg 1"),
                 new(2, "Altinn-instansen er avsluttet", E2eStageKind.WaitUntil, "Altinn TT02 instans-API", E2eIdentity.IdPortenTestReporter, E2eStageObserver.AltinnInstanceEnded,
-                    Expectation: "Instansens prosess har sluttsteg (avsluttet i Altinn ≠ mottatt i MU)",
-                    Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15)),
-                new(3, "Følg instansen til MU-meldingen", E2eStageKind.Follow, "Altinn til MU", E2eIdentity.None, E2eStageObserver.NotObservable,
-                    Expectation: "Altinn-instansen og MU-meldingen er den samme rapporten",
-                    Follows: "Altinn-instans til MU-melding (Meldingshode/Id)",
-                    NotObservableReason: "Meldingshode/Id settes av Altinn-appen og vises ikke i noe API BirkNext kan lese, og MU har ikke noe lese-API. Kjøringen følges på Altinn-instansen."),
-                new(4, "MU har mottatt og lagret meldingen", E2eStageKind.WaitUntil, "MU", E2eIdentity.None, E2eStageObserver.NotObservable,
-                    Expectation: "MU har lagret den krypterte meldingen og lagt referansen på køen",
+                    Expectation: "Instansen er fullført (app.instance.process.completed); avsluttet i Altinn er ikke mottatt i MU",
                     Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15),
-                    NotObservableReason: "MU har ikke noe lese-API. Køer og meldingsmegler leses ikke i første versjon (beslutning 4: bare API-er)."),
-                new(5, "MM har validert og sendt rapporten videre", E2eStageKind.WaitUntil, "MM", E2eIdentity.None, E2eStageObserver.NotObservable,
-                    Expectation: "MM har hentet, dekryptert, validert (XSD) og mappet rapporten og sendt den til Skolenærvær",
+                    Covers: "SN-API-01 steg 2"),
+                new(3, "MU har hentet rapporten", E2eStageKind.WaitUntil, "Altinn TT02 instans-API (Meldingsutveksler)", E2eIdentity.IdPortenTestReporter, E2eStageObserver.AltinnDownloadConfirmed,
+                    Expectation: "Instansen har nedlastingsbekreftelse fra «buf»: MU bekrefter først når Service Bus har tatt imot alle meldingene i instansen (Buf.Meldingsutveksler.Service/src/Altinn/Service/AltinnService.cs:274-282, AckMode AfterConfirmation)",
+                    Wait: new(900, false, "Fra Terraform (pollingintervall): altinn_polling_schedule = \"00:10:00\" i iac-meldingsutveksler/vars_samhandling_qa.tfvars:52 (webhook https://meldingsutvekslerqa.bufetat.no/api/altinn/webhook, :48), pluss 5 min margin", 30),
+                    Covers: "SN-API-02 steg 1"),
+                new(4, "M2LB-mottaket har levert rapporten til SkoleService", E2eStageKind.WaitUntil, "M2LB MeldingsutvekslerReceiver", E2eIdentity.None, E2eStageObserver.NotObservable,
+                    Expectation: "Mottaket har lest MU-køen og sendt rapporten til SkoleService (POST /api/skole/v1/skolenaervaer/reports, rollen Skolenaervaer.Submit)",
+                    NotObservableReason: "Mottaket har ikke noe lese-API: bare helsesjekker ble funnet (MeldingsutvekslerReceiver/src/M2LB.MeldingsutvekslerReceiver.Host/Program.cs:99). Leveransen går til ReportIntakeEndpoint (SkoleService/src/M2LB.SkoleService.Api/Rest/ReportIntake/ReportIntakeEndpoint.cs:17). Stadiet bekreftes indirekte når stadium 6 viser rapporten.",
+                    ConfirmedBy: 6,
+                    Covers: "SN-API-02 steg 2"),
+                new(5, "SkolenaervaerReportChanged er publisert", E2eStageKind.WaitUntil, "Service Bus (skole.rapporter)", E2eIdentity.None, E2eStageObserver.NotObservable,
+                    Expectation: "Én hendelse for rapporten, uten fødselsnummer",
+                    NotObservableReason: "Hendelsen finnes bare på Service Bus-emnet skole.rapporter (SkoleService/src/M2LB.SkoleService.Infrastructure/Messaging/WolverineSetup.cs:51; iac-m2lb layers/02-shared/service_bus_topology.tf:76). Køer og emner leses ikke i første versjon (beslutning 4: bare API-er). Testplanen «Skolenærvær – API-kall ende til ende» dekker den i BirkNext (SN-API-05, med tilsyn).",
+                    Covers: "SN-API-05"),
+                new(6, "SkoleService viser rapporten for barnet", E2eStageKind.WaitUntil, "M2LB (SkoleService GraphQL)", E2eIdentity.TestAccount, E2eStageObserver.M2lbApi,
+                    Expectation: "reportMonth for barnet og perioden: samme barn, samme periode, minst én mottatt rapport — lest som testkontoen",
                     Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15),
-                    NotObservableReason: "MMs utfall finnes bare i telemetri (Application Insights), ikke i et API."),
-                new(6, "M2LB viser rapporten for barnet", E2eStageKind.WaitUntil, "M2LB (Skolenærvær)", E2eIdentity.TestAccount, E2eStageObserver.NotObservable,
-                    Expectation: "Samme barn, samme periode, status Mottatt — lest som testkontoen",
-                    Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15),
-                    NotObservableReason: "Skolenærvær har ingen lesekontrakt for rapportstatus ennå (eier: Skole-teamet). Den eneste GraphQL-lesingen viser barn som MANGLER rapport, og ruten i Proxy avviser alle tokens til Skoletjenestens app-registrering finnes."),
-                new(7, "Bufdata har fått perioden", E2eStageKind.WaitUntil, "Bufdata", E2eIdentity.None, E2eStageObserver.NotObservable,
-                    Expectation: "Den låste perioden er levert til Bufdata",
-                    Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15),
-                    NotObservableReason: "Leveransen til Bufdata finnes ikke ennå (ADR-028), og perioden låses bare av en operatør."),
+                    Read: new(1, "Les månedsrapporten (reportMonth)", "/api/skole", E2eStepKind.GraphQl, "POST", "/api/skole/graphql", "GetReportMonth",
+                        """
+                        query GetReportMonth($barnRegistreringId: UUID!, $period: String!) {
+                            reportMonth(barnRegistreringId: $barnRegistreringId, period: $period) {
+                                barnRegistreringId
+                                readable
+                                period
+                                periodState
+                                expectedToReport
+                                reports {
+                                    period
+                                    fromDate
+                                    toDate
+                                    receivedAt
+                                    provisional
+                                }
+                            }
+                        }
+                        """,
+                        """{"barnRegistreringId":"{input:integration.child.barnRegistreringId}","period":"{var:period}"}""",
+                        [],
+                        [new(E2eCheckKind.Status), new(E2eCheckKind.NoGraphQlErrors), new(E2eCheckKind.Readable, Path: "data.reportMonth.readable", Label: "SkoleService:ViewReport for barnet (vurderes per barn i SkoleService, ReportReadQuery.cs:9)"), new(E2eCheckKind.EqualsValue, Path: "data.reportMonth.barnRegistreringId", Expected: "{input:integration.child.barnRegistreringId}", Label: "samme barn som i innsendingen"), new(E2eCheckKind.EqualsValue, Path: "data.reportMonth.period", Expected: "{var:period}", Label: "samme periode som i innsendingen"), new(E2eCheckKind.Present, Path: "data.reportMonth.periodState", Label: "periodestatusen finnes"), new(E2eCheckKind.NotEmpty, Path: "data.reportMonth.reports", Label: "rapporten for perioden er mottatt")],
+                        "Source:M2LB Frontend/src/M2LB.Frontend.Web/GraphQL/Skole/Queries.graphql#GetReportMonth"),
+                    Covers: "SN-API-06 steg 2"),
+                new(7, "Bufdata har fått perioden", E2eStageKind.WaitUntil, "Bufdata", E2eIdentity.None, E2eStageObserver.NotImplemented,
+                    Expectation: "Den låste perioden er levert til Bufdata (Parquet), uten rader for Kode 6/7-barn",
+                    NotObservableReason: "Ikke implementert ennå (bekreftet av produkteier 2026-12-14). Bakgrunn: lagringen for leveransen er deklarert i Terraform (iac-m2lb layers/03-data/storage_skolelev.tf:66, skole_delivery_retention_days), men Bufdatas lesetilgang er tom i QA (bufdata_principal_object_id = \"\" i environments/qa.tfvars:264; tilgangen lages bare når den er satt, layers/03-data/bufdata_storage_rbac.tf:9), og Parquet.Net er godkjent (ADR-028, SkoleService/docs/adr-028-godkjenning.md:6). Leveransen kommer først etter periodelåsen, som flyten aldri gjør.",
+                    Covers: "SN-API-08 steg 3"),
             ],
             RunReference: "Skjemaet BirkNext fyller (barn, periode, timer) har ikke noe felt kjeden tar vare på for en kjøringsreferanse; Meldingshode settes av Altinn-appen. Kjøringen følges derfor på Altinn-instansen (inst-…), og kjøringsreferansen står i testresultatet."));
 
@@ -80,10 +107,10 @@ public sealed class SkolenaervaerRapportTests
     [Trait("BirkNextFlowId", "hl-e2e:skolenaervaer-rapport")]
     [Trait("BirkNextStep", "1 Send inn rapporten i Altinn TT02")]
     [Trait("BirkNextStep", "2 Altinn-instansen er avsluttet")]
-    [Trait("BirkNextStep", "3 Følg instansen til MU-meldingen")]
-    [Trait("BirkNextStep", "4 MU har mottatt og lagret meldingen")]
-    [Trait("BirkNextStep", "5 MM har validert og sendt rapporten videre")]
-    [Trait("BirkNextStep", "6 M2LB viser rapporten for barnet")]
+    [Trait("BirkNextStep", "3 MU har hentet rapporten")]
+    [Trait("BirkNextStep", "4 M2LB-mottaket har levert rapporten til SkoleService")]
+    [Trait("BirkNextStep", "5 SkolenaervaerReportChanged er publisert")]
+    [Trait("BirkNextStep", "6 SkoleService viser rapporten for barnet")]
     [Trait("BirkNextStep", "7 Bufdata har fått perioden")]
     public async Task SkolenaervaerRapport()
     {

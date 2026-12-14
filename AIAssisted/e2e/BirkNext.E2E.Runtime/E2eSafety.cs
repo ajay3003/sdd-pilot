@@ -99,6 +99,17 @@ public static class E2eMasking
 
     public static string Mask(string text, string? testAccount) =>
         MaskAccounts(Jwt.Replace(Bearer.Replace(text ?? "", "Bearer [token]"), "[token]"), testAccount);
+
+    /// <summary>A value a service masked instead of leaving out: only mask characters («***», «•••», «XXXX») or a masking word («Skjermet», «Sperret»).</summary>
+    public static bool LooksMasked(string value)
+    {
+        var text = value.Trim();
+        if (text.Length == 0) return true;
+        if (text.All(c => c is '*' or '•' or 'X' or 'x' or '#' or '-' or ' ' or '.')) return true;
+        return text.Equals("skjermet", StringComparison.OrdinalIgnoreCase) || text.Equals("sperret", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("hidden", StringComparison.OrdinalIgnoreCase) || text.Equals("masked", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("[skjermet]", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>The test account check after sign-in: the token's <c>preferred_username</c>, else <c>upn</c>, else <c>unique_name</c>.</summary>

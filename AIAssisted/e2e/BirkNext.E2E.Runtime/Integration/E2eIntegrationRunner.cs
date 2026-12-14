@@ -69,10 +69,12 @@ public sealed class E2eIntegrationRunner(
         foreach (var stage in stages)
         {
             StageOutcome outcome;
-            if (stopper is not null)
+            if (stopper is not null && !stage.Implemented)
+                outcome = new(new(stage.Number, stage.Name, stage.UnreadOutcome, stage.UnreadText), E2eBlockCause.None);
+            else if (stopper is not null)
                 outcome = new(new(stage.Number, stage.Name, E2eOutcome.NotReached, $"Ikke nådd: stadium {stopper.Number} stoppet kjeden."), E2eBlockCause.None);
             else if (!stage.Observable)
-                outcome = new(new(stage.Number, stage.Name, E2eOutcome.NotObservable, $"Ikke observerbar (Ikke vurdert): {stage.NotObservableReason}"), E2eBlockCause.None);
+                outcome = new(new(stage.Number, stage.Name, stage.UnreadOutcome, stage.UnreadText), E2eBlockCause.None);
             else
             {
                 var watch = Stopwatch.StartNew();
@@ -85,6 +87,19 @@ public sealed class E2eIntegrationRunner(
             if (stopper is null && outcome.Result.Outcome is E2eOutcome.Failed or E2eOutcome.Blocked) { stopper = stage; stop = outcome; }
         }
 
+        // A stage confirmed indirectly (the receiver between MU and SkoleService): «bekreftet indirekte» when the later stage it points to passed,
+        // still never green on its own; «ikke bekreftet» when that stage did not pass.
+        for (var i = 0; i < results.Count; i++)
+        {
+            var stage = stages[i];
+            if (stage.ConfirmedBy is not { } by || results.FirstOrDefault(r => r.Number == by) is not { } later || results[i].Outcome != E2eOutcome.NotObservable) continue;
+            var text = later.Outcome == E2eOutcome.Passed
+                ? $"Bekreftet indirekte av stadium {by} (Ikke vurdert alene): {stage.NotObservableReason}"
+                : $"Ikke bekreftet: stadium {by} ble ikke bestått, så stadiet kan ikke bekreftes indirekte. {stage.NotObservableReason}";
+            results[i] = results[i] with { Detail = E2eMasking.Mask(text, context.Target.TestAccount) };
+            output?.Invoke(E2eMarkers.StepLine(flow.FlowId, results[i]));
+        }
+
         if (stopper is not null && stop is not null)
         {
             var message = $"Stadium {stopper.Number} «{stopper.Name}»: {E2eMarkers.ParseStageDetail(stop.Result.Detail).Text}";
@@ -92,8 +107,10 @@ public sealed class E2eIntegrationRunner(
         }
         var observed = results.Count(r => r.Outcome == E2eOutcome.Passed);
         var notObservable = results.Count(r => r.Outcome == E2eOutcome.NotObservable);
+        var notImplemented = results.Count(r => r.Outcome == E2eOutcome.NotImplemented);
         return Finish(flow, results, E2eOutcome.Passed, E2eBlockCause.None,
-            $"Alle {observed} observerbare stadier bestått" + (notObservable > 0 ? $"; {notObservable} stadier er ikke observerbare (Ikke vurdert)." : ".") + $" Kjøring {context.RunReference}.");
+            $"Alle {observed} observerbare stadier bestått" + (notObservable > 0 ? $"; {notObservable} stadier er ikke observerbare (Ikke vurdert)" : "")
+            + (notImplemented > 0 ? $"; {notImplemented} stadier er ikke implementert ennå, og dommen gjelder bare de implementerte stadiene" : "") + $". Kjøring {context.RunReference}.");
     }
 
     // ── Stages ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -107,8 +124,9 @@ public sealed class E2eIntegrationRunner(
                 E2eStageObserver.AltinnSubmit => await SubmitAsync(integration, stage, state, ct),
                 E2eStageObserver.AltinnInstanceEnded => await WaitForInstanceEndAsync(integration, stage, state, ct),
                 E2eStageObserver.AltinnInstanceReference => Follow(stage, state),
+                E2eStageObserver.AltinnDownloadConfirmed => await WaitForDownloadConfirmationAsync(integration, stage, state, ct),
                 E2eStageObserver.M2lbApi => await ReadM2lbAsync(flow, stage, ct),
-                _ => Done(stage, E2eOutcome.NotObservable, $"Ikke observerbar (Ikke vurdert): {stage.NotObservableReason}"),
+                _ => Done(stage, stage.UnreadOutcome, stage.UnreadText),
             };
         }
         catch (E2eAltinnRefusedException e) { return Done(stage, E2eOutcome.Blocked, $"Stoppet før kallet: {e.Message}", E2eBlockCause.Environment); }
@@ -170,6 +188,37 @@ public sealed class E2eIntegrationRunner(
         }
     }
 
+    /// <summary>
+    /// Wait until: reads the instance until the app owner org (e.g. «buf», from the app id) has confirmed the download. Meldingsutveksler confirms
+    /// only after Service Bus accepted every message of the instance, so the confirmation proves MU picked the report up and queued it. A read only.
+    /// </summary>
+    private async Task<StageOutcome> WaitForDownloadConfirmationAsync(E2eIntegration integration, E2eStage stage, RunState state, CancellationToken ct)
+    {
+        if (state.Instance is not { } instance) return Done(stage, E2eOutcome.Failed, "Ingen Altinn-instans å vente på: Start-stadiet ga ingen referanse.");
+        var org = integration.Altinn.AppId.Split('/')[0];
+        var wait = stage.Wait ?? E2eWaitLimit.Default("standard");
+        var token = await altinnTokens.GetAsync(ct);
+        if (token.Value is not { } value) return Done(stage, E2eOutcome.Blocked, token.Problem ?? "Ingen Altinn-token for innsenderen.", token.Cause == E2eBlockCause.None ? E2eBlockCause.SignIn : token.Cause);
+        var deadline = clock.GetUtcNow() + wait.Limit;
+        var last = "ikke lest ennå";
+        while (true)
+        {
+            var (call, read) = await altinn.GetInstanceAsync(state.AppBase!, value, instance, integration.Altinn.FormDataType, ct);
+            if (call.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return FromCall(stage, call);
+            if (read is { } now)
+            {
+                state.Instance = now;
+                if (now.ConfirmedBy(org) is { } confirmation)
+                    return Done(stage, E2eOutcome.Passed, $"«{org}» har bekreftet nedlastingen av instansen"
+                        + (confirmation.ConfirmedOn is { } on ? $" {on.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC" : "") + ": MU har hentet rapporten og lagt den på Service Bus.");
+                last = now.Confirmations is { Count: > 0 } others ? $"bekreftet av {string.Join(", ", others.Select(c => c.StakeholderId))}, ikke av «{org}»" : "ingen nedlastingsbekreftelse ennå";
+            }
+            else last = call.Detail;
+            if (clock.GetUtcNow() + wait.Poll > deadline) return TimedOut(stage, wait, last);
+            await delay(wait.Poll, ct);
+        }
+    }
+
     /// <summary>Follow: carries the Altinn instance reference on (no call: the reference this run already holds).</summary>
     private StageOutcome Follow(E2eStage stage, RunState state) =>
         state.Instance is { } instance
@@ -185,6 +234,7 @@ public sealed class E2eIntegrationRunner(
         values.Set("runReference", context.RunReference);
         values.Set("periodFrom", Date(context.PeriodFrom));
         values.Set("periodTo", Date(context.PeriodTo));
+        values.Set("period", context.PeriodFrom.ToString("yyyy-MM", CultureInfo.InvariantCulture));
         var wait = stage.Kind == E2eStageKind.WaitUntil ? stage.Wait ?? E2eWaitLimit.Default("standard") : null;
         var deadline = wait is null ? (DateTimeOffset?)null : clock.GetUtcNow() + wait.Limit;
         while (true)
@@ -216,8 +266,8 @@ public sealed class E2eIntegrationRunner(
 
     private E2eFlowResult Blocked(E2eFlow flow, IReadOnlyList<E2eStage> stages, E2eBlockCause cause, string sentence)
     {
-        var steps = stages.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : E2eOutcome.NotObservable,
-            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : $"Ikke observerbar (Ikke vurdert): {s.NotObservableReason}")).ToList();
+        var steps = stages.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : s.UnreadOutcome,
+            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : s.UnreadText)).ToList();
         foreach (var step in steps) output?.Invoke(E2eMarkers.StepLine(flow.FlowId, step));
         return Finish(flow, steps, E2eOutcome.Blocked, cause, sentence);
     }

@@ -10,6 +10,11 @@ public enum E2eOutcome
     NotReached,
     /// <summary>Integration flows: no readable API shows this stage («Ikke observerbar», Ikke vurdert). Never green.</summary>
     NotObservable,
+    /// <summary>
+    /// Integration flows: the stage is not implemented in the system yet (confirmed by the product owner) — «Ikke implementert». Never green,
+    /// never a failure, and never part of the chain's verdict, which covers only the implemented stages.
+    /// </summary>
+    NotImplemented,
 }
 
 /// <summary>Why a flow was blocked. The marker text is fixed: BirkNext's TRX import maps it back (design section 7, «Blokkert in TRX»).</summary>
@@ -84,6 +89,7 @@ public static class E2eMarkers
         E2eOutcome.Blocked => "Blokkert",
         E2eOutcome.NotReached => "IkkeNadd",
         E2eOutcome.NotObservable => "IkkeObserverbar",
+        E2eOutcome.NotImplemented => "IkkeImplementert",
         _ => "IkkeKjort",
     };
 
@@ -95,6 +101,7 @@ public static class E2eMarkers
         "IkkeKjort" => E2eOutcome.NotRun,
         "IkkeNadd" => E2eOutcome.NotReached,
         "IkkeObserverbar" => E2eOutcome.NotObservable,
+        "IkkeImplementert" => E2eOutcome.NotImplemented,
         _ => null,
     };
 

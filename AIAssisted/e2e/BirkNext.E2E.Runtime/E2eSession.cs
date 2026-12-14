@@ -31,7 +31,8 @@ public static class E2eSession
             return Blocked(flow, E2eBlockCause.SignIn, $"{PasswordVariable} er ikke satt: legg testkontoens passord inn som hemmelig verdi i variabelgruppen (Pipelines › Library), og gi pipelinen tilgang til gruppen.", output);
 
         var tokens = Tokens(target, password);
-        var result = await new E2eRunner(Http, tokens, target, data.Inputs, output).RunAsync(flow, ct);
+        var named = NamedTokens(data.Environments.TryGetValue(key, out var entry) ? entry.Identities : null, target);
+        var result = await new E2eRunner(Http, tokens, target, data.Inputs, output, named).RunAsync(flow, ct);
         if (result.Cause == E2eBlockCause.SignIn)
             foreach (var line in tokens.Diagnostics) output?.Invoke(E2eMasking.Mask(line, target.TestAccount));
         return result;
@@ -48,6 +49,35 @@ public static class E2eSession
                 return await new E2eHiddenSignIn(page, target.TestAccount, password).SignInAsync(target.FrontendUrl, c);
             });
         }
+    }
+
+    private static readonly Dictionary<string, E2eSignInTokenSource> _named = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The other named identities of qa.json whose password variable (<c>E2E_TEST_PASSWORD_&lt;NAME&gt;</c>) is set: one hidden sign-in each per test
+    /// run. An identity without its variable is left out, so a step that uses it is Blokkert (innlogging) with the variable's name.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IE2eTokenSource> NamedTokens(IReadOnlyDictionary<string, E2eIdentityEntry>? identities, E2eTarget target)
+    {
+        var result = new Dictionary<string, IE2eTokenSource>(StringComparer.Ordinal);
+        foreach (var (name, identity) in identities ?? new SortedDictionary<string, E2eIdentityEntry>())
+        {
+            if (!E2eIdentities.IsValidName(name) || Environment.GetEnvironmentVariable(E2eIdentities.PasswordVariable(name)) is not { Length: > 0 } secret) continue;
+            lock (Gate)
+            {
+                if (!_named.TryGetValue(name, out var source))
+                {
+                    var account = identity.Account;
+                    _named[name] = source = new E2eSignInTokenSource(async c =>
+                    {
+                        await using var page = await PlaywrightSignInPage.CreateAsync(target.ApiBaseUrl, account);
+                        return await new E2eHiddenSignIn(page, account, secret).SignInAsync(target.FrontendUrl, c);
+                    });
+                }
+                result[name] = source;
+            }
+        }
+        return result;
     }
 
     internal static HttpClient SharedHttp => Http;

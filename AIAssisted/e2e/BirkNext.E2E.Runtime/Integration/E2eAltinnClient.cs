@@ -10,10 +10,17 @@ namespace BirkNext.E2E.Runtime;
 public sealed record E2eAltinnCall(bool Success, HttpStatusCode Status, string Detail);
 
 /// <summary>An Altinn instance reduced to what a stage needs: its ids and process state. <see cref="Reference"/> is the short form shown in output.</summary>
-public sealed record E2eAltinnInstance(long PartyId, Guid InstanceGuid, Guid? FormDataGuid, string? CurrentTask, DateTimeOffset? Ended, string? EndEvent)
+public sealed record E2eAltinnInstance(long PartyId, Guid InstanceGuid, Guid? FormDataGuid, string? CurrentTask, DateTimeOffset? Ended, string? EndEvent,
+    IReadOnlyList<E2eAltinnConfirmation>? Confirmations = null)
 {
+    /// <summary>The download confirmation of <paramref name="org"/> (the app owner, e.g. «buf»), or null.</summary>
+    public E2eAltinnConfirmation? ConfirmedBy(string org) => Confirmations?.FirstOrDefault(c => string.Equals(c.StakeholderId, org, StringComparison.OrdinalIgnoreCase));
+
     public string Reference => $"inst-{InstanceGuid.ToString("N")[..8]}";
 }
+
+/// <summary>One entry of an Altinn instance's <c>completeConfirmations</c>: who confirmed the download (an org such as «buf») and when.</summary>
+public sealed record E2eAltinnConfirmation(string StakeholderId, DateTimeOffset? ConfirmedOn);
 
 /// <summary>The Altinn TT02 App API calls of an integration run. The library's own implementation; BirkNext's <c>AltinnAppApiClient</c> is not used.</summary>
 public interface IE2eAltinnApi
@@ -121,7 +128,12 @@ public sealed class E2eAltinnTt02Client(HttpClient guarded) : IE2eAltinnApi
             if (process.TryGetProperty("ended", out var end) && end.ValueKind == JsonValueKind.String && end.TryGetDateTimeOffset(out var at)) ended = at;
             if (process.TryGetProperty("endEvent", out var ev) && ev.ValueKind == JsonValueKind.String) endEvent = ev.GetString();
         }
-        return new E2eAltinnInstance(party, guid, data, task, ended, endEvent);
+        var confirmations = new List<E2eAltinnConfirmation>();
+        if (root.TryGetProperty("completeConfirmations", out var confirmed) && confirmed.ValueKind == JsonValueKind.Array)
+            foreach (var item in confirmed.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("stakeholderId", out var who) && who.ValueKind == JsonValueKind.String && who.GetString() is { Length: > 0 } stakeholder)
+                    confirmations.Add(new(stakeholder, item.TryGetProperty("confirmedOn", out var on) && on.ValueKind == JsonValueKind.String && on.TryGetDateTimeOffset(out var at2) ? at2 : null));
+        return new E2eAltinnInstance(party, guid, data, task, ended, endEvent, confirmations);
     }
 
     private static E2eAltinnCall Fail(HttpResponseMessage response, string action) => new(false, response.StatusCode, response.StatusCode switch

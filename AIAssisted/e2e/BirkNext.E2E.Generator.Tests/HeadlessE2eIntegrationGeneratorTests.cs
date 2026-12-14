@@ -20,6 +20,7 @@ internal static class IntegrationGoldenInput
             Inputs = new(data.Inputs, StringComparer.Ordinal)
             {
                 [HeadlessE2eSeedFlows.ChildInput] = new("skolenaervaer-child-default", "Test Data › Altinn syntetiske barn › skolenaervaer-child-default", true, E2eIdPortenTestSettings.ChildVariable),
+                [HeadlessE2eSeedFlows.ChildRegistrationInput] = new("00000000-0000-4000-8000-000000000001", "Oppsett › integrasjonsbarnets barnRegistreringId"),
                 [HeadlessE2eSeedFlows.ReporterInput] = new("skolenaervaer-reporter-default", "Test Data › Altinn syntetiske innsendere › skolenaervaer-reporter-default", true, E2eIdPortenTestSettings.ReporterVariable),
             },
         };
@@ -169,9 +170,56 @@ public sealed class HeadlessE2eIntegrationGeneratorTests
     public void The_shipped_flow_says_which_stages_cannot_be_observed_and_why()
     {
         var stages = HeadlessE2eSeedFlows.Skolenaervaer().Integration!.Stages;
-        stages.Where(s => s.Observable).Select(s => s.Number).Should().Equal(1, 2);
+        stages.Where(s => s.Observable).Select(s => s.Number).Should().Equal(1, 2, 3, 6);
         stages.Where(s => !s.Observable).Should().OnlyContain(s => !string.IsNullOrWhiteSpace(s.NotObservableReason));
-        stages.Where(s => s.Kind == E2eStageKind.WaitUntil).Should().OnlyContain(s => s.Wait != null && s.Wait.Assumed && s.Wait.Seconds == E2eWaitLimit.DefaultSeconds,
-            "no evidence gives a wait limit yet, so each is the default, marked «antatt»");
+        // Every reason that something is not read cites where it was checked (file:line), never a bare «finnes ikke».
+        stages.Where(s => !s.Observable).Should().OnlyContain(s => System.Text.RegularExpressions.Regex.IsMatch(s.NotObservableReason!, @"\.(cs|tf|tfvars|md):\d+"));
+        stages.Where(s => !s.Observable).Should().OnlyContain(s => !s.NotObservableReason!.Contains("finnes ikke"));
+        // Each stage names the case of «Skolenærvær – API-kall ende til ende» it covers, in the plan's order.
+        stages.Select(s => s.Covers).Should().Equal("SN-API-01 steg 1", "SN-API-01 steg 2", "SN-API-02 steg 1", "SN-API-02 steg 2", "SN-API-05", "SN-API-06 steg 2", "SN-API-08 steg 3");
+    }
+
+    [Fact]
+    public void MU_is_seen_as_the_download_confirmation_on_the_Altinn_instance_with_the_Terraform_poll_interval_as_its_limit()
+    {
+        var mu = HeadlessE2eSeedFlows.Skolenaervaer().Integration!.Stages.Single(s => s.Number == 3);
+        mu.Observer.Should().Be(E2eStageObserver.AltinnDownloadConfirmed);
+        mu.Identity.Should().Be(E2eIdentity.IdPortenTestReporter);
+        mu.Wait!.Assumed.Should().BeFalse("the limit comes from Terraform, not a guess");
+        mu.Wait.Seconds.Should().Be(900, "the 10-minute poll in QA plus 5 minutes margin");
+        mu.Wait.Source.Should().StartWith("Fra Terraform (pollingintervall)").And.Contain("vars_samhandling_qa.tfvars:52");
+    }
+
+    [Fact]
+    public void The_receiver_is_confirmed_only_indirectly_by_the_report_read_and_Bufdata_is_not_implemented()
+    {
+        var stages = HeadlessE2eSeedFlows.Skolenaervaer().Integration!.Stages;
+        stages.Single(s => s.Number == 4).ConfirmedBy.Should().Be(6);
+        var bufdata = stages.Single(s => s.Number == 7);
+        bufdata.Observer.Should().Be(E2eStageObserver.NotImplemented);
+        bufdata.Implemented.Should().BeFalse();
+        bufdata.NotObservableReason.Should().StartWith("Ikke implementert ennå (bekreftet av produkteier 2026-12-14)").And.Contain("qa.tfvars:264").And.Contain("ADR-028");
+    }
+
+    [Fact]
+    public void The_report_read_is_reportMonth_as_the_test_account_and_an_unreadable_child_is_a_role_block()
+    {
+        var read = HeadlessE2eSeedFlows.Skolenaervaer().Integration!.Stages.Single(s => s.Number == 6);
+        read.Observer.Should().Be(E2eStageObserver.M2lbApi);
+        read.Identity.Should().Be(E2eIdentity.TestAccount);
+        read.Read!.OperationName.Should().Be("GetReportMonth");
+        read.Read.Checks.Should().Contain(c => c.Kind == E2eCheckKind.Readable && c.Path == "data.reportMonth.readable");
+        read.Read.Checks.Should().Contain(c => c.Kind == E2eCheckKind.NotEmpty && c.Path == "data.reportMonth.reports");
+        E2eReadOnlyRule.Violation(read.Read).Should().BeNull();
+    }
+
+    [Fact]
+    public void The_read_part_of_the_plan_is_an_ordinary_read_flow_on_the_US_51990_children()
+    {
+        var flow = HeadlessE2eSeedFlows.SkolenaervaerLesing();
+        flow.Classification.Should().Be(E2eClassification.ReadOnly);
+        flow.Integration.Should().BeNull();
+        flow.Inputs.Should().OnlyContain(i => i.TestDataReference.StartsWith("{testdata:us51990-barn/"));
+        HeadlessE2eSeedFlows.ReadFlows.Select(f => f.FlowId).Should().Contain(HeadlessE2eSeedFlows.SkolenaervaerReadId);
     }
 }

@@ -30,7 +30,8 @@ public sealed record E2eTestDataFile
         Environments.TryGetValue(key, out var e) ? new E2eTarget(e.Name, e.Type, e.FrontendUrl, e.ApiBaseUrl, e.TestAccount) : null;
 }
 
-public sealed record E2eEnvironmentEntry(string Name, string Type, string FrontendUrl, string ApiBaseUrl, string TestAccount);
+public sealed record E2eEnvironmentEntry(string Name, string Type, string FrontendUrl, string ApiBaseUrl, string TestAccount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SortedDictionary<string, E2eIdentityEntry>? Identities = null);
 
 /// <summary>
 /// One input value and where BirkNext took it from («Test Data qa-testbarn › anand-ordinaert › birkId»). Integration flows: a synthetic child

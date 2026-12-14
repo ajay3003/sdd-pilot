@@ -50,14 +50,14 @@ steps:
     condition: ne(variables['Build.Reason'], 'Schedule')
     env:
       E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
-      E2E_ENVIRONMENT: ${{ parameters.environment }}
+      E2E_ENVIRONMENT: ${{ parameters.environment }}{{IDENTITY_ENV}}
 
   - script: dotnet test tests/{{REPO}}.csproj --configuration Release --no-build --logger "trx;LogFileName=headless-e2e.trx" --results-directory $(Agent.TempDirectory)/TestResults
     displayName: Run headless E2E nightly (read flows and integration flows)
     condition: eq(variables['Build.Reason'], 'Schedule')
     env:
       E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
-      E2E_ENVIRONMENT: ${{ parameters.environment }}
+      E2E_ENVIRONMENT: ${{ parameters.environment }}{{IDENTITY_ENV}}
 {{INTEGRATION_ENV}}
 
   - task: PublishTestResults@2

@@ -35,6 +35,13 @@ public enum E2eStageObserver
     /// <summary>An M2LB API read (REST or GraphQL) as the test account (<see cref="E2eStage.Read"/>).</summary>
     M2lbApi,
     NotObservable,
+    /// <summary>
+    /// The Altinn TT02 instance API: the instance has a download confirmation (<c>completeConfirmations</c>) from the app's owner org. MU confirms
+    /// only after Service Bus has accepted every message of the instance (AckMode AfterConfirmation), so this proves MU picked the report up.
+    /// </summary>
+    AltinnDownloadConfirmed,
+    /// <summary>The stage is not implemented in the system yet («Ikke implementert»): never run, never green, not part of the verdict.</summary>
+    NotImplemented,
 }
 
 /// <summary>Who acts in a stage: the synthetic ID-porten TEST reporter (Altinn), the test account (M2LB reads), or nobody (not observable).</summary>
@@ -103,9 +110,19 @@ public sealed record E2eStage(
     E2eWaitLimit? Wait = null,
     string? Follows = null,
     E2eStep? Read = null,
-    string? NotObservableReason = null)
+    string? NotObservableReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConfirmedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Covers = null)
 {
-    public bool Observable => Observer != E2eStageObserver.NotObservable;
+    /// <summary>Something reads this stage (not «Ikke observerbar», not «Ikke implementert»).</summary>
+    public bool Observable => Observer is not (E2eStageObserver.NotObservable or E2eStageObserver.NotImplemented);
+    /// <summary>The stage exists in the system; a «Ikke implementert» stage is left out of the chain's verdict.</summary>
+    public bool Implemented => Observer != E2eStageObserver.NotImplemented;
+    /// <summary>The first words of the stage's result line when nothing reads it.</summary>
+    public string UnreadText => Implemented
+        ? (ConfirmedBy is { } n ? $"Ikke observerbar alene (bekreftes indirekte av stadium {n}): {NotObservableReason}" : $"Ikke observerbar (Ikke vurdert): {NotObservableReason}")
+        : $"Ikke implementert: {NotObservableReason}";
+    public E2eOutcome UnreadOutcome => Implemented ? E2eOutcome.NotObservable : E2eOutcome.NotImplemented;
 }
 
 /// <summary>
@@ -146,8 +163,10 @@ public static class E2eIntegrationRules
         }
         foreach (var stage in stages)
         {
-            if (stage.Observer == E2eStageObserver.NotObservable && string.IsNullOrWhiteSpace(stage.NotObservableReason))
-                problems.Add($"Stadium {stage.Number}: si hvorfor stadiet ikke kan observeres.");
+            if (!stage.Observable && string.IsNullOrWhiteSpace(stage.NotObservableReason))
+                problems.Add($"Stadium {stage.Number}: si hvorfor stadiet ikke kan observeres eller ikke er implementert.");
+            if (stage.ConfirmedBy is { } by && (stage.Observable || by <= stage.Number || stages.All(s => s.Number != by || !s.Observable)))
+                problems.Add($"Stadium {stage.Number}: et stadium som bekreftes indirekte må være uten egen lesing og vise til et senere stadium som leses.");
             if (stage.Kind == E2eStageKind.WaitUntil && stage.Observable)
             {
                 if (stage.Wait is not { } wait) problems.Add($"Stadium {stage.Number}: «Vent til» trenger en tidsgrense.");
@@ -161,7 +180,7 @@ public static class E2eIntegrationRules
                 else if (read.Checks.Count == 0) problems.Add($"Stadium {stage.Number}: lesingen har ingen sjekker.");
             }
             else if (stage.Read is not null) problems.Add($"Stadium {stage.Number}: bare et M2LB-stadium har en lesing.");
-            if (stage.Observer is E2eStageObserver.AltinnSubmit or E2eStageObserver.AltinnInstanceEnded && stage.Identity != E2eIdentity.IdPortenTestReporter)
+            if (stage.Observer is E2eStageObserver.AltinnSubmit or E2eStageObserver.AltinnInstanceEnded or E2eStageObserver.AltinnDownloadConfirmed && stage.Identity != E2eIdentity.IdPortenTestReporter)
                 problems.Add($"Stadium {stage.Number}: Altinn leses som den syntetiske innsenderen.");
         }
         if (integration.Altinn.ChildInput == integration.Altinn.ReporterInput) problems.Add("Barnet og innsenderen må være to forskjellige innganger.");

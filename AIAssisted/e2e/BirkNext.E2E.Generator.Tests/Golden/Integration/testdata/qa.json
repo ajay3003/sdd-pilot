@@ -24,11 +24,31 @@
       "integrationFlows": true,
       "identifierVariable": "E2E_INTEGRATION_CHILD_PID"
     },
+    "integration.child.barnRegistreringId": {
+      "value": "00000000-0000-4000-8000-000000000001",
+      "source": "Oppsett › integrasjonsbarnets barnRegistreringId"
+    },
     "integration.reporter": {
       "value": "skolenaervaer-reporter-default",
       "source": "Test Data › Altinn syntetiske innsendere › skolenaervaer-reporter-default",
       "integrationFlows": true,
       "identifierVariable": "IDPORTEN_TEST_REPORTER_PID"
+    },
+    "skole.manglerBarn": {
+      "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
+      "source": "Test Data us51990-barn › barn-fire-anand › barnRegistreringId"
+    },
+    "skole.manglerPeriode": {
+      "value": "2026-11",
+      "source": "Test Data us51990-barn › barn-fire-anand › periode"
+    },
+    "skole.rapportBarn": {
+      "value": "72386de9-a127-b606-488b-004e5b573b9e",
+      "source": "Test Data us51990-barn › barn-rapport › barnRegistreringId"
+    },
+    "skole.rapportPeriode": {
+      "value": "2026-11",
+      "source": "Test Data us51990-barn › barn-rapport › periode"
     }
   },
   "altinn": {

@@ -17,6 +17,22 @@
     "child.birkId": {
       "value": "B022-0059",
       "source": "Test Data qa-testbarn › anand-ordinaert › birkId"
+    },
+    "skole.manglerBarn": {
+      "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",
+      "source": "Test Data us51990-barn › barn-fire-anand › barnRegistreringId"
+    },
+    "skole.manglerPeriode": {
+      "value": "2026-11",
+      "source": "Test Data us51990-barn › barn-fire-anand › periode"
+    },
+    "skole.rapportBarn": {
+      "value": "72386de9-a127-b606-488b-004e5b573b9e",
+      "source": "Test Data us51990-barn › barn-rapport › barnRegistreringId"
+    },
+    "skole.rapportPeriode": {
+      "value": "2026-11",
+      "source": "Test Data us51990-barn › barn-rapport › periode"
     }
   }
 }

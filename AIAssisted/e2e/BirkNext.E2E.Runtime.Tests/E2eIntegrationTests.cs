@@ -34,6 +34,10 @@ internal sealed class StandInAltinn : HttpMessageHandler
     public int? ReadsBeforeEnded { get; set; } = 1;
     public HttpStatusCode CreateStatus { get; set; } = HttpStatusCode.Created;
     public int ValidationErrors { get; set; }
+    /// <summary>How many instance reads come before «buf» has confirmed the download (MU picked it up); null = never confirmed.</summary>
+    public int? ReadsBeforeConfirmed { get; set; }
+    /// <summary>Who else has confirmed the download (shown as the last state when «buf» has not).</summary>
+    public string? OtherConfirmer { get; set; }
     private int _reads;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -77,7 +81,12 @@ internal sealed class StandInAltinn : HttpMessageHandler
         if (method == HttpMethod.Get && path == instance)
         {
             _reads++;
-            return Json(InstanceJson(ended: ReadsBeforeEnded is { } n && _reads > n));
+            var json = InstanceJson(ended: ReadsBeforeEnded is { } n && _reads > n);
+            var confirmations = new List<string>();
+            if (OtherConfirmer is { } other) confirmations.Add($$"""{"stakeholderId":"{{other}}","confirmedOn":"2026-12-14T03:02:00Z"}""");
+            if (ReadsBeforeConfirmed is { } c && _reads > c) confirmations.Add("""{"stakeholderId":"buf","confirmedOn":"2026-12-14T03:09:00Z"}""");
+            if (confirmations.Count > 0) json = json[..^1] + ",\"completeConfirmations\":[" + string.Join(",", confirmations) + "]}";
+            return Json(json);
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }

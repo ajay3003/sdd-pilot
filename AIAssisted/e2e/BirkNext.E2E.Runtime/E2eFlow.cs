@@ -31,6 +31,37 @@ public enum E2eCheckKind
     CountEquals,
     /// <summary>The value at the path equals the expression in <see cref="E2eCheck.Expected"/> (an input or a captured variable).</summary>
     EqualsValue,
+    /// <summary>
+    /// A protected field (Kode 6/7 address and the like) is ABSENT, null, empty or masked («***», «Skjermet»). The value itself is never written:
+    /// a failure says only «feltet er synlig».
+    /// </summary>
+    AbsentOrMasked,
+    /// <summary>
+    /// The boolean at the path is true. False means the service evaluated the caller's access for this record and refused it (for example
+    /// SkoleService's <c>readable: false</c>): Blokkert (rolle, <see cref="E2eCheck.Label"/> names the access), never Feilet and never Bestått.
+    /// </summary>
+    Readable,
+}
+
+/// <summary>
+/// What a step expects when the answer is not an ordinary success. <see cref="Denied"/>: 403 or 404 (or exactly <see cref="E2eExpect.Status"/>)
+/// is Bestått, any other answer Feilet with expected vs actual — distinct from Blokkert (an UNexpected 403). <see cref="NotFoundOrEmpty"/>: a lookup
+/// of a value that never exists (Test Data's negative values) answers 404 or an empty result; a 5xx is Feilet. <see cref="HiddenOrDenied"/>: a read
+/// by an identity without access to a Kode 6/7 child answers 403/404, or 2xx with the protected fields absent or masked
+/// (<see cref="E2eCheckKind.AbsentOrMasked"/>). 401 and gateway errors (502/503/504) stay Blokkert in every kind.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum E2eExpectKind { Denied, NotFoundOrEmpty, HiddenOrDenied }
+
+public sealed record E2eExpect(E2eExpectKind Kind, int? Status = null)
+{
+    /// <summary>«Forventer nektet (403 eller 404)», «Forventer 404 eller tomt svar», «Forventer skjult eller nektet».</summary>
+    public string Describe() => Kind switch
+    {
+        E2eExpectKind.Denied => Status is { } s ? $"Forventer nektet ({s})" : "Forventer nektet (403 eller 404)",
+        E2eExpectKind.NotFoundOrEmpty => "Forventer 404 eller tomt svar, aldri 5xx",
+        _ => "Forventer skjult eller nektet (403/404, eller feltene mangler)",
+    };
 }
 
 /// <summary>A named test data key the flow reads from <c>testdata/qa.json</c> (e.g. <c>child.birkId</c>) and where BirkNext takes it from.</summary>
@@ -52,6 +83,8 @@ public sealed record E2eCheck(E2eCheckKind Kind, string? Path = null, string? Ex
         E2eCheckKind.IsArray => $"{Path} er en liste",
         E2eCheckKind.CountEquals => $"{Path} har {Expected} treff",
         E2eCheckKind.EqualsValue => $"{Path} er {Expected}",
+        E2eCheckKind.AbsentOrMasked => $"{Path} mangler eller er skjermet",
+        E2eCheckKind.Readable => $"{Path} er true (tilgang til posten)",
         _ => Kind.ToString(),
     };
 }
@@ -74,7 +107,9 @@ public sealed record E2eStep(
     string? VariablesJson,
     IReadOnlyList<E2eCapture> Captures,
     IReadOnlyList<E2eCheck> Checks,
-    string Origin);
+    string Origin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] E2eExpect? Expect = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Identity = null);
 
 /// <summary>
 /// A flow: an ordered list of API steps that together prove one business behaviour. <see cref="FlowId"/> is stable and carries through to the

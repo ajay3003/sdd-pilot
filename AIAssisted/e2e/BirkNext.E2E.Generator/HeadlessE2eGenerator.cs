@@ -171,6 +171,11 @@ public static class HeadlessE2eGenerator
             ["INTEGRATION_CATEGORY"] = E2eCategories.Integration,
             ["INTEGRATION_VARIABLES"] = string.Join(", ", IntegrationVariables(input.TestData).Select(v => v.Name)),
             ["INTEGRATION_ENV"] = string.Join("\n", IntegrationVariables(input.TestData).Select(v => $"      {v.Name}: $({v.Name})")),
+            ["IDENTITY_ENV"] = string.Concat(IdentityVariables(input.TestData).Select(v => $"\n      {v.Name}: $({v.Name})")),
+            ["IDENTITY_TEXT"] = IdentityVariables(input.TestData).Count == 0 ? ""
+                : " Steps that sign in as another named identity read its password from its own secret: "
+                  + string.Join(", ", IdentityVariables(input.TestData).Select(v => $"`{v.Name}` ({v.Identity})"))
+                  + ". A step whose identity has no password is skipped as `BLOKKERT[innlogging]` with the variable's name.",
             ["INTEGRATION_TABLE"] = "| Variable | Secret | What it is |\n|---|---|---|\n"
                 + string.Join("\n", IntegrationVariables(input.TestData).Select(v => $"| `{v.Name}` | {(v.Secret ? "yes" : "no")} | {v.Text} |")),
         };
@@ -192,6 +197,15 @@ public static class HeadlessE2eGenerator
         files[HeadlessE2eLock.FileName] = lockFile.Serialize();
         return new HeadlessE2eGeneratedRepository(files, lockFile);
     }
+
+    /// <summary>
+    /// The password variables of the named identities in the test data besides the primary test account (<c>E2E_TEST_PASSWORD_&lt;NAME&gt;</c>),
+    /// over all environments, sorted. Empty for test data without identities, so the pipeline and README of such a repository are unchanged.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Identity)> IdentityVariables(E2eTestDataFile data) =>
+        [.. data.Environments.Values.SelectMany(e => e.Identities ?? new SortedDictionary<string, E2eIdentityEntry>())
+            .Select(i => i.Key).Where(E2eIdentities.IsValidName).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n => (E2eIdentities.PasswordVariable(n), n))];
 
     /// <summary>
     /// The variables an integration run reads (from the variable group, mapped by the nightly step): the ID-porten TEST client and reporter, and
@@ -260,6 +274,16 @@ public static class HeadlessE2eGenerator
 
     // ── The test class ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>A step's optional expectation and identity as named arguments; nothing when neither is set, so existing files stay byte-identical.</summary>
+    private static string StepExtras(E2eStep step)
+    {
+        var extras = "";
+        if (step.Expect is { } expect)
+            extras += ", Expect: new(E2eExpectKind." + expect.Kind + (expect.Status is { } code ? ", " + code.ToString(CultureInfo.InvariantCulture) : "") + ")";
+        if (step.Identity is { Length: > 0 } identity) extras += ", Identity: " + Lit(identity);
+        return extras;
+    }
+
     private static string FlowTest(E2eFlow flow, string repo)
     {
         var cls = ClassName(flow.Name);
@@ -296,7 +320,7 @@ public static class HeadlessE2eGenerator
             b.Append("                [\n");
             foreach (var c in s.Checks) b.Append("                    ").Append(Check(c)).Append(",\n");
             b.Append("                ],\n");
-            b.Append("                ").Append(Lit(s.Origin)).Append("),\n");
+            b.Append("                ").Append(Lit(s.Origin)).Append(StepExtras(s)).Append("),\n");
         }
         b.Append("        ],\n");
         b.Append("        NotCovered:\n        [\n");
@@ -361,9 +385,11 @@ public static class HeadlessE2eGenerator
                 b.Append("                        ").Append(RawLine(r.VariablesJson)).Append(",\n");
                 b.Append("                        [").Append(string.Join(", ", r.Captures.Select(c => $"new({Lit(c.Name)}, {Lit(c.Path)})"))).Append("],\n");
                 b.Append("                        [").Append(string.Join(", ", r.Checks.Select(Check))).Append("],\n");
-                b.Append("                        ").Append(Lit(r.Origin)).Append(')');
+                b.Append("                        ").Append(Lit(r.Origin)).Append(StepExtras(r)).Append(')');
             }
             if (s.NotObservableReason is not null) b.Append(",\n                    NotObservableReason: ").Append(Lit(s.NotObservableReason));
+            if (s.ConfirmedBy is { } by) b.Append(",\n                    ConfirmedBy: ").Append(by.ToString(CultureInfo.InvariantCulture));
+            if (s.Covers is not null) b.Append(",\n                    Covers: ").Append(Lit(s.Covers));
             b.Append("),\n");
         }
         b.Append("            ],\n");

@@ -13,10 +13,10 @@ public static partial class HeadlessE2eSeedFlows
     private const string Source = "Source:M2LB Frontend/src/M2LB.Frontend.Web/GraphQL";
 
     /// <summary>Every shipped flow: the read flow «Barneprofil» and the first integration flow «Skolenærvær rapport».</summary>
-    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil(), Skolenaervaer()];
+    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil(), SkolenaervaerLesing(), Skolenaervaer()];
 
     /// <summary>The shipped flows that only read (phase 1–2).</summary>
-    public static IReadOnlyList<E2eFlow> ReadFlows { get; } = [Barneprofil()];
+    public static IReadOnlyList<E2eFlow> ReadFlows { get; } = [Barneprofil(), SkolenaervaerLesing()];
 
     public static E2eFlow Barneprofil() => new(
         FlowId: BarneprofilId,

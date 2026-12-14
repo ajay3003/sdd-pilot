@@ -69,8 +69,8 @@ public static class E2eIntegrationSession
     private static E2eFlowResult Blocked(E2eFlow flow, E2eBlockCause cause, string sentence, Action<string>? output)
     {
         var units = flow.Integration?.Stages.OrderBy(s => s.Number).ToList() ?? [];
-        var steps = units.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : E2eOutcome.NotObservable,
-            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : $"Ikke observerbar (Ikke vurdert): {s.NotObservableReason}")).ToList();
+        var steps = units.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : s.UnreadOutcome,
+            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : s.UnreadText)).ToList();
         foreach (var step in steps) output?.Invoke(E2eMarkers.StepLine(flow.FlowId, step));
         var result = new E2eFlowResult(flow.FlowId, E2eOutcome.Blocked, cause, sentence, steps);
         output?.Invoke(result.SkipReason!);
