@@ -415,6 +415,11 @@ public sealed record HealthObservation
     public string Title { get; init; } = "";
     public string Detail { get; init; } = "";
     public List<string> Evidence { get; init; } = [];
+    /// <summary>2026-12-14 (gap 4): set when the project's ignore file lists this advisory («Ignored by the project's ignore file (file:line)»). The
+    /// observation is still shown — never hidden.</summary>
+    public string? IgnoredBy { get; init; }
+    /// <summary>2026-12-14 (gap 2): the package is an indirect one (resolved through another package in a lock file).</summary>
+    public bool Indirect { get; init; }
 }
 
 public sealed record EvidenceSourceStatus
@@ -511,6 +516,10 @@ public sealed record DependencyHealthRun
     public string? PolicySource { get; init; }
     public List<HealthObservation> Observations { get; init; } = [];
     public List<string> Limitations { get; init; } = [];
+    /// <summary>2026-12-14 (gap 2): indirect-package coverage of the source review the inventory came from. Null = not a source review, or stored before.</summary>
+    public IndirectPackageCoverage? IndirectCoverage { get; init; }
+    /// <summary>2026-12-14 (gap 4): the source's vulnerability ignore files used to mark ignored advisories. Null = not known.</summary>
+    public VulnerabilityIgnoreReport? IgnoreFiles { get; init; }
 }
 
 public sealed record DependencyHealthRunSummary(Guid RunId, DateTimeOffset CompletedAt, string Label, string InventoryName, int Dependencies, int Findings, Guid? RefreshOf,

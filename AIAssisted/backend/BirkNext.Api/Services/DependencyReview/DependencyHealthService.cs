@@ -236,7 +236,8 @@ public sealed class DependencyHealthService(
             PolicySource = policySource,
             Sources = Sources(inventory, items, provider, advisoryNames.Count, policySource, automationEvidence, deployed, advisoryByPackage),
             Categories = Categories(inventory, freshness, freshnessDetail, summary, items, policySource, automationEvidence, comparisons),
-            Observations = Observations(items, comparisons, freshness, freshnessDetail, provider?.Registry),
+            Observations = MarkIgnoredAndIndirect(Observations(items, comparisons, freshness, freshnessDetail, provider?.Registry), items, policyRepo?.IgnoreFiles),
+            IndirectCoverage = policyRepo?.IndirectCoverage, IgnoreFiles = policyRepo?.IgnoreFiles,
             Limitations =
             [
                 .. inventory.Limitations,
@@ -527,6 +528,32 @@ public sealed class DependencyHealthService(
                 list.Add(new HealthObservation { Id = $"license-changed:{change.PackageName}", Category = CheckCategory.License, Kind = ObservationKind.Observed, PackageName = change.PackageName,
                     Title = $"License metadata changed: {change.PackageName}", Detail = $"{change.LeftValue} → {change.RightValue}. Not a policy violation unless a license policy says so." });
         return list;
+    }
+
+    /// <summary>
+    /// 2026-12-14 (gaps 2 and 4): an advisory finding whose advisory id (or an alias) the project's ignore file lists is kept and marked
+    /// «Ignored by the project's ignore file» — never hidden; a finding on an indirect (lock-file) package says so.
+    /// </summary>
+    public static List<HealthObservation> MarkIgnoredAndIndirect(List<HealthObservation> observations, List<DependencyHealthItem> items, VulnerabilityIgnoreReport? ignore)
+    {
+        var byKey = items.GroupBy(i => i.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        return observations.Select(o =>
+        {
+            if (o.PackageName is null) return o;
+            var item = byKey.Values.FirstOrDefault(i => o.Id.EndsWith(":" + i.Key, StringComparison.Ordinal));
+            if (item is null) return o;
+            var marked = o with { Indirect = item.Dependency.Relationship == DependencyRelationship.Transitive };
+            if (ignore is null || !o.Id.StartsWith("advisory:", StringComparison.Ordinal)) return marked;
+            var advisoryId = o.Id["advisory:".Length..^(item.Key.Length + 1)];
+            var advisory = item.Security.Advisories.FirstOrDefault(a => a.Id == advisoryId);
+            if (ignore.Ignoring([advisoryId, .. advisory?.Aliases ?? []], item.Dependency.PackageName) is not { } entry) return marked;
+            var where = entry.Line > 0 ? $"{entry.File}:{entry.Line}" : entry.File;
+            return marked with
+            {
+                IgnoredBy = $"{DependencySupplyChainText.IgnoredByProject} ({where})",
+                Detail = $"{marked.Detail} {DependencySupplyChainText.IgnoredByProject} ({where}){(entry.Until is { } until ? $", re-evaluate by {until}" : "")}{(entry.Reason is { Length: > 0 } why ? $": {why}" : "")}. Shown, not hidden.",
+            };
+        }).ToList();
     }
 
     // ── History ─────────────────────────────────────────────────────────────────────────────────────────────────────

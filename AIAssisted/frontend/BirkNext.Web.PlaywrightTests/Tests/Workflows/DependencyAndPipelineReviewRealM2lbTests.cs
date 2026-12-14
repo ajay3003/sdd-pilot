@@ -84,7 +84,7 @@ public sealed class DependencyAndPipelineReviewRealM2lbTests(ITestOutputHelper o
             // 4. Every section (including Automation) opens and shows its content.
             var sections = await page.GetByTestId("dr-section").EvaluateAllAsync<string[][]>("bs => bs.map(b => [b.dataset.section, b.textContent.trim()])");
             output.WriteLine($"[DR{++step}] Sections: {string.Join(" | ", sections.Select(s => s[1]))}");
-            sections.Select(s => s[0]).Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "policy", "scope", "technical", "history");
+            sections.Select(s => s[0]).Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical", "history");
             foreach (var section in sections)
             {
                 var before = pageErrors.Count;

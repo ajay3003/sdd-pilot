@@ -584,6 +584,8 @@
                                     <div><dt>Policy findings needing review</dt><dd data-testid="dr-summary-needs-review">@needsReview.Sum(g => g.Findings.Count)</dd></div>
                                     <div><dt>Simulation</dt><dd>@sims.Generated scenarios generated · @sims.NotAssessable not assessable</dd></div>
                                     @if (result.Repositories.Count > 1) { <div><dt>Cross-source version differences</dt><dd>@result.CrossSource.Count package@(result.CrossSource.Count == 1 ? "" : "s")</dd></div> }
+                                    @{ var supplyChain = DependencySupplyChainFacts.Evaluate(result); }
+                                    <div data-testid="dr-summary-supply-chain" data-state="@supplyChain.State"><dt>Build &amp; supply chain</dt><dd><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Title="@supplyChain.Summary" OnClick="() => _section = SourceResultSection.SupplyChain">@(supplyChain.Limits.Count == 0 ? "Nothing to look at" : $"{supplyChain.Limits.Count} thing{(supplyChain.Limits.Count == 1 ? "" : "s")} to look at")</Button></dd></div>
                                     <div><dt>Security-update policy</dt><dd>@string.Join(" · ", result.Repositories.Select(r => $"{r.Repository}: {DependencyLabels.Category(r.SecurityUpdatePolicy.State)}"))</dd></div>
                                 </dl>
                             </section>
@@ -1191,6 +1193,12 @@
                     </section>
                     break;
 
+                case SourceResultSection.SupplyChain:
+                    @* 2026-12-14 (test-lead audit): version differences inside one source, indirect packages, build settings that hide problems and
+                       vulnerability ignore files — kit only, the headline from the shared readiness engine's facts. *@
+                    <DependencySupplyChainPanel Result="result" />
+                    break;
+
                 case SourceResultSection.Policy:
                     @RepositoryPicker(result)
                     @if (Selected is { } repo)
@@ -1714,6 +1722,7 @@
             SourceResultSection.Mapping => mappings.Count,
             SourceResultSection.Rules => result.Repositories.Sum(r => DependencyRuleMap.For(r) is { } m ? DependencyRuleMap.Flow(m).Count : 0),
             SourceResultSection.VersionDifferences => result.CrossSource.Count,
+            SourceResultSection.SupplyChain => DependencySupplyChainFacts.Evaluate(result).Limits.Count,
             _ => -1,
         };
         // 2026-12-09 (user: «dependency mapping 0 — is it correct?»): with one source there is nothing to map or compare across sources, so no

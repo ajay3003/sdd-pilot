@@ -177,6 +177,25 @@ public sealed record RepositoryDependencyReview
     /// limitation reported as such, never a project defect. Import an SBOM to review them.</summary>
     public List<string> UnsupportedManifests { get; init; } = [];
     public string? DriftSincePrevious { get; init; }
+
+    // ── 2026-12-14 supply-chain gaps (DependencySupplyChainContracts.cs; facts: DependencySupplyChainFacts). Null = stored before it was read
+    //    («not known», never «none»). ──
+    /// <summary>Gap 1: packages declared at different exact versions inside this source, by module.</summary>
+    public List<InSourceVersionDifference>? InSourceVersionDifferences { get; init; }
+    /// <summary>Gap 2: whether indirect packages were read (lock files), and how much of the source they cover.</summary>
+    public IndirectPackageCoverage? IndirectCoverage { get; init; }
+    /// <summary>Gap 2: the indirect packages the lock files resolved (checked against advisories by the dependency health review).</summary>
+    public List<IndirectPackage>? IndirectPackages { get; init; }
+    /// <summary>Gap 2: direct references that seem to raise an indirect version (neutral).</summary>
+    public List<OverrideReference>? Overrides { get; init; }
+    /// <summary>Gap 2: own-family packages that are never looked up publicly, and whether their dependencies are still read.</summary>
+    public List<PrivatePackageNote>? PrivatePackages { get; init; }
+    /// <summary>Gap 3: warning and NuGet audit settings per project.</summary>
+    public List<ProjectBuildSettings>? BuildSettings { get; init; }
+    /// <summary>Gap 3: the settings worth saying (suppressed NuGet codes, audit off …), Attention or Info.</summary>
+    public List<BuildSettingFinding>? BuildSettingFindings { get; init; }
+    /// <summary>Gap 4: vulnerability ignore files and their active exceptions.</summary>
+    public VulnerabilityIgnoreReport? IgnoreFiles { get; init; }
 }
 
 public sealed record DependencyReviewResult

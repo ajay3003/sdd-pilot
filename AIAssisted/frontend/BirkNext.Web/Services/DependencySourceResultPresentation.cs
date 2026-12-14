@@ -3,7 +3,7 @@ using BirkNext.Dependencies;
 namespace BirkNext.Web.Services;
 
 /// <summary>The sections of a stored source dependency review, in decision order (most important first).</summary>
-public enum SourceResultSection { Summary, Automation, Rules, Findings, Mapping, Simulation, Usage, VersionDifferences, Policy, SourceScope, Technical, History }
+public enum SourceResultSection { Summary, Automation, Rules, Findings, Mapping, Simulation, Usage, VersionDifferences, SupplyChain, Policy, SourceScope, Technical, History }
 
 /// <summary>How a cross-source dependency relationship was established. Never "incompatible": a version difference is only an observation.</summary>
 public enum DependencyMappingState { Mapped, MappedWithVersionDifference, NeedsConfirmation }
@@ -49,6 +49,7 @@ public static class DependencySourceResultPresentation
         SourceResultSection.Mapping => "Dependency mapping",
         SourceResultSection.Simulation => "Rule check",
         SourceResultSection.VersionDifferences => "Version differences",
+        SourceResultSection.SupplyChain => "Build & supply chain",
         SourceResultSection.Policy => "Policy & updates",
         SourceResultSection.SourceScope => "Source scope",
         SourceResultSection.Technical => "Technical details",
@@ -58,6 +59,7 @@ public static class DependencySourceResultPresentation
     public static string Slug(SourceResultSection section) => section switch
     {
         SourceResultSection.VersionDifferences => "versions",
+        SourceResultSection.SupplyChain => "supply-chain",
         SourceResultSection.SourceScope => "scope",
         _ => section.ToString().ToLowerInvariant(),
     };

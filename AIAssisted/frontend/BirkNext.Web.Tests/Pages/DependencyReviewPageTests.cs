@@ -270,7 +270,7 @@ public sealed partial class DependencyReviewPageTests : BunitContext
         var cut = RunReview();
 
         cut.FindAll("[data-testid='dr-section']").Select(s => s.GetAttribute("data-section"))
-            .Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "policy", "scope", "technical", "history");
+            .Should().Equal("summary", "automation", "rules", "findings", "mapping", "simulation", "usage", "versions", "supply-chain", "policy", "scope", "technical", "history");
         cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("summary");
         cut.Find("[data-testid='dr-result-identity']").TextContent.Should().Contain("Evidence: Source snapshot");
         cut.Find("[data-testid='dr-summary-outside']").TextContent.Should().Contain("Registry/advisory status").And.Contain("Not assessed in source review")

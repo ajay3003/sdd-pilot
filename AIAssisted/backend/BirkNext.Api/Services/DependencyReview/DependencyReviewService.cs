@@ -56,6 +56,7 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
                 var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
                 if (segments.Length == 0 || entry.Length > MaxFileBytes || segments[..^1].Any(s => Skipped.Contains(s.ToLowerInvariant()))) continue;
                 if (!DependencyInventory.IsInventoryFile(path) && !RenovateConfig.IsConfigCandidate(path) && !SourceDependencyEvidenceExtractor.IsLockFile(path)
+                    && !SupplyChainEvidence.IsSupplyChainFile(path)
                     && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)) continue;
                 using var reader = new StreamReader(entry.Open());
                 files.Add(new RepositoryFile(path, reader.ReadToEnd()));
@@ -92,7 +93,7 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
         foreach (var (input, evidence) in sources)
         {
             var repository = input.Name;
-            var review = DependencyReviewBuilder.Build(input, previous?.Repositories.FirstOrDefault(r => r.Repository == repository)) with { CodeUse = evidence.CodeUse };
+            var review = SupplyChainEvidence.Apply(DependencyReviewBuilder.Build(input, previous?.Repositories.FirstOrDefault(r => r.Repository == repository)) with { CodeUse = evidence.CodeUse }, evidence);
             repositories.Add(review);
             logger.LogInformation("Dependency review {Repository}: Renovate {Coverage}, {Files} config file(s), {Dependencies} dependencies, {Rules} rule(s), {Simulations} simulation(s), {Findings} finding(s).",
                 repository, review.Coverage, review.ConfigFiles.Count, review.Dependencies.Count, review.Rules.Count, review.Simulations.Count, review.Findings.Count);

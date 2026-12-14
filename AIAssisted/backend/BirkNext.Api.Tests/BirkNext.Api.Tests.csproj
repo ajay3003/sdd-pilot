@@ -48,4 +48,9 @@
   <ItemGroup>
     <Using Include="BirkNext.SourceEvidence" />
   </ItemGroup>
+
+  <!-- 2026-12-14: the synthetic Dependency Review gaps source (journey-data/dependency-review-gaps), shared with the Playwright journey. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\journey-data\dependency-review-gaps\DependencyReviewGapsSource.cs" Link="JourneyData\DependencyReviewGapsSource.cs" />
+  </ItemGroup>
 </Project>

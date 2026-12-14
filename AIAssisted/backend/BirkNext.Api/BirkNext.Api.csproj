@@ -154,6 +154,7 @@
     <Compile Include="../../shared/AltinnAppTestingContracts.cs" Link="Models/AltinnAppTestingContracts.cs" />
     <Compile Include="../../shared/ServiceBusContracts.cs" Link="Models/ServiceBusContracts.cs" />
     <Compile Include="../../shared/DependencyReviewContracts.cs" Link="Models/DependencyReviewContracts.cs" />
+    <Compile Include="../../shared/DependencySupplyChainContracts.cs" Link="Models/DependencySupplyChainContracts.cs" />
     <Compile Include="../../shared/DependencyPackageImpact.cs" Link="Models/DependencyPackageImpact.cs" />
     <Compile Include="../../shared/RenovateRuleCheck.cs" Link="Models/RenovateRuleCheck.cs" />
     <Compile Include="../../shared/RenovateLogReader.cs" Link="Models/RenovateLogReader.cs" />

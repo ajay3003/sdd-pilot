@@ -31,16 +31,28 @@ public static class InventorySources
         Provenance = $"Declared dependencies from repository archive {repo.Repository} (sha256 {Short(repo.ArchiveSha256)}), stored source review {run.RunId:D}.",
         Limitations =
         [
-            "Declared dependencies only: transitive dependencies are not inventoried from source.",
+            // 2026-12-14 (gap 2): indirect packages come from committed lock files when there are any; otherwise said plainly — never «no advisories».
+            repo.IndirectCoverage is { } coverage
+                ? coverage.State == IndirectCheckState.Checked ? $"Indirect packages included: {coverage.Text} (resolved versions)." : $"{coverage.Text}."
+                : "Declared dependencies only: transitive dependencies are not inventoried from source.",
             "A declared value is not a packaged, deployed or runtime-loaded version.",
         ],
-        Dependencies = repo.Dependencies.Select(d => new InventoryDependency
-        {
-            PackageName = d.PackageName, Version = d.IsRange || string.IsNullOrWhiteSpace(d.CurrentValue) ? null : d.CurrentValue, VersionRange = d.IsRange ? d.CurrentValue : null,
-            PackageManager = d.Manager, Datasource = d.Datasource, Relationship = DependencyRelationship.Direct, Stage = InventoryStage.Declared,
-            Location = d.Line > 0 ? $"{d.OwnerFile}:{d.Line}" : d.OwnerFile, Repository = repo.Repository,
-            Hashes = d.Digest is { } digest ? [new DependencyHash("digest", digest)] : [],
-        }).ToList(),
+        Dependencies =
+        [
+            .. repo.Dependencies.Select(d => new InventoryDependency
+            {
+                PackageName = d.PackageName, Version = d.IsRange || string.IsNullOrWhiteSpace(d.CurrentValue) ? null : d.CurrentValue, VersionRange = d.IsRange ? d.CurrentValue : null,
+                PackageManager = d.Manager, Datasource = d.Datasource, Relationship = DependencyRelationship.Direct, Stage = InventoryStage.Declared,
+                Location = d.Line > 0 ? $"{d.OwnerFile}:{d.Line}" : d.OwnerFile, Repository = repo.Repository,
+                Hashes = d.Digest is { } digest ? [new DependencyHash("digest", digest)] : [],
+            }),
+            // Indirect packages a lock file resolved: checked against advisories the same way as declared ones (private names are still never sent).
+            .. (repo.IndirectPackages ?? []).Select(p => new InventoryDependency
+            {
+                PackageName = p.PackageId, Version = p.Version, PackageManager = "nuget", Datasource = "nuget", Relationship = DependencyRelationship.Transitive, Stage = InventoryStage.Resolved,
+                Location = p.LockFiles.FirstOrDefault(), Repository = repo.Repository,
+            }),
+        ],
     }).ToList();
 
     private static string Short(string? sha) => string.IsNullOrEmpty(sha) ? "—" : sha[..Math.Min(12, sha.Length)];

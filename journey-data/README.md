@@ -45,3 +45,11 @@ from a real project: the files are **hand-written and synthetic** («shop», `ex
 | `Terraform-shop-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-infrastructure-zip.ps1` |
 
 Run: `scripts\run-workflow-tests.ps1 -Classes InfrastructureWorkspaceWorkflowTests` (no M2LB archive needed).
+
+## dependency-review-gaps/
+
+Used by `DependencyReviewGapsWorkflowTests` (Dependency Review › Build & supply chain) and `DependencyReviewGapsTests` (BirkNext.Api.Tests).
+No built files: `DependencyReviewGapsSource.cs` is linked into both test projects and builds a **synthetic** multi-module source as a ZIP in
+memory at test time (nothing from M2LB.zip, nothing written to disk). See `dependency-review-gaps/README.md`.
+
+Run: `scripts\run-workflow-tests.ps1 -Classes DependencyReviewGapsWorkflowTests` (no M2LB archive needed).

@@ -143,6 +143,9 @@
                                         <Tag Color="UiColor.Neutral" Class="dh-chip">@DependencyHealthLabels.Category(o.Category)</Tag>
                                         @if (o.Kind is ObservationKind.Finding or ObservationKind.EvidenceConflict) { <Tag Color="UiColor.Neutral" Class="dh-chip">@DependencyLabels.Severity(o.Severity)</Tag> }
                                         @if (o.SourceSeverity is { } sev) { <Tag Color="UiColor.Neutral" Class="dh-chip" Title="Severity as stated by the advisory source">Source severity: @sev</Tag> }
+                                        @* 2026-12-14 (gaps 2 and 4): an indirect (lock-file) package, and an advisory the project's ignore file accepts — shown, never hidden. *@
+                                        @if (o.Indirect) { <Tag Color="UiColor.Neutral" Icon="IconName.Branching" Title="Not referenced directly: a committed lock file resolves it through another package" data-testid="dh-observation-indirect">Indirect package</Tag> }
+                                        @if (o.IgnoredBy is { } ignoredBy) { <Tag Color="UiColor.Info" Icon="IconName.EyeSlash" Title="@ignoredBy" data-testid="dh-observation-ignored">@DependencySupplyChainText.IgnoredByProject</Tag> }
                                         <strong>@o.Title</strong>
                                     </div>
                                     <p>@o.Detail</p>

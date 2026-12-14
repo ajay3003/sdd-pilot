@@ -616,6 +616,17 @@
                 «Can be added» og er ingen begrensning. Det samme gjelder under «Other evidence». Se <a href="/user-guide#klarhet">Klarhet</a>.
             </Step>
             <Step Title="Les gjennomgangen" Where="Verktøy → Dependency Review" WhereHref="/dependency-review">Repositorier, pakker, Renovate-regler og hva som må gås gjennom.</Step>
+            <Step Title="Sjekk bygg og leveransekjede" Where="«Build &amp; supply chain»" WhereHref="/dependency-review?section=supply-chain" Result="Øverst en linje som sier «Nothing to look at» eller «N things to look at», og under den fire kort for hver kilde.">
+                <strong>Versions inside this source</strong>: samme pakke med ulike versjoner i én kilde, for eksempel «M2LB.Common: 6.6.0 in 16 projects · 6.3.0 in PersonService (2) · 6.2.0 in MeldingsutvekslerReceiver (2)».
+                Det er en observasjon, ikke en feil. Eldre moduler kan likevel mangle det den nyere versjonen rettet. «Where» viser prosjektfilene per modul.
+                <strong>Indirect packages</strong>: pakker som kommer inn via andre pakker, lest fra packages.lock.json. Uten låsefil står det «Indirect packages not checked: no lock file in source».
+                Det betyr ikke at det ikke finnes sårbarheter. Egne pakker (for eksempel M2LB.Common) slås aldri opp offentlig. Uten låsefil står det derfor «M2LB.Common's own dependencies are not checked».
+                En direkte referanse som bare løfter en indirekte versjon, merkes «Override of an indirect version». Er BirkNext usikker, står det «Direct reference (may override an indirect version)».
+                <strong>Build settings</strong>: varsler som er slått av (NoWarn) og NuGet audit-innstillinger per prosjekt. Pek på en kode for å se hva den betyr. For eksempel betyr NU1608 at en avhengighet har en versjon utenfor det oppgitte området.
+                NU1901–NU1904 er sårbarhetsvarsler: er de slått av, eller er NuGet audit slått av, står det «Look at». Testprosjekter er merket «Test project».
+                <strong>Vulnerability ignore files</strong>: .vulnerable-packages-ignore, .trivyignore, .snyk, NuGetAuditSuppress og Renovate ignoreDeps. Du ser «No active exceptions» eller listen med advisory-ID-er.
+                En sårbarhet som både finnes og står i en slik fil, vises i dependency health-gjennomgangen som «Ignored by the project's ignore file». Den skjules aldri.
+            </Step>
             <Step Title="Besvar Renovate-testplanene" Where="«Automation»">
                 Hvert testtilfelle i en Renovate-testplan besvares fra repositoriets egne filer (renovate.json, pipeline-YAML). En testplan om et annet repository (for eksempel M2LB.Common) sier det, og hvordan du legger det til.
             </Step>

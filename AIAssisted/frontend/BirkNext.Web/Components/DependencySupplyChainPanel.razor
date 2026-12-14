@@ -1,0 +1,199 @@
+@using BirkNext.Dependencies
+@using BirkNext.Readiness
+@* 2026-12-14 (test-lead audit of an M2LB story): Dependency Review › Build & supply chain. Per reviewed source: packages at different versions
+   inside the source (by module, projects as evidence), indirect packages (lock files, or an honest «not checked»), override references, private
+   packages, build settings that hide problems (NoWarn, audit off …) and vulnerability ignore files. Kit only. The headline is the shared readiness
+   engine's evaluation of DependencySupplyChainFacts — never greener or redder than the rows, and «not known» is never «none». English: a tool page. *@
+<section class="dr-supply-chain" aria-labelledby="dr-sc-heading" data-testid="dr-supply-chain">
+    <h3 id="dr-sc-heading">Build &amp; supply chain</h3>
+    <Alert Severity="@Severity" Live="false" Title="@HeadlineTitle" data-testid="dr-sc-headline" data-state="@Evaluation.State">
+        <p data-testid="dr-sc-summary">@Evaluation.Summary</p>
+    </Alert>
+
+    @for (var index = 0; index < Result.Repositories.Count; index++)
+    {
+        var repo = Result.Repositories[index];
+        var prefix = $"dr-sc-{index}";
+        <div class="dr-sc-repository" data-testid="dr-sc-repository" data-repository="@repo.Repository">
+            @if (Result.Repositories.Count > 1) { <h4 id="@($"{prefix}-h")">@repo.Repository</h4> }
+
+            @* ── 1. Version differences inside this source ── *@
+            <Card Title="Versions inside this source" HeadingLevel="@(Result.Repositories.Count > 1 ? 5 : 4)" Compact="true" Icon="IconName.Layers"
+                  Description="@($"{DependencySupplyChainText.WhyInSourceVersions} {DependencySupplyChainText.VersionLagIsNotVulnerability}")" data-testid="dr-sc-in-source">
+                @if (repo.InSourceVersionDifferences is not { } diffs)
+                {
+                    <EmptyState Compact="true" Icon="IconName.QuestionmarkCircle" Message="Not known: this review was stored before versions inside one source were compared. Run the review again." data-testid="dr-sc-in-source-unknown" />
+                }
+                else if (diffs.Count == 0)
+                {
+                    <EmptyState Compact="true" Icon="IconName.CheckmarkCircle" Message="@($"One exact version per package inside {repo.Repository}.")" data-testid="dr-sc-in-source-none" />
+                }
+                else
+                {
+                    <CheckList Label="@($"Packages at different versions inside {repo.Repository}")">
+                        @foreach (var diff in diffs)
+                        {
+                            <CheckRow Label="@diff.PackageName" TechnicalId="@diff.Manager" TechnicalIdTooltip="Package manager"
+                                      Value="@string.Join(" · ", diff.Versions.Select(v => $"{v.Version}: {v.Projects} project{(v.Projects == 1 ? "" : "s")}"))"
+                                      Detail="@diff.Text" Status="CheckState.Warning" StatusText="Look at"
+                                      StatusTooltip="An observation, not a failure: older modules may still carry what the newer version fixed."
+                                      data-testid="dr-sc-in-source-row" data-package="@diff.PackageName">
+                                <Actions>
+                                    <Details Quiet="true" Summary="@($"Where ({diff.Versions.Sum(v => v.Projects)} projects)")" SummaryTitle="The project files that declare each version, by module">
+                                        @foreach (var version in diff.Versions)
+                                        {
+                                            foreach (var module in version.Modules)
+                                            {
+                                                <FactRow Label="@($"{version.Version} · {module.Module}")" Value="@string.Join(", ", module.Projects)" Tooltip="Project files that declare this version" />
+                                            }
+                                        }
+                                    </Details>
+                                </Actions>
+                            </CheckRow>
+                        }
+                    </CheckList>
+                }
+            </Card>
+
+            @* ── 2. Indirect packages, private packages and overrides ── *@
+            <Card Title="Indirect packages" HeadingLevel="@(Result.Repositories.Count > 1 ? 5 : 4)" Compact="true" Icon="IconName.Branching"
+                  Description="Packages that come in through other packages. They are read from committed lock files; without a lock file they are not checked here." data-testid="dr-sc-indirect">
+                <CheckList Label="@($"Indirect packages of {repo.Repository}")">
+                    @{ var coverage = repo.IndirectCoverage; }
+                    <CheckRow Label="Lock files" Value="@(coverage?.Text ?? "Not known: this review was stored before indirect packages were read")"
+                              Detail="@(coverage is { LockFiles.Count: > 0 } c ? string.Join(", ", c.LockFiles) : coverage?.State == IndirectCheckState.NotChecked ? "No lock file does not mean no advisories: vulnerable indirect packages are not seen." : null)"
+                              Status="@(coverage?.State == IndirectCheckState.Checked ? CheckState.Passed : CheckState.Warning)"
+                              StatusText="@(coverage?.State switch { IndirectCheckState.Checked => "Checked", IndirectCheckState.Partial => "Partly checked", IndirectCheckState.NotChecked => "Not checked", _ => "Not known" })"
+                              StatusTooltip="Indirect packages from lock files are checked against advisories in the dependency health review."
+                              data-testid="dr-sc-indirect-coverage" data-state="@(coverage?.State.ToString() ?? "NotKnown")" />
+                    @foreach (var note in repo.PrivatePackages ?? [])
+                    {
+                        <CheckRow Label="@note.PackageName" Value="@note.Text" TechnicalId="private package"
+                                  TechnicalIdTooltip="Own package family: never looked up in public registries or advisory sources"
+                                  Status="@(note.DependenciesChecked ? CheckState.Info : CheckState.Warning)" StatusText="@(note.DependenciesChecked ? "Read from lock files" : "Not checked")"
+                                  StatusTooltip="Private packages are never looked up publicly; only a lock file shows what they bring in."
+                                  data-testid="dr-sc-private" data-package="@note.PackageName" />
+                    }
+                    @foreach (var o in repo.Overrides ?? [])
+                    {
+                        <CheckRow Label="@($"{o.PackageName}{(o.Version is null ? "" : " " + o.Version)}")" Value="@o.Label" Detail="@o.Reason"
+                                  TechnicalId="@(o.Line > 0 ? $"{o.File}:{o.Line}" : o.File)" TechnicalIdTooltip="Where the reference is declared"
+                                  Status="CheckState.Info" StatusText="@(o.Role == DirectReferenceRole.OverrideOfIndirect ? "Override" : "Maybe override")"
+                                  StatusTooltip="Neutral: a direct reference that raises an indirect version is a normal way to take a fix."
+                                  data-testid="dr-sc-override" data-package="@o.PackageName" data-role="@o.Role" />
+                    }
+                </CheckList>
+                @if (repo.IndirectPackages is { Count: > 0 } indirect)
+                {
+                    <Details Quiet="true" Summary="@($"Indirect packages ({indirect.Count})")" SummaryTestId="dr-sc-indirect-list-toggle"
+                             SummaryTitle="Every package the lock files resolved through another package">
+                        @foreach (var p in indirect.Take(MaxListed))
+                        {
+                            <FactRow Label="@p.PackageId" Value="@p.Version" Secondary="@(p.Private ? "private" : null)" SecondaryTooltip="Never looked up publicly"
+                                     Tooltip="@string.Join(", ", p.LockFiles)" data-testid="dr-sc-indirect-package" />
+                        }
+                        @if (indirect.Count > MaxListed) { <p class="dr-muted">@(indirect.Count - MaxListed) more are in the stored review and the dependency health review.</p> }
+                    </Details>
+                }
+            </Card>
+
+            @* ── 3. Build settings that hide problems ── *@
+            <Card Title="Build settings" HeadingLevel="@(Result.Repositories.Count > 1 ? 5 : 4)" Compact="true" Icon="IconName.Wrench"
+                  Description="Warnings that are switched off and NuGet audit settings, per project, from the csproj, Directory.Build.props/.targets and Directory.Packages.props." data-testid="dr-sc-build">
+                @if (repo.BuildSettings is not { } settings || repo.BuildSettingFindings is not { } findings)
+                {
+                    <EmptyState Compact="true" Icon="IconName.QuestionmarkCircle" Message="Not known: the source was imported before build settings were read. Import it again." data-testid="dr-sc-build-unknown" />
+                }
+                else
+                {
+                    @if (findings.Count == 0)
+                    {
+                        <EmptyState Compact="true" Icon="IconName.CheckmarkCircle" Message="No build setting hides NuGet warnings or turns the audit off." data-testid="dr-sc-build-none" />
+                    }
+                    else
+                    {
+                        <CheckList Label="@($"Build settings worth a look in {repo.Repository}")">
+                            @foreach (var f in findings)
+                            {
+                                <CheckRow Label="@f.Text" LabelTooltip="@f.Meaning" Value="@f.Meaning" TechnicalId="@f.File" TechnicalIdTooltip="Where the setting is read from"
+                                          Tags="@(f.TestProject ? TestProjectTag : null)" TagsTooltip="Only used to test the code; not shipped"
+                                          Status="@(f.Concern == BuildSettingConcern.Attention ? CheckState.Warning : CheckState.Info)"
+                                          StatusText="@(f.Concern == BuildSettingConcern.Attention ? "Look at" : "Context")"
+                                          StatusTooltip="@(f.Concern == BuildSettingConcern.Attention ? "Hides vulnerability evidence or turns the audit off or down." : "Worth knowing; it does not hide vulnerability warnings.")"
+                                          MoreLabel="more" data-testid="dr-sc-build-finding" data-code="@f.Code" data-concern="@f.Concern" />
+                            }
+                        </CheckList>
+                    }
+                    var withSettings = settings.Where(s => s.HasSettings).ToList();
+                    @if (withSettings.Count > 0)
+                    {
+                        <Details Quiet="true" Summary="@($"Projects with warning or audit settings ({withSettings.Count} of {settings.Count})")" SummaryTestId="dr-sc-build-projects-toggle"
+                                 SummaryTitle="Every project that sets NoWarn, WarningsNotAsErrors, TreatWarningsAsErrors or a NuGet audit setting">
+                            @foreach (var s in withSettings)
+                            {
+                                <FactRow Label="@s.Name" Value="@s.Text" Secondary="@s.Module" SecondaryTooltip="Module" Tooltip="@string.Join(", ", s.Files)" data-testid="dr-sc-build-project" />
+                            }
+                        </Details>
+                    }
+                }
+            </Card>
+
+            @* ── 4. Vulnerability ignore files ── *@
+            <Card Title="Vulnerability ignore files" HeadingLevel="@(Result.Repositories.Count > 1 ? 5 : 4)" Compact="true" Icon="IconName.EyeSlash"
+                  Description="Advisories the project has accepted. An advisory that is found and listed here is shown as «Ignored by the project's ignore file», never hidden." data-testid="dr-sc-ignore">
+                @if (repo.IgnoreFiles is not { } report)
+                {
+                    <EmptyState Compact="true" Icon="IconName.QuestionmarkCircle" Message="Not known: the source was imported before ignore files were read. Import it again." data-testid="dr-sc-ignore-unknown" />
+                }
+                else if (report.Files.Count == 0)
+                {
+                    <EmptyState Compact="true" Icon="IconName.Information" Message="@report.Text" data-testid="dr-sc-ignore-none" />
+                }
+                else
+                {
+                    <CheckList Label="@($"Vulnerability ignore files in {repo.Repository}")" data-testid="dr-sc-ignore-list" data-text="@report.Text">
+                        @foreach (var file in report.Files)
+                        {
+                            var entries = report.Entries.Where(e => e.File == file.Path && (e.Kind == file.Kind || file.Kind is "Renovate configuration" or "NuGetAuditSuppress (MSBuild)")).ToList();
+                            <CheckRow Label="@file.Path" TechnicalId="@file.Kind" Value="@(file.ActiveEntries == 0 ? DependencySupplyChainText.NoActiveExceptions : $"{file.ActiveEntries} active exception{(file.ActiveEntries == 1 ? "" : "s")}: {string.Join(", ", entries.Select(e => e.Id))}")"
+                                      Status="@(file.ActiveEntries == 0 ? CheckState.Passed : CheckState.Warning)" StatusText="@(file.ActiveEntries == 0 ? "No exceptions" : "Exceptions")"
+                                      StatusTooltip="@(file.ActiveEntries == 0 ? "The file only holds comments." : "Accepted by the project: these advisories do not fail its checks.")"
+                                      data-testid="dr-sc-ignore-file" data-path="@file.Path" data-entries="@file.ActiveEntries">
+                                <Actions>
+                                    @foreach (var e in entries)
+                                    {
+                                        <FactRow Label="@e.Id" Value="@(string.Join(" · ", new[] { e.PackageId, e.Until is null ? null : $"re-evaluate by {e.Until}", e.Reason }.Where(x => x is { Length: > 0 })))"
+                                                 Secondary="@(e.Line > 0 ? $"line {e.Line}" : null)" data-testid="dr-sc-ignore-entry" data-id="@e.Id" />
+                                    }
+                                </Actions>
+                            </CheckRow>
+                        }
+                    </CheckList>
+                }
+            </Card>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DependencyReviewResult Result { get; set; } = new();
+
+    private const int MaxListed = 200;
+    private static readonly IReadOnlyList<string> TestProjectTag = ["Test project"];
+
+    private ReadinessEvaluation Evaluation => DependencySupplyChainFacts.Evaluate(Result);
+
+    private AlertSeverity Severity => Evaluation.State switch
+    {
+        ReadinessState.Ready => AlertSeverity.Success,
+        ReadinessState.ReadyWithLimits => AlertSeverity.Warning,
+        _ => AlertSeverity.Info,
+    };
+
+    private string HeadlineTitle => Evaluation.Limits.Count switch
+    {
+        0 => "Nothing to look at",
+        1 => "1 thing to look at",
+        var n => $"{n} things to look at",
+    };
+}

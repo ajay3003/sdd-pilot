@@ -53,7 +53,10 @@ public static class SourceDependencyEvidenceExtractor
         var (files, error) = DependencyReviewService.ReadArchive(fileName, bytes);
         if (error is not null) return (null, error);
         var evidence = FromFiles(repository, files) with { UnsupportedManifests = DependencyInventory.UnsupportedManifests(bytes) };
-        return (evidence with { PublicApi = PublicApiExtractor.From(bytes, evidence.PublishedPackages), CodeUse = PackageCodeUseExtractor.From(bytes, evidence.Dependencies) }, null);
+        var codeUse = PackageCodeUseExtractor.From(bytes, evidence.Dependencies);
+        // 2026-12-14: overrides again now the code use is known («not used directly» makes an override certain).
+        var supplyChain = evidence.SupplyChain! with { Overrides = SupplyChainEvidence.Overrides(files, evidence.Dependencies, codeUse) };
+        return (evidence with { PublicApi = PublicApiExtractor.From(bytes, evidence.PublishedPackages), CodeUse = codeUse, SupplyChain = supplyChain }, null);
     }
 
     public static SourceDependencyEvidence FromFiles(string repository, IReadOnlyList<RepositoryFile> files)
@@ -68,6 +71,7 @@ public static class SourceDependencyEvidenceExtractor
             Dependencies = dependencies, Managers = managers.Select(m => new SourceManagerFiles(m.Manager, m.Files)).ToList(), RenovateFiles = renovate,
             Automation = DependencyReviewBuilder.AutomationEvidence(files), PublishedPackages = PublishedPackages(files), ExternalProjectReferences = ExternalReferences(files),
             LockFiles = [.. lockFiles.Select(l => l.Path)], ResolvedPackages = [.. lockFiles.SelectMany(l => l.Packages).Take(MaxResolvedPackages)],
+            SupplyChain = SupplyChainEvidence.From(files, dependencies),
         };
     }
 
