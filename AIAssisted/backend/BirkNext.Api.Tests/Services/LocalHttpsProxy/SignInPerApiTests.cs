@@ -73,14 +73,14 @@ public sealed class SignInPerApiTests
         var notReady = new UnattendedApiTokenProvider.Applicability(false, "Unattended login is not ready (Not verified).", null, SwitchedOn: true);
         var off = new UnattendedApiTokenProvider.Applicability(false, "Unattended login is not ready (Disabled).", null, SwitchedOn: false);
 
-        ApiCaseDirectRunService.ChooseSignIn(ExecutionAuthenticationKind.ClientCredentials, ready, true).Kind.Should().Be(ExecutionAuthenticationKind.ClientCredentials);
-        ApiCaseDirectRunService.ChooseSignIn(null, ready, true).Should().Be((ExecutionAuthenticationKind.UnattendedLogin, "unattended login (testbruker01@example.no)", (string?)null));
-        var stopped = ApiCaseDirectRunService.ChooseSignIn(null, notReady, attendedActive: true);
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(ExecutionAuthenticationKind.ClientCredentials, ready, true).Kind.Should().Be(ExecutionAuthenticationKind.ClientCredentials);
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(null, ready, true).Should().Be((ExecutionAuthenticationKind.UnattendedLogin, "unattended login (testbruker01@example.no)", (string?)null));
+        var stopped = BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(null, notReady, attendedActive: true);
         stopped.Kind.Should().Be(ExecutionAuthenticationKind.UnattendedLogin);
         stopped.NotPossible.Should().Contain("Not verified").And.Contain("System Settings");
-        ApiCaseDirectRunService.ChooseSignIn(null, off, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
-        ApiCaseDirectRunService.ChooseSignIn(null, off, false).Kind.Should().Be(ExecutionAuthenticationKind.None);
-        ApiCaseDirectRunService.ChooseSignIn(null, null, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(null, off, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(null, off, false).Kind.Should().Be(ExecutionAuthenticationKind.None);
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseSignIn(null, null, true).Kind.Should().Be(ExecutionAuthenticationKind.AttendedSession);
     }
 
     [Fact]

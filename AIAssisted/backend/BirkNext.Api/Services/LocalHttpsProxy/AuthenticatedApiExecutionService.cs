@@ -51,11 +51,27 @@ public interface IAuthenticatedApiExecutionService
     Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Resending calls is not supported in this host.");
 
+    /// <summary>2026-12-14 (common sign-in engine): the review requests above with a sign-in the engine gives (Unattended / Service credential), no proxy.</summary>
+    Task<AuthenticatedApiExecutionResult> ExecuteRestWithSignInAsync(ReviewSignIn signIn, string method, string url, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Engine sign-in is not supported in this host.");
+    Task<AuthenticatedApiExecutionResult> ExecuteGraphQlQueryWithSignInAsync(ReviewSignIn signIn, string endpointUrl, string query, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Engine sign-in is not supported in this host.");
+    Task<AuthenticatedGraphQlSchemaOutcome> ExecuteGraphQlIntrospectionWithSignInAsync(ReviewSignIn signIn, string endpointUrl, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Engine sign-in is not supported in this host.");
+    Task<AuthenticatedApiExecutionResult> ExecuteSafeRequestWithSignInAsync(ReviewSignIn signIn, ApiQuality.Fuzzing.ApiSafeRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Engine sign-in is not supported in this host.");
+
     /// <summary>2026-12-10: the same read-only request with a caller-given host scope and sign-in (API cases sent from the case itself).</summary>
     Task<InspectionExchange> SendReadOnlyAsync(ApprovedHostSet scope, string method, string url, string? graphQlBody,
         Func<HttpRequestMessage, CancellationToken, Task<IReadOnlyCollection<string>>> signIn, string credentialLabel, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Sending calls is not supported in this host.");
 }
+
+/// <summary>
+/// 2026-12-14 (common sign-in engine): where a review request may go and how it is signed in — the proxy session (attended) or the engine's
+/// headless sign-in. <paramref name="Apply"/> puts the credential on the request or throws <see cref="AuthenticatedContextUnavailableException"/>.
+/// </summary>
+public sealed record ReviewSignIn(ApprovedHostSet Scope, Func<HttpRequestMessage, CancellationToken, Task> Apply, ReviewExecutionMode Mode);
 
 /// <summary>One request/response exchange made for the call inspector, as raw parts (credential already replaced). Memory only.</summary>
 public sealed class InspectionExchange
@@ -142,21 +158,30 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         return await SendAsync(message, graphQl: true, cancellationToken);
     }
 
-    public async Task<AuthenticatedApiExecutionResult> ExecuteRestForProfileAsync(string profileId, string contextFingerprint, string method, string url, CancellationToken cancellationToken = default)
+    /// <summary>The proxy session of one environment as a review sign-in (throws when it has no current context).</summary>
+    private ReviewSignIn ProxySignIn(string profileId, string contextFingerprint) => BirkNext.Api.Services.SignIn.AttendedProxyCredential.ReviewSignIn(_store, profileId, contextFingerprint);
+
+    public Task<AuthenticatedApiExecutionResult> ExecuteRestForProfileAsync(string profileId, string contextFingerprint, string method, string url, CancellationToken cancellationToken = default) =>
+        ExecuteRestWithSignInAsync(ProxySignIn(profileId, contextFingerprint), method, url, cancellationToken);
+
+    public async Task<AuthenticatedApiExecutionResult> ExecuteRestWithSignInAsync(ReviewSignIn signIn, string method, string url, CancellationToken cancellationToken = default)
     {
-        var scope = ScopeForProfile(profileId, contextFingerprint);
+        var scope = signIn.Scope;
         if (string.IsNullOrWhiteSpace(method) || !SafeMethods.Contains(method.Trim()))
             throw new ArgumentException("Only GET, HEAD and OPTIONS are allowed for authenticated REST checks in this phase; no request may mutate DEV data.");
         var uri = ApprovedUriForProfile(scope, url);
         using var message = new HttpRequestMessage(new HttpMethod(method.Trim().ToUpperInvariant()), uri);
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        ApplyForProfile(profileId, contextFingerprint, message);
+        await signIn.Apply(message, cancellationToken);
         return await SendAsync(message, graphQl: false, cancellationToken);
     }
 
-    public async Task<AuthenticatedApiExecutionResult> ExecuteGraphQlQueryForProfileAsync(string profileId, string contextFingerprint, string endpointUrl, string query, CancellationToken cancellationToken = default)
+    public Task<AuthenticatedApiExecutionResult> ExecuteGraphQlQueryForProfileAsync(string profileId, string contextFingerprint, string endpointUrl, string query, CancellationToken cancellationToken = default) =>
+        ExecuteGraphQlQueryWithSignInAsync(ProxySignIn(profileId, contextFingerprint), endpointUrl, query, cancellationToken);
+
+    public async Task<AuthenticatedApiExecutionResult> ExecuteGraphQlQueryWithSignInAsync(ReviewSignIn signIn, string endpointUrl, string query, CancellationToken cancellationToken = default)
     {
-        var scope = ScopeForProfile(profileId, contextFingerprint);
+        var scope = signIn.Scope;
         ManagedEdgePolicy.QueryOnly(query);
         var uri = ApprovedUriForProfile(scope, endpointUrl);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri)
@@ -165,13 +190,16 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         };
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        ApplyForProfile(profileId, contextFingerprint, message);
+        await signIn.Apply(message, cancellationToken);
         return await SendAsync(message, graphQl: true, cancellationToken);
     }
 
-    public async Task<AuthenticatedApiExecutionResult> ExecuteSafeRequestForProfileAsync(string profileId, string contextFingerprint, ApiQuality.Fuzzing.ApiSafeRequest request, CancellationToken cancellationToken = default)
+    public Task<AuthenticatedApiExecutionResult> ExecuteSafeRequestForProfileAsync(string profileId, string contextFingerprint, ApiQuality.Fuzzing.ApiSafeRequest request, CancellationToken cancellationToken = default) =>
+        ExecuteSafeRequestWithSignInAsync(ProxySignIn(profileId, contextFingerprint), request, cancellationToken);
+
+    public async Task<AuthenticatedApiExecutionResult> ExecuteSafeRequestWithSignInAsync(ReviewSignIn signIn, ApiQuality.Fuzzing.ApiSafeRequest request, CancellationToken cancellationToken = default)
     {
-        var scope = ScopeForProfile(profileId, contextFingerprint);
+        var scope = signIn.Scope;
         var graphQl = request.GraphQlQuery is not null;
         var hasBody = request.Body is not null || request.BodyApproval is not null;
         if (hasBody)
@@ -214,7 +242,7 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
                 throw new ArgumentException($"The header {name} is not allowed for safe fuzzing.");
             if (!message.Headers.TryAddWithoutValidation(name, value)) throw new ArgumentException($"The header {name} could not be set.");
         }
-        ApplyForProfile(profileId, contextFingerprint, message);
+        await signIn.Apply(message, cancellationToken);
         return await SendAsync(message, graphQl, cancellationToken, request.ReadMarkers);
     }
 
@@ -242,9 +270,12 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         """;
     private const long MaxSchemaBytes = 4 * 1024 * 1024;
 
-    public async Task<AuthenticatedGraphQlSchemaOutcome> ExecuteGraphQlIntrospectionForProfileAsync(string profileId, string contextFingerprint, string endpointUrl, CancellationToken cancellationToken = default)
+    public Task<AuthenticatedGraphQlSchemaOutcome> ExecuteGraphQlIntrospectionForProfileAsync(string profileId, string contextFingerprint, string endpointUrl, CancellationToken cancellationToken = default) =>
+        ExecuteGraphQlIntrospectionWithSignInAsync(ProxySignIn(profileId, contextFingerprint), endpointUrl, cancellationToken);
+
+    public async Task<AuthenticatedGraphQlSchemaOutcome> ExecuteGraphQlIntrospectionWithSignInAsync(ReviewSignIn signIn, string endpointUrl, CancellationToken cancellationToken = default)
     {
-        var scope = ScopeForProfile(profileId, contextFingerprint);
+        var scope = signIn.Scope;
         ManagedEdgePolicy.QueryOnly(IntrospectionQuery);
         var uri = ApprovedUriForProfile(scope, endpointUrl);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri)
@@ -253,7 +284,7 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         };
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
-        ApplyForProfile(profileId, contextFingerprint, message);
+        await signIn.Apply(message, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -280,17 +311,12 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         catch (JsonException) { }
         return new AuthenticatedGraphQlSchemaOutcome
         {
-            Status = AuthenticatedExecutionStatus.Executed, Mode = ReviewExecutionMode.AuthenticatedViaLocalHttpsProxy, StatusCode = status,
+            Status = AuthenticatedExecutionStatus.Executed, Mode = signIn.Mode, StatusCode = status,
             IntrospectionDisabled = schemaJson is null && disabled, SchemaJson = schemaJson, ElapsedMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1),
             GraphQlServerFingerprints = schemaJson is null ? ApiQuality.GraphQlServerFingerprints.From(text) : [],
             Message = schemaJson is not null ? $"HTTP {status}; introspection schema returned." : disabled ? $"HTTP {status}; introspection is disabled or rejected." : $"HTTP {status}; response was not a GraphQL result document.",
         };
     }
-
-    private ApprovedHostSet ScopeForProfile(string profileId, string contextFingerprint) =>
-        ((ITransientCredentialSink)_store).ScopeOf(profileId, contextFingerprint)
-        ?? throw new AuthenticatedContextUnavailableException(AuthenticatedExecutionStatus.NoContext,
-            "Authenticated API context unavailable. Perform an authenticated action in the browser through the proxy first.");
 
     private static Uri ApprovedUriForProfile(ApprovedHostSet scope, string? url)
     {
@@ -301,16 +327,6 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         return uri;
     }
 
-    private void ApplyForProfile(string profileId, string contextFingerprint, HttpRequestMessage message)
-    {
-        // Re-validate at execution time: the context may have expired or been invalidated since the review was planned.
-        if (!_store.IsAuthenticatedApiContextAvailable(profileId, contextFingerprint))
-            throw new AuthenticatedContextUnavailableException(AuthenticatedExecutionStatus.Expired,
-                "Authenticated API session expired or was invalidated. Continue using the target application in the proxy-configured browser to refresh the session.");
-        if (!((ITransientCredentialSink)_store).TryApply(profileId, contextFingerprint, message))
-            throw new AuthenticatedContextUnavailableException(AuthenticatedExecutionStatus.OutOfScope, "The authenticated API context does not cover this request.");
-    }
-
     private static Uri ApprovedUri(ApprovedHostSet scope, string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || !scope.ContainsUri(uri))
@@ -318,13 +334,8 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         return uri;
     }
 
-    private void Apply(LocalHttpsProxySessionRequest session, HttpRequestMessage message)
-    {
-        if (!_store.IsAuthenticatedApiContextAvailable(session.ProfileId, session.ContextFingerprint))
-            throw new InvalidOperationException("Authenticated API context unavailable. Perform an authenticated action in the browser through the proxy first.");
-        if (!((ITransientCredentialSink)_store).TryApply(session.ProfileId, session.ContextFingerprint, message))
-            throw new InvalidOperationException("The authenticated API context does not cover this request.");
-    }
+    private void Apply(LocalHttpsProxySessionRequest session, HttpRequestMessage message) =>
+        BirkNext.Api.Services.SignIn.AttendedProxyCredential.ApplyForSession(_store, session.ProfileId, session.ContextFingerprint, message);
 
     private async Task<AuthenticatedApiExecutionResult> SendAsync(HttpRequestMessage message, bool graphQl, CancellationToken cancellationToken, bool readMarkers = false)
     {

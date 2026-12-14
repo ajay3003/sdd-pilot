@@ -279,7 +279,8 @@ public sealed record ApiReviewRunRequest
     public ApiReviewEnvironmentSnapshot Environment { get; init; } = new();
     public AuthenticatedReviewIdentity Identity { get; init; } = new(AuthenticatedTestingMethod.ManagedEdgeCdp, null, null);
     /// <summary>The authentication mode selected for this run (shared runtime authentication). Auto keeps the environment's method; None runs
-    /// public checks only; Unattended is unsupported for API checks. Recorded with the run; never switched during it.</summary>
+    /// public checks only; Unattended and Service credential are signed in by the backend sign-in engine (2026-12-14). Recorded with the run;
+    /// never switched during it.</summary>
     public BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode AuthenticationMode { get; init; }
     public List<ApiReviewTarget> Targets { get; init; } = [];
     public ApiReviewPolicy Policy { get; init; } = new();

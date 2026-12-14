@@ -19,7 +19,9 @@ public static class ApiReviewWorkflow
         var protectedCount = selected.Count(t => t.AuthRequired);
         var withContract = selected.Count(t => !string.IsNullOrWhiteSpace(t.ContractSource));
         var mode = authentication?.Effective;
-        var modeReaches = mode is null or RuntimeAuthenticationMode.Auto or RuntimeAuthenticationMode.Attended;
+        // 2026-12-14 (common sign-in engine): every mode but None reaches protected targets; whether it can is the engine's live answer.
+        var modeReaches = mode is not RuntimeAuthenticationMode.None;
+        var headless = mode is RuntimeAuthenticationMode.Unattended or RuntimeAuthenticationMode.ServiceCredential;
         var steps = new List<GuidedStep>
         {
             targets.Count == 0
@@ -41,8 +43,12 @@ public static class ApiReviewWorkflow
                         $"{protectedCount} selected target{(protectedCount == 1 ? " requires" : "s require")} authentication; with {mode} {(protectedCount == 1 ? "it is" : "they are")} blocked before execution, never passed."
                         + (capabilities?.AuthenticatedApi == true ? " A verified attended session is available: select Attended to use it." : ""))
                     : capabilities?.AuthenticatedApi == true
-                        ? new("authentication", "Configure authentication", GuidedStepState.Done, $"{mode?.ToString() ?? "Auto"} · session available",
-                            "The authenticated API context captured by the Local HTTPS proxy is used for protected targets; its value is never shown or copied.")
+                        ? new("authentication", "Configure authentication", GuidedStepState.Done, $"{RuntimeAuthenticationPolicy.ModeLabel(mode ?? RuntimeAuthenticationMode.Auto)} · {(headless ? "signed in by BirkNext" : "session available")}",
+                            headless ? "BirkNext signs in to each protected API for the run (memory only); the token is never shown or copied."
+                                : "The authenticated API context captured by the Local HTTPS proxy is used for protected targets; its value is never shown or copied.")
+                    : headless
+                        ? new("authentication", "Configure authentication", GuidedStepState.Current, $"{RuntimeAuthenticationPolicy.ModeLabel(mode!.Value)} · blocked",
+                            capabilities?.Reason ?? "The sign-in could not be checked.")
                         : new("authentication", "Configure authentication", GuidedStepState.Current, "No authenticated context",
                             $"{protectedCount} selected target{(protectedCount == 1 ? " requires" : "s require")} authentication and no authenticated API context exists; the readiness card below links to Authentication setup."));
 

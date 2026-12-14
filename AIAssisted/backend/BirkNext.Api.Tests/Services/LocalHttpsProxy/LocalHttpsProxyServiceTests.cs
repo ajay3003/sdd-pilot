@@ -379,6 +379,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         services.AddSingleton<IApiEnvironmentSafetyPolicy>(ApiEnvironmentSafetyPolicy.Default);
         services.AddSingleton(_store);
         services.AddSingleton(sp => new ExecutionCredentialResolver(_store, null, sp.GetRequiredService<IHttpClientFactory>()));
+        services.AddSingleton<BirkNext.Api.Services.SignIn.RuntimeSignInEngine>();
         services.AddSingleton<ExecutionRunService>();
         return services.BuildServiceProvider();
     }

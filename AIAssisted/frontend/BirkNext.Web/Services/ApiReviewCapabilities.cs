@@ -73,8 +73,12 @@ public static class ApiReviewCapabilities
         {
             case RuntimeAuthenticationMode.None:
                 return new(Active, label, ApiReviewCapabilityState.NotSelected, "Authentication None selected: protected operations are skipped, not passed.");
-            case RuntimeAuthenticationMode.Unattended:
-                return new(Active, label, ApiReviewCapabilityState.NotAvailable, "Unattended login is not supported for API checks: it produces a browser session, not API credentials.");
+            // 2026-12-14 (common sign-in engine): Unattended and Service credential are signed in by the backend engine; the live answer is its own.
+            case RuntimeAuthenticationMode.Unattended or RuntimeAuthenticationMode.ServiceCredential:
+                var mode = RuntimeAuthenticationPolicy.ModeLabel(authentication!.Effective);
+                return live?.AuthenticatedApi == true
+                    ? new(Active, label, ApiReviewCapabilityState.Ready, $"{Count(protectedTargets)} signed in by BirkNext ({mode}; checked again before each request).")
+                    : new(Active, label, ApiReviewCapabilityState.AuthenticationRequired, $"{mode}: {live?.Reason ?? "the sign-in could not be checked."} {Count(protectedTargets)} will be skipped.", "Open Authentication setup", href);
         }
         if (live?.AuthenticatedApi == true)
             return new(Active, label, ApiReviewCapabilityState.Ready, $"{Count(protectedTargets)} with a current authenticated context (verified by the backend before each request).");

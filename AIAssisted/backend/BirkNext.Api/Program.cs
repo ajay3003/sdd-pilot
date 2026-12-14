@@ -424,6 +424,7 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.BrowserAuthenticat
 builder.Services.AddScoped<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>();
 // 2026-12-10: the API sign-in the application sends after the unattended login (AQR cases, Contract Testing); memory only.
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>();
+builder.Services.AddSingleton<BirkNext.Api.Services.SignIn.IUnattendedApiTokens>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>());
 builder.Services.AddScoped<BirkNext.Api.Services.RuntimeAuthentication.RuntimeAuthenticationResolver>();
 
 // Interactive authenticated review is local-workstation-only and disabled by default.
@@ -783,6 +784,10 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.ExecutionEvidence.
 builder.Services.AddHttpClient(BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver.TokenClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(BirkNext.Api.Services.ContractAnalysis.ContractSourcePolicy.CreateHandler);
 builder.Services.AddSingleton<BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver>();
+// 2026-12-14 (user: «Build common engine»): THE sign-in engine every tool asks for an API credential (Attended / Unattended / Service credential / None).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(sp.GetRequiredService<BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver>(),
+    sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore>(), sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.TransientAuthenticatedApiContextStore>(),
+    sp.GetService<BirkNext.Api.Services.SignIn.IUnattendedApiTokens>(), sp.GetService<BirkNext.Api.Services.ApiQuality.IApiEnvironmentSafetyPolicy>()));
 builder.Services.AddSingleton<BirkNext.Api.Services.ExecutionEvidence.ExecutionRunService>();
 builder.Services.AddHostedService<BirkNext.Api.Services.ExecutionEvidence.ExecutionEvidenceRecoveryService>();
 // Contract-Driven Testing: the contract registry (immutable versions) and contract tests, which run through ExecutionRunService above.
@@ -847,8 +852,7 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.GatewayReview.Gate
 builder.Services.AddScoped<BirkNext.Api.Services.GatewayReview.IGatewayReviewService>(sp => new BirkNext.Api.Services.GatewayReview.GatewayReviewService(
     sp.GetRequiredService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>(), sp.GetRequiredService<BirkNext.Api.Services.GatewayReview.GatewayCheckRunStore>(),
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiAreaStore>(),
-    sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore>(), sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ExecutionCredentialResolver>(),
-    sp.GetService<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>(), sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.TransientAuthenticatedApiContextStore>()));
+    sp.GetService<BirkNext.Api.Services.SignIn.RuntimeSignInEngine>(), sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.TransientAuthenticatedApiContextStore>()));
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.DeliveryEvidenceService>();
 // 2026-12-14 Resilience overview: one adapter per layer. Messaging comes from Messaging Review (the same review builder and cache entry);
 // Gateway is a stub («Not reviewed yet») until Gateway Review is wired: replace the stub registration with the real source then.

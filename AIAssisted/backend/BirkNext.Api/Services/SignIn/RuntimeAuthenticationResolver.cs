@@ -13,7 +13,9 @@ namespace BirkNext.Api.Services.RuntimeAuthentication;
 /// never assumed); unattended state is the validated unattended login, only for the application it is configured for. Reading state
 /// never starts a browser, a login or the proxy, and nothing returned is a credential.
 /// </summary>
-public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery proxy, UnattendedLoginService unattended)
+/// <remarks>2026-12-14: part of the common sign-in engine (Services/SignIn); also reads the environment's API credentials for the Service credential mode.</remarks>
+public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery proxy, UnattendedLoginService unattended,
+    BirkNext.Api.Services.ExecutionEvidence.ApiServiceCredentialStore? service = null)
 {
     public IReadOnlyList<RuntimeAuthenticationResolution> Resolve(IEnumerable<RuntimeAuthenticationRequest> requests)
     {
@@ -39,11 +41,18 @@ public sealed class RuntimeAuthenticationResolver(ILocalHttpsProxyStatusQuery pr
             Attended = attended, AttendedReason = attendedReason, AttendedExpiresAt = expiresAt,
             AttendedIdentity = operation.AttendedSource == AttendedAuthenticationSource.LocalHttpsProxy ? "Your browser session (via the Local HTTPS proxy)" : "Your browser session",
             Unattended = state, UnattendedReason = reason, UnattendedIdentity = identity,
+            Service = Service(request) is { Count: > 0 } ? RuntimeAuthenticationState.Configured : RuntimeAuthenticationState.NotConfigured,
+            ServiceReason = Service(request) is { Count: > 0 } saved
+                ? $"{saved.Count} API credential{(saved.Count == 1 ? "" : "s")} saved ({string.Join(", ", saved.Select(c => c.ApiArea ?? "every API"))}): each call uses its API area's credential."
+                : "No API credential is configured for this environment. Add one in Target Environments › Authentication › API credentials.",
             UnattendedLabel = state == RuntimeAuthenticationState.Failed && view is { Configured: true, Enabled: true, State: UnattendedLoginState.ValidationFailed }
                 && BrowserAuthenticationText.Cause(view.LastValidation) is var cause && cause != UnattendedBlockCause.None
                     ? view.ConnectionStatusLabel : null,
         };
     }
+
+    private IReadOnlyList<BirkNext.ExecutionEvidence.ApiServiceCredentialView> Service(RuntimeAuthenticationRequest request) =>
+        service is null || string.IsNullOrWhiteSpace(request.EnvironmentId) ? [] : service.List(request.EnvironmentId);
 
     private (RuntimeAuthenticationState, string, DateTimeOffset?) Attended(RuntimeAuthenticationOperation operation, RuntimeAuthenticationRequest request)
     {

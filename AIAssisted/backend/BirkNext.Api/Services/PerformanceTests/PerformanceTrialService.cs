@@ -108,7 +108,8 @@ public sealed partial class PerformanceTrialService(IHttpClientFactory clients, 
             message.Content.Headers.ContentType = MediaTypeHeaderValue.TryParse(headers.FirstOrDefault(h => h.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value.Value ?? contentType, out var mt) ? mt : null;
         }
 
-        if (useApiCredential && PerformanceApiCredential.Apply(services.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>(), d.EnvironmentId, identity, message) is { } credentialProblem)
+        if (useApiCredential && await PerformanceApiCredential.ApplyAsync(services.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>(), d.EnvironmentId, identity, message,
+                services.GetService<SignIn.RuntimeSignInEngine>(), ct) is { } credentialProblem)
             return step with { State = TrialStepState.Blocked, Reason = credentialProblem };
 
         var client = clients.CreateClient(ClientName);

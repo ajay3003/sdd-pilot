@@ -114,8 +114,8 @@ public sealed class GatewayCheckRunStore
 }
 
 public sealed class GatewayReviewService(IReviewSourceEvidenceProvider sources, GatewayCheckRunStore runs, IHttpClientFactory http,
-    ApiAreaStore? areas = null, ApiServiceCredentialStore? serviceCredentials = null, ExecutionCredentialResolver? credentials = null,
-    UnattendedApiTokenProvider? unattended = null, TransientAuthenticatedApiContextStore? attended = null, TimeProvider? clock = null) : IGatewayReviewService
+    ApiAreaStore? areas = null, BirkNext.Api.Services.SignIn.RuntimeSignInEngine? signIn = null, TransientAuthenticatedApiContextStore? attended = null,
+    TimeProvider? clock = null) : IGatewayReviewService
 {
     public const string HttpClientName = "gateway-review";
     private const int RequestTimeoutMs = 15_000;
@@ -197,15 +197,15 @@ public sealed class GatewayReviewService(IReviewSourceEvidenceProvider sources, 
         if (check.SignIn == "area" && areas?.For(request.EnvironmentId, url.ToString()) is { } area)
         {
             if (!area.Supported) return new(check, GatewayCheckOutcome.NotRun, ApiAreaRules.NotSupportedMessage(area), []);
-            if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && serviceCredentials?.For(request.EnvironmentId, url.ToString()) is null)
+            if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && signIn?.ServiceCredential(request.EnvironmentId, url.ToString()) is null)
                 return new(check, GatewayCheckOutcome.NotRun, ApiAreaRules.NeedsCredentialMessage(area), []);
         }
         var (kind, label, notPossible) = check.SignIn switch
         {
             "none" => (ExecutionAuthenticationKind.None, "no sign-in", (string?)null),
-            "own" => ApiCaseDirectRunService.ChooseAreaSignIn(null, unattended?.For(request.TargetUrl ?? request.BaseUrl), AttendedActive(request)),
-            _ => ApiCaseDirectRunService.ChooseAreaSignIn(serviceCredentials?.For(request.EnvironmentId, url.ToString()) is { } c ? (c.Kind, c.ApiArea) : null,
-                unattended?.For(request.TargetUrl ?? request.BaseUrl), AttendedActive(request)),
+            "own" => BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseAreaSignIn(null, signIn?.Unattended(request.TargetUrl ?? request.BaseUrl), AttendedActive(request)),
+            _ => BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseAreaSignIn(signIn?.ServiceCredential(request.EnvironmentId, url.ToString()),
+                signIn?.Unattended(request.TargetUrl ?? request.BaseUrl), AttendedActive(request)),
         };
         if (check.SignIn != "none" && (kind == ExecutionAuthenticationKind.None || notPossible is not null))
             return new(check, GatewayCheckOutcome.NotRun, notPossible is not null ? $"Not sent: {notPossible}" : "Not sent: no sign-in is set up for this area (Target Environments → Authentication: an API credential, the unattended login or the attended session).", []);
@@ -259,14 +259,14 @@ public sealed class GatewayReviewService(IReviewSourceEvidenceProvider sources, 
         message.Headers.TryAddWithoutValidation("X-BirkNext-Client", "gateway-review");
         if (extra is { } h) message.Headers.TryAddWithoutValidation(h.Name, h.Value);
         IReadOnlyCollection<string> signed = [];
-        if (kind != ExecutionAuthenticationKind.None && credentials is not null)
+        if (kind != ExecutionAuthenticationKind.None && signIn is not null)
         {
             var run = new ExecutionRunRequest
             {
                 EnvironmentId = request.EnvironmentId, Authentication = kind, ProfileId = request.EnvironmentId, ContextFingerprint = request.ContextFingerprint,
                 EnvironmentType = request.EnvironmentType, TargetUrl = request.TargetUrl ?? request.BaseUrl,
             };
-            var applied = await credentials.ApplyAsync(run, message, ct);
+            var applied = await signIn.ApplyAsync(run, message, ct);
             if (applied.Problem is { } problem) return Evidence(message, signed, label, null, new Dictionary<string, string>(), null, 0, $"sign-in not applied: {problem}");
             signed = applied.Headers;
         }

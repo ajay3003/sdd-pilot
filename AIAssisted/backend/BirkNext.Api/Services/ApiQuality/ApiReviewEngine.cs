@@ -61,6 +61,16 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
     {
         if (!publicClient.DefaultRequestHeaders.Contains(NetworkEvidencePolicy.ProvenanceHeader)) publicClient.DefaultRequestHeaders.TryAddWithoutValidation(NetworkEvidencePolicy.ProvenanceHeader, "BirkNextDiagnostic");
         var startedAt = DateTimeOffset.UtcNow;
+        // 2026-12-14 (common sign-in engine): Unattended and Service credential are signed in by the engine (no proxy); the identity carries the mode.
+        if (request.AuthenticationMode is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.ServiceCredential)
+            request = request with
+            {
+                Identity = request.Identity with
+                {
+                    SignIn = request.AuthenticationMode, EnvironmentType = request.Identity.EnvironmentType ?? request.Environment.EnvironmentType,
+                    TargetUrl = request.Identity.TargetUrl ?? request.Environment.TargetUrl,
+                },
+            };
         var capabilities = gateway.Resolve(request.Identity);
         var results = new List<ApiReviewTargetResult>();
         var findings = new List<ApiReviewFinding>();
@@ -156,11 +166,18 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
             return (ApiReviewAccessMode.Blocked, "Authenticated review requires HTTPS; the target is not served over TLS.", "Serve the API over HTTPS.");
         if (!target.AuthRequired)
             return (ApiReviewAccessMode.PublicHttp, "Public HTTP: no authentication observed or configured for this API.", null);
-        // The selected mode is honoured as chosen: None and Unattended never run authenticated checks, and nothing falls back to another mode.
+        // The selected mode is honoured as chosen: None never runs authenticated checks, and nothing falls back to another mode.
         if (request.AuthenticationMode == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None)
-            return (ApiReviewAccessMode.Unavailable, "Authentication mode None was selected: authenticated execution was not requested.", "Select Attended (or Auto) to run authenticated checks.");
-        if (request.AuthenticationMode == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended)
-            return (ApiReviewAccessMode.Unavailable, "Unattended login is not supported for authenticated API checks: it produces a browser session, not API credentials.", "Select Attended (Local HTTPS proxy) to run authenticated checks.");
+            return (ApiReviewAccessMode.Unavailable, "Authentication mode None was selected: authenticated execution was not requested.", "Select Attended, Unattended or Service credential to run authenticated checks.");
+        // 2026-12-14 (common sign-in engine): Unattended (the test identity's per-API token) and Service credential are signed in by the engine
+        // without the proxy; when it cannot, the engine's specific reason is the target's reason.
+        if (request.AuthenticationMode is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.ServiceCredential)
+        {
+            var mode = request.AuthenticationMode == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended ? "Unattended" : "Service credential";
+            return capabilities.AuthenticatedApi
+                ? (ApiReviewAccessMode.AuthenticatedHttp, $"Authenticated HTTP signed in by BirkNext ({mode}; read-only, executed by the backend gateway, no proxy needed).", null)
+                : (ApiReviewAccessMode.Unavailable, $"{mode} sign-in not usable: {capabilities.Reason}", "Fix the sign-in in Target Environments › Authentication, or choose another mode.");
+        }
         return request.Environment.AuthenticatedTestingMethod switch
         {
             AuthenticatedTestingMethod.LocalHttpsProxy when capabilities.AuthenticatedApi =>
@@ -247,7 +264,7 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
             if (exec.StatusCode >= 500)
                 Add(targetFindings, findings, Finding(target, "rest-5xx", ApiReviewSeverity.High, ApiReviewFindingType.Rest, display, "Status code", $"Server error HTTP {exec.StatusCode}", "A safe GET returned a server error.", "Investigate server logs for this operation.", [$"HTTP {exec.StatusCode}"]));
             else if (exec.StatusCode is 401 or 403 && mode == ApiReviewAccessMode.AuthenticatedHttp)
-                Add(targetFindings, findings, Finding(target, "rest-auth-rejected", ApiReviewSeverity.Medium, ApiReviewFindingType.AccessControl, display, "Authentication", $"Authenticated request rejected (HTTP {exec.StatusCode})", "The in-memory credential was rejected; the API audience or scopes may differ from the observed traffic.", "Verify the API audience/scopes; the review cannot assess this operation's contract.", [$"HTTP {exec.StatusCode}"], ApiReviewCheckResult.Warning));
+                Add(targetFindings, findings, Finding(target, "rest-auth-rejected", ApiReviewSeverity.Medium, ApiReviewFindingType.AccessControl, display, "Authentication", $"Authenticated request rejected (HTTP {exec.StatusCode})", $"The in-memory credential was rejected; the API audience or scopes may differ from the observed traffic. {BirkNext.Api.Services.SignIn.RuntimeSignInEngine.RefusalReason(exec.StatusCode)}", "Verify the API audience/scopes; the review cannot assess this operation's contract.", [$"HTTP {exec.StatusCode}"], ApiReviewCheckResult.Warning));
 
             // Content type & JSON validity
             var json = JsonBodyInspector.IsJsonMediaType(exec.ContentType);
@@ -703,7 +720,7 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
         if (!json)
             Add(targetFindings, findings, Finding(target, "gql-non-json", ApiReviewSeverity.Medium, ApiReviewFindingType.GraphQl, endpoint, "Content type", "GraphQL response is not JSON", $"Content-Type: {probe.ContentType ?? "absent"}.", "Return application/json or application/graphql-response+json.", [$"Content-Type: {probe.ContentType ?? "absent"}"], ApiReviewCheckResult.Warning));
         if (probe.StatusCode is 401 or 403 && mode == ApiReviewAccessMode.AuthenticatedHttp)
-            Add(targetFindings, findings, Finding(target, "gql-auth-rejected", ApiReviewSeverity.Medium, ApiReviewFindingType.AccessControl, endpoint, "Authentication", $"Authenticated GraphQL query rejected (HTTP {probe.StatusCode})", "The in-memory credential was rejected by the GraphQL endpoint.", "Verify the API audience/scopes.", [$"HTTP {probe.StatusCode}"], ApiReviewCheckResult.Warning));
+            Add(targetFindings, findings, Finding(target, "gql-auth-rejected", ApiReviewSeverity.Medium, ApiReviewFindingType.AccessControl, endpoint, "Authentication", $"Authenticated GraphQL query rejected (HTTP {probe.StatusCode})", $"The in-memory credential was rejected by the GraphQL endpoint. {BirkNext.Api.Services.SignIn.RuntimeSignInEngine.RefusalReason(probe.StatusCode)}", "Verify the API audience/scopes.", [$"HTTP {probe.StatusCode}"], ApiReviewCheckResult.Warning));
         else if (probe.StatusCode >= 500)
             Add(targetFindings, findings, Finding(target, "gql-5xx", ApiReviewSeverity.High, ApiReviewFindingType.GraphQl, endpoint, "Status code", $"GraphQL endpoint returned HTTP {probe.StatusCode}", "A trivial query caused a server error.", "Investigate the GraphQL server.", [$"HTTP {probe.StatusCode}"]));
         var latency = probe.ElapsedMs ?? 0;

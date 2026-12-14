@@ -88,15 +88,22 @@ public sealed class RuntimeAuthenticationTests : IDisposable
         auto.CanStart.Should().BeFalse();
     }
 
+    /// <remarks>2026-12-14 (common sign-in engine, intent changed): API checks used to refuse Unattended («not API credentials»). The engine gives
+    /// per-API tokens, so the one operation still Unsupported for Unattended is UI Test Automation's companion flow — honestly «not implemented yet».</remarks>
     [Fact]
     public void UnsupportedModes_AreUnsupported_WithTheReason()
     {
-        var resolution = RuntimeAuthenticationPolicy.Resolve(Op(RuntimeAuthenticationCatalog.ApiAuthenticatedChecks), RuntimeAuthenticationMode.Unattended, Env,
+        var resolution = RuntimeAuthenticationPolicy.Resolve(Op(RuntimeAuthenticationCatalog.CriticalE2EBrowser), RuntimeAuthenticationMode.Unattended, Env,
             new RuntimeAuthenticationFacts { Unattended = RuntimeAuthenticationState.Authenticated });
-        resolution.State.Should().Be(RuntimeAuthenticationState.Unsupported, "a validated unattended login does not make API checks support it");
+        resolution.State.Should().Be(RuntimeAuthenticationState.Unsupported, "a validated unattended login does not make the companion flow support it");
         resolution.CanStart.Should().BeFalse();
-        resolution.Reason.Should().Contain("not API credentials");
+        resolution.Reason.Should().StartWith("Not implemented yet");
         resolution.Options.Single(o => o.Mode == RuntimeAuthenticationMode.Unattended).Support.Should().Be(RuntimeAuthenticationSupport.Unsupported);
+
+        var api = RuntimeAuthenticationPolicy.Resolve(Op(RuntimeAuthenticationCatalog.ApiAuthenticatedChecks), RuntimeAuthenticationMode.Unattended, Env,
+            new RuntimeAuthenticationFacts { Unattended = RuntimeAuthenticationState.Authenticated });
+        api.State.Should().Be(RuntimeAuthenticationState.Authenticated, "API checks are signed in by the engine with the unattended per-API token");
+        api.CanStart.Should().BeTrue();
     }
 
     [Fact]
@@ -162,17 +169,23 @@ public sealed class RuntimeAuthenticationTests : IDisposable
 
     // ── API Quality Review honours the selected mode ────────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(RuntimeAuthenticationMode.None, "not requested")]
-    [InlineData(RuntimeAuthenticationMode.Unattended, "not supported")]
-    public void ApiReview_NoneAndUnattended_NeverExecuteAuthenticatedChecks(RuntimeAuthenticationMode mode, string reason)
+    /// <remarks>2026-12-14 (common sign-in engine, intent changed): Unattended used to be refused here; it is now signed in by the engine, and
+    /// blocked only with the engine's own reason (RuntimeSignInEngineTests covers the gateway). None still never executes authenticated checks.</remarks>
+    [Fact]
+    public void ApiReview_None_NeverExecutesAuthenticatedChecks_AndUnattendedFollowsTheEngine()
     {
         var target = new ApiReviewTarget { TargetId = "t", Host = "api.example.test", AuthRequired = true };
         var available = new AuthenticatedReviewCapabilities { Method = AuthenticatedTestingMethod.LocalHttpsProxy, AuthenticatedApi = true, AuthenticatedRest = true };
-        var request = new ApiReviewRunRequest { Environment = new ApiReviewEnvironmentSnapshot { AuthenticatedTestingMethod = AuthenticatedTestingMethod.LocalHttpsProxy }, AuthenticationMode = mode };
+        var request = new ApiReviewRunRequest { Environment = new ApiReviewEnvironmentSnapshot { AuthenticatedTestingMethod = AuthenticatedTestingMethod.LocalHttpsProxy }, AuthenticationMode = RuntimeAuthenticationMode.None };
         var (access, why, _) = ApiReviewEngine.ResolveAccess(target, request, available);
         access.Should().Be(ApiReviewAccessMode.Unavailable);
-        why.Should().Contain(reason);
+        why.Should().Contain("not requested");
+
+        var unattended = request with { AuthenticationMode = RuntimeAuthenticationMode.Unattended };
+        ApiReviewEngine.ResolveAccess(target, unattended, available).Mode.Should().Be(ApiReviewAccessMode.AuthenticatedHttp);
+        var blocked = ApiReviewEngine.ResolveAccess(target, unattended, available with { AuthenticatedApi = false, Reason = "Unattended sign-in not validated (Not verified)." });
+        blocked.Mode.Should().Be(ApiReviewAccessMode.Unavailable);
+        blocked.Reason.Should().Contain("Unattended sign-in not validated");
 
         ApiReviewEngine.ResolveAccess(target, request with { AuthenticationMode = RuntimeAuthenticationMode.Auto }, available).Mode
             .Should().Be(ApiReviewAccessMode.AuthenticatedHttp, "Auto keeps the environment's method");

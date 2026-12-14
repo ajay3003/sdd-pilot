@@ -731,7 +731,9 @@ public enum ReviewExecutionMode
     /// <summary>An authenticated check that could not run because no authenticated context was available (never silently downgraded to public).</summary>
     AuthenticatedUnavailable,
     /// <summary>No authenticated automation (ManualOnly).</summary>
-    ManualNotExecuted
+    ManualNotExecuted,
+    /// <summary>2026-12-14: signed in by the common sign-in engine without a browser (Unattended per-API token or a service credential).</summary>
+    AuthenticatedViaSignInEngine,
 }
 
 /// <summary>
@@ -755,7 +757,19 @@ public sealed record AuthenticatedReviewCapabilities
 }
 
 /// <summary>Identity a review passes so the backend can resolve the active environment's authenticated context. Never carries a token.</summary>
-public sealed record AuthenticatedReviewIdentity(AuthenticatedTestingMethod Method, string? ProfileId, string? ContextFingerprint);
+public sealed record AuthenticatedReviewIdentity(AuthenticatedTestingMethod Method, string? ProfileId, string? ContextFingerprint)
+{
+    /// <summary>2026-12-14 (common sign-in engine): the sign-in mode the tester chose for this run. Auto keeps the environment's method (the attended
+    /// proxy); Unattended and ServiceCredential are signed in by the backend engine without a browser. Never switched during the run.</summary>
+    public BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode SignIn { get; init; }
+    /// <summary>The application (frontend) URL, so an unattended token is only for the application the unattended login is set up for.</summary>
+    public string? TargetUrl { get; init; }
+    public string? EnvironmentType { get; init; }
+    /// <summary>The environment's approved API hosts (no secrets): where a headless credential may be sent.</summary>
+    public List<string> ApprovedHosts { get; init; } = [];
+    /// <summary>True when the engine signs in itself (Unattended or Service credential): no proxy session is needed.</summary>
+    [JsonIgnore] public bool Headless => SignIn is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.ServiceCredential;
+}
 
 /// <summary>Typed outcome of an authenticated API execution requested by a review. Distinguishes real HTTP results from auth-unavailable states so a review never silently downgrades.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

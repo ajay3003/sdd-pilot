@@ -17,7 +17,7 @@ namespace BirkNext.Api.Services.ContractTesting;
 /// concurrency check and an explicit overwrite confirmation, and records each change. Nothing is sent to any API; no secret is copied.
 /// </summary>
 public sealed class ContractBulkBindingService(AppDbContext db, ContractRegistryService registry, ContractTestService tests, IApiEnvironmentSafetyPolicy safety,
-    ApiServiceCredentialStore? credentialStore = null, ExecutionCredentialResolver? credentials = null, TimeProvider? clock = null)
+    BirkNext.Api.Services.SignIn.RuntimeSignInEngine? credentials = null, TimeProvider? clock = null)
 {
     public const int MaxContracts = 200;
     public const string AudienceLimitation = "Token audience and scopes are not validated by BirkNext's credential resolver: a credential that fits the scheme may still be refused by the API.";
@@ -118,11 +118,11 @@ public sealed class ContractBulkBindingService(AppDbContext db, ContractRegistry
             case ExecutionAuthenticationKind.None:
                 return "None (anonymous)";
             case ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.ApiKey:
-                var view = credentialStore?.Get(r.Environment.EnvironmentId);
+                var view = credentials?.EnvironmentServiceCredential(r.Environment.EnvironmentId);
                 if (view is null || view.Kind != r.Authentication || !view.SecretStored)
                 {
                     blocked = true;
-                    reasons.Add($"No {ExecutionCredentialResolver.Label(r.Authentication)} credential is configured for this environment: configure it once (Contract Testing → endpoint panel); it is never copied per contract.");
+                    reasons.Add($"No {BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(r.Authentication)} credential is configured for this environment: configure it once (Contract Testing → endpoint panel); it is never copied per contract.");
                     return "missing";
                 }
                 return $"{view.Reference} (v{view.Version}{(view.Scope is { Length: > 0 } scope ? $", scope {scope}" : "")})";
@@ -199,5 +199,5 @@ public sealed class ContractBulkBindingService(AppDbContext db, ContractRegistry
     private static string? Normalize(string? path) => string.IsNullOrWhiteSpace(path) ? null : path.Trim().TrimEnd('/') is { Length: > 0 } p ? p : null;
 
     private static string Describe(string? basePath, string? graphQl, ExecutionAuthenticationKind auth) =>
-        $"{(basePath ?? graphQl ?? "environment root")}, {ExecutionCredentialResolver.Label(auth)}";
+        $"{(basePath ?? graphQl ?? "environment root")}, {BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(auth)}";
 }

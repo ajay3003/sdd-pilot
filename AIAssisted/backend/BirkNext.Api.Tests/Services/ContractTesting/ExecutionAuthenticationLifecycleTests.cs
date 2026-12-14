@@ -43,6 +43,7 @@ public sealed class ExecutionAuthenticationLifecycleTests : IAsyncDisposable
         services.AddSingleton<IApiEnvironmentSafetyPolicy>(ApiEnvironmentSafetyPolicy.Default);
         services.AddSingleton(_attended);
         services.AddSingleton(sp => new ExecutionCredentialResolver(_attended, null, sp.GetRequiredService<IHttpClientFactory>()));
+        services.AddSingleton<BirkNext.Api.Services.SignIn.RuntimeSignInEngine>();
         services.AddSingleton<ExecutionRunService>();
         _services = services.BuildServiceProvider();
     }

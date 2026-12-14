@@ -310,9 +310,11 @@ public sealed class PerformanceTestReadinessService(PerformanceTestOptions optio
             // The same check the run start makes (present, in scope, valid for the whole run, this environment's own proxy identity).
             using var credentialScope = scopes.CreateScope();
             var problem = PerformanceApiCredential.Problem(credentialScope.ServiceProvider.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>(), d, d.EnvironmentId,
-                identity, DateTimeOffset.UtcNow);
+                identity, DateTimeOffset.UtcNow, credentialScope.ServiceProvider.GetService<SignIn.RuntimeSignInEngine>());
             items.Add(problem is null
-                ? new("credential", "Execution credential", PerformanceReadinessState.Ready, "The Target Environment API credential captured by the Local HTTPS proxy is available for this run (its value is never shown).", false)
+                ? new("credential", "Execution credential", PerformanceReadinessState.Ready, identity is { Headless: true }
+                        ? $"{SignIn.RuntimeSignInEngine.ModeLabel(identity.SignIn)}: BirkNext signs in for this run and leases the token to k6 in memory only (its value is never shown, written to the script or kept in the report)."
+                        : "The Target Environment API credential captured by the Local HTTPS proxy is available for this run (its value is never shown).", false)
                     { Category = Setup, Summary = "execution credential" }
                 : new("credential", "Execution credential", PerformanceReadinessState.NeedsAuthentication, problem, true)
                     { Category = Setup, Summary = "execution credential", Headline = "Authentication unresolved — execution blocked", Action = PerformanceReadinessActions.EditScenario, Owner = "Authentication" });
@@ -734,7 +736,7 @@ public sealed class PerformanceTestExecutionService(IServiceScopeFactory scopes,
         if (!readiness.Ready) return new(null, readiness.Blockers, null);
         // Target Environment API credential: present, in scope and valid for the whole run, from this environment's own proxy identity.
         var credentialStore = scope.ServiceProvider.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>();
-        if (PerformanceApiCredential.Problem(credentialStore, definition, environmentId, request.Identity, _clock.GetUtcNow()) is { } credentialProblem)
+        if (PerformanceApiCredential.Problem(credentialStore, definition, environmentId, request.Identity, _clock.GetUtcNow(), scope.ServiceProvider.GetService<SignIn.RuntimeSignInEngine>()) is { } credentialProblem)
             return new(null, [credentialProblem], null);
         // Central Test Data: resolved here, by the backend, for this run only (a transient profile); the definition and the run keep aliases only.
         if (PerformanceTestSafety.HasRuntimeMappings(definition)) data = null;
@@ -872,8 +874,8 @@ public sealed class PerformanceTestExecutionService(IServiceScopeFactory scopes,
             if (PerformanceScenarioRuntime.UsesApiCredential(run.DefinitionSnapshot))
             {
                 using var credentialScope = scopes.CreateScope();
-                var (leased, leaseProblem) = PerformanceApiCredential.Lease(credentialScope.ServiceProvider.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>(),
-                    run.DefinitionSnapshot, run.EnvironmentId, identity, _clock.GetUtcNow());
+                var (leased, leaseProblem) = await PerformanceApiCredential.LeaseAsync(credentialScope.ServiceProvider.GetService<LocalHttpsProxy.TransientAuthenticatedApiContextStore>(),
+                    run.DefinitionSnapshot, run.EnvironmentId, identity, _clock.GetUtcNow(), credentialScope.ServiceProvider.GetService<SignIn.RuntimeSignInEngine>(), ct);
                 if (leased is null)
                 {
                     await tracker.FinishAsync((store, r) => store.SaveRunAsync(r with { State = PerformanceRunState.Blocked, StateReason = leaseProblem, FinishedAt = _clock.GetUtcNow(),

@@ -64,6 +64,7 @@ public sealed class ExecutionAuthenticationTests : IAsyncLifetime
         services.AddSingleton(_attended);
         services.AddSingleton(_areas);
         services.AddSingleton<ExecutionCredentialResolver>();
+        services.AddSingleton<BirkNext.Api.Services.SignIn.RuntimeSignInEngine>();
         services.AddSingleton<ExecutionRunService>();
         services.AddSingleton<IContractSourceFetcher>(new ContractSourceFetcher(new HttpClient(ContractSourcePolicy.CreateHandler())));
         services.AddSingleton(authored);

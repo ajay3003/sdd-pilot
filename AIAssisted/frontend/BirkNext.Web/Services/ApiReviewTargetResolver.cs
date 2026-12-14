@@ -219,8 +219,9 @@ public sealed record ApiReviewRunEligibility(bool Enabled, string Reason, string
         ? TargetEnvironmentsHref + "&tab=auth"
         : TargetEnvironmentsHref + "&tab=auth&profile=" + Uri.EscapeDataString(profileId);
 
-    /// <param name="mode">The effective runtime authentication mode (null while unresolved). None and Unattended never reach a protected target:
-    /// an authenticated context alone does not make those targets runnable.</param>
+    /// <param name="mode">The effective runtime authentication mode (null while unresolved). None never reaches a protected target: an
+    /// authenticated context alone does not make those targets runnable. Unattended / Service credential reach them when the engine's live
+    /// capabilities (resolved for that mode) say so (2026-12-14).</param>
     public static ApiReviewRunEligibility Evaluate(FrontendAnalysisContext? context, IReadOnlyList<ApiReviewTarget> targets, IReadOnlyCollection<string> selectedIds, AuthenticatedReviewCapabilities? capabilities,
         BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode? mode = null)
     {
@@ -229,7 +230,7 @@ public sealed record ApiReviewRunEligibility(bool Enabled, string Reason, string
         if (targets.Count == 0) return new(false, NoTargetsReason, "View Endpoint Discovery or configure an API target", TargetEnvironmentsHref);
         var selected = targets.Where(t => selectedIds.Contains(t.TargetId)).ToList();
         if (selected.Count == 0) return new(false, NoSelectionReason, null, null);
-        var modeExcludesAuth = mode is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended;
+        var modeExcludesAuth = mode is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None;
         var authenticatedAvailable = capabilities?.AuthenticatedApi == true && !modeExcludesAuth;
         var runnable = selected.Where(t => !t.AuthRequired || authenticatedAvailable).ToList();
         if (runnable.Count > 0) return new(true, runnable.Count == selected.Count ? $"{Targets(selected.Count)} ready." : $"{runnable.Count} of {Targets(selected.Count)} runnable; authenticated targets will be reported as blocked{(modeExcludesAuth ? $" (authentication {mode} selected)" : "")} (no timeout).", null, null);

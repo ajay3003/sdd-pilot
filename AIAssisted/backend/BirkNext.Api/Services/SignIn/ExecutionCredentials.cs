@@ -185,15 +185,26 @@ public sealed partial class ApiServiceCredentialStore
     }
 }
 
+/// <summary>Whether a run's credential can be used for a target now (null problem = usable). From the common sign-in engine.</summary>
+public sealed record ApiCredentialPrepared(string Mode, string Reference, string? Problem);
+
 /// <summary>
-/// Resolves and applies the credential of a run inside the backend. Attended: the Local HTTPS proxy credential of the run's own Target Environment
+/// The outcome of applying a run's credential to one attempt. <see cref="Session"/> names the credential instance used without its value
+/// ("attended-session:{env}#g2" = the second credential observed for the environment; "api-credential:…:v1#t3" = the third token obtained
+/// for that configuration). <see cref="Identity"/> is the non-reversible identity reference of an attended session.
+/// </summary>
+public sealed record ApiCredentialApplied(IReadOnlyList<string> Headers, string? Problem, string? Session = null, string? Identity = null, bool SessionUnavailable = false);
+
+/// <summary>
+/// Part of the common sign-in engine (<see cref="BirkNext.Api.Services.SignIn.RuntimeSignInEngine"/>, 2026-12-14): tools ask the engine, which
+/// uses this resolver for the credential itself. Resolves and applies the credential of a run inside the backend. Attended: the Local HTTPS proxy credential of the run's own Target Environment
 /// profile (HTTPS + approved authorities only; re-validated per attempt). Unattended: the environment's API service credential — an OAuth2
 /// client-credentials token (fetched by the backend, cached in memory until shortly before it expires) or an API key — sent only over HTTPS, or
 /// over HTTP to a loopback target of a Local environment. The value never leaves the request: evidence records the header as redacted and the
 /// run records only the configuration reference.
 /// </summary>
 public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContextStore? attended, ApiServiceCredentialStore? service, IHttpClientFactory http,
-    TimeProvider? clock = null, ILogger<ExecutionCredentialResolver>? logger = null, BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null)
+    TimeProvider? clock = null, ILogger<ExecutionCredentialResolver>? logger = null, BirkNext.Api.Services.SignIn.IUnattendedApiTokens? unattendedTokens = null)
 {
     public const string TokenClientName = "api-service-token";
     public const int MaxTokenResponseBytes = 64 * 1024;
@@ -203,14 +214,6 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> TokenGates = new();
     private static readonly ConcurrentDictionary<string, int> Acquisitions = new();
 
-    public sealed record Prepared(string Mode, string Reference, string? Problem);
-
-    /// <summary>
-    /// The outcome of applying a run's credential to one attempt. <see cref="Session"/> names the credential instance used without its value
-    /// ("attended-session:{env}#g2" = the second credential observed for the environment; "api-credential:…:v1#t3" = the third token obtained
-    /// for that configuration). <see cref="Identity"/> is the non-reversible identity reference of an attended session.
-    /// </summary>
-    public sealed record Applied(IReadOnlyList<string> Headers, string? Problem, string? Session = null, string? Identity = null, bool SessionUnavailable = false);
 
     public static string Label(ExecutionAuthenticationKind kind) => kind switch
     {
@@ -228,7 +231,7 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
         r.Authentication != ExecutionAuthenticationKind.None ? r.Authentication : r.UseTargetAuthentication ? ExecutionAuthenticationKind.AttendedSession : ExecutionAuthenticationKind.None;
 
     /// <summary>Whether the run's credential can be used for <paramref name="origin"/> now (null problem = usable). Checked before anything is sent.</summary>
-    public Prepared Prepare(ExecutionRunRequest r, Uri origin)
+    public ApiCredentialPrepared Prepare(ExecutionRunRequest r, Uri origin)
     {
         var kind = Effective(r);
         switch (kind)
@@ -270,8 +273,8 @@ public sealed class ExecutionCredentialResolver(TransientAuthenticatedApiContext
     }
 
     /// <summary>Applies the run's credential to one attempt: the header names set (for redaction) and the credential instance used, or the reason
-    /// it could not be applied. <see cref="Applied.SessionUnavailable"/> marks an attended session that is missing or expired (renewable by signing in).</summary>
-    public async Task<Applied> ApplyAsync(ExecutionRunRequest r, HttpRequestMessage message, CancellationToken ct)
+    /// it could not be applied. <see cref="ApiCredentialApplied.SessionUnavailable"/> marks an attended session that is missing or expired (renewable by signing in).</summary>
+    public async Task<ApiCredentialApplied> ApplyAsync(ExecutionRunRequest r, HttpRequestMessage message, CancellationToken ct)
     {
         var kind = Effective(r);
         if (kind == ExecutionAuthenticationKind.None) return new([], null);

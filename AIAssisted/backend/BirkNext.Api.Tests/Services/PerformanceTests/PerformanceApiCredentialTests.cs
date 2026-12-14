@@ -79,11 +79,11 @@ public sealed class PerformanceApiCredentialTests
     }
 
     [Fact]
-    public void The_lease_returns_the_value_for_one_run_and_its_text_form_never_shows_it()
+    public async Task The_lease_returns_the_value_for_one_run_and_its_text_form_never_shows_it()
     {
         var d = Definition(PerformanceScenarioRuntime.TargetEnvironmentApiCredential);
         using var store = Store(Now.AddMinutes(30));
-        var (credential, problem) = PerformanceApiCredential.Lease(store, d, Env, Identity, Now);
+        var (credential, problem) = await PerformanceApiCredential.LeaseAsync(store, d, Env, Identity, Now);
         problem.Should().BeNull();
         credential!.Token.Should().Be(Token);
         credential.ExpiresAt.Should().Be(Now.AddMinutes(30));
@@ -95,14 +95,14 @@ public sealed class PerformanceApiCredentialTests
     }
 
     [Fact]
-    public void Validation_requests_get_the_header_in_process_and_only_for_approved_https_hosts()
+    public async Task Validation_requests_get_the_header_in_process_and_only_for_approved_https_hosts()
     {
         using var store = Store(Now.AddMinutes(30));
         using var ok = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/api/autorisasjon/v1/brukere/1/barn");
-        PerformanceApiCredential.Apply(store, Env, Identity, ok).Should().BeNull();
+        (await PerformanceApiCredential.ApplyAsync(store, Env, Identity, ok)).Should().BeNull();
         ok.Headers.Authorization!.Scheme.Should().Be("Bearer");
         using var http = new HttpRequestMessage(HttpMethod.Get, "http://api.example.test/x");
-        PerformanceApiCredential.Apply(store, Env, Identity, http).Should().Contain("does not cover");
+        (await PerformanceApiCredential.ApplyAsync(store, Env, Identity, http)).Should().Contain("does not cover");
         http.Headers.Authorization.Should().BeNull();
     }
 

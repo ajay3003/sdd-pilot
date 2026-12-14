@@ -15,11 +15,11 @@ namespace BirkNext.Api.Services.ExecutionEvidence;
 /// the API Quality Review environment safety policy (Local/Development/QA/Test only; production claims, production host markers and blocked
 /// hosts refused; loopback allowed), paths relative to the target only, no credentials in call definitions, mutating calls only with an
 /// explicit confirmation, subscriptions refused (no streaming transport). Nothing runs on page load, import or when a result is opened.
-/// Authentication (attended session or the environment's unattended API credential) is resolved by <see cref="ExecutionCredentialResolver"/>
+/// Authentication (attended session or the environment's unattended API credential) is resolved by the common sign-in engine (<see cref="BirkNext.Api.Services.SignIn.RuntimeSignInEngine"/>)
 /// before anything is sent and applied per attempt inside the backend; a run whose credential cannot be used is Blocked, never sent anonymously.
 /// </summary>
 public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClientFactory http, IApiEnvironmentSafetyPolicy safety, TimeProvider? clock = null,
-    ILogger<ExecutionRunService>? logger = null, ExecutionCredentialResolver? credentials = null)
+    ILogger<ExecutionRunService>? logger = null, BirkNext.Api.Services.SignIn.RuntimeSignInEngine? credentials = null)
 {
     public const string ClientName = "execution-evidence";
     public const string CorrelationHeader = "X-BirkNext-Execution-Id";
@@ -119,10 +119,10 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
             Identity = new(AuthenticatedTestingMethod.ManagedEdgeCdp, request.ProfileId, request.ContextFingerprint),
         });
         if (!decision.ActiveTestingAllowed) blockers.Add(decision.Reason);
-        var authKind = ExecutionCredentialResolver.Effective(request);
-        var auth = origin is null ? new ExecutionCredentialResolver.Prepared(ExecutionCredentialResolver.Label(authKind), "", null)
+        var authKind = BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Effective(request);
+        var auth = origin is null ? new ApiCredentialPrepared(BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(authKind), "", null)
             : credentials?.Prepare(request, origin) ?? (authKind == ExecutionAuthenticationKind.None ? new("None", "none", null)
-                : new(ExecutionCredentialResolver.Label(authKind), "", "Authenticated execution is not available in this BirkNext instance."));
+                : new(BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(authKind), "", "Authenticated execution is not available in this BirkNext instance."));
         if (auth.Problem is { } authProblem) blockers.Add(authProblem);
         if (request.Calls.Count is 0 or > MaxCalls || string.IsNullOrWhiteSpace(request.EnvironmentId)) return new(null, ExecutionState.Blocked, string.Join(" ", blockers), blockers);
 
@@ -189,7 +189,7 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
             using var scope = scopes.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<ExecutionEvidenceStore>();
             var client = http.CreateClient(ClientName);
-            var authentication = new RunAuthentication(ExecutionCredentialResolver.Effective(request) == ExecutionAuthenticationKind.AttendedSession
+            var authentication = new RunAuthentication(BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Effective(request) == ExecutionAuthenticationKind.AttendedSession
                 ? Math.Clamp(request.ReauthenticationWaitSeconds, 0, MaxReauthenticationWaitSeconds) : 0);
             string? stopped = null;
             // Chained runs: the final state and the extracted values (memory only) of every step that ran, for its dependents.
@@ -257,7 +257,7 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
     private async Task<ExecutionCallRecord> RunCallAsync(HttpClient client, ExecutionEvidenceStore store, RunAuthentication authentication, Guid runId, Uri origin, ExecutionCallRecord record,
         ExecutionCallDefinition d, ExecutionRunRequest run, CancellationToken runToken, Dictionary<string, JsonNode?>? outputValues = null)
     {
-        var authenticated = ExecutionCredentialResolver.Effective(run) != ExecutionAuthenticationKind.None && !d.WithoutAuthentication;
+        var authenticated = BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Effective(run) != ExecutionAuthenticationKind.None && !d.WithoutAuthentication;
         var authBlocked = false;
         var policy = run.CapturePolicy;
         var reports = new List<ContractValidationReport>();
@@ -387,7 +387,7 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
     /// budget) while the call shows that it waits; the renewed credential must belong to the identity the run started with. Never falls back
     /// to sending without the credential.
     /// </summary>
-    private async Task<ExecutionCredentialResolver.Applied> ApplyCredentialAsync(HttpRequestMessage message, ExecutionEvidenceStore store, RunAuthentication authentication, Guid runId,
+    private async Task<ApiCredentialApplied> ApplyCredentialAsync(HttpRequestMessage message, ExecutionEvidenceStore store, RunAuthentication authentication, Guid runId,
         ExecutionCallRecord record, ExecutionRunRequest run, CancellationToken runToken)
     {
         if (credentials is null) return new([], "Authenticated execution is not available in this BirkNext instance.");
@@ -414,7 +414,7 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
             if (authentication.Identity is null) authentication.Identity = identity;
             else if (!string.Equals(authentication.Identity, identity, StringComparison.Ordinal))
             {
-                message.Headers.Authorization = null;
+                BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Withdraw(message);
                 return new([], "The attended session now belongs to a different account than the one this run started with; not sent with that account's credential.");
             }
         }
@@ -424,7 +424,7 @@ public sealed class ExecutionRunService(IServiceScopeFactory scopes, IHttpClient
     /// <summary>The per-call authentication outcome (see <see cref="CallAuthenticationOutcome"/>). GraphQL reports authentication in errors with HTTP 200.</summary>
     internal static CallAuthenticationOutcome AuthenticationOutcome(ExecutionRunRequest run, ExecutionCallDefinition d, IReadOnlyList<ExecutionAttempt> attempts, bool authBlocked)
     {
-        if (ExecutionCredentialResolver.Effective(run) == ExecutionAuthenticationKind.None) return CallAuthenticationOutcome.NotApplicable;
+        if (BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Effective(run) == ExecutionAuthenticationKind.None) return CallAuthenticationOutcome.NotApplicable;
         if (d.WithoutAuthentication) return CallAuthenticationOutcome.AnonymousByDesign;
         if (authBlocked) return CallAuthenticationOutcome.BlockedForAuthentication;
         var last = attempts.LastOrDefault(a => a.AuthenticationSession is not null);

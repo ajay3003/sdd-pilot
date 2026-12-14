@@ -126,12 +126,10 @@ public static class ApiReviewPresentation
         var protectedCount = selected.Count(t => t.AuthRequired);
         if (resolution is null || protectedCount == 0) return null;
         var mode = resolution.Effective;
-        if (mode is not (BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended)) return null;
+        if (mode is not BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.None) return null;
         var targets = protectedCount == 1 ? "The selected API target requires" : $"{protectedCount} selected API targets require";
         var session = capabilities?.AuthenticatedApi == true ? " A verified attended session is available for this environment: select Attended to use it." : " Select Attended and sign in through Target Environment → Authentication to review them.";
-        var why = mode == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended
-            ? "Unattended authentication cannot be used for API requests in this review."
-            : resolution.Requested == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Auto
+        var why = resolution.Requested == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Auto
                 ? $"The default is None ({resolution.Reason.TrimEnd('.')}), but the API is a separate question."
                 : "Authentication None is selected.";
         return $"{why} {targets} authentication, so {(protectedCount == 1 ? "it is" : "they are")} blocked before execution — reported as blocked, never passed.{session} Nothing is transferred automatically.";

@@ -20,7 +20,7 @@ namespace BirkNext.Api.Services.ContractTesting;
 /// mutating-call confirmation and evidence capture as every execution run. Results are read back from Execution Evidence by definition reference.
 /// </summary>
 public sealed class ContractTestService(AppDbContext db, ContractRegistryService registry, ExecutionEvidenceStore evidence, ExecutionRunService runs,
-    IApiEnvironmentSafetyPolicy safety, AuthoredTestDataStore authored, TestDataCatalog catalog, TimeProvider? clock = null, ExecutionCredentialResolver? credentials = null,
+    IApiEnvironmentSafetyPolicy safety, AuthoredTestDataStore authored, TestDataCatalog catalog, TimeProvider? clock = null, BirkNext.Api.Services.SignIn.RuntimeSignInEngine? credentials = null,
     ApiAreaStore? areas = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -456,7 +456,7 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
                 ? "No authentication selected; the run is anonymous (a GraphQL schema does not declare authentication), and an authentication error from the API shows as a failed test."
                 : "The contract declares no security requirement for this operation; the run is anonymous.");
         if (environment is null || !Uri.TryCreate(environment.TargetUrl, UriKind.Absolute, out var target))
-            return new("Authentication", ReadinessItemState.Missing, $"{ExecutionCredentialResolver.Label(kind)}: select a Target Environment to check it.");
+            return new("Authentication", ReadinessItemState.Missing, $"{BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(kind)}: select a Target Environment to check it.");
         var prepared = credentials?.Prepare(new ExecutionRunRequest
         {
             EnvironmentId = environment.EnvironmentId, EnvironmentType = environment.EnvironmentType, TargetUrl = environment.TargetUrl, ProfileId = environment.ProfileId,
@@ -499,7 +499,7 @@ public sealed class ContractTestService(AppDbContext db, ContractRegistryService
         if (schemes.All(s => s == "basic")) return "The operation requires HTTP Basic authentication, which contract test runs do not support.";
         var bearer = schemes.Any(s => s is "bearer" or "oauth2" or "openidconnect" or "jwt");
         var fits = kind is ExecutionAuthenticationKind.AttendedSession or ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.UnattendedLogin ? bearer : schemes.Contains("apikey");
-        return fits ? null : $"The operation requires {string.Join(", ", op!.Security)}; {ExecutionCredentialResolver.Label(kind)} does not provide that.";
+        return fits ? null : $"The operation requires {string.Join(", ", op!.Security)}; {BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Label(kind)} does not provide that.";
     }
 
     /// <summary>The declared security scheme types of an operation, lower case ("bearer (bearer)" → "bearer").</summary>

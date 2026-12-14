@@ -7,8 +7,10 @@ namespace BirkNext.RuntimeAuthentication;
 /// The authentication a person selects for one runtime operation. Auto is a deterministic selection made before the run from what the
 /// operation supports and whether the environment requires sign-in — never a retry with another mode after a failure.
 /// </summary>
+/// 2026-12-14 (common sign-in engine): ServiceCredential = the API area's OAuth2 client credentials or API key (Target Environments ›
+/// Authentication › API credentials), offered only by operations that send API calls. Appended, so saved choices keep their meaning.
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum RuntimeAuthenticationMode { Auto, Attended, Unattended, None }
+public enum RuntimeAuthenticationMode { Auto, Attended, Unattended, None, ServiceCredential }
 
 /// <summary>
 /// State of the selected mode for one environment. NotRequired: no sign-in is needed (None). Configured: the mode is set up but no
@@ -35,18 +37,99 @@ public enum AttendedAuthenticationSource
     InteractiveBrowser,
 }
 
-/// <summary>One runtime operation and the authentication modes it honestly supports today.</summary>
+/// <summary>
+/// 2026-12-14 (common sign-in engine): what an operation needs from the sign-in engine. The modes it supports are DERIVED from this — what the
+/// engine can deliver for that kind of credential (<see cref="RuntimeSignInCapabilities"/>) — never written per tool.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RuntimeCredentialKind
+{
+    /// <summary>A bearer or header on API calls sent by the backend (AQR, Contract Testing, Execution runs, Gateway Review, k6).</summary>
+    ApiCredential,
+    /// <summary>A signed-in browser session BirkNext drives (Frontend Quality Review).</summary>
+    BrowserSession,
+    /// <summary>The tester's own browser with the BirkNext companion (UI Test Automation).</summary>
+    CompanionBrowser,
+    /// <summary>Observes a person using the application (Endpoint / Browser Discovery).</summary>
+    ObservesPerson,
+    /// <summary>Integrations with their own service credentials (Integration Quality Review).</summary>
+    OwnServiceCredentials,
+}
+
+/// <summary>
+/// 2026-12-14 (user: «Build common engine»): the sign-in engine's statement of what it can deliver, per credential kind and mode. Every tool's
+/// Attended / Unattended / Service credential support and every «not supported» text comes from here (and the live state per environment from
+/// the backend resolver) — no page or catalog entry writes its own rule. The backend engine is tested against this table.
+/// </summary>
+public static class RuntimeSignInCapabilities
+{
+    public const string ObservesPersonReason = "Discovery observes a person using the application: there is nothing to observe without one, so it needs a person.";
+    public const string OwnServiceCredentialsReason = "Integrations authenticate with their own service credentials; a browser sign-in or test identity does not apply.";
+    public const string CompanionUnattendedReason = "Not implemented yet: companion flows run in your own signed-in browser; running them as the unattended test identity is not built.";
+    public const string BrowserServiceCredentialReason = "A browser session signs in as a person; an API credential has no browser session.";
+
+    public static RuntimeAuthenticationSupport Support(RuntimeCredentialKind kind, RuntimeAuthenticationMode mode) => (kind, mode) switch
+    {
+        (_, RuntimeAuthenticationMode.Auto) => RuntimeAuthenticationSupport.Supported,
+        (RuntimeCredentialKind.OwnServiceCredentials, _) => RuntimeAuthenticationSupport.NotApplicable,
+        (RuntimeCredentialKind.ApiCredential, _) => RuntimeAuthenticationSupport.Supported,
+        (RuntimeCredentialKind.BrowserSession, RuntimeAuthenticationMode.ServiceCredential) => RuntimeAuthenticationSupport.NotApplicable,
+        (RuntimeCredentialKind.BrowserSession, _) => RuntimeAuthenticationSupport.Supported,
+        (RuntimeCredentialKind.CompanionBrowser, RuntimeAuthenticationMode.Unattended) => RuntimeAuthenticationSupport.Unsupported,
+        (RuntimeCredentialKind.CompanionBrowser, RuntimeAuthenticationMode.ServiceCredential) => RuntimeAuthenticationSupport.NotApplicable,
+        (RuntimeCredentialKind.CompanionBrowser, _) => RuntimeAuthenticationSupport.Supported,
+        (RuntimeCredentialKind.ObservesPerson, RuntimeAuthenticationMode.Attended or RuntimeAuthenticationMode.None) => RuntimeAuthenticationSupport.Supported,
+        (RuntimeCredentialKind.ObservesPerson, _) => RuntimeAuthenticationSupport.NotApplicable,
+        _ => RuntimeAuthenticationSupport.Unsupported,
+    };
+
+    /// <summary>Why a mode is not supported or not applicable (null when it is supported).</summary>
+    public static string? Limitation(RuntimeCredentialKind kind, RuntimeAuthenticationMode mode) => Support(kind, mode) == RuntimeAuthenticationSupport.Supported ? null : kind switch
+    {
+        RuntimeCredentialKind.OwnServiceCredentials => OwnServiceCredentialsReason,
+        RuntimeCredentialKind.ObservesPerson => ObservesPersonReason,
+        RuntimeCredentialKind.CompanionBrowser when mode == RuntimeAuthenticationMode.Unattended => CompanionUnattendedReason,
+        _ => BrowserServiceCredentialReason,
+    };
+
+    /// <summary>Whether the operation offers the Service credential choice at all (only operations that send API calls).</summary>
+    public static bool OffersServiceCredential(RuntimeCredentialKind kind) => kind == RuntimeCredentialKind.ApiCredential;
+
+    /// <summary>What the engine uses for a mode, in one line (tooltips and the user guide).</summary>
+    public static string Source(RuntimeCredentialKind kind, RuntimeAuthenticationMode mode) => (kind, mode) switch
+    {
+        (RuntimeCredentialKind.ApiCredential, RuntimeAuthenticationMode.Attended) => "Your own sign-in, captured by the Local HTTPS proxy from the dedicated browser (memory only).",
+        (RuntimeCredentialKind.ApiCredential, RuntimeAuthenticationMode.Unattended) => "The validated unattended sign-in: the token the application sends to each API, as the test identity (memory only).",
+        (RuntimeCredentialKind.ApiCredential, RuntimeAuthenticationMode.ServiceCredential) => "The API area's client credentials or API key (Target Environments › Authentication › API credentials).",
+        (RuntimeCredentialKind.BrowserSession or RuntimeCredentialKind.CompanionBrowser, RuntimeAuthenticationMode.Attended) => "You sign in in the browser when the run starts.",
+        (RuntimeCredentialKind.BrowserSession, RuntimeAuthenticationMode.Unattended) => "The unattended login signs in fresh as the test identity in an isolated browser.",
+        (RuntimeCredentialKind.ObservesPerson, RuntimeAuthenticationMode.Attended) => "You use the application; BirkNext observes.",
+        (_, RuntimeAuthenticationMode.None) => "No sign-in: only public pages and APIs are assessed.",
+        _ => Limitation(kind, mode) ?? "",
+    };
+}
+
+/// <summary>
+/// One runtime operation: what it needs from the sign-in engine (<see cref="Credential"/>), where its attended context comes from and whether it can
+/// run without sign-in. 2026-12-14: the supported modes and their limitation texts are derived (<see cref="RuntimeSignInCapabilities"/>), not written here.
+/// </summary>
 public sealed record RuntimeAuthenticationOperation(
     string Key,
     string Module,
     string Operation,
-    RuntimeAuthenticationSupport Attended,
+    RuntimeCredentialKind Credential,
     AttendedAuthenticationSource AttendedSource,
-    RuntimeAuthenticationSupport Unattended,
-    bool Anonymous,
-    bool ServiceAuthentication,
-    string? UnattendedLimitation = null,
-    string? ServiceDescription = null);
+    bool Anonymous)
+{
+    public RuntimeAuthenticationSupport Attended => RuntimeSignInCapabilities.Support(Credential, RuntimeAuthenticationMode.Attended);
+    public RuntimeAuthenticationSupport Unattended => RuntimeSignInCapabilities.Support(Credential, RuntimeAuthenticationMode.Unattended);
+    public RuntimeAuthenticationSupport ServiceCredential => RuntimeSignInCapabilities.OffersServiceCredential(Credential)
+        ? RuntimeSignInCapabilities.Support(Credential, RuntimeAuthenticationMode.ServiceCredential) : RuntimeAuthenticationSupport.NotApplicable;
+    /// <summary>The operation authenticates with its own service credentials (no browser sign-in at all).</summary>
+    public bool ServiceAuthentication => Credential == RuntimeCredentialKind.OwnServiceCredentials;
+    public string? UnattendedLimitation => RuntimeSignInCapabilities.Limitation(Credential, RuntimeAuthenticationMode.Unattended);
+    public string? ServiceDescription => ServiceAuthentication ? "per-integration service credentials (Azure, Service Bus, Event Hub, Altinn clients)" : null;
+}
 
 /// <summary>The catalog of runtime operations and the authentication each supports. One place, read by every module and the readiness report.</summary>
 public static class RuntimeAuthenticationCatalog
@@ -61,23 +144,17 @@ public static class RuntimeAuthenticationCatalog
     public const string PerformanceK6 = "performance.k6";
     public const string IntegrationRuntime = "integration-quality.runtime";
 
-    private const string ApiUnattended = "Unattended login produces a browser session, not API credentials. Authenticated API checks need the attended Local HTTPS proxy.";
-    private const string ObserveUnattended = "Discovery observes your own browsing. There is nothing to observe without a person using the application.";
-
+    // 2026-12-14 (common sign-in engine): each operation says what it needs; what it supports follows from RuntimeSignInCapabilities.
     public static readonly IReadOnlyList<RuntimeAuthenticationOperation> All =
     [
-        new(FrontendRuntime, "Frontend Quality Review", "Browser Runtime and Accessibility engines", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Supported, true, false),
-        new(FrontendAccessibility, "Frontend Quality Review", "Accessibility scan", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Supported, true, false),
-        new(ApiAuthenticatedChecks, "API Quality Review", "Authenticated API checks", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.LocalHttpsProxy, RuntimeAuthenticationSupport.Unsupported, true, false, ApiUnattended),
-        new(CriticalE2EBrowser, "UI Test Automation", "Companion browser flow", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Unsupported, true, false,
-            "Companion flows run in your own signed-in browser. Running them with the automation identity is not implemented."),
-        new(EndpointDiscovery, "Endpoint Discovery", "Proxy capture", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.LocalHttpsProxy, RuntimeAuthenticationSupport.Unsupported, true, false, ObserveUnattended),
-        new(BrowserDiscovery, "Browser Discovery", "Companion capture", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Unsupported, true, false, ObserveUnattended),
-        new(PerformanceK6, "Performance Test Review", "k6 load test", RuntimeAuthenticationSupport.NotApplicable, AttendedAuthenticationSource.None, RuntimeAuthenticationSupport.NotApplicable, true, true,
-            "k6 runs without a browser, so an attended (interactive) sign-in cannot be used.",
-            "The Target Environment API credential the Local HTTPS proxy captured from your own browser session (memory only, leased for one run and checked in Readiness); steps using attended Target Environment sign-in stay blocked from execution"),
-        new(IntegrationRuntime, "Integration Quality Review", "Runtime evidence and tests", RuntimeAuthenticationSupport.NotApplicable, AttendedAuthenticationSource.None, RuntimeAuthenticationSupport.NotApplicable, false, true,
-            "Integrations authenticate with their own service credentials; browser login does not apply.", "Per-integration service credentials (Azure, Service Bus, Event Hub, Altinn clients)"),
+        new(FrontendRuntime, "Frontend Quality Review", "Browser Runtime and Accessibility engines", RuntimeCredentialKind.BrowserSession, AttendedAuthenticationSource.InteractiveBrowser, true),
+        new(FrontendAccessibility, "Frontend Quality Review", "Accessibility scan", RuntimeCredentialKind.BrowserSession, AttendedAuthenticationSource.InteractiveBrowser, true),
+        new(ApiAuthenticatedChecks, "API Quality Review", "Authenticated API checks", RuntimeCredentialKind.ApiCredential, AttendedAuthenticationSource.LocalHttpsProxy, true),
+        new(CriticalE2EBrowser, "UI Test Automation", "Companion browser flow", RuntimeCredentialKind.CompanionBrowser, AttendedAuthenticationSource.InteractiveBrowser, true),
+        new(EndpointDiscovery, "Endpoint Discovery", "Proxy capture", RuntimeCredentialKind.ObservesPerson, AttendedAuthenticationSource.LocalHttpsProxy, true),
+        new(BrowserDiscovery, "Browser Discovery", "Companion capture", RuntimeCredentialKind.ObservesPerson, AttendedAuthenticationSource.InteractiveBrowser, true),
+        new(PerformanceK6, "Performance Test Review", "k6 load test", RuntimeCredentialKind.ApiCredential, AttendedAuthenticationSource.LocalHttpsProxy, true),
+        new(IntegrationRuntime, "Integration Quality Review", "Runtime evidence and tests", RuntimeCredentialKind.OwnServiceCredentials, AttendedAuthenticationSource.None, false),
     ];
 
     public static RuntimeAuthenticationOperation? Find(string key) => All.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.Ordinal));
@@ -95,6 +172,9 @@ public sealed record RuntimeAuthenticationFacts
     public RuntimeAuthenticationState Unattended { get; init; } = RuntimeAuthenticationState.NotConfigured;
     public string UnattendedReason { get; init; } = "";
     public string? UnattendedIdentity { get; init; }
+    /// <summary>2026-12-14 (common sign-in engine): the environment's API credentials (Target Environments › Authentication › API credentials).</summary>
+    public RuntimeAuthenticationState Service { get; init; } = RuntimeAuthenticationState.NotConfigured;
+    public string ServiceReason { get; init; } = "No API credential is configured for this environment. Add one in Target Environments › Authentication › API credentials.";
     /// <summary>2026-12-14: a short status naming why unattended login cannot sign in («Blocked by Entra: MFA registration»), shown instead of a
     /// generic «Failed»; null = the state label.</summary>
     public string? UnattendedLabel { get; init; }
@@ -189,6 +269,7 @@ public static class RuntimeAuthenticationPolicy
             {
                 RuntimeAuthenticationMode.Attended => facts.AttendedIdentity ?? "Your browser session",
                 RuntimeAuthenticationMode.Unattended => facts.UnattendedIdentity,
+                RuntimeAuthenticationMode.ServiceCredential => "the API credential of each API area",
                 _ => null,
             },
             ExpiresAt = effective == RuntimeAuthenticationMode.Attended ? facts.AttendedExpiresAt : null,
@@ -198,9 +279,12 @@ public static class RuntimeAuthenticationPolicy
     public static IReadOnlyList<RuntimeAuthenticationModeOption> Options(RuntimeAuthenticationOperation operation, RuntimeAuthenticationFacts facts) =>
     [
         new(RuntimeAuthenticationMode.Auto, RuntimeAuthenticationSupport.Supported, RuntimeAuthenticationState.Configured, "Chosen before the run; never switches mode after a failure."),
-        Option(RuntimeAuthenticationMode.Attended, operation.Attended, facts.Attended, facts.AttendedReason, operation.ServiceAuthentication ? operation.UnattendedLimitation : null),
+        Option(RuntimeAuthenticationMode.Attended, operation.Attended, facts.Attended, facts.AttendedReason, RuntimeSignInCapabilities.Limitation(operation.Credential, RuntimeAuthenticationMode.Attended)),
         Option(RuntimeAuthenticationMode.Unattended, operation.Unattended, facts.Unattended, facts.UnattendedReason, operation.UnattendedLimitation) is var unattended
             && unattended.Support == RuntimeAuthenticationSupport.Supported ? unattended with { Label = facts.UnattendedLabel } : unattended,
+        .. (RuntimeSignInCapabilities.OffersServiceCredential(operation.Credential)
+            ? new[] { Option(RuntimeAuthenticationMode.ServiceCredential, operation.ServiceCredential, facts.Service, facts.ServiceReason, null) }
+            : []),
         operation.Anonymous
             ? new(RuntimeAuthenticationMode.None, RuntimeAuthenticationSupport.Supported, RuntimeAuthenticationState.NotRequired, "No sign-in. Only public pages and APIs are assessed.")
             : new(RuntimeAuthenticationMode.None, RuntimeAuthenticationSupport.NotApplicable, RuntimeAuthenticationState.NotRequired,
@@ -227,6 +311,7 @@ public static class RuntimeAuthenticationPolicy
     {
         RuntimeAuthenticationMode.Attended => "Attended",
         RuntimeAuthenticationMode.Unattended => "Unattended",
+        RuntimeAuthenticationMode.ServiceCredential => "Service credential",
         RuntimeAuthenticationMode.None => "None",
         _ => "Auto",
     };

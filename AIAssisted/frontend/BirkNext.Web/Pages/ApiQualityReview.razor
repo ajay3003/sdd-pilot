@@ -444,7 +444,7 @@
                blocked the run, the blocked state removed the selector, and «Select Attended» could not be done — the page kept None whatever the
                tester chose. One instance, outside the branch, so it is never re-created and never loses the choice. *@
             <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
-                Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="r => _authentication = r"
+                Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="OnAuthenticationResolvedAsync"
                 StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
             @if (blocked)
             {
@@ -1213,7 +1213,7 @@
                 Fail(a, "Runtime evidence could not be assessed, so the API targets are unknown. Nothing was evaluated as blocked.");
                 return;
             }
-            var identity = context.ReviewIdentity ?? ReviewAuthenticationIdentity.ForContext(context);
+            var identity = WithSignIn(context.ReviewIdentity ?? ReviewAuthenticationIdentity.ForContext(context), context);
             var capabilities = await a.StageAsync("auth", async ct =>
             {
                 try { return await Capabilities.ResolveAsync(identity, ct); }
@@ -1515,6 +1515,36 @@
 
     /// <summary>The shared runtime authentication resolution for authenticated API checks (null until resolved or when the backend is unreachable).</summary>
     private BirkNext.RuntimeAuthentication.RuntimeAuthenticationResolution? _authentication;
+    private BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode? _capabilitiesSignIn;
+
+    /// <summary>2026-12-14 (common sign-in engine): the identity carries the chosen mode, so the backend answers for Unattended / Service credential
+    /// (signed in by the engine, no proxy) and for Attended (the proxy session). No secret.</summary>
+    private AuthenticatedReviewIdentity WithSignIn(AuthenticatedReviewIdentity identity, FrontendAnalysisContext context)
+    {
+        var mode = _authentication?.Effective ?? BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Auto;
+        _capabilitiesSignIn = mode;
+        return identity with
+        {
+            SignIn = mode, TargetUrl = identity.TargetUrl ?? context.TargetUrl, EnvironmentType = identity.EnvironmentType ?? context.ActiveProfileOrNull?.EnvironmentType.ToString(),
+        };
+    }
+
+    /// <summary>The mode changed: the live capabilities are resolved again for it (kept until the new answer arrives — never flipped to a guess).</summary>
+    private async Task OnAuthenticationResolvedAsync(BirkNext.RuntimeAuthentication.RuntimeAuthenticationResolution? resolution)
+    {
+        _authentication = resolution;
+        if (_context is not { } context || context.ActiveTargetError is not null || !_evaluated) return;
+        static bool Headless(BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode? m) =>
+            m is BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended or BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.ServiceCredential;
+        if (resolution is null || _capabilitiesSignIn == resolution.Effective || !Headless(resolution.Effective) && !Headless(_capabilitiesSignIn)) return;
+        var identity = WithSignIn(context.ReviewIdentity ?? ReviewAuthenticationIdentity.ForContext(context), context);
+        try { _capabilities = await Capabilities.ResolveAsync(identity); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _capabilities = new AuthenticatedReviewCapabilities { Method = identity.Method, PublicApi = true, Reason = "Authenticated capabilities could not be resolved; public targets only." };
+        }
+        StateHasChanged();
+    }
 
     /// <summary>The capability list; when Run is blocked the blocker owns the single corrective action, so capability actions are hidden.</summary>
     private RenderFragment CapabilityList(bool showActions) => __builder =>

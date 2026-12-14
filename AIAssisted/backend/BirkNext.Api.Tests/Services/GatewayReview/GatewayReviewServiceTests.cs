@@ -77,7 +77,7 @@ public sealed class GatewayReviewServiceTests : IDisposable
                 .Error.Should().BeNull();
         var resolver = new ExecutionCredentialResolver(null, store, _gateway);
         return new GatewayReviewService(new Sources(snapshots.Length > 0 ? snapshots : [Snapshot(Proxy(), DateTimeOffset.UtcNow)]), new GatewayCheckRunStore(Path.Combine(_dir, "runs")),
-            _gateway, null, store, resolver);
+            _gateway, null, new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(resolver, store));
     }
 
     private static GatewayCheckRunRequest Local(int? p95 = null) => new(Env, "Local stand-in", "Local", "http://127.0.0.1:5199", null, "Qa", p95, 3, null);

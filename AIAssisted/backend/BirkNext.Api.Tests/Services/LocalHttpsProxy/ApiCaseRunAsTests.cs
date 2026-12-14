@@ -63,7 +63,7 @@ public sealed class ApiCaseRunAsTests : IDisposable
     }
 
     private ApiCaseDirectRunService Service(IApiCaseResultRecorder? recorder = null) => new(_execution, _store, new ApiCaseExchangeStore(),
-        new ExecutionCredentialResolver(_attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, _attended, _testData, recorder: recorder);
+        new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(_attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, _attended), _attended, _testData, recorder: recorder);
 
     private static ApiCaseDirectRunRequest Request(string? runAs, string expect = "ingen feil", string host = Host, string environment = "QA") => new()
     {

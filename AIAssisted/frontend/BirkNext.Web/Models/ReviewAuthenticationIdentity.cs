@@ -12,7 +12,11 @@ public static class ReviewAuthenticationIdentity
     public static AuthenticatedReviewIdentity For(FrontendAnalysisProfile? profile) =>
         profile is null
             ? new AuthenticatedReviewIdentity(AuthenticatedTestingMethod.ManagedEdgeCdp, null, null)
-            : new AuthenticatedReviewIdentity(profile.Authentication.AuthenticatedTestingMethod, profile.Id, LocalHttpsProxyScope.Fingerprint(profile));
+            : new AuthenticatedReviewIdentity(profile.Authentication.AuthenticatedTestingMethod, profile.Id, LocalHttpsProxyScope.Fingerprint(profile))
+            {
+                // 2026-12-14 (common sign-in engine): what the backend engine needs to sign in headless (Unattended / Service credential). No secret.
+                TargetUrl = profile.TargetUrl, EnvironmentType = profile.EnvironmentType.ToString(), ApprovedHosts = [.. LocalHttpsProxyScope.ApprovedHosts(profile)],
+            };
 
     /// <summary>
     /// Identity for a review page: the factory-computed identity of the SAVED profile when present (the context's

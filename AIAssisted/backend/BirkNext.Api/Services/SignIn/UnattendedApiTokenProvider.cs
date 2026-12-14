@@ -15,6 +15,7 @@ namespace BirkNext.Api.Services.BrowserAuthentication;
 /// expires, and is never written, logged or returned to a client. Only for the application the unattended login is configured for.
 /// </summary>
 public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, TimeProvider? clock = null, ILogger<UnattendedApiTokenProvider>? logger = null)
+    : BirkNext.Api.Services.SignIn.IUnattendedApiTokens
 {
     /// <summary>How long the application may take after sign-in to call one of its APIs.</summary>
     public static readonly TimeSpan ObserveFor = TimeSpan.FromSeconds(20);
@@ -25,18 +26,47 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>The identity shown on a result («unattended login (testbruker01@bufdir.no)»), never a token.</summary>
-    public sealed record Applicability(bool Applies, string Reason, string? Identity, bool SwitchedOn = false);
+    /// <remarks>2026-12-14 (common sign-in engine): <see cref="Block"/> names why it does not apply, so every tool says the same specific reason.</remarks>
+    public sealed record Applicability(bool Applies, string Reason, string? Identity, bool SwitchedOn = false)
+    {
+        public BirkNext.Api.Services.SignIn.ApiSignInBlock Block { get; init; }
+    }
 
     /// <summary>Whether the unattended login can sign in to <paramref name="targetUrl"/> now (configured, enabled, validated, same application).</summary>
     public Applicability For(string targetUrl)
     {
         using var scope = scopes.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<UnattendedLoginService>();
-        var view = service.View();
+        return Describe(service.View(), service.NotApplicableReason(targetUrl));
+    }
+
+    /// <summary>2026-12-14 (common sign-in engine): the one wording of the unattended sign-in's state for API credentials — not set up, switched off,
+    /// blocked by Entra (the cause by name), not validated, or for another application.</summary>
+    internal static Applicability Describe(UnattendedLoginView view, string? notApplicable)
+    {
         var on = view is { Enabled: true, Configured: true };
-        if (view.State != UnattendedLoginState.Ready) return new(false, $"Unattended login is not ready ({view.StateLabel}).", null, on);
-        if (service.NotApplicableReason(targetUrl) is { } reason) return new(false, reason, null, on);
-        return new(true, "Unattended login is ready.", view.TestIdentity ?? view.IdentityAlias, on);
+        if (!view.Configured)
+            return new(false, "Unattended sign-in is not set up: configure it in Target Environments › Authentication (Unattended authentication).", null, on)
+                { Block = BirkNext.Api.Services.SignIn.ApiSignInBlock.UnattendedNotConfigured };
+        if (!view.Enabled)
+            return new(false, "Unattended sign-in is switched off in Target Environments › Authentication.", null, on) { Block = BirkNext.Api.Services.SignIn.ApiSignInBlock.UnattendedNotConfigured };
+        if (view.State == UnattendedLoginState.ValidationFailed && BrowserAuthenticationText.Cause(view.LastValidation) is var cause && cause != UnattendedBlockCause.None)
+        {
+            var text = BrowserAuthenticationText.CauseShort(cause);
+            return new(false, $"{char.ToUpperInvariant(text[0])}{text[1..]}. {BrowserAuthenticationText.RunAttendedFix}", null, on) { Block = BirkNext.Api.Services.SignIn.ApiSignInBlock.BlockedByEntra };
+        }
+        if (view.State != UnattendedLoginState.Ready)
+            return new(false, $"Unattended sign-in not validated ({view.StateLabel}): validate it in Target Environments › Authentication (Unattended authentication).", null, on)
+                { Block = BirkNext.Api.Services.SignIn.ApiSignInBlock.UnattendedNotValidated };
+        if (notApplicable is { } reason) return new(false, reason, null, on) { Block = BirkNext.Api.Services.SignIn.ApiSignInBlock.OtherApplication };
+        return new(true, "Unattended sign-in is validated.", view.TestIdentity ?? view.IdentityAlias, on);
+    }
+
+    /// <summary>The test identity the unattended sign-in is for (null = not set up); compared with the account of a token before it is used.</summary>
+    public string? TestIdentity()
+    {
+        using var scope = scopes.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<UnattendedLoginService>().View().TestIdentity;
     }
 
     /// <summary>

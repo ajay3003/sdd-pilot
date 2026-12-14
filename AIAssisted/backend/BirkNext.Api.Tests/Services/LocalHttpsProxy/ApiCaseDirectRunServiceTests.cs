@@ -46,7 +46,7 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
     }
 
     private ApiCaseDirectRunService Service() => new(_execution, _store, _exchanges,
-        new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials);
+        new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials));
 
     private static ApiCaseDirectRunRequest Request(string operation, string? changes = null, string? expect = null, string? query = Query, string? variables = null,
         string? graphQlEndpoint = null) => new()
@@ -187,7 +187,7 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
             observedPath: "/api/autorisasjon/graphql");
         var sent = 0;
         _handler.Respond = _ => { sent++; return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("") }; };
-        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new ExecutionCredentialResolver(attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended);
+        var service = new ApiCaseDirectRunService(execution, _store, _exchanges, new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(attended, _credentials, new Mock<IHttpClientFactory>().Object), _credentials, attended), attended);
 
         var first = await service.RunAsync(Request("POST /api/skole/graphql reportMonth"), default);
         var second = await service.RunAsync(Request("POST /api/skole/graphql reportMonth") with { CaseId = "US51990-02" }, default);
@@ -273,7 +273,7 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
     {
         var areas = new ApiAreaStore(Path.Combine(_directory, "areas"));
         areas.Ensure("m2lb-qa", ApiAreaCatalog.Find("m2lb-api-areas")!);
-        var service = new ApiCaseDirectRunService(_execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials,
+        var service = new ApiCaseDirectRunService(_execution, _store, _exchanges, new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials),
             areas: areas);
 
         var write = await service.RunAsync(Request("POST /api/person/v1/internal/barn/get", expect: "status: 200", query: null), default);
@@ -297,7 +297,7 @@ public sealed class ApiCaseDirectRunServiceTests : IDisposable
     {
         var recorder = new Mock<IApiCaseResultRecorder>();
         recorder.Setup(r => r.RecordAsync(It.IsAny<Guid>(), It.IsAny<ApiCaseRunResult>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        return (new ApiCaseDirectRunService(_execution, _store, _exchanges, new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials,
+        return (new ApiCaseDirectRunService(_execution, _store, _exchanges, new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(null, _credentials, new Mock<IHttpClientFactory>().Object), _credentials),
             recorder: recorder.Object), recorder);
     }
 

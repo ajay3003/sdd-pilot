@@ -71,6 +71,7 @@ public sealed class ContractBulkBindingTests : IAsyncLifetime
         services.AddSingleton(new TestDataCatalog([new AuthoredTestDataProvider(authored)], null, registry));
         services.AddSingleton(registry);
         services.AddSingleton(_credentials);
+        services.AddSingleton(sp => new BirkNext.Api.Services.SignIn.RuntimeSignInEngine(new ExecutionCredentialResolver(null, _credentials, sp.GetRequiredService<IHttpClientFactory>()), _credentials));
         services.AddScoped<TestDataResourceService>();
         services.AddScoped<ContractRegistryService>();
         services.AddScoped<ContractTestService>();

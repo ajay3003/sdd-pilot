@@ -18,9 +18,8 @@ namespace BirkNext.Api.Services.ApiQuality;
 /// the request and response are kept (<see cref="ApiCaseExchangeStore"/>) and shown in «Request &amp; response».
 /// </summary>
 public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService execution, ApiCaseRunStore store, ApiCaseExchangeStore exchanges,
-    ExecutionCredentialResolver? credentials = null, ApiServiceCredentialStore? serviceCredentials = null, TransientAuthenticatedApiContextStore? attended = null,
-    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null,
-    BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider? unattendedTokens = null, ILocalHttpsProxyService? proxy = null,
+    BirkNext.Api.Services.SignIn.RuntimeSignInEngine? signIn = null, TransientAuthenticatedApiContextStore? attended = null,
+    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null, TimeProvider? clock = null, ILocalHttpsProxyService? proxy = null,
     ApiAreaStore? areas = null, IApiCaseResultRecorder? recorder = null, ApiSignInKnownApis? knownApis = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -37,7 +36,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         // browser's session knows about this API (the action that calls it, a refusal, an expired sign-in) comes first.
         if (Known(request, fp, api) is { } known)
             return $" {known.Name} ({known.Path}): {known.Advice} Target Environments → Authentication → Sign-in per API shows every API.";
-        var page = BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.AreaPage(request.TargetUrl, api);
+        var page = BirkNext.Api.Services.SignIn.RuntimeSignInEngine.AreaPage(request.TargetUrl, api);
         return page is null
             ? $" The dedicated browser has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: use the part of the application that calls it once, in the tab you signed in with, then run again. Target Environments → Authentication → Sign-in per API shows every API."
             : $" The dedicated browser has not called {api.AbsolutePath} yet, so BirkNext has no sign-in for that API: open {page} in the dedicated browser, in the tab you signed in with (the sign-in is kept per tab), and use it once; then run again. Target Environments → Authentication → Sign-in per API shows every API.";
@@ -160,7 +159,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
                 return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NotSupportedMessage(area)) with { Cause = ApiCaseCause.NotSupported, Api = area.Area });
             // An area only an application may call, and no API credential for it: not sent (a person's sign-in would only get 403), unless the case
             // asks for the tester's own sign-in on purpose («Pålogging for kallet: Egen»).
-            if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && !request.OwnSignIn && serviceCredentials?.For(request.ProfileId, url) is null)
+            if (area.SignIn is ApiAreaSignIn.ClientCredentials or ApiAreaSignIn.ApiKey && !request.OwnSignIn && signIn?.ServiceCredential(request.ProfileId, url) is null)
                 return store.Add(Result(ApiCaseOutcome.Refused, ApiAreaRules.NeedsCredentialMessage(area)) with { Cause = ApiCaseCause.NeedsApiCredential, Api = area.Area });
         }
         var (kind, label, notPossible) = localRunAs ? (ExecutionAuthenticationKind.None, $"{runAsName} (local development login)", (string?)null) : SignInFor(request, url);
@@ -184,18 +183,17 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         {
             if (localRunAs)
             {
-                // M2LB's local development login: the user's brukerId is its Bearer token (loopback and Local/Development only).
-                message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", runAsId!.Value.ToString());
+                // M2LB's local development login: the user's brukerId is its Bearer token (loopback and Local/Development only), set by the engine.
                 signedInAs = runAsName;
-                return ["Authorization"];
+                return BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ApplyLocalDevelopmentLogin(message, runAsId!.Value);
             }
-            if (kind == ExecutionAuthenticationKind.None || credentials is null) return [];
-            var applied = await credentials.ApplyAsync(run, message, token);
+            if (kind == ExecutionAuthenticationKind.None || signIn is null) return [];
+            var applied = await signIn.ApplyAsync(run, message, token);
             if (applied.Problem is { } problem) { signInProblem = problem; throw new InvalidOperationException(problem); }
             // «Kjør som»: the sign-in must be the person's own (compared in memory; the token is never logged or stored).
             if (runAsId is { } expected && (message.Headers.Authorization?.Parameter is not { } bearer || !BearerTokenInspector.IsFor(bearer, expected)))
             {
-                message.Headers.Authorization = null;
+                BirkNext.Api.Services.SignIn.RuntimeSignInEngine.Withdraw(message);
                 wrongIdentity = true;
                 signInProblem = $"«Kjør som» {runAsName}: the sign-in ({label}) is another person, so nothing was sent. {RunAsSignInAdvice}";
                 throw new InvalidOperationException(signInProblem);
@@ -218,7 +216,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         {
             var sent = await execution.SendReadOnlyAsync(scope, method, url, body, SignIn, $"({label}, applied by BirkNext)", ct);
             // A refused unattended sign-in is not reused: the next run signs in again.
-            if (sent.StatusCode == 401 && kind == ExecutionAuthenticationKind.UnattendedLogin) unattendedTokens?.Forget();
+            if (sent.StatusCode == 401 && kind == ExecutionAuthenticationKind.UnattendedLogin) signIn?.ForgetUnattendedTokens();
             // 2026-12-10: Target Environments → Authentication → Sign-in per API lists the API as refused until the dedicated browser signs in to it.
             if (sent.StatusCode == 401 && areaNote is not null && Uri.TryCreate(url, UriKind.Absolute, out var refusedApi)) attended?.NoteRefused(request.ProfileId, request.ContextFingerprint ?? "", refusedApi);
             var id = Guid.NewGuid().ToString("N");
@@ -299,7 +297,7 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
             if (problem is not null) { list.Add(new(reference, name, false, problem)); continue; }
             if (local) { list.Add(new(reference, name, true, "Local development login: the person's brukerId is sent as the token.")); continue; }
             var browser = attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.SignedInAs(request.ProfileId, fp, id);
-            var unattended = unattendedTokens?.SignedInAs(id);
+            var unattended = signIn?.UnattendedSignedInAs(id);
             list.Add(browser ? new(reference, name, true, "The dedicated browser is signed in as this person.")
                 : unattended == true ? new(reference, name, true, "The unattended login is this person.")
                 : new(reference, name, false, $"No sign-in as {name}. {RunAsSignInAdvice}"));
@@ -307,40 +305,13 @@ public sealed class ApiCaseDirectRunService(IAuthenticatedApiExecutionService ex
         return list;
     }
 
-    /// <summary>The environment's unattended API credential when one is configured; else the tester's proxy session when it is signed in; else none.</summary>
     /// <summary>
     /// 2026-12-10 (user: «We should support both Attended and Unattended»): the run's sign-in, chosen before anything is sent and never switched
-    /// after a failure. Auto: the environment's API credential, else the validated unattended login (for its own application), else the tester's
-    /// proxy session, else none. «unattended» / «attended» use only that one, and say why when it is not available.
+    /// after a failure. 2026-12-14: decided by the common sign-in engine (<see cref="BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseAreaSignIn"/>).
     /// </summary>
     private (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) SignInFor(ApiCaseDirectRunRequest request, string url) =>
-        ChooseAreaSignIn(!request.OwnSignIn && serviceCredentials?.For(request.ProfileId, url) is { } credential ? (credential.Kind, credential.ApiArea) : null, unattendedTokens?.For(request.TargetUrl),
+        BirkNext.Api.Services.SignIn.RuntimeSignInEngine.ChooseAreaSignIn(request.OwnSignIn ? null : signIn?.ServiceCredential(request.ProfileId, url), signIn?.Unattended(request.TargetUrl),
             attended is not null && request.ContextFingerprint is { Length: > 0 } fp && attended.Describe(request.ProfileId, fp) is not null);
-
-    /// <summary>
-    /// 2026-12-10 (user: «We have unattended and attended switch in system settings. why we need this in AQR??»): System Settings decides, no
-    /// choice per run. The environment's API credential first (set per environment); then, with the unattended login switched on, only the
-    /// unattended login (a run stops with the reason while it is not ready, never falls back to the tester's session); with it off, the proxy
-    /// session; otherwise no sign-in.
-    /// </summary>
-    internal static (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) ChooseSignIn(ExecutionAuthenticationKind? credential,
-        BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.Applicability? unattended, bool attendedActive) =>
-        ChooseAreaSignIn(credential is { } k ? (k, null) : null, unattended, attendedActive);
-
-    /// <summary>2026-12-11 (user: «yes, build all three»): the credential of the call's API area (or the environment's own) comes first; the label
-    /// names the area, so a run says «API credential for /api/skole/v1/utdanning (client credentials)».</summary>
-    internal static (ExecutionAuthenticationKind Kind, string Label, string? NotPossible) ChooseAreaSignIn((ExecutionAuthenticationKind Kind, string? Area)? credential,
-        BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider.Applicability? unattended, bool attendedActive)
-    {
-        if (credential is { Kind: var configured, Area: var area } && configured != ExecutionAuthenticationKind.None)
-            return (configured, $"API credential{(area is null ? "" : $" for {area}")} ({(configured == ExecutionAuthenticationKind.ApiKey ? "API key" : "client credentials")})", null);
-        if (unattended is { SwitchedOn: true } u)
-            return u.Applies ? (ExecutionAuthenticationKind.UnattendedLogin, $"unattended login ({u.Identity})", null)
-                : (ExecutionAuthenticationKind.UnattendedLogin, "unattended login",
-                    $"{u.Reason} Unattended login is switched on in System Settings: validate it there, or switch it off to use your proxy session.");
-        if (attendedActive) return (ExecutionAuthenticationKind.AttendedSession, "your signed-in proxy session", null);
-        return (ExecutionAuthenticationKind.None, "no sign-in", null);
-    }
 
     private static string Resolve(string baseUrl, string pathOrUrl) =>
         Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https" ? absolute.ToString()
