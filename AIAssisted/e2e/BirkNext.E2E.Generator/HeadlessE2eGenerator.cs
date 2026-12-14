@@ -72,7 +72,7 @@ public static class HeadlessE2eGenerator
     public static IReadOnlyList<HeadlessE2eRefusal> Validate(HeadlessE2eGeneratorInput input)
     {
         var refusals = new List<HeadlessE2eRefusal>();
-        if (input.Flows.Count == 0) refusals.Add(new(null, "Ingen godkjente flyter å generere."));
+        if (input.Flows.Count == 0) refusals.Add(new(null, "Ingen godkjente testflyter å generere."));
         if (input.TestData.Environments.Count == 0) refusals.Add(new(null, "Testdata har ikke noe miljø. Velg et QA-miljø under Oppsett."));
         foreach (var (key, e) in input.TestData.Environments)
         {
@@ -83,8 +83,8 @@ public static class HeadlessE2eGenerator
         if (!Regex.IsMatch(input.Settings.Repository, "^[A-Za-z][A-Za-z0-9_.-]*$")) refusals.Add(new(null, "Reponavnet kan bare ha bokstaver, tall, punktum, bindestrek og understrek."));
         if (!Regex.IsMatch(input.Settings.VariableGroup, "^[A-Za-z0-9][A-Za-z0-9 _.-]*$")) refusals.Add(new(null, "Navnet på variabelgruppen kan bare ha bokstaver, tall, mellomrom, punktum, bindestrek og understrek."));
         if (!Regex.IsMatch(input.Settings.TargetBranch, "^[A-Za-z0-9][A-Za-z0-9/_.-]*$")) refusals.Add(new(null, "Målgrenen har et ugyldig navn."));
-        foreach (var dup in input.Flows.GroupBy(f => f.FlowId).Where(g => g.Count() > 1)) refusals.Add(new(dup.Key, "To flyter har samme FlowId."));
-        foreach (var dup in input.Flows.GroupBy(f => ClassName(f.Name)).Where(g => g.Count() > 1)) refusals.Add(new(dup.First().FlowId, $"To flyter gir samme klassenavn «{dup.Key}»."));
+        foreach (var dup in input.Flows.GroupBy(f => f.FlowId).Where(g => g.Count() > 1)) refusals.Add(new(dup.Key, "To testflyter har samme FlowId."));
+        foreach (var dup in input.Flows.GroupBy(f => ClassName(f.Name)).Where(g => g.Count() > 1)) refusals.Add(new(dup.First().FlowId, $"To testflyter gir samme klassenavn «{dup.Key}»."));
         foreach (var flow in input.Flows) refusals.AddRange(ValidateFlow(flow, input.TestData).Select(t => new HeadlessE2eRefusal(flow.FlowId, t)));
         if (input.Flows.Any(f => f.Integration is not null) && E2eAltinnGuard.TargetProblem(input.TestData.Altinn) is { } altinn)
             refusals.Add(new(null, altinn));
@@ -95,7 +95,7 @@ public static class HeadlessE2eGenerator
     {
         var problems = new List<string>();
         if (!FlowIdPattern.IsMatch(flow.FlowId)) problems.Add($"FlowId «{flow.FlowId}» må se ut som «hl-e2e:navn».");
-        if (flow.Steps.Count == 0 && flow.Integration is null) problems.Add("Flyten har ingen steg.");
+        if (flow.Steps.Count == 0 && flow.Integration is null) problems.Add("Testflyten har ingen steg.");
         problems.AddRange(E2eReadOnlyRule.Violations(flow));
         if (flow.Integration is { } integration) problems.AddRange(ValidateIntegration(flow, integration, data));
         var captured = new HashSet<string>(StringComparer.Ordinal);

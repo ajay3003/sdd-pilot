@@ -228,7 +228,7 @@ public sealed class E2eRunnerTests
     public async Task A_flow_that_changes_data_is_refused_in_the_proof_of_concept()
     {
         var (runner, qa, _) = Runner(Flows.Happy);
-        (await runner.RunAsync(Flows.Child(E2eClassification.ChangesData))).FailureMessage.Should().Contain("Bare flyter som leser");
+        (await runner.RunAsync(Flows.Child(E2eClassification.ChangesData))).FailureMessage.Should().Contain("Bare testflyter som leser");
         qa.Calls.Should().BeEmpty();
     }
 

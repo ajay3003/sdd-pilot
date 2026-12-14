@@ -85,7 +85,7 @@ public static class E2eSession
     private static E2eFlowResult Blocked(E2eFlow flow, E2eBlockCause cause, string sentence, Action<string>? output)
     {
         var result = new E2eFlowResult(flow.FlowId, E2eOutcome.Blocked, cause, sentence,
-            [.. flow.Steps.OrderBy(s => s.Number).Select(s => new E2eStepResult(s.Number, s.Name, E2eOutcome.NotRun, "Ikke kjørt: flyten ble blokkert før første steg."))]);
+            [.. flow.Steps.OrderBy(s => s.Number).Select(s => new E2eStepResult(s.Number, s.Name, E2eOutcome.NotRun, "Ikke kjørt: testflyten ble blokkert før første steg."))]);
         foreach (var step in result.Steps) output?.Invoke(E2eMarkers.StepLine(flow.FlowId, step));
         output?.Invoke(result.SkipReason!);
         return result;

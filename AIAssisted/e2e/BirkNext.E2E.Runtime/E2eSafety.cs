@@ -59,11 +59,11 @@ public static class E2eReadOnlyRule
     public static string? Violation(E2eStep step)
     {
         if (step.Kind == E2eStepKind.Rest)
-            return step.Method.Trim().ToUpperInvariant() is "GET" or "HEAD" ? null : $"Steg {step.Number} bruker {step.Method.Trim().ToUpperInvariant()}; en flyt som bare leser, kan bare bruke GET.";
+            return step.Method.Trim().ToUpperInvariant() is "GET" or "HEAD" ? null : $"Steg {step.Number} bruker {step.Method.Trim().ToUpperInvariant()}; en testflyt som bare leser, kan bare bruke GET.";
         if (!string.Equals(step.Method.Trim(), "POST", StringComparison.OrdinalIgnoreCase))
             return $"Steg {step.Number}: GraphQL sendes med POST.";
         var document = StripComments(step.Document ?? "");
-        return ChangingOperation.IsMatch(document) ? $"Steg {step.Number} inneholder en GraphQL-mutation eller -subscription; en flyt som bare leser, kan bare bruke query." : null;
+        return ChangingOperation.IsMatch(document) ? $"Steg {step.Number} inneholder en GraphQL-mutation eller -subscription; en testflyt som bare leser, kan bare bruke query." : null;
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ public static class E2eReadOnlyRule
     public static IReadOnlyList<string> Violations(E2eFlow flow) =>
         flow.Integration is not null ? E2eIntegrationRules.Violations(flow)
         : flow.Classification != E2eClassification.ReadOnly
-            ? ["Flyten endrer data. Bare flyter som leser, er tillatt i første versjon."]
+            ? ["Testflyten endrer data. Bare testflyter som leser, er tillatt i første versjon."]
             : [.. flow.Steps.Select(Violation).OfType<string>()];
 
     private static string StripComments(string document) =>

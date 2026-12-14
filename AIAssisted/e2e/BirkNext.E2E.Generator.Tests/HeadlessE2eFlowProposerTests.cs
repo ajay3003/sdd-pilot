@@ -157,7 +157,7 @@ public sealed class HeadlessE2eFlowProposerTests
         proposal.Flow!.Steps.Should().ContainSingle().Which.Step.Method.Should().Be("POST", "a GraphQL query sent as POST only reads");
         proposal.Refused.Select(r => r.CallId).Should().Equal("call-mutation", "rest-post", "rest-put", "rest-patch", "rest-delete", "sneaky");
         proposal.Refused[0].Reason.Should().Contain("GraphQL-mutation endrer data");
-        proposal.Refused[1].Reason.Should().Be("POST endrer data. Bare GET (og GraphQL query) kan være med i en flyt som bare leser.");
+        proposal.Refused[1].Reason.Should().Be("POST endrer data. Bare GET (og GraphQL query) kan være med i en testflyt som bare leser.");
         proposal.Refused[4].Reason.Should().StartWith("DELETE endrer data");
         proposal.Refused[5].Reason.Should().Contain("mutation", "a mutation in the document is refused whatever the capture said");
     }

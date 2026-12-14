@@ -48,7 +48,7 @@ public sealed class E2eIntegrationRunner(
     public async Task<E2eFlowResult> RunAsync(E2eFlow flow, CancellationToken ct = default)
     {
         if (flow.Integration is not { } integration)
-            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten er ikke en integrasjonsflyt.");
+            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Testflyten er ikke en integrasjonsflyt.");
         var stages = integration.Stages.OrderBy(s => s.Number).ToList();
 
         // Before anything is sent: the production block (M2LB and Altinn), the flow's own rules and the test data guard.
@@ -56,7 +56,7 @@ public sealed class E2eIntegrationRunner(
         if (!safety.Allowed) return Blocked(flow, stages, E2eBlockCause.Environment, safety.Reason);
         if (E2eAltinnGuard.TargetProblem(context.Altinn) is { } altinnProblem) return Blocked(flow, stages, E2eBlockCause.Environment, altinnProblem);
         if (E2eIntegrationRules.Violations(flow) is { Count: > 0 } violations)
-            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten ble ikke sendt: " + string.Join(" ", violations));
+            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Testflyten ble ikke sendt: " + string.Join(" ", violations));
         if (E2eIntegrationTestData.InputProblem("barnet", integration.Altinn.ChildInput, context.Inputs) is { } childProblem)
             return Blocked(flow, stages, E2eBlockCause.TestData, childProblem);
         if (E2eAltinnGuard.ApprovedApp(integration.Altinn.AppId, context.Altinn, out var appReason) is not { } app)
@@ -267,7 +267,7 @@ public sealed class E2eIntegrationRunner(
     private E2eFlowResult Blocked(E2eFlow flow, IReadOnlyList<E2eStage> stages, E2eBlockCause cause, string sentence)
     {
         var steps = stages.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : s.UnreadOutcome,
-            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : s.UnreadText)).ToList();
+            s.Observable ? "Ikke nådd: testflyten ble blokkert før første stadium." : s.UnreadText)).ToList();
         foreach (var step in steps) output?.Invoke(E2eMarkers.StepLine(flow.FlowId, step));
         return Finish(flow, steps, E2eOutcome.Blocked, cause, sentence);
     }

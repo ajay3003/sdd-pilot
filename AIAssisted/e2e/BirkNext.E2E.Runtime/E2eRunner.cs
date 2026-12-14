@@ -41,9 +41,9 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
         var safety = E2eProductionGuard.Evaluate(target);
         if (!safety.Allowed) return Finish(flow, [], E2eOutcome.Blocked, E2eBlockCause.Environment, safety.Reason);
         if (flow.Integration is not null)
-            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten ble ikke sendt: en integrasjonsflyt kjøres av E2eIntegrationSession, ikke av E2eRunner.");
+            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Testflyten ble ikke sendt: en integrasjonsflyt kjøres av E2eIntegrationSession, ikke av E2eRunner.");
         if (E2eReadOnlyRule.Violations(flow) is { Count: > 0 } violations)
-            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten ble ikke sendt: " + string.Join(" ", violations));
+            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Testflyten ble ikke sendt: " + string.Join(" ", violations));
 
         var values = new E2eValues(inputs);
         var results = new List<E2eStepResult>();
@@ -56,7 +56,7 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
             {
                 foreach (var rest in flow.Steps.Where(s => s.Number > step.Number).OrderBy(s => s.Number))
                 {
-                    var skipped = new E2eStepResult(rest.Number, rest.Name, E2eOutcome.NotRun, $"Ikke kjørt: steg {step.Number} stoppet flyten.");
+                    var skipped = new E2eStepResult(rest.Number, rest.Name, E2eOutcome.NotRun, $"Ikke kjørt: steg {step.Number} stoppet testflyten.");
                     results.Add(skipped);
                     output?.Invoke(E2eMarkers.StepLine(flow.FlowId, skipped));
                 }
@@ -183,7 +183,7 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
         foreach (var check in step.Checks)
         {
             if (check.Kind == E2eCheckKind.Readable && E2eJsonPath.Scalar(E2eJsonPath.Select(json, check.Path ?? "")) is "false" or "False")
-                return (Result(E2eOutcome.Blocked, $"Tjenesten svarte at {Who(step)} ikke har tilgang til posten ({check.Path} = false): {check.Label ?? "tilgangen mangler"}. Ikke en feil i flyten ({took})."), E2eBlockCause.Role);
+                return (Result(E2eOutcome.Blocked, $"Tjenesten svarte at {Who(step)} ikke har tilgang til posten ({check.Path} = false): {check.Label ?? "tilgangen mangler"}. Ikke en feil i testflyten ({took})."), E2eBlockCause.Role);
             if (Check(check, response.StatusCode, json, values) is { } problem)
                 return (Result(E2eOutcome.Failed, $"Sjekken «{check.Describe()}» feilet: {problem} ({took})."), E2eBlockCause.None);
         }

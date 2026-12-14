@@ -143,7 +143,7 @@ public static class E2eIntegrationRules
     public static IReadOnlyList<string> Violations(E2eFlow flow)
     {
         var problems = new List<string>();
-        if (flow.Integration is not { } integration) return ["Flyten er ikke en integrasjonsflyt."];
+        if (flow.Integration is not { } integration) return ["Testflyten er ikke en integrasjonsflyt."];
         if (integration.Category != E2eCategories.Integration) problems.Add($"En integrasjonsflyt har kategorien «{E2eCategories.Integration}».");
         if (flow.Classification != E2eClassification.ChangesData) problems.Add("En integrasjonsflyt endrer data (Start-steget sender inn noe) og må merkes «Endrer data».");
         if (flow.Steps.Count > 0) problems.Add("En integrasjonsflyt har stadier, ikke API-steg.");
@@ -151,7 +151,7 @@ public static class E2eIntegrationRules
         if (integration.Altinn.Fields.Count == 0) problems.Add("Start-steget har ingen skjemafelt.");
         if (integration.Altinn.Fields.Count(f => f.Value == E2eFormValue.ChildIdentifier) != 1) problems.Add("Skjemaet må ha nøyaktig ett felt for barnets identifikator.");
         var stages = integration.Stages.OrderBy(s => s.Number).ToList();
-        if (stages.Count == 0) { problems.Add("Flyten har ingen stadier."); return problems; }
+        if (stages.Count == 0) { problems.Add("Testflyten har ingen stadier."); return problems; }
         if (!stages.Select(s => s.Number).SequenceEqual(Enumerable.Range(1, stages.Count))) problems.Add("Stadiene må være nummerert 1, 2, 3 … uten hull.");
         var first = stages[0];
         if (first.Kind != E2eStageKind.Start || first.Observer != E2eStageObserver.AltinnSubmit || !first.ChangesData || first.Identity != E2eIdentity.IdPortenTestReporter)
@@ -185,7 +185,7 @@ public static class E2eIntegrationRules
         }
         if (integration.Altinn.ChildInput == integration.Altinn.ReporterInput) problems.Add("Barnet og innsenderen må være to forskjellige innganger.");
         foreach (var key in new[] { integration.Altinn.ChildInput, integration.Altinn.ReporterInput })
-            if (flow.Inputs.All(i => i.Key != key)) problems.Add($"Inngangen «{key}» mangler i flyten.");
+            if (flow.Inputs.All(i => i.Key != key)) problems.Add($"Inngangen «{key}» mangler i testflyten.");
         return problems;
     }
 }

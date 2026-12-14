@@ -19,7 +19,7 @@ public static class E2eIntegrationSession
     public static async Task<E2eFlowResult> RunAsync(E2eFlow flow, Func<string, string?> environment, TimeProvider clock, HttpMessageHandler? altinnHandler,
         CancellationToken ct, Action<string>? output = null, string? testDataFile = null)
     {
-        if (flow.Integration is not { } integration) return Blocked(flow, E2eBlockCause.Environment, "Flyten er ikke en integrasjonsflyt.", output);
+        if (flow.Integration is not { } integration) return Blocked(flow, E2eBlockCause.Environment, "Testflyten er ikke en integrasjonsflyt.", output);
         var file = testDataFile ?? Path.Combine(AppContext.BaseDirectory, E2eSession.TestDataPath.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(file)) return Blocked(flow, E2eBlockCause.Environment, $"Fant ikke {E2eSession.TestDataPath}. Generer testene på nytt i BirkNext.", output);
         var data = E2eTestDataFile.Load(file);
@@ -70,7 +70,7 @@ public static class E2eIntegrationSession
     {
         var units = flow.Integration?.Stages.OrderBy(s => s.Number).ToList() ?? [];
         var steps = units.Select(s => new E2eStepResult(s.Number, s.Name, s.Observable ? E2eOutcome.NotReached : s.UnreadOutcome,
-            s.Observable ? "Ikke nådd: flyten ble blokkert før første stadium." : s.UnreadText)).ToList();
+            s.Observable ? "Ikke nådd: testflyten ble blokkert før første stadium." : s.UnreadText)).ToList();
         foreach (var step in steps) output?.Invoke(E2eMarkers.StepLine(flow.FlowId, step));
         var result = new E2eFlowResult(flow.FlowId, E2eOutcome.Blocked, cause, sentence, steps);
         output?.Invoke(result.SkipReason!);

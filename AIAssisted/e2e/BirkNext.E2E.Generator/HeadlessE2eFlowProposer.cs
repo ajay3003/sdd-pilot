@@ -91,7 +91,7 @@ public static class HeadlessE2eFlowProposer
     public static HeadlessE2eProposal Propose(string flowId, string name, IReadOnlyList<HeadlessE2eRecordedCall> calls, IReadOnlyList<HeadlessE2eTestDataCandidate> testData)
     {
         var refused = new List<HeadlessE2eRefusedCall>();
-        var notes = new List<string> { "Innlogging, informasjonskapsler og andre headere tas aldri med i flyten: testen logger inn selv som testkontoen." };
+        var notes = new List<string> { "Innlogging, informasjonskapsler og andre headere tas aldri med i testflyten: testen logger inn selv som testkontoen." };
         var steps = new List<Draft>();
         foreach (var call in calls)
         {
@@ -146,7 +146,7 @@ public static class HeadlessE2eFlowProposer
                 {
                     var key = $"verdi.{++unbound}";
                     inputs.Add(new E2eInput(key, $"Verdi i steg {step.Number} ({where}) – velg Test Data", ""));
-                    notes.Add($"Steg {step.Number}: verdien i {where} kommer verken fra et tidligere svar eller fra Test Data. Den er tatt ut av flyten; velg Test Data for «{key}».");
+                    notes.Add($"Steg {step.Number}: verdien i {where} kommer verken fra et tidligere svar eller fra Test Data. Den er tatt ut av testflyten; velg Test Data for «{key}».");
                     return $"{{input:{key}}}";
                 }
                 return value;
@@ -249,14 +249,14 @@ public static class HeadlessE2eFlowProposer
         if (IsGraphQl(call))
         {
             if (call.OperationType.Equals("Mutation", StringComparison.OrdinalIgnoreCase) || call.OperationType.Equals("Subscription", StringComparison.OrdinalIgnoreCase))
-                return $"GraphQL-{call.OperationType.ToLowerInvariant()} endrer data eller lytter etter endringer. Bare spørringer (query) kan være med i en flyt som bare leser.";
+                return $"GraphQL-{call.OperationType.ToLowerInvariant()} endrer data eller lytter etter endringer. Bare spørringer (query) kan være med i en testflyt som bare leser.";
             var step = new E2eStep(1, call.Name, call.ApiArea, E2eStepKind.GraphQl, method, call.Path, call.OperationName, call.Document, null, [], [], "");
             if (E2eReadOnlyRule.Violation(step) is { } violation) return violation.Replace("Steg 1", "Kallet", StringComparison.Ordinal);
             if (string.IsNullOrWhiteSpace(call.Document)) return "GraphQL-dokumentet ble ikke lagret med kallet (bare en hash), så BirkNext kan ikke sende det på nytt.";
             if (IsMaskedText(call.Document)) return "Spørringen har en skjult verdi (en hemmelighet) skrevet inn; den tas aldri med i en test. Bruk en GraphQL-variabel i appen, eller velg et annet kall.";
         }
         else if (method is not ("GET" or "HEAD"))
-            return $"{method} endrer data. Bare GET (og GraphQL query) kan være med i en flyt som bare leser.";
+            return $"{method} endrer data. Bare GET (og GraphQL query) kan være med i en testflyt som bare leser.";
         if (call.StatusCode is < 200 or > 299) return $"Kallet svarte {call.StatusCode} da det ble lagret. Velg et kall som lyktes.";
         return null;
     }

@@ -55,11 +55,11 @@ public static class HeadlessE2eCodeProposer
             return op.OperationType.ToLowerInvariant() switch
             {
                 "query" => null,
-                "mutation" => $"«{op.Name}» er en mutation og endrer data. Headless E2E-flyter bare leser.",
-                "subscription" => $"«{op.Name}» er en subscription (en strøm, ikke ett svar). Headless E2E-flyter bare leser.",
+                "mutation" => $"«{op.Name}» er en mutation og endrer data. Testflyter i Headless E2E bare leser.",
+                "subscription" => $"«{op.Name}» er en subscription (en strøm, ikke ett svar). Testflyter i Headless E2E bare leser.",
                 _ => $"«{op.Name}» har ukjent operasjonstype «{op.OperationType}».",
             };
-        return op.Method.ToUpperInvariant() is "GET" or "HEAD" ? null : $"{op.Method.ToUpperInvariant()} {op.Path} endrer data. Headless E2E-flyter bare leser (GET).";
+        return op.Method.ToUpperInvariant() is "GET" or "HEAD" ? null : $"{op.Method.ToUpperInvariant()} {op.Path} endrer data. Testflyter i Headless E2E bare leser (GET).";
     }
 
     /// <summary>One operation as a proposed flow of one step, or a refusal.</summary>

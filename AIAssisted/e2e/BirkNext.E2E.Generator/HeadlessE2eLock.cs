@@ -181,7 +181,7 @@ public static class HeadlessE2eChanges
             b.Append("\n## Endret utenfor BirkNext (overskrevet etter bekreftelse)\n\n");
             foreach (var d in drift) b.Append("- `").Append(d.Path).Append("`: ").Append(d.Text).Append('\n');
         }
-        b.Append("\nIkke rediger filene for hånd: endre flyten i BirkNext (Headless E2E › Flyter).\n");
+        b.Append("\nIkke rediger filene for hånd: endre testflyten i BirkNext (Headless E2E › Testflyter).\n");
         return b.ToString();
     }
 }
