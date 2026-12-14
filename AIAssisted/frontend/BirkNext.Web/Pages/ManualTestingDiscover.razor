@@ -653,14 +653,16 @@
                             <input type="search" class="msb-search" placeholder="Søk i scenarioer, krav og områder" aria-label="Søk i scenarioer" value="@_filter.Query"
                                    @oninput="e => Set(_filter with { Query = e.Value?.ToString() ?? string.Empty })" data-testid="mtd-search" />
                             @* V9 (2026-11-26): the main row holds what a tester filters by most — priority and preparation state; the rest is under «Flere filtre». *@
+                            @* 2026-12-14 (RealM2lbProjectSourcesTests): every filter dropdown carries the filter's value. With only «selected» on the options, «Nullstill filtre»
+                               cleared the filter while the dropdown the tester had changed still said P1 (a browser keeps a changed select's choice). *@
                             @if (_priorities.Count > 0)
                             {
-                                <select class="msb-select" aria-label="Prioritet" @onchange="e => Set(_filter with { Priority = Opt(e) })" data-testid="mtd-filter-priority">
+                                <select class="msb-select" value="@(_filter.Priority ?? "")" aria-label="Prioritet" @onchange="e => Set(_filter with { Priority = Opt(e) })" data-testid="mtd-filter-priority">
                                     <option value="">Alle prioriteter</option>
                                     @foreach (var pr in _priorities) { <option value="@pr" selected="@(_filter.Priority == pr)">@(pr == S.NoPriority ? "Prioritet ikke oppgitt" : pr)</option> }
                                 </select>
                             }
-                            <select class="msb-select" aria-label="Status" @onchange="e => Set(_filter with { Status = Opt(e) })" data-testid="mtd-filter-status">
+                            <select class="msb-select" value="@(_filter.Status ?? "")" aria-label="Status" @onchange="e => Set(_filter with { Status = Opt(e) })" data-testid="mtd-filter-status">
                                 <option value="">Alle statuser</option>
                                 @foreach (var (key, label) in S.Statuses) { <option value="@key" selected="@(_filter.Status == key)">@label</option> }
                             </select>
@@ -700,7 +702,7 @@
                         @if (_moreFilters)
                         {
                             <div class="msb-filters-more" id="mtd-more-filters" data-testid="mtd-filters-panel">
-                                <select class="msb-select" aria-label="Område" @onchange="e => Set(_filter with { Area = Opt(e) })" data-testid="mtd-filter-area">
+                                <select class="msb-select" value="@(_filter.Area ?? "")" aria-label="Område" @onchange="e => Set(_filter with { Area = Opt(e) })" data-testid="mtd-filter-area">
                                     <option value="">Alle områder</option>
                                     @foreach (var a in _areas) { <option value="@a" selected="@(_filter.Area == a)">@a</option> }
                                 </select>
@@ -708,51 +710,51 @@
                                 {
                                     @* PD-1 (2026-11-30): flows through a system — as the guide or test pack names it; an E2E journey belongs to the application, and
                                        this finds it from any system it passes through. *@
-                                    <select class="msb-select" aria-label="Deltakende system" title="Ende-til-ende-flyter som går gjennom systemet (slik guiden eller testpakken navngir det)"
+                                    <select class="msb-select" value="@(_filter.System ?? "")" aria-label="Deltakende system" title="Ende-til-ende-flyter som går gjennom systemet (slik guiden eller testpakken navngir det)"
                                             @onchange="e => Set(_filter with { System = Opt(e) })" data-testid="mtd-filter-system">
                                         <option value="">Alle deltakende systemer</option>
                                         @foreach (var sy in _systems) { <option value="@sy" selected="@(_filter.System == sy)">@sy</option> }
                                     </select>
                                 }
                                 @* V12 bundle: two filters both said «Alle typer»; this one is the scenario's kind (forretningsfunksjon, UI, API-kontrakt …). *@
-                                <select class="msb-select" aria-label="Kategori" title="Hva slags scenario det er (forretningsfunksjon, brukergrensesnitt, API-kontrakt …)" @onchange="e => Set(_filter with { Type = Opt(e) })" data-testid="mtd-filter-type">
+                                <select class="msb-select" value="@(_filter.Type ?? "")" aria-label="Kategori" title="Hva slags scenario det er (forretningsfunksjon, brukergrensesnitt, API-kontrakt …)" @onchange="e => Set(_filter with { Type = Opt(e) })" data-testid="mtd-filter-type">
                                     <option value="">Alle kategorier</option>
                                     @foreach (var t in _types) { <option value="@t" selected="@(_filter.Type == t)">@t</option> }
                                 </select>
                                 @if (_requirementIds.Count > 0)
                                 {
-                                    <select class="msb-select" aria-label="Krav" @onchange="e => Set(_filter with { Requirement = Opt(e) })" data-testid="mtd-filter-requirement">
+                                    <select class="msb-select" value="@(_filter.Requirement ?? "")" aria-label="Krav" @onchange="e => Set(_filter with { Requirement = Opt(e) })" data-testid="mtd-filter-requirement">
                                         <option value="">Alle krav</option>
                                         @foreach (var r in _requirementIds) { <option value="@r" selected="@(_filter.Requirement == r)">@r</option> }
                                     </select>
                                 }
-                                <select class="msb-select" aria-label="Testtilnærming" @onchange="e => Set(_filter with { Approach = Enum.TryParse<ExecutionApproach>(Opt(e), out var ap) ? ap : null })" data-testid="mtd-filter-approach">
+                                <select class="msb-select" value="@(_filter.Approach?.ToString() ?? "")" aria-label="Testtilnærming" @onchange="e => Set(_filter with { Approach = Enum.TryParse<ExecutionApproach>(Opt(e), out var ap) ? ap : null })" data-testid="mtd-filter-approach">
                                     <option value="">Alle testtilnærminger</option>
                                     @foreach (var ap in Enum.GetValues<ExecutionApproach>()) { <option value="@ap" selected="@(_filter.Approach == ap)">@TestDesignAdvisor.ApproachLabel(ap)</option> }
                                 </select>
-                                <select class="msb-select" aria-label="Scenariotype" title="Funksjonelt, ikke-funksjonelt eller blandet krav" @onchange="e => Set(_filter with { ScenarioType = Opt(e) })" data-testid="mtd-filter-scenario-type">
+                                <select class="msb-select" value="@(_filter.ScenarioType ?? "")" aria-label="Scenariotype" title="Funksjonelt, ikke-funksjonelt eller blandet krav" @onchange="e => Set(_filter with { ScenarioType = Opt(e) })" data-testid="mtd-filter-scenario-type">
                                     <option value="">Alle scenariotyper</option>
                                     @foreach (var (key, label) in S.TypeFilters) { <option value="@key" selected="@(_filter.ScenarioType == key)">@label</option> }
                                 </select>
-                                <select class="msb-select" aria-label="Testnivå" @onchange="e => Set(_filter with { TestLevel = Opt(e) })" data-testid="mtd-filter-level">
+                                <select class="msb-select" value="@(_filter.TestLevel ?? "")" aria-label="Testnivå" @onchange="e => Set(_filter with { TestLevel = Opt(e) })" data-testid="mtd-filter-level">
                                     <option value="">Alle testnivåer</option>
                                     @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(_filter.TestLevel == lv.ToString())">@TestLevelClassifier.Label(lv)</option> }
                                 </select>
-                                <select class="msb-select" aria-label="Implementeringsstatus" @onchange="e => Set(_filter with { ImplementationStatus = Opt(e) })" data-testid="mtd-filter-impl-status">
+                                <select class="msb-select" value="@(_filter.ImplementationStatus ?? "")" aria-label="Implementeringsstatus" @onchange="e => Set(_filter with { ImplementationStatus = Opt(e) })" data-testid="mtd-filter-impl-status">
                                     <option value="">Alle implementeringsstatuser</option>
                                     @foreach (var st in UserStoryStatusText.FilterOrder) { <option value="@st" selected="@(_filter.ImplementationStatus == st.ToString())">@UserStoryStatusText.Label(st)</option> }
                                 </select>
-                                <select class="msb-select" aria-label="Automatiske tester" @onchange="e => Set(_filter with { Tech = Opt(e) })" data-testid="mtd-filter-tech">
+                                <select class="msb-select" value="@(_filter.Tech ?? "")" aria-label="Automatiske tester" @onchange="e => Set(_filter with { Tech = Opt(e) })" data-testid="mtd-filter-tech">
                                     <option value="">Alle (automatiske tester)</option>
                                     @foreach (var (key, label) in TC.Filters) { <option value="@key" selected="@(_filter.Tech == key)">@label</option> }
                                 </select>
-                                <select class="msb-select" aria-label="Testplanstatus" @onchange="e => Set(_filter with { PlanStatus = Opt(e) })" data-testid="mtd-filter-plan-status">
+                                <select class="msb-select" value="@(_filter.PlanStatus ?? "")" aria-label="Testplanstatus" @onchange="e => Set(_filter with { PlanStatus = Opt(e) })" data-testid="mtd-filter-plan-status">
                                     <option value="">Alle (testplanstatus)</option>
                                     @foreach (var (key, label) in S.PlanStatusFilters) { <option value="@key" selected="@(_filter.PlanStatus == key)" disabled="@(key is "inchosen" or "notinchosen" && _filter.Plan is null)">@label</option> }
                                 </select>
                                 @if (WorkspacePlanChoices(_workView is { } completeWork ? S.ActivePlans(completeWork.Items) : S.ActivePlans(_items)) is { Count: > 0 } planChoices)
                                 {
-                                    <select class="msb-select" aria-label="Testplan" @onchange="SetPlanFilter" data-testid="mtd-filter-plan">
+                                    <select class="msb-select" value="@(_filter.Plan?.ToString() ?? "")" aria-label="Testplan" @onchange="SetPlanFilter" data-testid="mtd-filter-plan">
                                         <option value="">Velg testplan …</option>
                                         @foreach (var (pid, pname) in planChoices) { <option value="@pid" selected="@(_filter.Plan == pid)">@pname</option> }
                                     </select>

@@ -150,8 +150,12 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
                 var priorities = await page.GetByTestId("mtd-filter-priority").Locator("option").EvaluateAllAsync<string[]>("os => os.map(o => o.value).filter(v => v)");
                 if (priorities.Length > 0)
                 {
+                    // 2026-12-14: priority (like status) is a dropdown on the toolbar row and says so there; since 2026-12-01 (d3e8feca) only the
+                    // filters behind «Flere filtre» become «Aktive filtre» chips. The filter is said by the dropdown's value and «Nullstill filtre».
                     await page.GetByTestId("mtd-filter-priority").SelectOptionAsync(priorities[0]);
-                    await Assertions.Expect(page.GetByTestId("mtd-filter-chip").First).ToBeVisibleAsync(new() { Timeout = 30000 });
+                    await Assertions.Expect(page.GetByTestId("mtd-filter-priority")).ToHaveValueAsync(priorities[0], new() { Timeout = 30000 });
+                    await Assertions.Expect(page.GetByTestId("mtd-reset-filters")).ToBeVisibleAsync(new() { Timeout = 30000 });
+                    await Assertions.Expect(page.GetByTestId("mtd-visible")).Not.ToHaveTextAsync(all, new() { Timeout = 30000 });
                     output.WriteLine($"Prioritet {priorities[0]}: {await page.GetByTestId("mtd-visible").InnerTextAsync()}");
                 }
             }
@@ -159,6 +163,10 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             {
                 await page.GetByTestId("mtd-reset-filters").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("mtd-filter-chip")).ToHaveCountAsync(0, new() { Timeout = 30000 });
+                await Assertions.Expect(page.GetByTestId("mtd-reset-filters")).ToHaveCountAsync(0, new() { Timeout = 30000 });
+                await Assertions.Expect(page.GetByTestId("mtd-visible")).ToHaveTextAsync(all, new() { Timeout = 30000 });
+                if (await page.GetByTestId("mtd-filter-priority").CountAsync() > 0)
+                    await Assertions.Expect(page.GetByTestId("mtd-filter-priority")).ToHaveValueAsync("");
             }
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "real-m2lb-filters.png"), FullPage = true });
 
@@ -166,6 +174,8 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             if (componentNames.Any(n => n.Equals("M2LB.Common", StringComparison.OrdinalIgnoreCase)))
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                // 2026-12-14: M2LB has 14 technical testplans and the list shows the first 8 («Vis 6 flere»); the tester searches for the plan.
+                await page.GetByTestId("mt-plans-search").FillAsync("M2LB.Common – Renovate", new() { Timeout = 300000 });
                 await Assertions.Expect(page.Locator("[data-testid=mt-plan]", new() { HasText = "M2LB.Common – Renovate" }).First).ToBeVisibleAsync(new() { Timeout = 300000 });
             }
 
