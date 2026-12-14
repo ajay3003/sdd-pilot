@@ -71,6 +71,7 @@ shows its **source** and **Checked** time, and the StatusSummary note shows the 
 - No review run gives one «Supply-chain checks: Not verified» row with *Open Dependency Review*.
 - Both sources stay interfaces (`IClosurePipelineTestFacts`, `IClosureDependencyFacts`) registered in `Program.cs`.
 - `POST api/story-closure/check` carries `[ProductionNotShown]`. Snapshot-derived names, versions and pipelines go through the production rule.
+- Proposal keys never carry a name: `story-{id}:{kind}:{12 hex}`, a SHA-256 of stable ids (the pipeline's YAML file, else its definition id; the package id; the test project), computed server-side before the scrub. The scrub cannot change a key, so a re-check finds the case it created even when a name holds a production word. `POST test-cases` accepts only keys of that shape for the story (`StoryClosureRules.IsProposalKey`). Test: `A_production_word_in_a_name_never_changes_a_key_so_a_recheck_never_creates_a_case_twice`.
 
 ## M2LB example mapping (the manual review → the check)
 

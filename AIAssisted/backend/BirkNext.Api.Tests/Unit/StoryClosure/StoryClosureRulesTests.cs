@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using BirkNext.SourceDomains;
 using BirkNext.Api.Configuration;
 using BirkNext.Api.Services.StoryClosure;
 using BirkNext.Dependencies;
@@ -259,13 +260,52 @@ public sealed class StoryClosureRulesTests
     {
         var first = StoryClosureRules.Build(AllVerified());
         first.Proposals.Select(p => p.Number).Should().Equal(Enumerable.Range(1, first.Proposals.Count).Select(i => $"TC{i:00}"));
-        first.Proposals.Select(p => p.Key).Should().OnlyHaveUniqueItems().And.Contain(["story-16843:pipeline:proxy-ci", "story-16843:trx:proxy-ci", "story-16843:scan:proxy-ci"]);
+        first.Proposals.Select(p => p.Key).Should().OnlyHaveUniqueItems().And.OnlyContain(k => StoryClosureRules.IsProposalKey(k, 16843));
+        first.Proposals.Select(p => p.Key.Split(':')[1]).Should().Contain(["pipeline", "trx", "scan"]);
         first.Proposals[0].Title.Should().Be("Proxy CI kjører grønt etter merge, inkludert deploy til DEV");
+        var pipelineKey = first.Proposals[0].Key;
 
-        var again = StoryClosureRules.Build(AllVerified() with { CreatedCases = new Dictionary<string, string> { ["story-16843:pipeline:proxy-ci"] = "case-1" } });
+        var again = StoryClosureRules.Build(AllVerified() with { CreatedCases = new Dictionary<string, string> { [pipelineKey] = "case-1" } });
         again.Proposals.Select(p => p.Key).Should().Equal(first.Proposals.Select(p => p.Key), "the same facts give the same keys, so nothing is created twice");
-        again.Proposals.Single(p => p.Key == "story-16843:pipeline:proxy-ci").Should().Match<ClosureTestCaseProposal>(p => p.AlreadyCreated && p.CreatedCaseId == "case-1");
-        again.Proposals.Where(p => p.Key != "story-16843:pipeline:proxy-ci").Should().OnlyContain(p => !p.AlreadyCreated);
+        again.Proposals.Single(p => p.Key == pipelineKey).Should().Match<ClosureTestCaseProposal>(p => p.AlreadyCreated && p.CreatedCaseId == "case-1");
+        again.Proposals.Where(p => p.Key != pipelineKey).Should().OnlyContain(p => !p.AlreadyCreated);
+    }
+
+    [Fact]
+    public void A_production_word_in_a_name_never_changes_a_key_so_a_recheck_never_creates_a_case_twice()
+    {
+        // Names with production words: the response filter ([ProductionNotShown]) rewrites them. The keys must survive that untouched.
+        var evidence = AllVerified() with
+        {
+            Pipelines = [AllVerified().Pipelines[0] with { Pipeline = "proxy-prod-deploy", DefinitionId = "42", File = "deploy/prod-pipeline.yml" }],
+            TestProjects = [new ClosureTestProject("proxy-prod-deploy", "Proxy.Prod.Tests", TestProjectRunKind.BuiltOnly, false, "Pipeline Review (test steps)")],
+            Dependencies = AllVerified().Dependencies with
+            {
+                Packages = [new ClosurePackage { Package = "Birk.Live.Client", Version = "2.0.0", Projects = ["Proxy"], OtherModules = [new ModuleVersion("prd-gateway.birk.no", "1.0.0", 1)] }],
+            },
+        };
+        var check = StoryClosureRules.Build(evidence);
+        check.Proposals.Should().Contain(p => p.Key.Contains(":builtonly:")).And.Contain(p => p.Key.Contains(":modules:"));
+
+        // What the page receives: the check response after the production scrub.
+        var shown = (StoryClosureResult)ProductionScrub.ScrubObject(check);
+        shown.Proposals.Select(p => p.Title).Should().Contain(t => t.Contains("[production, not shown"), "the names were scrubbed: this is the case the key must survive");
+        shown.Proposals.Select(p => p.Key).Should().Equal(check.Proposals.Select(p => p.Key), "keys carry no names, so the scrub leaves them alone");
+
+        // «Create in Teknisk testing» with the scrubbed proposals: the server keeps only its own key shape and stores the keys as case origins.
+        var stored = shown.Proposals.Where(p => StoryClosureRules.IsProposalKey(p.Key, 16843)).ToDictionary(p => p.Key, p => "case-" + p.Number);
+        stored.Should().HaveCount(check.Proposals.Count);
+
+        // Re-check: the same facts (raw names server-side) find every case; nothing is left to create, even after another scrub.
+        var recheck = (StoryClosureResult)ProductionScrub.ScrubObject(StoryClosureRules.Build(evidence with { CreatedCases = stored }));
+        recheck.Proposals.Should().OnlyContain(p => p.AlreadyCreated && stored.ContainsKey(p.Key));
+        recheck.Proposals.Where(p => !stored.ContainsKey(p.Key)).Should().BeEmpty("a second «Create» would create nothing");
+
+        // The key follows the pipeline's file (then its definition id), not its name: a renamed pipeline keeps its case.
+        var renamed = StoryClosureRules.Build(evidence with { Pipelines = [evidence.Pipelines[0] with { Pipeline = "proxy-live-deploy" }], CreatedCases = stored });
+        renamed.Proposals.Single(p => p.Key.Contains(":pipeline:")).AlreadyCreated.Should().BeTrue();
+        StoryClosureRules.IsProposalKey("story-16843:pipeline:proxy-[production, not shown]", 16843).Should().BeFalse();
+        StoryClosureRules.IsProposalKey(check.Proposals[0].Key, 99999).Should().BeFalse("a key of another story is ignored");
     }
 
     // ── The Norwegian Azure DevOps comment ────────────────────────────────────────────────────────────────────────────────────────────

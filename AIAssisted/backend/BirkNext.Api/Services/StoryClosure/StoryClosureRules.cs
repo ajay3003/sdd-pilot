@@ -397,33 +397,36 @@ public static partial class StoryClosureRules
 
     // ── 7. Suggested Teknisk testing cases ───────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Cases like the review's TC01–TC09, from the facts. Keys are stable per story and subject, so a case is created once.</summary>
+    /// <summary>Cases like the review's TC01–TC09, from the facts. Keys are stable per story and subject, so a case is created once.
+    /// A key never carries a name: it is computed here, before the response is scrubbed, from stable ids (the work item id, the pipeline
+    /// definition id, the package id), hashed, so «[production, not shown]» can never change it and a re-check finds the case it created.</summary>
     public static List<ClosureTestCaseProposal> Propose(StoryClosureEvidence e, ClosureChangeType type, IReadOnlyList<string> runtimeProjects, bool scopeLimited)
     {
         var list = new List<ClosureTestCaseProposal>();
-        var prefix = $"story-{e.WorkItemId}";
         var branch = e.PullRequests.FirstOrDefault(p => p.Merged)?.TargetBranch is { Length: > 0 } b ? b : "main";
         void Add(string key, string title, string purpose, List<string> steps, string expected, string basis) =>
-            list.Add(new ClosureTestCaseProposal { Key = $"{prefix}:{key}", Title = title, Purpose = purpose, Steps = steps, Expected = expected, Basis = basis });
+            list.Add(new ClosureTestCaseProposal { Key = key, Title = title, Purpose = purpose, Steps = steps, Expected = expected, Basis = basis });
+        string Key(string kind, params string?[] subject) => ProposalKey(e.WorkItemId, kind, subject);
 
         foreach (var p in e.Pipelines.Where(p => p.State != PipelineRunState.NotConnected))
         {
+            var pipelineId = PipelineIdentity(p);
             var deploy = p.Environments.Count > 0 ? $", inkludert deploy til {Join(p.Environments, "og")}" : "";
-            Add("pipeline:" + Slug(p.Pipeline), $"{p.Pipeline} kjører grønt etter merge{deploy}", $"Bekrefte at {p.Pipeline} er grønn etter merge til {branch}.",
+            Add(Key("pipeline", pipelineId), $"{p.Pipeline} kjører grønt etter merge{deploy}", $"Bekrefte at {p.Pipeline} er grønn etter merge til {branch}.",
                 [$"Åpne pipelinen {p.Pipeline} i Azure DevOps.", $"Finn kjøringen etter merge til {branch}, eller start en ny kjøring på {branch}.", "Følg kjøringen til alle steg er ferdige."],
                 $"Alle steg er grønne{(p.Environments.Count > 0 ? $", og deploy til {Join(p.Environments, "og")} er fullført" : "")}.", $"Pipeline run after the merge ({p.Pipeline})");
             var runs = e.TestProjects.Where(t => t.Pipeline == p.Pipeline && t.Kind == TestProjectRunKind.Runs).Select(t => t.Project).Distinct().ToList();
             if (runs.Count > 0)
-                Add("trx:" + Slug(p.Pipeline), $"Testresultater (TRX) fra {p.Pipeline} er publisert", $"Bekrefte at {Join(runs, "og")} kjøres og at resultatene publiseres.",
+                Add(Key("trx", pipelineId), $"Testresultater (TRX) fra {p.Pipeline} er publisert", $"Bekrefte at {Join(runs, "og")} kjøres og at resultatene publiseres.",
                     [$"Åpne kjøringen av {p.Pipeline} etter merge.", "Åpne fanen Tests.", $"Kontroller at resultatene for {Join(runs, "og")} vises."],
                     $"Testresultatene for {Join(runs, "og")} vises, uten feilede tester.", $"Test projects run by {p.Pipeline}");
             foreach (var t in e.TestProjects.Where(t => t.Pipeline == p.Pipeline && t.Kind is TestProjectRunKind.BuiltOnly or TestProjectRunKind.OptIn))
-                Add($"builtonly:{Slug(p.Pipeline)}:{Slug(t.Project)}", $"{t.Project} bygges, men kjøres ikke i {p.Pipeline}",
+                Add(Key("builtonly", pipelineId, t.Project), $"{t.Project} bygges, men kjøres ikke i {p.Pipeline}",
                     $"Bekrefte at {t.Project} bygges uten å kjøre{(t.OptInVariable is { Length: > 0 } v ? $" (opt-in {v})" : "")}.",
                     [$"Åpne kjøringen av {p.Pipeline} etter merge.", $"Kontroller at {t.Project} bygges.", $"Kontroller at {t.Project} ikke kjøres{(t.OptInVariable is { Length: > 0 } v2 ? $" når {v2} ikke er satt" : "")}."],
                     $"{t.Project} er bygget og ikke kjørt.", $"{t.Project} is built only / opt-in in {p.Pipeline}");
             if (p.HasVulnerabilityScan || e.Dependencies.Packages.Count > 0)
-                Add("scan:" + Slug(p.Pipeline), $"Sårbarhetsskanning i {p.Pipeline} er ren", "Bekrefte at sårbarhetsskanningen ikke finner sårbare pakker etter endringen.",
+                Add(Key("scan", pipelineId), $"Sårbarhetsskanning i {p.Pipeline} er ren", "Bekrefte at sårbarhetsskanningen ikke finner sårbare pakker etter endringen.",
                     [$"Åpne kjøringen av {p.Pipeline} etter merge.", "Åpne loggen for sårbarhetsskanningen (dotnet list package --vulnerable eller tilsvarende).", "Kontroller resultatet, også indirekte pakker."],
                     "Ingen sårbare pakker rapporteres.", p.HasVulnerabilityScan ? $"{p.Pipeline} has a vulnerability scan step" : "The story changed package versions");
         }
@@ -431,18 +434,18 @@ public static partial class StoryClosureRules
             foreach (var pkg in e.Dependencies.Packages.Where(p => p.OtherModules.Count > 0))
             {
                 var modules = pkg.OtherModules.Select(m => m.Module).Distinct().ToList();
-                Add("modules:" + Slug(pkg.Package), $"Sjekk {Join(modules, "og")} som fortsatt bruker {pkg.Package} {string.Join("/", pkg.OtherModules.Select(m => m.Version).Distinct())}",
+                Add(Key("modules", pkg.Package.ToLowerInvariant()), $"Sjekk {Join(modules, "og")} som fortsatt bruker {pkg.Package} {string.Join("/", pkg.OtherModules.Select(m => m.Version).Distinct())}",
                     $"Avklare om {Join(modules, "og")} også må oppgraderes til {pkg.Package} {pkg.Version}.",
                     [.. modules.Select(m => $"Sjekk {m}: hvilken versjon av {pkg.Package} brukes, og har den kjente sårbarheter?"), "Opprett egen sak hvis modulen må oppgraderes."],
                     "Det er avklart for hver modul om den skal oppgraderes, og en sak finnes der det trengs.", $"Other modules on older {pkg.Package}");
             }
         if (type == ClosureChangeType.SharedLibraryUpgrade)
-            Add("smoke:" + Slug(string.Join("-", runtimeProjects)), $"Røyktest av {Join(runtimeProjects, "og")}: berørte flyter",
+            Add(Key("smoke", [.. runtimeProjects.Order(StringComparer.Ordinal)]), $"Røyktest av {Join(runtimeProjects, "og")}: berørte flyter",
                 $"Bekrefte at de viktigste flytene i {Join(runtimeProjects, "og")} virker etter oppgraderingen.",
                 ["Deploy til DEV (eller bruk deployen etter merge).", "Kjør de viktigste flytene: innlogging, tilgangsstyring og ruting av kall.", "Se etter feil i logger og svar."],
                 "Flytene virker som før, uten nye feil i loggene.", $"Package or build change in {Join(runtimeProjects, "and")}");
         if (type == ClosureChangeType.Functional)
-            Add("functional", "Manuell funksjonell test av endringen", "Bekrefte at den endrede funksjonaliteten virker.",
+            Add(Key("functional"), "Manuell funksjonell test av endringen", "Bekrefte at den endrede funksjonaliteten virker.",
                 ["Les akseptansekriteriene.", "Test hvert kriterium i testmiljøet."], "Alle akseptansekriterier er oppfylt.", "Application source changed");
 
         return [.. list.Select((p, i) => p with
@@ -549,6 +552,27 @@ public static partial class StoryClosureRules
         Id = id, Group = group, Label = label, Value = value, Status = status, Source = source, CheckedAt = at, Comment = comment, Detail = detail,
         FixLabel = fixLabel, FixHref = fixHref, FixAction = fixAction, Tags = tags?.ToList() ?? [],
     };
+
+    /// <summary>The duplicate guard of a proposed case: «story-{id}:{kind}:{12 hex}». The hash covers the subject's stable ids, so the key
+    /// has no name in it (the production scrub leaves it alone: no production word, no letter beyond a–f in the hash).</summary>
+    public static string ProposalKey(int workItemId, string kind, params string?[] subject)
+    {
+        var raw = string.Join("\u001f", subject.Select(s => s ?? ""));
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes($"{workItemId}\u001e{kind}\u001e{raw}"));
+        return $"story-{workItemId.ToString(CultureInfo.InvariantCulture)}:{kind}:{Convert.ToHexString(hash, 0, 6).ToLowerInvariant()}";
+    }
+
+    /// <summary>Whether a key sent back by the page is one <see cref="ProposalKey"/> made for this story (anything else is ignored).</summary>
+    public static bool IsProposalKey(string? key, int workItemId) =>
+        key is { Length: > 0 } && ProposalKeyShape.Match(key) is { Success: true } m && m.Groups[1].Value == workItemId.ToString(CultureInfo.InvariantCulture);
+
+    private static readonly Regex ProposalKeyShape = new(@"^story-(\d+):(pipeline|trx|builtonly|scan|modules|smoke|functional):[0-9a-f]{12}$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
+    /// <summary>A pipeline's stable id: its YAML file in source (known from Pipeline Review whether or not Azure DevOps answers), else its
+    /// Azure DevOps definition id, else its name. The file comes first so a definition lookup that fails once cannot change the key.</summary>
+    private static string PipelineIdentity(ClosurePipelineRun p) =>
+        p.File is { Length: > 0 } f ? "file:" + Normalize(f).ToLowerInvariant() : p.DefinitionId is { Length: > 0 } d ? "def:" + d : "name:" + p.Pipeline.ToLowerInvariant();
 
     public static string Normalize(string path) => path.Replace('\\', '/').Trim().TrimStart('/');
 

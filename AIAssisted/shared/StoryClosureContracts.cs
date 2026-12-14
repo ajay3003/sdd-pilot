@@ -202,7 +202,8 @@ public enum ClosureChangeType
 /// <summary>A suggested Teknisk testing case, generated from the facts. Text is Norwegian (Technical Testing's language).</summary>
 public sealed record ClosureTestCaseProposal
 {
-    /// <summary>Stable per story and subject («story-16843:pipeline:proxy-dev»): the duplicate guard.</summary>
+    /// <summary>Stable per story and subject («story-16843:pipeline:3f9a0c1b2d4e»): the duplicate guard. A hash of stable ids, never a name, so
+    /// the production scrub cannot change it.</summary>
     public string Key { get; init; } = "";
     /// <summary>«TC01» … in the order shown.</summary>
     public string Number { get; init; } = "";

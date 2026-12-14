@@ -151,7 +151,8 @@ public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourc
         if (Plans is not { } plans) throw new TestPlanException(503, "plans-unavailable", "Test plans are not available in this host.");
         if (request.ProjectKey is not { Length: > 0 }) throw new TestPlanException(400, "project-required", "Choose a project first: the cases belong to its Teknisk testing.");
         var existing = await CreatedCasesAsync(request.ProjectKey, ct);
-        var wanted = request.Proposals.Where(p => p.Key.StartsWith($"story-{request.WorkItemId}:", StringComparison.Ordinal)).DistinctBy(p => p.Key).ToList();
+        // Only keys the check made for this story: opaque hashes of stable ids, never a (possibly scrubbed) name.
+        var wanted = request.Proposals.Where(p => StoryClosureRules.IsProposalKey(p.Key, request.WorkItemId)).DistinctBy(p => p.Key).ToList();
         var todo = wanted.Where(p => !existing.ContainsKey(p.Key)).ToList();
         var skipped = wanted.Count - todo.Count;
         var name = $"Lukkesjekk US {request.WorkItemId} – {request.WorkItemTitle}".Trim(' ', '–');
