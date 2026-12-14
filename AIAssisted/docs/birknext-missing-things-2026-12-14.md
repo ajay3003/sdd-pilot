@@ -46,6 +46,12 @@ Since the paused full run (14 Dec), no Playwright journey has run on the newest 
 10. BirkNext's own test projects (Api.Tests, Web.Tests, PlaywrightTests) are still on xUnit v2 (2.5.3); the generated tests and the e2e solution are on xunit.v3 4.0.4.
 11. Two Web.Tests failures from earlier today's pushes (being fixed now): `RecommendedWorkflowEvidenceTests.Change_traceability_page_…` (FeatureVisibilityService not registered since 4a783e62) and `FrontendAnalysisContextSnapshotIdentityTests.IdentityForContext_FallsBackToProfileCopy…` (identity record changed with the sign-in engine).
 
+### 3.12 Skolenærvær form XML may not match the TT02 app's schema 🔧 (new, 14 Dec)
+
+The shared writer (`E2eAltinnFormXml`, used by both the pack and the integration testflyt) puts the hour fields at the top level, while `bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd` (MU's test data, `Buf.Meldingsutveksler.TestData/TestData/xsds/v3/xsd/`) nests them under `SkolenaervaerRegistrering`. Several versions exist (v0.8.2, v2.0.0, v2.0.1; `flat`, `altinn`, `m2lb` variants) across MU, M2LB (`MeldingsutvekslerReceiver/.../Skjema/`) and Terraform (`Terraform-iac-meldingsutveksler/xsd/v2`). The pack checks every path against the app's live schema before sending; the library does not.
+
+To do: establish which model the TT02 app `buf/skolenaervaer` uses (the app's OpenAPI/model in `docs/skolenaervaer-via-altinn.json`), make the writer follow it, and give the library the same pre-send path check as the pack. Until then the integration testflyt may fail validation in TT02.
+
 ## 4. Waits on M2LB or other teams 🧩
 
 | Item | Evidence | Effect |
