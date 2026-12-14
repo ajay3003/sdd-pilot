@@ -10,12 +10,18 @@
     "delivery": "Kopiert som kildekode (ingen pakkefeed i første versjon)",
     "files": {
       "lib/BirkNext.E2E.Runtime/BirkNext.E2E.Runtime.csproj": "ca8892310c25bf84ae38e5da908bfa4040bc0be544a7856ceabe75ee4afb5150",
-      "lib/BirkNext.E2E.Runtime/E2eFlow.cs": "fdd88e823003a8e3452432b59e5a494f52d71dd36632a1b2d51538119804ec84",
-      "lib/BirkNext.E2E.Runtime/E2eResult.cs": "c6afe9cf20080ef08ec033dc23e98c82e9506a8cb71b34a8d2b24e06161863ce",
-      "lib/BirkNext.E2E.Runtime/E2eRunner.cs": "a02719c3501738f70870b025eb72f270851e91f199608c18a128a283bb7acb31",
-      "lib/BirkNext.E2E.Runtime/E2eSafety.cs": "21b55f0d567a7cc26954072086c82815a45363387b3854df6e77132912c16a2b",
-      "lib/BirkNext.E2E.Runtime/E2eSession.cs": "6699db625ae855c3dcb92a175e2164ce81d7cc813a650b7d158a2a4b9956616b",
-      "lib/BirkNext.E2E.Runtime/E2eValues.cs": "56706ee240426155fe788d327ca51c3e10214c78b05028eac4abf5a52f9bf726",
+      "lib/BirkNext.E2E.Runtime/E2eFlow.cs": "806144edfe5cbca2938b9ff1fcad0c144a99e617f197aaed46b4668c05645dfd",
+      "lib/BirkNext.E2E.Runtime/E2eResult.cs": "8addfd859b08907af3c98fd1896dd4eca60cc51ff19c5baf88a6c4eca5585a28",
+      "lib/BirkNext.E2E.Runtime/E2eRunner.cs": "14870257a27475576e007df77acfbf79f0c4af1e3e5596dc0ead1d95849844f6",
+      "lib/BirkNext.E2E.Runtime/E2eSafety.cs": "49af5fba61e20af8b6dc4a6ef2a9af689e14edcebb17867f2f137533ecbc8ef0",
+      "lib/BirkNext.E2E.Runtime/E2eSession.cs": "95f769d18c5f7a4e59af280251d2d1368b04dfa27bfa168c6fee4b20ccb64ad6",
+      "lib/BirkNext.E2E.Runtime/E2eValues.cs": "445bd7af9cb188ff2c2518a1e6986010da602897e84fd454b2bf33ea7d5e8ffe",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnClient.cs": "9eca402e924a3962c167f963152fa42ab15456dc67d1423bfbf0d6ebb83d890d",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnGuard.cs": "5700c6e0df2cd29b968eb0900ecc29360d86b363663b008c41723619a67c355d",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIdPortenTest.cs": "3c46751c8ebe1b2d63107ddd6d88cc8ff943174bc2954dd78c6e3c3fbaaf8e6e",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegration.cs": "72f656c9b602b68b0ac031429119542a2e6a8be9ae967a82cefda9b70bfdb7ba",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationRunner.cs": "2625ff479ee07e30958e8c83248e8742ff73da155ce7319beb85b83236c16c7a",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationSession.cs": "d0d5cc766c11fcc2b5035cab687dc956dbf8df46907aa0729172be7c717d8d97",
       "lib/BirkNext.E2E.Runtime/SignIn/E2eHiddenSignIn.cs": "bc3f42d662750c3cb90a691b94f9f09c1f9d66149846838cb31d40453a269201",
       "lib/BirkNext.E2E.Runtime/SignIn/E2eSignInRules.cs": "932319961cdaf1283d12994a212f2a2966ea886ffff8af71755c58f43570f2c9",
       "lib/BirkNext.E2E.Runtime/SignIn/PlaywrightSignInPage.cs": "393dc0758d30ea5a5a3bdc8e9a00ea8a5ed21143f242fbd5fe8f970d6ca54f6d"
@@ -42,8 +48,8 @@
     }
   ],
   "files": {
-    "README.md": "e80c4174969212e70d5583d22dfacfb89672831be464366f0d4934f58629bd53",
-    "azure-pipelines.yml": "7e21426fd0ebb0fa28f973227f816af5d3b94021747efbeab798ce5722b05758",
+    "README.md": "4b8330ddbe5bd5c756bf33aab1aa6be5440af035af9ed2ba438eba429c3337ad",
+    "azure-pipelines.yml": "ade7545455c2f4b61ad59e2f12bdc133773706dcc6966b457e90486c09c7942b",
     "testdata/qa.json": "be16c366245c540e9e99875d9a312dcb2f315346baef8a58f8d4a9d85e29d891",
     "tests/Flows/BarneprofilTests.cs": "1e776dc35d33d32a97f20a01f22febcf388c9bff8000ec435c66893e4d745f04",
     "tests/M2lbE2eTests.csproj": "4a13b91cd48daeae50ae548822600ebb321f0e513e0846f0191d1369a0e9d130"

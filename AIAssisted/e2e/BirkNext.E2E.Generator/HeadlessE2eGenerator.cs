@@ -80,6 +80,8 @@ public static class HeadlessE2eGenerator
         foreach (var dup in input.Flows.GroupBy(f => f.FlowId).Where(g => g.Count() > 1)) refusals.Add(new(dup.Key, "To flyter har samme FlowId."));
         foreach (var dup in input.Flows.GroupBy(f => ClassName(f.Name)).Where(g => g.Count() > 1)) refusals.Add(new(dup.First().FlowId, $"To flyter gir samme klassenavn «{dup.Key}»."));
         foreach (var flow in input.Flows) refusals.AddRange(ValidateFlow(flow, input.TestData).Select(t => new HeadlessE2eRefusal(flow.FlowId, t)));
+        if (input.Flows.Any(f => f.Integration is not null) && E2eAltinnGuard.TargetProblem(input.TestData.Altinn) is { } altinn)
+            refusals.Add(new(null, altinn));
         return refusals;
     }
 
@@ -87,8 +89,9 @@ public static class HeadlessE2eGenerator
     {
         var problems = new List<string>();
         if (!FlowIdPattern.IsMatch(flow.FlowId)) problems.Add($"FlowId «{flow.FlowId}» må se ut som «hl-e2e:navn».");
-        if (flow.Steps.Count == 0) problems.Add("Flyten har ingen steg.");
+        if (flow.Steps.Count == 0 && flow.Integration is null) problems.Add("Flyten har ingen steg.");
         problems.AddRange(E2eReadOnlyRule.Violations(flow));
+        if (flow.Integration is { } integration) problems.AddRange(ValidateIntegration(flow, integration, data));
         var captured = new HashSet<string>(StringComparer.Ordinal);
         var declared = flow.Inputs.Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var step in flow.Steps.OrderBy(s => s.Number))
@@ -113,6 +116,28 @@ public static class HeadlessE2eGenerator
         return [.. problems.Distinct()];
     }
 
+    /// <summary>
+    /// An integration flow's own checks against the test data: the child and the reporter are marked for integration flows (an ordinary QA
+    /// child such as B022-0059 is refused), the app is approved in TT02, and no stage or form value carries a recorded identifier.
+    /// </summary>
+    private static IEnumerable<string> ValidateIntegration(E2eFlow flow, E2eIntegration integration, E2eTestDataFile? data)
+    {
+        foreach (var field in integration.Altinn.Fields.Where(f => f.Value == E2eFormValue.Literal))
+            if (field.Literal is { } literal && (BirkId.IsMatch(literal) || Guid.IsMatch(literal) || NationalId.IsMatch(literal)))
+                yield return $"Skjemafeltet {field.Path} inneholder en registrert id. Barnets identifikator kommer bare fra variabelgruppen.";
+        foreach (var stage in integration.Stages.Where(s => s.Read is not null))
+            foreach (var text in new[] { stage.Read!.Path, stage.Read.Document, stage.Read.VariablesJson }.Concat(stage.Read.Checks.Select(c => c.Expected)).OfType<string>())
+            {
+                var plain = Regex.Replace(text, @"\{(input|var):[^}]+\}", "");
+                if (BirkId.IsMatch(plain) || Guid.IsMatch(plain) || NationalId.IsMatch(plain)) yield return $"Stadium {stage.Number} inneholder en registrert id. Bruk en testdata-nøkkel.";
+            }
+        if (data is null) yield break;
+        foreach (var (role, key) in new[] { ("barnet", integration.Altinn.ChildInput), ("innsenderen", integration.Altinn.ReporterInput) })
+            if (E2eIntegrationTestData.InputProblem(role, key, data.Inputs) is { } problem) yield return problem;
+        if (data.Altinn is { } altinn && E2eAltinnGuard.TargetProblem(altinn) is null && E2eAltinnGuard.ApprovedApp(integration.Altinn.AppId, altinn, out var reason) is null)
+            yield return reason;
+    }
+
     // ── Generation ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The repository content. Throws <see cref="InvalidOperationException"/> when <see cref="Validate"/> refuses the input.</summary>
@@ -131,7 +156,8 @@ public static class HeadlessE2eGenerator
             flows.Add(new HeadlessE2eLockFlow
             {
                 FlowId = flow.FlowId, Name = flow.Name, File = path, Test = $"{repo}.Flows.{cls}Tests.{cls}", ContentHash = HeadlessE2eLock.Hash(content),
-                Steps = [.. flow.Steps.OrderBy(s => s.Number).Select(StepTrait)],
+                Steps = [.. flow.Units().Select(u => $"{u.Number} {u.Name}")],
+                Category = flow.Integration?.Category,
             });
         }
         files[TestDataFile] = TestData(input.TestData);
@@ -142,6 +168,11 @@ public static class HeadlessE2eGenerator
             ["ENVIRONMENT_KEYS"] = string.Join(", ", input.TestData.Environments.Keys), ["VARIABLE_GROUP"] = input.Settings.VariableGroup,
             ["TEST_SDK_VERSION"] = TestPackages["Microsoft.NET.Test.Sdk"], ["XUNIT_V3_VERSION"] = TestPackages["xunit.v3"],
             ["XUNIT_RUNNER_VERSION"] = TestPackages["xunit.runner.visualstudio"],
+            ["INTEGRATION_CATEGORY"] = E2eCategories.Integration,
+            ["INTEGRATION_VARIABLES"] = string.Join(", ", IntegrationVariables(input.TestData).Select(v => v.Name)),
+            ["INTEGRATION_ENV"] = string.Join("\n", IntegrationVariables(input.TestData).Select(v => $"      {v.Name}: $({v.Name})")),
+            ["INTEGRATION_TABLE"] = "| Variable | Secret | What it is |\n|---|---|---|\n"
+                + string.Join("\n", IntegrationVariables(input.TestData).Select(v => $"| `{v.Name}` | {(v.Secret ? "yes" : "no")} | {v.Text} |")),
         };
         files[$"tests/{repo}.csproj"] = Template("TestProject.csproj.tmpl", values);
         files["azure-pipelines.yml"] = Template("azure-pipelines.yml.tmpl", values);
@@ -160,6 +191,27 @@ public static class HeadlessE2eGenerator
         };
         files[HeadlessE2eLock.FileName] = lockFile.Serialize();
         return new HeadlessE2eGeneratedRepository(files, lockFile);
+    }
+
+    /// <summary>
+    /// The variables an integration run reads (from the variable group, mapped by the nightly step): the ID-porten TEST client and reporter, and
+    /// each child's identifier variable named in the test data (default <see cref="E2eIdPortenTestSettings.ChildVariable"/>). Sorted, deterministic.
+    /// </summary>
+    public static IReadOnlyList<(string Name, bool Secret, string Text)> IntegrationVariables(E2eTestDataFile data)
+    {
+        var list = new List<(string Name, bool Secret, string Text)>
+        {
+            (E2eIdPortenTestSettings.ClientIdVariable, false, "ID-porten TEST client id (the one in IQR's Altinn test configuration)"),
+            (E2eIdPortenTestSettings.ClientSecretVariable, true, "ID-porten TEST client secret"),
+            (E2eIdPortenTestSettings.RedirectUriVariable, false, "The redirect URI registered for that client"),
+            (E2eIdPortenTestSettings.ScopesVariable, false, "Scopes, space separated (must include openid)"),
+            (E2eIdPortenTestSettings.ReporterVariable, true, "The synthetic TestID reporter's identifier (Test-Norge, month + 80)"),
+            (E2eIdPortenTestSettings.AcrVariable, false, "Optional: idporten-loa-substantial (default) or idporten-loa-high"),
+        };
+        var children = data.Inputs.Values.Where(v => v.IntegrationFlows && v.IdentifierVariable is { Length: > 0 } && v.IdentifierVariable != E2eIdPortenTestSettings.ReporterVariable)
+            .Select(v => v.IdentifierVariable!).Append(E2eIdPortenTestSettings.ChildVariable).Distinct(StringComparer.Ordinal);
+        list.AddRange(children.Select(c => (c, true, "The identifier of the synthetic child marked for integration flows")));
+        return [.. list.DistinctBy(v => v.Name).OrderBy(v => v.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>«Barneprofil» → «Barneprofil»; «Barn og tjenester» → «BarnTjenester»; æ/ø/å written as ae/o/a.</summary>
@@ -218,6 +270,11 @@ public static class HeadlessE2eGenerator
         b.Append("using BirkNext.E2E.Runtime;\nusing Xunit;\n\n");
         b.Append("namespace ").Append(repo).Append(".Flows;\n\n");
         b.Append("/// <summary>").Append(Xml(flow.Name)).Append(": ").Append(Xml(flow.Description)).Append("</summary>\n");
+        if (flow.Integration is not null)
+        {
+            // Integration flows change data in TT02/QA: one at a time (one collection), nightly only (the pipeline's category filter).
+            b.Append("[Collection(").Append(Lit(E2eCategories.Integration)).Append(")]\n");
+        }
         b.Append("public sealed class ").Append(cls).Append("Tests\n{\n");
         b.Append("    public static readonly E2eFlow Flow = new(\n");
         b.Append("        FlowId: ").Append(Lit(flow.FlowId)).Append(",\n");
@@ -245,15 +302,72 @@ public static class HeadlessE2eGenerator
         b.Append("        NotCovered:\n        [\n");
         foreach (var n in flow.NotCovered ?? [])
             b.Append("            new(").Append(n.Number.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Lit(n.Name)).Append(", ").Append(Lit(n.Reason)).Append("),\n");
-        b.Append("        ]);\n\n");
+        b.Append("        ]");
+        if (flow.Integration is { } integration) b.Append(",\n        Integration: ").Append(Integration(integration));
+        b.Append(");\n\n");
         b.Append("    [Fact]\n");
+        if (flow.Integration is not null) b.Append("    [Trait(\"Category\", ").Append(Lit(E2eCategories.Integration)).Append(")]\n");
         b.Append("    [Trait(\"BirkNextFlowId\", ").Append(Lit(flow.FlowId)).Append(")]\n");
-        foreach (var s in flow.Steps.OrderBy(s => s.Number)) b.Append("    [Trait(\"BirkNextStep\", ").Append(Lit(StepTrait(s))).Append(")]\n");
+        foreach (var (number, name) in flow.Units()) b.Append("    [Trait(\"BirkNextStep\", ").Append(Lit($"{number} {name}")).Append(")]\n");
         b.Append("    public async Task ").Append(cls).Append("()\n    {\n");
-        b.Append("        var result = await E2eSession.RunAsync(Flow, TestContext.Current.CancellationToken, line => TestContext.Current.TestOutputHelper?.WriteLine(line));\n");
+        b.Append("        var result = await ").Append(flow.Integration is null ? "E2eSession" : "E2eIntegrationSession")
+            .Append(".RunAsync(Flow, TestContext.Current.CancellationToken, line => TestContext.Current.TestOutputHelper?.WriteLine(line));\n");
         b.Append("        if (result.Blocked) Assert.Skip(result.SkipReason!);\n");
         b.Append("        Assert.True(result.Passed, result.FailureMessage);\n");
         b.Append("    }\n}\n");
+        return b.ToString();
+    }
+
+    /// <summary>The integration part of a flow as C# (one stage per block), readable in the diff.</summary>
+    private static string Integration(E2eIntegration i)
+    {
+        var b = new StringBuilder();
+        b.Append("new E2eIntegration(\n");
+        b.Append("            Category: ").Append(Lit(i.Category)).Append(",\n");
+        var a = i.Altinn;
+        b.Append("            Altinn: new E2eAltinnStart(\n");
+        b.Append("                AppId: ").Append(Lit(a.AppId)).Append(",\n");
+        b.Append("                FormDataType: ").Append(Lit(a.FormDataType)).Append(",\n");
+        b.Append("                ContentType: ").Append(Lit(a.ContentType)).Append(",\n");
+        b.Append("                RootElement: ").Append(Lit(a.RootElement)).Append(",\n");
+        b.Append("                Namespace: ").Append(Lit(a.Namespace)).Append(",\n");
+        b.Append("                Fields:\n                [\n");
+        foreach (var f in a.Fields)
+        {
+            b.Append("                    new(").Append(Lit(f.Path)).Append(", E2eFormValue.").Append(f.Value);
+            if (f.Literal is not null) b.Append(", Literal: ").Append(Lit(f.Literal));
+            if (f.DateFormat is not null) b.Append(", DateFormat: ").Append(Lit(f.DateFormat));
+            b.Append("),\n");
+        }
+        b.Append("                ],\n");
+        b.Append("                ChildInput: ").Append(Lit(a.ChildInput)).Append(",\n");
+        b.Append("                ReporterInput: ").Append(Lit(a.ReporterInput)).Append("),\n");
+        b.Append("            Stages:\n            [\n");
+        foreach (var s in i.Stages.OrderBy(s => s.Number))
+        {
+            b.Append("                new(").Append(s.Number.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Lit(s.Name)).Append(", E2eStageKind.").Append(s.Kind)
+                .Append(", ").Append(Lit(s.System)).Append(", E2eIdentity.").Append(s.Identity).Append(", E2eStageObserver.").Append(s.Observer).Append(",\n");
+            b.Append("                    Expectation: ").Append(Lit(s.Expectation));
+            if (s.ChangesData) b.Append(",\n                    ChangesData: true");
+            if (s.Wait is { } w)
+                b.Append(",\n                    Wait: new(").Append(w.Seconds.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(w.Assumed ? "true" : "false").Append(", ")
+                    .Append(Lit(w.Source)).Append(", ").Append(w.PollSeconds.ToString(CultureInfo.InvariantCulture)).Append(')');
+            if (s.Follows is not null) b.Append(",\n                    Follows: ").Append(Lit(s.Follows));
+            if (s.Read is { } r)
+            {
+                b.Append(",\n                    Read: new(").Append(r.Number.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Lit(r.Name)).Append(", ").Append(Lit(r.ApiArea))
+                    .Append(", E2eStepKind.").Append(r.Kind).Append(", ").Append(Lit(r.Method)).Append(", ").Append(Lit(r.Path)).Append(", ").Append(Lit(r.OperationName)).Append(",\n");
+                b.Append(Document(r.Document, "                        ")).Append(",\n");
+                b.Append("                        ").Append(RawLine(r.VariablesJson)).Append(",\n");
+                b.Append("                        [").Append(string.Join(", ", r.Captures.Select(c => $"new({Lit(c.Name)}, {Lit(c.Path)})"))).Append("],\n");
+                b.Append("                        [").Append(string.Join(", ", r.Checks.Select(Check))).Append("],\n");
+                b.Append("                        ").Append(Lit(r.Origin)).Append(')');
+            }
+            if (s.NotObservableReason is not null) b.Append(",\n                    NotObservableReason: ").Append(Lit(s.NotObservableReason));
+            b.Append("),\n");
+        }
+        b.Append("            ],\n");
+        b.Append("            RunReference: ").Append(Lit(i.RunReference)).Append(')');
         return b.ToString();
     }
 

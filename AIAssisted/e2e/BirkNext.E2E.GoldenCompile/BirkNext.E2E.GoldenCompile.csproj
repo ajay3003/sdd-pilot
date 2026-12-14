@@ -25,6 +25,8 @@
     <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\M2lbE2eTests\tests\Flows\*.cs" Link="Flows\%(Filename)%(Extension)" />
     <!-- Phase 2: the golden flow made from saved calls («Barn og tjenester»). -->
     <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\FromSavedCalls\tests\Flows\*.cs" Link="FromSavedCalls\%(Filename)%(Extension)" />
+    <!-- Integration flows (2026-12-14): the shipped Skolenærvær flow (the golden Barneprofil copy in Integration/ is the same class, so only the integration test). -->
+    <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\Integration\tests\Flows\SkolenaervaerRapportTests.cs" Link="Integration\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

@@ -4,6 +4,9 @@
 # The test account's password comes only from the secret E2E_TEST_PASSWORD in the Library variable group {{VARIABLE_GROUP}} (Pipelines › Library;
 # the pipeline needs access to the group). A secret is not passed on by itself, so the test step maps it into its env. It is never in code,
 # qa.json or the lock file.
+# Integration flows (category «Integrasjon») change data in TT02/QA, so they run on the nightly schedule only: pull requests and runs started by
+# hand still build them but filter them out. The nightly step also maps the ID-porten TEST client, the synthetic reporter and the synthetic
+# child's identifier from the same variable group ({{INTEGRATION_VARIABLES}}); secret ones are marked secret in the group.
 trigger: none
 
 pr:
@@ -42,11 +45,20 @@ steps:
   - pwsh: tests/bin/Release/net8.0/playwright.ps1 install chromium
     displayName: Install the browser for the hidden sign-in
 
-  - script: dotnet test tests/{{REPO}}.csproj --configuration Release --no-build --logger "trx;LogFileName=headless-e2e.trx" --results-directory $(Agent.TempDirectory)/TestResults
-    displayName: Run headless E2E
+  - script: dotnet test tests/{{REPO}}.csproj --configuration Release --no-build --filter "Category!={{INTEGRATION_CATEGORY}}" --logger "trx;LogFileName=headless-e2e.trx" --results-directory $(Agent.TempDirectory)/TestResults
+    displayName: Run headless E2E (read flows; integration flows run nightly only)
+    condition: ne(variables['Build.Reason'], 'Schedule')
     env:
       E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
       E2E_ENVIRONMENT: ${{ parameters.environment }}
+
+  - script: dotnet test tests/{{REPO}}.csproj --configuration Release --no-build --logger "trx;LogFileName=headless-e2e.trx" --results-directory $(Agent.TempDirectory)/TestResults
+    displayName: Run headless E2E nightly (read flows and integration flows)
+    condition: eq(variables['Build.Reason'], 'Schedule')
+    env:
+      E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
+      E2E_ENVIRONMENT: ${{ parameters.environment }}
+{{INTEGRATION_ENV}}
 
   - task: PublishTestResults@2
     displayName: Publish results (Tests tab)

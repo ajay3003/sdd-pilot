@@ -66,6 +66,9 @@ public sealed record HeadlessE2eLockFlow
     public string Test { get; init; } = "";
     public string ContentHash { get; init; } = "";
     public List<string> Steps { get; init; } = [];
+    /// <summary>«Integrasjon» for an integration flow (run nightly only); not written for read flows.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Category { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

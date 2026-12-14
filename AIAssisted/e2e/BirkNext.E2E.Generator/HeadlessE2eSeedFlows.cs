@@ -7,12 +7,16 @@ namespace BirkNext.E2E.Generator;
 /// (<c>BarnProfilePage</c>) of M2LB, from M2LB's own frontend GraphQL documents (Frontend/src/M2LB.Frontend.Web/GraphQL/*/Queries.graphql).
 /// Its inputs are Test Data references, never ids in the flow: B022-0059 lives in Test Data «qa-testbarn».
 /// </summary>
-public static class HeadlessE2eSeedFlows
+public static partial class HeadlessE2eSeedFlows
 {
     public const string BarneprofilId = "hl-e2e:barneprofil";
     private const string Source = "Source:M2LB Frontend/src/M2LB.Frontend.Web/GraphQL";
 
-    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil()];
+    /// <summary>Every shipped flow: the read flow «Barneprofil» and the first integration flow «Skolenærvær rapport».</summary>
+    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil(), Skolenaervaer()];
+
+    /// <summary>The shipped flows that only read (phase 1–2).</summary>
+    public static IReadOnlyList<E2eFlow> ReadFlows { get; } = [Barneprofil()];
 
     public static E2eFlow Barneprofil() => new(
         FlowId: BarneprofilId,

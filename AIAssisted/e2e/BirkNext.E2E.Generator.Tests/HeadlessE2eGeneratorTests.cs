@@ -5,7 +5,8 @@ using FluentAssertions;
 
 namespace BirkNext.E2E.Generator.Tests;
 
-/// <summary>The input every golden file is made from: the shipped «Barneprofil» flow and the QA child B022-0059 from Test Data «qa-testbarn».</summary>
+/// <summary>The input every golden file of M2lbE2eTests is made from: the shipped read flow «Barneprofil» and the QA child B022-0059 from Test Data «qa-testbarn».
+/// The shipped integration flow has its own golden folder (<see cref="IntegrationGoldenInput"/>).</summary>
 internal static class GoldenInput
 {
     public static E2eTestDataFile TestData() => new()
@@ -22,7 +23,7 @@ internal static class GoldenInput
     };
 
     public static HeadlessE2eGeneratorInput Input(IReadOnlyList<E2eFlow>? flows = null, E2eTestDataFile? data = null) =>
-        new(flows ?? HeadlessE2eSeedFlows.All, data ?? TestData(), HeadlessE2eGeneratorSettings.Default("2026.12.14"));
+        new(flows ?? HeadlessE2eSeedFlows.ReadFlows, data ?? TestData(), HeadlessE2eGeneratorSettings.Default("2026.12.14"));
 
     public static string Folder([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "Golden", "M2lbE2eTests");
     public static string RuntimeFolder([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "BirkNext.E2E.Runtime"));
@@ -73,7 +74,7 @@ public sealed class HeadlessE2eGeneratorGoldenTests
     public void Generating_twice_gives_byte_identical_files()
     {
         var a = HeadlessE2eGenerator.Generate(GoldenInput.Input()).Files;
-        var b = HeadlessE2eGenerator.Generate(GoldenInput.Input(HeadlessE2eSeedFlows.All.Reverse().ToList())).Files;
+        var b = HeadlessE2eGenerator.Generate(GoldenInput.Input(HeadlessE2eSeedFlows.ReadFlows.Reverse().ToList())).Files;
         b.Should().Equal(a);
         a.Values.Should().OnlyContain(c => !c.Contains('\r') && c.EndsWith('\n'), "LF only, one final newline");
     }
