@@ -203,7 +203,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
             await steps.RunAsync("/technical-testing/developer-review without a plan redirects to Testplaner's review tab", async () =>
             {
                 await GoAsync(page, "technical-testing/developer-review");
-                await page.WaitForURLAsync("**/technical-testing/plans?tab=utviklertester", new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/technical-testing/plans\?tab=utviklertester$"), new() { Timeout = 60000 });
                 await PlansReadyAsync(page);
                 await Assertions.Expect(page.GetByTestId("mt-devreview-lede")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 return "redirected to technical-testing/plans?tab=utviklertester";
@@ -224,7 +224,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
             await steps.RunAsync("/technical-testing/assess redirects to Finn og forstå", async () =>
             {
                 await GoAsync(page, "technical-testing/assess");
-                await page.WaitForURLAsync(new Regex("/technical-testing/discover(\\?.*)?$"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing/discover(\\?.*)?$"), new() { Timeout = 60000 });
                 await StageReadyAsync(page, "assess");
                 return "now at " + new Uri(page.Url).PathAndQuery;
             });
@@ -232,7 +232,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
             await steps.RunAsync("/technical-testing/verify redirects to the overview", async () =>
             {
                 await GoAsync(page, "technical-testing/verify");
-                await page.WaitForURLAsync(new Regex("/technical-testing(\\?.*)?$"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing(\\?.*)?$"), new() { Timeout = 60000 });
                 await StageReadyAsync(page, "verify");
                 return "now at " + new Uri(page.Url).PathAndQuery;
             });

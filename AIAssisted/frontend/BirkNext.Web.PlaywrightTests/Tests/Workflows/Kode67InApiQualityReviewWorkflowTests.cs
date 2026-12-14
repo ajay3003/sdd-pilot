@@ -41,7 +41,7 @@ public sealed class Kode67InApiQualityReviewWorkflowTests(ITestOutputHelper outp
             var project = SyntheticProjects.NewName("PwK67");
             await SyntheticProjects.ImportAndUseAsync(page, project, PipelineReviewSecurityWorkflowTests.PipelineArchive(project));
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/security-classification-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync("**/api-quality-review?view=testplaner&plan=m2lb-kode67-api-ende-til-ende*", new() { Timeout = 120000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/api-quality-review\?view=testplaner&plan=m2lb-kode67-api-ende-til-ende"), new() { Timeout = 120000 });
 
             var runAs = page.Locator("[data-testid=atp-case][data-case] [data-testid=atp-case-run-as]");
             await Assertions.Expect(runAs.First).ToContainTextAsync("Runs as", new() { Timeout = 120000 });

@@ -27,6 +27,10 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
 
     private static string Url(string query) => $"{BrowserTestServers.FrontendUrl}/admin/system-settings?{query}";
 
+    /// <summary>A «**/path?query» address as an anchored pattern for ToHaveURLAsync (Playwright 1.48 has no glob there): the path and query exactly.</summary>
+    private static System.Text.RegularExpressions.Regex GlobUrl(string glob) =>
+        new("/" + System.Text.RegularExpressions.Regex.Escape(glob.StartsWith("**/", StringComparison.Ordinal) ? glob[3..] : glob) + "$");
+
     /// <summary>The heading a section's content shows: its menu label, except where the section opens on its own first tab.</summary>
     private static string HeadingOf(string id, string label) => id switch
     {
@@ -275,7 +279,7 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
                 await steps.RunAsync($"Old address /{old}", async () =>
                 {
                     await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/{old}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                    await page.WaitForURLAsync(expected, new() { Timeout = 120000 });
+                    await Assertions.Expect(page).ToHaveURLAsync(GlobUrl(expected), new() { Timeout = 120000 });
                     await Assertions.Expect(page.GetByTestId(testId)).ToBeVisibleAsync(new() { Timeout = 120000 });
                     if (testId == "ba-last-run") await Assertions.Expect(page.GetByTestId(testId)).ToHaveAttributeAsync("open", new System.Text.RegularExpressions.Regex(".*"), new() { Timeout = 60000 });
                     var nav = await ActiveNavAsync(page);
@@ -288,7 +292,7 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
             await steps.RunAsync("Retired section=authentication opens Target Environments → Authentication", async () =>
             {
                 await page.GotoAsync(Url("section=authentication"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await page.WaitForURLAsync("**/admin/system-settings?section=target-environments&tab=auth", new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/admin/system-settings\?section=target-environments&tab=auth$"), new() { Timeout = 60000 });
                 await page.Locator("[data-testid=fa-profile-detail][data-ready=true]").WaitForAsync(new() { Timeout = 120000 });
                 await Assertions.Expect(page.Locator(".fa-section-tabs [data-key='auth']")).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 30000 });
                 return "redirected to section=target-environments&tab=auth; Authentication tab selected";

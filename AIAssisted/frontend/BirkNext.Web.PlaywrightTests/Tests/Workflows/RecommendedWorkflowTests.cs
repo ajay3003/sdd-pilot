@@ -30,7 +30,7 @@ public sealed class RecommendedWorkflowTests : IAsyncLifetime
         try
         {
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/getting-started?path=runtime", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync("**/dashboard?path=runtime", new() { Timeout = 240000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/dashboard\?path=runtime$"), new() { Timeout = 240000 });
             await Assertions.Expect(page).ToHaveTitleAsync(new System.Text.RegularExpressions.Regex("Project Dashboard"), new() { Timeout = 120000 });
             (await page.Locator("[data-testid=rw-available-now], [data-testid=rw-stages]").CountAsync()).Should().Be(0, "the retired page is gone");
 

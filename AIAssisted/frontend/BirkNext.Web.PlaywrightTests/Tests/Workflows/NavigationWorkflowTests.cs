@@ -87,9 +87,9 @@ public sealed class NavigationWorkflowTests : IAsyncLifetime
             await Assertions.Expect(page.Locator("#nav-groups a.nav-link[href='api-quality-review']")).ToHaveCountAsync(0);
             await Assertions.Expect(view.Locator("option:checked")).ToHaveTextAsync("Manual Testing");
             await page.GoBackAsync();
-            await page.WaitForURLAsync("**/manual-testing");
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/manual-testing$"), new() { Timeout = 30000 });
             await page.GoForwardAsync();
-            await page.WaitForURLAsync("**/api-quality-review");
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/api-quality-review$"), new() { Timeout = 30000 });
 
             // The workspace view is a saved preference.
             await view.SelectOptionAsync(new SelectOptionValue { Label = "Technical Testing" });

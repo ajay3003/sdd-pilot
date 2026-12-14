@@ -204,7 +204,7 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
             // (its view= becomes cview=); the canonical address opens the same tests.
             _api.Broken = false;
             await page.GotoAsync($"{Page}?contract={rest}&view=tests", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex($@"/api-quality-review\?view=contracts&contract={rest}&cview=tests"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($@"/api-quality-review\?view=contracts&contract={rest}&cview=tests"), new() { Timeout = 60000 });
             var restOk = await RunReadyAsync(page, "REST ok");
             await page.GotoAsync($"{CanonicalPage}&contract={graphQl}&cview=tests", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("ct-tab-tests")).ToBeVisibleAsync(new() { Timeout = 60000 });

@@ -76,7 +76,7 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
 
             // The former address still works: it opens Planlegg og klargjør with its query, and the readiness checklist is open there.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/configure?area=api", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync("**/technical-testing/plan?area=api", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/technical-testing/plan\?area=api$"), new() { Timeout = 60000 });
             await StageReadyAsync(page, "configure");
             await Assertions.Expect(page.Locator("[data-testid=tt-check][data-check=binding]")).ToHaveCountAsync(1);
             (await page.GetByTestId("tt-readiness").InnerTextAsync()).Should().NotBe("Satt opp");

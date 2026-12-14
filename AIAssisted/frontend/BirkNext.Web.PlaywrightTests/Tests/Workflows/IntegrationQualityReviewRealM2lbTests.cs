@@ -152,7 +152,7 @@ public sealed class IntegrationQualityReviewRealM2lbTests(ITestOutputHelper outp
 
             // 8. The former Skolenærvær Testing page redirects to the tab and keeps its other query values.
             await page.GotoAsync(Url("extensions/skolenaervaer?tab=historikk"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await page.WaitForURLAsync(new Regex("integration-quality-review\\?view=skolenaervaer&tab=historikk"), new() { Timeout = 120000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("integration-quality-review\\?view=skolenaervaer&tab=historikk"), new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("iqr-view-skolenaervaer")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 240000 });
             output.WriteLine($"[{++step}] /extensions/skolenaervaer?tab=historikk → {page.Url}");
             await Shot(page, "c-iqr-06-legacy-redirect.png");

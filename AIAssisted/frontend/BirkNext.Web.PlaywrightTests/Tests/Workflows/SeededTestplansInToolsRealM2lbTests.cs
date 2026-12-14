@@ -272,7 +272,7 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     "the link opens Dependency Review ?section=automation; after one review the Automation section lists answered REN cases (rc-case) and the not-answered ones", async () =>
                 {
                     await page.GotoAsync($"{BrowserTestServers.FrontendUrl}{href}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                    await page.WaitForURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
+                    await Assertions.Expect(page).ToHaveURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
                     await WaitAnyAsync(page, "[data-testid=dr-landing-run], [data-testid=dr-automation]");
                     if (await page.GetByTestId("dr-landing-run").CountAsync() > 0 && await page.GetByTestId("dr-landing-run").IsVisibleAsync()) await page.GetByTestId("dr-landing-run").ClickAsync();
                     // The link asks for Automation: the page must land there (a stored review is shown at once when one exists).

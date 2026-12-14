@@ -158,7 +158,7 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
             await page.GetByTestId("nav-all-modules-hint").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/all-modules"), new() { Timeout = 30000 });
             await page.GoBackAsync();
-            await page.WaitForURLAsync("**/frontend-quality-review", new PageWaitForURLOptions { Timeout = 30000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/frontend-quality-review$"), new() { Timeout = 30000 });
             // The restored results render collapsed again: open the diagnostics as a user returning to the page would.
             matrix = await FrontendQualityReviewPage.EngineMatrixAsync(page, 15000);
             (await matrix.Locator("tbody tr").CountAsync()).Should().Be(6, "session reload must preserve aggregate outcomes");
