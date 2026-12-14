@@ -50,9 +50,26 @@ Tests: `BirkNext.Api.Tests/Services/SourceAnalysis/Evidence/InfrastructureAddres
 - The page says one line with a tooltip: «Production is not shown.» and «N resources hidden because they may belong to production.»
   There is **no switch** to reveal it. A production Target Environment is never compared.
 
-**Not covered** (said here so nobody assumes it): other parts of a snapshot are not filtered by this rule — CI/CD pipelines (stage and
-environment names), application configuration files other than Terraform (e.g. `appsettings.Production.json`), architecture and technology
-coverage file lists, generated documentation. They are other pages; the rule is for infrastructure.
+**The rest of the snapshot (second round, branch `feature/infra-prod-filter`).** Every other part of what the API sends goes through
+`ProductionScrub` (same shared file), applied by the result filter `[ProductionNotShown]` (`BirkNext.Api/Filters`) on the read endpoints:
+all of `api/source-analysis` (snapshot, upload response, list, scope, schemas, code risk, environment values — production candidates are
+never offered), `api/technology-coverage`, and Pipeline Review's sources, review, probe and compare. Write endpoints and Pipeline Review
+testplans/record are not filtered, so ids a client sends back stay the stored ones.
+
+- An identifier (has `-`, `.`, `/` or `:`: host, URL, resource or service connection name, file path, dictionary key) whose whole segments
+  say production (`prod`, `production`, `prd`, `prods`, `live`, `prod01`; camelCase split, so `appsettings.Production.json` counts and
+  `ProductService` does not) becomes «[production, not shown xxxxxx]» (a short hash keeps names distinct; a file is counted, never named).
+- An object of a production environment (CI/CD stage or deployment, configuration entry, configuration value) keeps its name, key and file
+  but loses every value: URLs, variables, values, service connections. Production names in environment lists are replaced.
+- Plain words stay: a stage «Deploy to prod» is still a stage. Enum names, dates, Guids and numbers are never touched (the result has the
+  same types). The stored analysis is unchanged.
+- Each section that lost something gets «Production is not shown.» in its limitations; the shared `SourceDomainHeader` (Configuration,
+  CI/CD, Contracts) then shows that line with a tooltip.
+
+Tests: backend `SnapshotProductionScrubTests` (a full upload analysis of a synthetic project with appsettings.Production.json, a prod
+pipeline stage with environment, URL and service connection, a README and prod tfvars: nothing production in any section, QA stays, stage
+name stays, counts and types kept, idempotent, the filter on an arbitrary result); bUnit `ProductionNotShownUiTests` (Configuration and
+CI/CD markup without production, the notice and its tooltip, no notice when nothing was removed).
 
 ### Page
 

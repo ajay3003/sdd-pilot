@@ -13,10 +13,12 @@ namespace BirkNext.Api.Controllers;
 [Route("api/pipeline-review")]
 public sealed class PipelineReviewController(IPipelineReviewService service) : ControllerBase
 {
+    [BirkNext.Api.Filters.ProductionNotShown]
     [HttpGet("sources")]
     public async Task<ActionResult<PipelineReviewSources>> Sources([FromQuery] string? environmentId, CancellationToken ct) =>
         Ok(await service.SourcesAsync(environmentId ?? "", ct));
 
+    [BirkNext.Api.Filters.ProductionNotShown]
     [HttpGet]
     public async Task<ActionResult<PipelineReviewResult>> Review([FromQuery] string? environmentId, [FromQuery] Guid? snapshotId, [FromQuery] bool metadata, CancellationToken ct)
     {
@@ -25,6 +27,7 @@ public sealed class PipelineReviewController(IPipelineReviewService service) : C
     }
 
     /// <summary>"A developer changed this path — which pipelines start, and what validates it before each environment?"</summary>
+    [BirkNext.Api.Filters.ProductionNotShown]
     [HttpGet("probe")]
     public async Task<ActionResult<PathProbeResult>> Probe([FromQuery] string? environmentId, [FromQuery] Guid snapshotId, [FromQuery] string path, CancellationToken ct)
     {
@@ -61,6 +64,7 @@ public sealed class PipelineReviewController(IPipelineReviewService service) : C
     private BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService? Plans() =>
         HttpContext?.RequestServices.GetService(typeof(BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService)) as BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService;
 
+    [BirkNext.Api.Filters.ProductionNotShown]
     [HttpGet("compare")]
     public async Task<ActionResult<PipelineReviewComparison>> Compare([FromQuery] string? environmentId, [FromQuery] Guid previous, [FromQuery] Guid current, CancellationToken ct) =>
         await service.CompareAsync(environmentId ?? "", previous, current, ct) is { } result ? Ok(result) : NotFound();

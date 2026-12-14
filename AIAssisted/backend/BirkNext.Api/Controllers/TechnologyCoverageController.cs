@@ -11,6 +11,7 @@ namespace BirkNext.Api.Controllers;
 /// rescans an archive. The support matrix itself is the shared <see cref="TechnologySupportRegistry"/>.
 /// </summary>
 [ApiController]
+[BirkNext.Api.Filters.ProductionNotShown]
 [Route("api/technology-coverage")]
 public sealed class TechnologyCoverageController(IqrSourceStore sources, IIntegrationCatalogService catalog,
     BirkNext.Api.Services.SourceAnalysis.SourceBaselineService? baselines = null) : ControllerBase

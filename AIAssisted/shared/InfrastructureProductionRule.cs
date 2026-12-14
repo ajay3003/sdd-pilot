@@ -177,3 +177,174 @@ public static class InfrastructureProduction
         };
     }
 }
+
+// ── «Don't show production infrastructure» for the whole snapshot (2026-12-14, second round) ─────────────────────────────────
+// The rule above is precise for Infrastructure. Every other part of what the API sends (CI/CD, configuration, architecture and technology
+// file lists, generated documentation, code-risk and test evidence, pipeline review results …) goes through this scrub, type-preserving:
+//   - every identifier-like token (it has «-», «.», «/» or «:»: a host, URL, resource or service connection name, file path) whose segments
+//     mark production (prod, production, prd, prods, live, prod01, prd2, also inside camelCase: appsettings.Production.json) is replaced by
+//     «[production, not shown xxxxxx]» (a short hash keeps different names apart; a file is still counted, never named);
+//   - an object that belongs to a production environment (a property named like «environment» holding a production label, role or name)
+//     keeps its name, key and file but loses every value (URLs, hosts, variables, values, service connections);
+//   - environment name lists lose their production names;
+//   - plain words stay: a stage «Deploy to prod» is still a stage; «ProductService» is not production (only whole segments count).
+// Enum names, dates, Guids and numbers are never touched, so the result deserializes to the same types. The stored analysis is unchanged.
+
+public static class ProductionScrub
+{
+    public const string Hidden = "[production, not shown]";
+    /// <summary>The tooltip of «Production is not shown.» on pages other than Infrastructure.</summary>
+    public const string NoticeTooltip = "BirkNext never shows production. Production addresses, hosts, resource and service connection names, file names and values are replaced by «[production, not shown …]» or removed before the page gets the analysis. A plain stage name such as «Deploy to prod» stays.";
+
+    private static readonly System.Text.Json.JsonSerializerOptions Options = CreateOptions();
+    private static System.Text.Json.JsonSerializerOptions CreateOptions()
+    {
+        var o = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        o.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        return o;
+    }
+
+    private static readonly Regex Token = new(@"[A-Za-z0-9][A-Za-z0-9_.:/\-]*[A-Za-z0-9]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex Segment = new(@"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex Numbered = new(@"^(prod|prd)\d+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex EnumShaped = new(@"^[A-Z][A-Za-z0-9]*(, [A-Z][A-Za-z0-9]*)*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly HashSet<string> Words = new(StringComparer.Ordinal) { "prod", "production", "prd", "prods", "live" };
+
+    /// <summary>Names an object keeps when it belongs to production (its values are removed).</summary>
+    private static readonly HashSet<string> KeepInScoped = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "id", "name", "key", "normalizedKey", "title", "displayName", "file", "path", "stage", "job", "kind", "category", "technology", "component", "format",
+    };
+
+    /// <summary>Whether a text's whole segments mark production (strict: «ProductService», «preprod», «nonprod» do not).</summary>
+    public static bool Marked(string? text) =>
+        !string.IsNullOrWhiteSpace(text) && Segment.Split(text).Select(s => s.ToLowerInvariant()).Any(s => Words.Contains(s) || Numbered.IsMatch(s));
+
+    /// <summary>The text with every production identifier (host, URL, resource name, file path) replaced.</summary>
+    public static string Text(string text, ref int replaced)
+    {
+        var count = 0;
+        var result = Token.Replace(text, m =>
+        {
+            var v = m.Value;
+            if (v.IndexOfAny(['-', '.', '/', ':']) < 0 || !Marked(v)) return v;
+            count++;
+            return $"[production, not shown {Hash(v)}]";
+        });
+        replaced += count;
+        return result;
+    }
+
+    private static string Hash(string value)
+    {
+        uint h = 2166136261;
+        foreach (var c in value) { h ^= c; h *= 16777619; }
+        return (h & 0xFFFFFF).ToString("x6");
+    }
+
+    /// <summary>A copy of <paramref name="value"/> without production details, of the same type, and how many were removed. Paths in
+    /// <paramref name="skip"/> (e.g. «evidenceDomains.infrastructure», already filtered precisely) are left as they are. When something was
+    /// removed, «Production is not shown.» is added to the root's and each changed domain's «limitations».</summary>
+    public static (T Value, int Removed) Scrub<T>(T value, params string[] skip) where T : class
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(value, value.GetType(), Options);
+        if (node is null) return (value, 0);
+        var perDomain = new Dictionary<string, int>(StringComparer.Ordinal);
+        var removed = Walk(node, "", false, skip, perDomain);
+        if (removed == 0) return (value, 0);
+        if (node is System.Text.Json.Nodes.JsonObject root)
+        {
+            AddNotice(root);
+            // Each section that lost something says so: a domain of a snapshot («evidenceDomains.configuration») or of a domains object.
+            var domains = root["evidenceDomains"] as System.Text.Json.Nodes.JsonObject;
+            foreach (var (section, count) in perDomain)
+                if (count > 0 && (section.StartsWith("evidenceDomains.", StringComparison.Ordinal) ? domains?[section["evidenceDomains.".Length..]] : root[section]) is System.Text.Json.Nodes.JsonObject d) AddNotice(d);
+        }
+        return ((T)System.Text.Json.JsonSerializer.Deserialize(node, value.GetType(), Options)!, removed);
+    }
+
+    /// <summary>The same as <see cref="Scrub{T}"/> for a value whose type is known only at run time (an action result).</summary>
+    public static object ScrubObject(object value, params string[] skip) => Scrub(value, skip).Value;
+
+    private static void AddNotice(System.Text.Json.Nodes.JsonObject o)
+    {
+        if (o["limitations"] is System.Text.Json.Nodes.JsonArray list && !list.Any(x => x?.GetValueKind() == System.Text.Json.JsonValueKind.String && x.GetValue<string>() == InfrastructureProduction.Notice))
+            list.Add(InfrastructureProduction.Notice);
+    }
+
+    private static bool IsEnvironmentName(string property) => property.Contains("environment", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether an environment-like property's value is production (a label, a role, a name).</summary>
+    private static bool ProductionValue(System.Text.Json.Nodes.JsonNode? v) => v switch
+    {
+        System.Text.Json.Nodes.JsonValue s when s.GetValueKind() == System.Text.Json.JsonValueKind.String => Marked(s.GetValue<string>()),
+        System.Text.Json.Nodes.JsonObject o => (o["kind"] is System.Text.Json.Nodes.JsonValue k && k.GetValueKind() == System.Text.Json.JsonValueKind.String && k.GetValue<string>() == "Production")
+            || (o["raw"] is System.Text.Json.Nodes.JsonValue r && r.GetValueKind() == System.Text.Json.JsonValueKind.String && Marked(r.GetValue<string>()))
+            || (o["name"] is System.Text.Json.Nodes.JsonValue n && n.GetValueKind() == System.Text.Json.JsonValueKind.String && Marked(n.GetValue<string>())),
+        _ => false,
+    };
+
+    private static bool Untouchable(string s) =>
+        s.Length == 0 || EnumShaped.IsMatch(s) || Guid.TryParse(s, out _) || DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+        || TimeSpan.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out _) || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+
+    private static int Walk(System.Text.Json.Nodes.JsonNode node, string path, bool scoped, string[] skip, Dictionary<string, int> perDomain)
+    {
+        if (skip.Contains(path, StringComparer.Ordinal)) return 0;
+        var removed = 0;
+        switch (node)
+        {
+            case System.Text.Json.Nodes.JsonObject o:
+            {
+                var inScope = scoped || o.Any(p => IsEnvironmentName(p.Key) && ProductionValue(p.Value));
+                foreach (var (key, child) in o.ToList())
+                {
+                    if (child is null) continue;
+                    var childPath = path.Length == 0 ? key : $"{path}.{key}";
+                    var before = removed;
+                    if (child is System.Text.Json.Nodes.JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String)
+                    {
+                        var s = v.GetValue<string>();
+                        if (inScope && !KeepInScoped.Contains(key) && !Untouchable(s)) { o[key] = Hidden; removed++; }
+                        else if (inScope && IsEnvironmentName(key) && Marked(s) && !EnumShaped.IsMatch(s)) { o[key] = Hidden; removed++; }
+                        else { var n = 0; var t = Text(s, ref n); if (n > 0) { o[key] = t; removed += n; } }
+                    }
+                    else if (child is System.Text.Json.Nodes.JsonArray a && IsEnvironmentName(key))
+                    {
+                        for (var i = 0; i < a.Count; i++)
+                        {
+                            if (a[i] is System.Text.Json.Nodes.JsonValue item && item.GetValueKind() == System.Text.Json.JsonValueKind.String && Marked(item.GetValue<string>()) && !EnumShaped.IsMatch(item.GetValue<string>()))
+                            { a[i] = Hidden; removed++; }
+                            else if (a[i] is System.Text.Json.Nodes.JsonObject eo)
+                                removed += Walk(eo, childPath, inScope || ProductionValue(eo), skip, perDomain);
+                            else if (a[i] is { } other) removed += Walk(other, childPath, inScope, skip, perDomain);
+                        }
+                    }
+                    else removed += Walk(child, childPath, inScope, skip, perDomain);
+                    if ((path == "evidenceDomains" || path.Length == 0) && removed > before) perDomain[childPath] = perDomain.GetValueOrDefault(childPath) + removed - before;
+                }
+                // Dictionary keys that name production (a file path, a host) are renamed the same way; property names never have separators.
+                foreach (var key in o.Select(p => p.Key).Where(k => k.IndexOfAny(['-', '.', '/', ':']) >= 0 && Marked(k)).ToList())
+                {
+                    var n = 0; var renamed = Text(key, ref n);
+                    if (o.ContainsKey(renamed)) continue;
+                    var value = o[key]; o.Remove(key); o[renamed] = value; removed += n;
+                }
+                break;
+            }
+            case System.Text.Json.Nodes.JsonArray arr:
+                for (var i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i] is System.Text.Json.Nodes.JsonValue item && item.GetValueKind() == System.Text.Json.JsonValueKind.String)
+                    {
+                        var s = item.GetValue<string>();
+                        if (scoped && !Untouchable(s)) { arr[i] = Hidden; removed++; continue; }
+                        var n = 0; var t = Text(s, ref n); if (n > 0) { arr[i] = t; removed += n; }
+                    }
+                    else if (arr[i] is { } child) removed += Walk(child, path, scoped, skip, perDomain);
+                }
+                break;
+        }
+        return removed;
+    }
+}

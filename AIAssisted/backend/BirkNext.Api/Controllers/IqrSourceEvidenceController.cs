@@ -13,6 +13,7 @@ namespace BirkNext.Api.Controllers;
 /// runtime context, so these endpoints accept a blank environmentId and never scope source snapshots by it.
 /// </summary>
 [ApiController]
+[BirkNext.Api.Filters.ProductionNotShown]
 [Route("api/integration-review/source")]
 [Route("api/source-analysis")]
 public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider sources,
@@ -72,7 +73,8 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
         var snapshots = await sources.ListAsync("", ct);
         return Ok(new BirkNext.SourceDomains.SourceEnvironmentValuesView
         {
-            Candidates = BirkNext.SourceDomains.SourceEnvironmentValueExtractor.Candidates(snapshots),
+            // «Don't show production infrastructure»: a production value is never offered (the filter below hides anything left in text).
+            Candidates = [.. BirkNext.SourceDomains.SourceEnvironmentValueExtractor.Candidates(snapshots).Where(c => !BirkNext.SourceDomains.InfrastructureProduction.IsProduction(c.Environment))],
             Limitations = ["Declared in source: not configured, deployed, reachable or runtime verified.",
                 "Only safe values are listed; secrets, connection strings, placeholders and loopback (developer machine) URLs are never offered."],
         });
@@ -136,12 +138,17 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
     /// <summary>One Source Analysis snapshot with its full evidence — fetched when a person opens it; readiness only carries its summary.</summary>
     [HttpGet("{snapshotId:guid}")]
     public async Task<ActionResult<IqrSourceSnapshot>> Get(Guid snapshotId, CancellationToken ct) =>
-        await store.FindSourceAnalysisAsync(snapshotId, ct) is { } snapshot ? Ok(WithoutProduction(snapshot)) : NotFound();
+        await store.FindSourceAnalysisAsync(snapshotId, ct) is { } snapshot ? Ok(snapshot) /* production removed by [ProductionNotShown] */ : NotFound();
 
     /// <summary>2026-12-14 (user: «Don't show production infrastructure»): production never leaves the API. The stored analysis stays complete;
     /// the one shared rule removes production from the Infrastructure evidence of every snapshot this controller sends.</summary>
-    internal static IqrSourceSnapshot WithoutProduction(IqrSourceSnapshot snapshot) =>
-        snapshot.EvidenceDomains is null ? snapshot : snapshot with { EvidenceDomains = BirkNext.SourceDomains.InfrastructureProduction.Hide(snapshot.EvidenceDomains) };
+    internal static IqrSourceSnapshot WithoutProduction(IqrSourceSnapshot snapshot)
+    {
+        // Infrastructure by its precise rule; everything else (CI/CD, configuration, architecture and technology file lists, generated
+        // documentation …) by the shared scrub. The stored analysis is unchanged.
+        var infrastructure = snapshot.EvidenceDomains is null ? snapshot : snapshot with { EvidenceDomains = BirkNext.SourceDomains.InfrastructureProduction.Hide(snapshot.EvidenceDomains) };
+        return BirkNext.SourceDomains.ProductionScrub.Scrub(infrastructure, "evidenceDomains.infrastructure").Value;
+    }
 
     /// <summary>
     /// 2026-12-07 (perf: API Quality Review froze ~2 s parsing a whole 561 KB snapshot in the browser to read its endpoint authorization
@@ -188,7 +195,7 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
 
         logger.LogInformation("Source snapshot created. Archive size {ArchiveBytes}; entries {EntryCount}; stage {Stage}; trace {TraceId}",
             bytes.Length, validation.EntryCount, "complete", HttpContext.TraceIdentifier);
-        return Ok(WithoutProduction(snapshot));
+        return Ok(snapshot) /* production removed by [ProductionNotShown] */;
     }
 
     private IActionResult Failure(int status, SourceArchiveValidationFailure failure, long? archiveBytes = null, long? entryCount = null)

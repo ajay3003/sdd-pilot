@@ -15,6 +15,12 @@
     }</h2>
 @if ((Reason ?? Result.StatusReason) is { } reason && Result.Status != SourceDomainStatus.Complete) { <p class="sd-reason sa-status-reason" data-testid="@($"sd-{Slug}-reason")">@reason</p> }
 <p class="sa-scope-note" role="note" data-testid="@($"sd-{Slug}-boundary")">@Note</p>
+@* «Don't show production infrastructure» (2026-12-14): the API replaced or removed production details in this domain; one plain line says so.
+   Infrastructure says it itself (with the hidden count). *@
+@if (Slug != "infra" && Result.Limitations.Contains(InfrastructureProduction.Notice))
+{
+    <p class="sd-muted" data-testid="@($"sd-{Slug}-production-note")"><Tooltip Text="@ProductionScrub.NoticeTooltip" Focusable="true"><Icon Name="IconName.EyeSlash" /> @InfrastructureProduction.Notice</Tooltip></p>
+}
 <ReviewDisclosure Text="View provenance" CollapseText="Hide provenance" TestId="@($"sd-{Slug}-provenance-detail")" Class="disclosure-small">
     <p class="sd-muted sd-provenance" data-testid="@($"sd-{Slug}-provenance")">Source <code title="@Result.SourceFingerprint">@SourceAnalysisOverview.ShortFingerprint(Result.SourceFingerprint)</code> · analyzer v@(Result.AnalyzerVersion) · extracted @SourceAnalysisOverview.Utc(Result.ExtractedAt)@(Result.Technologies.Count > 0 ? $" · {string.Join(", ", Result.Technologies)}" : "")</p>
     @if (Result.StatusReason is { } analyzerReason && Reason is not null) { <p class="sd-muted">Analyzer: @analyzerReason</p> }

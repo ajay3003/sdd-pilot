@@ -157,6 +157,7 @@
             kan høre til produksjon (prod, production, prd, live — også uklare navn), fjernes før siden får analysen, og siden sier «Production is not shown.» og hvor mange
             ressurser som er skjult. Det finnes ingen bryter som viser produksjon. En analyse fra før denne versjonen ber deg importere Terraform-ZIP-en på nytt for å se adresser
             per miljø. Slik gjør du det: <a href="/user-guide#finn-qa-adresser">Finn QA-adressene fra Terraform</a>.</li>
+        <li data-testid="guide-production-not-shown" lang="nb"><strong>Produksjon vises ikke — heller ikke på andre sider.</strong> Configuration, CI/CD, Contracts, Technology Coverage, Pipeline Review og dokumentasjonen i Source Analysis får analysen uten produksjonsdetaljer: adresser, vertsnavn, ressurs- og tjenestetilkoblingsnavn og verdier for produksjon er erstattet med «[production, not shown …]» eller fjernet (en produksjonsfil telles, men navnes ikke). Der noe er fjernet, står det «Production is not shown.» Et vanlig trinnavn som «Deploy to prod» blir stående.</li>
     </ul>
     <h3 id="dependency-update-checks" class="ug-subtitle">A dependency update in four checks</h3>
     <p data-testid="guide-dependency-checks">When Renovate proposes an update, or a new import contains one, Dependency Review takes you through four questions. Everything is read from files: the imported source, its pipeline YAML and BirkNext's own testplans and runs. BirkNext never calls Azure DevOps.</p>
