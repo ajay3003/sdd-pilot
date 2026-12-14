@@ -8,8 +8,8 @@ using Xunit.Abstractions;
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
 /// <summary>
-/// 2026-12-11 Technical Testing journey C (common pages): from the Technical Testing sidebar, Verktøy lists the six tools in order and Felles opens
-/// All Modules (its Verktøy section lists the same six tools in the same order) and System Settings; each loads without a page error
+/// 2026-12-11 Technical Testing journey C (common pages): from the Technical Testing sidebar, Verktøy lists the nine tools in order and Felles opens
+/// All Modules (its Verktøy section lists the same nine tools in the same order) and System Settings; each loads without a page error
 /// and the sidebar keeps Technical Testing. 2026-12-13: Logging is System Settings → Logging (no sidebar row), opened from the System Settings
 /// menu. 2026-12-13 (user-approved split): Logging holds the log levels only (no tabs) and links to Diagnostics → Live log, which links back;
 /// the unattended login trace is «Last run» below «Validate unattended login» (Target Environments → Authentication); the sidebar search finds
@@ -19,7 +19,10 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 [Collection(BrowserServersCollection.Name)]
 public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
 {
-    private static readonly string[] Tools = ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"];
+    // 2026-12-14: Gateway Review, Resilience and Messaging Review joined Verktøy (intended order: … Pipeline Review → Gateway Review → Resilience →
+    // Messaging Review → Dependency Review). Kept as a literal so the page is checked against the intended order, and the catalog against it too.
+    private static readonly string[] Tools = ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review",
+        "gateway-review", "resilience-review", "messaging-review", "dependency-review"];
     private BirkNextWebApplicationFixture _fixture = null!;
 
     public async Task InitializeAsync()
@@ -78,7 +81,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
         string? restoreLevel = null;
         try
         {
-            // 1. The Technical Testing workspace: Verktøy lists the six tools in order; Felles has All Modules and System Settings (no Logging row).
+            // 1. The Technical Testing workspace: Verktøy lists the nine tools in order; Felles has All Modules and System Settings (no Logging row).
             await page.GotoAsync(Url("technical-testing"), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var view = page.GetByTestId("nav-workspace-view");
             await view.WaitForAsync(new() { Timeout = 120000 });
@@ -89,12 +92,13 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
             var tools = await page.Locator("#nav-section-tt-tools a.nav-link").EvaluateAllAsync<string[]>("as => as.map(a => a.getAttribute('href'))");
             var common = await page.Locator("#nav-section-tt-common a.nav-link").EvaluateAllAsync<string[]>("as => as.map(a => a.getAttribute('href'))");
             output.WriteLine($"[{++step}] Sidebar Verktøy: {string.Join(", ", tools)} · Felles: {string.Join(", ", common)}");
+            WorkspaceViews.ToolRoutes.Should().Equal(Tools, "the sidebar's Verktøy order comes from WorkspaceViews.ToolRoutes");
             tools.Should().Equal(Tools);
             common.Should().Equal("all-modules", "admin/system-settings");
             (await page.Locator("nav a.nav-link[href='logging']").CountAsync()).Should().Be(0, "Logging has no sidebar row any more");
             await page.Locator("nav").First.ScreenshotAsync(new() { Path = Path.Combine(RealM2lb.Shots, "c-common-01-sidebar.png") });
 
-            // 2. All Modules from the sidebar: its Verktøy section is the same six tools in the same order.
+            // 2. All Modules from the sidebar: its Verktøy section is the same nine tools in the same order.
             await page.Locator("#nav-section-tt-common a.nav-link[href='all-modules']").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/all-modules$"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await page.GetByTestId("am").WaitForAsync(new() { Timeout = 120000 });
