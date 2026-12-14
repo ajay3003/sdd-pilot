@@ -52,7 +52,10 @@
                     <pre class="lg-trace-lines">@string.Join("\n", trace.FailureLines)</pre>
                 </Details>
             }
-            @if (trace.Images.Count > 0)
+            @* 2026-12-14 (screenshots could show another person's address): every screenshot is taken with other accounts hidden; one that could
+               not be masked was not saved and shows a placeholder with the reason. *@
+            var withheld = (trace.Run?.WithheldScreenshots ?? []).Where(n => !trace.Images.Contains(n)).ToList();
+            @if (trace.Images.Count > 0 || withheld.Count > 0)
             {
                 <div class="lg-thumbs" data-testid="lg-trace-images">
                     @foreach (var name in trace.Images)
@@ -62,7 +65,14 @@
                             <span class="lg-thumb-name">@name</span>
                         </Button>
                     }
+                    @foreach (var name in withheld)
+                    {
+                        <Tooltip Text="BirkNext could not hide other people's e-mail addresses on this screen, so the screenshot was not saved." Focusable="true" Class="lg-thumb" data-testid="lg-trace-withheld" data-name="@name">
+                            <EmptyState Icon="IconName.EyeSlash" Title="@name" Message="@($"Screenshot withheld: {BirkNext.BrowserAuthentication.BrowserAuthenticationText.ScreenshotWithheldReason}.")" Compact="true" />
+                        </Tooltip>
+                    }
                 </div>
+                <p class="lg-muted" data-testid="lg-trace-masked-note">@BirkNext.BrowserAuthentication.BrowserAuthenticationText.ScreenshotsNote</p>
             }
         }
         @if (_openImage is { } open)

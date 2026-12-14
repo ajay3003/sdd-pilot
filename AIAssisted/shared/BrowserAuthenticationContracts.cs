@@ -159,6 +159,9 @@ public sealed record UnattendedRunFacts
     public string? EntraAccountDomain { get; init; }
     /// <summary>2026-12-14: where the sign-in stopped; null = not recorded.</summary>
     public UnattendedStoppedBefore? StoppedBefore { get; init; }
+    /// <summary>2026-12-14 (screenshots could show another person's address): the screenshots not saved because other accounts could not be hidden
+    /// on the page («step-03.png», «last-failure-1.png»); null or empty = none withheld.</summary>
+    public IReadOnlyList<string>? WithheldScreenshots { get; init; }
 }
 
 public sealed record UnattendedLoginRequirement(string Key, string Label, bool Met, string Detail);
@@ -412,19 +415,50 @@ public static class BrowserAuthenticationText
 
     /// <summary>2026-12-14: the e-mail addresses in a screen text, case-insensitively compared with the test identity: the test identity stays as
     /// itself, any other address becomes «a different account (@domain)». Used for every text from an Entra screen that is shown or written.</summary>
+    /// <remarks>2026-12-14 (screenshots): the browser masks the page before every screenshot with the same rule — it is given
+    /// <see cref="EmailPatternText"/>, <see cref="OtherAccountFormat"/> and the trimmed test identity, and compares as <see cref="SameAddress"/>
+    /// does, so the C# text and the screenshot cannot say different things.</remarks>
     public static string MaskAccounts(string text, string? testIdentity) =>
-        EmailPattern.Replace(text ?? "", m => testIdentity is { Length: > 0 } && string.Equals(m.Value, testIdentity.Trim(), StringComparison.OrdinalIgnoreCase)
-            ? m.Value : $"a different account (@{m.Value[(m.Value.LastIndexOf('@') + 1)..]})");
+        EmailPattern.Replace(text ?? "", m => IsTestIdentity(m.Value, testIdentity) ? m.Value : OtherAccountText(m.Value[(m.Value.LastIndexOf('@') + 1)..]));
 
-    public static readonly System.Text.RegularExpressions.Regex EmailPattern = new(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>The e-mail-like text BirkNext hides; plain enough to mean the same in .NET and JavaScript regular expressions.</summary>
+    public const string EmailPatternText = @"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}";
+
+    public static readonly System.Text.RegularExpressions.Regex EmailPattern = new(EmailPatternText, System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>2026-12-14: «Last run» says this under the screenshots: every screenshot is masked by <see cref="MaskAccounts"/>'s rule first.</summary>
+    public const string ScreenshotsNote = "Other accounts are hidden in screenshots.";
+
+    /// <summary>2026-12-14: why a screenshot was not saved — the page (or one of its frames) could not be masked, so it is withheld (fail closed).</summary>
+    public const string ScreenshotWithheldReason = "could not hide other accounts";
+
+    /// <summary>The trace line of a withheld screenshot: «screenshot withheld: could not hide other accounts».</summary>
+    public const string ScreenshotWithheldNote = "screenshot withheld: " + ScreenshotWithheldReason;
+
+    /// <summary>How another account is shown: «a different account (@domain)»; <c>{domain}</c> is replaced by the address's domain.</summary>
+    public const string OtherAccountFormat = "a different account (@{domain})";
+
+    public static string OtherAccountText(string domain) => OtherAccountFormat.Replace("{domain}", domain, StringComparison.Ordinal);
+
+    /// <summary>The address is the test identity (trimmed): equal apart from the case of the letters a–z (the same in the browser's masking).</summary>
+    public static bool IsTestIdentity(string address, string? testIdentity) => testIdentity is { Length: > 0 } && SameAddress(address, testIdentity.Trim());
+
+    /// <summary>Equal apart from the case of the ASCII letters a–z; any other character must match exactly.</summary>
+    public static bool SameAddress(string a, string b)
+    {
+        if (a.Length != b.Length) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (AsciiUpper(a[i]) != AsciiUpper(b[i])) return false;
+        return true;
+        static char AsciiUpper(char c) => c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
+    }
 
     /// <summary>2026-12-14: which account the screen named: the test identity when any shown address is it, another account (its domain only) when
     /// only other addresses are shown, otherwise not shown. A display name without an address is not compared (not shown).</summary>
     public static (UnattendedEntraAccount Account, string? Domain) ClassifyAccount(IEnumerable<string?> shown, string? testIdentity)
     {
         var addresses = shown.Where(t => t is { Length: > 0 }).SelectMany(t => EmailPattern.Matches(t!).Select(m => m.Value)).ToList();
-        if (testIdentity is { Length: > 0 } && addresses.Any(a => string.Equals(a, testIdentity.Trim(), StringComparison.OrdinalIgnoreCase)))
+        if (addresses.Any(a => IsTestIdentity(a, testIdentity)))
             return (UnattendedEntraAccount.TestIdentity, null);
         return addresses.FirstOrDefault() is { } other ? (UnattendedEntraAccount.OtherAccount, other[(other.LastIndexOf('@') + 1)..].ToLowerInvariant()) : (UnattendedEntraAccount.NotShown, null);
     }

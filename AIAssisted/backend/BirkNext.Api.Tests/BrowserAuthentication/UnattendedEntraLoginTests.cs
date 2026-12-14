@@ -201,6 +201,99 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         _runnerLog.Messages.Should().Contain(m => m.StartsWith("Unattended browser login finished.", StringComparison.Ordinal) && m.Contains("Entra asked about:"));
     }
 
+    /// <summary>2026-12-14 (screenshots could show the AVD Windows user's address): a proof-up page naming another account in its heading, a tile,
+    /// an input value, an aria-label/title and a frame from another origin is masked before every screenshot — step and failure screens are
+    /// saved as PNG with only «a different account (@bufdir.no)» on the page at that moment, the test identity still as itself — and restored after,
+    /// so «Entra asked about» is still classified from the real text (another account).</summary>
+    [Fact]
+    public async Task ProofUpShowingAnotherAccount_IsMaskedInEveryScreenshot_AndStillClassifiedFromTheRealText()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var trace = Path.Combine(_dir, "diag-shown");
+        var shown = new ConcurrentQueue<string>();
+        UnattendedScreenshotMask.AtScreenshot.Value = async page => shown.Enqueue(await DomAsShownAsync(page));
+        UnattendedLoginValidationResult result;
+        try { result = await Service("sso-proofup-shown", diagnostics: trace).ValidateAsync(default); }
+        finally { UnattendedScreenshotMask.AtScreenshot.Value = null; }
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.EntraUsedOtherSignIn, result.Message);
+        result.Run!.EntraAccount.Should().Be(UnattendedEntraAccount.OtherAccount, "the account is classified from the real text, not the masked one");
+        result.Run.EntraAccountDomain.Should().Be("bufdir.no");
+        result.Run.WithheldScreenshots.Should().BeNullOrEmpty();
+
+        var steps = Directory.GetFiles(trace, "step-*.png");
+        var failures = Directory.GetFiles(trace, "last-failure-*.png");
+        steps.Should().NotBeEmpty();
+        failures.Should().NotBeEmpty();
+        foreach (var png in steps.Concat(failures))
+            File.ReadAllBytes(png).Take(8).Should().Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, $"{Path.GetFileName(png)} is a PNG");
+        shown.Should().HaveCount(steps.Length + failures.Length, "the masking ran before every saved screenshot");
+        foreach (var dom in shown)
+        {
+            dom.Should().NotContainEquivalentOf(OtherUser, "no other address is on the page when it is screenshotted");
+            dom.Should().Contain("Trenger mer informasjon for a different account (@bufdir.no)", "the heading");
+            dom.Should().Contain("Pålogget som a different account (@bufdir.no)", "the frame from another origin");
+            dom.Should().Contain($"Bytt fra a different account (@bufdir.no)", "the aria-label");
+            dom.Should().Contain($"value=a different account (@bufdir.no)", "the input value");
+            dom.Should().Contain($"Testkonto: {TestUser}", "the test identity stays as itself");
+        }
+
+        var lastRun = BirkNext.Api.Controllers.LoggingController.ReadTrace(trace);
+        lastRun.Lines.Should().Contain(l => l.Contains("Entra asked about: a different account than the test account (@bufdir.no)"));
+        lastRun.Lines.Should().NotContain(l => l.Contains(BrowserAuthenticationText.ScreenshotWithheldNote));
+        var everything = string.Join("\n", lastRun.Lines) + "\n" + string.Join("\n", lastRun.FailureLines) + "\n" + string.Join("\n", _runnerLog.Messages) + "\n" + result.Message
+            + "\n" + System.Text.Json.JsonSerializer.Serialize(result.Run) + "\n" + System.Text.Json.JsonSerializer.Serialize(lastRun.Run) + "\n" + string.Join("\n", result.Steps.Select(x => x.Detail));
+        everything.Should().NotContainEquivalentOf(OtherUser, "another account's address is never shown or written").And.NotContain(Password);
+    }
+
+    /// <summary>2026-12-14 (fail closed): a page where the masking script fails (here the page's own script forbids changing its text) gets no
+    /// screenshot at all — neither step nor failure screen — and the trace, the failure windows and the run's facts say «screenshot withheld: could
+    /// not hide other accounts».</summary>
+    [Fact]
+    public async Task MaskingThatFails_WithholdsTheScreenshot_AndSaysSo()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var trace = Path.Combine(_dir, "diag-locked");
+        var probed = 0;
+        UnattendedScreenshotMask.AtScreenshot.Value = _ => { Interlocked.Increment(ref probed); return Task.CompletedTask; };
+        UnattendedLoginValidationResult result;
+        try { result = await Service("sso-proofup-locked", diagnostics: trace).ValidateAsync(default); }
+        finally { UnattendedScreenshotMask.AtScreenshot.Value = null; }
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.EntraUsedOtherSignIn, result.Message);
+        result.Run!.EntraAccount.Should().Be(UnattendedEntraAccount.OtherAccount);
+        Directory.GetFiles(trace, "*.png").Should().BeEmpty("no screenshot is saved when other accounts could not be hidden");
+        probed.Should().Be(0, "a screenshot is never taken of a page that was not masked");
+        result.Run.WithheldScreenshots.Should().Contain("step-01.png").And.Contain("last-failure-1.png");
+
+        var lastRun = BirkNext.Api.Controllers.LoggingController.ReadTrace(trace);
+        lastRun.Images.Should().BeEmpty();
+        lastRun.Run!.WithheldScreenshots.Should().Equal(result.Run.WithheldScreenshots);
+        lastRun.Lines.Should().Contain(l => l.Contains("step-01.png not saved (screenshot withheld: could not hide other accounts)"));
+        lastRun.Lines.Should().Contain(l => l.Contains("last-failure-1.png not saved (screenshot withheld: could not hide other accounts)"));
+        lastRun.FailureLines.Should().Contain(l => l.Contains("screenshot withheld: could not hide other accounts"));
+        var everything = string.Join("\n", lastRun.Lines) + "\n" + string.Join("\n", lastRun.FailureLines) + "\n" + result.Message + "\n" + string.Join("\n", _runnerLog.Messages);
+        everything.Should().NotContainEquivalentOf(OtherUser);
+    }
+
+    /// <summary>What a screenshot shows of every frame: the visible text, input values (not hidden/password), placeholders, title/aria-label/alt.</summary>
+    private static async Task<string> DomAsShownAsync(IPage page)
+    {
+        var parts = new List<string>();
+        foreach (var frame in page.Frames)
+            parts.Add(await frame.EvaluateAsync<string>("""
+                () => {
+                  const out = [document.body ? document.body.innerText : ''];
+                  for (const el of document.querySelectorAll('*')) {
+                    for (const a of ['title', 'aria-label', 'alt', 'placeholder']) if (el.hasAttribute(a)) out.push(el.getAttribute(a));
+                    if ((el.tagName === 'INPUT' && !/^(hidden|password)$/i.test(el.type)) || el.tagName === 'TEXTAREA') out.push('value=' + el.value);
+                  }
+                  return out.join('\n');
+                }
+                """));
+        return string.Join("\n", parts);
+    }
+
     /// <summary>2026-12-14: proof-up after the password, naming the test account (any case): the test account's registration, as before.</summary>
     [Fact]
     public async Task ProofUpAfterThePassword_ForTheTestAccount_KeepsTheRegisterMfaText()
@@ -387,6 +480,7 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                     if (!signedIn) { c.Response.Redirect(authorize); c.Response.Close(); return; }
                     await Html(c, $"<html><body><header id=\"user-menu\">{TestUser}</header><h1>Administration</h1></body></html>"); return;
             }
+            if (s == "frame") { await Html(c, $"<html><body><p>Pålogget som {OtherUser}</p></body></html>"); return; }
             if (s == "noredirect") { await Html(c, "<html><body><h1>M2LB</h1><p>Velkommen</p></body></html>"); return; }
             if (!signedIn)
             {
@@ -417,6 +511,23 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                 // 2026-12-14 (AVD intern sone): Entra shows «Trenger mer informasjon» at once, before any username, for the account single sign-on
                 // used (the Windows user), or without naming one.
                 if (s == "sso-proofup") { await Html(c, $"<html><body><div id='displayName'>{OtherUser}</div><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p></body></html>"); return; }
+                // 2026-12-14 (screenshots): the other account in the heading, the account line, a tile, an input value, an aria-label/title and a
+                // frame from another origin; the test identity in the text. «-locked»: the page's own script forbids changing its text.
+                if (s is "sso-proofup-shown" or "sso-proofup-locked")
+                {
+                    var locked = s == "sso-proofup-locked"
+                        ? "<script>Object.defineProperty(Text.prototype, 'nodeValue', { configurable: true, get() { return this.data; }, set(v) { throw new Error('read-only text'); } });</script>" : "";
+                    await Html(c, $"""
+                        <html><head><title>Logg på</title>{locked}</head><body><div id='displayName'>{OtherUser}</div>
+                        <div role='heading'>Trenger mer informasjon for {OtherUser}</div>
+                        <p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p>
+                        <div class='identity' title='Konto {OtherUser}'>{OtherUser}</div>
+                        <input type='text' id='acct' readonly value='{OtherUser}' placeholder='{OtherUser}'>
+                        <button type='button' aria-label='Bytt fra {OtherUser}'>Bytt konto</button>
+                        <p>Testkonto: {TestUser}</p>
+                        <iframe src='{App("frame")}' width='400' height='60'></iframe></body></html>
+                        """); return;
+                }
                 if (s == "sso-proofup-noaccount") { await Html(c, "<html><body><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p></body></html>"); return; }
                 if (s == "passkey") { await Html(c, "<html><body><div id=\"fidoDialogTitle\">Logg på med en tilgangsnøkkel</div><p>Bruk sikkerhetsnøkkelen.</p></body></html>"); return; }
                 if (s == "picker")

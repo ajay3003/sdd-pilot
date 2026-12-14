@@ -203,8 +203,10 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
     /// <summary>2026-12-11 (QA: «Trenger mer informasjon» before any username was typed, while a manual InPrivate sign-in from intern sone
     /// goes straight in): a failed login keeps a screenshot of every open window and its address (no query: it may carry tokens) in
     /// <c>App_Data/…/unattended-login-diagnostics</c>, overwritten by the next failure. Sensitive inputs are cleared before the screenshot;
-    /// the files never leave this machine.</summary>
-    private async Task SaveFailureScreensAsync(IBrowserContext context, UnattendedLoginOutcome outcome)
+    /// the files never leave this machine.
+    /// 2026-12-14: other accounts are hidden on each window before its screenshot (and in its title); a window where that cannot be done gets
+    /// no screenshot («screenshot withheld: could not hide other accounts»).</summary>
+    private async Task SaveFailureScreensAsync(IBrowserContext context, UnattendedLoginOutcome outcome, string? testIdentity)
     {
         if (diagnosticsDirectory is null) return;
         try
@@ -218,9 +220,15 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             {
                 index++;
                 var address = Uri.TryCreate(window.Url, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Host}{u.AbsolutePath}" : "(no address)";
-                lines.Add($"window {index}: {address}  title «{await window.TitleAsync()}»");
+                lines.Add($"window {index}: {address}  title «{BrowserAuthenticationText.MaskAccounts(await window.TitleAsync(), testIdentity)}»");
                 if (index == 1) lines.Add($"user agent {await window.EvaluateAsync<string>("() => navigator.userAgent")}");
-                await window.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(diagnosticsDirectory, $"last-failure-{index}.png"), FullPage = true, Timeout = 5_000 });
+                var shot = $"last-failure-{index}.png";
+                if (!await UnattendedScreenshotMask.ScreenshotAsync(window, System.IO.Path.Combine(diagnosticsDirectory, shot), testIdentity))
+                {
+                    lines.Add($"window {index}: {shot} not saved ({BrowserAuthenticationText.ScreenshotWithheldNote})");
+                    UnattendedLoginTrace.Current?.Note($"failure screen of window {index}: {shot} not saved ({BrowserAuthenticationText.ScreenshotWithheldNote})");
+                    UnattendedLoginTrace.Withheld(shot);
+                }
             }
             await File.WriteAllLinesAsync(System.IO.Path.Combine(diagnosticsDirectory, "last-failure-windows.txt"), lines);
             logger.LogInformation("Unattended login: failure screens saved to {Directory}", diagnosticsDirectory);
@@ -255,6 +263,7 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
         var origin = SafeOrigin(settings.LoginUrl);
         IPlaywright? playwright = null; IBrowser? browser = null; IBrowserContext? context = null;
         var trace = UnattendedLoginTrace.Start(diagnosticsDirectory, origin);
+        if (trace is not null) trace.TestIdentity = credential.LoginName;
         var traceOutcome = "not finished"; var traceMessage = "";
         try
         {
@@ -303,7 +312,7 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             if (attempt.Outcome != UnattendedLoginOutcome.Succeeded)
             {
                 await ClearSensitiveInputsAsync(page, settings);
-                await SaveFailureScreensAsync(context, attempt.Outcome);
+                await SaveFailureScreensAsync(context, attempt.Outcome, credential.LoginName);
                 return (attempt, default);
             }
             var result = consumer is null ? default : await consumer(page, ct);

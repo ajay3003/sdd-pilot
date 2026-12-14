@@ -68,6 +68,13 @@ internal sealed class UnattendedLoginTrace
         lock (_lines) _lines.Add($"{_clock.ElapsedMilliseconds,7} ms  {text}");
     }
 
+    /// <summary>2026-12-14: the test identity, kept as itself in screenshots; any other address is hidden before a screenshot is taken.</summary>
+    public string? TestIdentity { get; set; }
+
+    /// <summary>2026-12-14: a screenshot not saved because other accounts could not be hidden — kept in the run's facts, so «Last run» shows why.</summary>
+    public static void Withheld(string name) =>
+        UnattendedRunRecorder.Current?.Update(f => f with { WithheldScreenshots = [.. f.WithheldScreenshots ?? [], name] });
+
     /// <summary>Records the screen when it differs from the last one recorded (address or heading), with a screenshot.</summary>
     public async Task ScreenAsync(IPage page, string? heading, string phase)
     {
@@ -78,12 +85,15 @@ internal sealed class UnattendedLoginTrace
             if (key == _lastScreen) return;
             _lastScreen = key;
             string? shot = null;
+            var withheld = false;
             if (_shots < MaxScreenshots && !page.IsClosed)
             {
                 shot = $"step-{++_shots:00}.png";
-                await page.ScreenshotAsync(new PageScreenshotOptions { Path = System.IO.Path.Combine(_directory, shot), FullPage = true, Timeout = 5_000 });
+                // 2026-12-14: other accounts are hidden on the page first; when that cannot be done the screenshot is not saved (fail closed).
+                withheld = !await UnattendedScreenshotMask.ScreenshotAsync(page, System.IO.Path.Combine(_directory, shot), TestIdentity);
+                if (withheld) Withheld(shot);
             }
-            Note($"screen [{phase}] {address}  heading «{heading ?? "(none)"}»{(shot is null ? "" : $"  → {shot}")}");
+            Note($"screen [{phase}] {address}  heading «{heading ?? "(none)"}»{(shot is null ? "" : withheld ? $"  → {shot} not saved ({BirkNext.BrowserAuthentication.BrowserAuthenticationText.ScreenshotWithheldNote})" : $"  → {shot}")}");
         }
         catch (Exception ex) when (ex is PlaywrightException or IOException or UnauthorizedAccessException or TimeoutException)
         {

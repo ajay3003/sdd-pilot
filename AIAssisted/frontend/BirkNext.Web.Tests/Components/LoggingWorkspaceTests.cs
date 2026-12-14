@@ -165,6 +165,37 @@ public sealed class LoggingWorkspaceTests : BunitContext
         cut.Find("[data-testid=lg-trace-dialog] img.lg-big").GetAttribute("src").Should().Be("data:image/png;base64,last-failure-1.png");
     }
 
+    /// <summary>2026-12-14 (screenshots could show another person's address): under the screenshots «Other accounts are hidden in screenshots.»;
+    /// a screenshot withheld because other accounts could not be hidden shows a kit placeholder with that reason (and a tooltip), not an image.</summary>
+    [Fact]
+    public void The_trace_says_other_accounts_are_hidden_and_shows_a_placeholder_for_a_withheld_screenshot()
+    {
+        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(true, DateTimeOffset.UtcNow,
+            ["  812 ms  screen [before password] http://login/authorize  heading «Trenger mer informasjon»  → step-02.png not saved (screenshot withheld: could not hide other accounts)"],
+            ["step-01.png"], [])
+        { Run = new BirkNext.BrowserAuthentication.UnattendedRunFacts { WithheldScreenshots = ["step-02.png", "last-failure-1.png"] } });
+        _api.Setup(a => a.ImageAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync("data:image/png;base64,AA==");
+        var cut = Render<UnattendedLoginTrace>();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-masked-note]").TextContent.Trim().Should().Be("Other accounts are hidden in screenshots."));
+        cut.FindAll("[data-testid=lg-trace-image] img").Select(i => i.GetAttribute("alt")).Should().Equal("step-01.png");
+        var withheld = cut.FindAll("[data-testid=lg-trace-withheld]");
+        withheld.Select(w => w.GetAttribute("data-name")).Should().Equal("step-02.png", "last-failure-1.png");
+        withheld[0].QuerySelector(".ui-empty")!.TextContent.Should().Contain("step-02.png").And.Contain("Screenshot withheld: could not hide other accounts.");
+        withheld[0].QuerySelector("[role=tooltip]")!.TextContent.Should().Contain("could not hide other people's e-mail addresses");
+        withheld[0].QuerySelector("img").Should().BeNull("a withheld screenshot has no image");
+    }
+
+    [Fact]
+    public void The_note_about_hidden_accounts_is_not_shown_without_screenshots()
+    {
+        _api.Setup(a => a.UnattendedTraceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new UnattendedLoginTraceView(true, DateTimeOffset.UtcNow, ["01 signed in"], [], []));
+        var cut = Render<UnattendedLoginTrace>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=lg-trace-lines]"));
+        cut.FindAll("[data-testid=lg-trace-masked-note]").Should().BeEmpty();
+        cut.FindAll("[data-testid=lg-trace-withheld]").Should().BeEmpty();
+    }
+
     [Fact]
     public void The_trace_refreshes_and_renders_nothing_without_the_logging_api()
     {

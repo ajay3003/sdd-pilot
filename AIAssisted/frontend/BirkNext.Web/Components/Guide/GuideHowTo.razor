@@ -711,6 +711,7 @@
                 Microsoft Entra ID avgjør hver pålogging for seg. Din egen Edge viser Entra at PC-en er en administrert jobb-PC; BirkNext logger inn i en egen, tom profil (ofte i Chromium, fordi selskapets regel RemoteDebuggingAllowed = 0 ikke lar BirkNext styre Edge), så Entra kan kreve MFA eller registrering av MFA selv om den samme kontoen kommer rett inn i din Edge.
                 «How BirkNext signed in» viser hvordan BirkNext logget inn, og «Last run» åpner seg selv med alle stegene og skjermbildene når kjøringen feilet; «Validate with a visible window» kjører det samme med synlig vindu for å sammenligne, uten å endre noe som er lagret.
                 Se også «Entra asked about» og «Stopped»: stoppet Entra før BirkNext skrev inn testkontoen, eller viste Entra en annen konto, kan nettleseren ha blitt logget inn automatisk med Windows-kontoen på maskinen (enkel pålogging), og da gjelder spørsmålet den kontoen, ikke testkontoen. En annen kontos adresse vises aldri, bare domenet.
+                Det gjelder også skjermbildene: andre kontoer skjules før hvert skjermbilde, og kan BirkNext ikke skjule dem, lagres ikke skjermbildet («Screenshot withheld: could not hide other accounts»).
                 Send «Request Id», «Correlation Id» og «Timestamp» (knappen «Copy ids») til den som forvalter Microsoft Entra ID: de kan se Device info og Conditional Access i påloggingsloggen.
                 Til det er ordnet, kjør med tilsyn (slå av ubetjent pålogging og logg inn selv i den dedikerte nettleseren).
             </Step>
