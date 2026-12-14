@@ -181,9 +181,14 @@ internal static class InfrastructureCatalog
         ["geo_redundant_backup_enabled"] = "Datastore", ["high_availability.mode"] = "Datastore", ["zone"] = "Datastore", ["account_tier"] = "Capacity",
         ["account_replication_type"] = "Datastore", ["container_access_type"] = "Security", ["engine"] = "Datastore", ["engine_version"] = "Datastore", ["max_size_gb"] = "Capacity",
         ["backup_retention_period"] = "Datastore", ["multi_az"] = "Datastore",
+        // v6 (2026-12-14, Infrastructure Review): HTTPS-only for storage accounts (both provider spellings).
+        ["https_traffic_only_enabled"] = "Security", ["enable_https_traffic_only"] = "Security",
     };
 
     public static string? SettingArea(string key) => SettingAreas.TryGetValue(key, out var area) ? area
+        // v6: health check paths and probes (site_config.health_check_path, health_check_eviction_time_in_min, container app
+        // liveness/readiness/startup probes) — what Infrastructure Review's health check reads.
+        : key.Contains("health_check", StringComparison.Ordinal) || key.Contains("_probe.", StringComparison.Ordinal) ? "Health"
         : key.StartsWith("cors.", StringComparison.Ordinal) || key.StartsWith("site_config.cors.", StringComparison.Ordinal) ? "Security"
         : key.StartsWith("app_settings.", StringComparison.Ordinal) ? "Configuration"
         : SourceEvidenceRedaction.SensitiveKey(key) ? "Security" : null;

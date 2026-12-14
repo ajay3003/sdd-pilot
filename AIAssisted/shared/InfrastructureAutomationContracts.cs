@@ -202,6 +202,9 @@ public static class InfrastructureAutomationText
     /// expression they are computed from, per-environment addresses from tfvars, IP restriction rule counts and environments named in
     /// terraform.workspace comparisons. Earlier analyses do not have them until the archive is imported again.</summary>
     public const int AddressAnalyzerVersion = 5;
+    /// <summary>v6 (2026-12-14, Infrastructure Review): health check paths and probes (area «Health») and HTTPS-only for storage are read.
+    /// Earlier analyses do not have them until the archive is imported again; Infrastructure Review says so instead of «not stated».</summary>
+    public const int HealthAnalyzerVersion = 6;
     public const string NotExecuted = "Not executed by analysis";
     public const string CheckImplemented = "Check implemented in source";
     public const string ConfiguredNotAssessed = "Configured; execution not assessed";

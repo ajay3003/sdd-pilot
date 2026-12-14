@@ -80,6 +80,9 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
     private static readonly Regex AddressLeaf = new(@"^(host_?name|fqdn|custom_domain|custom_hostname|domain_name|dns_name|default_hostname|gateway_url|url|uri|endpoint|[a-z0-9_]+_(url|uri|fqdn|hostname|host_name|endpoint))$",
         RegexOptions.CultureInvariant);
 
+    /// <summary>v6: a URL path a health probe calls — slashes, letters, digits, «-», «_», «.»; no query, no host, nothing secret-shaped.</summary>
+    private static readonly Regex HealthPath = new(@"^/[A-Za-z0-9/_\-.]{0,120}$", RegexOptions.CultureInvariant);
+
     internal static bool IsAddressKey(string key)
     {
         var leaf = key[(key.LastIndexOf('.') + 1)..];
@@ -396,6 +399,12 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
                 continue;
             }
             if (InfrastructureCatalog.SettingArea(key) is not { } area) continue;
+            // v6: a health check path is a plain URL path («/health/ready»): kept as written (the generic classifier only keeps whole URLs).
+            if (area == "Health" && !HclReader.IsHeredoc(attribute.Expression) && resolve(scope, attribute.Expression, 0) is { } healthPath && HealthPath.IsMatch(healthPath))
+            {
+                settings.Add(new(SourceEvidenceRedaction.Safe(key), healthPath, area, true));
+                continue;
+            }
             settings.Add(new(SourceEvidenceRedaction.Safe(key), SettingValue(scope, key, attribute.Expression, resolve, target, out var resolved), area, resolved));
         }
         // Nested blocks that matter by presence (identity, cors, private_service_connection, ingress rules, diagnostic categories).

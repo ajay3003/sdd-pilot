@@ -276,7 +276,7 @@ public sealed class InfrastructureSourceEvidenceTests
     [Fact]
     public void Terraform_and_scripts_are_sibling_providers_feeding_one_normalized_evidence()
     {
-        I.AnalyzerVersion.Should().Be(InfrastructureAutomationText.AddressAnalyzerVersion);
+        I.AnalyzerVersion.Should().Be(InfrastructureAutomationText.HealthAnalyzerVersion, "the current analyzer (v6 reads health probes, 2026-12-14)");
         I.AutomationAnalyzed.Should().BeTrue();
         I.ProviderRuns.Select(r => r.Key).Should().Equal("terraform", "declarative-manifests", "infrastructure-scripts");
         I.ProviderRuns.Single(r => r.Key == "infrastructure-scripts").Detail.Should().Contain("None executed");
