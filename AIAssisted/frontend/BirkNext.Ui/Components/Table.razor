@@ -1,7 +1,10 @@
 @* A data table: header row, zebra or plain, compact option, horizontal scroll on narrow screens; Caption is the table's name (visible
-   or for screen readers only). Put <thead>/<tbody> inside. *@
+   or for screen readers only). Put <thead>/<tbody> inside.
+   2026-12-14 (Resilience overview, «no horizontal scroll at 390 px»): Stacked turns each row into a small card on narrow screens (40rem and
+   less): the header row is kept for screen readers only and every cell shows its column name above its value — give each <td> a
+   data-label with the column name. A cell with colspan (a group heading) spans the card. *@
 <div class="@UiClass.Join("ui-table-wrap", Class)" @attributes="AdditionalAttributes">
-    <table class="@UiClass.Join("ui-table", Zebra ? "ui-table-zebra" : null, Compact ? "ui-table-compact" : null, StickyHeader ? "ui-table-sticky" : null)">
+    <table class="@UiClass.Join("ui-table", Zebra ? "ui-table-zebra" : null, Compact ? "ui-table-compact" : null, StickyHeader ? "ui-table-sticky" : null, Stacked ? "ui-table-stacked" : null)">
         @if (Caption is { Length: > 0 }) { <caption class="@(CaptionVisible ? "ui-table-caption" : "ui-visually-hidden")">@Caption</caption> }
         @ChildContent
     </table>
@@ -14,6 +17,8 @@
     [Parameter] public bool Zebra { get; set; }
     [Parameter] public bool Compact { get; set; }
     [Parameter] public bool StickyHeader { get; set; }
+    /// <summary>Rows become cards on narrow screens; each td needs data-label (its column name).</summary>
+    [Parameter] public bool Stacked { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 }

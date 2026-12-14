@@ -485,3 +485,36 @@
     <p data-testid="guide-pipeline-testplans-scope">A case about some of the pipelines names them in <strong>«Pipelines i Pipeline Review»</strong>: <em>frontend</em>, <em>backend</em> (every delivery pipeline that is not frontend) or part of a pipeline name. Its checks are then judged on those pipelines only — «MSDO/SAST kjører i backend-pipelinene» counts the backend pipelines, «Frontend sikkerhetsskannes» the frontend ones. The <em>Why</em> names the snapshot (archive, when it was analyzed, fingerprint): a result from an older import of the same archive name is judged on that older source, so analyze the current archive again before you record.</p>
     <p data-testid="guide-pipeline-seeded">The seeded testplan <strong>«M2LB – Sikkerhetsskanning i pipelines (MSDO, Trivy, nattlig rescan)»</strong> comes with an M2LB import (Teknisk testing → Testplaner, badge <em>Sjekkes av Pipeline Review</em>). Its SEC cases follow the security story: the configuration cases (Trivy before push, blocking in QA, MSDO/SAST, nightly rescan) are checked by Pipeline Review; the negative test, the run logs, the frontend scan and the prod decision stay manual. Like every seeded plan it is editable.</p>
 </section>
+
+@* 2026-12-14: Verktøy → Resilience (the page is English; the guide is Norwegian). *@
+<section id="robusthet" class="ug-section ug-topic" data-topic="robusthet" aria-labelledby="robusthet-title" lang="nb">
+    <h2 id="robusthet-title" class="ug-section-title" tabindex="-1">Robusthet (Resilience)</h2>
+    <GuideArticleMeta Topic="robusthet" />
+    <p class="ug-lead" data-testid="guide-resilience-lead"><a href="/resilience-review">Resilience</a> (under <strong>Verktøy</strong>) svarer på «hva skjer når tjeneste X er treg eller nede?»
+        for hver tjeneste. Siden setter sammen tre lag: <em>HTTP</em> mellom tjenestene (HttpClient med Microsoft.Extensions.Http.Resilience, Polly v7/v8 og HttpClient.Timeout,
+        lest fra kildekoden i Source Analysis), <em>Gateway</em> (Proxy-ens rutetidsavbrudd og gjentak fra Gateway Review) og <em>Messaging</em> (gjentak, dead-letter og outbox
+        fra Messaging Review). Et lag som ikke er gjennomgått ennå, står som <em>Not reviewed</em> med en lenke som sier hvorfor. BirkNext kaller aldri tjenestene fra denne siden.</p>
+    <h3 id="robusthet-tabell" class="ug-subtitle">Tabellen per tjeneste</h3>
+    <p data-testid="guide-resilience-table">For hver tjeneste vises hver avhengighet den kaller, med kolonnene <em>Timeout</em> (per forsøk, totalt og HttpClient.Timeout),
+        <em>Retries</em> (antall gjentak og <em>backoff</em> – ventetiden mellom gjentakene), <em>Circuit breaker</em> (en kretsbryter som slutter å kalle en tjeneste som feiler,
+        og prøver igjen etter en pause), <em>Fallback / dead-letter</em> (hva som skjer i stedet, eller hvor en melding havner når den stadig feiler), <em>Layer</em> og
+        <em>Evidence</em> (fil og linje). Under hver avhengighet står én setning bygget bare av fakta, for eksempel «If PersonService is down or slow: TjenesteService's HttpClient
+        «PersonApi» retries 2× …». Det som ikke er satt, står som <em>not configured here</em>. Verdier BirkNext ikke kan se, sier hvorfor: <em>standard handler, defaults not shown</em>
+        (BirkNext viser ikke standardverdiene til AddStandardResilienceHandler, fordi de ikke kan leses fra kilden) eller <em>from configuration …, not set</em>. Verdier fra
+        appsettings vises per miljø; velg miljø øverst (QA først). <strong>Produksjon vises ikke</strong>: produksjonsmiljøer og adresser som kan høre til produksjon fjernes før
+        siden får dataene. Hvilken tjeneste en klient kaller, finnes fra konfigurasjonsnøkkelen for baseadressen (for eksempel <code>PersonApi:BaseUrl</code> → PersonService)
+        eller vertsnavnet.</p>
+    <h3 id="robusthet-kjeder" class="ug-subtitle">Kjeder og verste ventetid</h3>
+    <p data-testid="guide-resilience-chains"><em>Paths</em> viser veien en forespørsel går: Frontend → Proxy → tjeneste A → tjeneste B. Når alle lag har kjent tidsavbrudd og
+        gjentak, regner siden ut den lengste tiden brukeren kan vente når den siste tjenesten henger (gjentak × tidsavbrudd + ventetid, kuttet av totaltidsavbruddet). Mangler noe,
+        står det <em>Can't compute</em> og hva som mangler. Uten Gateway Review vet ikke BirkNext hvilke tjenester Proxy-en sender brukeren til; da vises alle tjenester med
+        HTTP-kall som antatte stier.</p>
+    <h3 id="robusthet-funn" class="ug-subtitle">Funn</h3>
+    <p data-testid="guide-resilience-findings"><em>Findings</em> er ærlige observasjoner: gjentak i flere lag som ganges opp (for eksempel 3 × 3 × 3 kall), et indre tidsavbrudd
+        som er lengre enn det ytre (det ytre avbryter først), ingen tidsavbrudd i det hele tatt, gjentak på POST (ikke trygt å gjenta uten en idempotensnøkkel) og
+        <em>consider a circuit breaker</em> når mange tjenester kaller samme tjeneste. <em>Hedging</em> betyr at klienten sender et ekstra, parallelt forsøk når det første er tregt.
+        Klarheten (<a href="/user-guide#klarhet">Klar, Klar med begrensninger, Ikke klar</a>) sier hva oversikten kan brukes til, aldri grønnere enn detaljene.</p>
+    <p data-testid="guide-resilience-testplans">Siden lager ingen testplan. Røyktestene ligger i Gateway Review («Proxy røyktest») og Messaging Review («Meldinger røyktest»).
+        Under <em>Suggested manual check</em> står forslag til et manuelt testtilfelle for en treg eller nede tjeneste; kopier teksten til en testplan i Teknisk testing hvis du
+        vil bruke den. Siden kan skjules i <a href="/admin/system-settings?section=feature-visibility">System Settings → Feature Visibility</a> (Resilience); da sier siden at den er slått av.</p>
+</section>

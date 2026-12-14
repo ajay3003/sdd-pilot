@@ -85,7 +85,7 @@ public sealed class UserGuidePageTests : BunitContext
         // 2026-12-06: Testing was full; the static reviews of code, data files and pipelines have their own group, so both have room.
         UserGuideContent.Groups.Should().ContainInOrder(UserGuideContent.Testing, UserGuideContent.Reviews, UserGuideContent.IntegrationE2E);
         UserGuideContent.Topics.Where(t => t.Group == UserGuideContent.Reviews).Select(t => t.Id)
-            .Should().BeEquivalentTo(["test-coverage-review", "code-risk-review", "parquet-viewer", "pipeline"]);
+            .Should().BeEquivalentTo(["test-coverage-review", "code-risk-review", "parquet-viewer", "pipeline", "robusthet"]); // robusthet: Verktøy → Resilience (2026-12-14)
         UserGuideContent.Topics.Count(t => t.Group == UserGuideContent.Testing).Should().BeLessThan(10, "Testing keeps room for a new topic");
         cut.FindAll("[data-testid=ug-nav-link]").Should().OnlyContain(a => a.GetAttribute("href")!.StartsWith("/user-guide#"));
     }

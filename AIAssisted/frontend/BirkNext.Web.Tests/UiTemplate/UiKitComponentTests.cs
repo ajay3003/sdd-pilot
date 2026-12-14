@@ -214,6 +214,19 @@ public sealed class UiKitComponentTests : BunitContext
         var cut = Render<Table>(p => p.Add(t => t.Caption, "Cases").Add(t => t.Zebra, true).AddChildContent("<tbody><tr><td>1</td></tr></tbody>"));
         cut.Find(".ui-table-wrap > table.ui-table.ui-table-zebra").Should().NotBeNull();
         cut.Find("caption").TextContent.Should().Be("Cases");
+        cut.Find("table").ClassList.Should().NotContain("ui-table-stacked");
+    }
+
+    [Fact] // 2026-12-14 (Resilience overview): Stacked — rows become cards on a narrow screen, each cell labelled by its data-label.
+    public void A_stacked_table_marks_itself_and_the_kit_styles_its_cells_by_their_column_name()
+    {
+        var cut = Render<Table>(p => p.Add(t => t.Caption, "Calls").Add(t => t.Stacked, true)
+            .AddChildContent("<thead><tr><th>Timeout</th></tr></thead><tbody><tr><td data-label=\"Timeout\">2 s</td></tr></tbody>"));
+        cut.Find(".ui-table-wrap > table.ui-table.ui-table-stacked").Should().NotBeNull();
+        cut.Find("td").GetAttribute("data-label").Should().Be("Timeout");
+        var css = File.ReadAllText(Path.Combine(UiTemplatePaths.Kit, "wwwroot", "ui-kit.css"));
+        css.Should().Contain(".ui-table-stacked td[data-label]::before").And.Contain("content: attr(data-label)");
+        File.ReadAllText(Path.Combine(UiTemplatePaths.Kit, "Components", "UiGallery.razor")).Should().Contain("Stacked=\"true\"");
     }
 
     [Fact]

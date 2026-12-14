@@ -246,6 +246,14 @@
 .ui-table-zebra tbody tr:nth-child(even) td { background: var(--ui-color-neutral-background-tinted); }
 .ui-table-compact th, .ui-table-compact td { padding: var(--ui-space-1) var(--ui-space-3); }
 .ui-table-sticky thead th { position: sticky; top: 0; z-index: 1; }
+@media (max-width: 40rem) {
+  .ui-table-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ui-table-stacked, .ui-table-stacked tbody, .ui-table-stacked tr, .ui-table-stacked td, .ui-table-stacked tbody th { display: block; width: 100%; box-sizing: border-box; }
+  .ui-table-stacked tbody tr { border-bottom: 1px solid var(--ui-color-neutral-border-subtle); padding: var(--ui-space-2) 0; }
+  .ui-table-stacked tbody tr:last-child { border-bottom: 0; }
+  .ui-table-stacked td, .ui-table-stacked tbody th { border-bottom: 0; padding: var(--ui-space-1) var(--ui-space-3); }
+  .ui-table-stacked td[data-label]::before { content: attr(data-label); display: block; font-size: var(--ui-font-size-sm); font-weight: 650; color: var(--ui-color-neutral-text-subtle); }
+}
 
 /* ── Tooltip ──────────────────────────────────────────────────────────────── */
 .ui-tooltip { position: relative; display: inline-flex; }

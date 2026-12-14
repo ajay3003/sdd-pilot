@@ -54,6 +54,8 @@ public class FeatureVisibilityService
     public bool FrontendQualityReview      => _flags.FrontendQualityReview;
     public bool ApiQualityReview           => _flags.ApiQualityReview;
     public bool IntegrationQualityReview   => _flags.IntegrationQualityReview;
+    /// <summary>2026-12-14: Verktøy → Resilience (on unless switched off in Feature Visibility). Gates the menu rows and the page itself.</summary>
+    public bool ResilienceReview           => _flags.ResilienceReview;
     public bool CriticalE2ERegression      => _flags.CriticalE2ERegression;
     public bool BlazorWasmSecurityReview    => _flags.BlazorWasmSecurityReview;
     public bool BlazorWasmPerformanceReview => _flags.BlazorWasmPerformanceReview;

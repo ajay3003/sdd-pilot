@@ -106,6 +106,8 @@ public static class UserGuideContent
         new("parquet-viewer", "Parquet Quality Review", Reviews, "parquet dataset data file bufdata validation rules profile compare baseline schema"),
         new("pipeline", "Pipeline Review", Reviews, "pipeline ci cd definitions needs refresh security scanning trivy msdo sast image scan push blocks nightly rescan placeholder verktøy testplans record sjekkes av pipeline review sikkerhetsskanning tests which tests run built but not run opt-in trx publish test results exit code 5 testprosjekt",
             "pipeline-review-test-runs", "pipeline-review-security", "pipeline-review-testplans"),
+        new("robusthet", "Robusthet (Resilience)", Reviews, "robusthet resilience retry retries timeout tidsavbrudd circuit breaker kretsbryter backoff hedging dead-letter fallback polly http resilience standard resilience handler worst case verste ventetid treg nede slow down proxy gateway messaging wolverine verktøy",
+            "robusthet-tabell", "robusthet-kjeder", "robusthet-funn"),
 
         new("documentation-drift", "Documentation Drift", Governance, "drift compare changes overview authored generated lineage consistent difference conflict", "drift-statuses"),
         new("readiness", "Readiness and review decisions", Governance, "readiness blockers ownership next action review decision"),

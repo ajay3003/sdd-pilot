@@ -286,6 +286,15 @@
                 <tr><td>REN-06</td><td><Tag Color="UiColor.Info" Icon="IconName.Clock" Text="Not run yet" /></td><td>—</td></tr>
             </tbody>
         </Table>
+        @* 2026-12-14: Stacked — on a narrow screen each row is a card and each cell shows its column name (data-label). *@
+        <Table Caption="Stacked on narrow screens" CaptionVisible="true" Stacked="true" data-testid="ui-gallery-table-stacked">
+            <thead><tr><th scope="col">Dependency</th><th scope="col">Timeout</th><th scope="col">Retries</th></tr></thead>
+            <tbody>
+                <tr><th scope="rowgroup" colspan="3">OrderService</th></tr>
+                <tr><td data-label="Dependency">PaymentService</td><td data-label="Timeout">per try 2 s · total 10 s</td><td data-label="Retries">2× · exponential backoff from 200 ms</td></tr>
+                <tr><td data-label="Dependency">StockService</td><td data-label="Timeout">not configured here</td><td data-label="Retries">none</td></tr>
+            </tbody>
+        </Table>
     </Card>
 
     @* 2026-12-13 (Data Quality overhaul): choices as cards, and a compact fact with its technical id aside. *@

@@ -840,6 +840,12 @@ builder.Services.AddHttpClient<BirkNext.Api.Services.PipelineReview.IPipelineMet
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.IPipelineReviewService, BirkNext.Api.Services.PipelineReview.PipelineReviewService>();
 builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.DeliveryEvidenceService>();
+// 2026-12-14 Resilience overview: one adapter per layer. Gateway and Messaging are stubs («Not reviewed yet») until Gateway Review and
+// Messaging Review are wired: replace the stub registration with the real source.
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.HttpResilienceFactSource>();
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.GatewayResilienceFactSourceStub>();
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.MessagingResilienceFactSourceStub>();
+builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
 // Code Risk Review (formerly AI-Generated Code Review): deterministic rules over Source Analysis snapshots (shared source-evidence provider; no upload, no model).
 builder.Services.AddScoped<BirkNext.Api.Services.SourceAnalysis.SourceRepositoryAssociationService>();
 builder.Services.AddScoped<BirkNext.Api.Services.AiCodeReview.IAiCodeReviewService, BirkNext.Api.Services.AiCodeReview.AiCodeReviewService>();

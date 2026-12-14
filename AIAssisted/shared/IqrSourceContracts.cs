@@ -89,6 +89,9 @@ public sealed record IqrSourceSnapshot
     /// <summary>UI-surface facts (routes, forms, controls, labels, test ids, constraints) from Razor/CSHTML/HTML, captured once at upload for
     /// suggested E2E tests. Facts only — never markup. Null on snapshots analyzed before it existed.</summary>
     public BirkNext.CriticalE2E.SourceUiSurface? UiSurface { get; init; }
+    /// <summary>2026-12-14 (Resilience overview): HttpClient retries, timeouts and circuit breakers between services, per visible environment.
+    /// Production is never stored. Null on snapshots analysed before it existed.</summary>
+    public BirkNext.Resilience.HttpResilienceEvidence? HttpResilienceEvidence { get; init; }
 }
 
 /// <summary>

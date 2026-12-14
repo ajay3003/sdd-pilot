@@ -1,0 +1,28 @@
+/* Resilience overview (2026-12-14): layout only; every colour, size and space comes from the kit tokens. Nothing may be wider than the
+   viewport at 390 px: the table stacks (kit Table Stacked), long values wrap. */
+
+.rs-page { display: flex; flex-direction: column; gap: var(--ui-space-4); max-width: 100rem; min-width: 0; }
+.rs-lead { margin: 0; color: var(--ui-color-neutral-text-subtle); max-width: 70rem; }
+.rs-muted { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.rs-loading { padding: var(--ui-space-4) 0; }
+
+.rs-setup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ui-space-3) var(--ui-space-4); min-width: 0; }
+.rs-setup ::deep .rs-field { flex: 1 1 16rem; min-width: 0; max-width: 32rem; }
+.rs-setup-notes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-3); min-width: 0; }
+.rs-why { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+
+.rs-toolbar { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-bottom: var(--ui-space-2); max-width: 32rem; }
+
+.rs-page ::deep .rs-service-row th { background: var(--ui-color-neutral-background-tinted); color: var(--ui-color-neutral-text-default); font-size: var(--ui-font-size-md); }
+.rs-page ::deep .rs-dependency { min-width: 14rem; }
+.rs-page ::deep .rs-dependency strong { display: block; }
+.rs-page ::deep .rs-mechanism { display: block; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+.rs-page ::deep .rs-sentence { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-font-size-sm); max-width: 40rem; }
+.rs-page ::deep .rs-evidence code { font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+.rs-page ::deep .rs-evidence-list { margin: var(--ui-space-1) 0 0; padding-left: var(--ui-space-4); font-size: var(--ui-font-size-sm); }
+
+.rs-page ::deep .rs-chain { margin-bottom: var(--ui-space-3); min-width: 0; }
+.rs-chain-summary { display: flex; flex-wrap: wrap; gap: var(--ui-space-1) var(--ui-space-2); margin: var(--ui-space-2) 0; }
+.rs-hops { margin: var(--ui-space-1) 0 0; padding-left: var(--ui-space-4); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+
+.rs-suggested-list { margin: var(--ui-space-2) 0; padding-left: var(--ui-space-5, 1.5rem); overflow-wrap: anywhere; }

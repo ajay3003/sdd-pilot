@@ -73,6 +73,8 @@ public static class NavigationCatalog
 
     /// <summary>The catalog of every module (the "All modules" row every workspace keeps): searchable, grouped, from this registry only.</summary>
     public const string AllModulesRoute = "all-modules";
+    /// <summary>2026-12-14: Verktøy → Resilience.</summary>
+    public const string ResilienceRoute = "resilience-review";
 
     /// <summary>System Understanding's "What to test" tab (scenario candidates with preconditions, test data, expected outcome and observable evidence,
     /// each with its review state). A deep link, not a catalog row and no longer a sidebar shortcut: the System Understanding row leads to it, and
@@ -235,6 +237,11 @@ public static class NavigationCatalog
             // 2026-12-11 (user: «And this should be moved to verktøy»): Pipeline Review — delivery flow and security scanning of the pipeline
             // definitions, with the testplans its checks prove (?view=testplans).
             new("pipeline-review", "Pipeline Review", "nav-icon-task-alignment", Always, ReviewId: "pipeline-review", Aliases: ["Pipelines", "Trivy", "MSDO", "Security scanning", "Sikkerhetsskanning"]),
+            // 2026-12-14: Resilience — what happens when a service is slow or down (retries, timeouts, circuit breakers and fallbacks per service,
+            // from the HTTP calls, the gateway and messaging). Hidden with Feature Visibility → Resilience.
+            new(ResilienceRoute, "Resilience", "nav-icon-source-analysis", f => f.ResilienceReview, WrapLabel: true,
+                Hint: "what happens when a service is slow or down: retries, timeouts, circuit breakers and fallbacks per service, and the worst-case wait",
+                Aliases: ["Robusthet", "Resilience overview", "Retries", "Timeouts", "Circuit breaker", "Polly", "Http.Resilience", "Dead-letter", "Worst-case wait"]),
             new("dependency-review", "Dependency Review", "nav-icon-constitution-compliance", Always, ReviewId: "dependency-review"),
         ], "nav-icon-constitution-compliance"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
@@ -492,7 +499,7 @@ public static class WorkspaceViews
     /// views that show all tools.</summary>
     /// (A property, not a field: <see cref="All"/> is initialised before the fields below it.)
     public static IReadOnlyList<string> ToolRoutes =>
-        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "dependency-review"];
+        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "dependency-review"];
 
     private static IReadOnlyList<WorkspaceViewDefinition> Definitions() =>
     [
@@ -561,7 +568,7 @@ public static class WorkspaceViews
             new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability"]),
             new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
             // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", "dependency-review"]),
+            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),
             new("dev-impact", "Change impact & tests", "nav-icon-impact-analysis", ["impact-analysis", "execution-results"]),
             new("dev-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),
@@ -572,7 +579,7 @@ public static class WorkspaceViews
                 ["sources", "source-analysis", "technology-coverage", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
             new("arch-data", "Data models & schemas", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio"]),
             // 2026-12-11: the tools an architect uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "integration-quality-review", "dependency-review"]),
+            new("arch-tools", "Verktøy", "nav-icon-constitution-compliance", ["api-quality-review", "integration-quality-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),
             new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "change-review", "artifact-traceability", "snapshots", "azure-environment"]),
             new("arch-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),

@@ -58,3 +58,20 @@ Run: `scripts\run-workflow-tests.ps1 -Classes DependencyReviewGapsWorkflowTests`
 
 README only: the journey's synthetic Aspire module is built in memory at test time by `PipelineTestRunsArchive` (Playwright Fixtures), never
 written to disk. See `pipeline-test-runs/README.md`.
+
+## resilience-overview/
+
+Used by `ResilienceOverviewWorkflowTests` (Verktøy › Resilience: the table per service with QA values first, the paths with their worst-case
+wait or «can't compute», the findings, Gateway/Messaging «not reviewed», and production never shown). Like infrastructure-workspace, nothing
+here comes from a real project: the files are **hand-written and synthetic** («shop», `example.test` hosts), so they are committed. The test
+zips them itself, in memory, at test time; nothing is written to `AIAssisted/testdata`.
+
+| File | What it is | How it was made |
+|------|------------|-----------------|
+| `source/OrderService/…` (committed) | Calls PaymentService through a typed client with a custom pipeline (`AddResilienceHandler`: retry with exponential backoff, then a per-try timeout) whose values come from a `ResilienceOptions` class bound to `appsettings.json` / `appsettings.QA.json` (`appsettings.Production.json` must stay hidden), and sends POST; calls StockService with no resilience at all. A test project (`tests/`) registers a client that must never be read. | Written by hand. |
+| `source/PaymentService/…`, `source/StockService/…` (committed) | Both call BankService: PaymentService with the standard handler (retries and per-try timeout set, the rest defaults) and an `HttpClient.Timeout` shorter than its retries; StockService with Polly v7 (`WaitAndRetryAsync` 2^n, `TimeoutAsync(3)`). | Written by hand. |
+| `source/BankService/…`, `source/Proxy/…` (committed) | The end of every path, and a YARP gateway whose routes belong to Gateway Review. | Written by hand. |
+| `build-resilience-zip.ps1` (committed) | Builds `Shop-resilience-synthetic.zip` from `source/` for trying it by hand (`-OutDir` to override; accepts and ignores `-Source`). | Written by hand. |
+| `Shop-resilience-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-resilience-zip.ps1` |
+
+Run: `scripts\run-workflow-tests.ps1 -Classes ResilienceOverviewWorkflowTests` (no M2LB archive needed).

@@ -379,6 +379,9 @@ builder.Services.AddHttpClient<IPerformanceTestApiService, PerformanceTestApiSer
     client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<IPipelineReviewApiService, PipelineReviewApiService>(client =>
     client.BaseAddress = backendBase);
+// 2026-12-14: Verktøy → Resilience (GET only).
+builder.Services.AddHttpClient<IResilienceReviewApiService, ResilienceReviewApiService>(client =>
+    client.BaseAddress = backendBase);
 // 2026-12-12: accept / dismiss decisions on Dependency Review and Pipeline Review findings.
 builder.Services.AddHttpClient<IFindingDecisionApiService, FindingDecisionApiService>(client =>
     client.BaseAddress = backendBase);

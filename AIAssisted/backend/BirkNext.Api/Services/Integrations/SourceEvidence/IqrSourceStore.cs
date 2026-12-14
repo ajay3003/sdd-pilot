@@ -291,6 +291,9 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         // Per-test facts for the Test Coverage & Overlap Review (boundary signals, assertions, targets): read once here, never by rescanning the archive.
         await ReportProgressAsync("Analyzing test behavior", "Extracting test assertions and boundary signals.");
         snapshot = snapshot with { TestBehaviorEvidence = AnalyzeTestBehavior(snapshot, workspace, ct) };
+        // 2026-12-14 (Resilience overview): HttpClient retries, timeouts and circuit breakers between services, read while the archive is in memory.
+        await ReportProgressAsync("Analyzing HTTP resilience", "Reading retries, timeouts and circuit breakers of the HttpClient registrations.");
+        snapshot = snapshot with { HttpResilienceEvidence = Resilience.HttpResilienceSourceAnalyzer.Analyze(workspace) };
         // UI-surface facts for suggested E2E tests: read once here from the in-memory UI source; the markup is never stored.
         await ReportProgressAsync("Analyzing UI source", "Extracting routes, forms and controls from Razor/HTML files.");
         try { snapshot = snapshot with { UiSurface = BirkNext.Api.Services.CriticalE2E.Suggestions.SourceUiExtractor.Extract(workspace.UiFiles, workspace.Files, workspace.UiFilesSkipped) }; }

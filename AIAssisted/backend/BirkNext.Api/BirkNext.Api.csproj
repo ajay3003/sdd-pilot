@@ -171,6 +171,8 @@
     <Compile Include="../../shared/IntegrationTopologyContracts.cs" Link="Models/IntegrationTopologyContracts.cs" />
     <Compile Include="../../shared/SourceInfrastructureIdentityContracts.cs" Link="Models/SourceInfrastructureIdentityContracts.cs" />
     <Compile Include="../../shared/InfrastructureProductionRule.cs" Link="Models/InfrastructureProductionRule.cs" />
+    <Compile Include="../../shared/ResilienceContracts.cs" Link="Models/ResilienceContracts.cs" />
+    <Compile Include="../../shared/ResilienceOverview.cs" Link="Models/ResilienceOverview.cs" />
     <Compile Include="../../shared/InfrastructureAutomationContracts.cs" Link="Models/InfrastructureAutomationContracts.cs" />
     <Compile Include="../../shared/SourceEnvironmentValueContracts.cs" Link="Models/SourceEnvironmentValueContracts.cs" />
     <Compile Include="../../shared/ApplicabilityContracts.cs" Link="Models/ApplicabilityContracts.cs" />
