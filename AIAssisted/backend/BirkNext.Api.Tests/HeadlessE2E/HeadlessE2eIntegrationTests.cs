@@ -210,7 +210,7 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
         Flow().Problems.Should().BeEmpty();
         var refused = _service.Approve(HeadlessE2eSeedFlows.SkolenaervaerId, new("Ajay"));
         refused.Ok.Should().BeFalse();
-        refused.Problems.Should().Equal("Kryss av for «Denne flyten oppretter data» for å godkjenne en integrasjonsflyt.");
+        refused.Problems.Should().Equal("Kryss av for «Denne testflyten oppretter data» for å godkjenne en integrasjonsflyt.");
         _service.Approve(HeadlessE2eSeedFlows.SkolenaervaerId, new("Ajay", ConfirmCreatesData: true)).Flow!.State.Should().Be(HeadlessE2eFlowState.Godkjent);
     }
 

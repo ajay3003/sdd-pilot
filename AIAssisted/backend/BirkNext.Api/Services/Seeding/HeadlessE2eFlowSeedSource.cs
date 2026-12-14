@@ -4,7 +4,7 @@ using BirkNext.Seeding;
 namespace BirkNext.Api.Services.Seeding;
 
 /// <summary>
-/// 2026-12-14 Headless E2E phase 2: the flows BirkNext ships for Headless E2E › Flyter («Barneprofil»), under the one seeding rule. Added once when
+/// 2026-12-14 Headless E2E phase 2: the flows BirkNext ships for Headless E2E › Testflyter («Barneprofil»), under the one seeding rule. Added once when
 /// the flows are first read (add missing only), editable and deletable like a flow made from saved calls; a delete stays deleted until «Restore
 /// missing»; «Reset to default» puts BirkNext's flows back, approved as shipped, and keeps the flows a person made.
 /// </summary>
@@ -21,14 +21,14 @@ public sealed class HeadlessE2eFlowSeedSource(HeadlessE2eStore store, TimeProvid
     {
         HeadlessE2eFlowSeeds.Ensure(store, Now);
         var state = store.Read();
-        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Headless E2E flows", "Headless E2E", "Seeded when Headless E2E › Flyter is first opened", SeedScopeKind.Global,
+        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Headless E2E flows", "Headless E2E", "Seeded when Headless E2E › Testflyter is first opened", SeedScopeKind.Global,
             "/headless-e2e/flows", "Flows you made from saved calls are kept.")
         {
             Items = HeadlessE2eFlowSeeds.All.Count,
             Missing = HeadlessE2eFlowSeeds.Missing(state),
             Edited = HeadlessE2eFlowSeeds.Edited(state),
-            TriggerNorwegian = "Legges inn første gang Headless E2E › Flyter åpnes",
-            KeptOnResetNorwegian = "Flytene du har laget fra lagrede kall, beholdes.",
+            TriggerNorwegian = "Legges inn første gang Headless E2E › Testflyter åpnes",
+            KeptOnResetNorwegian = "Testflytene du har laget fra lagrede kall, beholdes.",
         }]);
     }
 

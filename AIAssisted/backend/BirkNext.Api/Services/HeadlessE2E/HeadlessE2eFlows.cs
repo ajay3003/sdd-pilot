@@ -15,7 +15,7 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 /// 2026-12-14 Headless E2E phase 2: the flows BirkNext ships, under the one seeding rule — added once (add missing only), editable and deletable
 /// like any flow, a delete stays deleted until «Gjenopprett manglende», «Tilbakestill» puts BirkNext's content back (flows a person made are kept).
 /// A seeded flow that only reads is approved as shipped; an edit makes it an «Utkast» until it is approved again. A seeded integration flow
-/// (it creates data in TT02/QA) ships as an «Utkast»: a person approves it, ticking «Denne flyten oppretter data».
+/// (it creates data in TT02/QA) ships as an «Utkast»: a person approves it, ticking «Denne testflyten oppretter data».
 /// </summary>
 public static class HeadlessE2eFlowSeeds
 {
@@ -194,10 +194,10 @@ public static class HeadlessE2eFlowRules
 
     public static string StateReason(HeadlessE2eFlowRecord record, HeadlessE2eFlowState state, string? outdated) => state switch
     {
-        HeadlessE2eFlowState.Utdatert => outdated! + " Se over flyten og godkjenn den på nytt.",
+        HeadlessE2eFlowState.Utdatert => outdated! + " Se over testflyten og godkjenn den på nytt.",
         HeadlessE2eFlowState.Godkjent => $"Godkjent av {record.ApprovedBy} {record.ApprovedAt?.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}. Genereres.",
-        _ when record.ApprovedHash is not null => "Endret etter at den ble godkjent. Godkjenn flyten på nytt for å generere den.",
-        _ => "Utkast: genereres ikke før flyten er godkjent.",
+        _ when record.ApprovedHash is not null => "Endret etter at den ble godkjent. Godkjenn testflyten på nytt for å generere den.",
+        _ => "Utkast: genereres ikke før testflyten er godkjent.",
     };
 
     /// <summary>Each captured value, the step and JSON path it comes from, and where later steps use it (variables, path or checks).</summary>
@@ -250,7 +250,7 @@ public static class HeadlessE2eFlowRules
     {
         var folded = name.ToLowerInvariant().Replace("æ", "ae").Replace("ø", "o").Replace("å", "a");
         var slug = Slug.Replace(folded, "-").Trim('-');
-        if (slug.Length == 0 || !char.IsAsciiLetterOrDigit(slug[0])) slug = "flyt" + (slug.Length == 0 ? "" : "-" + slug);
+        if (slug.Length == 0 || !char.IsAsciiLetterOrDigit(slug[0])) slug = "testflyt" + (slug.Length == 0 ? "" : "-" + slug);
         var set = taken.ToHashSet(StringComparer.Ordinal);
         var id = $"hl-e2e:{slug}";
         for (var n = 2; set.Contains(id); n++) id = $"hl-e2e:{slug}-{n.ToString(CultureInfo.InvariantCulture)}";

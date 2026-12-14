@@ -106,7 +106,7 @@ public sealed record HeadlessE2eIdentityView(string Name, string Account, string
 /// <summary>A synthetic Altinn identity BirkNext knows (Test Data › Altinn): alias and label, never the identifier.</summary>
 public sealed record HeadlessE2eIdentityOption(string Alias, string Label);
 
-/// <summary>One stage of an integration flow as «Flyter» shows it.</summary>
+/// <summary>One stage of an integration flow as «Testflyter» shows it.</summary>
 public sealed record HeadlessE2eStageView(int Number, string Name, string Kind, string System, string Identity, bool Observable, string Expectation)
 {
     public bool ChangesData { get; init; }
@@ -170,7 +170,7 @@ public sealed record HeadlessE2eFlowView(string FlowId, string Name, string Desc
     /// <summary>Shipped by BirkNext (the seeding rule: editable and deletable, a delete stays deleted).</summary>
     public bool Seeded { get; init; }
     public DateTimeOffset? ApprovedAt { get; init; }
-    /// <summary>Why «Godkjenn flyt» cannot be used now, or null when it can.</summary>
+    /// <summary>Why «Godkjenn testflyt» cannot be used now, or null when it can.</summary>
     public string? ApproveBlockedReason { get; init; }
     public IReadOnlyList<HeadlessE2eVariableView> Variables { get; init; } = [];
     /// <summary>Plain notes from the proposal (calls saved without values, parameters taken out …).</summary>
@@ -217,7 +217,7 @@ public sealed record HeadlessE2eStepEdit(string Key, string Name, IReadOnlyList<
 /// <summary>A check the tester adds to a step: its kind (Present, NotEmpty, IsArray, CountEquals, EqualsValue, AbsentOrMasked, Readable), path and expected value.</summary>
 public sealed record HeadlessE2eNewCheck(string Kind, string? Path, string? Expected, string? Label);
 public sealed record HeadlessE2eInputBinding(string Key, string Reference);
-/// <summary><see cref="ConfirmCreatesData"/>: the approver ticked «Denne flyten oppretter data» (required for an integration flow).</summary>
+/// <summary><see cref="ConfirmCreatesData"/>: the approver ticked «Denne testflyten oppretter data» (required for an integration flow).</summary>
 public sealed record HeadlessE2eApproveRequest(string ApprovedBy, bool ConfirmCreatesData = false);
 public sealed record HeadlessE2eFlowActionResult(bool Ok, string Message, HeadlessE2eFlowView? Flow, IReadOnlyList<string> Problems);
 
@@ -252,7 +252,7 @@ public sealed record HeadlessE2ePrepareResult
     public string PullRequestTitle { get; init; } = "";
     public string PullRequestDescription { get; init; } = "";
     public DateTimeOffset? PreparedAt { get; init; }
-    /// <summary>Phase 2: flows that are not generated and why («Barn og tjenester: Utkast – godkjenn flyten først»).</summary>
+    /// <summary>Phase 2: flows that are not generated and why («Barn og tjenester: Utkast – godkjenn testflyten først»).</summary>
     public IReadOnlyList<string> NotGenerated { get; init; } = [];
     public string? FixText { get; init; }
     public string? FixHref { get; init; }

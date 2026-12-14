@@ -69,7 +69,7 @@ public static class HeadlessE2eResultMapper
                 [.. Steps(missing, [], HeadlessE2eStatus.IkkeKjort)])
             { IsIntegration = missing.Integration is not null, Coverage = missing.Integration is { } i ? CoverageText(i) : null });
         var warnings = preview.Warnings.ToList();
-        if (other > 0) warnings.Add($"{other} resultat(er) i filen hører ikke til en kjent flyt og er ikke vist.");
+        if (other > 0) warnings.Add($"{other} resultat(er) i filen hører ikke til en kjent testflyt og er ikke vist.");
         return new HeadlessE2eRunView
         {
             Id = Guid.NewGuid().ToString("N"), ImportedAt = importedAt, FileName = preview.FileName, RunStartedAt = preview.Run?.StartedAt,

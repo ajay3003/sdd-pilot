@@ -210,7 +210,7 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         view.Name.Should().Be("Barn og tjenester (kort)");
         view.FlowId.Should().Be("hl-e2e:barn-og-tjenester", "the FlowId stays when the flow is renamed (it carries to the TRX result)");
 
-        service.Edit(flow.FlowId, edit with { Steps = [] }).Problems.Should().Contain("En flyt må ha minst ett steg. Slett flyten i stedet.");
+        service.Edit(flow.FlowId, edit with { Steps = [] }).Problems.Should().Contain("En testflyt må ha minst ett steg. Slett testflyten i stedet.");
         service.Edit(flow.FlowId, edit with { Steps = [new("ukjent", "x", [])] }).Ok.Should().BeFalse();
         service.Edit(flow.FlowId, edit with { Inputs = [new("child.birkId", "{testdata:finnes/ikke/her}")] }).Problems.Should().Contain("Velg en verdi fra Test Data for «child.birkId».");
     }
@@ -254,12 +254,12 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
 
         var draftOnly = await service.PrepareAsync(default);
         draftOnly.Files.Select(f => f.Path).Should().Contain("tests/Flows/BarneprofilTests.cs").And.NotContain("tests/Flows/BarnOgTjenesterTests.cs");
-        draftOnly.NotGenerated.Should().Equal("Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utkast – godkjenn flyten under Flyter for å generere den.");
+        draftOnly.NotGenerated.Should().Equal("Skolenærvær lesing: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Barn og tjenester: Utkast – godkjenn testflyten under Testflyter for å generere den.");
 
         service.Approve(flow.FlowId, new("Ajay")).Ok.Should().BeTrue();
         var approved = await service.PrepareAsync(default);
         approved.State.Should().Be(HeadlessE2ePrepareState.Ready, approved.Message);
-        approved.NotGenerated.Should().Equal(["Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den."], "only Barneprofil is approved on delivery");
+        approved.NotGenerated.Should().Equal(["Skolenærvær lesing: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn testflyten under Testflyter for å generere den."], "only Barneprofil is approved on delivery");
         var test = approved.Files.Single(f => f.Path == "tests/Flows/BarnOgTjenesterTests.cs");
         test.Diff.Should().Contain("[Trait(\"BirkNextFlowId\", \"hl-e2e:barn-og-tjenester\")]").And.Contain("{var:barnRegistreringId}").And.NotContain(BarnId);
         approved.Files.Single(f => f.Path == "testdata/qa.json").Diff.Should().Contain("child.birkId").And.Contain(BirkId);
@@ -282,7 +282,7 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         var outdated = later.FlowView(flow.FlowId)!;
         outdated.State.Should().Be(HeadlessE2eFlowState.Utdatert);
         outdated.StateReason.Should().Contain("Steg 2 «GetBarn»: operasjonen er endret i et nyere lagret kall");
-        later.NotGenerated().Should().Equal("Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utdatert – godkjenn flyten under Flyter for å generere den.");
+        later.NotGenerated().Should().Equal("Skolenærvær lesing: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn testflyten under Testflyter for å generere den.", "Barn og tjenester: Utdatert – godkjenn testflyten under Testflyter for å generere den.");
 
         // Never approved silently over a changed operation: refused until «Oppdater fra nyeste kall» has shown the difference.
         later.Approve(flow.FlowId, new("Ajay")).Message.Should().Be("Oppdater fra nyeste kall først.");

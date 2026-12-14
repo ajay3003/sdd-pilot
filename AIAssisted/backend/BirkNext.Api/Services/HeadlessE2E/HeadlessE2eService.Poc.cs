@@ -140,7 +140,7 @@ public sealed partial class HeadlessE2eService
             if (entry is null || entry.Account.Length == 0)
             {
                 list.Add(new(name, "", variable, false, HeadlessE2ePrerequisiteState.Missing, "Mangler",
-                    $"En flyt logger inn som «{name}». Skriv kontoen under Oppsett › Identiteter, og legg passordet som hemmelig {variable} i variabelgruppen."));
+                    $"En testflyt logger inn som «{name}». Skriv kontoen under Oppsett › Identiteter, og legg passordet som hemmelig {variable} i variabelgruppen."));
                 continue;
             }
             var proven = s.Runs.FirstOrDefault(r => r.Flows.Any(f => IdentityStepsOf(f.FlowId, name).Any(n =>
@@ -204,16 +204,16 @@ public sealed partial class HeadlessE2eService
                 "Åpne Oppsett", SetupHref, 1, of);
         var records = Records();
         if (records.Count == 0)
-            return new("flow", "Lag en flyt", "Det finnes ingen flyter. Lag en fra lagrede kall, fra kode eller for hånd.", "Åpne Flyter", FlowsHref, 2, of);
+            return new("flow", "Lag en testflyt", "Det finnes ingen testflyter. Lag en fra en testplan, fra lagrede kall, fra kode eller for hånd.", "Åpne Testflyter", FlowsHref, 2, of);
         var states = records.Select(r => (r, state: HeadlessE2eFlowRules.State(r, OutdatedOf(r)))).ToList();
         if (states.All(x => x.state != HeadlessE2eFlowState.Godkjent))
         {
             var first = states.First();
-            return new("approve", "Godkjenn en flyt", $"Ingen flyt er godkjent. Se over «{first.r.Draft.Name}» og godkjenn den.", "Åpne Flyter", FlowsHref, 3, of);
+            return new("approve", "Godkjenn en testflyt", $"Ingen testflyt er godkjent. Se over «{first.r.Draft.Name}» og godkjenn den.", "Åpne Testflyter", FlowsHref, 3, of);
         }
         var approvedAt = states.Where(x => x.state == HeadlessE2eFlowState.Godkjent).Max(x => x.r.ApprovedAt ?? x.r.UpdatedAt);
         if (s.LastSend is null || approvedAt > s.LastSend.SentAt)
-            return new("send", "Generer og send", "Godkjente flyter er ikke sendt til repoet ennå. Generer, gå gjennom endringene og send.", "Åpne Generer og gjennomgå", ReviewHref, 4, of);
+            return new("send", "Generer og send", "Godkjente testflyter er ikke sendt til repoet ennå. Generer, gå gjennom endringene og send.", "Åpne Generer og gjennomgå", ReviewHref, 4, of);
         if (s.PipelineCreatedAt is null && s.Runs.Count == 0)
             return new("pipeline", "Opprett pipelinen i Azure DevOps",
                 $"Når pull requesten er godkjent: opprett pipelinen fra azure-pipelines.yml i {RepositoryName(s.RepositoryUrl)}, og gi den tilgang til variabelgruppen {s.VariableGroup}. Trykk så «Pipelinen er opprettet».",
@@ -226,7 +226,7 @@ public sealed partial class HeadlessE2eService
         { ExternalHref = links.Pipelines, ExternalText = "Åpne pipelinene i Azure DevOps" };
     }
 
-    // ── Flyter fra kode og for hånd ───────────────────────────────────────────────────────────────────────────────────────────
+    // ── Testflyter fra kode og for hånd ───────────────────────────────────────────────────────────────────────────────────────────
 
     private async Task<HeadlessE2eSourceCatalog.Catalog?> CatalogAsync(CancellationToken ct) =>
         latestSource is null || await latestSource(ct) is not { } snapshot ? null : HeadlessE2eSourceCatalog.From(snapshot);
@@ -235,7 +235,7 @@ public sealed partial class HeadlessE2eService
     {
         var catalog = await CatalogAsync(ct);
         if (catalog is null || catalog.Operations.Count == 0)
-            return new("Ingen operasjoner funnet. Importer M2LB under Prosjektkilder (Source Analysis) først; da kan flyter foreslås fra koden.", catalog?.Snapshot, [], []);
+            return new("Ingen operasjoner funnet. Importer M2LB under Prosjektkilder (Source Analysis) først; da kan testflyter foreslås fra koden.", catalog?.Snapshot, [], []);
         var refusals = catalog.Operations.ToDictionary(o => o.Id, HeadlessE2eCodeProposer.Refusal, StringComparer.Ordinal);
         return new(null, catalog.Snapshot,
             [.. catalog.Operations.Select(o => new HeadlessE2eSourceOperationView(o.Id, o.Title, o.Source, o.ApiArea, o.GraphQl ? "GraphQL" : "REST", refusals[o.Id],
@@ -248,10 +248,10 @@ public sealed partial class HeadlessE2eService
     public async Task<HeadlessE2eProposeResult> ProposeFromCodeAsync(HeadlessE2eCodeProposeRequest request, CancellationToken ct)
     {
         var name = (request.Name ?? "").Trim();
-        if (name.Length is 0 or > 80) return new(false, "Gi flyten et navn (høyst 80 tegn).", null, [], []);
+        if (name.Length is 0 or > 80) return new(false, "Gi testflyten et navn (høyst 80 tegn).", null, [], []);
         var records = Records();
         if (records.Any(r => HeadlessE2eGenerator.ClassName(r.Draft.Name) == HeadlessE2eGenerator.ClassName(name)))
-            return new(false, $"En flyt med navnet «{name}» (eller et som gir samme testnavn) finnes allerede. Velg et annet navn.", null, [], []);
+            return new(false, $"En testflyt med navnet «{name}» (eller et som gir samme testnavn) finnes allerede. Velg et annet navn.", null, [], []);
         var catalog = await CatalogAsync(ct);
         if (catalog is null || catalog.Operations.Count == 0) return new(false, "Ingen operasjoner funnet. Importer M2LB under Prosjektkilder først.", null, [], []);
         var flowId = HeadlessE2eFlowRules.FlowId(name, records.Select(r => r.Draft.FlowId));
@@ -268,13 +268,13 @@ public sealed partial class HeadlessE2eService
         {
             var ids = (request.OperationIds ?? []).Distinct(StringComparer.Ordinal).ToList();
             if (ids.Count == 0) return new(false, "Velg minst én operasjon.", null, [], []);
-            if (ids.Count > MaxCallsPerFlow) return new(false, $"En flyt kan ha høyst {MaxCallsPerFlow} steg.", null, [], []);
+            if (ids.Count > MaxCallsPerFlow) return new(false, $"En testflyt kan ha høyst {MaxCallsPerFlow} steg.", null, [], []);
             var ops = ids.Select(id => catalog.Operations.FirstOrDefault(o => o.Id == id)).ToList();
             if (ops.Any(o => o is null)) return new(false, "En av operasjonene finnes ikke lenger i den importerte koden. Last siden på nytt.", null, [], []);
             proposal = HeadlessE2eCodeProposer.ProposePage(flowId, new HeadlessE2eSourcePage(name, "valgt for hånd", ids), catalog.Operations, candidates);
         }
         var refused = proposal.Refused.Select(r => new HeadlessE2eRefusedCallView(r.CallId, r.Name, r.Reason)).ToList();
-        if (proposal.Flow is null) return new(false, "Ingen av operasjonene kan være med i en flyt som bare leser. Se årsakene under.", null, refused, proposal.Notes);
+        if (proposal.Flow is null) return new(false, "Ingen av operasjonene kan være med i en testflyt som bare leser. Se årsakene under.", null, refused, proposal.Notes);
         var draft = proposal.Flow with { Name = name };
         var notes = proposal.Notes.ToList();
         if (request.AddNegative)
@@ -293,7 +293,7 @@ public sealed partial class HeadlessE2eService
         var record = new HeadlessE2eFlowRecord { Draft = draft, Origin = origin, CreatedAt = now, UpdatedAt = now, Notes = notes };
         store.Update(s => s with { Flows = [.. s.Flows, record] });
         AddHistory([new(flowId, now, "Laget", request.Manual ? $"Laget for hånd fra {draft.Steps.Count} operasjon(er)" : $"{HeadlessE2eCodeProposer.ProposalText} ({catalog.Snapshot})")]);
-        var message = $"{(request.Manual ? "Laget" : "Foreslått")} flyt «{name}» med {draft.Steps.Count} steg" + (refused.Count > 0 ? $"; {refused.Count} operasjon(er) er ikke tatt med." : ".")
+        var message = $"{(request.Manual ? "Laget" : "Foreslått")} testflyt «{name}» med {draft.Steps.Count} steg" + (refused.Count > 0 ? $"; {refused.Count} operasjon(er) er ikke tatt med." : ".")
             + " Se over og godkjenn den.";
         return new(true, message, FlowView(flowId), refused, notes);
     }
@@ -303,9 +303,9 @@ public sealed partial class HeadlessE2eService
     public HeadlessE2eRefreshPreview RefreshPreview(string flowId)
     {
         var record = Records().FirstOrDefault(r => r.Draft.FlowId == flowId);
-        if (record is null) return new(false, "Flyten finnes ikke.", []);
+        if (record is null) return new(false, "Testflyten finnes ikke.", []);
         var calls = CallsOf(record.ProfileId);
-        if (HeadlessE2eFlowRules.Outdated(record, calls) is null) return new(false, "Flyten er ikke utdatert: ingen nyere lagret kall har en annen operasjon.", []);
+        if (HeadlessE2eFlowRules.Outdated(record, calls) is null) return new(false, "Testflyten er ikke utdatert: ingen nyere lagret kall har en annen operasjon.", []);
         var steps = record.Draft.Steps.Select(step =>
         {
             var newer = HeadlessE2eFlowRules.Newest(step, calls);
@@ -315,7 +315,7 @@ public sealed partial class HeadlessE2eService
             var changed = HeadlessE2eFlowProposer.Fingerprint(mapped) != step.SourceFingerprint;
             return new HeadlessE2eRefreshStepDiff(step.Key, step.Step.Name, old, OperationText(mapped.Method, mapped.PathTemplate, mapped.Document), changed);
         }).ToList();
-        return new(true, $"{steps.Count(s => s.Changed)} steg har en endret operasjon. Se forskjellen før du oppdaterer; flyten blir et Utkast som må godkjennes på nytt.", steps);
+        return new(true, $"{steps.Count(s => s.Changed)} steg har en endret operasjon. Se forskjellen før du oppdaterer; testflyten blir et Utkast som må godkjennes på nytt.", steps);
     }
 
     /// <summary>Takes the newest call of each changed step into the flow and makes it an «Utkast» with the change marked. Never approves.</summary>
@@ -343,7 +343,7 @@ public sealed partial class HeadlessE2eService
             Flows = [.. s.Flows.Select(f => f.Draft.FlowId == flowId ? f with { Draft = draft, ApprovedHash = null, UpdatedAt = now, Notes = [note, .. f.Notes] } : f)],
         });
         AddHistory([new(flowId, now, "Oppdatert", note)]);
-        return new(true, "Oppdatert. Flyten er et Utkast til du godkjenner den på nytt.", FlowView(flowId), []);
+        return new(true, "Oppdatert. Testflyten er et Utkast til du godkjenner den på nytt.", FlowView(flowId), []);
     }
 
     private static string OperationText(string method, string path, string? document) =>
@@ -381,8 +381,8 @@ public sealed partial class HeadlessE2eService
         var approved = Records().Where(r => HeadlessE2eFlowRules.State(r, OutdatedOf(r)) == HeadlessE2eFlowState.Godkjent).Select(r => r.Draft.ToFlow()).ToList();
         var (_, problems) = Inputs(approved);
         items.Add(problems.Count == 0
-            ? new("testdata", "Test Data for godkjente flyter", HeadlessE2eCheckState.Ok, approved.Count == 0 ? "Ingen godkjente flyter ennå." : $"Alle innganger i {approved.Count} godkjente flyt(er) har verdi.")
-            : new("testdata", "Test Data for godkjente flyter", HeadlessE2eCheckState.Problem, string.Join(" ", problems.Values.Distinct()), "Velg Test Data under Flyter eller Oppsett.", FlowsHref));
+            ? new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Ok, approved.Count == 0 ? "Ingen godkjente testflyter ennå." : $"Alle innganger i {approved.Count} godkjente testflyt(er) har verdi.")
+            : new("testdata", "Test Data for godkjente testflyter", HeadlessE2eCheckState.Problem, string.Join(" ", problems.Values.Distinct()), "Velg Test Data under Testflyter eller Oppsett.", FlowsHref));
         var variables = new List<string> { E2eIdentities.PrimaryPasswordVariable };
         variables.AddRange(IdentityViews(s).Where(i => !i.Primary).Select(i => i.PasswordVariable));
         if (Records().Any(r => r.Draft.Integration is not null)) variables.AddRange(HeadlessE2eGenerator.IntegrationVariables(new E2eTestDataFile { Inputs = new(StringComparer.Ordinal) }).Select(v => v.Name));
@@ -409,23 +409,23 @@ public sealed partial class HeadlessE2eService
         var notApproved = generated.Where(id => records.FirstOrDefault(r => r.Draft.FlowId == id) is not { } r
             || HeadlessE2eFlowRules.State(r, OutdatedOf(r)) != HeadlessE2eFlowState.Godkjent).ToList();
         items.Add(notApproved.Count == 0
-            ? new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Ok, $"{generated.Count} flyt(er), alle godkjent slik de er.")
-            : new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Problem, $"Ikke godkjent (eller endret etterpå): {string.Join(", ", notApproved)}.", "Godkjenn flytene og generer på nytt.", FlowsHref));
+            ? new("approved", "Bare godkjente testflyter", HeadlessE2eCheckState.Ok, $"{generated.Count} testflyt(er), alle godkjent slik de er.")
+            : new("approved", "Bare godkjente testflyter", HeadlessE2eCheckState.Problem, $"Ikke godkjent (eller endret etterpå): {string.Join(", ", notApproved)}.", "Godkjenn testflytene og generer på nytt.", FlowsHref));
         var approved = records.Where(r => generated.Contains(r.Draft.FlowId)).Select(r => r.Draft.ToFlow()).ToList();
         var (_, inputProblems) = Inputs(approved);
         items.Add(inputProblems.Count == 0
             ? new("testdata", "Test Data er bundet", HeadlessE2eCheckState.Ok, "Alle innganger har en verdi fra Test Data.")
-            : new("testdata", "Test Data er bundet", HeadlessE2eCheckState.Problem, string.Join(" ", inputProblems.Values.Distinct()), "Velg Test Data under Flyter.", FlowsHref));
+            : new("testdata", "Test Data er bundet", HeadlessE2eCheckState.Problem, string.Join(" ", inputProblems.Values.Distinct()), "Velg Test Data under Testflyter.", FlowsHref));
         var testDataFile = prepared.Generated.Files.TryGetValue(HeadlessE2eGenerator.TestDataFile, out var json) ? E2eTestDataFile.Parse(json) : new E2eTestDataFile();
         var findings = HeadlessE2eSecretScan.Scan(prepared.Generated.Files, HeadlessE2eSecretScan.TestAccounts(testDataFile));
         items.Add(findings.Count == 0
             ? new("secrets", "Ingen hemmeligheter eller personidentifikatorer", HeadlessE2eCheckState.Ok, $"{prepared.Generated.Files.Count} filer sjekket: ingen token, passord, fødselsnummer eller fremmed e-post.")
             : new("secrets", "Ingen hemmeligheter eller personidentifikatorer", HeadlessE2eCheckState.Problem,
                 string.Join(" ", findings.Take(5).Select(f => $"{f.File} linje {f.Line}: {f.Kind}.")) + (findings.Count > 5 ? $" Og {findings.Count - 5} til." : ""),
-                "Fjern verdien fra flyten (bruk Test Data) og generer på nytt.", FlowsHref));
+                "Fjern verdien fra testflyten (bruk Test Data) og generer på nytt.", FlowsHref));
         var lockProblems = LockProblems(prepared.Generated);
         items.Add(lockProblems.Count == 0
-            ? new("lock", "Låsefilen stemmer", HeadlessE2eCheckState.Ok, "birknext.lock.json har riktig hash for hver fil og hver flyt.")
+            ? new("lock", "Låsefilen stemmer", HeadlessE2eCheckState.Ok, "birknext.lock.json har riktig hash for hver fil og hver testflyt.")
             : new("lock", "Låsefilen stemmer", HeadlessE2eCheckState.Problem, string.Join(" ", lockProblems), "Generer på nytt.", ReviewHref));
         if (compiler is null)
             items.Add(new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Unknown, "Kompileringen er ikke tilgjengelig i denne BirkNext."));
@@ -433,7 +433,7 @@ public sealed partial class HeadlessE2eService
         {
             var (ok, text) = await compiler.CompileAsync(prepared.Generated.Files, RepositoryName(prepared.RepositoryUrl), ct);
             items.Add(ok ? new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Ok, text)
-                : new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Problem, text, "Rett flyten (dokumentet eller sjekkene) og generer på nytt.", FlowsHref));
+                : new("compile", "De genererte testene kompilerer", HeadlessE2eCheckState.Problem, text, "Rett testflyten (dokumentet eller sjekkene) og generer på nytt.", FlowsHref));
         }
         var passed = items.All(i => i.State == HeadlessE2eCheckState.Ok || (i.Key == "compile" && compiler is null));
         writer.CheckedPreviewId = passed ? previewId : null;
@@ -450,7 +450,7 @@ public sealed partial class HeadlessE2eService
             if (!generated.Files.TryGetValue(path, out var content)) problems.Add($"{path} står i låsefilen, men finnes ikke.");
             else if (HeadlessE2eLock.Hash(content) != hash) problems.Add($"{path} har en annen hash enn i låsefilen.");
         foreach (var flow in parsed.Flows)
-            if (!generated.Files.ContainsKey(flow.File)) problems.Add($"Flyten {flow.FlowId} peker på {flow.File}, som ikke finnes.");
+            if (!generated.Files.ContainsKey(flow.File)) problems.Add($"Testflyten {flow.FlowId} peker på {flow.File}, som ikke finnes.");
         foreach (var path in generated.Files.Keys.Where(p => p != HeadlessE2eLock.FileName && !parsed.Files.ContainsKey(p) && !parsed.Library.Files.ContainsKey(p)))
             problems.Add($"{path} mangler i låsefilen.");
         return problems;
