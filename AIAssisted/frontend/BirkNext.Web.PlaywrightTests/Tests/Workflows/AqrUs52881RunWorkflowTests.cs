@@ -178,7 +178,7 @@ public sealed class AqrUs52881RunWorkflowTests(ITestOutputHelper output) : IAsyn
             await Assertions.Expect(run).ToBeVisibleAsync(new() { Timeout = 240000 });
             (await run.GetAttributeAsync("href")).Should().Contain(SeedKey).And.Contain("autorun=1");
             await run.ClickAsync();
-            await page.WaitForURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
             var done = page.GetByTestId("atp-autorun-done");
             try { await Assertions.Expect(done).ToBeVisibleAsync(new() { Timeout = 240000 }); }
             catch (PlaywrightException)

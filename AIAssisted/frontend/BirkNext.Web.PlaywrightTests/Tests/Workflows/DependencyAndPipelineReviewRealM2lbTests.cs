@@ -163,7 +163,7 @@ public sealed class DependencyAndPipelineReviewRealM2lbTests(ITestOutputHelper o
 
             // 11. Testplans view, kept after a reload.
             await page.Locator("[data-testid=pr-page-views] [data-key=testplans]").ClickAsync();
-            await page.WaitForURLAsync(new Regex("pipeline-review\\?view=testplans"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("pipeline-review\\?view=testplans"), new() { Timeout = 60000 });
             await Assertions.Expect(page.Locator("[data-testid=pr-page-views] [data-key=testplans]")).ToHaveAttributeAsync("aria-current", "page", new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("pr-tabs")).ToHaveCountAsync(0);
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);

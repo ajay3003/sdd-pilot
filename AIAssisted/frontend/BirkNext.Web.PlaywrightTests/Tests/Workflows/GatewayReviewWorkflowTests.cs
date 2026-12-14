@@ -105,7 +105,7 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
             await steps.RunAsync("Checks against the stand-in: setup above Run, results below, safe GET only", async () =>
             {
                 await page.GetByTestId("gw-views").GetByText("Checks").ClickAsync();
-                await page.WaitForURLAsync(new Regex("gateway-review\\?view=checks"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("gateway-review\\?view=checks"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("gw-base-url")).ToContainTextAsync(_gateway.Url);
                 var run = page.GetByTestId("gw-run");
                 await Assertions.Expect(run).ToBeEnabledAsync(new() { Timeout = 60000 });

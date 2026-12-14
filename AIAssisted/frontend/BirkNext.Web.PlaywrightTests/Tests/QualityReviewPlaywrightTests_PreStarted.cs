@@ -156,7 +156,7 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
             // Leave and return inside the same app session (client-side navigation; the sidebar no longer has a fixed Dashboard link in
             // every workspace view, so the always-present All modules link and browser Back are used).
             await page.GetByTestId("nav-all-modules-hint").ClickAsync();
-            await page.WaitForURLAsync("**/all-modules**", new PageWaitForURLOptions { Timeout = 30000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/all-modules"), new() { Timeout = 30000 });
             await page.GoBackAsync();
             await page.WaitForURLAsync("**/frontend-quality-review", new PageWaitForURLOptions { Timeout = 30000 });
             // The restored results render collapsed again: open the diagnostics as a user returning to the page would.
@@ -192,7 +192,7 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
             await targetEnvLink.WaitForAsync(new LocatorWaitForOptions { Timeout = 120000 });
             await targetEnvLink.ClickAsync();
 
-            await page.WaitForURLAsync("**/admin/system-settings?section=target-environments", new PageWaitForURLOptions { Timeout = 10000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/admin/system-settings\?section=target-environments$"), new() { Timeout = 10000 });
 
             var targetEnvSection = page.GetByRole(AriaRole.Region, new() { Name = "Target Environments" });
             await Assertions.Expect(targetEnvSection).ToBeVisibleAsync(new() { Timeout = 60000 });
@@ -270,7 +270,7 @@ public sealed class QualityReviewPlaywrightTests_PreStarted : IAsyncLifetime
             isFocused.Should().BeTrue("the Change target link (to Target Environments) should be keyboard-focusable");
 
             await page.Keyboard.PressAsync("Enter");
-            await page.WaitForURLAsync("**/admin/system-settings?section=target-environments", new PageWaitForURLOptions { Timeout = 10000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/admin/system-settings\?section=target-environments$"), new() { Timeout = 10000 });
 
             consoleErrors.Where(e => e.Contains("Unhandled", StringComparison.OrdinalIgnoreCase)).Should().BeEmpty();
         }

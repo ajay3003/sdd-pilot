@@ -74,7 +74,7 @@ public sealed class ToolViewsWorkflowTests(ITestOutputHelper output) : IAsyncLif
             await steps.RunAsync("FQR ?view=testplans shows Automated testplans", async () =>
             {
                 await page.GetByTestId("fqr-page-views").Locator("[data-key=testplans]").ClickAsync();
-                await page.WaitForURLAsync("**/frontend-quality-review?view=testplans", new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/frontend-quality-review\?view=testplans$"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("fqr-testplans")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("fqr-page-views").Locator("[data-key=testplans]")).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator("#fqt-heading")).ToContainTextAsync("Automated testplans");
@@ -118,7 +118,7 @@ public sealed class ToolViewsWorkflowTests(ITestOutputHelper output) : IAsyncLif
             await steps.RunAsync("PTR ?view=real-calls shows the Real calls workspace", async () =>
             {
                 await page.GetByTestId("pt-page-views").Locator("[data-key=real-calls]").ClickAsync();
-                await page.WaitForURLAsync("**/performance-test-review?view=real-calls", new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/performance-test-review\?view=real-calls$"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("pt-real-calls")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("pt-real-calls-no-target")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.GetByTestId("pt-page-views").Locator("[data-key=real-calls]")).ToHaveAttributeAsync("aria-current", "page");

@@ -369,7 +369,7 @@ public sealed class IqrLocalVerificationTests(ITestOutputHelper output) : IAsync
             await steps.RunAsync("The prepared case opens in Technical Testing, keeps the finding as its origin, starts not run", async () =>
             {
                 await page.Locator("[data-testid=iqr-finding-row][data-rule=contract-incompatible]").GetByTestId("ptf-open-case").ClickAsync();
-                await page.WaitForURLAsync(new Regex("/technical-testing/plan\\?.*case="), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing/plan\\?.*case="), new() { Timeout = 60000 });
                 var origin = page.GetByTestId("mtp-case-origin");
                 await Assertions.Expect(origin).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(origin).ToHaveAttributeAsync("data-review", "integration-review");
@@ -383,7 +383,7 @@ public sealed class IqrLocalVerificationTests(ITestOutputHelper output) : IAsync
             await steps.RunAsync("«Åpne funnet» opens exactly that IQR run, where the finding says it is prepared and links back to the case", async () =>
             {
                 await page.GetByTestId("mtp-case-origin").GetByTestId("mtp-case-origin-open").ClickAsync();
-                await page.WaitForURLAsync(new Regex($"integration-quality-review\\?run={runId}"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex($"integration-quality-review\\?run={runId}"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("iqr-result")).ToBeVisibleAsync(new() { Timeout = 240000 });
                 await Assertions.Expect(page.GetByTestId("iqr-linked-run-problem")).ToHaveCountAsync(0);
                 await page.GetByTestId("iqr-tab-findings").ClickAsync();

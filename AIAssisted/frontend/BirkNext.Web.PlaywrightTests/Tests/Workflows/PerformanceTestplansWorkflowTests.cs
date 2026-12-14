@@ -103,7 +103,7 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
             var views = page.GetByTestId("pt-page-views");
             await Assertions.Expect(views).ToBeVisibleAsync(new() { Timeout = 120000 });
             await views.GetByText("Automated testplans").ClickAsync();
-            await page.WaitForURLAsync(new Regex("performance-test-review\\?view=testplans"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("performance-test-review\\?view=testplans"), new() { Timeout = 60000 });
 
             // 3. The plan with that case only.
             var plan = page.Locator("[data-testid=ptp-plan]", new() { HasText = "US 52881" });

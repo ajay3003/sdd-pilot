@@ -70,7 +70,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                     await StageReadyAsync(page, "assess");
                     await OpenPanelAsync(page, "assess");
                     await page.Locator($"[data-testid=tt-filter-area][data-area={area}]").ClickAsync();
-                    await page.WaitForURLAsync($"**/technical-testing/discover?area={area}", new() { Timeout = 60000 });
+                    await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($@"/technical-testing/discover\?area={System.Text.RegularExpressions.Regex.Escape(area)}$"), new() { Timeout = 60000 });
                     await StageReadyAsync(page, "assess");
                     var panel = page.Locator("[data-testid=tts][data-stage=assess]");
                     await Assertions.Expect(panel.Locator("[data-testid=tt-area]")).ToHaveCountAsync(1, new() { Timeout = 30000 });
@@ -88,7 +88,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                 var link = page.GetByTestId("tt-critical-e2e-link");
                 (await link.GetAttributeAsync("href")).Should().Be("ui-test-automation");
                 await link.ClickAsync();
-                await page.WaitForURLAsync("**/ui-test-automation", new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/ui-test-automation$"), new() { Timeout = 60000 });
                 return "notice visible; link opened /ui-test-automation";
             });
 
@@ -115,7 +115,7 @@ public sealed class TechnicalTestingViewsWorkflowTests(ITestOutputHelper output)
                     await GoAsync(page, $"technical-testing/discover?work={work}");
                     via = "no overview figure with ?work= on this project; opened technical-testing/discover?work=no-known-test directly";
                 }
-                await page.WaitForURLAsync(new Regex("/technical-testing/discover\\?work="), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing/discover\\?work="), new() { Timeout = 60000 });
                 await StageReadyAsync(page, "assess");
                 await Assertions.Expect(page.GetByTestId("tts-work")).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await Assertions.Expect(page.Locator($"[data-testid=twl][data-work='{work}']")).ToHaveCountAsync(1, new() { Timeout = 60000 });

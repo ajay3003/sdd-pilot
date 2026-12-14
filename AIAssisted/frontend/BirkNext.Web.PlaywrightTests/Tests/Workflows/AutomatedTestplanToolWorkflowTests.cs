@@ -61,7 +61,7 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await Assertions.Expect(run).ToBeVisibleAsync(new() { Timeout = 60000 });
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "auto-plan.png"), FullPage = true });
             await run.ClickAsync();
-            await page.WaitForURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("dependency-review.*section=automation"), new() { Timeout = 60000 });
 
             // 4. One review of the imported files (started by a click: a review is stored).
             await Assertions.Expect(page.GetByTestId("dr-landing")).ToBeVisibleAsync(new() { Timeout = 240000 });
@@ -127,7 +127,7 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(run).ToBeVisibleAsync(new() { Timeout = 240000 });
             await run.ClickAsync();
-            await page.WaitForURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
             var plan = page.Locator("[data-testid=atp-plan]", new() { HasText = "US 52881" }).First;
             await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
             await Assertions.Expect(plan.GetByTestId("atp-plan-toggle")).ToBeCheckedAsync();

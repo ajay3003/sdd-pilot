@@ -830,7 +830,7 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
                 var use = page.GetByTestId("pt-real-calls-use");
                 await Assertions.Expect(use).ToHaveTextAsync(new Regex(@"New load test from selected \(2\)"));
                 await use.ClickAsync();
-                await page.WaitForURLAsync(new Regex("definition=new"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("definition=new"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("pt-message")).ToContainTextAsync("2 step(s) added", new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("pt-name")).ToHaveValueAsync("Load test from 2 real calls");
                 await SetAsync("pt-name", loadTest);

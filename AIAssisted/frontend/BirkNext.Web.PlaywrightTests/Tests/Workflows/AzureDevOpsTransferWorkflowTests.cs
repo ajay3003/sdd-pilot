@@ -119,7 +119,7 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plan?draft={draftId}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await page.GetByTestId("mtp-plan-menu-toggle").ClickAsync(new() { Timeout = 120000 }); // «Flere handlinger» (2026-12-02)
         await page.GetByTestId("mtp-transfer").ClickAsync(new() { Timeout = 120000 });
-        await page.WaitForURLAsync(new Regex($@"/manual-testing/plans\?transfer={draftId}"), new() { Timeout = 60000 });
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex($@"/manual-testing/plans\?transfer={draftId}"), new() { Timeout = 60000 });
         await Assertions.Expect(page.Locator("[data-testid=twh-stage][data-stage=plans]")).ToHaveAttributeAsync("aria-current", "page");
         await page.GetByTestId("atp").WaitForAsync(new() { Timeout = 60000 });
     }

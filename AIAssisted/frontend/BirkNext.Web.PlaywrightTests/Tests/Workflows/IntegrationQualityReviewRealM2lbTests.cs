@@ -102,7 +102,7 @@ public sealed class IntegrationQualityReviewRealM2lbTests(ITestOutputHelper outp
                 var first = await selector.InputValueAsync();
                 var other = options.Select(o => o[0]).First(v => v != first && v != "all");
                 await selector.SelectOptionAsync(other);
-                await page.WaitForURLAsync(new Regex("integration=" + Regex.Escape(Uri.EscapeDataString(other))), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("integration=" + Regex.Escape(Uri.EscapeDataString(other))), new() { Timeout = 60000 });
                 await Assertions.Expect(selector).ToHaveValueAsync(other, new() { Timeout = 60000 });
                 await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 await Assertions.Expect(page.GetByTestId("iqr-subject-selector")).ToHaveValueAsync(other, new() { Timeout = 240000 });
@@ -116,7 +116,7 @@ public sealed class IntegrationQualityReviewRealM2lbTests(ITestOutputHelper outp
 
             // 5. Setup & evidence: the view is in the URL and survives a reload.
             await page.GetByTestId("iqr-view-setup-evidence").ClickAsync();
-            await page.WaitForURLAsync(new Regex("view=setup-evidence"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("view=setup-evidence"), new() { Timeout = 60000 });
             await Assertions.Expect(page.GetByTestId("iqr-group-evidence")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("iqr-group-active-tests-view")).ToBeVisibleAsync(new() { Timeout = 120000 });
             var stages = await page.GetByTestId("iqr-stage").EvaluateAllAsync<string[]>("ss => ss.map(s => s.dataset.stage + ':' + (s.querySelector('[data-testid=iqr-stage-status]')?.textContent.trim() ?? '-'))");

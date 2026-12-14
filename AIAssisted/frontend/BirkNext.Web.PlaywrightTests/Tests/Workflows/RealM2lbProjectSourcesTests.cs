@@ -109,6 +109,8 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             // that also belongs to application M2LB, so «pi-current-application» said M2LB while Finn og forstå showed PwPipe's scenarios. The
             // tester opens M2LB under «Tidligere importerte pakker og kilder» when it is not current; the import's own name must be M2LB.
             await RealM2lbImport.MakeCurrentAsync(page);
+            // Known gaps 2026-12-14: the real M2LB.zip is the analysis baseline too (another journey may have made a cut of M2LB the baseline).
+            await RealM2lbImport.UseAsAnalysisBaselineAsync(page);
 
             // 2. Finn og forstå: «Modul» lists M2LB's modules (and every component that has a specification).
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded });

@@ -163,6 +163,8 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
             states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
             await RealM2lbImport.MakeCurrentAsync(page);
+            // Known gaps 2026-12-14: the real M2LB.zip is the analysis baseline too (another journey may have made a cut of M2LB the baseline).
+            await RealM2lbImport.UseAsAnalysisBaselineAsync(page);
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "b-1-import.png"), FullPage = true });
             _steps.Add(new("1 Import M2LB + components", page.Url, "every queue item Imported/AlreadyImported; current application M2LB", string.Join(" | ", states) + $" ({(DateTimeOffset.Now - started).TotalMinutes:0.0} min)", "b-1-import.png", true, null));
             output.WriteLine("== PASS import: " + string.Join(" | ", states));

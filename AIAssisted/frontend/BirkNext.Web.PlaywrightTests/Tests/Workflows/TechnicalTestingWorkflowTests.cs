@@ -70,7 +70,7 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
             await Assertions.Expect(page.GetByTestId("tt-coverage")).ToHaveCountAsync(4);
             await Assertions.Expect(page.GetByTestId("tt-area-next")).ToHaveCountAsync(4);
             await page.Locator("[data-testid=tt-filter-area][data-area=integration]").ClickAsync();
-            await page.WaitForURLAsync("**/technical-testing/discover?area=integration", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/technical-testing/discover\?area=integration$"), new() { Timeout = 60000 });
             await StageReadyAsync(page, "assess");
             (await AreasAsync(page)).Should().Equal(["integration"]);
 
@@ -83,7 +83,7 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
             var specialist = page.Locator("[data-testid=tt-area-link][href='api-quality-review']");
             await Assertions.Expect(specialist).ToHaveCountAsync(1);
             await specialist.ClickAsync();
-            await page.WaitForURLAsync("**/api-quality-review", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/api-quality-review$"), new() { Timeout = 60000 });
             await page.GoBackAsync();
             await StageReadyAsync(page, "configure");
             page.Url.Should().EndWith("technical-testing/plan?area=api");
@@ -93,7 +93,7 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
             // Testplaner: the plans tagged Teknisk, and the developer-test review as its second tab. 2026-12-06 (user approved, e0ddc791): the tools'
             // results per area are no longer here — they are on Teknisk testoversikt.
             await page.Locator("[data-testid=twh-stage][data-stage=plans]").ClickAsync();
-            await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"/technical-testing/plans$"), new() { Timeout = 60000 });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
             await Assertions.Expect(page.GetByTestId("mt-plans-tab")).ToHaveCountAsync(3); // + «Kildesjekk GraphQL» (63feb8bf, US 52854)
             await Assertions.Expect(page.GetByTestId("tts")).ToHaveCountAsync(0);
