@@ -1,6 +1,11 @@
 # Headless E2E — design (2026-12-14)
 
-**Status:** this design is complete, but nothing has been built. Every decision below was made by the product owner in the conversation on 14 December 2026.
+**Status:** phase 1 (proof of concept) is built on branch `feature/headless-e2e` (2026-12-14) and tested against stand-ins only. It has not run against M2LB QA or Azure DevOps yet: that waits on the prerequisites in section 12. Every decision below was made by the product owner in the conversation on 14 December 2026.
+
+**Implementation note (2026-12-14).**
+- *Built:* the runtime library `BirkNext.E2E.Runtime` (`AIAssisted/e2e/`), the generator (xUnit v3 tests, `testdata/qa.json`, `birknext.lock.json` with a SHA-256 per file, `azure-pipelines.yml`, the library copied into `lib/`), the drift check, BirkNext's backend (settings, Git writing with the machine's own git, TRX import and mapping, prerequisites) and the Norwegian pages Oversikt, Flyter, Generer og gjennomgå, Resultater and Oppsett, with the Feature Visibility switch `HeadlessE2E`, the user guide and the how-to journey 23.
+- *Tested with stand-ins:* golden files, drift (also in `lib/`), TRX mapping including `BLOKKERT[...]`, the production block in BirkNext and in the library, the sign-in contract suite, and Git writing against a local bare repository whose `main` refuses pushes. No real environment was called.
+- *Waiting on prerequisites (section 12):* the first push to M2lbE2eTests (git/GCM sign-in on this machine), the variable group with the secret, the pipeline created from `azure-pipelines.yml`, and the first green run, which is the only thing that confirms the role and the sign-in.
 
 ## 1. Purpose
 
@@ -33,9 +38,9 @@ BirkNext gets a new section called **Headless E2E**. It generates **headless end
 | D5 | Where flows come from | Both: attended **saved real calls** (AQR) and the **source code** (contracts, GraphQL schema) |
 | D6 | How tests run | Not inside BirkNext. BirkNext generates them; they run with `dotnet test` |
 | D7 | Format | .NET xUnit |
-| D8 | Repository | Its own repo, `m2lb-e2e-tests`, in the same Azure DevOps project as BirkNext |
+| D8 | Repository | Its own repo, **M2lbE2eTests** (https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests, target branch `main`; both editable on Oppsett) |
 | D9 | Ownership | BirkNext owns the tests: regenerated, never hand-edited |
-| D10 | Delivery | BirkNext commits to a **branch and opens a pull request**, never straight to `main` |
+| D10 | Delivery | BirkNext commits and pushes a **branch** with the machine's own git (Git Credential Manager, no PAT), never to `main` and never forced. The pull request is opened by the tester from a **prefilled Azure DevOps link** («Opprett pull request»), with a copyable title and description |
 | D11 | Review | A tester reviews the diff (tests and test data) before anything is sent |
 | D12 | Results | BirkNext imports the pipeline's **TRX** results |
 | D13 | Test data | Read from a JSON file in the test repo, exported from BirkNext's Test Data |
@@ -50,19 +55,19 @@ BirkNext gets a new section called **Headless E2E**. It generates **headless end
 │  Flyter ── flows from saved real calls + source code                │
 │  Generer og gjennomgå ── generator → diff → «Godkjenn og send»      │
 │  Resultater ── TRX file import → status per flow and step           │
-│  Oppsett ── repo, branch, library version, test account, data file  │
+│  Oppsett ── repo, branch, variable group, test account, QA target   │
 └──────────────┬──────────────────────────────────────▲───────────────┘
-               │ branch + pull request                │ TRX (pipeline artifact)
+               │ git push of a branch; PR via link     │ TRX (pipeline artifact)
                ▼                                      │
-┌──────── m2lb-e2e-tests (Azure DevOps repo) ─────────┴───────────────┐
+┌──────── M2lbE2eTests (Azure DevOps repo) ───────────┴───────────────┐
 │ tests/*.cs           generated xUnit tests (one class per flow)    │
 │ testdata/qa.json     test data (exported from BirkNext)            │
 │ birknext.lock.json   generator version, library version, flow ids  │
 │ azure-pipelines.yml  nightly + on demand → dotnet test → TRX       │
-│ references BirkNext.E2E.Runtime (NuGet, pinned version)            │
+│ lib/BirkNext.E2E.Runtime  copy of the library (hash in the lock)   │
 └─────────────────────────────────────────────────────────────────────┘
                ▲
-               │ NuGet package (Azure Artifacts feed)
+               │ copied as source by the generator (no feed)
 ┌──────── BirkNext repo ──────────────────────────────────────────────┐
 │ BirkNext.E2E.Runtime: hidden sign-in, production block, HTTP and    │
 │ GraphQL client, checks, masking, TRX ids                           │
@@ -105,7 +110,7 @@ Setup sits above the actions on every page and results below them, following the
 ## 6. Generation
 
 1. **Input:** the approved flows, the Test Data export and the pinned library version.
-2. **Output in `m2lb-e2e-tests`:**
+2. **Output in `M2lbE2eTests`:**
    ```
    tests/Flows/Barneprofil.Tests.cs       // one class per flow, one [Fact] per flow
    testdata/qa.json
@@ -126,12 +131,12 @@ Setup sits above the actions on every page and results below them, following the
 
 ## 7. Runtime library: `BirkNext.E2E.Runtime`
 
-It lives in the BirkNext repo and is published as a NuGet package to the project's Azure Artifacts feed. The generated tests pin one version.
+It lives in the BirkNext repo (`AIAssisted/e2e/BirkNext.E2E.Runtime`). **There is no NuGet feed in the proof of concept:** the generator copies the library's source into `M2lbE2eTests/lib/BirkNext.E2E.Runtime`, and the tests reference it as a project. `birknext.lock.json` holds a SHA-256 for every generated and copied file, so the drift check also catches a hand edit in `lib/`. In the review the library is its own group, collapsed.
 
 | Part | Responsibility |
 |---|---|
 | Sign-in | A hidden Entra sign-in as `testbruker01`, the same as BirkNext's unattended login. It asks for a fresh sign-in with `prompt=login` and `login_hint`, so Windows single sign-on is ignored. After sign-in it checks that the token's `upn` / `preferred_username` is the test account, and it gets one token per API area. It never answers or skips MFA or registration screens |
-| Secrets | The password comes only from an environment variable or secret pipeline variable. It is never written to a file and never logged |
+| Secrets | The password comes only from the environment variable `E2E_TEST_PASSWORD`, mapped from the secret in the Library variable group. It is never written to a file and never logged, and never in code, `qa.json` or the lock file |
 | Production block | It refuses to run when the target or any API host looks like production, using the same rule as `ApiEnvironmentSafetyPolicy` and `InfrastructureProduction`. An unknown target is treated as production |
 | HTTP and GraphQL | Calls with tokens per API area, timeouts, and a correlation header. Tokens never appear in output |
 | Checks | Status, shape, key fields, consistency. Failure messages name the step and the check, never a whole payload |
@@ -152,11 +157,11 @@ It lives in the BirkNext repo and is published as a NuGet package to the project
 
 - **Never production:** the library fails closed (section 7), and the generator refuses targets that are not QA, TT02, test or dev.
 - **Read-only in the proof of concept:** the generator refuses steps that change data, and the library refuses to send non-GET REST calls and GraphQL mutations while the flow is `ReadOnly`.
-- **Secrets:** only the test account's password, held as a secret variable in the test repo's pipeline. The repo contains no passwords or tokens, and BirkNext's own pipeline gets no QA secrets.
+- **Secrets:** only the test account's password, held as the secret `E2E_TEST_PASSWORD` in the Library variable group `M2lbE2eTests`. The repo contains no passwords or tokens, and BirkNext's own pipeline gets no QA secrets. BirkNext itself never reads, stores or logs a credential: git signs in through Git Credential Manager.
 - **Personal data:** test data is synthetic QA data (e.g. B022-0059). Reports mask other accounts.
-- **Write access for BirkNext:** limited to `m2lb-e2e-tests` (branches and PRs). Policy on `main` requires a PR and a green pipeline.
+- **Write access for BirkNext:** the tester's own git access to `M2lbE2eTests`; BirkNext only pushes `birknext/headless-e2e/...` branches (never `main`, never forced, no deleting refs). Policy on `main` requires a PR and a green pipeline; a refused push to `main` is shown as «main er beskyttet – riktig».
 
-## 9. Pipeline in `m2lb-e2e-tests`
+## 9. Pipeline in `M2lbE2eTests`
 
 ```yaml
 trigger: none
@@ -168,11 +173,13 @@ schedules:
 parameters:
   - name: environment
     default: qa
+variables:
+  - group: M2lbE2eTests            # Library variable group with the secret E2E_TEST_PASSWORD
 steps:
   - task: UseDotNet@2
   - script: dotnet test --logger "trx;LogFileName=headless-e2e.trx"
     env:
-      E2E_TEST_PASSWORD: $(testbruker01-password)   # secret variable / Key Vault
+      E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)   # a secret is not passed on by itself; mapped here only
       E2E_ENVIRONMENT: ${{ parameters.environment }}
   - task: PublishTestResults@2     # Tests tab in Azure DevOps
     inputs: { testResultsFormat: VSTest, testResultsFiles: "**/*.trx" }
@@ -181,6 +188,7 @@ steps:
 ```
 
 - **Verdict:** a failed or blocked nightly run is **only reported**: in the Tests tab, and in BirkNext after import. It creates no work items. The PR check still has to pass before BirkNext's PR can be merged.
+- **Secret:** the variable group `M2lbE2eTests` (Pipelines › Library) holds `E2E_TEST_PASSWORD` as a secret, and the pipeline must be given access to the group. The group name is a setting on Oppsett (default «M2lbE2eTests»). BirkNext shows the prerequisite as «Ikke bekreftet» until an imported TRX shows that the sign-in ran.
 - **Agent:** outside the scope of this design (D15).
 
 ## 10. Changes to existing BirkNext
@@ -201,7 +209,7 @@ Edits to existing files that cannot be avoided; they are additive and change no 
 - The user guide (Norwegian section + how-to journey) and `DocumentationCatalog`.
 
 New capabilities:
-- **Git writing:** commit, push a branch and open a PR in one configured repo. Git Sources only reads today.
+- **Git writing:** BirkNext clones/fetches the configured repo into its own working folder under `App_Data/headless-e2e/`, writes the files on a branch, shows the diff, and on «Godkjenn og send» commits and pushes **only the branch** with the machine's own git. Sign-in is git's own (Git Credential Manager); there is **no PAT** and BirkNext never reads, stores or logs a credential. It never pushes to `main` and never forces; hooks are off in the working folder. An earlier branch that is not merged yet is updated instead of making a second PR. The PR is opened from the button «Opprett pull request» (`…/pullrequestcreate?sourceRef=<branch>&targetRef=main`), with the title «Headless E2E: <n> flyter oppdatert (BirkNext <version>)» and the description to copy. The repository's access is «Ikke bekreftet» until the first push, then «Bekreftet (første push <date>)». Errors are plain: «Logg inn med git én gang på denne maskinen», «main er beskyttet – riktig». Git Sources only reads, as before.
 - **Results:** TRX is imported **from a file** only (the tester downloads the pipeline artifact and uploads it on «Resultater»). BirkNext reads no pipeline artifacts.
 
 ## 11. First proof of concept: «Barneprofil» (read-only)
@@ -224,10 +232,13 @@ Done when:
 ## 12. Prerequisites before the proof of concept
 
 1. Unattended sign-in works on AVD (fix `ae911e9e`). The user validates it there.
-2. `testbruker01` has a role in QA that can read B022-0059's profile (role and unit).
-3. The repo `m2lb-e2e-tests` exists, and BirkNext has write access limited to branches and PRs.
-4. An Azure Artifacts feed for `BirkNext.E2E.Runtime`.
-5. The secret variable for the test account's password in the test repo's pipeline.
+2. `testbruker01` has a role in QA that can read B022-0059's profile («M2LB Ajaybarn Anand», barnRegistreringId 04cc7cef-923b-39a9-c5cc-e9b681bef83a). Status: **«Bekreftet av bruker (manuelt)»** — it is verified only by the first green run.
+3. The repo `M2lbE2eTests` exists. Status: **«Opprettet – tilgang ikke bekreftet»** until the first push from BirkNext (git with Git Credential Manager on this machine; no PAT).
+4. ~~An Azure Artifacts feed~~ — not needed: the library is copied as source into `lib/` (section 7).
+5. The Library variable group `M2lbE2eTests` with the secret `E2E_TEST_PASSWORD` (Pipelines › Library), and the pipeline has access to the group. Status: «Ikke bekreftet» until an imported TRX shows the sign-in ran.
+6. A pipeline created from the generated `azure-pipelines.yml`, and branch policy on `main` (PR + green pipeline).
+
+BirkNext's Oversikt shows these rows; a row is never greener than what BirkNext itself saw.
 
 ## 13. Risks
 
@@ -237,7 +248,7 @@ Done when:
 | The test account's role differs from the tester's | Required role per flow; a 403 is Blokkert (role), not Feilet |
 | QA data changes (the child is gone or moved) | Test data in JSON, not in code; a check failure names the input key |
 | Hand edits in the generated repo | Drift check against `birknext.lock.json` (section 6) |
-| Duplicated sign-in logic drifts | One shared implementation (section 7, open point) |
+| Duplicated sign-in logic drifts | Shared contract test suite now; one shared implementation after the proof of concept (section 7) |
 | M2LB changes its API | Regenerate from the new source; the diff shows what changed |
 
 ## 14. Phases
@@ -257,5 +268,7 @@ Done when:
 | 3 | Failed nightly runs | Only reported; no work items (section 9) |
 | 4 | TRX import | From a file only (section 10) |
 | 5 | Branch and PR naming | `birknext/headless-e2e/<yyyyMMdd-HHmm>`, PR «Headless E2E: <n> flyter oppdatert (BirkNext <version>)» (section 6) |
+| 6 | Library delivery | Copied as source into `M2lbE2eTests/lib`, no feed (PoC). The lock holds a SHA-256 per file; the drift check covers `lib/` (section 7) |
+| 7 | Git access | No PAT: push with local git/GCM, PR opened from a prefilled link (section 10) |
 
 No open points remain in this design. The prerequisites in section 12 still apply.
