@@ -46,7 +46,18 @@ Since the paused full run (14 Dec), no Playwright journey has run on the newest 
 10. BirkNext's own test projects (Api.Tests, Web.Tests, PlaywrightTests) are still on xUnit v2 (2.5.3); the generated tests and the e2e solution are on xunit.v3 4.0.4.
 11. Two Web.Tests failures from earlier today's pushes (being fixed now): `RecommendedWorkflowEvidenceTests.Change_traceability_page_…` (FeatureVisibilityService not registered since 4a783e62) and `FrontendAnalysisContextSnapshotIdentityTests.IdentityForContext_FallsBackToProfileCopy…` (identity record changed with the sign-in engine).
 
-### 3.12 Skolenærvær form XML may not match the TT02 app's schema 🔧 (new, 14 Dec)
+### 3.12 Skolenærvær form XML may not match the TT02 app's schema ✅ (fixed in `fix/skn-form-xml`, 14 Dec)
+
+**Fixed, independent of the XSD version.** The form XML now follows the data model it is given, and the testflyt checks the app's live model before sending:
+- `E2eAltinnFormSchema` reads the app's form JSON schema, and also an XSD (for the test fixtures). It is the one parser for the pack and the testflyt.
+- `SkolenaervaerFormMap` is the only fixed part: it maps logical fields to element names. Nesting, order, namespace and value types come from the model.
+- Before Start, the integration testflyt reads the app's metadata and data model (two anonymous GETs). A missing, ambiguous or ill-fitting field, or a model that cannot be read, gives Blokkert. The reason names the field and the schema version, nothing is sent, and it never becomes Feilet.
+- A new XSD version needs no BirkNext change. Only a renamed or removed element needs a one-line update of the map.
+- Tested against v0.8.2, v2.0.0 altinn and v2.0.1 flat (`AIAssisted/xsd/`).
+- **What TT02 uses today (note only):** the app's OpenAPI (`SkolenaervaerType`) has the hours at the root, like v2.0.1 flat.
+- **Left as it is:** `AltinnContractEvolution.ProducerBoundary` lists the map's paths. A new app version may therefore be flagged as «needs review» in the contract-change review. A person accepts that change; no code change is needed.
+
+*Original finding:*
 
 The shared writer (`E2eAltinnFormXml`, used by both the pack and the integration testflyt) puts the hour fields at the top level, while `bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd` (MU's test data, `Buf.Meldingsutveksler.TestData/TestData/xsds/v3/xsd/`) nests them under `SkolenaervaerRegistrering`. Several versions exist (v0.8.2, v2.0.0, v2.0.1; `flat`, `altinn`, `m2lb` variants) across MU, M2LB (`MeldingsutvekslerReceiver/.../Skjema/`) and Terraform (`Terraform-iac-meldingsutveksler/xsd/v2`). The pack checks every path against the app's live schema before sending; the library does not.
 
