@@ -80,8 +80,9 @@ public static class E2eIntegrationSession
 
 /// <summary>
 /// One integration run at a time per child and period inside a test run (a second waits for the first). Across pipeline runs the limit is the
-/// pipeline itself: integration flows run only on the nightly schedule, once a night (azure-pipelines.yml), so two runs never overlap unless
-/// someone starts one by hand while the nightly run is going.
+/// pipeline itself: integration flows run only when Build.Reason is Schedule, once a night (azure-pipelines.yml); pull requests and runs started
+/// by hand filter them out. A read-only Altinn check across processes was looked at (missing things 3.6) and is not possible with the evidence:
+/// the app's API cannot list a party's instances, and the child and period are only inside each instance's form data (see the integration design).
 /// </summary>
 public static class E2eRunLock
 {
