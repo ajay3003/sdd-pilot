@@ -6,7 +6,12 @@
       "type": "QA",
       "frontendUrl": "https://m2lb-qa.example.no",
       "apiBaseUrl": "https://m2lb-qa.example.no",
-      "testAccount": "testbruker01@example.no"
+      "testAccount": "testbruker01@example.no",
+      "identities": {
+        "testbruker-begrenset": {
+          "account": "testbruker-begrenset@example.no"
+        }
+      }
     }
   },
   "inputs": {
@@ -33,6 +38,18 @@
       "source": "Test Data › Altinn syntetiske innsendere › skolenaervaer-reporter-default",
       "integrationFlows": true,
       "identifierVariable": "IDPORTEN_TEST_REPORTER_PID"
+    },
+    "kode6.barnRegistreringId": {
+      "value": "89a50460-128d-637f-4442-0a9f0ea79f25",
+      "source": "Test Data kode67-barn › kode6 › barnRegistreringId"
+    },
+    "kode7.barnRegistreringId": {
+      "value": "f16d5680-e4f6-d899-b8fd-41e8e04e04fc",
+      "source": "Test Data kode67-barn › kode7 › barnRegistreringId"
+    },
+    "negativ.birkId": {
+      "value": "B000-0000",
+      "source": "Test Data negative-verdier › ukjent-barn › birkId"
     },
     "skole.manglerBarn": {
       "value": "2efb4448-d4d3-a56b-ad13-3770b2a9f2f5",

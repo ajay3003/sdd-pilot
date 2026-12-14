@@ -51,6 +51,7 @@ steps:
     env:
       E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
       E2E_ENVIRONMENT: ${{ parameters.environment }}
+      E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET: $(E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET)
 
   - script: dotnet test tests/M2lbE2eTests.csproj --configuration Release --no-build --logger "trx;LogFileName=headless-e2e.trx" --results-directory $(Agent.TempDirectory)/TestResults
     displayName: Run headless E2E nightly (read flows and integration flows)
@@ -58,6 +59,7 @@ steps:
     env:
       E2E_TEST_PASSWORD: $(E2E_TEST_PASSWORD)
       E2E_ENVIRONMENT: ${{ parameters.environment }}
+      E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET: $(E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET)
       E2E_INTEGRATION_CHILD_PID: $(E2E_INTEGRATION_CHILD_PID)
       IDPORTEN_TEST_ACR: $(IDPORTEN_TEST_ACR)
       IDPORTEN_TEST_CLIENT_ID: $(IDPORTEN_TEST_CLIENT_ID)

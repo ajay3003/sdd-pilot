@@ -12,10 +12,10 @@ public static partial class HeadlessE2eSeedFlows
     public const string BarneprofilId = "hl-e2e:barneprofil";
     private const string Source = "Source:M2LB Frontend/src/M2LB.Frontend.Web/GraphQL";
 
-    /// <summary>Every shipped flow: the read flow «Barneprofil» and the first integration flow «Skolenærvær rapport».</summary>
-    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil(), SkolenaervaerLesing(), Skolenaervaer()];
+    /// <summary>Every shipped flow: the read flows «Barneprofil» and «Skolenærvær lesing», «Kode 6 og 7 synlighet» (Utkast) and the integration flow «Skolenærvær rapport».</summary>
+    public static IReadOnlyList<E2eFlow> All { get; } = [Barneprofil(), SkolenaervaerLesing(), Kode67Synlighet(), Skolenaervaer()];
 
-    /// <summary>The shipped flows that only read (phase 1–2).</summary>
+    /// <summary>The shipped read flows BirkNext approves on delivery (the others start as Utkast).</summary>
     public static IReadOnlyList<E2eFlow> ReadFlows { get; } = [Barneprofil(), SkolenaervaerLesing()];
 
     public static E2eFlow Barneprofil() => new(

@@ -193,7 +193,7 @@ public static class E2eIntegrationRules
 /// <summary>
 /// The test-data guard of integration flows (design section 7): a Start step may only use a child marked for integration flows in Test Data
 /// (a synthetic Test-Norge child, by alias, whose identifier comes from an environment variable). An ordinary QA child — a BirkId such as
-/// B022-0059, or any child not marked — is refused, as is a child whose identifier is not a synthetic test person or is the reporter itself.
+/// «Bnnn-nnnn», or any child not marked — is refused, as is a child whose identifier is not a synthetic test person or is the reporter itself.
 /// </summary>
 public static class E2eIntegrationTestData
 {

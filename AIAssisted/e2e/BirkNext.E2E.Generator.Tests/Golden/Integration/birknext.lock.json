@@ -20,7 +20,7 @@
       "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnClient.cs": "a6589ee85cd2cb013be36f7d1dbfb02946ac65256e17c9ecce3fc1daa4560cec",
       "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnGuard.cs": "5700c6e0df2cd29b968eb0900ecc29360d86b363663b008c41723619a67c355d",
       "lib/BirkNext.E2E.Runtime/Integration/E2eIdPortenTest.cs": "3c46751c8ebe1b2d63107ddd6d88cc8ff943174bc2954dd78c6e3c3fbaaf8e6e",
-      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegration.cs": "56603dcb656e535b8f3aadaf288926f51a5cb4887c4b725720b498613fef4378",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegration.cs": "4ea4ba90b75bd2bac640aff8e9f01ef18ed31f649b2409aa06f819a762515e7f",
       "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationRunner.cs": "5294b874ea7dbe1e1c8fce39678b62addd084834d0dc3f50db585a081f22ac67",
       "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationSession.cs": "82d584675ab5c9bafeae0740b246e609cea68a28dd19d51b2b11eca43064c35a",
       "lib/BirkNext.E2E.Runtime/SignIn/E2eHiddenSignIn.cs": "bc3f42d662750c3cb90a691b94f9f09c1f9d66149846838cb31d40453a269201",
@@ -45,6 +45,19 @@
         "2 Hent barneprofilen",
         "3 Barnets tjenester",
         "4 Barnets hendelser"
+      ]
+    },
+    {
+      "flowId": "hl-e2e:kode67-synlighet",
+      "name": "Kode 6 og 7 synlighet",
+      "file": "tests/Flows/Kode6Og7SynlighetTests.cs",
+      "test": "M2lbE2eTests.Flows.Kode6Og7SynlighetTests.Kode6Og7Synlighet",
+      "contentHash": "f935452ef11e0abb75c9bd5736bfcf66fccada204804091d5314a494136b428d",
+      "steps": [
+        "1 Testkontoen ser Kode 7-barnet",
+        "2 Uten gradert tilgang: Kode 7-barnet er skjult",
+        "3 Uten gradert tilgang: Kode 6-barnet er skjult",
+        "4 Ukjent BirkId gir tomt svar"
       ]
     },
     {
@@ -77,10 +90,11 @@
     }
   ],
   "files": {
-    "README.md": "4b8330ddbe5bd5c756bf33aab1aa6be5440af035af9ed2ba438eba429c3337ad",
-    "azure-pipelines.yml": "ade7545455c2f4b61ad59e2f12bdc133773706dcc6966b457e90486c09c7942b",
-    "testdata/qa.json": "a79ef38b5723489fe5935fbae5eee6289c36b610352e02d8753bf5bb456ff3b3",
+    "README.md": "463d1b9549d24989d12c29b47382fb2dddd3ecac6f1d083853345c9c694d7af9",
+    "azure-pipelines.yml": "d841a7ff6f6eca47569b3a5b43415dca2fd5af86603a0804766da27133f8836b",
+    "testdata/qa.json": "f16af066803a5f904f8013a4df23a58d5b48b453fef7f72eab8f216153356f2d",
     "tests/Flows/BarneprofilTests.cs": "1e776dc35d33d32a97f20a01f22febcf388c9bff8000ec435c66893e4d745f04",
+    "tests/Flows/Kode6Og7SynlighetTests.cs": "f935452ef11e0abb75c9bd5736bfcf66fccada204804091d5314a494136b428d",
     "tests/Flows/SkolenaervaerLesingTests.cs": "24c26d54a6219a9de5ae3bbd8ada88d203e6e2aea3dbd38bd8baf4581845c0d4",
     "tests/Flows/SkolenaervaerRapportTests.cs": "9c7e3ab42d5822ea423402fd90c33017fb2cc12de4ef40d81745ad5988d63f8d",
     "tests/M2lbE2eTests.csproj": "4a13b91cd48daeae50ae548822600ebb321f0e513e0846f0191d1369a0e9d130"

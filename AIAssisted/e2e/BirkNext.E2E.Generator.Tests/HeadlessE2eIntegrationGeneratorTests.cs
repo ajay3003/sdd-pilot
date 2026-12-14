@@ -17,10 +17,17 @@ internal static class IntegrationGoldenInput
         return data with
         {
             Altinn = new E2eAltinnTarget("TT02", ["buf/skolenaervaer"]),
+            Environments = new(StringComparer.Ordinal)
+            {
+                ["qa"] = data.Environments["qa"] with { Identities = new(StringComparer.Ordinal) { [HeadlessE2eSeedFlows.RestrictedIdentity] = new("testbruker-begrenset@example.no") } },
+            },
             Inputs = new(data.Inputs, StringComparer.Ordinal)
             {
                 [HeadlessE2eSeedFlows.ChildInput] = new("skolenaervaer-child-default", "Test Data › Altinn syntetiske barn › skolenaervaer-child-default", true, E2eIdPortenTestSettings.ChildVariable),
                 [HeadlessE2eSeedFlows.ChildRegistrationInput] = new("00000000-0000-4000-8000-000000000001", "Oppsett › integrasjonsbarnets barnRegistreringId"),
+                ["kode7.barnRegistreringId"] = new("f16d5680-e4f6-d899-b8fd-41e8e04e04fc", "Test Data kode67-barn › kode7 › barnRegistreringId"),
+                ["kode6.barnRegistreringId"] = new("89a50460-128d-637f-4442-0a9f0ea79f25", "Test Data kode67-barn › kode6 › barnRegistreringId"),
+                ["negativ.birkId"] = new("B000-0000", "Test Data negative-verdier › ukjent-barn › birkId"),
                 [HeadlessE2eSeedFlows.ReporterInput] = new("skolenaervaer-reporter-default", "Test Data › Altinn syntetiske innsendere › skolenaervaer-reporter-default", true, E2eIdPortenTestSettings.ReporterVariable),
             },
         };

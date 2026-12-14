@@ -111,6 +111,13 @@ public static class HeadlessE2eGenerator
                 }
             }
             if (step.Checks.Count == 0) problems.Add($"Steg {step.Number} har ingen sjekker.");
+            if (step.Identity is { Length: > 0 } identity && data is not null && data.Environments.Count > 0)
+            {
+                var primary = data.Environments.Values.Any(e => E2eIdentities.IsPrimary(identity, new E2eTarget(e.Name, e.Type, e.FrontendUrl, e.ApiBaseUrl, e.TestAccount)));
+                if (!primary && !E2eIdentities.IsValidName(identity)) problems.Add($"Steg {step.Number}: «{identity}» er ikke et gyldig identitetsnavn (små bokstaver, tall og bindestrek).");
+                else if (!primary && data.Environments.Values.All(e => e.Identities?.ContainsKey(identity) != true))
+                    problems.Add($"Steg {step.Number} logger inn som «{identity}», men identiteten er ikke satt opp. Legg den inn under Oppsett › Identiteter.");
+            }
             foreach (var c in step.Captures) captured.Add(c.Name);
         }
         return [.. problems.Distinct()];

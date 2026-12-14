@@ -1109,6 +1109,43 @@
           }
         ]
       }
+    },
+    {
+      "alias": "negative-verdier",
+      "label": "M2LB QA – verdier som aldri finnes (negative oppslag)",
+      "description": "Verdier som aldri finnes i M2LB, til negative oppslag i Headless E2E (forventet 404 eller tomt svar, aldri 5xx). BirkId B000-0000 deles aldri ut av M2LB, og barnRegistreringId er regnet ut fra den slik M2LB gjør; de er ikke oppdiktede barn. Bruk dem aldri som et ekte barn.",
+      "appliesTo": [
+        "m2lb",
+        "headless-e2e"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "ukjent-barn",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "BirkId",
+                "value": "B000-0000",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "BarnRegistreringId",
+                "value": "1d5d9444-66ca-8ef5-23d4-3c7a73db9802",
+                "required": true
+              },
+              {
+                "name": "finnesAldri",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
