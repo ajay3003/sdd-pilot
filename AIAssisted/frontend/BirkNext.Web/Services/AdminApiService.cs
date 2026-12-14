@@ -530,6 +530,7 @@ public class FeatureVisibilityDto
     [JsonPropertyName("apiQualityReview")]                 public bool ApiQualityReview                 { get; set; } = true;
     [JsonPropertyName("integrationQualityReview")]         public bool IntegrationQualityReview         { get; set; } = true;
     [JsonPropertyName("gatewayReview")]                    public bool GatewayReview                    { get; set; } = true;
+    [JsonPropertyName("infrastructureReview")]             public bool InfrastructureReview             { get; set; } = true;
     [JsonPropertyName("resilienceReview")]                 public bool ResilienceReview                 { get; set; } = true;
     [JsonPropertyName("messagingReview")]                  public bool MessagingReview                  { get; set; } = true;
     [JsonPropertyName("criticalE2ERegression")]            public bool CriticalE2ERegression            { get; set; } = true;

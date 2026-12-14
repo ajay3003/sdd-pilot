@@ -23,6 +23,8 @@ public static class FeatureVisibilityFixture
         ("ApiQualityReview", "API Quality Review", true), ("IntegrationQualityReview", "Integration Quality Review", true),
         // 2026-12-14: Verktøy → Gateway Review, on by default.
         ("GatewayReview", "Gateway Review", true),
+        // 2026-12-14: Verktøy → Infrastructure Review, on by default.
+        ("InfrastructureReview", "Infrastructure Review", true),
         // 2026-12-14: Verktøy → Resilience, on by default like the other tools.
         ("ResilienceReview", "Resilience", true),
         ("MessagingReview", "Messaging Review", true), // 2026-12-14: Verktøy → Messaging Review, on by default
@@ -74,12 +76,12 @@ public sealed class FeatureVisibilityInventoryTests
         var inv = Real();
 
         inv.Issues.Should().BeEmpty("every entry opens a page, every switch with an effect gates an entry, every page is in the sidebar or classified");
-        inv.SwitchCount.Should().Be(33, "26 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience, Story Closure Check, Messaging Review and Gateway Review added 2026-12-14)");
+        inv.SwitchCount.Should().Be(34, "27 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience, Story Closure Check, Messaging Review, Gateway Review and Infrastructure Review added 2026-12-14)");
         inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)).Should().OnlyContain(s => s.HasEffect,
             "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
         inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");
         inv.PlatformCount.Should().Be(4);
-        inv.Entries.Should().HaveCount(64, "sidebar rows (+1 Gateway Review 2026-12-14; +1 Resilience 2026-12-14; +1 Story Closure Check 2026-12-14; +1 Messaging Review 2026-12-14; −1 Logging, now a System Settings section 2026-12-13; −1 Skolenærvær Testing, now an Integration Quality Review tab 2026-12-11; −1 M01 – Gradert tilgang (Kode 6/7), now a testplan in API Quality Review 2026-12-11; −1 Contract Testing, now an API Quality Review tab 2026-12-11; +1 Logging 2026-12-11; −1 Integrasjonstesting, retired 2026-12-06; Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 Privacy Impact Explorer 2026-12-06)");
+        inv.Entries.Should().HaveCount(65, "sidebar rows (+1 Infrastructure Review 2026-12-14; +1 Gateway Review 2026-12-14; +1 Resilience 2026-12-14; +1 Story Closure Check 2026-12-14; +1 Messaging Review 2026-12-14; −1 Logging, now a System Settings section 2026-12-13; −1 Skolenærvær Testing, now an Integration Quality Review tab 2026-12-11; −1 M01 – Gradert tilgang (Kode 6/7), now a testplan in API Quality Review 2026-12-11; −1 Contract Testing, now an API Quality Review tab 2026-12-11; +1 Logging 2026-12-11; −1 Integrasjonstesting, retired 2026-12-06; Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 Privacy Impact Explorer 2026-12-06)");
         inv.Entries.Select(e => e.Route).Should().Contain(["manual-testing", "manual-testing/discover", "all-modules", "integration-journeys",
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans"]);
         inv.HiddenEntries.Should().Be(6);
@@ -96,6 +98,7 @@ public sealed class FeatureVisibilityInventoryTests
     [InlineData("GeneratedDocumentationExplorer", "generated-documentation-explorer")]
     [InlineData("ResilienceReview", "resilience-review")]
     [InlineData("MessagingReview", "messaging-review")]
+    [InlineData("InfrastructureReview", "infrastructure-review")]
     public void A_switch_gates_its_own_entry(string key, string route)
     {
         var inv = Real();

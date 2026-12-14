@@ -332,6 +332,7 @@
         <Button Href="/user-guide#finn-qa-adresser" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">19 QA-adresser fra Terraform</Button>
         <Button Href="/user-guide#tt-story-closure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">20 Lukke brukerhistorie</Button>
         <Button Href="/user-guide#tt-gateway" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">21 Røyktest proxyen</Button>
+        <Button Href="/user-guide#tt-infrastructure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">22 Røyktest infrastrukturen</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -816,6 +817,17 @@
             <Step Title="Les rutene og endringene" Where="«Routes» → miljø (for eksempel QA)" Result="Rutene med policy, destinasjon og fil:linje; «Changes since the previous import» viser hva som er nytt eller løsere.">En løsere policy eller en ny destinasjon er markert «Attention».</Step>
             <Step Title="Velg QA og kjør sjekkene" Where="Toppfeltet → Target Environment «QA»; så «Checks» → «Run checks»" Result="«N passed · N failed · N warnings · N not run», én rad per sjekk.">Skriv inn p95-grensen hvis ytelsen skal bedømmes. Bare sikre GET-kall sendes, og aldri til produksjon. «Show call» viser forespørsel og svar.</Step>
             <Step Title="Registrer i testplanen" Where="«Testplans» → «Record in testplans»" Result="«Recorded N results: X passed, Y failed» i «Proxy røyktest».">Robusthet i QA er manuell: registrer den for hånd i testplanen.</Step>
+        </StepList>
+    </Card>
+
+    @* 2026-12-14: Infrastructure Review — check the Terraform against QA, then smoke-test the infrastructure in QA. *@
+    <Card id="tt-infrastructure" Title="22 · Røyktest infrastrukturen etter en Terraform-endring (Infrastructure Review)" HeadingLevel="3" Icon="IconName.Cloud" Color="UiColor.Accent" Class="ug-howto-card">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen" Where="Prosjektkilder" WhereHref="/project-import" Result="Kilden med Terraform er analysert.">Som i <a href="/user-guide#tt-import">1</a>. Terraform leses ved import; en eldre import må importeres på nytt for at helsesjekkene skal leses.</Step>
+            <Step Title="Sjekk Target Environments" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments" Result="QA (og TT02) har Frontend-URL, REST-adresse og Health endpoint.">Se <a href="/user-guide#finn-qa-adresser">19</a> for å finne QA-adressene i Terraform. Produksjon sammenlignes aldri.</Step>
+            <Step Title="Se om verktøyet er klart" Where="Verktøy → Infrastructure Review → «Overview»" WhereHref="/infrastructure-review" Result="«Ready», «Ready with limits» eller «Not ready», og én rad per sjekk.">«Not stated in Terraform» er en begrensning, ikke en godkjenning.</Step>
+            <Step Title="Les sjekkene" Where="«Checks» → miljø «QA»" WhereHref="/infrastructure-review?view=checks" Result="Hver rad med fil:linje, hva den betyr og hva du gjør; «Differs» og «Attention» først.">En adresse som er forskjellig fra Target Environment, rettes i Target Environments eller meldes til utviklerne. En hemmelighet vises bare med nøkkelnavnet.</Step>
+            <Step Title="Kjør røyktesten i QA" Where="«Testplan» → «Open the testplan»" WhereHref="/infrastructure-review?view=testplan" Result="«Infrastruktur røyktest i QA» med fem testtilfeller; resultatet vises på Testplan-fanen.">Kjør testtilfellene i QA og registrer resultatet. Story Closure Check teller bare et bestått resultat i QA etter merge.</Step>
         </StepList>
     </Card>
 </section>

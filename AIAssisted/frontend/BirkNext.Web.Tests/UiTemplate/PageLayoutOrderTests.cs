@@ -97,6 +97,7 @@ public sealed class PageLayoutOrderTests
     [InlineData("Pages/PerformanceTestReview.razor")]
     [InlineData("Pages/PipelineReview.razor")]
     [InlineData("Pages/GatewayReview.razor")]
+    [InlineData("Pages/InfrastructureReview.razor")]
     [InlineData("Pages/ResilienceReview.razor")]
     [InlineData("Pages/MessagingReview.razor")]
     [InlineData("Pages/DependencyReview.razor")]
@@ -112,7 +113,7 @@ public sealed class PageLayoutOrderTests
     public void The_tool_routes_are_the_pages_with_readiness()
     {
         BirkNext.Web.Services.WorkspaceViews.ToolRoutes.Should().Equal("api-quality-review", "integration-quality-review", "frontend-quality-review",
-            "performance-test-review", "pipeline-review", "gateway-review", "resilience-review", "messaging-review", "dependency-review"); // a new Verktøy page gets a row above and in the theory before it
+            "performance-test-review", "pipeline-review", "infrastructure-review", "gateway-review", "resilience-review", "messaging-review", "dependency-review"); // a new Verktøy page gets a row above and in the theory before it
     }
 
     [Fact]

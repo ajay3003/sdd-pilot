@@ -58,6 +58,7 @@ public class FeatureVisibilityService
     public bool IntegrationQualityReview   => _flags.IntegrationQualityReview;
     /// <summary>2026-12-14: Verktøy → Gateway Review (on unless switched off in Feature Visibility).</summary>
     public bool GatewayReview              => _flags.GatewayReview;
+    public bool InfrastructureReview       => _flags.InfrastructureReview;
     /// <summary>2026-12-14: Verktøy → Resilience (on unless switched off in Feature Visibility). Gates the menu rows and the page itself.</summary>
     public bool ResilienceReview           => _flags.ResilienceReview;
     public bool MessagingReview            => _flags.MessagingReview;
