@@ -181,7 +181,7 @@ public sealed class ProjectImportPipelineTests : IAsyncLifetime
         events.Should().Contain(e => e.Kind == ProjectImportCommitEventKind.Progress && e.Stage == "Analyzing source structure");
         events.Should().Contain(e => e.Kind == ProjectImportCommitEventKind.Progress && e.Stage == "Saving source snapshot");
         events.Where(e => e.StageCount is not null).Select(e => (e.StageNumber, e.StageCount)).Should()
-            .Equal(Enumerable.Range(1, 19).Select(stage => ((int?)stage, (int?)19)), "the source-analysis updates reflect the 19 real analyzer stages (project glossary and UI source included)");
+            .Equal(Enumerable.Range(1, 20).Select(stage => ((int?)stage, (int?)20)), "the source-analysis updates reflect the 20 real analyzer stages (project glossary, UI source and HTTP resilience included), each «n of 20»");
         events[^1].Kind.Should().Be(ProjectImportCommitEventKind.Completed);
         events[^1].Result!.Source.State.Should().Be(ProjectImportSourceState.Created);
         events.Take(events.Count - 1).Should().OnlyContain(e => e.Kind == ProjectImportCommitEventKind.Progress,

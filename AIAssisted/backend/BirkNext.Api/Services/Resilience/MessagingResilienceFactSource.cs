@@ -80,14 +80,11 @@ public sealed partial class MessagingResilienceFactSource(IMemoryCache? cache = 
         ? "1 messaging endpoint left out because it may belong to production."
         : $"{count} messaging endpoints left out because they may belong to production.";
 
-    /// <summary>A queue or topic name, or a settings file it comes from (appsettings.Production.json, prod.tfvars), that may belong to production
-    /// (the Infrastructure rule). A handler's class name is not an environment, so «handler …» facts are judged by their settings files only.</summary>
+    /// <summary>A queue or topic name, or a settings or variable file it comes from, that may belong to production (the shared Infrastructure
+    /// rule decides which files count and which names are marked). A handler's class name is not an environment, so «handler …» facts are
+    /// judged by their settings files only.</summary>
     public static bool MayBeProduction(MessagingResilienceFact f) =>
-        (f.Kind != "Handler" && InfrastructureProduction.Marked(f.Endpoint)) || f.Evidence.Any(e => SettingsFile(e.File) && InfrastructureProduction.Marked(System.IO.Path.GetFileName(e.File)));
-
-    private static bool SettingsFile(string file) =>
-        file.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".tfvars", StringComparison.OrdinalIgnoreCase)
-        || file.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".yml", StringComparison.OrdinalIgnoreCase);
+        (f.Kind != "Handler" && InfrastructureProduction.Marked(f.Endpoint)) || f.Evidence.Any(e => InfrastructureProduction.MarkedSettingsFile(e.File));
 
     /// <summary>One Messaging Review fact as a Messaging-layer <see cref="ResilienceFact"/> (the same in every environment: «*»).</summary>
     /// <param name="receiver">The service that listens on what this endpoint sends to, when another service of the source does.</param>

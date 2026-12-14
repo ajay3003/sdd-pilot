@@ -224,6 +224,10 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         return (await AnalyzeValidatedAsync(environmentId, integrationId, name, bytes, result.Workspace!, ct), null);
     }
 
+    /// <summary>How many progress stages <see cref="AnalyzeValidatedAsync"/> reports (one per ReportProgressAsync call, «Saving source snapshot»
+    /// included). Adding or removing a stage changes this number; the streamed-commit test checks every stage number against it.</summary>
+    internal const int AnalysisStageCount = 20;
+
     /// <summary>Analyzes a validated workspace into a new immutable snapshot. Project Import passes its provenance (import identity and archive
     /// fingerprint shared with the imported artifacts); a standalone upload passes none. A Source Analysis snapshot needs no Target Environment
     /// and is stored without one (<see cref="NoEnvironment"/>); only the legacy per-integration snapshots keep the environment they were uploaded for.</summary>
@@ -423,7 +427,7 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         Task ReportProgressAsync(string stage, string detail) => reportProgress is null ? Task.CompletedTask : reportProgress(new BirkNext.ProjectImport.ProjectImportCommitEvent
         {
             Kind = BirkNext.ProjectImport.ProjectImportCommitEventKind.Progress, StageNumber = ++reportedStage,
-            StageCount = 19, Stage = stage, Detail = detail,
+            StageCount = AnalysisStageCount, Stage = stage, Detail = detail,
         });
     }
 

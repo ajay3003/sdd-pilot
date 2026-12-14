@@ -39,6 +39,16 @@ public static class InfrastructureProduction
         return false;
     }
 
+    /// <summary>Whether a path is a settings or variable file (appsettings*.json, *.yaml/*.yml, a Terraform variable file) whose file name
+    /// carries a production marker (appsettings.Production.json, prod.tfvars). Consumers ask this rule instead of knowing Terraform file types.</summary>
+    public static bool MarkedSettingsFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var settings = path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tfvars", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase);
+        return settings && Marked(System.IO.Path.GetFileName(path));
+    }
+
     /// <summary>Whether an environment is production (its normalized kind or its raw label).</summary>
     public static bool IsProduction(SourceEnvironmentLabel? environment) =>
         environment is { } e && (e.Kind == SourceEnvironmentKind.Production || Marked(e.Raw));
