@@ -37,7 +37,7 @@ public sealed record HeadlessE2eDraftStep(
 /// <see cref="Bindings"/>: an input of the case the flow feeds from an earlier step instead («barnRegistreringId» → variable «barnId»).
 /// </summary>
 public sealed record HeadlessE2eDraftCase(
-    string PlanId,
+    Guid PlanId,
     string PlanName,
     string CaseId,
     string? StableId,

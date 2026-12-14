@@ -142,6 +142,9 @@ public sealed record HeadlessE2eStepView(int Number, string Name, string ApiArea
     public int? ExpectStatus { get; init; }
     /// <summary>The named identity the step signs in as; null = the test account.</summary>
     public string? Identity { get; init; }
+    /// <summary>2026-12-14 (Testflyt): the case the step refers to («US51990-01»), its testplan, and the inputs the flow feeds from earlier steps.</summary>
+    public BirkNext.HeadlessE2E.TestflowCoverView? Case { get; init; }
+    public IReadOnlyList<string> Bindings { get; init; } = [];
 }
 
 /// <summary>One check of a step: its text, whether it is on, and why BirkNext proposed it.</summary>
@@ -185,6 +188,15 @@ public sealed record HeadlessE2eFlowView(string FlowId, string Name, string Desc
     public string? RunReference { get; init; }
     /// <summary>«2 av 7 stadier kan observeres».</summary>
     public string? Coverage { get; init; }
+    /// <summary>2026-12-14 (Testflyt): the Technical Testing cases the steps refer to («Dekker: US51990-01, SN-API-07 …»).</summary>
+    public IReadOnlyList<BirkNext.HeadlessE2E.TestflowCoverView> Covers { get; init; } = [];
+    /// <summary>2026-12-14 (Testflyt): a protected («felles») flow from BirkNext — read-only; «Lag kopi» to change it.</summary>
+    public bool Protected { get; init; }
+    /// <summary>2026-12-14 (Testflyt): the flow is «Utdatert» because a case it refers to changed, moved, was removed or deleted:
+    /// «Oppdater fra testtilfellet» (not «Oppdater fra nyeste kall»).</summary>
+    public bool OutdatedByCase { get; init; }
+    /// <summary>2026-12-14 (Testflyt): the shipped flow differs from BirkNext's version: «Tilbakestill til BirkNext-versjonen» is offered.</summary>
+    public bool CanReset { get; init; }
 }
 
 /// <summary>A saved real call (AQR › Real calls) offered for a new flow. <see cref="Refusal"/> says why it cannot be a step (it changes data …).</summary>

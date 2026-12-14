@@ -894,6 +894,7 @@ builder.Services.AddSingleton<BirkNext.Api.Services.HeadlessE2E.IHeadlessE2eGit>
     sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect().Path, sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>().HooksFolder));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.IHeadlessE2eGit>(),
     sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+builder.Services.AddScoped<BirkNext.Api.Services.HeadlessE2E.ITestflowCaseSource, BirkNext.Api.Services.HeadlessE2E.TestplanTestflowCaseSource>();
 builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eService(
     sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>(), sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter>(),
     sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),

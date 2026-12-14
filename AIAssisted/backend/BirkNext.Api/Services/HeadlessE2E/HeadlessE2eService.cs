@@ -169,7 +169,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     {
         var flow = record.Draft.ToFlow();
         var (data, inputProblems) = Inputs([flow]);
-        var outdated = HeadlessE2eFlowRules.Outdated(record, CallsOf(record.ProfileId));
+        var outdated = OutdatedOf(record);
         var state = HeadlessE2eFlowRules.State(record, outdated);
         var problems = Problems(record, flow, data, inputProblems, flow.Integration is null ? null : AltinnTarget());
         var last = runs.Select(run => (run, result: run.Flows.FirstOrDefault(f => f.FlowId == flow.FlowId)))
@@ -180,7 +180,11 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
             record.ApprovedBy is { } by && state != HeadlessE2eFlowState.Utkast ? by : "Ikke godkjent",
             [.. record.Draft.Inputs.Where(i => flow.Inputs.Any(f => f.Key == i.Key))
                 .Select(i => new HeadlessE2eInputView(i.Key, i.Description, i.TestDataReference, data.GetValueOrDefault(i.Key)?.Value, inputProblems.GetValueOrDefault(i.Key)))],
-            [.. record.Draft.Steps.Select((d, n) => StepView(flow.Steps[n], d, calls))],
+            [.. record.Draft.Steps.Select((d, n) => StepView(flow.Steps[n], d, calls) with
+            {
+                Case = d.Case is { } c ? new TestflowCoverView(n + 1, c.Display, c.Title, c.PlanId, c.PlanName, c.CaseId) : null,
+                Bindings = [.. (d.Case?.Bindings ?? new Dictionary<string, string>()).Select(b => $"{b.Key} ← {{var:{b.Value}}}")],
+            })],
             [.. (flow.NotCovered ?? []).Select(n => new HeadlessE2eNotCoveredView(n.Number, n.Name, n.Reason))],
             problems)
         {
@@ -197,6 +201,8 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
                 : null,
             RunReference = flow.Integration?.RunReference,
             Coverage = flow.Integration is { } cov ? HeadlessE2eResultMapper.CoverageText(cov) : null,
+            Covers = Covers(record.Draft), Protected = record.Protected, OutdatedByCase = CaseOutdated(record) is not null,
+            CanReset = record.SeedId is not null && record.Draft.ContentHash() != record.SeedHash,
         };
     }
 
@@ -331,6 +337,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     {
         var record = Records().FirstOrDefault(r => r.Draft.FlowId == flowId);
         if (record is null) return new(false, "Flyten finnes ikke.", null, []);
+        if (record.Protected) return new(false, "Testflyten er felles og kan ikke endres.", FlowView(flowId), ["Testflyten er felles (Fra BirkNext · felles). Bruk «Lag kopi» for å endre den."]);
         var errors = new List<string>();
         var name = (edit.Name ?? "").Trim();
         if (name.Length is 0 or > 80) errors.Add("Gi flyten et navn (høyst 80 tegn).");
@@ -414,7 +421,9 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
             return new(false, "Bekreft at flyten oppretter data.", view, ["Kryss av for «Denne flyten oppretter data» for å godkjenne en integrasjonsflyt."]);
         // Never approved silently over a changed operation: «Oppdater fra nyeste kall» shows the difference and makes the flow an Utkast first.
         if (view.State == HeadlessE2eFlowState.Utdatert)
-            return new(false, "Oppdater fra nyeste kall først.", view, ["Flyten er utdatert. Bruk «Oppdater fra nyeste kall», se forskjellen og godkjenn deretter."]);
+            return view.OutdatedByCase
+                ? new(false, "Oppdater fra testtilfellet først.", view, ["Testflyten er utdatert. Bruk «Oppdater fra testtilfellet», se forskjellen og godkjenn deretter."])
+                : new(false, "Oppdater fra nyeste kall først.", view, ["Flyten er utdatert. Bruk «Oppdater fra nyeste kall», se forskjellen og godkjenn deretter."]);
         var draft = record.Draft;
         var now = clock.GetUtcNow();
         store.Update(s => s with
@@ -429,6 +438,8 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     public bool Delete(string flowId)
     {
         if (Records().All(r => r.Draft.FlowId != flowId)) return false;
+        // 2026-12-14 (Testflyt): a protected («felles») flow is read-only; it leaves only through BirkNext.
+        if (Records().First(r => r.Draft.FlowId == flowId).Protected) return false;
         store.Update(s => s with { Flows = [.. s.Flows.Where(f => f.Draft.FlowId != flowId)] });
         return true;
     }
@@ -447,7 +458,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
         problems = [];
         var records = Records();
         var s = store.Read();
-        var approved = records.Where(r => HeadlessE2eFlowRules.State(r, HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId))) == HeadlessE2eFlowState.Godkjent)
+        var approved = records.Where(r => HeadlessE2eFlowRules.State(r, OutdatedOf(r)) == HeadlessE2eFlowState.Godkjent)
             .Select(r => r.Draft.ToFlow()).ToList();
         var (values, inputProblems) = Inputs(approved);
         problems.AddRange(inputProblems.Values);
@@ -462,7 +473,12 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
             Inputs = values,
             Altinn = approved.Any(f => f.Integration is not null) ? AltinnTarget() : null,
         };
-        var input = new HeadlessE2eGeneratorInput(approved, data, new HeadlessE2eGeneratorSettings(RepositoryName(s.RepositoryUrl), s.TargetBranch, BirkNextVersion, s.VariableGroup));
+        // 2026-12-14 (Testflyt): the cases the approved flows' steps refer to, with the content hash each step was made from (written to the lock).
+        var cases = records.Where(r => approved.Any(f => f.FlowId == r.Draft.FlowId) && r.Draft.Steps.Any(st => st.Case is not null))
+            .ToDictionary(r => r.Draft.FlowId, r => (IReadOnlyList<HeadlessE2eCaseReference>)[.. r.Draft.Steps.Select((st, i) => (st, n: i + 1)).Where(x => x.st.Case is not null)
+                .Select(x => new HeadlessE2eCaseReference { Step = x.n, CaseId = x.st.Case!.Display, Plan = x.st.Case.PlanName, ContentHash = x.st.Case.ContentHash })], StringComparer.Ordinal);
+        var input = new HeadlessE2eGeneratorInput(approved, data, new HeadlessE2eGeneratorSettings(RepositoryName(s.RepositoryUrl), s.TargetBranch, BirkNextVersion, s.VariableGroup),
+            cases.Count == 0 ? null : cases);
         problems.AddRange(HeadlessE2eGenerator.Validate(input).Select(r => r.FlowId is null ? r.Text : $"{r.FlowId}: {r.Text}"));
         return problems.Count > 0 ? null : input;
     }
@@ -500,7 +516,7 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
 
     /// <summary>The flows that are not generated, and why: only approved flows that are not outdated are written to the repository.</summary>
     public IReadOnlyList<string> NotGenerated() =>
-        [.. Records().Select(r => (r, outdated: HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId))))
+        [.. Records().Select(r => (r, outdated: OutdatedOf(r)))
             .Select(x => (x.r, state: HeadlessE2eFlowRules.State(x.r, x.outdated)))
             .Where(x => x.state != HeadlessE2eFlowState.Godkjent)
             .Select(x => $"{x.r.Draft.Name}: {(x.state == HeadlessE2eFlowState.Utdatert ? "Utdatert" : "Utkast")} – godkjenn flyten under Flyter for å generere den.")];
@@ -520,9 +536,12 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
         if (preview.Status != TestResultImportStatus.Valid) return new(false, $"Filen ble ikke importert: {preview.Error}", null);
         var run = HeadlessE2eResultMapper.Map(preview, Flows, RepositoryName(store.Read().RepositoryUrl), clock.GetUtcNow(), HeadlessE2eResultMapper.TrxTextMessages(bytes));
         store.Update(s => s with { Runs = [run, .. s.Runs] });
+        // 2026-12-14 (Testflyt): each case a step refers to gets the step's result «fra testflyt» (never replacing a manual result).
+        var toCases = await RecordCaseResultsAsync(run, ct);
         AddHistory(run.Flows.Where(f => f.Message != HeadlessE2eResultMapper.NotInFile).Select(f => new HeadlessE2eHistoryEvent(f.FlowId, run.ImportedAt, "Resultat",
             $"Resultat importert ({run.FileName}): {StatusText(f.Status)}")));
-        return new(true, $"Importert: {run.Flows.Count(f => f.Status != HeadlessE2eStatus.IkkeKjort || f.Message != HeadlessE2eResultMapper.NotInFile)} flyt(er) fra {run.FileName}.", run);
+        return new(true, $"Importert: {run.Flows.Count(f => f.Status != HeadlessE2eStatus.IkkeKjort || f.Message != HeadlessE2eResultMapper.NotInFile)} flyt(er) fra {run.FileName}."
+            + (toCases > 0 ? $" {toCases} testtilfelle{(toCases == 1 ? "" : "r")} fikk resultatet «fra testflyt»." : ""), run);
     }
 
     public IReadOnlyList<HeadlessE2eRunView> Runs()

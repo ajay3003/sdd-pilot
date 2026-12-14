@@ -22,6 +22,9 @@ public sealed record HeadlessE2eState
     public List<HeadlessE2eRunView> Runs { get; init; } = [];
     /// <summary>Phase 2: every flow (seeded, from saved calls, by hand) with its source and approval.</summary>
     public List<HeadlessE2eFlowRecord> Flows { get; init; } = [];
+    /// <summary>2026-12-14 (Testflyt): the project whose testplans the testflyter refer to (the last project the page was opened with), so
+    /// generation and a TRX import read the same cases.</summary>
+    public string? TestflowProject { get; init; }
     /// <summary>The seed flows BirkNext has added once (the seeding rule: a deleted seed is not added again until «Gjenopprett manglende»).</summary>
     public List<string> AppliedSeeds { get; init; } = [];
     /// <summary>Integration flows: the synthetic child (Test Data › Altinn alias; never its identifier), whether the user marked it as reserved for
@@ -57,6 +60,8 @@ public sealed record HeadlessE2eFlowRecord
     public DateTimeOffset? ApprovedAt { get; init; }
     public string? ApprovedHash { get; init; }
     public List<string> Notes { get; init; } = [];
+    /// <summary>2026-12-14 (Testflyt): a protected («felles») flow from BirkNext — read-only; «Lag kopi» to change it.</summary>
+    public bool Protected { get; init; }
 }
 
 /// <summary>App_Data/headless-e2e/state.json, plus the working clone of M2lbE2eTests in App_Data/headless-e2e/repository.</summary>

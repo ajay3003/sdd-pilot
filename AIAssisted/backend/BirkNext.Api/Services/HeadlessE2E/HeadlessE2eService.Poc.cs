@@ -179,7 +179,7 @@ public sealed partial class HeadlessE2eService
             var text = group.Key == "Seeded" ? "Levert med BirkNext" : HeadlessE2eFlowRules.SourceText(group.First().Origin);
             groups.Add(new(group.Key, text, [.. group.Select(r =>
             {
-                var state = HeadlessE2eFlowRules.State(r, HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId)));
+                var state = HeadlessE2eFlowRules.State(r, OutdatedOf(r));
                 var last = s.Runs.Select(run => run.Flows.FirstOrDefault(f => f.FlowId == r.Draft.FlowId)).FirstOrDefault(f => f is not null && f.Message != HeadlessE2eResultMapper.NotInFile);
                 var history = s.History.Where(h => h.FlowId == r.Draft.FlowId).ToList();
                 if (history.All(h => h.Kind != "Laget"))
@@ -205,7 +205,7 @@ public sealed partial class HeadlessE2eService
         var records = Records();
         if (records.Count == 0)
             return new("flow", "Lag en flyt", "Det finnes ingen flyter. Lag en fra lagrede kall, fra kode eller for hånd.", "Åpne Flyter", FlowsHref, 2, of);
-        var states = records.Select(r => (r, state: HeadlessE2eFlowRules.State(r, HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId))))).ToList();
+        var states = records.Select(r => (r, state: HeadlessE2eFlowRules.State(r, OutdatedOf(r)))).ToList();
         if (states.All(x => x.state != HeadlessE2eFlowState.Godkjent))
         {
             var first = states.First();
@@ -378,7 +378,7 @@ public sealed partial class HeadlessE2eService
             s.Target is not null ? new("environment", "QA-miljøet", HeadlessE2eCheckState.Ok, $"{s.Target.Name} ({s.Target.ApiBaseUrl}).")
                 : new("environment", "QA-miljøet", HeadlessE2eCheckState.Problem, "Ikke valgt.", "Velg QA-miljøet under Oppsett.", SetupHref),
         };
-        var approved = Records().Where(r => HeadlessE2eFlowRules.State(r, HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId))) == HeadlessE2eFlowState.Godkjent).Select(r => r.Draft.ToFlow()).ToList();
+        var approved = Records().Where(r => HeadlessE2eFlowRules.State(r, OutdatedOf(r)) == HeadlessE2eFlowState.Godkjent).Select(r => r.Draft.ToFlow()).ToList();
         var (_, problems) = Inputs(approved);
         items.Add(problems.Count == 0
             ? new("testdata", "Test Data for godkjente flyter", HeadlessE2eCheckState.Ok, approved.Count == 0 ? "Ingen godkjente flyter ennå." : $"Alle innganger i {approved.Count} godkjente flyt(er) har verdi.")
@@ -407,7 +407,7 @@ public sealed partial class HeadlessE2eService
         var records = Records();
         var generated = prepared.Generated.Lock.Flows.Select(f => f.FlowId).ToList();
         var notApproved = generated.Where(id => records.FirstOrDefault(r => r.Draft.FlowId == id) is not { } r
-            || HeadlessE2eFlowRules.State(r, HeadlessE2eFlowRules.Outdated(r, CallsOf(r.ProfileId))) != HeadlessE2eFlowState.Godkjent).ToList();
+            || HeadlessE2eFlowRules.State(r, OutdatedOf(r)) != HeadlessE2eFlowState.Godkjent).ToList();
         items.Add(notApproved.Count == 0
             ? new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Ok, $"{generated.Count} flyt(er), alle godkjent slik de er.")
             : new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Problem, $"Ikke godkjent (eller endret etterpå): {string.Join(", ", notApproved)}.", "Godkjenn flytene og generer på nytt.", FlowsHref));

@@ -11,8 +11,25 @@ namespace BirkNext.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/headless-e2e")]
-public sealed class HeadlessE2eController(HeadlessE2eService service) : ControllerBase
+public sealed class HeadlessE2eController(HeadlessE2eService service, ITestflowCaseSource? cases = null) : ControllerBase,
+    Microsoft.AspNetCore.Mvc.Filters.IAsyncActionFilter
 {
+    /// <summary>
+    /// 2026-12-14 (Testflyt): before every action, the selected project's testplans are read (<c>?project=</c>, else the project the page was last
+    /// opened with), so a flow whose steps refer to cases gets its state («Utdatert» …) from the cases as they are now. Unreadable = not read:
+    /// such flows are then never «Godkjent» (never greener).
+    /// </summary>
+    [NonAction]
+    public async Task OnActionExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context, Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
+    {
+        if (cases is not null && service.TestflowProject(Request.Query["project"].FirstOrDefault()) is { } project)
+        {
+            try { service.UseCases(new TestflowCaseContext(project, await cases.PlansAsync(project, HttpContext.RequestAborted), cases)); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { service.UseCases(null); }
+        }
+        await next();
+    }
+
     public const int MaxTrxBytes = 20 * 1024 * 1024;
 
     [HttpGet("overview")]
@@ -82,6 +99,27 @@ public sealed class HeadlessE2eController(HeadlessE2eService service) : Controll
 
     [HttpPut("pipeline-created")]
     public IActionResult PipelineCreated([FromQuery] bool created = true) { service.ConfirmPipeline(created); return NoContent(); }
+
+    // ── Testflyt (2026-12-14) ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The project's testplans with each case's «Klar for generering» and the testflyter that use it.</summary>
+    [HttpGet("testflow-cases")]
+    public ActionResult<BirkNext.HeadlessE2E.TestflowCasesView> TestflowCases() => Ok(service.CaseOverview());
+
+    [HttpPost("flows/from-cases")]
+    public ActionResult<HeadlessE2eProposeResult> FromCases([FromBody] BirkNext.HeadlessE2E.TestflowFromCasesRequest request) => Ok(service.ProposeFromCases(request));
+
+    [HttpGet("flows/{flowId}/case-refresh")]
+    public ActionResult<HeadlessE2eRefreshPreview> CaseRefreshPreview(string flowId) => Ok(service.CaseRefreshPreview(flowId));
+
+    [HttpPost("flows/{flowId}/case-refresh")]
+    public ActionResult<HeadlessE2eFlowActionResult> CaseRefresh(string flowId) => Ok(service.CaseRefresh(flowId));
+
+    [HttpPost("flows/{flowId}/copy")]
+    public ActionResult<HeadlessE2eFlowActionResult> Copy(string flowId) => Ok(service.Copy(flowId));
+
+    [HttpPost("flows/{flowId}/reset")]
+    public ActionResult<HeadlessE2eFlowActionResult> Reset(string flowId) => Ok(service.ResetToShipped(flowId));
 
     [HttpGet("runs")]
     public ActionResult<IReadOnlyList<HeadlessE2eRunView>> Runs() => Ok(service.Runs());

@@ -199,6 +199,7 @@
     <Compile Include="../../shared/GatewayReviewRules.cs" Link="Models/GatewayReviewRules.cs" />
     <Compile Include="../../shared/InfrastructureReviewContracts.cs" Link="Models/InfrastructureReviewContracts.cs" />
     <Compile Include="../../shared/HeadlessE2eContracts.cs" Link="Models/HeadlessE2eContracts.cs" />
+    <Compile Include="../../shared/TestflowCases.cs" Link="Models/TestflowCases.cs" />
     <Compile Include="../../shared/InfrastructureReviewRules.cs" Link="Models/InfrastructureReviewRules.cs" />
     <Compile Include="../../shared/IntegrationReviewChecks.cs" Link="Models/IntegrationReviewChecks.cs" />
     <Compile Include="../../shared/ContractTestDataContracts.cs" Link="Models/ContractTestDataContracts.cs" />

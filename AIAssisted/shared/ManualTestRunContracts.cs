@@ -313,6 +313,10 @@ public static class ScenarioResultOrigin
 {
     public const string Manual = "Manual";
     public const string Tool = "Tool";
+    /// <summary>2026-12-14 (Testflyt): a result a generated Headless E2E test gave the case through a testflyt step, imported from a TRX file —
+    /// shown «fra testflyt» with the testflyt and the run (<see cref="ScenarioExecutionEvent.Basis"/>). Never replaces a manual result: both stay
+    /// in the history, newest first.</summary>
+    public const string Testflow = "Testflow";
 }
 
 /// <summary>

@@ -78,7 +78,9 @@ public sealed record ApiCaseChange(string Target, string Value);
 /// or missing, a count, the response time and a response header.</summary>
 /// <remarks>2026-12-11: <see cref="SameAsNonexistent"/> — «samme svar som et barn som ikke finnes» (anti-disclosure, from the Kode 6/7 probe): the case is sent a
 /// second time with its id replaced by a random one that does not exist, and both answers must be alike (status, data or not, error codes).</remarks>
-public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError, FieldEquals, FieldNotEquals, FieldEmpty, FieldExists, FieldMissing, Count, Time, Header, SameAsNonexistent }
+/// <remarks>2026-12-14 (Testflyt): <see cref="NotServerError"/> — «ikke 5xx»: any answer below 500 passes (a refusal or an empty answer is fine,
+/// a server error never is). Added last so stored values keep their meaning.</remarks>
+public enum ApiExpectationKind { Status, Contains, NotContains, GraphQlError, NoGraphQlError, FieldEquals, FieldNotEquals, FieldEmpty, FieldExists, FieldMissing, Count, Time, Header, SameAsNonexistent, NotServerError }
 
 /// <summary>One check. <see cref="Path"/>: a JSON path («data.reportMonth.reports[0].period») or a header name; <see cref="Op"/>: =, !=, &lt;, &lt;=, &gt;, &gt;= or «inneholder».</summary>
 public sealed record ApiCaseExpectation(ApiExpectationKind Kind, string Value)
@@ -172,6 +174,11 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
         {
             var lower = raw.ToLowerInvariant();
             if (lower is "ingen feil" or "no error" or "no errors") { list.Add(new(ApiExpectationKind.NoGraphQlError, "")); continue; }
+            // 2026-12-14 (Testflyt): «ikke 5xx», «status = 403 (forventet nektet)» and «felt fraværende: data.x» — the words a case uses for the
+            // check kinds a testflyt step has (a server error never passes; an expected refusal; a field that must be absent).
+            if (lower is "ikke 5xx" or "not 5xx" or "ingen 5xx") { list.Add(new(ApiExpectationKind.NotServerError, "")); continue; }
+            if (StatusPattern.Match(raw.Trim()) is { Success: true } s) { list.Add(new(ApiExpectationKind.Status, s.Groups["code"].Value.ToLowerInvariant())); continue; }
+            if (AbsentPattern.Match(raw.Trim()) is { Success: true } a) { list.Add(new(ApiExpectationKind.FieldMissing, "") { Path = a.Groups["path"].Value }); continue; }
             if (ApiCaseAntiDisclosure.Phrase.IsMatch(raw)) { list.Add(new(ApiExpectationKind.SameAsNonexistent, "")); continue; }
             if (Exact(raw) is { } exact) { list.Add(exact); continue; }
             var colon = raw.IndexOf(':');
@@ -194,6 +201,10 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
 
     private const string JsonPath = @"[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])*(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])*)*";
     private static readonly System.Text.RegularExpressions.Regex CountPattern = new(@"^(?:antall|count)\s+(?<path>" + JsonPath + @")\s*(?<op>>=|<=|!=|=|<|>)\s*(?<n>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <summary>«status = 403 (forventet nektet)», «status = 200»: the status with «=» and an optional note in brackets («status: 403» stays as it was).</summary>
+    private static readonly System.Text.RegularExpressions.Regex StatusPattern = new(@"^(?:status|http)\s*=\s*(?<code>\d{3}|[1-5]xx)\s*(?:\([^)]*\))?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    /// <summary>«felt fraværende: data.barn.adresse»: the field must not be in the answer.</summary>
+    private static readonly System.Text.RegularExpressions.Regex AbsentPattern = new(@"^(?:felt fraværende|felt fravaerende|field absent)\s*:\s*(?<path>" + JsonPath + @")$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly System.Text.RegularExpressions.Regex TimePattern = new(@"^(?:tid|time|svartid)\s*(?<op><=|<)\s*(?<n>\d+)\s*ms$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly System.Text.RegularExpressions.Regex HeaderPattern = new(@"^header\s+(?<name>[A-Za-z0-9-]+)\s*(?:(?<op>inneholder|contains|=)\s*(?<value>.+)|(?<exists>finnes|exists))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     // A field check names a path with a dot or an index («data.x», «items[0]»), so prose with «=» stays a text check.
@@ -412,6 +423,9 @@ public static class ApiCaseRunner
                 case ApiExpectationKind.SameAsNonexistent:
                     // Judged by the run service, which sends the second (nonexistent id) request; here it is only named.
                     break;
+                case ApiExpectationKind.NotServerError:
+                    checks.Add(new(Label(e), status < 500, $"The answer was HTTP {status}."));
+                    break;
                 case ApiExpectationKind.Status:
                     var ok = int.TryParse(e.Value, out var wanted) ? wanted == status : e.Value.Length == 3 && e.Value.EndsWith("xx", StringComparison.OrdinalIgnoreCase) && e.Value[0] == (char)('0' + status / 100);
                     checks.Add(new($"Status {e.Value}", ok, $"The answer was HTTP {status}."));
@@ -442,6 +456,7 @@ public static class ApiCaseRunner
     public static string Label(ApiCaseExpectation e) => e.Kind switch
     {
         ApiExpectationKind.SameAsNonexistent => ApiCaseAntiDisclosure.Label,
+        ApiExpectationKind.NotServerError => "Ikke 5xx",
         ApiExpectationKind.FieldEquals => $"{e.Path} = {e.Value}",
         ApiExpectationKind.FieldNotEquals => $"{e.Path} != {e.Value}",
         ApiExpectationKind.FieldEmpty => $"{e.Path} er tom",

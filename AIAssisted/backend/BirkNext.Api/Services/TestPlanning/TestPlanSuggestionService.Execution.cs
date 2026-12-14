@@ -199,6 +199,37 @@ public sealed partial class TestPlanSuggestionService
         return [.. plan.Cases.Where(c => TestCaseRemoval.HasResults(c, events)).Select(c => c.Source.ScenarioId)];
     }
 
+    /// <summary>
+    /// 2026-12-14 (Testflyt): records the result a testflyt step gave this case (imported from a TRX file) as a new event with Origin = Testflow,
+    /// in the plan's current round. Never replaces a result: a manual result stays in the history and both are shown, newest first, with their
+    /// source. The same run is recorded once per case (<paramref name="runMarker"/> in the evidence). False when the plan is archived or missing,
+    /// the case is not in it, or the run was already recorded.
+    /// </summary>
+    public async Task<bool> RecordTestflowResultAsync(Guid planId, string caseId, ScenarioExecutionStatus status, string basis, string runMarker, string actor,
+        CancellationToken ct)
+    {
+        var row = await db.TestPlanDrafts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == planId, ct);
+        if (row is null || row.Lifecycle != ActiveState) return false;
+        var plan = Read(row);
+        if (plan is null) return false;
+        var occurrence = Occurrences(plan).FirstOrDefault(o => o.CaseIds.Contains(caseId, StringComparer.Ordinal));
+        if (occurrence is null) return false;
+        var events = await EventsAsync(planId, ct);
+        if (events.GetValueOrDefault(occurrence.Key)?.Any(e => e.CaseId == caseId && e.Origin == ScenarioResultOrigin.Testflow && (e.Evidence?.Contains(runMarker) ?? false)) == true)
+            return false;
+        var round = CurrentRound(await RoundsAsync(planId, ct));
+        var e = new ScenarioExecutionEvent(Guid.NewGuid(), status, basis[..Math.Min(basis.Length, 2000)], null, actor, Now, caseId, null, row.Revision,
+            Evidence: [runMarker], Round: round, Origin: ScenarioResultOrigin.Testflow, Basis: basis[..Math.Min(basis.Length, 500)]);
+        db.ManualTestRuns.Add(new ManualTestRunRecord
+        {
+            Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = planId, CaseId = OccurrencePrefix + occurrence.Key,
+            State = nameof(ManualRunState.Completed), Outcome = e.Status.ToString(), Revision = 1, ContentJson = JsonSerializer.Serialize(e, E.Json),
+            Tester = actor, StartedAt = e.At, CompletedAt = e.At, UpdatedAt = e.At,
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     /// <summary>Events per occurrence key, newest first.</summary>
     private async Task<Dictionary<string, List<ScenarioExecutionEvent>>> EventsAsync(Guid planId, CancellationToken ct) =>
         (await db.ManualTestRuns.AsNoTracking().Where(r => r.DraftId == planId && r.CaseId.StartsWith(OccurrencePrefix)).ToListAsync(ct))

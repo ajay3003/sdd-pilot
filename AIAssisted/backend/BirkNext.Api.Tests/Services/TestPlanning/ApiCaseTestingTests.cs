@@ -755,4 +755,17 @@ public sealed class ApiCaseTestingTests
         ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header Strict-Transport-Security finnes"), 200, null, false, [], headers: headers).Single().Passed.Should().BeFalse();
         ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("header X finnes"), 200, null, false, []).Single().Passed.Should().BeNull("no headers = Not assessed");
     }
+    /// <summary>2026-12-14 (Testflyt): the new api-expect words «status = 403 (forventet nektet)», «ikke 5xx» and «felt fraværende: path».</summary>
+    [Fact]
+    public void The_testflyt_words_status_with_a_note_ikke_5xx_and_felt_fravaerende_are_read_and_judged()
+    {
+        var list = ApiCaseSpec.ParseExpectations("status = 403 (forventet nektet); ikke 5xx; felt fraværende: data.barn.kommuneNr");
+        list.Select(e => (e.Kind, e.Value, e.Path)).Should().Equal(
+            (ApiExpectationKind.Status, "403", (string?)null), (ApiExpectationKind.NotServerError, "", null), (ApiExpectationKind.FieldMissing, "", "data.barn.kommuneNr"));
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("ikke 5xx"), 404, "", false, []).Single().Should().BeEquivalentTo(new { Passed = (bool?)true, Label = "Ikke 5xx" });
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("ikke 5xx"), 500, "", false, []).Single().Passed.Should().BeFalse();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("status = 403 (forventet nektet)"), 403, "", false, []).Single().Passed.Should().BeTrue();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("felt fraværende: data.barn.kommuneNr"), 200, """{"data":{"barn":{"birkId":"x"}}}""", true, []).Single().Passed.Should().BeTrue();
+        ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("felt fraværende: data.barn.kommuneNr"), 200, """{"data":{"barn":{"kommuneNr":"0301"}}}""", true, []).Single().Passed.Should().BeFalse();
+    }
 }

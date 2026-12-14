@@ -79,6 +79,17 @@ public static class HeadlessE2eFlowSeeds
         return added;
     }
 
+    /// <summary>2026-12-14 (Testflyt): «Tilbakestill til BirkNext-versjonen» for one shipped flow (as shipped); false when BirkNext no longer ships it.</summary>
+    public static bool ResetOne(HeadlessE2eStore store, string seedId, DateTimeOffset now)
+    {
+        if (All.FirstOrDefault(x => x.SeedId == seedId) is not { Draft: not null } shipped || shipped.SeedId is null) return false;
+        store.Update(s => s with
+        {
+            Flows = [.. s.Flows.Select(f => f.SeedId == seedId || f.SeedId is null && f.Draft.FlowId == shipped.Draft.FlowId ? Record(seedId, shipped.Draft, now) : f)],
+        });
+        return true;
+    }
+
     /// <summary>«Tilbakestill til standard»: BirkNext's shipped flows again, as shipped (read flows approved, integration flows as an «Utkast»); flows a person made are kept.</summary>
     public static int Reset(HeadlessE2eStore store, DateTimeOffset now)
     {
