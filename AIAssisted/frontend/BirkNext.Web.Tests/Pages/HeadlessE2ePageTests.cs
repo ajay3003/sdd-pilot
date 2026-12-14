@@ -55,6 +55,12 @@ public sealed class HeadlessE2ePageTests : BunitContext
     private (string Id, string By)? _approved;
     private HeadlessE2eApproveRequest? _approveRequest;
     private string? _deleted;
+    // Proof of concept: checks, flows from code, refresh, identities.
+    private HeadlessE2eSendCheck _sendCheck = new("p1", true, [new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Ok, "1 flyt, godkjent slik den er.")], DateTimeOffset.Parse("2026-12-14T09:30:00Z"));
+    private HeadlessE2eSourceView _source = new("Ingen operasjoner funnet. Importer M2LB under Prosjektkilder (Source Analysis) først; da kan flyter foreslås fra koden.", null, [], []);
+    private HeadlessE2eCodeProposeRequest? _fromCode;
+    private bool? _pipelineCreated;
+    private string? _refreshed;
 
     private static HeadlessE2eOverview Overview(params HeadlessE2eFlowResultView[] flows) => new()
     {
@@ -141,6 +147,23 @@ public sealed class HeadlessE2ePageTests : BunitContext
         _api.Setup(a => a.ImportAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
             .Callback<string, byte[], CancellationToken>((n, c, _) => _importedFile = (n, c))
             .ReturnsAsync(() => new HeadlessE2eImportResult(true, "Importert.", Run()));
+        _api.Setup(a => a.SendCheckAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => ((HeadlessE2eSendCheck?)_sendCheck, (string?)null));
+        _api.Setup(a => a.SetupCheckAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((HeadlessE2eSetupCheck?)new HeadlessE2eSetupCheck(
+        [
+            new("git", "Git på denne maskinen", HeadlessE2eCheckState.Ok, "Git 2.47.0 er funnet."),
+            new("gcm", "Pålogging mot Azure DevOps (Git Credential Manager)", HeadlessE2eCheckState.Unknown, "Kan ikke leses uten å spørre deg om pålogging.",
+                "Klon repoet én gang med git i et terminalvindu.", "https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests"),
+            new("testdata", "Test Data for godkjente flyter", HeadlessE2eCheckState.Problem, "Test Data «us51990-barn» finnes ikke.", "Velg Test Data under Flyter eller Oppsett.", "/headless-e2e/flows"),
+        ], DateTimeOffset.Parse("2026-12-14T09:30:00Z")), (string?)null));
+        _api.Setup(a => a.SourceAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((HeadlessE2eSourceView?)_source, (string?)null));
+        _api.Setup(a => a.ProposeFromCodeAsync(It.IsAny<HeadlessE2eCodeProposeRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<HeadlessE2eCodeProposeRequest, CancellationToken>((r, _) => _fromCode = r)
+            .ReturnsAsync(() => new HeadlessE2eProposeResult(true, "Foreslått flyt «Barneprofil fra kode» med 1 steg. Se over og godkjenn den.", SavedCallsFlow() with { Name = "Barneprofil fra kode", Source = "SourceCode", SourceText = "Forslag fra kode" }, [], []));
+        _api.Setup(a => a.PipelineCreatedAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>())).Callback<bool, CancellationToken>((c, _) => _pipelineCreated = c).ReturnsAsync((string?)null);
+        _api.Setup(a => a.RefreshPreviewAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => ((HeadlessE2eRefreshPreview?)new HeadlessE2eRefreshPreview(true,
+            "1 steg har en endret operasjon.", [new("s2", "GetTjenesterForBarn", "POST /api/tjeneste/graphql\nquery T { x }", "POST /api/tjeneste/graphql\nquery T { x kjonn }", true)]), (string?)null));
+        _api.Setup(a => a.RefreshAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback<string, CancellationToken>((id, _) => _refreshed = id)
+            .ReturnsAsync(() => new HeadlessE2eFlowActionResult(true, "Oppdatert. Flyten er et Utkast til du godkjenner den på nytt.", SavedCallsFlow() with { State = HeadlessE2eFlowState.Utkast }, []));
         var settings = new Mock<IFrontendAnalysisSettingsService>();
         settings.SetupGet(s => s.IsLoaded).Returns(true);
         settings.SetupGet(s => s.Settings).Returns(() => _settings);
@@ -208,7 +231,10 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.Find("[data-testid=he-branch]").TextContent.Should().Contain("birknext/headless-e2e/20261214-0930");
         var send = cut.Find("[data-testid=he-send]");
         send.HasAttribute("disabled").Should().BeTrue();
-        send.GetAttribute("title").Should().Be("Skriv hvem som godkjenner.");
+        send.GetAttribute("title").Should().Be("Kjør «Sjekk før sending» og få alle punktene grønne først.", "sending is closed until the check passed");
+        cut.Find("[data-testid=he-send-check]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check-summary]").GetAttribute("data-passed").Should().Be("true"));
+        cut.Find("[data-testid=he-send]").GetAttribute("title").Should().Be("Skriv hvem som godkjenner.");
         cut.Find("[data-testid=he-send-why]").TextContent.Should().Contain("Skriv hvem som godkjenner.");
     }
 
@@ -218,6 +244,8 @@ public sealed class HeadlessE2ePageTests : BunitContext
         var cut = Page(HeadlessE2ePresentation.ReviewRoute);
         cut.Find("[data-testid=he-prepare]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=he-approved-by]"));
+        cut.Find("[data-testid=he-send-check]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check-summary]"));
         cut.Find("[data-testid=he-approved-by]").Input("Ajay");
         cut.Find("[data-testid=he-send]").HasAttribute("disabled").Should().BeFalse();
         cut.Find("[data-testid=he-send]").Click();
@@ -237,6 +265,8 @@ public sealed class HeadlessE2ePageTests : BunitContext
         var cut = Page(HeadlessE2ePresentation.ReviewRoute);
         cut.Find("[data-testid=he-prepare]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=he-drift]").TextContent.Should().Contain("E2eRunner.cs"));
+        cut.Find("[data-testid=he-send-check]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check-summary]"));
         cut.Find("[data-testid=he-approved-by]").Input("Ajay");
         cut.Find("[data-testid=he-send]").GetAttribute("title").Should().Contain("Bekreft");
         cut.Find("[data-testid=he-confirm-overwrite]").Change(true);
@@ -586,5 +616,161 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.FindAll("svg").Should().OnlyContain(s => s.ClassList.Contains("ui-icon"));
         cut.Markup.EnumerateRunes().Where(r => r.Value is (>= 0x2190 and <= 0x21FF) or (>= 0x25A0 and <= 0x25FF) or (>= 0x2600 and <= 0x27BF) or (>= 0x1F300 and <= 0x1FAFF))
             .Should().BeEmpty("no Unicode arrows, triangles or emoji");
+    }
+
+    // ── Proof of concept (2026-12-14) ─────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void The_overview_names_the_one_next_step_and_the_pipeline_step_is_confirmed_with_a_button()
+    {
+        _overview = Overview() with
+        {
+            NextStep = new("pipeline", "Opprett pipelinen i Azure DevOps", "Når pull requesten er godkjent: opprett pipelinen fra azure-pipelines.yml.", "Pipelinen er opprettet", "#pipeline", 5, 6)
+            { ExternalHref = "https://dev.azure.com/Smidig/Testdokumentasjon/_build?view=folders&newPipeline=true", ExternalText = "Opprett pipeline i Azure DevOps" },
+            SourceGroups = [new("Seeded", "Levert med BirkNext", [new("hl-e2e:barneprofil", "Barneprofil", HeadlessE2eFlowState.Godkjent, null,
+                [new("hl-e2e:barneprofil", DateTimeOffset.Parse("2026-12-14T09:00:00Z"), "Sendt", "Sendt til grenen birknext/headless-e2e/20261214-0930 (godkjent av Ajay)", PrUrl)])])],
+        };
+        var cut = Page();
+
+        var next = cut.Find("[data-testid=he-next-step]");
+        next.GetAttribute("data-key").Should().Be("pipeline");
+        next.TextContent.Should().Contain("Neste steg (5 av 6): Opprett pipelinen i Azure DevOps");
+        cut.Find("[data-testid=he-next-step-external]").GetAttribute("href").Should().Contain("newPipeline=true");
+        cut.Find("[data-testid=he-history-event][data-kind=Sendt]").TextContent.Should().Contain("birknext/headless-e2e/20261214-0930");
+        cut.Find("[data-testid=he-next-step-action]").Click();
+        cut.WaitForAssertion(() => _pipelineCreated.Should().BeTrue());
+    }
+
+    [Fact]
+    public void A_failed_send_check_keeps_sending_closed_and_names_where_to_fix_it()
+    {
+        _sendCheck = new("p1", false,
+        [
+            new("approved", "Bare godkjente flyter", HeadlessE2eCheckState.Ok, "1 flyt."),
+            new("secrets", "Ingen hemmeligheter eller personidentifikatorer", HeadlessE2eCheckState.Problem, "tests/Flows/BarneprofilTests.cs linje 12: token (JWT).", "Fjern verdien fra flyten.", "/headless-e2e/flows"),
+        ], DateTimeOffset.Parse("2026-12-14T09:30:00Z"));
+        var cut = Page(HeadlessE2ePresentation.ReviewRoute);
+        cut.Find("[data-testid=he-prepare]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check]"));
+        cut.Find("[data-testid=he-send-check]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-send-check-summary]").GetAttribute("data-passed").Should().Be("false"));
+        cut.Find("[data-testid=he-check-item][data-key=secrets]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Problem));
+        cut.Find("[data-testid=he-approved-by]").Input("Ajay");
+        cut.Find("[data-testid=he-send]").HasAttribute("disabled").Should().BeTrue();
+        _sentRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public void Sjekk_oppsettet_shows_what_it_could_not_read_as_unknown_never_green_with_the_Azure_DevOps_link()
+    {
+        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+        cut.Find("[data-testid=he-setup-check]").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=he-check-item]").Should().HaveCount(3));
+        cut.Find("[data-testid=he-check-item][data-key=gcm]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Unknown));
+        cut.Find("[data-testid=he-check-item][data-key=gcm] a").GetAttribute("href").Should().Be("https://dev.azure.com/Smidig/Testdokumentasjon/_git/M2lbE2eTests");
+        cut.Find("[data-testid=he-check-item][data-key=testdata]").GetAttribute("data-state").Should().Be(nameof(HeadlessE2eCheckState.Problem));
+    }
+
+    [Fact]
+    public void Setup_lists_the_identities_with_their_password_variable_and_saves_them_with_the_childs_registration_id()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
+        {
+            TestAccount = "testbruker01@example.test", IntegrationDataset = "Test Data › Altinn: syntetiske Test-Norge-barn (AltinnTestDataProvider › SyntheticChildren)",
+            Identities =
+            [
+                new("testbruker01", "testbruker01@example.test", "E2E_TEST_PASSWORD", true, HeadlessE2ePrerequisiteState.Found, "Testkontoen", "Hovedidentiteten."),
+                new("testbruker-begrenset", "", "E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET", false, HeadlessE2ePrerequisiteState.Missing, "Mangler", "Skriv kontoen under Oppsett › Identiteter."),
+            ],
+        }, (string?)null));
+        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+
+        cut.Find("[data-testid=he-identity][data-name=testbruker-begrenset]").TextContent.Should().Contain("E2E_TEST_PASSWORD_TESTBRUKER_BEGRENSET").And.Contain("Mangler");
+        cut.Find("[data-testid=he-integration-dataset]").TextContent.Should().Contain("AltinnTestDataProvider");
+        cut.Find("[data-testid=he-identity-account-0]").Input("testbruker-begrenset@example.test");
+        cut.Find("[data-testid=he-integration-registrering]").Input("00000000-0000-4000-8000-000000000001");
+        cut.Find("[data-testid=he-save]").Click();
+
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.Identities.Should().Equal(new HeadlessE2eIdentityInput("testbruker-begrenset", "testbruker-begrenset@example.test"));
+        _savedUpdate.IntegrationChildRegistrering.Should().Be("00000000-0000-4000-8000-000000000001");
+    }
+
+    [Fact]
+    public void Without_imported_code_the_from_code_section_says_where_to_import_and_with_it_proposes_from_a_page()
+    {
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-source-empty]").TextContent.Should().Contain("Importer M2LB under Prosjektkilder");
+
+        _source = new(null, "M2LB.zip · abcdef12 · 14.12.2026 09:00",
+            [new("graphql:/api/person:getBarn", "getBarn", "GraphQL-skjema", "/api/person", "GraphQL", null, ["barnRegistreringId: UUID!"], "schema.graphql#getBarn"),
+             new("graphql:/api/person:updateBarn", "updateBarn", "GraphQL-skjema", "/api/person", "GraphQL", "En GraphQL-mutation endrer data.", ["input: BarnInput!"], "schema.graphql#updateBarn")],
+            [new("BarnProfil", "Pages/BarnProfil.razor", ["graphql:/api/person:getBarn"], 1, 0)]);
+        cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-code-operation][data-refused=true] input").HasAttribute("disabled").Should().BeTrue("a mutation can never be chosen");
+        cut.Find("[data-testid=he-code-propose-page]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-code-page-why]").TextContent.Should().Contain("Velg en side");
+        cut.Find("[data-testid=he-code-page]").Change("BarnProfil");
+        cut.Find("[data-testid=he-code-name]").Input("Barneprofil fra kode");
+        cut.Find("[data-testid=he-code-propose-page]").Click();
+
+        cut.WaitForAssertion(() => _fromCode.Should().Be(new HeadlessE2eCodeProposeRequest("Barneprofil fra kode", "BarnProfil", null, false, false)));
+    }
+
+    [Fact]
+    public void An_outdated_flow_cannot_be_approved_until_the_difference_is_seen_and_it_is_refreshed_to_an_Utkast()
+    {
+        _flowList = [SavedCallsFlow() with { State = HeadlessE2eFlowState.Utdatert, StateReason = "Steg 2 «GetTjenesterForBarn»: operasjonen er endret i et nyere lagret kall." }];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid^=he-approve-by]").Input("Ajay");
+        cut.Find("[data-testid=he-approve]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-approve-why]").TextContent.Should().Contain("Oppdater fra nyeste kall først");
+
+        cut.Find("[data-testid=he-refresh-preview]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-refresh-diff]").TextContent.Should().Contain("kjonn"));
+        cut.Find("[data-testid=he-refresh]").Click();
+        cut.WaitForAssertion(() => _refreshed.Should().Be("hl-e2e:barn-og-tjenester"));
+        _approved.Should().BeNull("refreshing never approves");
+    }
+
+    [Fact]
+    public void A_stage_that_is_not_implemented_is_neither_green_nor_a_failure_and_an_indirect_stage_says_who_confirms_it()
+    {
+        _flowList = [IntegrationFlow() with
+        {
+            Stages =
+            [
+                new(4, "M2LB-mottaket har levert rapporten til SkoleService", "Vent til", "M2LB MeldingsutvekslerReceiver", "Ingen – kan ikke leses", false, "Levert")
+                { ConfirmedBy = 6, Covers = "SN-API-02 steg 2", NotObservableReason = "Mottaket har ikke noe lese-API (Program.cs:99)." },
+                new(7, "Bufdata har fått perioden", "Vent til", "Bufdata", "Ingen – kan ikke leses", false, "Mottatt")
+                { Implemented = false, Covers = "SN-API-08 steg 3", NotObservableReason = "Ikke implementert ennå (bekreftet av produkteier 2026-12-14)." },
+            ],
+        }];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        var stages = cut.FindAll("[data-testid=he-flow-stage]");
+        stages[0].QuerySelector("[data-testid=he-stage-confirmed-by]")!.TextContent.Should().Be("Bekreftet indirekte av stadium 6");
+        stages[0].QuerySelector("[data-testid=he-stage-covers]")!.TextContent.Should().Be("SN-API-02 steg 2");
+        stages[1].QuerySelector("[data-testid=he-stage-not-implemented]")!.TextContent.Should().Be("Ikke implementert");
+        stages[1].QuerySelector("[data-testid=he-stage-not-observable]").Should().BeNull();
+
+        _runs = [Run() with { Flows = [IntegrationResult() with { Steps = [new(7, "Bufdata har fått perioden", HeadlessE2eStatus.IkkeImplementert, "Ikke implementert (utenfor dommen).")] }] }];
+        cut = Page(HeadlessE2ePresentation.ResultsRoute);
+        var row = cut.Find("[data-testid=he-stage]");
+        row.GetAttribute("data-status").Should().Be(nameof(HeadlessE2eStatus.IkkeImplementert));
+        row.TextContent.Should().Contain("Ikke implementert");
+        cut.Find("[data-testid=he-chain] [data-stage]").GetAttribute("data-state").Should().Be(nameof(StageState.NotApplicable));
+        HeadlessE2ePresentation.TestStatusOf(HeadlessE2eStatus.IkkeImplementert).Should().NotBe(TestStatus.Passed).And.NotBe(TestStatus.Failed);
+    }
+
+    [Fact]
+    public void A_blocked_result_says_where_to_fix_it()
+    {
+        _runs = [Run() with { Flows = [Run().Flows[0] with { FixText = "Legg den manglende variabelen inn i variabelgruppen M2lbE2eTests.", FixHref = "https://dev.azure.com/Smidig/Testdokumentasjon/_library?itemType=VariableGroups" }] }];
+        var cut = Page(HeadlessE2ePresentation.ResultsRoute);
+        var fix = cut.Find("[data-testid=he-flow-fix]");
+        fix.TextContent.Should().Contain("variabelgruppen");
+        fix.QuerySelector("a")!.GetAttribute("href").Should().Contain("_library?itemType=VariableGroups");
     }
 }

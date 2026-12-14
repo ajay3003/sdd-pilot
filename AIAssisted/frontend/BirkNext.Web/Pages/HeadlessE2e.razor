@@ -75,8 +75,17 @@
     // Oppsett form
     private string _repoUrl = "", _branch = "", _group = "", _account = "", _targetId = "";
     private bool _roleConfirmed;
-    private string _integrationChild = "", _integrationReporter = "";
+    private string _integrationChild = "", _integrationReporter = "", _integrationRegistrering = "";
     private bool _integrationChildMarked;
+    private List<IdentityRow> _identities = [];
+    private HeadlessE2eSetupCheck? _setupCheck;
+    private string? _setupCheckError;
+    private HeadlessE2eSendCheck? _sendCheck;
+    private string? _sendCheckError;
+    private string? _pipelineError;
+
+    /// <summary>A named identity on Oppsett being edited (the test account is not edited here).</summary>
+    private sealed class IdentityRow { public string Name = "", Account = ""; }
     private IReadOnlyList<string> _settingsErrors = [];
     private bool _settingsSaved;
     private string _view = H.OverviewView;
@@ -150,6 +159,8 @@
         _repoUrl = s.RepositoryUrl; _branch = s.TargetBranch; _group = s.VariableGroup; _account = s.TestAccount;
         _targetId = s.Target?.Id ?? ""; _roleConfirmed = s.RoleConfirmedByUser;
         _integrationChild = s.IntegrationChild; _integrationChildMarked = s.IntegrationChildMarked; _integrationReporter = s.IntegrationReporter;
+        _integrationRegistrering = s.IntegrationChildRegistrering;
+        _identities = [.. s.Identities.Where(i => !i.Primary).Select(i => new IdentityRow { Name = i.Name, Account = i.Account })];
     }
 
     // ── Oversikt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -157,6 +168,7 @@
     private RenderFragment OverviewView() => __builder =>
     {
         var overview = _overview ?? new HeadlessE2eOverview();
+        @if (overview.NextStep is { } next) { @NextStepCard(next) }
         <section class="hle-section" aria-labelledby="he-prereq-h" data-testid="he-overview">
             <h2 id="he-prereq-h">Forutsetninger</h2>
             <p class="hle-muted">Det som må være på plass før testene kan kjøre. Grønt betyr at BirkNext har sett det selv (en push eller en importert kjøring); det du har bekreftet, står som «Bekreftet av bruker».</p>
@@ -177,6 +189,8 @@
             @foreach (var flow in overview.Flows) { @FlowResult(flow, false) }
         </section>
 
+        @SourceGroups(overview.SourceGroups)
+
         @if (overview.LastSend is { } last)
         {
             <section class="hle-section" aria-labelledby="he-last-send-h" data-testid="he-last-send">
@@ -185,6 +199,86 @@
                 @PullRequestLink(last.PullRequestCreateUrl)
             </section>
         }
+    };
+
+    /// <summary>«Neste steg»: the one next action (setup → flow → approve → send → pipeline → results), with the place to do it.</summary>
+    private RenderFragment NextStepCard(HeadlessE2eNextStep next) => __builder =>
+    {
+        <Card Title="@($"Neste steg ({next.Number} av {next.Of}): {next.Title}")" Icon="IconName.ArrowRight" data-testid="he-next-step" data-key="@next.Key">
+            <p data-testid="he-next-step-text">@next.Text</p>
+            <ActionBar Label="Neste steg" DisabledReason="@(_busy ? "Venter på BirkNext …" : null)">
+                @if (next.Key == "pipeline")
+                {
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => ConfirmPipelineAsync(true)" Busy="@_busy" Disabled="@_busy"
+                            Title="Trykk når pipelinen finnes i Azure DevOps og har tilgang til variabelgruppen. Det lagres bare på denne maskinen" data-testid="he-next-step-action">@next.ActionText</Button>
+                }
+                else
+                {
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.ArrowRight" Href="@next.Href" Title="@($"Gå til {next.ActionText.Replace("Åpne ", "")}")" data-testid="he-next-step-action">@next.ActionText</Button>
+                }
+                @if (next.ExternalHref is { Length: > 0 } external)
+                {
+                    <Button Href="@external" Target="_blank" Icon="IconName.ExternalLink" Title="Åpner Azure DevOps i en ny fane" data-testid="he-next-step-external">@next.ExternalText</Button>
+                }
+            </ActionBar>
+            @if (_pipelineError is { } error) { <Alert Severity="AlertSeverity.Warning" data-testid="he-pipeline-error">@error</Alert> }
+        </Card>
+    };
+
+    private async Task ConfirmPipelineAsync(bool created)
+    {
+        _busy = true;
+        try
+        {
+            _pipelineError = await Api.PipelineCreatedAsync(created);
+            var (overview, _) = await Api.OverviewAsync();
+            if (overview is not null) _overview = overview;
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>The flows per source with each flow's history: made, approved, sent (with the pull request link) and imported results.</summary>
+    private RenderFragment SourceGroups(IReadOnlyList<HeadlessE2eSourceGroup> groups) => __builder =>
+    {
+        <section class="hle-section" aria-labelledby="he-groups-h" data-testid="he-source-groups">
+            <h2 id="he-groups-h">Flyter per kilde</h2>
+            @if (groups.Count == 0)
+            {
+                <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt under Flyter: fra lagrede kall, fra koden eller for hånd." Compact="true" data-testid="he-groups-empty">
+                    <Actions><Button Href="@($"/{H.FlowsRoute}")" Icon="IconName.Plus" Title="Gå til Flyter">Åpne Flyter</Button></Actions>
+                </EmptyState>
+            }
+            @foreach (var group in groups)
+            {
+                <Details Summary="@($"{group.SourceText} ({group.Flows.Count})")" Quiet="true" Open="true" data-testid="he-source-group" data-source="@group.Source">
+                    @foreach (var flow in group.Flows)
+                    {
+                        <div class="hle-group-flow" data-testid="he-group-flow" data-flow="@flow.FlowId">
+                            <div class="hle-row">
+                                <strong>@flow.Name</strong>
+                                <Tag Text="@H.StateText(flow.State)" Title="Utkast genereres ikke; Godkjent genereres; Utdatert må oppdateres fra nyeste kall" />
+                                <Tag Text="@(flow.LastResult is { } r ? H.StatusText(r) : "Ikke kjørt")" Color="@(flow.LastResult is { } c ? H.Color(c) : UiColor.Neutral)" Title="Siste importerte resultat" />
+                            </div>
+                            <Details Summary="@($"Historikk ({flow.History.Count})")" Quiet="true" data-testid="he-flow-history">
+                                <Table Caption="@($"Historikk for {flow.Name}")" Compact="true" Stacked="true">
+                                    <thead><tr><th scope="col">Når</th><th scope="col">Hva</th><th scope="col">Detaljer</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var e in flow.History)
+                                        {
+                                            <tr data-testid="he-history-event" data-kind="@e.Kind">
+                                                <td>@e.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                                <th scope="row">@H.HistoryKindText(e.Kind)</th>
+                                                <td>@e.Text @if (e.Href is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Target="_blank" Title="Åpner pull request-siden i Azure DevOps">Pull request</Button> }</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </Table>
+                            </Details>
+                        </div>
+                    }
+                </Details>
+            }
+        </section>
     };
 
     private RenderFragment Prerequisites(IReadOnlyList<HeadlessE2ePrerequisite> list) => __builder =>
@@ -219,6 +313,13 @@
             </Header>
             <ChildContent>
                 <p class="hle-message" data-testid="he-flow-message">@flow.Message</p>
+                @if (flow.FixText is { Length: > 0 } fix)
+                {
+                    <div class="hle-row" data-testid="he-flow-fix">
+                        <span>@fix</span>
+                        @if (flow.FixHref is { Length: > 0 } fixHref) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@fixHref" Target="@(fixHref.StartsWith("http", StringComparison.Ordinal) ? "_blank" : null)" Title="Åpner stedet du retter det">Rett det her</Button> }
+                    </div>
+                }
                 @if (flow.IsIntegration && flow.Steps.Count > 0)
                 {
                     @IntegrationChain(flow, open)
@@ -248,7 +349,7 @@
     {
         @if (flow.Coverage is { } coverage)
         {
-            <p class="hle-muted" data-testid="he-flow-coverage">@coverage. Stadier uten API BirkNext kan lese, er «Ikke observerbar» og teller ikke som bestått.</p>
+            <p class="hle-muted" data-testid="he-flow-coverage">@coverage. Stadier uten API BirkNext kan lese, er «Ikke observerbar» og teller ikke som bestått. «Ikke implementert» er en del av kjeden som ikke er laget ennå: aldri grønn, aldri en feil, utenfor dommen.</p>
         }
         <StageChain Label="@($"Kjeden i {flow.Name}")" Stages="@H.Chain(flow)" ShowNames="true" data-testid="he-chain" />
         <Details Summary="@($"Stadier ({flow.Steps.Count})")" Quiet="true" Open="@open" data-testid="he-flow-stages">
@@ -309,9 +410,22 @@
 
     private string? SendDisabledReason => _busy ? "Venter på git …"
         : _prepared is not { State: HeadlessE2ePrepareState.Ready } ? "Generer og se gjennom endringene først."
+        : _sendCheck is not { Passed: true } || _sendCheck.PreviewId != _prepared.PreviewId ? "Kjør «Sjekk før sending» og få alle punktene grønne først."
         : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
         : _prepared.Drift.Count > 0 && !_confirmOverwrite ? "Bekreft at filene som er endret utenfor BirkNext skal overskrives."
         : null;
+
+    private string? SendCheckDisabledReason => _busy ? "Venter på BirkNext …"
+        : _prepared is not { State: HeadlessE2ePrepareState.Ready } ? "Generer og se gjennom endringene først."
+        : null;
+
+    private async Task SendCheckAsync()
+    {
+        if (_prepared?.PreviewId is not { } id) return;
+        _busy = true;
+        try { (_sendCheck, _sendCheckError) = await Api.SendCheckAsync(id); }
+        finally { _busy = false; }
+    }
 
     private RenderFragment ReviewView() => __builder =>
     {
@@ -411,6 +525,19 @@
         <h3 class="hle-h3">Pull request</h3>
         <CopyText Label="Tittel" Text="@prepared.PullRequestTitle" CopyLabel="Kopier" CopyTooltip="Kopierer tittelen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-pr-title" />
 
+        <h3 class="hle-h3">Sjekk før sending</h3>
+        <p class="hle-muted">Før noe sendes, sjekker BirkNext at bare godkjente flyter er med, at alle inndata kommer fra Test Data, at filene ikke har hemmeligheter eller personidentifikatorer, at låsefilen stemmer, og at testene kompilerer.</p>
+        <ActionBar Label="Sjekk" DisabledReason="@SendCheckDisabledReason" WhyTestId="he-send-check-why">
+            <Button Icon="IconName.CheckmarkCircle" OnClick="SendCheckAsync" Busy="@_busy" Disabled="@(SendCheckDisabledReason is not null)"
+                    Title="@(SendCheckDisabledReason ?? "Sjekker denne forhåndsvisningen. Kompileringen kan ta et minutt. Ingenting sendes.")" data-testid="he-send-check">Sjekk før sending</Button>
+        </ActionBar>
+        @if (_sendCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" data-testid="he-send-check-error">@checkError</Alert> }
+        @if (_sendCheck is { } sendCheck && sendCheck.PreviewId == prepared.PreviewId)
+        {
+            @CheckItems(sendCheck.Items, "Sjekk før sending", "he-send-check-items")
+            <p class="hle-muted" data-testid="he-send-check-summary" data-passed="@(sendCheck.Passed ? "true" : "false")">@(sendCheck.Passed ? "Alt er i orden. Du kan godkjenne og sende." : "Rett det som er rødt, generer på nytt og sjekk igjen.")</p>
+        }
+
         <h3 class="hle-h3">Godkjenn og send</h3>
         <TextInput Label="Godkjent av" Help="Navnet ditt; står i commit-meldingen og i pull requesten" @bind-Value="_approvedBy" TestId="he-approved-by" />
         <ActionBar Label="Send" DisabledReason="@SendDisabledReason" WhyTestId="he-send-why">
@@ -423,6 +550,13 @@
     private RenderFragment SentView(HeadlessE2eSendResult sent) => __builder =>
     {
         <Alert Severity="@(sent.Sent ? AlertSeverity.Success : AlertSeverity.Danger)" data-testid="he-send-result" data-sent="@(sent.Sent ? "true" : "false")">@sent.Message</Alert>
+        @if (!sent.Sent && sent.FixText is { Length: > 0 } fix)
+        {
+            <div class="hle-row" data-testid="he-send-fix">
+                <span>@fix</span>
+                @if (sent.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Target="@(href.StartsWith("http", StringComparison.Ordinal) ? "_blank" : null)" Title="Åpner stedet du retter det">Rett det her</Button> }
+            </div>
+        }
         @if (sent.Sent)
         {
             @PullRequestLink(sent.PullRequestCreateUrl)
@@ -433,7 +567,7 @@
 
     private async Task PrepareAsync()
     {
-        _busy = true; _sent = null; _confirmOverwrite = false;
+        _busy = true; _sent = null; _confirmOverwrite = false; _sendCheck = null; _sendCheckError = null;
         try { _prepared = await Api.PrepareAsync(); }
         finally { _busy = false; }
     }
@@ -514,6 +648,15 @@
             <h2 id="he-setup-h">Oppsett</h2>
             <p class="hle-muted">Hvor testene skrives, og hvem de kjører som. Ingen passord eller token legges inn her: git logger inn med Git Credential Manager, og testkontoens passord ligger bare i variabelgruppen i Azure DevOps.</p>
 
+            <Card Title="Sjekk oppsettet" Icon="IconName.CheckmarkCircle" data-testid="he-setup-check-card">
+                <p class="hle-muted">Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes.</p>
+                <ActionBar Label="Sjekk oppsettet" DisabledReason="@(_busy ? "Venter på BirkNext …" : null)">
+                    <Button Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy" Title="Sjekker oppsettet på denne maskinen. Lagre endringer først" data-testid="he-setup-check">Sjekk oppsettet</Button>
+                </ActionBar>
+                @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" data-testid="he-setup-check-error">@checkError</Alert> }
+                @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
+            </Card>
+
             <Card Title="Repo" Icon="IconName.Branching">
                 <TextInput Label="Repo-adresse" Help="Azure DevOps-repoet testene skrives til" @bind-Value="_repoUrl" TestId="he-repo-url" />
                 <TextInput Label="Målgren" Help="Grenen pull requesten går mot. BirkNext sender aldri direkte hit" @bind-Value="_branch" TestId="he-target-branch" />
@@ -524,6 +667,8 @@
                 <TextInput Label="Variabelgruppe" Help="Variabelgruppen i Pipelines › Library som har den hemmelige E2E_TEST_PASSWORD" @bind-Value="_group" TestId="he-variable-group" />
                 <p class="hle-muted">Legg inn <code>@HeadlessE2eNames.PasswordVariable</code> som hemmelig verdi i gruppen, og gi pipelinen tilgang til gruppen. Passordet havner aldri i koden, i testdata/qa.json eller i låsefilen.</p>
             </Card>
+
+            @IdentitiesSetup(s)
 
             <Card Title="Testkonto og miljø" Icon="IconName.Person">
                 <TextInput Label="Testkonto" Help="Kontoen testene logger inn som (en adresse, aldri et passord)" Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"tom = {u} (fra uinnlogget pålogging)" : "for eksempel testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
@@ -565,6 +710,9 @@
             <Checkbox Label="Barnet er merket for integrasjonsflyter" Checked="@_integrationChildMarked" CheckedChanged="on => _integrationChildMarked = on"
                       Disabled="@(_integrationChild.Length == 0)" title="@(_integrationChild.Length == 0 ? "Velg barnet først" : "Ditt ord for at barnet er syntetisk og bare brukes av nattlige kjøringer")"
                       Description="Bekreft at barnet er et syntetisk Test-Norge-barn som bare de nattlige kjøringene bruker. Et nytt barn må merkes på nytt." TestId="he-integration-child-marked" />
+            <TextInput Label="barnRegistreringId for barnet i M2LB QA" Help="Rapportlesingen (reportMonth) trenger den. En GUID for det syntetiske barnet; aldri et vanlig QA-barn"
+                       Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="_integrationRegistrering" TestId="he-integration-registrering" />
+            <p class="hle-muted" data-testid="he-integration-dataset">Datasett: @s.IntegrationDataset</p>
             <Select Label="Syntetisk innsender (ID-porten TEST)" Help="TestID-personen med PRIV i Altinn TT02, fra Test Data › Altinn"
                     Items="@([.. s.IntegrationReporterOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
                     Value="@_integrationReporter" ValueChanged="@(v => _integrationReporter = v)" TestId="he-integration-reporter" />
@@ -589,6 +737,65 @@
         </Card>
     };
 
+    /// <summary>The named identities: the test account first (read here), then each other identity with its own password variable and state.</summary>
+    private RenderFragment IdentitiesSetup(HeadlessE2eSettingsView s) => __builder =>
+    {
+        <Card Title="Identiteter" Icon="IconName.Person" data-testid="he-identities">
+            <p class="hle-muted">Et steg kan logge inn som en annen identitet enn testkontoen, for eksempel en uten tilgang til graderte barn (Kode 6/7). Hver identitet har sitt eget passord som hemmelig variabel i variabelgruppen. En identitet står som «mangler» til den er satt opp, og som bekreftet først når en kjøring har logget inn som den.</p>
+            <Table Caption="Identiteter" Compact="true" Stacked="true" data-testid="he-identity-table">
+                <thead><tr><th scope="col">Navn</th><th scope="col">Konto</th><th scope="col">Passord (variabel)</th><th scope="col">Tilstand</th></tr></thead>
+                <tbody>
+                    @foreach (var identity in s.Identities)
+                    {
+                        <tr data-testid="he-identity" data-name="@identity.Name" data-state="@identity.State">
+                            <th scope="row">@identity.Name @if (identity.Primary) { <Tag Text="Testkontoen" Title="Hovedidentiteten; endres under Testkonto og miljø" /> }</th>
+                            <td>@(identity.Account.Length > 0 ? identity.Account : "–")</td>
+                            <td><code>@identity.PasswordVariable</code></td>
+                            <td><Tag Text="@identity.StateText" Color="@H.Color(identity.State)" Title="@identity.Detail" data-testid="he-identity-state" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <p class="hle-label">Andre identiteter</p>
+            @for (var i = 0; i < _identities.Count; i++)
+            {
+                var row = _identities[i];
+                <div class="hle-row" data-testid="he-identity-row">
+                    <TextInput Label="Navn" Help="Små bokstaver, tall og bindestrek, f.eks. testbruker-begrenset" @bind-Value="row.Name" TestId="@($"he-identity-name-{i}")" />
+                    <TextInput Label="Konto" Help="Adressen identiteten logger inn med; aldri et passord" @bind-Value="row.Account" TestId="@($"he-identity-account-{i}")" />
+                    <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => _identities.Remove(row)" Disabled="@_busy" Title="Fjerner identiteten når du lagrer. Steg som bruker den, blir blokkert til den er satt opp igjen" data-testid="he-identity-remove">Fjern</Button>
+                </div>
+            }
+            <Button Icon="IconName.Plus" OnClick="() => _identities.Add(new IdentityRow())" Disabled="@_busy" Title="Legger til en tom rad. Lagre for å ta den i bruk" data-testid="he-identity-add">Legg til identitet</Button>
+        </Card>
+    };
+
+    private RenderFragment CheckItems(IReadOnlyList<HeadlessE2eCheckItem> items, string label, string testId) => __builder =>
+    {
+        <CheckList Label="@label" data-testid="@testId">
+            @foreach (var item in items)
+            {
+                <CheckRow Label="@item.Title" Detail="@item.Text" Status="@H.CheckOf(item.State)" StatusText="@H.CheckText(item.State)" StatusTooltip="@H.CheckTooltip(item.State)"
+                          data-testid="he-check-item" data-key="@item.Key" data-state="@item.State">
+                    <Actions>
+                        @if (item.FixText is { Length: > 0 } fix)
+                        {
+                            @if (item.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href" Target="@(href.StartsWith("http", StringComparison.Ordinal) ? "_blank" : null)" Title="@fix">@(href.StartsWith("http", StringComparison.Ordinal) ? "Åpne i Azure DevOps" : "Rett det her")</Button> }
+                            else { <span class="hle-muted">@fix</span> }
+                        }
+                    </Actions>
+                </CheckRow>
+            }
+        </CheckList>
+    };
+
+    private async Task SetupCheckAsync()
+    {
+        _busy = true;
+        try { (_setupCheck, _setupCheckError) = await Api.SetupCheckAsync(); }
+        finally { _busy = false; }
+    }
+
     private async Task SaveAsync()
     {
         _busy = true; _settingsSaved = false;
@@ -597,7 +804,8 @@
             var target = _targets.FirstOrDefault(t => t.Id == _targetId) ?? (_targetId == _settings?.Target?.Id ? _settings?.Target : null);
             var (saved, errors) = await Api.SaveSettingsAsync(new HeadlessE2eSettingsUpdate(_repoUrl.Trim(), _branch.Trim(), _group.Trim(),
                 string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(), target, _roleConfirmed,
-                _integrationChild, _integrationChild.Length > 0 && _integrationChildMarked, string.IsNullOrWhiteSpace(_integrationReporter) ? null : _integrationReporter));
+                _integrationChild, _integrationChild.Length > 0 && _integrationChildMarked, string.IsNullOrWhiteSpace(_integrationReporter) ? null : _integrationReporter,
+                _integrationRegistrering.Trim(), [.. _identities.Where(i => i.Name.Trim().Length > 0).Select(i => new HeadlessE2eIdentityInput(i.Name.Trim(), i.Account.Trim()))]));
             _settingsErrors = errors;
             if (saved is not null)
             {

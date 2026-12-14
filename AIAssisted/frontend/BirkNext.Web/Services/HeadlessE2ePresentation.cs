@@ -89,6 +89,7 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.IkkeDekket => "Ikke dekket",
         HeadlessE2eStatus.IkkeObserverbar => "Ikke observerbar",
         HeadlessE2eStatus.IkkeNadd => "Ikke nådd",
+        HeadlessE2eStatus.IkkeImplementert => "Ikke implementert",
         _ => "Ikke kjørt",
     };
 
@@ -97,7 +98,7 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.Bestatt => TestStatus.Passed,
         HeadlessE2eStatus.Feilet => TestStatus.Failed,
         HeadlessE2eStatus.Blokkert => TestStatus.Blocked,
-        HeadlessE2eStatus.IkkeDekket or HeadlessE2eStatus.IkkeObserverbar => TestStatus.NoTestCase,
+        HeadlessE2eStatus.IkkeDekket or HeadlessE2eStatus.IkkeObserverbar or HeadlessE2eStatus.IkkeImplementert => TestStatus.NoTestCase,
         _ => TestStatus.NotRun,
     };
 
@@ -111,6 +112,7 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.IkkeDekket => "Delen av forretningsflyten har ikke noe API ennå, så den testes ikke",
         HeadlessE2eStatus.IkkeObserverbar => "Stadiet har ikke noe API BirkNext kan lese, så det er ikke vurdert. Aldri grønt",
         HeadlessE2eStatus.IkkeNadd => "Et tidligere stadium stoppet kjeden, så dette stadiet ble ikke nådd",
+        HeadlessE2eStatus.IkkeImplementert => "Delen av kjeden er ikke laget i M2LB ennå. Aldri grønt, aldri en feil, og utenfor dommen",
         _ => "Ble ikke kjørt i denne kjøringen",
     };
 
@@ -120,7 +122,7 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.Bestatt => StageState.Done,
         HeadlessE2eStatus.Feilet => StageState.Missing,
         HeadlessE2eStatus.Blokkert => StageState.Blocked,
-        HeadlessE2eStatus.IkkeObserverbar or HeadlessE2eStatus.IkkeDekket => StageState.NotApplicable,
+        HeadlessE2eStatus.IkkeObserverbar or HeadlessE2eStatus.IkkeDekket or HeadlessE2eStatus.IkkeImplementert => StageState.NotApplicable,
         _ => StageState.NotChecked,
     };
 
@@ -188,4 +190,37 @@ public static class HeadlessE2ePresentation
     };
 
     public static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    // ── Proof of concept (2026-12-14) ─────────────────────────────────────────────────────────────────────────────────────────
+
+    public static CheckState CheckOf(HeadlessE2eCheckState state) => state switch
+    {
+        HeadlessE2eCheckState.Ok => CheckState.Passed,
+        HeadlessE2eCheckState.Problem => CheckState.Failed,
+        _ => CheckState.Warning,
+    };
+
+    public static string CheckText(HeadlessE2eCheckState state) => state switch
+    {
+        HeadlessE2eCheckState.Ok => "I orden",
+        HeadlessE2eCheckState.Problem => "Må rettes",
+        _ => "Ukjent",
+    };
+
+    public static string CheckTooltip(HeadlessE2eCheckState state) => state switch
+    {
+        HeadlessE2eCheckState.Ok => "BirkNext har sjekket dette selv",
+        HeadlessE2eCheckState.Problem => "Rett dette før du går videre",
+        _ => "BirkNext kan ikke se dette herfra; det bekreftes senere (første push eller kjøring)",
+    };
+
+    public static string HistoryKindText(string kind) => kind switch
+    {
+        "Laget" => "Laget",
+        "Godkjent" => "Godkjent",
+        "Sendt" => "Sendt",
+        "Resultat" => "Resultat",
+        "Oppdatert" => "Oppdatert",
+        _ => kind,
+    };
 }

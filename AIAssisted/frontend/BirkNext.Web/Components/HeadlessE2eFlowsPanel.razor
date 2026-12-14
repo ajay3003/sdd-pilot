@@ -21,6 +21,7 @@
     <p class="hlf-muted">Flytene BirkNext lager tester for. Flyter fra lagrede kall leser bare (ingen data endres), og inndata hentes fra Test Data, aldri skrevet inn i testen. Integrasjonsflyter (merket «Integrasjon») sender inn i Altinn TT02 og endrer data; de kjøres bare om natten. Bare godkjente flyter genereres.</p>
 
     @NewFlowSection()
+    @FromCodeSection()
 
     @if (_message is { } message)
     {
@@ -36,7 +37,7 @@
     <h3 class="hlf-h3">Alle flyter (@Flows.Count)</h3>
     @if (Flows.Count == 0)
     {
-        <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt fra lagrede kall over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." Compact="true" />
+        <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt fra lagrede kall eller fra koden over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." Compact="true" />
     }
     else
     {
@@ -95,7 +96,22 @@
         public required HeadlessE2eStepView View;
         public string Name = "";
         public List<bool> Checks = [];
+        public string Expect = "", ExpectStatus = "", Identity = "";
+        public List<HeadlessE2eNewCheck> AddChecks = [];
+        public string NewKind = "Present", NewPath = "", NewExpected = "";
     }
+
+    // Phase 3: flows from code and by hand.
+    private HeadlessE2eSourceView? _source;
+    private string? _sourceError;
+    private string _page = "";
+    private readonly List<string> _ops = [];
+    private string _codeName = "";
+    private bool _addNegative;
+    // «Oppdater fra nyeste kall»
+    private HeadlessE2eRefreshPreview? _refresh;
+    private string? _refreshFlow;
+    private IReadOnlyList<HeadlessE2eIdentityView> _identities = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -104,7 +120,145 @@
         _callsError = error;
         var (options, _) = await Api.TestDataOptionsAsync();
         _options = options ?? [];
+        (_source, _sourceError) = await Api.SourceAsync();
+        var (settings, _) = await Api.SettingsAsync();
+        _identities = settings?.Identities ?? [];
     }
+
+    // ── Ny flyt fra koden eller for hånd ──────────────────────────────────────────────────────────────────────────────────────
+
+    private string? FromPageDisabledReason => _busy ? "Venter på BirkNext …"
+        : _source is not { Problem: null } ? "Ingen kode er importert ennå."
+        : _page.Length == 0 ? "Velg en side."
+        : string.IsNullOrWhiteSpace(_codeName) ? "Gi flyten et navn."
+        : null;
+
+    private string? FromOpsDisabledReason => _busy ? "Venter på BirkNext …"
+        : _source is not { Problem: null } ? "Ingen kode er importert ennå."
+        : _ops.Count == 0 ? "Velg minst én operasjon."
+        : string.IsNullOrWhiteSpace(_codeName) ? "Gi flyten et navn."
+        : null;
+
+    private RenderFragment FromCodeSection() => __builder =>
+    {
+        <Details Summary="Ny flyt fra koden eller for hånd" Quiet="true" data-testid="he-from-code"
+                 SummaryTitle="Bruk operasjonene i den importerte M2LB-koden (GraphQL-skjema, spørringene i frontend, OpenAPI og sidenes API-kall)">
+            <p class="hlf-muted">BirkNext leser operasjonene fra M2LB-koden du har importert under Prosjektkilder. Velg en side for å få kallene den gjør i rekkefølge, eller velg operasjoner selv. Bare lesing kan være med: en mutation eller en endrende REST-metode tas aldri med, og årsaken står ved den. Forslaget blir et Utkast merket «Forslag fra kode».</p>
+            @if (_sourceError is { } error)
+            {
+                <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-source-error">@error</Alert>
+            }
+            else if (_source is { Problem: { } problem })
+            {
+                <EmptyState Icon="IconName.FileCode" Title="Ingen kode å foreslå fra" Message="@problem" Compact="true" data-testid="he-source-empty">
+                    <Actions><Button Href="/project-import" Icon="IconName.ArrowRight" Title="Gå til Prosjektkilder for å importere M2LB">Åpne Prosjektkilder</Button></Actions>
+                </EmptyState>
+            }
+            else if (_source is { } source)
+            {
+                <p class="hlf-muted" data-testid="he-source-snapshot">Fra @source.SnapshotText · @source.Operations.Count operasjoner · @source.Pages.Count sider</p>
+                <TextInput Label="Navn på flyten" Help="Blir navnet på testen i M2lbE2eTests" @bind-Value="_codeName" TestId="he-code-name" />
+                <Checkbox Label="Legg til et negativt oppslag" Checked="@_addNegative" CheckedChanged="on => _addNegative = on"
+                          Description="Et ekstra steg med en verdi som aldri finnes (Test Data › negative-verdier): 404 eller tomt svar er bestått, en serverfeil er feilet." TestId="he-code-negative" />
+                @if (source.Pages.Count > 0)
+                {
+                    <Select Label="Side" Help="Kallene siden gjør, i rekkefølge; en id fra ett kall brukes i det neste"
+                            Items="@([new Select.Item("", "Velg side"), .. source.Pages.Select(p => new Select.Item(p.Name, $"{p.Name} · {p.Reads} lesende{(p.Refused > 0 ? $", {p.Refused} tas ikke med" : "")}"))])"
+                            Value="@_page" ValueChanged="v => _page = v" TestId="he-code-page" />
+                    <ActionBar Label="Fra siden" DisabledReason="@FromPageDisabledReason" WhyTestId="he-code-page-why">
+                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="() => FromCodeAsync(page: true, manual: false)" Busy="@_busy" Disabled="@(FromPageDisabledReason is not null)"
+                                Title="@(FromPageDisabledReason ?? "Lager et utkast fra kallene på siden. Ingenting sendes til QA.")" data-testid="he-code-propose-page">Foreslå flyt fra siden</Button>
+                    </ActionBar>
+                }
+                <p class="hlf-label">Eller velg operasjoner</p>
+                <ul class="hlf-calls" data-testid="he-code-operations">
+                    @foreach (var op in source.Operations)
+                    {
+                        <li data-testid="he-code-operation" data-op="@op.Id" data-refused="@(op.Refusal is null ? "false" : "true")">
+                            <Checkbox Label="@($"{op.Title} · {op.Kind} · {op.ApiArea}")" Checked="@_ops.Contains(op.Id)" CheckedChanged="on => { if (on && !_ops.Contains(op.Id)) _ops.Add(op.Id); if (!on) _ops.Remove(op.Id); }"
+                                      Disabled="@(op.Refusal is not null || _busy)" Description="@(op.Refusal ?? (op.Arguments.Count > 0 ? "Argumenter: " + string.Join(", ", op.Arguments) : null))"
+                                      title="@(op.Refusal ?? op.Origin)" TestId="@($"he-op-{op.Id}")" />
+                        </li>
+                    }
+                </ul>
+                <ActionBar Label="Fra operasjoner" DisabledReason="@FromOpsDisabledReason" WhyTestId="he-code-ops-why">
+                    <Button Icon="IconName.Plus" OnClick="() => FromCodeAsync(page: false, manual: false)" Busy="@_busy" Disabled="@(FromOpsDisabledReason is not null)"
+                            Title="@(FromOpsDisabledReason ?? "Foreslår en flyt fra operasjonene du valgte, i den rekkefølgen du valgte dem")" data-testid="he-code-propose-ops">Foreslå flyt</Button>
+                    <Button Icon="IconName.Pencil" OnClick="() => FromCodeAsync(page: false, manual: true)" Busy="@_busy" Disabled="@(FromOpsDisabledReason is not null)"
+                            Title="@(FromOpsDisabledReason ?? "Lager en manuell flyt du fyller ut selv under «Endre flyt»: Test Data per inngang, sjekker og identitet")" data-testid="he-code-manual">Lag flyt for hånd</Button>
+                </ActionBar>
+            }
+        </Details>
+    };
+
+    private async Task FromCodeAsync(bool page, bool manual)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.ProposeFromCodeAsync(new HeadlessE2eCodeProposeRequest(_codeName.Trim(), page ? _page : null, page ? null : [.. _ops], manual, _addNegative));
+            (_message, _messageOk, _refused) = (result.Message, result.Created, result.Refused);
+            if (result.Created && result.Flow is { } flow)
+            {
+                _ops.Clear(); _page = ""; _codeName = ""; _addNegative = false;
+                await FlowsChanged.InvokeAsync([.. Flows, flow]);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    // ── Oppdater fra nyeste kall ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private async Task ShowRefreshAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var (preview, error) = await Api.RefreshPreviewAsync(flow.FlowId);
+            _refresh = preview ?? new HeadlessE2eRefreshPreview(false, error ?? "Forskjellen kunne ikke leses.", []);
+            _refreshFlow = flow.FlowId;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RefreshAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.RefreshAsync(flow.FlowId);
+            if (result.Ok) (_refresh, _refreshFlow) = (null, null);
+            await Done(result);
+        }
+        finally { _busy = false; }
+    }
+
+    private static string DiffText(HeadlessE2eRefreshStepDiff step) =>
+        "@@ -1 +1 @@\n" + string.Join("\n", step.OldText.Split('\n').Select(l => "-" + l)) + "\n" + string.Join("\n", step.NewText.Split('\n').Select(l => "+" + l)) + "\n";
+
+    private RenderFragment RefreshView(HeadlessE2eFlowView flow) => __builder =>
+    {
+        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Utdatert: operasjonen er endret i et nyere lagret kall" data-testid="he-flow-outdated">
+            <p>Se forskjellen før du oppdaterer. Etter oppdateringen er flyten et Utkast, og endringen står i merknadene; den godkjennes aldri av seg selv.</p>
+            @if (_refreshFlow != flow.FlowId)
+            {
+                <Button Icon="IconName.ArrowsCirclepath" OnClick="() => ShowRefreshAsync(flow)" Busy="@_busy" Disabled="@_busy" Title="Viser den gamle og den nye operasjonen per steg. Ingenting endres ennå" data-testid="he-refresh-preview">Oppdater fra nyeste kall</Button>
+            }
+            else if (_refresh is { } preview)
+            {
+                <p class="hlf-muted" data-testid="he-refresh-message">@preview.Message</p>
+                @foreach (var step in preview.Steps.Where(st => st.Changed))
+                {
+                    <DiffView Path="@step.Name" Diff="@DiffText(step)" Truncated="false" EmptyText="Ingen endring." TruncatedText="" CountsTooltip="Linjer i den gamle (−) og den nye (+) operasjonen" data-testid="he-refresh-diff" />
+                }
+                <ActionBar Label="Oppdater" DisabledReason="@(preview.CanRefresh ? null : preview.Message)">
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => RefreshAsync(flow)" Busy="@_busy" Disabled="@(_busy || !preview.CanRefresh)"
+                            Title="@(preview.CanRefresh ? "Tar inn de nyeste kallene. Flyten blir et Utkast som du godkjenner på nytt" : preview.Message)" data-testid="he-refresh">Oppdater flyten</Button>
+                    <Button OnClick="() => (_refresh, _refreshFlow) = (null, null)" Disabled="@_busy" Title="Lukker forskjellen uten å endre noe" data-testid="he-refresh-cancel">Avbryt</Button>
+                </ActionBar>
+            }
+        </Alert>
+    };
 
     private static string Anchor(HeadlessE2eFlowView flow) => "flyt-" + flow.FlowId.Replace(':', '-');
 
@@ -207,6 +361,7 @@
             @if (flow.Seeded) { <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes" /> }
         </div>
         <p class="hlf-muted" data-testid="he-flow-state-reason">@flow.StateReason</p>
+        @if (flow.State == HeadlessE2eFlowState.Utdatert) { @RefreshView(flow) }
         @if (flow.Problems.Count > 0)
         {
             <Alert Severity="AlertSeverity.Warning" Live="false" Title="Kan ikke godkjennes eller genereres ennå" data-testid="he-flow-problems">
@@ -256,6 +411,13 @@
             {
                 <li data-testid="he-flow-step" data-step="@step.Number">
                     <Details Summary="@($"{step.Number}. {step.Name}")" Quiet="true">
+                        @if (step.Expect is not null || step.Identity is not null)
+                        {
+                            <div class="hlf-row">
+                                @if (step.Expect is { } expect) { <Tag Text="@expect" Color="UiColor.Info" Title="Steget forventer dette i stedet for et vanlig svar. Treffer det, er steget bestått; ellers feilet med forventet og faktisk" data-testid="he-step-expect" /> }
+                                @if (step.Identity is { } who) { <Tag Text="@($"Som {who}")" Title="Steget logger inn som denne identiteten (Oppsett › Identiteter)" data-testid="he-step-identity" /> }
+                            </div>
+                        }
                         <DescriptionList Dense="true" Entries="@StepEntries(step)" />
                         <p class="hlf-label">Sjekker</p>
                         <ul class="hlf-list" data-testid="he-flow-checks">
@@ -315,6 +477,7 @@
 
     private string? ApproveDisabledReason(HeadlessE2eFlowView flow) => _busy ? "Venter på BirkNext …"
         : _editing == flow.FlowId ? "Lagre eller avbryt endringene først."
+        : flow.State == HeadlessE2eFlowState.Utdatert ? "Oppdater fra nyeste kall først, og se forskjellen."
         : flow.ApproveBlockedReason is { } reason ? reason
         : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
         : flow.IsIntegration && !_createsDataConfirmed.Contains(flow.FlowId) ? "Kryss av for «Denne flyten oppretter data» først."
@@ -328,7 +491,7 @@
             @if (flow.RunReference is { Length: > 0 } reference) { <p class="hlf-muted" data-testid="he-flow-run-reference">@reference</p> }
         </Alert>
         <h3 class="hlf-h3">Kjeden</h3>
-        <p class="hlf-muted" data-testid="he-flow-coverage">@flow.Coverage. Et stadium uten API BirkNext kan lese, vises som «Ikke observerbar» og er aldri grønt.</p>
+        <p class="hlf-muted" data-testid="he-flow-coverage">@flow.Coverage. Et stadium uten API BirkNext kan lese, vises som «Ikke observerbar» og er aldri grønt. «Ikke implementert» er ikke laget i M2LB ennå: aldri grønt, aldri en feil, og utenfor dommen.</p>
         <StepList Compact="true" Color="UiColor.Brand1" WhereLabel="System" ResultLabel="Venter" data-testid="he-flow-stages">
             @foreach (var stage in flow.Stages)
             {
@@ -343,7 +506,10 @@
                         }
                         @if (stage.ChangesData) { <Tag Text="Endrer data" Color="UiColor.Warning" Title="Dette stadiet sender inn i Altinn TT02" /> }
                         @if (stage.Follows is { } follows) { <Tag Text="@($"Følger: {follows}")" Title="Referansen kjeden følges med fra forrige stadium" /> }
-                        @if (!stage.Observable) { <Tag Text="Ikke observerbar" Title="@H.StatusTooltip(HeadlessE2eStatus.IkkeObserverbar)" data-testid="he-stage-not-observable" /> }
+                        @if (!stage.Implemented) { <Tag Text="Ikke implementert" Title="@H.StatusTooltip(HeadlessE2eStatus.IkkeImplementert)" data-testid="he-stage-not-implemented" /> }
+                        else if (!stage.Observable) { <Tag Text="Ikke observerbar" Title="@H.StatusTooltip(HeadlessE2eStatus.IkkeObserverbar)" data-testid="he-stage-not-observable" /> }
+                        @if (stage.ConfirmedBy is { } by) { <Tag Text="@($"Bekreftet indirekte av stadium {by}")" Title="Stadiet har ikke noe API BirkNext kan lese; et senere stadium viser at det skjedde. Aldri grønt alene" data-testid="he-stage-confirmed-by" /> }
+                        @if (stage.Covers is { } covers) { <Tag Text="@covers" Title="Testtilfellet i testplanen «Skolenærvær – API-kall ende til ende» som stadiet dekker" data-testid="he-stage-covers" /> }
                     </div>
                     @if (stage.NotObservableReason is { Length: > 0 } why) { <p class="hlf-muted">@why</p> }
                 </Step>
@@ -406,7 +572,8 @@
         _edit = new FlowDraft
         {
             Name = flow.Name, Description = flow.Description, Role = flow.RequiredRole,
-            Steps = [.. flow.Steps.Select(s => new StepDraft { View = s, Name = s.Name, Checks = [.. CheckItems(s).Select(c => c.Enabled)] })],
+            Steps = [.. flow.Steps.Select(s => new StepDraft { View = s, Name = s.Name, Checks = [.. CheckItems(s).Select(c => c.Enabled)],
+                Expect = s.ExpectKind ?? "", ExpectStatus = s.ExpectStatus?.ToString() ?? "", Identity = s.Identity ?? "" })],
             Inputs = flow.Inputs.ToDictionary(i => i.Key, i => i.Reference),
         };
     }
@@ -458,7 +625,12 @@
                                               CheckedChanged="on => step.Checks[index] = on" TestId="@($"he-edit-check-{step.View.Key}-{index}")" />
                                 </li>
                             }
+                            @foreach (var added in step.AddChecks)
+                            {
+                                <li data-testid="he-edit-added-check">@($"{added.Kind}: {added.Path}{(added.Expected is { Length: > 0 } e ? $" = {e}" : "")}") <Tag Text="Ny" Title="Legges til når du lagrer" /></li>
+                            }
                         </ul>
+                        @StepExtras(step)
                     </div>
                 </ItemTemplate>
             </ReorderList>
@@ -487,6 +659,73 @@
         </div>
     };
 
+    private static readonly IReadOnlyList<Select.Item> ExpectItems =
+    [
+        new("", "Vanlig svar (2xx)"),
+        new("Denied", "Forventer nektet (403 eller 404)"),
+        new("NotFoundOrEmpty", "Forventer 404 eller tomt svar (negativt oppslag)"),
+        new("HiddenOrDenied", "Forventer skjult eller nektet (Kode 6/7)"),
+    ];
+
+    private static readonly IReadOnlyList<Select.Item> CheckKindItems =
+    [
+        new("Present", "Feltet finnes"),
+        new("NotEmpty", "Feltet er ikke tomt"),
+        new("IsArray", "Feltet er en liste"),
+        new("CountEquals", "Listen har antall"),
+        new("EqualsValue", "Feltet er lik (fra Test Data eller et tidligere steg)"),
+        new("AbsentOrMasked", "Feltet mangler eller er maskert (Kode 6/7)"),
+        new("Readable", "Tjenesten sier at posten kan leses"),
+    ];
+
+    private IReadOnlyList<Select.Item> IdentityItems =>
+    [
+        new("", "Testkontoen"),
+        .. _identities.Where(i => !i.Primary).Select(i => new Select.Item(i.Name, $"{i.Name}{(i.State == HeadlessE2ePrerequisiteState.Missing ? " (mangler)" : "")}")),
+    ];
+
+    private static string? AddCheckDisabledReason(StepDraft step) =>
+        step.NewKind is not ("Status" or "NoGraphQlErrors") && string.IsNullOrWhiteSpace(step.NewPath) ? "Skriv JSON-stien, f.eks. data.barn.birkId."
+        : step.NewKind is "EqualsValue" && !step.NewExpected.Trim().StartsWith('{') ? "Forventet verdi må være {input:…} eller {var:…}; aldri en verdi skrevet inn."
+        : step.NewKind is "CountEquals" && !int.TryParse(step.NewExpected, out _) ? "Skriv antallet som et tall."
+        : null;
+
+    private static void AddCheck(StepDraft step)
+    {
+        step.AddChecks.Add(new HeadlessE2eNewCheck(step.NewKind, step.NewPath.Trim(), step.NewExpected.Trim(), null));
+        step.NewPath = "";
+        step.NewExpected = "";
+    }
+
+    /// <summary>Per step: what it expects (an ordinary answer, a refusal, 404 or empty, hidden), which identity it signs in as, and a new check.</summary>
+    private RenderFragment StepExtras(StepDraft step) => __builder =>
+    {
+        <div class="hlf-row" data-testid="he-edit-step-extras">
+            <Select Label="Forventet svar" Help="Nektet, 404 eller skjult er bestått når det treffer; alt annet er feilet med forventet og faktisk" Items="@ExpectItems"
+                    Value="@step.Expect" ValueChanged="v => step.Expect = v" TestId="@($"he-edit-expect-{step.View.Key}")" />
+            @if (step.Expect == "Denied")
+            {
+                <Select Label="Status" Help="Tom = 403 eller 404" Items="@([new Select.Item("", "403 eller 404"), new Select.Item("403", "403"), new Select.Item("404", "404")])"
+                        Value="@step.ExpectStatus" ValueChanged="v => step.ExpectStatus = v" TestId="@($"he-edit-expect-status-{step.View.Key}")" />
+            }
+            <Select Label="Identitet" Help="Hvem steget logger inn som. Nye identiteter legges til under Oppsett" Items="@IdentityItems"
+                    Value="@step.Identity" ValueChanged="v => step.Identity = v" TestId="@($"he-edit-identity-{step.View.Key}")" />
+        </div>
+        <Details Summary="Legg til sjekk" Quiet="true" data-testid="he-edit-add-check">
+            <div class="hlf-row">
+                <Select Label="Sjekk" Items="@CheckKindItems" Value="@step.NewKind" ValueChanged="v => step.NewKind = v" TestId="@($"he-edit-new-kind-{step.View.Key}")" />
+                <TextInput Label="JSON-sti" Help="F.eks. data.barn.birkId" @bind-Value="step.NewPath" TestId="@($"he-edit-new-path-{step.View.Key}")" />
+                @if (step.NewKind is "EqualsValue" or "CountEquals")
+                {
+                    <TextInput Label="Forventet" Help="@(step.NewKind == "CountEquals" ? "Et tall" : "{input:child.birkId} eller {var:barnId}")" @bind-Value="step.NewExpected" TestId="@($"he-edit-new-expected-{step.View.Key}")" />
+                }
+            </div>
+            <Button Icon="IconName.Plus" Size="UiSize.Sm" Disabled="@(AddCheckDisabledReason(step) is not null)" Title="@(AddCheckDisabledReason(step) ?? "Legger sjekken til steget når du lagrer")"
+                    OnClick="() => AddCheck(step)"
+                    data-testid="he-edit-add-check-button">Legg til sjekk</Button>
+        </Details>
+    };
+
     private async Task SaveAsync(HeadlessE2eFlowView flow)
     {
         if (_edit is not { } edit) return;
@@ -494,7 +733,12 @@
         try
         {
             var request = new HeadlessE2eFlowEdit(edit.Name.Trim(), edit.Description.Trim(), edit.Role.Trim(),
-                [.. edit.Steps.Select(s => new HeadlessE2eStepEdit(s.View.Key, s.Name.Trim(), [.. s.Checks]))],
+                [.. edit.Steps.Select(s => new HeadlessE2eStepEdit(s.View.Key, s.Name.Trim(), [.. s.Checks],
+                    // null = unchanged; "" = cleared (the backend reads them so).
+                    s.Expect.Length > 0 ? s.Expect : s.View.ExpectKind is null ? null : "",
+                    int.TryParse(s.ExpectStatus, out var status) ? status : null,
+                    s.Identity.Length > 0 ? s.Identity : s.View.Identity is null ? null : "",
+                    s.AddChecks.Count > 0 ? [.. s.AddChecks] : null))],
                 [.. edit.Inputs.Select(kv => new HeadlessE2eInputBinding(kv.Key, kv.Value))]);
             var result = await Api.EditFlowAsync(flow.FlowId, request);
             if (result.Ok) CancelEdit();

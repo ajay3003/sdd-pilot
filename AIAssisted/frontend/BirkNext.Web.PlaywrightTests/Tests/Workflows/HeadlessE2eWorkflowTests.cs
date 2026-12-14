@@ -20,12 +20,18 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// <item>Generer og gjennomgå: the files and the library as its own group; «Godkjenn og send» says why it is disabled until a name is given; the
 /// branch birknext/headless-e2e/… reaches the local repository and main is unchanged; no pull request link for a non-Azure DevOps repository.</item>
 /// <item>Resultater: the plain empty state. Stable on open; no horizontal scroll at 1440 and 390 px; screenshots of every step.</item>
+/// <item>Proof of concept (2026-12-14): Oversikt names one «Neste steg»; Oppsett's «Sjekk oppsettet» lists each check with a state and never
+/// asks for a password; «Godkjenn og send» stays disabled with its reason until «Sjekk før sending» passed for this preview (the compile runs
+/// dotnet build on this machine, nothing is sent).</item>
 /// </list>
 /// Phase 2 (Flyter, second test): saved real calls are a stand-in answer (the AQR store of this PC is not touched and no proxy session is
 /// needed); a call that changes data cannot be chosen; «Foreslå flyt» adds a draft; the seeded «Barneprofil» is edited (a check off) on the real
 /// backend, becomes «Utkast», is approved again («Godkjent») and BirkNext's flow is put back with «Reset to default» at the end.
+/// «Ny flyt fra koden eller for hånd» reads a stand-in source answer (no import is touched): a mutation cannot be chosen and both buttons say
+/// why they are disabled until an operation and a name are given.
 /// Integration flows (third test, 2026-12-14): the seeded «Skolenærvær rapport» on the real backend — an «Utkast» marked «Integrasjon», its chain
-/// with identities, wait limits («antatt») and the stages BirkNext cannot observe; «Godkjenn flyt» stays disabled with its reason (no child is
+/// with identities, wait limits («antatt» and «fra Terraform»), the stages BirkNext cannot observe, the receiver «Bekreftet indirekte» and
+/// Bufdata «Ikke implementert»; «Godkjenn flyt» stays disabled with its reason (no child is
 /// marked for integration flows). Oppsett shows the integration card (variables by name, never values). Resultater shows a stand-in nightly run
 /// (a time-out) as a chain: Altinn, ID-porten and the pipeline are never contacted, and nothing is approved or saved.
 /// </summary>
@@ -114,6 +120,9 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 var states = await page.GetByTestId("he-prereq").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
                 foreach (var key in new[] { "repository", "secret", "sign-in", "pipeline" })
                     states.Should().NotContain($"{key}=Verified", $"{key} is never green before BirkNext saw it");
+                await Assertions.Expect(page.GetByTestId("he-next-step")).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByTestId("he-next-step-action")).ToHaveCountAsync(1);
+                (await page.GetByTestId("he-next-step").GetAttributeAsync("data-key")).Should().NotBeNullOrEmpty("«Neste steg» always names one action");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-overview-1440.png"), FullPage = true });
                 return string.Join(", ", states);
             });
@@ -144,6 +153,20 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return remote;
             });
 
+            await steps.RunAsync("Sjekk oppsettet: git, the repository address, the test account and QA each with a state; no password asked", async () =>
+            {
+                await page.GetByTestId("he-setup-check").ClickAsync();
+                var items = page.GetByTestId("he-setup-check-items");
+                await Assertions.Expect(items).ToBeVisibleAsync(new() { Timeout = 60000 });
+                foreach (var key in new[] { "git", "repository", "account", "environment" })
+                    await Assertions.Expect(items.Locator($"[data-testid=he-check-item][data-key={key}]")).ToHaveCountAsync(1);
+                await Assertions.Expect(items.Locator("[data-testid=he-check-item][data-key=environment]")).ToHaveAttributeAsync("data-state", "Ok");
+                (await page.Locator("[data-testid=he-page] input[type=password]").CountAsync()).Should().Be(0);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-setup-check-1440.png"), FullPage = true });
+                var states = await items.GetByTestId("he-check-item").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
+                return string.Join(", ", states);
+            });
+
             await steps.RunAsync("Generer og gjennomgå: files, the library as its own group, send disabled with its reason until a name is given", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -159,9 +182,22 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 return await page.GetByTestId("he-branch").InnerTextAsync();
             });
 
-            await steps.RunAsync("Godkjenn og send: the branch is in the local repository, main is unchanged, no pull request link", async () =>
+            await steps.RunAsync("Sjekk før sending: «Godkjenn og send» says why until every check is green for this preview", async () =>
             {
                 await page.GetByTestId("he-approved-by").FillAsync("Playwright");
+                await Assertions.Expect(page.GetByTestId("he-send")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-send-why")).ToContainTextAsync("Sjekk før sending");
+                await page.GetByTestId("he-send-check").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-send-check-summary")).ToHaveAttributeAsync("data-passed", "true", new() { Timeout = 360000 });
+                var items = page.GetByTestId("he-send-check-items");
+                foreach (var key in new[] { "approved", "testdata", "secrets", "lock", "compile" })
+                    await Assertions.Expect(items.Locator($"[data-testid=he-check-item][data-key={key}]")).ToHaveAttributeAsync("data-state", "Ok");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-send-check-1440.png"), FullPage = true });
+                return await page.GetByTestId("he-send-check-summary").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Godkjenn og send: the branch is in the local repository, main is unchanged, no pull request link", async () =>
+            {
                 await Assertions.Expect(page.GetByTestId("he-send")).ToBeEnabledAsync(new() { Timeout = 30000 });
                 await page.GetByTestId("he-send").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("he-send-result")).ToHaveAttributeAsync("data-sent", "true", new() { Timeout = 180000 });
@@ -238,6 +274,19 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
         }));
     }
 
+    /// <summary>A stand-in answer for the imported M2LB source: one page, two reads and a refused mutation (no Source Analysis snapshot is touched).</summary>
+    private static async Task StubSourceAsync(IPage page)
+    {
+        var source = new HeadlessE2eSourceView(null, "M2LB (stand-in) · 14.12.2026",
+            [
+                new("graphql:person:barn", "barn", "GraphQL", "/api/person", "query", null, ["birkId"], "GraphQL/Person/Schema.graphql"),
+                new("graphql:person:tjenester", "tjenester", "GraphQL", "/api/person", "query", null, ["barnId"], "GraphQL/Person/Schema.graphql"),
+                new("graphql:person:endreBarn", "endreBarn", "GraphQL", "/api/person", "mutation", "En mutation endrer data og tas aldri med.", ["input"], "GraphQL/Person/Schema.graphql"),
+            ],
+            [new("Barneprofil", "Pages/Barneprofil.razor", ["graphql:person:barn", "graphql:person:tjenester"], 2, 0)]);
+        await page.RouteAsync("**/api/headless-e2e/source", r => r.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = JsonSerializer.Serialize(source, Web) }));
+    }
+
     [BrowserFact]
     public async Task A_flow_is_proposed_from_saved_calls_and_the_seeded_flow_is_edited_and_approved_again()
     {
@@ -252,6 +301,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/test-data/qa-testbarn/restore-missing", new() { Headers = ApiHeaders });
             await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}{seeds}/reset-to-default", new() { Headers = ApiHeaders });
             await StubSavedCallsAsync(page);
+            await StubSourceAsync(page);
 
             await steps.RunAsync("Flyter: the flows table with source, status and last result; Barneprofil is «Fra BirkNext» and Godkjent", async () =>
             {
@@ -282,6 +332,26 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-proposed-1440.png"), FullPage = true });
                 return await row.InnerTextAsync();
+            });
+
+            await steps.RunAsync("Ny flyt fra koden eller for hånd: a mutation cannot be chosen; both buttons say why until an operation and a name are given", async () =>
+            {
+                var section = page.GetByTestId("he-from-code");
+                await section.Locator("summary").First.ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-source-snapshot")).ToContainTextAsync("3 operasjoner", new() { Timeout = 60000 });
+                await Assertions.Expect(page.Locator("[data-testid=he-code-operation][data-refused=true]")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.GetByTestId("he-op-graphql:person:endreBarn")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-propose-ops")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-manual")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-ops-why")).ToContainTextAsync("Velg minst én operasjon.");
+                await page.GetByTestId("he-op-graphql:person:barn").CheckAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-ops-why")).ToContainTextAsync("Gi flyten et navn.");
+                await page.GetByTestId("he-code-name").FillAsync("PW fra kode");
+                await Assertions.Expect(page.GetByTestId("he-code-propose-ops")).ToBeEnabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-manual")).ToBeEnabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-code-propose-page")).ToBeDisabledAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-from-code-1440.png"), FullPage = true });
+                return await page.GetByTestId("he-code-page-why").InnerTextAsync();
             });
 
             await steps.RunAsync("Endre flyt (real backend): a check turned off makes Barneprofil «Utkast»; «Godkjenn flyt» says why until a name is given", async () =>
@@ -347,10 +417,10 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                     [
                         new(1, "Send inn rapporten i Altinn TT02", HeadlessE2eStatus.Bestatt, "Rapporten er sendt inn") { Reference = "inst-6a1b2c3d", Elapsed = "4 s" },
                         new(2, "Altinn-instansen er avsluttet", HeadlessE2eStatus.Blokkert, "Tidsavbrudd etter 10 min.") { Reference = "inst-6a1b2c3d", Elapsed = "600 s" },
-                        new(3, "Følg instansen til MU-meldingen", HeadlessE2eStatus.IkkeObserverbar, "Ikke observerbar (Ikke vurdert): MU har ikke noe lese-API."),
-                        new(4, "MU har mottatt og lagret meldingen", HeadlessE2eStatus.IkkeNadd, "Ikke nådd: stadium 2 stoppet kjeden."),
+                        new(3, "MU har hentet rapporten", HeadlessE2eStatus.IkkeNadd, "Ikke nådd: stadium 2 stoppet kjeden."),
+                        new(4, "M2LB-mottaket har levert rapporten til SkoleService", HeadlessE2eStatus.IkkeNadd, "Ikke nådd: stadium 2 stoppet kjeden."),
                     ])
-                { IsIntegration = true, Coverage = "2 av 7 stadier kan observeres" },
+                { IsIntegration = true, Coverage = "4 av 7 stadier kan observeres; 1 er ikke implementert ennå og er utenfor dommen" },
             ],
         };
         await page.RouteAsync("**/api/headless-e2e/runs", r => r.Request.Method == "GET"
@@ -371,7 +441,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/headless-e2e-flows/flows/reset-to-default", new() { Headers = ApiHeaders });
             await StubIntegrationRunAsync(page);
 
-            await steps.RunAsync("Flyter: «Skolenærvær rapport» is an Utkast marked «Integrasjon» with its chain, identities and «antatt» wait limits", async () =>
+            await steps.RunAsync("Flyter: «Skolenærvær rapport» is an Utkast marked «Integrasjon» with its chain, identities, wait limits, the indirect receiver and Bufdata «Ikke implementert»", async () =>
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:skolenaervaer-rapport']");
@@ -379,8 +449,12 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
                 var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
                 await Assertions.Expect(card.GetByTestId("he-flow-stage")).ToHaveCountAsync(7);
-                await Assertions.Expect(card.Locator("[data-testid=he-flow-stage][data-observable=true]")).ToHaveCountAsync(2);
-                await Assertions.Expect(card.GetByTestId("he-stage-not-observable")).ToHaveCountAsync(5);
+                await Assertions.Expect(card.Locator("[data-testid=he-flow-stage][data-observable=true]")).ToHaveCountAsync(4);
+                await Assertions.Expect(card.GetByTestId("he-stage-not-observable")).ToHaveCountAsync(2);
+                await Assertions.Expect(card.GetByTestId("he-stage-not-implemented")).ToHaveCountAsync(1);
+                await Assertions.Expect(card.Locator("[data-testid=he-flow-stage][data-stage='7'] [data-testid=he-stage-not-implemented]")).ToBeVisibleAsync();
+                await Assertions.Expect(card.GetByTestId("he-stage-confirmed-by")).ToContainTextAsync("Bekreftet indirekte av stadium 6");
+                await Assertions.Expect(card.GetByTestId("he-flow-coverage")).ToContainTextAsync("4 av 7");
                 await Assertions.Expect(card.GetByTestId("he-flow-changes-data")).ToContainTextAsync("Endrer data i TT02/QA");
                 (await card.GetByTestId("he-stage-wait-assumed").CountAsync()).Should().BeGreaterThan(0, "no measured time gives a wait limit yet");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-flow-1440.png"), FullPage = true });

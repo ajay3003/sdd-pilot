@@ -26,6 +26,14 @@ public interface IHeadlessE2eApiService
     Task<HeadlessE2eFlowActionResult> EditFlowAsync(string flowId, HeadlessE2eFlowEdit edit, CancellationToken ct = default);
     Task<HeadlessE2eFlowActionResult> ApproveFlowAsync(string flowId, HeadlessE2eApproveRequest request, CancellationToken ct = default);
     Task<string?> DeleteFlowAsync(string flowId, CancellationToken ct = default);
+    // Proof of concept: flows from code and by hand, refresh, checks, the pipeline confirmation.
+    Task<(HeadlessE2eSourceView? View, string? Error)> SourceAsync(CancellationToken ct = default);
+    Task<HeadlessE2eProposeResult> ProposeFromCodeAsync(HeadlessE2eCodeProposeRequest request, CancellationToken ct = default);
+    Task<(HeadlessE2eRefreshPreview? View, string? Error)> RefreshPreviewAsync(string flowId, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> RefreshAsync(string flowId, CancellationToken ct = default);
+    Task<(HeadlessE2eSetupCheck? View, string? Error)> SetupCheckAsync(CancellationToken ct = default);
+    Task<(HeadlessE2eSendCheck? View, string? Error)> SendCheckAsync(string previewId, CancellationToken ct = default);
+    Task<string?> PipelineCreatedAsync(bool created, CancellationToken ct = default);
 }
 
 public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiService
@@ -125,6 +133,52 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
             return response.IsSuccessStatusCode ? null : $"Flyten ble ikke slettet (HTTP {(int)response.StatusCode}).";
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return BackendRequestClassifier.FromException(Area, e, "DELETE " + path, ct).UserMessage; }
+    }
+
+    public Task<(HeadlessE2eSourceView? View, string? Error)> SourceAsync(CancellationToken ct = default) => GetAsync<HeadlessE2eSourceView>("source", ct);
+
+    public async Task<HeadlessE2eProposeResult> ProposeFromCodeAsync(HeadlessE2eCodeProposeRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"{Base}/flows/from-code", request, Json, ct);
+            if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eProposeResult>(Json, ct) ?? new(false, "Tomt svar.", null, [], []);
+            return new(false, $"BirkNext kunne ikke lage flyten (HTTP {(int)response.StatusCode}).", null, [], []);
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/flows/from-code", ct).UserMessage, null, [], []); }
+    }
+
+    public Task<(HeadlessE2eRefreshPreview? View, string? Error)> RefreshPreviewAsync(string flowId, CancellationToken ct = default) =>
+        GetAsync<HeadlessE2eRefreshPreview>($"flows/{Uri.EscapeDataString(flowId)}/refresh", ct);
+
+    public Task<HeadlessE2eFlowActionResult> RefreshAsync(string flowId, CancellationToken ct = default) =>
+        FlowActionAsync<object?>(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/refresh", null, "Flyten ble ikke oppdatert", ct);
+
+    public Task<(HeadlessE2eSetupCheck? View, string? Error)> SetupCheckAsync(CancellationToken ct = default) => PostForAsync<HeadlessE2eSetupCheck>("setup-check", ct);
+
+    public Task<(HeadlessE2eSendCheck? View, string? Error)> SendCheckAsync(string previewId, CancellationToken ct = default) =>
+        PostForAsync<HeadlessE2eSendCheck>($"send-check/{Uri.EscapeDataString(previewId)}", ct);
+
+    public async Task<string?> PipelineCreatedAsync(bool created, CancellationToken ct = default)
+    {
+        var path = $"{Base}/pipeline-created?created={(created ? "true" : "false")}";
+        try
+        {
+            using var response = await http.PutAsync(path, null, ct);
+            return response.IsSuccessStatusCode ? null : $"Ble ikke lagret (HTTP {(int)response.StatusCode}).";
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return BackendRequestClassifier.FromException(Area, e, "PUT " + path, ct).UserMessage; }
+    }
+
+    private async Task<(T? Value, string? Error)> PostForAsync<T>(string path, CancellationToken ct) where T : class
+    {
+        try
+        {
+            using var response = await http.PostAsync($"{Base}/{path}", null, ct);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(Json, ct), null);
+            return (null, $"Sjekken kunne ikke kjøres (HTTP {(int)response.StatusCode}).");
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return (null, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/" + path, ct).UserMessage); }
     }
 
     private async Task<HeadlessE2eFlowActionResult> FlowActionAsync<T>(HttpMethod method, string path, T body, string failed, CancellationToken ct)
