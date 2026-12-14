@@ -59,26 +59,18 @@
         A run held for sign-in (API Quality Review › Automated testplans) names the same missing step with the same fix button.</p>
     <h3 id="sign-in-per-api" class="ug-subtitle">Sign-in per API</h3>
     <p data-testid="guide-sign-in-per-api">Some applications (M2LB among them) sign in once <em>per API</em>: Autorisasjon, Person, Skole and so on each have their own sign-in.
-        The dedicated browser only gets an API's sign-in when the application calls that API — opening a page is not always enough (Person is called when you search).
-        The step <strong>Sign-in per API</strong> in Target Environments → Authentication lists every API — the ones the session has seen and the ones the application is known to
-        call: the environment's API areas, saved «Real calls», earlier sessions of the same environment and Endpoint Discovery. So Person is listed before you have been on
-        /person, also after a restart, a new proxy session or a changed environment; an API not called yet in this session says <em>Not used yet</em> and has the same one-click sign-in.
-        An API that needs no sign-in, or that BirkNext does not support (API key, ingest), is never counted as remaining. Each line has
-        its state (<em>Signed in</em>, <em>Not used yet</em>, <em>Not signed in</em>, <em>Refused (401)</em>, <em>Expired</em>), the action in the application that calls it (for example
-        <em>On /person: search (searchBarn)</em>) and its operations. Search and filter the list.
-        <strong>Open in dedicated browser</strong> on a line (or <strong>Sign in to all remaining</strong>) does the action for you: BirkNext opens the API's page in the dedicated
-        browser, in the tab you signed in with, and — where the application calls the API from a search — types a search term in the page's search box (M2LB's /person has no
-        search in its address, so the term is typed there; the application searches as you type). The default term is «Anand» (the surname of the QA test child
-        M2LB Ajaybarn Anand); Test Data can suggest another, and you can change it. Each such line has a blue Info box with «Search: Anand», Copy and Change, what BirkNext
-        does for you, and the fallback («search for «Anand» on /person yourself») when the automatic search can't run. This goes through the Browser
-        Companion in the dedicated browser (typed page actions; no remote debugging, so Edge's <code>RemoteDebuggingAllowed</code> policy does not matter), only to this
-        environment's dedicated browser, never in Production, and only a page load and a search: BirkNext never types a password or presses anything that changes data. If the
-        application asks you to sign in, you do it yourself. Afterwards the sign-ins are checked by themselves every 2.5 seconds for up to a minute, so <em>Check sign-ins</em>
-        is only a fallback. Other tabs of the application may stay open: BirkNext uses the tab you signed in with (the tab whose calls carried the sign-in, the tab it
-        used for the previous API, or the tab you used last); when it cannot tell, it opens the page in a new tab of the dedicated browser, never in a tab of another site.
-        When BirkNext cannot drive the page (no Browser Companion connected), the line says why: copy the page address,
-        do the action yourself, and the sign-in is still checked automatically. If the application says you have no access (as Skolenærvær did for a role
-        without SkoleService operations), no clicking helps: the role needs that API, or use another identity. This is needed once per sign-in, not per run.</p>
+        All tools sign in through one common sign-in engine, so the step <strong>Sign-in per API</strong> in Target Environments → Authentication shows the same state the
+        tools use. <strong>Unattended:</strong> <em>Get tokens for all APIs</em> signs in to each API as the validated test account, in a browser BirkNext starts in the
+        background; each row says <em>Signed in as …</em>, <em>Blocked</em> with the engine's reason, or <em>No sign-in needed</em>. There is nothing to open and no
+        dedicated-browser action. <strong>Attended:</strong> an API gets its sign-in when the application calls it in the dedicated browser. The explanation is shown once at
+        the top; each row has the API's name and path, its state and one <em>Open page</em> action with a tooltip; the header count («4 APIs not signed in») is computed from
+        the same rows. The page that signs in an API is read from the imported source — the services a page (or a component it uses) injects and the API path each
+        service calls — never guessed from the API's name. One page often signs in several APIs (a profile page calls Person, Hendelse, Tjeneste, Henvisning and
+        Handlingsplan); a page with a parameter in its address (/person/{id}) is reached by searching for the test child (Test Data; default «Anand») and opening the first
+        hit. <em>Sign in to all remaining</em> opens each page once. An API no page calls has no button: use Unattended or an API credential. <em>Refresh status</em> reads
+        which APIs the dedicated browser has used; it does not sign in. BirkNext only loads pages, types a search and follows a result link (Browser Companion, never in
+        Production); it never types a password or presses anything that changes data. If the application says you have no access, the role needs that API, or use
+        another identity.</p>
     <h3 id="api-credentials" class="ug-subtitle">API credentials (client credentials or API key, per API area)</h3>
     <p data-testid="guide-api-credentials">Some APIs refuse every person and accept only an application with an <em>app role</em>. M2LB's
         <code>/api/skole/v1/utdanning</code> (for example <code>GET …/code-lists</code>) requires the role <code>Utdanning.Write</code>, which only the SkoleAdapter holds, so

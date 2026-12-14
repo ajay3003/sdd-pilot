@@ -382,23 +382,26 @@
             <Step Title="Velg Target Environment" Where="System Settings → Target Environments" WhereHref="/admin/system-settings?section=target-environments">
                 Adresse, REST- og GraphQL-endepunkter, og knytt miljøet til prosjektet (som i arbeidsflyt 6 i Manual Testing).
             </Step>
-            <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication»">
-                Din egen innloggede økt gjennom Local HTTPS proxy (topplinjen sier «Attended»), innlogging uten tilsyn (slås på i System Settings), eller en API-legitimasjon per API-område. BirkNext lagrer aldri passordet til en person.
+            <Step Title="Velg hvordan kallene logger inn" Where="Target Environments → «Authentication», og valget «Authentication» i hvert verktøy">
+                Alle verktøy logger inn på samme måte, gjennom én felles innloggingsmotor: <strong>Attended</strong> (din egen innloggede økt gjennom Local HTTPS proxy),
+                <strong>Unattended</strong> (BirkNext logger inn som testkontoen, for eksempel testbruker01, og henter en token per API), <strong>Service credential</strong>
+                (en API-legitimasjon per API-område) eller <strong>None</strong> (bare offentlige kall). API Quality Review, API-testtilfeller, Contract Testing, Gateway Review og
+                Performance Test Review (k6) viser det samme valget med samme status, og et valg som ikke kan brukes sier hvorfor (for eksempel «Unattended sign-in not validated»
+                eller «Blocked by Entra: …»). BirkNext bytter aldri til en annen innlogging hvis den valgte feiler, og logger aldri inn i Production. I k6 leies tokenen per kjøring,
+                bare i minnet, og havner aldri i skriptet eller rapporten. UI Test Automation støtter ikke Unattended ennå («Not implemented yet»). BirkNext lagrer aldri passordet til en person.
             </Step>
-            <Step Title="Logg inn på hvert API med ett klikk" Where="Target Environments → «Authentication» → «Sign-in per API»" WhereHref="/admin/system-settings?section=target-environments"
-                  Result="Linjen går fra «Not signed in» til «Signed in» av seg selv. Du trenger ikke trykke «Check sign-ins»; knappen er der hvis du vil sjekke på nytt.">
-                Noen applikasjoner (M2LB er en av dem) logger inn én gang per API: Person får sin innlogging først når du søker etter et barn på /person.
-                Linjen for Person står i listen før du har vært på /person, også etter en omstart, en ny proxy-økt eller et endret miljø: BirkNext kjenner API-ene applikasjonen
-                bruker (API-områdene til miljøet, lagrede «Real calls» og tidligere økter i samme miljø). Et API den dedikerte nettleseren ikke har kalt ennå i denne økten, står som
-                «Not used yet», med samme knapp og søk. API-er som ikke trenger innlogging, eller som BirkNext ikke støtter (API-nøkkel, innlesing), telles aldri med i «remaining».
-                Trykk «Open in dedicated browser» på linjen, eller «Sign in to all remaining». BirkNext åpner siden i den dedikerte nettleseren, i fanen du logget inn med,
-                og søker der etter «Anand» (standard søkeord: etternavnet til QA-testbarnet M2LB Ajaybarn Anand; Test Data kan foreslå et annet). Den blå boksen på linjen
-                viser «Search: Anand» med «Copy» og «Change», hva BirkNext gjør, og hva du gjør hvis søket ikke kan kjøres automatisk.
-                Etterpå sjekker BirkNext innloggingene selv, hvert par sekunder i inntil ett minutt. BirkNext skriver aldri inn passord og trykker aldri på noe som endrer data:
-                ber applikasjonen deg logge inn, gjør du det selv. Andre faner med applikasjonen kan være åpne: BirkNext bruker fanen du logget inn med, og når den ikke kan se
-                hvilken det er, åpner den siden i en ny fane i den dedikerte nettleseren (linjen sier «in a new tab»).
-                Går det ikke (for eksempel når Browser Companion ikke er koblet til i den dedikerte nettleseren), sier linjen hvorfor:
-                kopier adressen og søk selv, så sjekkes innloggingen automatisk likevel.
+            <Step Title="Logg inn på hvert API" Where="Target Environments → «Authentication» → «Sign-in per API»" WhereHref="/admin/system-settings?section=target-environments"
+                  Result="Toppen sier hvor mange API-er som ikke er logget inn («2 APIs not signed in»), og tallet stemmer med linjene. Linjen går til «Signed in» av seg selv.">
+                Noen applikasjoner (M2LB er en av dem) logger inn én gang per API. Med <strong>Unattended</strong> trykker du «Get tokens for all APIs»: BirkNext logger inn på
+                hvert API som testkontoen, i en nettleser den starter i bakgrunnen, og hver linje sier «Signed in as testbruker01», «Blocked» med årsaken, eller «No sign-in needed».
+                Ingen side skal åpnes, og det er ingen knapper for den dedikerte nettleseren.
+                Med <strong>Attended</strong> får et API innloggingen sin når applikasjonen kaller det i den dedikerte nettleseren. Forklaringen står én gang øverst; hver linje har navn,
+                API-sti, status og én knapp, «Open page», med en tooltip som sier hva den gjør. Siden som logger inn et API leses fra kildekoden som er importert (tjenestene siden
+                bruker), aldri gjettet ut fra navnet på API-et. Én side logger ofte inn flere API-er: en barneprofil kaller Person, Hendelse, Tjeneste, Henvisning og Handlingsplan,
+                og linjen sier «Signed in by searching on /person and opening the first hit (also …)». En side med en parameter i adressen (/person/{id}) nås ved å søke etter
+                testbarnet (Test Data, standard «Anand») og åpne første treff. «Sign in to all remaining» åpner hver side bare én gang. Et API som ingen side i applikasjonen kaller,
+                har ingen knapp: bruk Unattended eller en API-legitimasjon. «Refresh status» leser bare hvilke API-er den dedikerte nettleseren har brukt; den logger ikke inn.
+                BirkNext skriver aldri inn passord og trykker aldri på noe som endrer data: ber applikasjonen deg logge inn, gjør du det selv.
             </Step>
             <Step Title="Sjekk lampen øverst til høyre" Result="Lampen sier hvilket steg som mangler for innloggingen i det valgte Target Environment, og et klikk åpner Authentication på det steget. «Attended» (grønn) når kjøringene bruker innloggingen din, økten er verifisert og alle API-ene er logget inn; «Attended · N APIs not signed in» eller «Attended · verify session» (gul) når noe av det mangler.">
                 Lampen spør serveren om den samme innloggingen som en kjøring bruker, så den lover aldri mer enn kjøringen får. Med «Attended login» viser den neste steg som mangler, i samme rekkefølge som Authentication:
