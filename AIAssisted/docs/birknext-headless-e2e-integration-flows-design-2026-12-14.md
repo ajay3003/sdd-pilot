@@ -1,6 +1,6 @@
 # Headless E2E — integration flows (calls that cannot be recorded) — design (2026-12-14)
 
-**Status:** this is a design proposal for discussion. Nothing is built. It extends `birknext-headless-e2e-design-2026-12-14.md` (phases 1–3). The open decisions are in section 10.
+**Status:** decided (2026-12-14). The product owner accepted all six suggestions in section 10. Nothing is built yet. It extends `birknext-headless-e2e-design-2026-12-14.md` (phases 1–3).
 
 ## 1. The problem
 
@@ -108,9 +108,9 @@ A Start step creates a real report or case in TT02/QA, so the phase-1 read-only 
 - **Oppsett:** prerequisites per identity (ID-porten TEST client, reporter, observer access). None of these shows as ready before a run has proven it.
 - **Library:** Start, Wait and Follow steps; an Altinn TT02 client with the approved-apps guard; an ID-porten TEST provider; the timeout outcome.
 
-## 10. Decisions needed
+## 10. Decisions (all decided 2026-12-14: the suggestion was accepted for every point)
 
-| # | Question | Suggestion |
+| # | Question | Decision |
 |---|---|---|
 | 1 | Where does the first integration flow start: in **Altinn TT02** (true E2E) or **directly at MU's receiving endpoint/queue** (shorter, no ID-porten)? | Altinn TT02. It is the real start of the chain, and BirkNext already submits there safely |
 | 2 | Which chain first? | Skolenærvær: Altinn → MU → MM → Skolenærvær, ending in a read in M2LB. The pack and the composite chain already exist |
