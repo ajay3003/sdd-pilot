@@ -185,6 +185,19 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/pipeline-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var tab = page.Locator("[data-testid=pr-tabs] [data-key=tests]");
             await Assertions.Expect(tab).ToBeVisibleAsync(new() { Timeout = 240000 });
+            // 2026-12-14: review this journey's own snapshot. In the full run the page opened an M2LB snapshot imported by an earlier class (its
+            // Aspire module also has an «aspire-validation» pipeline, which runs the whole solution), so the sentences below were read from M2LB.
+            // Like a tester, choose the imported archive in «Reviewed snapshot» when it is not the one shown.
+            await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+            if (!(await page.GetByTestId("pr-source-name").InnerTextAsync()).Contains(project, StringComparison.Ordinal))
+            {
+                var select = page.GetByTestId("pr-snapshot");
+                var own = await select.EvaluateAsync<string?>("(s, name) => { const o = [...s.options].find(o => o.text.includes(name)); return o ? o.value : null; }", project);
+                own.Should().NotBeNull($"the imported {project} is one of the reviewed snapshots");
+                await select.SelectOptionAsync(own!);
+                await page.Locator("[data-testid=pr-page][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+            }
+            await Assertions.Expect(page.GetByTestId("pr-source-name")).ToContainTextAsync(project, new() { Timeout = 60000 });
             await tab.ClickAsync();
             var section = page.GetByTestId("pr-test-runs");
             await Assertions.Expect(section).ToBeVisibleAsync(new() { Timeout = 120000 });

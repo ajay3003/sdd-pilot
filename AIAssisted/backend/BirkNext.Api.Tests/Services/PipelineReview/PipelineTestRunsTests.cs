@@ -213,6 +213,88 @@ public sealed class PipelineTestRunsTests
         run.Summary.Should().Be("Builds the Aspire solution and runs Aspire.Tests; Aspire.E2ETests is built but not run (opt-in M2LB_RUN_E2E=1).");
     }
 
+    /// <summary>
+    /// 2026-12-14: the Playwright journey's archive (PipelineTestRunsArchive, journey-data/pipeline-test-runs): one-line commands, the module
+    /// inside a top folder. «dotnet test --project Aspire.Tests/…» runs only Aspire.Tests; Aspire.E2ETests is built by the solution build only.
+    /// The old form («dotnet test» in the working directory «Aspire») runs the solution — before the fix the working directory was taken for
+    /// the AppHost folder «PwPrTests/Aspire/Aspire» (longest common prefix with the pipeline file) and the step «found no test project».
+    /// </summary>
+    [Fact]
+    public void The_journey_archive_form_runs_only_Aspire_Tests_and_the_E2E_project_is_built_but_not_run()
+    {
+        const string head = """
+            trigger:
+              branches:
+                include:
+                  - main
+              paths:
+                include:
+                  - Aspire/**
+            pool:
+              vmImage: ubuntu-latest
+            variables:
+              - name: moduleDir
+                value: 'Aspire'
+              - name: solution
+                value: 'Aspire.slnx'
+            steps:
+              - script: |
+                  dotnet restore $(solution)
+                  dotnet build $(solution) --no-restore --configuration Release
+                displayName: Restore and build
+                workingDirectory: $(moduleDir)
+
+            """;
+        const string validation = head + """
+              - script: |
+                  dotnet test --project Aspire.Tests/Aspire.Tests.csproj --no-build --report-trx --results-directory $(Agent.TempDirectory)/TestResults
+                displayName: Run tests
+                workingDirectory: $(moduleDir)
+              - task: PublishTestResults@2
+                displayName: Publish test results
+                condition: succeededOrFailed()
+                inputs:
+                  testResultsFormat: VSTest
+                  testResultsFiles: '$(Agent.TempDirectory)/TestResults/*.trx'
+            """;
+        // The old form next to it, as in the journey: the whole solution, no publish step.
+        const string nightly = head + """
+              - script: |
+                  dotnet test --no-build --report-trx --results-directory $(Agent.TempDirectory)/TestResults
+                displayName: Run all tests
+                workingDirectory: $(moduleDir)
+            """;
+        const string slnx = """
+            <Solution>
+              <Project Path="Aspire/Aspire.csproj" />
+              <Project Path="Aspire.Tests/Aspire.Tests.csproj" />
+              <Project Path="Aspire.E2ETests/Aspire.E2ETests.csproj" />
+            </Solution>
+            """;
+        var review = Review(
+            ("PwPrTests/README.md", "# Aspire module (synthetic)\n"),
+            ("PwPrTests/Aspire/global.json", """{ "test": { "runner": "Microsoft.Testing.Platform" } }"""),
+            ("PwPrTests/Aspire/Aspire.slnx", slnx),
+            ("PwPrTests/Aspire/Aspire/Aspire.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"""),
+            ("PwPrTests/Aspire/Aspire/AppHost.cs", "var builder = DistributedApplication.CreateBuilder(args);\nbuilder.Build().Run();\n"),
+            ("PwPrTests/Aspire/Aspire.Tests/Aspire.Tests.csproj", TestsProject),
+            ("PwPrTests/Aspire/Aspire.Tests/ScenarioTests.cs", "namespace Demo.Tests;\npublic sealed class ScenarioTests { [Fact] public void Works() => Assert.True(true); }\n"),
+            ("PwPrTests/Aspire/Aspire.E2ETests/Aspire.E2ETests.csproj", E2EProject),
+            ("PwPrTests/Aspire/Aspire.E2ETests/ChainTests.cs", E2ETest),
+            ("PwPrTests/Aspire/.pipeline/aspire-validation.yml", validation),
+            ("PwPrTests/Aspire/.pipeline/aspire-nightly.yml", nightly));
+        review.TestRuns.Should().HaveCount(2);
+        var old = review.TestRuns.Single(r => r.Pipeline.Contains("nightly", StringComparison.Ordinal));
+        // The working directory «Aspire» is the module folder under the top folder, not the AppHost folder «PwPrTests/Aspire/Aspire».
+        old.Steps.Single().Solutions.Should().Equal("Aspire.slnx");
+        old.Runs.Should().Equal("Aspire.Tests", "Aspire.E2ETests");
+        old.Observations.Should().Contain(o => o.Id == PipelineTestObservationIds.ReporterMissing);
+        var run = review.TestRuns.Single(r => r.Pipeline.Contains("validation", StringComparison.Ordinal));
+        run.Runs.Should().Equal("Aspire.Tests");
+        run.BuiltNotRun.Should().Equal("Aspire.E2ETests");
+        run.Summary.Should().Be("Builds the Aspire solution and runs Aspire.Tests; Aspire.E2ETests is built but not run (opt-in M2LB_RUN_E2E=1).");
+    }
+
     [Fact]
     public void The_story_says_what_is_built_run_and_opt_in()
     {

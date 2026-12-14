@@ -51,7 +51,11 @@ internal static class PipelineTestRuns
             bool Match(string dir) => folder.Length == 0 ? dir.Length == 0 : dir.Equals(folder, StringComparison.OrdinalIgnoreCase) || dir.EndsWith("/" + folder, StringComparison.OrdinalIgnoreCase);
             var dirs = Solutions.Select(s => Dir(s.Path)).Concat(Projects.Select(p => Dir(p.Path))).Where(Match).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (dirs.Count == 0) return ([], [], null);
-            var dir = dirs.FirstOrDefault(d => d.Equals(folder, StringComparison.OrdinalIgnoreCase)) ?? dirs.OrderByDescending(d => Common(d, near)).ThenBy(d => d.Length).First();
+            // 2026-12-14: a working directory is relative to the repository root. In an archive with a top folder («PwPrTests/Aspire»), the
+            // folder that holds the pipeline file wins (the shallowest one), so «Aspire» is never taken for the AppHost folder «…/Aspire/Aspire».
+            bool Holds(string d) => near.StartsWith(d + "/", StringComparison.OrdinalIgnoreCase);
+            var dir = dirs.FirstOrDefault(d => d.Equals(folder, StringComparison.OrdinalIgnoreCase))
+                ?? dirs.OrderByDescending(Holds).ThenBy(d => Holds(d) ? d.Length : 0).ThenByDescending(d => Common(d, near)).ThenBy(d => d.Length).First();
             return (Solutions.Where(s => Dir(s.Path).Equals(dir, StringComparison.OrdinalIgnoreCase)).ToList(), Projects.Where(p => Dir(p.Path).Equals(dir, StringComparison.OrdinalIgnoreCase)).ToList(), dir);
         }
     }
