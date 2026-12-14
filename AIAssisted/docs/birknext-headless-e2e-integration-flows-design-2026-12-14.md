@@ -126,3 +126,48 @@ A Start step creates a real report or case in TT02/QA, so the phase-1 read-only 
 3. **The first integration flow** from the Skolenærvær composite chain, ending in an M2LB read. It runs nightly.
 4. More chains from Integration Testing, then suggestions from code.
 5. Optional broker observers (read-only) for stages without an API.
+
+## 12. Implementation note (2026-12-14, branch feature/headless-e2e-integration)
+
+Phases 2 and 3 are built. Nothing in the code or tests calls Altinn, ID-porten, M2LB QA, Entra or Azure DevOps: tests use stand-ins and local bare repositories.
+
+**Library (BirkNext.E2E.Runtime/Integration).**
+- `E2eIntegration` holds the stages (Start, Wait until, Follow, Read). Each stage has an identity, an observer, an optional wait limit and a reason when it is «Ikke observerbar».
+- A wait limit comes from evidence. Without evidence it is 600 s, marked «antatt». The maximum is 2 h, and the poll interval is 15 s.
+- `E2eIntegrationRunner` runs the stages:
+  - Start submits once and never resends.
+  - Wait until polls the Altinn instance until the process has ended or the limit passes. Running out of time gives `BLOKKERT[timeout: <stage>, <limit>] Siste tilstand: …`.
+  - The stages after a stop are «Ikke nådd».
+  - Unobservable stages never stop the chain and never pass.
+- `E2eAltinnGuard` and `E2eAltinnGuardHandler` allow TT02 and ID-porten TEST hosts of approved apps only. Production is always refused before the call, and redirects and cookies are off.
+- `E2eIdPortenTestSettings` reads `IDPORTEN_TEST_CLIENT_ID`, `IDPORTEN_TEST_CLIENT_SECRET`, `IDPORTEN_TEST_REDIRECT_URI`, `IDPORTEN_TEST_SCOPES`, `IDPORTEN_TEST_REPORTER_PID` and the optional `IDPORTEN_TEST_ACR`. Values are never logged or written. An unresolved `$(NAME)` counts as not set.
+- `E2eIntegrationTestData` accepts only a child that is marked for integration flows and given as an alias. Its identifier comes from `E2E_INTEGRATION_CHILD_PID` and must be a synthetic Test-Norge person. A BirkId such as B022-0059 is refused (cause `test-data`).
+- `E2eRunLock` allows one run at a time per child and period (month). The lock works inside one test process. Across runs, the limit is the nightly schedule.
+- Contract tests in `BirkNext.Api.Tests/HeadlessE2E/HeadlessE2eIntegrationTests.cs` keep the copied rules in step with BirkNext's own: production and ID-porten TEST hosts, synthetic persons, the id_token checks and the Skolenærvær form XML.
+
+**Run reference.** The form BirkNext fills (child, period, hours) has no field that the chain keeps. `Meldingshode/Id` is set by the Altinn app and cannot be read. So the run is followed by its Altinn instance id (`inst-xxxxxxxx`). The run reference (`bn-yyyyMMdd-HHmm-xxxxxxxx`) appears in the stage text and in the TRX.
+
+**Skolenærvær rapport.** Seeded flow `hl-e2e:skolenaervaer-rapport`, shipped as an Utkast. It is approved only with «Denne flyten oppretter data».
+
+| # | Stage | Observable | Why |
+|---|---|---|---|
+| 1 | Send inn rapporten i Altinn TT02 (Start, as the synthetic reporter) | Yes | Altinn app API: create, put the form, validate, one process/next |
+| 2 | Altinn-instansen er avsluttet (Wait until, 10 min, antatt) | Yes | Altinn instance API |
+| 3 | Følg instansen til MU-meldingen | No | Meldingshode/Id cannot be read; MU has no read API |
+| 4 | MU har mottatt og lagret meldingen | No | MU has no read API; queues are not read (decision 4) |
+| 5 | MM har validert og sendt rapporten videre | No | MM's outcome is only in telemetry |
+| 6 | M2LB viser rapporten for barnet | No | Skolenærvær has no read contract for report state yet (owner: the Skole team). The only GraphQL read lists missing reports, and the Proxy route refuses every token until Skoletjenesten's app registration exists |
+| 7 | Bufdata har fått perioden | No | Delivery to Bufdata does not exist yet (ADR-028) |
+
+The library already runs an M2LB read stage (observer `M2lbApi`, polled with its checks as the test account). Stage 6 becomes observable as soon as a read contract exists.
+
+**Pipeline.** Generated tests get `[Trait("Category","Integrasjon")]` and one collection.
+- Pull requests and runs started by hand use `--filter "Category!=Integrasjon"`; they still build the tests.
+- The scheduled run runs everything and maps the `IDPORTEN_TEST_*` variables and `E2E_INTEGRATION_CHILD_PID` from the variable group.
+- `qa.json` holds the Altinn target (TT02, the approved apps) and the child and reporter by alias with the names of their variables. It never holds an identifier.
+
+**BirkNext.**
+- Oppsett chooses the synthetic child and reporter from AltinnTesting options. The child must be marked, and a new child must be marked again.
+- Prerequisite rows cover the ID-porten TEST client, the reporter, the child and the approved app. They are never green before an imported nightly run proves them.
+- Resultater shows the chain (stage, state, followed reference, time used).
+- The kit's StageChain gained a `Blocked` state.

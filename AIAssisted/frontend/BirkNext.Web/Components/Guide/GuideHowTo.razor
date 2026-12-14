@@ -334,6 +334,7 @@
         <Button Href="/user-guide#tt-gateway" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">21 Røyktest proxyen</Button>
         <Button Href="/user-guide#tt-infrastructure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">22 Røyktest infrastrukturen</Button>
         <Button Href="/user-guide#tt-headless-e2e" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">23 API-tester for en forretningsflyt</Button>
+        <Button Href="/user-guide#tt-headless-e2e-integrasjon" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">24 Nattlig integrasjonsflyt</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -845,6 +846,18 @@
             <Step Title="Godkjenn og send" Where="«Godkjent av» → «Godkjenn og send»" Result="«Grenen … er sendt» og knappen «Opprett pull request».">Første gang kan Git Credential Manager be deg logge inn. Oversikt viser da «Bekreftet (første push …)» for repoet.</Step>
             <Step Title="Opprett pull request" Where="«Opprett pull request»" Result="Azure DevOps med grenen og main ferdig utfylt.">Lim inn tittel og beskrivelse hvis de mangler. Pipelinen kjører testene når pull requesten er opprettet.</Step>
             <Step Title="Les resultatet" Where="Headless E2E → Resultater → «Velg TRX-fil»" WhereHref="/headless-e2e/results" Result="Hver flyt og hvert steg: Bestått, Feilet, Blokkert (med årsak) eller Ikke kjørt. Flyter viser også siste resultat.">Last ned artefaktet headless-e2e-trx fra kjøringen først. Blokkert (rolle) betyr at testkontoen mangler rollen, ikke at M2LB feiler.</Step>
+        </StepList>
+    </Card>
+
+    @* 2026-12-14: Headless E2E integration flow «Skolenærvær rapport» — set up the synthetic identities, approve with «Denne flyten oppretter data», read the nightly chain. *@
+    <Card id="tt-headless-e2e-integrasjon" Title="24 · Sett opp og les en nattlig integrasjonsflyt (Skolenærvær rapport)" HeadingLevel="3" Icon="IconName.ArrowRightLeft" Color="UiColor.Warning" Class="ug-howto-card">
+        <StepList Color="UiColor.Warning" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Velg barnet og innsenderen" Where="Headless E2E → Oppsett → Integrasjonsflyter" WhereHref="/headless-e2e/setup" Result="Barnet er valgt og merket for integrasjonsflyter, innsenderen er valgt, og forutsetningene står som «Ikke bekreftet» eller «Merket av bruker».">Velg et eget syntetisk barn fra Test Data › Altinn som ingen annen test bruker, og kryss av for «Barnet er merket for integrasjonsflyter». Et vanlig QA-barn som B022-0059 avvises.</Step>
+            <Step Title="Legg verdiene i variabelgruppen" Where="Azure DevOps → Pipelines › Library → M2lbE2eTests" Result="Variablene i tabellen under Oppsett finnes i gruppen; de hemmelige er merket som hemmelige.">Bruk ID-porten TEST-klienten fra Integration Quality Review › Altinn-testkonfigurasjon. Legg innsenderens og barnets identifikator som hemmelige verdier. Ingen av verdiene legges inn i BirkNext.</Step>
+            <Step Title="Se over kjeden" Where="Headless E2E → Flyter → «Skolenærvær rapport»" WhereHref="/headless-e2e/flows" Result="Stadiene med system, identitet og tidsgrense («antatt»), «Endrer data i TT02/QA» og «2 av 7 stadier kan observeres»; de andre står som «Ikke observerbar» med grunnen.">Stadier uten API BirkNext kan lese, blir aldri grønne.</Step>
+            <Step Title="Godkjenn flyten" Where="«Godkjent av» → «Denne flyten oppretter data» → «Godkjenn flyt»" WhereHref="/headless-e2e/flows" Result="Status «Godkjent».">Knappen er grået ut med en forklaring til barnet er merket, navnet er skrevet og avkrysningen er satt.</Step>
+            <Step Title="Generer og send" Where="Headless E2E → Generer og gjennomgå" WhereHref="/headless-e2e/review" Result="Flyten er merket «Integrasjon · kjøres bare om natten», og pipelinen hopper over den i pull requests.">Send grenen og opprett pull requesten som for andre flyter.</Step>
+            <Step Title="Les den nattlige kjøringen" Where="Headless E2E → Resultater → «Velg TRX-fil»" WhereHref="/headless-e2e/results" Result="Kjeden med tilstand per stadium, fulgt referanse (inst-…) og tid brukt. Tidsavbrudd er Blokkert (oransje) med siste tilstand, og stadiene etter er «Ikke nådd».">Bruk TRX-filen fra den planlagte nattlige kjøringen; pull request-kjøringer har ikke integrasjonsflyten.</Step>
         </StepList>
     </Card>
 </section>
