@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 2026-12-14 Headless E2E: proves that the generated test classes (the golden files) compile against BirkNext.E2E.Runtime and xUnit v3,
+       with the same packages the generated M2lbE2eTests project uses. Build only: it is not a test project and is never run here (running it
+       would start a hidden sign-in). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit.v3" Version="2.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BirkNext.E2E.Runtime\BirkNext.E2E.Runtime.csproj" />
+    <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\M2lbE2eTests\tests\Flows\*.cs" Link="Flows\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

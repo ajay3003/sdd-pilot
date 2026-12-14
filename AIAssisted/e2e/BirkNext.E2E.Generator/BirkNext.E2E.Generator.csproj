@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 2026-12-14 Headless E2E (design section 6): writes the M2lbE2eTests repository content from approved flows — xUnit test classes,
+       testdata/qa.json, birknext.lock.json, the test project, the pipeline, and (no package feed in the proof of concept) a source copy of
+       BirkNext.E2E.Runtime under lib/. Deterministic: the same flows and data give byte-identical files. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BirkNext.E2E.Runtime\BirkNext.E2E.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\*.tmpl" LogicalName="HeadlessE2eTemplate.%(Filename)%(Extension)" />
+    <!-- The library's own source, copied into M2lbE2eTests/lib/BirkNext.E2E.Runtime (no bin/obj, no tests). -->
+    <EmbeddedResource Include="..\BirkNext.E2E.Runtime\**\*.cs;..\BirkNext.E2E.Runtime\BirkNext.E2E.Runtime.csproj"
+                      Exclude="..\BirkNext.E2E.Runtime\bin\**;..\BirkNext.E2E.Runtime\obj\**"
+                      LogicalName="HeadlessE2eRuntime/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
