@@ -56,6 +56,8 @@ public sealed class ApiReviewCheckedWorkflowTests(ITestOutputHelper output) : IA
         page.PageError += (_, error) => pageErrors.Add(error);
         var project = SyntheticProjects.NewName("PwArc");
         string? archivedPlan = null;
+        string? changedPlan = null, changedCase = null;
+        JsonNode? originalEdits = null;
         try
         {
             // 1. The seeded US 52881 plan; one case names a review check.
@@ -84,28 +86,15 @@ public sealed class ApiReviewCheckedWorkflowTests(ITestOutputHelper output) : IA
             var cases = draft["cases"]!.AsArray();
             var first = cases[0]!;
             var caseId = first["source"]!["scenarioId"]!.GetValue<string>();
-            var parts = new JsonArray();
-            foreach (var c in cases)
+            // Section 6 (missing things): the plan is shared by every journey that imports the Skole archive; the case is put back in finally.
+            originalEdits = await SharedPlanCaseEdits.ChangeCaseAsync(ApiAsync, planId, caseId, edits =>
             {
-                var edits = c!["edits"]!.DeepClone();
-                if (c["source"]!["scenarioId"]!.GetValue<string>() == caseId)
-                {
-                    var values = edits["templateValues"] as JsonObject ?? new JsonObject();
-                    values["tech.api-review-checks"] = "Introspection policy";
-                    edits["templateValues"] = values.DeepClone();
-                }
-                parts.Add(new JsonObject
-                {
-                    ["scenarioId"] = c["source"]!["scenarioId"]!.DeepClone(), ["suiteId"] = c["suiteId"]!.DeepClone(), ["edits"] = edits, ["risk"] = c["risk"]?.DeepClone(),
-                    ["requirementLinks"] = c["requirementLinks"]?.DeepClone() ?? new JsonArray(), ["rejectedSuggestions"] = c["rejectedSuggestions"]?.DeepClone(),
-                });
-            }
-            await ApiAsync("PUT", $"/api/test-plan-suggestions/drafts/{planId}", new JsonObject
-            {
-                ["baseRevision"] = draft["revision"]!.DeepClone(), ["planName"] = draft["planName"]!.DeepClone(), ["deliveryLabel"] = draft["deliveryLabel"]?.DeepClone(),
-                ["scenarioIds"] = new JsonArray([.. cases.Select(c => (JsonNode)JsonValue.Create(c!["source"]!["scenarioId"]!.GetValue<string>())!)]),
-                ["suites"] = draft["suites"]!.DeepClone(), ["cases"] = parts,
+                var values = edits["templateValues"] as JsonObject ?? new JsonObject();
+                values["tech.api-review-checks"] = "Introspection policy";
+                edits["templateValues"] = values.DeepClone();
             });
+            changedPlan = planId;
+            changedCase = caseId;
 
             // 2. Testplaner: «Sjekkes av API review» next to «Automatisert».
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -182,6 +171,8 @@ public sealed class ApiReviewCheckedWorkflowTests(ITestOutputHelper output) : IA
                 var plan = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{archivedPlan}");
                 await ApiAsync("POST", $"/api/test-plan-suggestions/drafts/{archivedPlan}/unarchive", new { baseRevision = plan["revision"]!.GetValue<int>() });
             }
+            if (changedPlan is not null && changedCase is not null && originalEdits is not null)
+                await SharedPlanCaseEdits.RestoreCaseAsync(ApiAsync, changedPlan, changedCase, originalEdits);
             await page.CloseAsync();
         }
     }

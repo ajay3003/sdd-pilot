@@ -55,6 +55,8 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
         page.PageError += (_, error) => pageErrors.Add(error);
         var project = SyntheticProjects.NewName("PwPtr");
         string? archivedPlan = null;
+        string? changedPlan = null, changedCase = null;
+        JsonNode? originalEdits = null;
         try
         {
             // 1. The seeded plan; one case becomes an automated performance case.
@@ -68,29 +70,17 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
             var draft = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}");
             var cases = draft["cases"]!.AsArray();
             var caseId = cases[0]!["source"]!["scenarioId"]!.GetValue<string>();
-            var parts = new JsonArray();
-            foreach (var c in cases)
+            // Section 6 (missing things): the plan is shared by every journey that imports the Skole archive (ApiReviewChecked expects case 0 to
+            // stay an API Quality Review case); the case is put back in finally.
+            originalEdits = await SharedPlanCaseEdits.ChangeCaseAsync(ApiAsync, planId, caseId, edits =>
             {
-                var edits = c!["edits"]!.DeepClone();
-                if (c["source"]!["scenarioId"]!.GetValue<string>() == caseId)
-                {
-                    var values = edits["templateValues"] as JsonObject ?? new JsonObject();
-                    values["tech.tools"] = "Performance";
-                    edits["templateValues"] = values.DeepClone();
-                    edits["executionMethod"] = "Automated";
-                }
-                parts.Add(new JsonObject
-                {
-                    ["scenarioId"] = c["source"]!["scenarioId"]!.DeepClone(), ["suiteId"] = c["suiteId"]!.DeepClone(), ["edits"] = edits, ["risk"] = c["risk"]?.DeepClone(),
-                    ["requirementLinks"] = c["requirementLinks"]?.DeepClone() ?? new JsonArray(), ["rejectedSuggestions"] = c["rejectedSuggestions"]?.DeepClone(),
-                });
-            }
-            await ApiAsync("PUT", $"/api/test-plan-suggestions/drafts/{planId}", new JsonObject
-            {
-                ["baseRevision"] = draft["revision"]!.DeepClone(), ["planName"] = draft["planName"]!.DeepClone(), ["deliveryLabel"] = draft["deliveryLabel"]?.DeepClone(),
-                ["scenarioIds"] = new JsonArray([.. cases.Select(c => (JsonNode)JsonValue.Create(c!["source"]!["scenarioId"]!.GetValue<string>())!)]),
-                ["suites"] = draft["suites"]!.DeepClone(), ["cases"] = parts,
+                var values = edits["templateValues"] as JsonObject ?? new JsonObject();
+                values["tech.tools"] = "Performance";
+                edits["templateValues"] = values.DeepClone();
+                edits["executionMethod"] = "Automated";
             });
+            changedPlan = planId;
+            changedCase = caseId;
 
             // 2. Verktøy → Performance Test Review → Automated testplans.
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -153,6 +143,8 @@ public sealed class PerformanceTestplansWorkflowTests(ITestOutputHelper output) 
                 var plan = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{archivedPlan}");
                 await ApiAsync("POST", $"/api/test-plan-suggestions/drafts/{archivedPlan}/unarchive", new { baseRevision = plan["revision"]!.GetValue<int>() });
             }
+            if (changedPlan is not null && changedCase is not null && originalEdits is not null)
+                await SharedPlanCaseEdits.RestoreCaseAsync(ApiAsync, changedPlan, changedCase, originalEdits);
             await page.CloseAsync();
         }
     }
