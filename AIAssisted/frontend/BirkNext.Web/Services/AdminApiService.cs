@@ -53,6 +53,16 @@ public class AdminApiService
         return await response.Content.ReadFromJsonAsync<BirkNext.MarkdownDiagnostics.ContentIntegrityRun>(cancellationToken);
     }
 
+    /// <summary>2026-12-14: the same run, plus the current project's Explorer documents (sent to the local API, read in memory, never stored).</summary>
+    public async Task<BirkNext.MarkdownDiagnostics.ContentIntegrityRun?> RunContentIntegrityWithCurrentProjectAsync(
+        IReadOnlyList<BirkNext.MarkdownDiagnostics.ExplorerCoverageSourceDocument> documents, CancellationToken cancellationToken = default)
+    {
+        using var response = await _client.PostAsJsonAsync("api/system-diagnostics/markdown/content-integrity/run-current-project",
+            new BirkNext.MarkdownDiagnostics.ContentIntegrityRequest(documents), cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BirkNext.MarkdownDiagnostics.ContentIntegrityRun>(cancellationToken);
+    }
+
     public async Task<BirkNext.MarkdownDiagnostics.ExplorerCoverageRun?> RunExplorerCoverageDiagnosticsAsync(CancellationToken cancellationToken = default)
     {
         using var response = await _client.PostAsync("api/system-diagnostics/markdown/explorer-coverage/run", null, cancellationToken);

@@ -130,8 +130,9 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
     {
         var cut = Render<SystemSettings>();
         FindButton(cut, "Content Integrity")!.Click();
-        cut.Markup.Should().Contain("Run content integrity diagnostics");
-        cut.Markup.Should().Contain("does not read or change the current workspace");
+        // 2026-12-14 (Content Integrity overhaul): the kit «Run check» button; the scope (changes nothing) is in the intro.
+        cut.Find("[data-testid=cint-run]").TextContent.Should().Contain("Run check");
+        cut.Find("[data-testid=cint-intro]").TextContent.Should().Contain("changes nothing in your workspace");
         FindButton(cut, "Explorer Text Coverage")!.Click();
         // 2026-12-14 (Explorer Text Coverage overhaul): the kit «Run check» button; the scope (changes nothing) is in the intro and the
         // meaning of Missing (a defect) is in «How to read this page».
@@ -150,13 +151,20 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
             """;
         var cut = Render<SystemSettings>();
         FindButton(cut, "Content Integrity")!.Click();
-        FindButton(cut, "Run content integrity diagnostics")!.Click();
+        cut.Find("[data-testid=cint-run]").Click();
 
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("generated.md"));
-        cut.Markup.Should().Contain("Exact");
-        cut.Markup.Should().Contain("Reached EOF at line 6");
-        cut.Markup.Should().Contain("START yes");
-        cut.Markup.Should().Contain("potential truncations: 0");
+        // 2026-12-14 (Content Integrity overhaul): the same evidence in plain words — the headline from the counts, the file's label, its
+        // five stages, and the raw import status, reader line and markers in its collapsed technical details.
+        cut.WaitForAssertion(() => cut.Find("[data-testid=cint-headline]").TextContent.Should().Be("1 Markdown file checked · nothing changed or cut off"));
+        cut.Find("[data-testid=cint-count-failed]").TextContent.Trim().Should().Be("0 changed or cut off");
+        cut.Find("details[data-testid=cint-group]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
+        cut.Find("[data-testid=cint-filter]").Change(BirkNext.Web.Services.ContentIntegrityPresentation.FilterAll);
+        var row = cut.Find("[data-testid=cint-file]");
+        row.QuerySelector(".cint-file-name")!.TextContent.Should().Be("generated.md");
+        row.QuerySelector("[data-testid=cint-file-label]")!.TextContent.Trim().Should().Be("Unchanged");
+        row.QuerySelectorAll("li.ui-stage").Select(s => s.GetAttribute("data-state")).Should().Equal("Done", "Done", "Done", "Done", "NotApplicable");
+        var tech = row.QuerySelector("details.cint-file-tech")!.TextContent;
+        tech.Should().Contain("Exact").And.Contain("last line 6").And.Contain("start kept");
     }
 
     [Fact]

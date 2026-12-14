@@ -176,12 +176,20 @@ public sealed class DiagnosticFeature(string featureId, string displayName, stri
             }
             case "diag-content-integrity":
             {
-                int N(string p) => int.TryParse(Str(run, p), out var n) ? n : 0;
-                var files = N("markdownFilesChecked");
-                result.Observe("markdown files", files).Observe("exact import matches", N("exactImportMatches")).Observe("canonical matches", N("canonicalMatches"))
-                    .Observe("parser EOF reached", N("parserEofReached")).Observe("parser warnings", N("parserWarnings")).Observe("potential truncations", N("potentialTruncations"));
-                if (N("potentialTruncations") > 0) result.Defect("content-truncation", $"{N("potentialTruncations")} document(s) potentially truncated.");
-                if (files > 0 && N("canonicalMatches") < files) result.Defect("content-mismatch", $"{files - N("canonicalMatches")} document(s) differ from the archive after import.");
+                // 2026-12-14 (Content Integrity overhaul): the ZIP's own files only. The run-level counts include the built-in samples, and a file the
+                // bounded import reader skipped (readByImport false) was counted as a canonical mismatch although nothing was compared.
+                var zip = ExplorerCoverageScope.ArchiveOwnedDocuments(run);
+                bool B(JsonElement d, string p, bool missing = true) => TryProperty(d, p, out var v) ? v.ValueKind == JsonValueKind.True : missing;
+                var read = zip.Where(d => B(d, "readByImport")).ToList();
+                var files = zip.Count;
+                var mismatched = read.Count(d => !B(d, "canonicalMatch", false));
+                var truncated = read.Count(d => B(d, "potentialTruncation", false));
+                result.Observe("markdown files", files).Observe("not read by the import", files - read.Count)
+                    .Observe("exact import matches", read.Count(d => B(d, "exactMatch", false))).Observe("canonical matches", read.Count - mismatched)
+                    .Observe("parser EOF reached", read.Count(d => B(d, "parserReachedEof", false))).Observe("potential truncations", truncated);
+                if (truncated > 0) result.Defect("content-truncation", $"{truncated} document(s) potentially truncated.");
+                if (mismatched > 0) result.Defect("content-mismatch", $"{mismatched} document(s) differ from the archive after import.");
+                if (files > read.Count) result.Warn("content-not-read", $"{files - read.Count} document(s) were skipped by the import reader's limits and not compared.");
                 result.DataFromCount(files, DataState.NotAssessed);
                 break;
             }

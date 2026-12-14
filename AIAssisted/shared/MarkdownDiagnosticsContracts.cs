@@ -60,17 +60,101 @@ public sealed record ContentIntegrityDocument(string DisplayName, string Artifac
     long StoredBytes, int StoredChars, int StoredLines, string StoredSha256, string StoredCanonicalSha256,
     bool ExactMatch, bool CanonicalMatch, string RawImportStatus, bool ParserReachedEof, int ParserConsumedChars,
     int ParserConsumedLines, int LastProcessedLine, string? LastProcessedHeading, IReadOnlyList<string> ParserWarnings,
-    bool StartMarkerPreserved, bool MiddleMarkerPreserved, bool EndMarkerPreserved, bool PotentialTruncation, DiagnosticStatus Status);
+    bool StartMarkerPreserved, bool MiddleMarkerPreserved, bool EndMarkerPreserved, bool PotentialTruncation, DiagnosticStatus Status,
+    // 2026-12-14 (Content Integrity overhaul), appended so older answers still read: where the document came from (samples, the acceptance
+    // ZIP or the current project, see ExplorerCoverageOrigins); whether the bounded import reader read it at all (a document it skipped was
+    // never compared, so it is «not checked», not «Partial»); whether its ZIP bytes were compared (the current project has no ZIP in the
+    // browser); and whether the Explorer extractor of its role read it to the end (null: not an Explorer document).
+    string SourceOrigin = "BuiltInFixture", bool ReadByImport = true, bool ArchiveCompared = true, bool? ExtractorCompleted = null);
 public sealed record ContentIntegrityRun(Guid RunId, DateTimeOffset StartedAt, DateTimeOffset CompletedAt,
     DiagnosticStatus OverallStatus, IReadOnlyList<ContentIntegrityDocument> Documents,
-    bool RealProjectFixtureUsed = false, DiagnosticStatus RealFixtureStatus = DiagnosticStatus.NotRun, string? RealFixtureNote = null)
+    bool RealProjectFixtureUsed = false, DiagnosticStatus RealFixtureStatus = DiagnosticStatus.NotRun, string? RealFixtureNote = null,
+    DiagnosticStatus CurrentProjectStatus = DiagnosticStatus.NotRun, string? CurrentProjectNote = null)
 {
     public int MarkdownFilesChecked => Documents.Count;
     public int ExactImportMatches => Documents.Count(d => d.ExactMatch);
     public int CanonicalMatches => Documents.Count(d => d.CanonicalMatch);
     public int ParserEofReached => Documents.Count(d => d.ParserReachedEof);
-    public int ParserWarnings => Documents.Sum(d => d.ParserWarnings.Count);
+    /// <summary>
+    /// Warnings of the Markdown reader and the Explorers. 2026-12-14: the note that a file was Windows-1252 (same text, stored as UTF-8) and the
+    /// reason a file was not read by the import used to be counted as parser warnings too.
+    /// </summary>
+    public int ParserWarnings => Documents.Where(d => d.ReadByImport).Sum(d => d.ParserWarnings.Count(w => !w.Contains(", not UTF-8;", StringComparison.Ordinal)));
     public int PotentialTruncations => Documents.Count(d => d.PotentialTruncation);
+}
+
+/// <summary>The body of a content-integrity run that also checks the current project (one document per Explorer role).</summary>
+public sealed record ContentIntegrityRequest(IReadOnlyList<ExplorerCoverageSourceDocument>? CurrentProjectDocuments = null);
+
+/// <summary>
+/// 2026-12-14 (Content Integrity overhaul; user rule: a status is never greener and never redder than its details): ONE place decides the
+/// status of a content-integrity document or run, through the shared readiness engine. Facts: text the import changed (the ZIP text and the
+/// stored text differ after line-ending/BOM normalisation) or a file the Markdown reader or its Explorer did not read to the end is a Blocker
+/// (Fail); a file the bounded import reader skipped, a file whose ZIP bytes could not be compared (current project), or an unclosed code fence
+/// (the rest of the file is read as code) is a Limit (Limited, named); the same text with other bytes (line endings, BOM, Windows-1252 stored
+/// as UTF-8) is Info; the rest is Ok. Nothing checked is a Limit, never a pass.
+/// </summary>
+public static class ContentIntegrityAssessment
+{
+    public const string Area = "content-integrity";
+    /// <summary>The start of the tokenizer's unclosed-fence warning.</summary>
+    public const string UnclosedFenceWarning = "Unclosed fenced code block";
+
+    /// <summary>The ZIP text and the imported text differ (after line-ending and BOM normalisation).</summary>
+    public static bool Changed(ContentIntegrityDocument d) => d.ReadByImport && d.ArchiveCompared && !d.CanonicalMatch;
+    /// <summary>The Markdown reader or the Explorer of the file's role stopped before the end.</summary>
+    public static bool NotReadToEnd(ContentIntegrityDocument d) => d.ReadByImport && !d.ParserReachedEof;
+    /// <summary>The Explorer extractor of the file's role stopped (a subset of <see cref="NotReadToEnd"/>).</summary>
+    public static bool ExplorerStopped(ContentIntegrityDocument d) => d.ReadByImport && d.ExtractorCompleted == false;
+    /// <summary>The bounded import reader skipped the file (size or count limit): nothing about it was checked.</summary>
+    public static bool NotRead(ContentIntegrityDocument d) => !d.ReadByImport;
+    /// <summary>The imported text was read, but there was no ZIP to compare it with.</summary>
+    public static bool NotCompared(ContentIntegrityDocument d) => d.ReadByImport && !d.ArchiveCompared;
+    /// <summary>The file has an unclosed code fence: the reader reached the end, but read the rest of the file as code.</summary>
+    public static bool UnclosedFence(ContentIntegrityDocument d) => d.ParserWarnings.Any(w => w.StartsWith(UnclosedFenceWarning, StringComparison.Ordinal));
+    /// <summary>The same text with other bytes (line endings, byte-order mark or encoding).</summary>
+    public static bool SameTextOtherBytes(ContentIntegrityDocument d) => d.ReadByImport && d.ArchiveCompared && d.CanonicalMatch && !d.ExactMatch;
+    /// <summary>The archive was Windows-1252 (or another non-UTF-8 encoding) and the import stored the same text as UTF-8.</summary>
+    public static bool ReEncoded(ContentIntegrityDocument d) => d.ParserWarnings.Any(w => w.Contains(", not UTF-8;", StringComparison.Ordinal));
+
+    public static IReadOnlyList<ReadinessFact> Facts(ContentIntegrityDocument d) => Facts([d]);
+
+    public static IReadOnlyList<ReadinessFact> Facts(IEnumerable<ContentIntegrityDocument> documents)
+    {
+        var docs = documents.ToList();
+        var facts = new List<ReadinessFact>();
+        if (docs.Count == 0)
+            return [ReadinessFact.Limit(Area, "No file was checked", "there was no Markdown file to compare")];
+        var changed = docs.Count(Changed);
+        var cut = docs.Count(NotReadToEnd);
+        var notRead = docs.Count(NotRead);
+        var notCompared = docs.Count(NotCompared);
+        var fence = docs.Count(UnclosedFence);
+        var otherBytes = docs.Count(SameTextOtherBytes);
+        if (changed > 0)
+            facts.Add(ReadinessFact.Blocker(Area, $"{Files(changed)} changed by the import", "the imported text differs from the ZIP text"));
+        if (cut > 0)
+            facts.Add(ReadinessFact.Blocker(Area, $"{Files(cut)} not read to the end", "the Markdown reader or the Explorer stopped before the end of the file"));
+        if (notRead > 0)
+            facts.Add(ReadinessFact.Limit(Area, $"{Files(notRead)} not read by the import", "skipped by the import reader's size or count limit, so not compared"));
+        if (notCompared > 0)
+            facts.Add(ReadinessFact.Limit(Area, $"ZIP not compared for {Files(notCompared)}", "the browser holds the imported text only, not the ZIP"));
+        if (fence > 0)
+            facts.Add(ReadinessFact.Limit(Area, $"{Files(fence)} with an unclosed code fence", "read to the end, but everything after the fence is read as code"));
+        if (otherBytes > 0)
+            facts.Add(ReadinessFact.Info(Area, $"{Files(otherBytes)} with the same text in other bytes", "line endings, byte-order mark or encoding differ; the text is the same"));
+        if (facts.All(f => f.Kind == ReadinessFactKind.Info))
+            facts.Add(ReadinessFact.Ok(Area, "Every file imported unchanged and read to the end"));
+        return facts;
+    }
+
+    public static ReadinessEvaluation Evaluate(ContentIntegrityDocument d) => ReadinessEngine.Evaluate(Facts(d));
+    public static ReadinessEvaluation Evaluate(IEnumerable<ContentIntegrityDocument> documents) => ReadinessEngine.Evaluate(Facts(documents));
+
+    public static DiagnosticStatus Status(ContentIntegrityDocument d) => ExplorerCoverageAssessment.Status(Evaluate(d));
+    public static DiagnosticStatus Status(IEnumerable<ContentIntegrityDocument> documents) => ExplorerCoverageAssessment.Status(Evaluate(documents));
+
+    private static string Files(int n) => n == 1 ? "1 file" : $"{n} files";
 }
 public sealed record ExplorerCoverageBlock(string BlockId, int StartLine, int EndLine, string BlockType, string SourceFingerprint,
     string Preview, CoverageClassification Classification, string? Destination, string Reason, string? RuleId = null,

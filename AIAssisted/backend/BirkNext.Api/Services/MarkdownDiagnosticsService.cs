@@ -16,7 +16,15 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
 {
     private static readonly (string Role, string Name, string Text)[] Fixtures = BuildFixtures();
 
-    public ContentIntegrityRun RunContentIntegrity(CancellationToken cancellationToken = default)
+    public ContentIntegrityRun RunContentIntegrity(CancellationToken cancellationToken = default) => RunContentIntegrity(null, cancellationToken);
+
+    /// <summary>
+    /// The built-in samples, the configured acceptance ZIP when there is one and, when <paramref name="currentProject"/> is given, the current
+    /// project's documents (validated by <see cref="ExplorerCoverageAssessment.Validate"/>; the caller rejects invalid input first).
+    /// 2026-12-14 (Content Integrity overhaul): every status comes from <see cref="ContentIntegrityAssessment"/> (readiness engine) — a changed or
+    /// cut-off file fails, a file that could not be compared is a named limit, the same text in other bytes is information; «Partial» is gone.
+    /// </summary>
+    public ContentIntegrityRun RunContentIntegrity(IReadOnlyList<ExplorerCoverageSourceDocument>? currentProject, CancellationToken cancellationToken = default)
     {
         var started = DateTimeOffset.UtcNow;
         var docs = new List<ContentIntegrityDocument>();
@@ -29,32 +37,73 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sourceBytes = Encoding.UTF8.GetBytes(fixture.Text);
-            var stored = extracted[fixture.Name];
-            var storedBytes = Encoding.UTF8.GetBytes(stored);
-            var source = Encoding.UTF8.GetString(sourceBytes);
-            var tokens = MarkdownTokenizer.Tokenize(stored);
-            var sourceLines = source.Split('\n');
-            var parserWarnings = ParserWarnings(stored).ToList();
-            var extractorCompleted = TryRunRoleExtractor(fixture.Role, stored, parserWarnings);
-            var parserEof = extractorCompleted && tokens.Count == sourceLines.Length && tokens.LastOrDefault()?.LineIndex == sourceLines.Length - 1;
-            var exact = sourceBytes.AsSpan().SequenceEqual(storedBytes);
-            var canonicalMatch = CanonicalHash(sourceBytes) == CanonicalHash(storedBytes);
-            var truncation = !canonicalMatch || !parserEof;
-            var documentStatus = truncation ? DiagnosticStatus.Fail : parserWarnings.Count > 0 || !exact ? DiagnosticStatus.Partial : DiagnosticStatus.Pass;
-            var lastHeading = tokens.LastOrDefault(t => t.Kind == MarkdownTokenKind.Heading)?.Content;
-            docs.Add(new(fixture.Name, fixture.Role, fixture.Name, sourceBytes.Length, source.Length, sourceLines.Length, Hash(sourceBytes), CanonicalHash(sourceBytes),
-                storedBytes.Length, stored.Length, stored.Split('\n').Length, Hash(storedBytes), CanonicalHash(storedBytes), exact, canonicalMatch,
-                exact ? "Exact" : canonicalMatch ? "NormalizedEquivalent" : "Mismatch", parserEof,
-                parserEof ? stored.Length : tokens.Sum(t => t.RawLine.Length), parserEof ? tokens.Count : tokens.Count,
-                parserEof ? sourceLines.Length : (tokens.LastOrDefault()?.LineIndex ?? -1) + 1, lastHeading, parserWarnings,
-                stored.Contains("BIRKNEXT-INTEGRITY-START", StringComparison.Ordinal),
-                stored.Contains("BIRKNEXT-INTEGRITY-MIDDLE", StringComparison.Ordinal),
-                stored.Contains("BIRKNEXT-INTEGRITY-END", StringComparison.Ordinal), truncation, documentStatus));
+            docs.Add(AnalyzeIntegrity(fixture.Name, fixture.Role, fixture.Name, sourceBytes, fixture.Text, null, extracted[fixture.Name], ExplorerCoverageOrigins.BuiltInFixture));
         }
         var real = AppendConfiguredArchive(docs, cancellationToken);
+        var current = AnalyzeCurrentProjectIntegrity(currentProject, docs, cancellationToken);
         var completed = DateTimeOffset.UtcNow;
-        var status = docs.Any(d => d.PotentialTruncation) ? DiagnosticStatus.Fail : docs.Any(d => d.Status == DiagnosticStatus.Partial) ? DiagnosticStatus.Partial : DiagnosticStatus.Pass;
-        return new(Guid.NewGuid(), started, completed, status, docs, real.Used, real.Status, real.Note);
+        return new(Guid.NewGuid(), started, completed, ContentIntegrityAssessment.Status(docs), docs, real.Used, real.Status, real.Note,
+            current.Status, current.Note);
+    }
+
+    /// <summary>
+    /// One file: the ZIP bytes (null for the current project, which has no ZIP in the browser) against the imported text, the shared tokenizer
+    /// to the end of the file and, for an Explorer role, that Explorer's extractor. The status comes from <see cref="ContentIntegrityAssessment"/>.
+    /// </summary>
+    private static ContentIntegrityDocument AnalyzeIntegrity(string displayName, string role, string relativePath, byte[]? archiveRaw, string? archiveText,
+        string? archiveEncoding, string stored, string origin)
+    {
+        var compared = archiveRaw is not null && archiveText is not null;
+        var storedBytes = Encoding.UTF8.GetBytes(stored);
+        var tokens = MarkdownTokenizer.Tokenize(stored);
+        var lines = stored.Split('\n');
+        var warnings = ParserWarnings(stored).ToList();
+        if (archiveEncoding is not null && archiveEncoding != BirkNext.Api.Services.Integrations.SourceEvidence.SourceTextDecoder.Utf8)
+            warnings.Add($"The archive document is {archiveEncoding}, not UTF-8; the import stored the same text as UTF-8.");
+        // 2026-12-14: null for a file that is not an Explorer document. A data model in the ZIP was «DataModel» here (the enum name), which no
+        // Explorer matched, so its Explorer was never run and a crash in it could not show.
+        bool? extractor = ExplorerCoverageAssessment.Roles.Contains(role) ? TryRunRoleExtractor(role, stored, warnings) : null;
+        var eof = tokens.Count == lines.Length && tokens.LastOrDefault()?.LineIndex == lines.Length - 1 && extractor != false;
+        var exact = compared && archiveRaw!.AsSpan().SequenceEqual(storedBytes);
+        var archiveCanonical = compared ? CanonicalFingerprint(archiveText!) : "";
+        var canonical = compared && archiveCanonical == CanonicalHash(storedBytes);
+        var truncated = (compared && !canonical) || !eof;
+        var document = new ContentIntegrityDocument(displayName, role, relativePath,
+            compared ? archiveRaw!.Length : 0, compared ? archiveText!.Length : 0, compared ? archiveText!.Split('\n').Length : 0,
+            compared ? Hash(archiveRaw!) : "", archiveCanonical,
+            storedBytes.Length, stored.Length, lines.Length, Hash(storedBytes), CanonicalHash(storedBytes), exact, canonical,
+            !compared ? "NotCompared" : exact ? "Exact" : canonical ? "NormalizedEquivalent" : "Mismatch", eof,
+            eof ? stored.Length : tokens.Sum(t => t.RawLine.Length), tokens.Count,
+            eof ? lines.Length : (tokens.LastOrDefault()?.LineIndex ?? -1) + 1,
+            tokens.LastOrDefault(t => t.Kind == MarkdownTokenKind.Heading)?.Content, warnings,
+            stored.Contains("BIRKNEXT-INTEGRITY-START", StringComparison.Ordinal),
+            stored.Contains("BIRKNEXT-INTEGRITY-MIDDLE", StringComparison.Ordinal),
+            stored.Contains("BIRKNEXT-INTEGRITY-END", StringComparison.Ordinal), truncated, DiagnosticStatus.Pass,
+            SourceOrigin: origin, ArchiveCompared: compared, ExtractorCompleted: extractor);
+        return document with { Status = ContentIntegrityAssessment.Status(document) };
+    }
+
+    /// <summary>The current project's documents: read to the end by the tokenizer and their Explorer; there is no ZIP to compare (a named limit).</summary>
+    private static (DiagnosticStatus Status, string? Note) AnalyzeCurrentProjectIntegrity(IReadOnlyList<ExplorerCoverageSourceDocument>? input,
+        List<ContentIntegrityDocument> docs, CancellationToken ct)
+    {
+        if (input is null) return (DiagnosticStatus.NotRun, null);
+        if (ExplorerCoverageAssessment.Validate(input) is { } invalid) return (DiagnosticStatus.Fail, invalid);
+        var analyzed = new List<ContentIntegrityDocument>();
+        try
+        {
+            foreach (var document in input)
+            {
+                ct.ThrowIfCancellationRequested();
+                var name = ExplorerCoverageAssessment.SafeDisplayName(document.DisplayName, document.ArtifactRole);
+                analyzed.Add(AnalyzeIntegrity(name, document.ArtifactRole, name, null, null, null, document.Text, ExplorerCoverageOrigins.CurrentProject));
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return (DiagnosticStatus.Fail, $"The current project could not be checked ({ex.GetType().Name})."); }
+        docs.AddRange(analyzed);
+        return (ContentIntegrityAssessment.Status(analyzed),
+            $"Checked {analyzed.Count} {(analyzed.Count == 1 ? "document" : "documents")} of the current project; the browser has no ZIP, so the imported text was not compared with one.");
     }
 
     public ExplorerCoverageRun RunExplorerCoverage(CancellationToken cancellationToken = default) => RunExplorerCoverage(null, cancellationToken);
@@ -117,9 +166,16 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
             if (!read.IsValid || read.Workspace?.DocumentFiles is null)
                 return (false, DiagnosticStatus.Fail, "Configured archive was rejected by the production archive reader.");
             var extracted = read.Workspace.DocumentFiles.ToDictionary(d => NormalizePath(d.Path), d => d.Content, StringComparer.OrdinalIgnoreCase);
+            // 2026-12-14: the Explorer role only when the classifier DETECTED one, written as the Explorers name it («Data Model», not the enum
+            // name «DataModel»); a document it only guessed («needs review») is not run through an Explorer it may not be.
             var roles = ArtifactDocumentDiscovery.Classify(read.Workspace.DocumentFiles.Select(d =>
                 new ArtifactDocumentDiscovery.Candidate(NormalizePath(d.Path), System.IO.Path.GetFileName(d.Path), d.Content)))
-                .ToDictionary(d => NormalizePath(d.RelativePath), d => d.Role?.ToString() ?? "Unclassified", StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(d => NormalizePath(d.RelativePath), d => d.Status == ArtifactDiscoveryStatus.Detected && d.Role is { } r ? RoleName(r) : "Unclassified",
+                    StringComparer.OrdinalIgnoreCase);
+            // 2026-12-14: the archive's documents are collected first and added only when the whole archive was analysed (a failure half-way
+            // used to leave some of them in the run beside a «failed safely» note), and the ZIP's status is judged over the ZIP's documents only
+            // (it was judged over the built-in samples too).
+            var archiveDocs = new List<ContentIntegrityDocument>();
             foreach (var rawDocument in read.Workspace.RawDocumentFiles ?? [])
             {
                 ct.ThrowIfCancellationRequested();
@@ -127,46 +183,36 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
                 // Decoded exactly as the import decodes it (UTF-8, else Windows-1252): a Windows-1252 document stored as UTF-8 has the same text
                 // and more bytes, which read as UTF-8 here looked like a mismatch and a truncation (M2LB Autorisasjon tasks.md, 2026-11-23).
                 var (decodedText, archiveEncoding, _) = BirkNext.Api.Services.Integrations.SourceEvidence.SourceTextDecoder.Decode(raw);
-                var decoded = decodedText.TrimStart('\uFEFF');
+                var decoded = decodedText.TrimStart('﻿');
                 var relative = NormalizePath(rawDocument.Path);
+                var role = roles.GetValueOrDefault(relative, "Unclassified");
                 if (!extracted.TryGetValue(relative, out var stored))
                 {
-                    docs.Add(new(System.IO.Path.GetFileName(relative), roles.GetValueOrDefault(relative, "Unclassified"), relative,
-                        raw.Length, decoded.Length, decoded.Split('\n').Length, Hash(raw), CanonicalHash(raw),
+                    // Skipped by the bounded import reader: nothing was compared, so it is «not read by the import» (a named limit), not a pass.
+                    var skipped = new ContentIntegrityDocument(System.IO.Path.GetFileName(relative), role, relative,
+                        raw.Length, decoded.Length, decoded.Split('\n').Length, Hash(raw), CanonicalFingerprint(decoded),
                         0, 0, 0, "", "", false, false, "NotCapturedByImportReader", false, 0, 0, 0, null,
                         ["Document was not captured by the bounded Project Import reader (for example, a per-document/count limit)."],
-                        false, false, false, false, DiagnosticStatus.Partial));
+                        false, false, false, false, DiagnosticStatus.Pass,
+                        SourceOrigin: ExplorerCoverageOrigins.ConfiguredArchive, ReadByImport: false);
+                    archiveDocs.Add(skipped with { Status = ContentIntegrityAssessment.Status(skipped) });
                     continue;
                 }
-                var storedBytes = Encoding.UTF8.GetBytes(stored);
-                var tokens = MarkdownTokenizer.Tokenize(stored);
-                var lines = stored.Split('\n');
-                var warnings = ParserWarnings(stored).ToList();
-                if (archiveEncoding != BirkNext.Api.Services.Integrations.SourceEvidence.SourceTextDecoder.Utf8)
-                    warnings.Add($"The archive document is {archiveEncoding}, not UTF-8; the import stored the same text as UTF-8.");
-                var role = roles.GetValueOrDefault(relative, "Unclassified");
-                var extractorCompleted = TryRunRoleExtractor(role, stored, warnings);
-                var exact = raw.AsSpan().SequenceEqual(storedBytes);
-                var canonical = CanonicalFingerprint(decoded) == CanonicalHash(storedBytes);
-                var eof = tokens.Count == lines.Length && tokens.LastOrDefault()?.LineIndex == lines.Length - 1 &&
-                    (role is not ("Specification" or "Constitution" or "Plan" or "Tasks" or "Data Model") || extractorCompleted);
-                var truncated = !canonical || !eof;
-                var docStatus = truncated ? DiagnosticStatus.Fail : warnings.Count > 0 ? DiagnosticStatus.Partial : exact ? DiagnosticStatus.Pass : DiagnosticStatus.Partial;
-                docs.Add(new(System.IO.Path.GetFileName(relative), roles.GetValueOrDefault(relative, "Unclassified"), relative,
-                    raw.Length, decoded.Length, decoded.Split('\n').Length, Hash(raw), CanonicalFingerprint(decoded), storedBytes.Length,
-                    stored.Length, lines.Length, Hash(storedBytes), CanonicalHash(storedBytes), exact, canonical,
-                    exact ? "Exact" : canonical ? "NormalizedEquivalent" : "Mismatch", eof, eof ? stored.Length : tokens.Sum(t => t.RawLine.Length),
-                    tokens.Count, eof ? lines.Length : (tokens.LastOrDefault()?.LineIndex ?? -1) + 1,
-                    tokens.LastOrDefault(t => t.Kind == MarkdownTokenKind.Heading)?.Content, warnings,
-                    stored.Contains("BIRKNEXT-INTEGRITY-START", StringComparison.Ordinal), stored.Contains("BIRKNEXT-INTEGRITY-MIDDLE", StringComparison.Ordinal),
-                    stored.Contains("BIRKNEXT-INTEGRITY-END", StringComparison.Ordinal), truncated, docStatus));
+                archiveDocs.Add(AnalyzeIntegrity(System.IO.Path.GetFileName(relative), role, relative, raw, decoded, archiveEncoding, stored,
+                    ExplorerCoverageOrigins.ConfiguredArchive));
             }
-            return (true, docs.Any(d => d.PotentialTruncation) ? DiagnosticStatus.Fail : docs.Any(d => d.Status == DiagnosticStatus.Partial) ? DiagnosticStatus.Partial : DiagnosticStatus.Pass,
-                "Configured archive analyzed with the production reader; archive-relative paths only are returned.");
+            docs.AddRange(archiveDocs);
+            // Nothing to compare is not a pass (an archive without Markdown read Pass, judged on the samples).
+            if (archiveDocs.Count == 0)
+                return (true, DiagnosticStatus.NotRun, "The configured ZIP holds no Markdown document; nothing was compared.");
+            return (true, ContentIntegrityAssessment.Status(archiveDocs),
+                $"Configured archive analyzed with the production reader: {archiveDocs.Count} Markdown {(archiveDocs.Count == 1 ? "document" : "documents")}; archive-relative paths only are returned.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { return (false, DiagnosticStatus.Fail, $"Configured archive diagnostic failed safely ({ex.GetType().Name})."); }
     }
+
+    private static string RoleName(WorkspaceArtifactType role) => role switch { WorkspaceArtifactType.DataModel => "Data Model", _ => role.ToString() };
 
     private (bool Used, DiagnosticStatus Status, string? Note) AnalyzeConfiguredCoverage(List<ExplorerCoverageDocument> docs, CancellationToken ct)
     {

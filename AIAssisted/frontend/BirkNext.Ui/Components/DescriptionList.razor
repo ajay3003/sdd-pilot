@@ -1,0 +1,28 @@
+@* DescriptionList (kit, 2026-12-14, Content Integrity overhaul; «anything missing is created in BirkNext.Ui»): terms and their values as a
+   <dl> — How to read glossaries, technical details (hashes, ids, byte counts). Two columns (term, value) that stack into one on a narrow
+   screen; Mono writes an entry's value in small monospace that wraps anywhere (hashes never cause horizontal scroll); Tooltip is the value's
+   hover text. Dense is the smaller type for technical details inside a row. Domain-free; the caller writes the words in the page's language.
+   Not for one fact in a sentence (FactRow) or for checks with a status (CheckRow). Test ids: data-term on each entry. *@
+@if (Entries.Count > 0)
+{
+    <dl class="@UiClass.Join("ui-description-list", Dense ? "ui-description-list-dense" : null, Class)" @attributes="AdditionalAttributes">
+        @foreach (var entry in Entries)
+        {
+            <div class="ui-description-list-entry" data-term="@entry.Term">
+                <dt class="ui-description-list-term">@entry.Term</dt>
+                <dd class="@UiClass.Join("ui-description-list-value", entry.Mono ? "ui-description-list-mono" : null)" title="@entry.Tooltip">@entry.Value</dd>
+            </div>
+        }
+    </dl>
+}
+
+@code {
+    /// <summary>One term and its value; Mono for hashes, ids and paths; Tooltip for the value's hover text.</summary>
+    public sealed record Entry(string Term, string Value, bool Mono = false, string? Tooltip = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Entry> Entries { get; set; } = [];
+    /// <summary>Smaller type and a narrower term column (technical details inside a table row).</summary>
+    [Parameter] public bool Dense { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

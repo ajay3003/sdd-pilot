@@ -545,3 +545,14 @@
 .ui-stage-chain-named .ui-stage + .ui-stage::before { display: none; }
 .ui-stage-chain-named .ui-stage + .ui-stage { margin-left: var(--ui-space-3); }
 .ui-stage-name { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); line-height: 1.3; overflow-wrap: anywhere; }
+
+/* DescriptionList (2026-12-14, Content Integrity overhaul): terms and values in two columns that stack on a narrow screen; monospace values
+   (hashes, ids) wrap anywhere so they never widen the page. */
+.ui-description-list { display: grid; gap: var(--ui-space-2); margin: 0; font-size: var(--ui-font-size-sm); min-width: 0; }
+.ui-description-list-entry { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: var(--ui-space-1) var(--ui-space-4); min-width: 0; }
+.ui-description-list-term { color: var(--ui-color-neutral-text-default); font-weight: 600; }
+.ui-description-list-value { margin: 0; min-width: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.ui-description-list-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ui-description-list-dense { gap: var(--ui-space-1); }
+.ui-description-list-dense .ui-description-list-entry { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 0 var(--ui-space-2); }
+@media (max-width: 560px) { .ui-description-list-entry, .ui-description-list-dense .ui-description-list-entry { grid-template-columns: minmax(0, 1fr); } }

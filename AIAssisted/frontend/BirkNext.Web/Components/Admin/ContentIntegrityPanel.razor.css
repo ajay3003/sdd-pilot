@@ -1,0 +1,54 @@
+/* 2026-12-14 (Content Integrity overhaul): the summary, rows, tags, filter, table, pager, stage chains and term lists are kit components; this
+   file lays out the card, the group headers and the narrow-screen file list only. Colours come from tokens only. */
+.settings-card {
+    background: var(--clr-surface-white);
+    border: 1px solid var(--clr-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    padding: 1.125rem 1.25rem;
+}
+.settings-card-full-width { grid-column: 1 / -1; }
+.settings-card-title {
+    border-bottom: 1px solid var(--clr-border-subtle);
+    color: var(--clr-text-heading);
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 0 0 0.875rem;
+    padding-bottom: 0.5rem;
+}
+.settings-card-note {
+    color: var(--clr-text-muted);
+    font-size: 0.83rem;
+    line-height: 1.55;
+    margin: 0 0 1rem;
+}
+.cint { min-width: 0; overflow-wrap: anywhere; }
+.cint ::deep .cint-more { margin: 0 0 1rem; }
+.cint ::deep .ui-status-summary { margin-bottom: 1rem; }
+.cint ::deep .cint-projects { margin-bottom: 1rem; }
+.cint ::deep .cint-reading { margin-top: 0.75rem; }
+.cint-reading-intro { color: var(--clr-text-muted); font-size: 0.83rem; margin: 0 0 0.5rem; }
+.cint-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin: 0 0 1rem; min-width: 0; }
+.cint-filters > ::deep * { min-width: 0; max-width: 100%; }
+.cint ::deep .cint-group { margin-bottom: 0.5rem; }
+.cint ::deep .cint-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; padding: 0.3rem 0; }
+.cint ::deep .cint-group-title { color: var(--clr-text-heading); font-weight: 600; overflow-wrap: anywhere; }
+.cint ::deep .cint-group-line { color: var(--clr-text-muted); font-size: 0.82rem; font-weight: 500; overflow-wrap: anywhere; flex-basis: 100%; }
+.cint ::deep .cint-group[data-status="Failed"] .cint-group-line { color: var(--clr-danger); }
+.cint ::deep .ui-details-summary > span { min-width: 0; }
+.cint-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; color: var(--clr-text-muted); font-size: 0.83rem; margin: 0 0 0.5rem; }
+.cint-file-cell { min-width: 0; }
+.cint-file-name { display: block; color: var(--clr-text-heading); font-weight: 600; overflow-wrap: anywhere; }
+.cint-file-path { display: block; color: var(--clr-text-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.cint-role { min-width: 0; overflow-wrap: anywhere; }
+.cint ::deep .cint-file-tech { margin-top: 0.25rem; font-size: 0.8rem; }
+@media (max-width: 560px) {
+    .settings-card { padding: 1rem; }
+    /* The file table becomes a list of small cards: the file, then role and result, then the stages. */
+    .cint ::deep .cint-files thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .cint ::deep .cint-files table, .cint ::deep .cint-files tbody { display: block; }
+    .cint ::deep .cint-files tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.25rem 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--clr-border-subtle); }
+    .cint ::deep .cint-files td { display: block; padding: 0; border: 0; min-width: 0; }
+    .cint ::deep .cint-files td.cint-file-cell { grid-column: 1 / -1; }
+    .cint ::deep .cint-files td.cint-stages { grid-column: 1 / -1; }
+}

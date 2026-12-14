@@ -147,6 +147,13 @@
         </div>
     </Card>
 
+    <Card Title="DescriptionList" Icon="IconName.Table" Description="Terms and their values: a How to read glossary or a row's technical details. Two columns that stack on a phone; Mono values (hashes, ids, paths) wrap anywhere and never widen the page; Dense for technical details inside a table row." data-ui-component="DescriptionList">
+        <DescriptionList Entries="@_galleryTerms" />
+        <Details Quiet="true" Summary="Technical details" Open="true">
+            <DescriptionList Dense="true" Entries="@_galleryTechnical" />
+        </Details>
+    </Card>
+
     <Card Title="StatusPill" Icon="IconName.CircleFill" Description="A header or toolbar status: dot or icon, short text, tooltip. A link or button when it leads to the fix; Strong for a problem that must be seen; Pulse while work runs or a problem just started." data-ui-component="StatusPill">
         <div class="ui-gallery-row">
             <StatusPill Text="Attended" Color="UiColor.Success" Tooltip="Automated runs use your sign-in from the dedicated browser." />
@@ -377,6 +384,19 @@
         new("source", "Source", StageState.Done, "found"), new("parsed", "Parsed", StageState.Done, "found"),
         new("extracted", "Extracted", StageState.Missing, "missing"), new("model", "Page model", StageState.Missing, "missing"),
         new("shown", "Shown in browser", StageState.NotApplicable, "does not apply"),
+    ];
+
+    // 2026-12-14: DescriptionList (Content Integrity).
+    private static readonly IReadOnlyList<DescriptionList.Entry> _galleryTerms =
+    [
+        new("Unchanged", "The imported text is the ZIP's text, and it was read to the end."),
+        new("Changed by the import", "The imported text differs from the ZIP's text. This is a defect."),
+    ];
+    private static readonly IReadOnlyList<DescriptionList.Entry> _galleryTechnical =
+    [
+        new("Path", "specs/001-autorisasjon/tasks.md", Mono: true),
+        new("SHA-256", "3F2A9C0E5B7D41A8C6E9F0B1D2C3A4B5E6F708192A3B4C5D6E7F8091A2B3C4D5", Mono: true, Tooltip: "The hash of the stored bytes"),
+        new("Lines", "418 in the ZIP · 418 imported"),
     ];
 
     // 2026-12-13: MenuButton, ReorderList and Details actions.

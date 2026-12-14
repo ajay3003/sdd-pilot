@@ -1,0 +1,213 @@
+@using BirkNext.MarkdownDiagnostics
+@using P = BirkNext.Web.Services.ContentIntegrityPresentation
+
+@* System Settings › Diagnostics › Content Integrity. English (System Settings).
+   2026-12-14 (Content Integrity overhaul, the Explorer Text Coverage model), the Diagnostics pattern:
+   1. one plain line, then «How to read this page» collapsed (the five stages with a StageChain legend, the labels) — explanation above the
+      action;
+   2. a kit StatusSummary whose headline is computed from the counts («5 Markdown files checked · nothing changed or cut off»), count tags and
+      «Run check» right under them. The status comes from the shared ContentIntegrityAssessment (readiness engine): a changed or cut-off file
+      fails, a file that could not be compared is a named limit, the same text in other bytes is information; «Partial» is gone;
+   3. «Real projects»: the current project (with «Check the current project») and the acceptance ZIP, each a kit CheckRow with its fix;
+   4. the filter (default «Needs attention») and search, then one kit Details per source (current project, acceptance ZIP, samples): open only
+      when it has a problem, rows rendered only while open, kit Table (Compact) with kit Pagination, problems first, plain labels, a kit
+      StageChain per file and its hashes and sizes in a collapsed Technical details (kit DescriptionList);
+   5. «Technical details» of the run, collapsed, last.
+   No flicker: nothing renders as a result before the first answer, a rerun keeps the shown results, and a group the person opened or closed
+   stays that way across reruns (key: the origin). *@
+<section class="settings-card settings-card-full-width cint" data-testid="cint" aria-labelledby="content-integrity-title">
+    <h2 class="settings-card-title" id="content-integrity-title">@P.Title</h2>
+    <p class="settings-card-note" data-testid="cint-intro">@P.Intro</p>
+
+    <Details Summary="How to read this page" Icon="IconName.QuestionmarkCircle" Class="cint-more" data-testid="cint-how-to-read"
+             SummaryTestId="cint-how-to-read-summary" SummaryTitle="The five stages a file passes through, and what the labels mean">
+        <p class="cint-reading-intro">Each Markdown file passes five stages, from left to right:</p>
+        <StageChain Label="The five stages" Stages="@P.LegendStages()" ShowNames="true" data-testid="cint-legend" />
+        <DescriptionList Class="cint-reading" Entries="@StageTerms" />
+        <DescriptionList Class="cint-reading" Entries="@ReadingTerms" />
+    </Details>
+
+    @{
+        var (headline, overall) = P.Describe(Run);
+    }
+    <StatusSummary Headline="@(Run is null && IsRunning ? "Checking the Markdown files…" : headline)"
+                   Status="@(Run is null && IsRunning ? CheckState.Info : overall)" Counts="@P.Counts(Run)" CountsLabel="Counts"
+                   HeadlineTestId="cint-headline" Note="@P.Note(Run)" ActionsBelow="true" data-testid="cint-summary">
+        <Actions>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Busy="@IsRunning" Disabled="@IsRunning" OnClick="RunAsync"
+                    Title="@(IsRunning ? "A check is running; its results replace these when it finishes." : P.RunTooltip)" data-testid="cint-run">Run check</Button>
+        </Actions>
+    </StatusSummary>
+
+    @if (Error is { Length: > 0 } error)
+    {
+        <Alert Severity="AlertSeverity.Danger" Title="The check could not run" data-testid="cint-error">@error@(Run is null ? "" : " The results below are from the previous run.")</Alert>
+    }
+
+    <CheckList Label="Real projects" Class="cint-projects" data-testid="cint-projects">
+        @foreach (var row in P.ProjectRows(Run, CurrentProjectFiles))
+        {
+            <CheckRow @key="row.Id" Label="@row.Label" Value="@row.Value" MoreLabel="more" Detail="@row.Detail" Status="@row.Status" StatusText="@row.StatusText"
+                      StatusTooltip="@row.StatusTooltip" Actions="@ProjectFix(row)" data-testid="cint-project" data-project="@row.Id" />
+        }
+    </CheckList>
+
+    @if (Run is { } run && run.Documents.Count > 0)
+    {
+        <div class="cint-filters" data-testid="cint-filters">
+            <Select Label="Show" Items="@P.Filters" Value="@_filter" ValueChanged="SetFilterAsync" TestId="cint-filter"
+                    Help="Which files the lists show. «Needs attention» lists files that failed, were not read by the import or passed with a limit." />
+            <SearchInput Label="Search files" ShowLabel="true" Placeholder="File name, path or role" Value="@_search" ValueChanged="SetSearchAsync"
+                         data-testid="cint-search" title="Finds files by their name, their path in the ZIP or their Explorer role" />
+        </div>
+
+        @foreach (var g in P.Groups(run))
+        {
+            var open = IsOpen(g);
+            <Details @key="g.Key" Open="@open" OpenChanged="v => _open[g.Key] = v" Class="cint-group" SummaryTestId="cint-group-summary"
+                     SummaryTitle="@g.Tooltip" data-testid="cint-group" data-status="@g.Status" data-origin="@g.Key">
+                <SummaryContent>
+                    <span class="cint-group-head">
+                        <span class="cint-group-title">@g.Name</span>
+                        <Tag Color="@CheckStateStyle.Color(g.Status)" Text="@g.StatusText" Title="@g.Tooltip" data-testid="cint-group-status" data-status="@g.Status" />
+                        <span class="cint-group-line" data-testid="cint-group-line">@g.Line</span>
+                    </span>
+                </SummaryContent>
+                <ChildContent>
+                    @if (open)
+                    {
+                        @GroupBody(g)
+                    }
+                </ChildContent>
+            </Details>
+        }
+    }
+
+    <Details Summary="Technical details" Icon="IconName.Cog" Class="cint-more" data-testid="cint-technical" SummaryTestId="cint-technical-summary"
+             SummaryTitle="Run id, timings, the raw statuses and the notes from the API">
+        @if (Run is { } r)
+        {
+            <DescriptionList Entries="@RunDetails(r)" />
+        }
+        else
+        {
+            <p class="cint-reading-intro">Run the check to see its technical details.</p>
+        }
+    </Details>
+</section>
+
+@code {
+    /// <summary>The last answer; it stays on screen while a rerun is busy (no flicker).</summary>
+    [Parameter] public ContentIntegrityRun? Run { get; set; }
+    [Parameter] public bool IsRunning { get; set; }
+    /// <summary>Why the last run failed; the previous results stay.</summary>
+    [Parameter] public string? Error { get; set; }
+    /// <summary>The file names of the Explorer documents imported into this browser session (empty: none).</summary>
+    [Parameter] public IReadOnlyList<string> CurrentProjectFiles { get; set; } = [];
+    [Parameter] public EventCallback OnRun { get; set; }
+    [Parameter] public EventCallback OnRunWithCurrentProject { get; set; }
+    /// <summary>Where «Import a project» leads when nothing is imported.</summary>
+    [Parameter] public string ImportHref { get; set; } = "project-import";
+
+    private static readonly IReadOnlyList<DescriptionList.Entry> StageTerms = P.Stages.Select(s => new DescriptionList.Entry(s.Name, s.Meaning)).ToList();
+    private static readonly IReadOnlyList<DescriptionList.Entry> ReadingTerms = P.Reading.Select(s => new DescriptionList.Entry(s.Term, s.Meaning)).ToList();
+
+    private string _filter = P.FilterAttention;
+    private string _search = "";
+    /// <summary>The groups a person opened or closed; the rest follow the default (open when the source has a problem).</summary>
+    private readonly Dictionary<string, bool> _open = new();
+    private readonly Dictionary<string, int> _page = new();
+
+    private bool IsOpen(ContentIntegrityGroup g) => _open.TryGetValue(g.Key, out var open) ? open : CheckStateStyle.IsProblem(g.Status);
+
+    private Task RunAsync() => OnRun.InvokeAsync();
+
+    private Task SetFilterAsync(string value)
+    {
+        _filter = string.IsNullOrEmpty(value) ? P.FilterAttention : value;
+        _page.Clear();
+        return Task.CompletedTask;
+    }
+
+    private Task SetSearchAsync(string value)
+    {
+        _search = value;
+        _page.Clear();
+        return Task.CompletedTask;
+    }
+
+    private string FilterName => P.Filters.FirstOrDefault(f => f.Value == _filter)?.Text ?? "";
+
+    private static IReadOnlyList<DescriptionList.Entry> RunDetails(ContentIntegrityRun r) =>
+    [
+        new("Run id", r.RunId.ToString(), Mono: true),
+        new("Started", r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff")),
+        new("Duration", $"{(int)(r.CompletedAt - r.StartedAt).TotalMilliseconds} ms"),
+        new("Overall status (API)", r.OverallStatus.ToString(), Mono: true),
+        new("Acceptance ZIP", $"{r.RealFixtureStatus}{(r.RealFixtureNote is { Length: > 0 } n ? $" · {n}" : "")}"),
+        new("Current project", $"{r.CurrentProjectStatus}{(r.CurrentProjectNote is { Length: > 0 } c ? $" · {c}" : "")}"),
+        new("API counts", $"exact {r.ExactImportMatches} · same text {r.CanonicalMatches} · reader at end {r.ParserEofReached} · reader warnings {r.ParserWarnings} · possible truncations {r.PotentialTruncations}"),
+    ];
+
+    /// <summary>The current project's fix: run it, or import a project first. Disabled with its reason while a check runs.</summary>
+    private RenderFragment? ProjectFix(ContentIntegrityProjectRow row)
+    {
+        if (row.Id != "current-project") return null;
+        if (CurrentProjectFiles.Count == 0)
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@ImportHref" IconAfter="IconName.ArrowRight" data-testid="cint-current-project-action"
+                            Title="Opens Project Import; come back here to check the imported documents">Import a project</Button>;
+        return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.Play" Busy="@IsRunning" Disabled="@IsRunning"
+                        OnClick="() => OnRunWithCurrentProject.InvokeAsync()" data-testid="cint-current-project-action"
+                        Title="@(IsRunning ? "A check is running; wait for it to finish." : "Runs the check with the Explorer documents imported in this browser. They are read in memory by the local API and not stored.")">@P.CurrentProjectAction</Button>;
+    }
+
+    /// <summary>An open source: the files the filter and search show, problems first, a page at a time.</summary>
+    private RenderFragment GroupBody(ContentIntegrityGroup g) => __builder =>
+    {
+        var visible = P.Visible(g.Documents, _filter, _search);
+        var pageIndex = _page.GetValueOrDefault(g.Key);
+        if (visible.Count == 0)
+        {
+            <p class="cint-empty" data-testid="cint-empty">
+                @(string.IsNullOrWhiteSpace(_search) ? $"No file here is in «{FilterName}»." : $"No file here matches «{_search.Trim()}» in «{FilterName}».")
+                @if (_filter != P.FilterAll)
+                {
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => SetFilterAsync(P.FilterAll)" data-testid="cint-show-all"
+                            Title="Lists every file of every source, passed ones included">Show all files</Button>
+                }
+            </p>
+        }
+        else
+        {
+            <Table Compact="true" Caption="@($"Files of {g.Name}")" Class="cint-files" data-testid="cint-files">
+                <thead>
+                    <tr><th scope="col">File</th><th scope="col">Role</th><th scope="col">Result</th><th scope="col">Stages</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Pagination.Slice(visible, pageIndex, P.FilePageSize))
+                    {
+                        var (status, _) = P.FileState(d);
+                        <tr @key="d.SafeRelativePath" data-testid="cint-file" data-status="@status" data-path="@d.SafeRelativePath">
+                            <td class="cint-file-cell">
+                                <span class="cint-file-name" title="@d.SafeRelativePath">@d.DisplayName</span>
+                                @if (!string.Equals(d.SafeRelativePath, d.DisplayName, StringComparison.Ordinal))
+                                {
+                                    <span class="cint-file-path">@d.SafeRelativePath</span>
+                                }
+                                <Details Quiet="true" Summary="Technical details" Class="cint-file-tech" SummaryTestId="cint-file-tech-summary"
+                                         SummaryTitle="Sizes, SHA-256 hashes, how far the reader got, notes and raw statuses (for developers)">
+                                    <DescriptionList Dense="true" Entries="@P.TechnicalDetails(d)" />
+                                </Details>
+                            </td>
+                            <td class="cint-role" title="@d.ArtifactRole">@P.RoleLabel(d.ArtifactRole)</td>
+                            <td class="cint-label"><Tag Wrap="true" Color="@CheckStateStyle.Color(status)" Text="@P.FileLabel(d)" Title="@P.FileTooltip(d)" data-testid="cint-file-label" /></td>
+                            <td class="cint-stages"><StageChain Label="@($"Stages of {d.DisplayName}")" Stages="@P.StagesOf(d)" data-testid="cint-file-stages" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <Pagination Total="@visible.Count" Page="@pageIndex" PageChanged="p => _page[g.Key] = p" PageSize="@P.FilePageSize" TestIdPrefix="cint-files"
+                        Noun="files" Label="@($"Pages of {g.Name}")" />
+        }
+    };
+}
