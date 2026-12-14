@@ -43,7 +43,7 @@ public static class TestPackSources
             .ToArray();
     }
 
-    /// <summary>«1 integration added but not identified: Education CDC (synthetic test) needs the CDC source table dbo.Utdanning … .»</summary>
+    /// <summary>«1 integration added but not identified: Order CDC (synthetic test) needs the CDC source table dbo.Orders … .»</summary>
     public static string UnidentifiedText(IReadOnlyList<TestPackUnidentifiedIntegration> unidentified) =>
         $"{unidentified.Count} integration{(unidentified.Count == 1 ? "" : "s")} added but not identified: "
         + string.Join("; ", unidentified.Select(item => $"{item.DisplayName} needs {item.Needs}")) + ".";
@@ -196,7 +196,7 @@ public static class TestPackSources
             var neededText = needed.Length > 0 ? string.Join(" or ", needed) : "the integration that uses it";
             // Several different snapshots still need the tester's choice (ReviewRequired); only the next step changes.
             var several = candidates.Select(candidate => candidate.Fingerprint).Distinct(StringComparer.Ordinal).Count() > 1;
-            // Known gaps 2026-12-14: an integration added from the pack's proposal that its identity rules do not recognize (Education CDC
+            // Known gaps 2026-12-14: an integration added from the pack's proposal that its identity rules do not recognize (a CDC integration
             // without its CDC source table) is named with what it needs — never «none of them is configured».
             if (Unidentified(pack, context, role) is { Count: > 0 } unidentified)
                 return new(role, several ? TestPackSourceState.ReviewRequired : TestPackSourceState.AvailableNotBound)
