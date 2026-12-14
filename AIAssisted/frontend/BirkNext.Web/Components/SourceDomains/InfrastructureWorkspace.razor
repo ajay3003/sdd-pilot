@@ -339,6 +339,12 @@
             _message = conflict.Message;
             _messageSeverity = AlertSeverity.Warning;
         }
+        catch (JSException)
+        {
+            await _settings.ReloadAsync(JS);
+            _message = $"The address could not be saved in this browser. «{target.Name}» is unchanged.";
+            _messageSeverity = AlertSeverity.Warning;
+        }
         await ReadTargetsAsync();
     }
 

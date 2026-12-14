@@ -28,3 +28,20 @@ and fails naming the build script when either is missing.
 
 Run: `scripts\run-workflow-tests.ps1 -M2lbArchive AIAssisted\testdata\M2LB.zip -M2lbComponentArchives AIAssisted\testdata\M2LB.Common.zip -Classes StoryStatusRealM2lbTests`
 (the runner builds the ZIPs first when they are missing or out of date).
+
+## infrastructure-workspace/
+
+Used by `InfrastructureWorkspaceWorkflowTests` (Source Analysis › Infrastructure: «Per environment» with QA first, the comparison with a
+stand-in QA Target Environment, «Use as QA URL…» asking first, and «Production is not shown.»). Unlike story-status, nothing here comes
+from a real project: the files are **hand-written and synthetic** («shop», `example.test` hosts, documentation IP ranges 203.0.113.0/24 and
+198.51.100.0/24, a fake secret value), so they are committed. The test zips them itself, in memory, at test time; nothing is written to
+`AIAssisted/testdata`.
+
+| File | What it is | How it was made |
+|------|------------|-----------------|
+| `terraform/infra/*.tf`, `terraform/infra/{qa,tt02,prod}.tfvars` (committed) | One root module whose names follow `var.environment` (`app-shop-${var.environment}`, `shop-${var.environment}.example.test`, `kv-shop-${var.environment}` …), a web app with public access off and two IP restrictions, a Front Door custom domain whose host is computed, a Key Vault secret, a Service Bus namespace with a role assignment, a shared Log Analytics workspace, an ambiguous `stshopnonprod` storage account (hidden: it may belong to production) and `terraform.workspace == "tt02"`. | Written by hand. |
+| `terraform/infra/prod/edge.tf` (committed) | A layer only production uses (its Key Vault `kv-shop-edge`): hidden. | Written by hand. |
+| `build-infrastructure-zip.ps1` (committed) | Builds `Terraform-shop-synthetic.zip` from `terraform/` for trying it by hand in Prosjektkilder (`-OutDir` to override; accepts and ignores `-Source`, which the runner passes to every builder). | Written by hand. |
+| `Terraform-shop-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-infrastructure-zip.ps1` |
+
+Run: `scripts\run-workflow-tests.ps1 -Classes InfrastructureWorkspaceWorkflowTests` (no M2LB archive needed).
