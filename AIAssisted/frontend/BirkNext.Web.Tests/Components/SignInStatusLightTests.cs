@@ -22,7 +22,7 @@ public sealed class SignInStatusLightTests
     public void Unattended_wins_when_switched_on_and_says_who_signs_in()
     {
         var s = SignInStatusLight.Decide(Ready, SignedIn);
-        (s.Key, s.Label, s.Tone).Should().Be(("unattended", "Unattended", "ok"));
+        (s.Key, s.Label, s.Tone).Should().Be(("unattended", "Unattended · validated", "ok")); // known gaps 2026-12-14: «validated» says what is known
         s.Tooltip.Should().Contain("testbruker01@example.no");
     }
 
@@ -64,7 +64,7 @@ public sealed class SignInStatusLightTests
     /// <summary>2026-12-13 (user: «When the session expires, the user only comes to know in System Settings»): every header state is told apart —
     /// text, tone, tooltip and where a click leads.</summary>
     [Theory]
-    [InlineData(LocalHttpsProxyBindingState.Bound, 60, "attended", "Attended", "ok", "Automated runs use your sign-in", "/admin/system-settings", false)]
+    [InlineData(LocalHttpsProxyBindingState.Bound, 60, "attended", "Attended · signed in", "ok", "Automated runs use your sign-in", "/admin/system-settings", false)]
     [InlineData(LocalHttpsProxyBindingState.Bound, 4, "attended-expiring", "Attended · expires in 4 min", "warn", "expires at", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", false)]
     [InlineData(LocalHttpsProxyBindingState.Expired, 0, "expired", "Session expired · Sign in again", "danger",
         "Your sign-in in the dedicated browser expired; automated runs that need it are held until you sign in again.", "/admin/system-settings?section=target-environments&tab=auth&profile=qa", true)]

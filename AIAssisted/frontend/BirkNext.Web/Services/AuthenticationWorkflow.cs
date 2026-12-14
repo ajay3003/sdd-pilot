@@ -206,7 +206,7 @@ public static class AuthenticationWorkflow
             "that calls it — read from the application's source — in the tab you signed in with, searching first when the page needs a hit. One page often signs in " +
             "to several APIs. You only sign in (with MFA) if the application asks; the status then updates by itself. Until an API is signed in, its runs are " +
             "refused (HTTP 401) and not judged.",
-            Pending: needed.Count - signedIn);
+            Pending: ApiSignInRows.Pending(areas)); // known gaps 2026-12-14: the header pill's count is this one
     }
 
     /// <summary>

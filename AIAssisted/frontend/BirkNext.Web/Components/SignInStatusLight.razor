@@ -69,12 +69,32 @@
     /// </summary>
     public static LightState Decide(UnattendedLoginView? unattended, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
         string? activeProfileId = null, Func<string, string?>? profileName = null, DateTimeOffset? now = null, FrontendAnalysisProfile? profile = null,
-        bool? signInRequired = null, IReadOnlyList<ApiSignInArea>? apiSignIns = null)
+        bool? signInRequired = null, IReadOnlyList<ApiSignInArea>? apiSignIns = null,
+        BirkNext.RuntimeAuthentication.RuntimeAuthenticationResolution? engine = null, IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult>? unattendedApis = null)
     {
         if (unattended is { Enabled: true, Configured: true } u)
         {
-            if (u.State == UnattendedLoginState.Ready)
-                return new("unattended", "Unattended", "ok", $"Automated runs sign in as {u.TestIdentity ?? u.IdentityAlias ?? "the automation identity"} (System Settings).", Settings);
+            // Known gaps 2026-12-14 (pill onto the engine): the sign-in engine's live state for this environment decides whether the unattended login
+            // can sign in here (validated AND for this application); without the engine's answer, the login's own state. The per-API count is the
+            // Sign-in per API list's (ApiSignInRows): a blocked API is never hidden behind a green pill.
+            var engineUnattended = engine is { Effective: BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended } e ? e : null;
+            var who = engineUnattended?.Identity ?? u.TestIdentity ?? u.IdentityAlias ?? "the automation identity";
+            if (engineUnattended?.State == BirkNext.RuntimeAuthentication.RuntimeAuthenticationState.Authenticated || (engineUnattended is null && u.State == UnattendedLoginState.Ready))
+            {
+                var blocked = ApiSignInRows.Blocked(unattendedApis);
+                var needed = unattendedApis?.Count(a => !a.NoSignInNeeded) ?? 0;
+                if (blocked > 0)
+                {
+                    var first = unattendedApis!.First(a => !a.SignedIn && !a.NoSignInNeeded);
+                    return new(UnattendedLimited, $"Unattended · {blocked} API{(blocked == 1 ? "" : "s")} blocked", "warn",
+                        $"Validated: signs in as {who}, but {blocked} of {needed} API{(needed == 1 ? "" : "s")} {(blocked == 1 ? "is" : "are")} blocked ({first.Name}: {first.Reason ?? "no reason given"}). Runs for {(blocked == 1 ? "it" : "them")} are refused until then: see Sign-in per API.",
+                        ApiReviewRunEligibility.AuthenticationHref(activeProfileId), IconName.ExclamationmarkTriangle);
+                }
+                return new("unattended", "Unattended · validated", "ok",
+                    (engineUnattended?.Reason ?? $"Automated runs sign in as {who} (System Settings).")
+                    + (unattendedApis is null ? " Each API's token is fetched when a run needs it." : needed == 0 ? "" : $" Signed in to all {needed} API{(needed == 1 ? "" : "s")} that need it."),
+                    Settings);
+            }
             // 2026-12-14 (user: «a status of its own, everywhere»): blocked at Entra names the cause — short in the pill, the sentence in the tooltip —
             // from the same classification as the validation's headline. Amber like its Alert (never redder or greener than the details); attended
             // stays available, so the fix is «Run attended».
@@ -82,6 +102,8 @@
                 return new(UnattendedBlocked, $"Unattended · {BrowserAuthenticationText.CauseShort(cause)}", "warn",
                     $"{BrowserAuthenticationText.CauseSentence(cause)} Automated runs that need a sign-in stop until then. {BrowserAuthenticationText.RunAttendedFix}",
                     "/" + LoggingRoutes.TraceSection(), IconName.ExclamationmarkTriangle);
+            if (engineUnattended is not null && u.State == UnattendedLoginState.Ready)
+                return new("unattended-not-ready", "Unattended · not ready", "warn", $"{engineUnattended.Reason} Automated runs that need a sign-in stop until then.", Settings);
             return new("unattended-not-ready", "Unattended · not ready", "warn", $"Unattended login is on but {BrowserAuthenticationText.State(u.State).ToLowerInvariant()}: validate it in System Settings. Automated runs that need a sign-in stop until then.", Settings);
         }
         var signIn = ApiReviewRunEligibility.AuthenticationHref(activeProfileId);
@@ -137,13 +159,15 @@
     }
 
     /// <summary>APIs the dedicated browser has called that need a sign-in and do not have one (the Authentication tab's «Sign-in per API»).</summary>
-    public static int PendingApiSignIns(IReadOnlyList<ApiSignInArea>? areas) =>
-        areas?.Count(a => a.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded)) ?? 0;
+    /// <remarks>Known gaps 2026-12-14: the one count of <see cref="ApiSignInRows.Pending"/>, over the same rows the tab lists.</remarks>
+    public static int PendingApiSignIns(IReadOnlyList<ApiSignInArea>? areas) => ApiSignInRows.Pending(areas);
 
     private static LightState Bound(LocalHttpsProxyBinding binding, LocalHttpsProxyStatus? proxy, IReadOnlyList<ApiSignInArea>? apiSignIns, string signIn)
     {
         var readiness = BoundReadiness(proxy, apiSignIns, signIn);
-        if (readiness.State == BirkNext.Readiness.ReadinessState.Ready) return new("attended", "Attended", "ok", binding.Message, Settings);
+        if (readiness.State == BirkNext.Readiness.ReadinessState.Ready)
+            return new("attended", "Attended · signed in", "ok",
+                binding.Message + (apiSignIns is { Count: > 0 } ? $" Every API that needs a sign-in has one ({apiSignIns.Count(a => a.State == ApiSignInState.SignedIn)} signed in)." : ""), Settings);
         var pending = PendingApiSignIns(apiSignIns);
         var first = readiness.Limits[0];
         return new(AttendedLimited, pending > 0 ? $"Attended · {pending} API{(pending == 1 ? "" : "s")} not signed in" : "Attended · verify session", "warn",
@@ -153,6 +177,8 @@
     public const string NotStarted = "sign-in-not-started", BrowserNotOpen = "browser-not-open", NotSignedIn = "not-signed-in", NoSignInNeeded = "no-sign-in-needed";
     /// <summary>2026-12-14: unattended login is on, and Microsoft Entra ID blocks it (MFA registration, MFA prompt or Conditional Access).</summary>
     public const string UnattendedBlocked = "unattended-blocked";
+    /// <summary>Known gaps 2026-12-14: the unattended login is validated, but the engine's last per-API answer has blocked APIs.</summary>
+    public const string UnattendedLimited = "unattended-limited";
 
     /// <summary>
     /// 2026-12-13 (user: «what if I use attended auth and don't run the proxy, or don't open the dedicated browser etc»): attended sign-in for
@@ -237,6 +263,7 @@
     {
         _settings = Services.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService;
         if (_settings is not null) _settings.Changed += OnSettingsChanged;
+        ApiSignInRows.UnattendedChanged += OnSettingsChanged; // known gaps 2026-12-14: a new per-API answer is read at once
         await RefreshAsync();
         // 2026-12-13 (flicker rule): a poll re-renders only when what the pill shows changed.
         _timer = new Timer(_ => _ = InvokeAsync(async () => { if (await RefreshAsync()) StateHasChanged(); }), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
@@ -262,9 +289,13 @@
         var previous = _state?.Key;
         // 2026-12-13: the effective requirement (a provider detected from the target counts, as on the Authentication tab), not only the saved one.
         bool? required = profile is null || _settings is null ? null : EffectiveAuthentication.Resolve(profile, _settings.GetDetectionSnapshot(profile.Id)).SignInRequired;
-        var apiSignIns = await ApiSignInsAsync(api, proxy, binding);
+        var apiSignIns = await ApiSignInsAsync(api, proxy, binding, profile);
+        // Known gaps 2026-12-14: the engine's live state (the one the tools' sign-in choice shows) and the Sign-in per API list's unattended rows.
+        var engine = unattended is { Enabled: true, Configured: true } && profile is not null ? await EngineAsync(profile) : null;
+        var unattendedApis = ApiSignInRows.UnattendedFor(profile?.Id, profile?.TargetUrl);
+        // Everything is read first; the reported state is set once (no flip between reads).
         _state = Decide(unattended, proxy, binding, profile?.Id, id => _settings?.Settings.Profiles.FirstOrDefault(p => p.Id == id)?.Name, profile: profile, signInRequired: required,
-            apiSignIns: apiSignIns);
+            apiSignIns: apiSignIns, engine: engine, unattendedApis: unattendedApis);
         _noticeKey = ExpiredNoticeKey(profile?.Id, proxy?.SessionId);
         _noticeValue = ExpiredNoticeValue(binding);
         if (JustExpired(previous, _state.Key)) { _toast = true; _fresh = true; await RememberNoticeAsync(); }
@@ -276,11 +307,35 @@
 
     /// <summary>2026-12-13: the per-API sign-ins of the bound proxy session (the APIs the dedicated browser has called), so a partly signed-in
     /// session is not a green «Attended». Read only while bound; a failed read is «not judged» (null), never «all signed in».</summary>
-    private static async Task<IReadOnlyList<ApiSignInArea>?> ApiSignInsAsync(ILocalHttpsProxyApiService? api, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding)
+    /// <para>Known gaps 2026-12-14: the SAME rows as the Authentication tab's list (<see cref="ApiSignInRows.LoadAttendedAsync"/>: the server's list plus
+    /// the APIs Endpoint Discovery knows), so the pill's count is the rows' count. A failed read keeps the last rows of the same context (no flip to a
+    /// greener state on a hiccup).</para>
+    private async Task<IReadOnlyList<ApiSignInArea>?> ApiSignInsAsync(ILocalHttpsProxyApiService? api, LocalHttpsProxyStatus? proxy, LocalHttpsProxyBinding? binding,
+        FrontendAnalysisProfile? active)
     {
         if (api is null || binding?.State != LocalHttpsProxyBindingState.Bound
             || proxy is not { SessionId: { Length: > 0 } session, ProfileId: { Length: > 0 } profile, ContextFingerprint: { Length: > 0 } fingerprint }) return null;
-        try { return await api.SignInAreasAsync(new LocalHttpsProxySessionRequest(session, profile, fingerprint)); }
+        var key = $"{session}|{profile}|{fingerprint}";
+        var rows = await ApiSignInRows.LoadAttendedAsync(Services, JS, api, new LocalHttpsProxySessionRequest(session, profile, fingerprint), active?.Id == profile,
+            active?.Id == profile ? active?.TargetUrl : null);
+        if (rows is null) return _lastRows is { } last && last.Key == key ? last.Rows : null;
+        _lastRows = (key, rows);
+        return rows;
+    }
+
+    private (string Key, IReadOnlyList<ApiSignInArea> Rows)? _lastRows;
+
+    /// <summary>Known gaps 2026-12-14: the sign-in engine's live unattended state for the environment (API operations, as the tools resolve it);
+    /// null when it cannot be asked — then the login's own state is used.</summary>
+    private async Task<BirkNext.RuntimeAuthentication.RuntimeAuthenticationResolution?> EngineAsync(FrontendAnalysisProfile profile)
+    {
+        if (Services.GetService(typeof(IRuntimeAuthenticationApiService)) is not IRuntimeAuthenticationApiService runtime) return null;
+        try
+        {
+            var request = RuntimeAuthenticationRequests.For(profile, BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks,
+                BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended, _settings?.GetDetectionSnapshot(profile.Id));
+            return (await runtime.ResolveAsync([request]))?.FirstOrDefault();
+        }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException) { return null; }
     }
 
@@ -311,6 +366,7 @@
     public void Dispose()
     {
         _timer?.Dispose();
+        ApiSignInRows.UnattendedChanged -= OnSettingsChanged;
         if (_settings is not null) _settings.Changed -= OnSettingsChanged;
     }
 }

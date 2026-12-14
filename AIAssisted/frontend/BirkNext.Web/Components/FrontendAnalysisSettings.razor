@@ -516,7 +516,7 @@
                                                  OnAction="RunAuthWorkflowActionAsync" OnModeChanged="SetAuthMode" OnDecide="DecideAdoptionAsync"
                                                  ApiSignIns="_apiSignIns" ApiSignInsBusy="_apiSignInsBusy" OnCheckApiSignIns="CheckApiSignInsAsync"
                                                  ApiSignInAssist="@(_apiSignIns is null ? null : ApiSignInAssist)"
-                                                 UnattendedApiSignIns="@(_unattendedApiSignInsFor == CurrentProfile?.Id ? _unattendedApiSignIns : null)" UnattendedApiSignInsBusy="_unattendedApiSignInsBusy" OnGetUnattendedTokens="GetUnattendedTokensAsync" />
+                                                 UnattendedApiSignIns="@UnattendedApiSignInsShown" UnattendedApiSignInsBusy="_unattendedApiSignInsBusy" OnGetUnattendedTokens="GetUnattendedTokensAsync" />
                     @* 2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): the unattended login setup lives here,
                        under «Unattended authentication» — no separate System Settings page. *@
                     @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
@@ -3117,8 +3117,9 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     }
 
     // ── Sign-in per API, Unattended (2026-12-14): the common sign-in engine gets a token per API as the test account ─────────────────
-    private IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult>? _unattendedApiSignIns;
-    private string? _unattendedApiSignInsFor;
+    // Known gaps 2026-12-14: the answer is kept in ApiSignInRows (memory, this app load) so the header pill counts the same rows and a page change
+    // does not lose it; an answer for another environment or address is never shown.
+    private IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult>? UnattendedApiSignInsShown => ApiSignInRows.UnattendedFor(CurrentProfile?.Id, CurrentTargetUrl);
     private bool _unattendedApiSignInsBusy;
 
     private async Task GetUnattendedTokensAsync()
@@ -3131,8 +3132,8 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         {
             var asked = profile.Id;
             var results = await api.UnattendedApiSignInsAsync(new(profile.Id, profile.EnvironmentType.ToString(), target));
-            // An answer for an environment the tester has since left is dropped (never shown under another one).
-            if (CurrentProfile?.Id == asked) { _unattendedApiSignIns = results ?? []; _unattendedApiSignInsFor = asked; }
+            // Kept for the environment and address it was asked for: shown only while they are the current ones (never under another one).
+            ApiSignInRows.RememberUnattended(asked, target, results ?? []);
         }
         finally
         {
@@ -3179,15 +3180,12 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         try
         {
             var asked = ApiSignInsKey;
-            var seen = await api.SignInAreasAsync(new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(session, profile, fingerprint));
-            IReadOnlyList<BirkNext.ApiReview.ApiReviewTarget> known = [];
-            if (FaSettings.Settings.ActiveProfileId == profile)
-            {
-                try { known = (await new AuthorizationCheckInputsLoader(ServiceProvider).LoadForActiveAsync(JS)).Targets; }
-                catch (Exception) { /* Endpoint Discovery is optional: the seen APIs are still listed */ }
-            }
+            // Known gaps 2026-12-14: the same rows the header pill counts (ApiSignInRows), so the two never disagree.
+            var rows = await ApiSignInRows.LoadAttendedAsync(ServiceProvider, JS, api, new BirkNext.LocalHttpsProxy.LocalHttpsProxySessionRequest(session, profile, fingerprint),
+                FaSettings.Settings.ActiveProfileId == profile, CurrentTargetUrl);
+            if (rows is null) throw new InvalidOperationException("Sign-in per API could not be read.");
             // An answer for an environment/session/context the tester has since left is dropped, never shown under the new one (G4).
-            if (asked == ApiSignInsKey) _apiSignIns = AuthenticationWorkflow.AllApis(seen, known, CurrentTargetUrl);
+            if (asked == ApiSignInsKey) _apiSignIns = rows;
         }
         catch (Exception) { _apiSignIns ??= []; }
         finally

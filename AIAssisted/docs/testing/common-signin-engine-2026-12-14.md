@@ -83,4 +83,9 @@ hand-written «not supported» unattended texts remain; the capability matrix is
 ## Not done
 
 - ~~Gateway Review routes and OpenAPI servers are not yet offered as known AQR targets~~ — done (known gaps, see above).
-- The status pill reads the same resolver but was not reworked.
+- ~~The status pill reads the same resolver but was not reworked.~~ — done (known gaps): the header pill (`SignInStatusLight`) asks the
+  engine (`runtime-authentication/resolve`, API operations, Unattended) whether the unattended login can sign in to this environment, and
+  counts APIs over the same rows as Sign-in per API (`ApiSignInRows`: attended = server list + Endpoint Discovery APIs; unattended = the
+  engine's last «Get tokens for all APIs» answer, kept in memory per environment). States: «Attended · signed in» / «Attended · N APIs not
+  signed in», «Unattended · validated» / «Unattended · N APIs blocked» / «Unattended · <Entra cause>», «Not connected». Short text in the
+  pill, the sentence in the tooltip; the state is set once per read, and a failed rows read keeps the last rows of the same context.

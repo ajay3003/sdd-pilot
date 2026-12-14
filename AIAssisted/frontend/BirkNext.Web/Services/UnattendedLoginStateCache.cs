@@ -21,7 +21,11 @@ public static class UnattendedLoginStateCache
     }
 
     /// <summary>Forget the cached state (after the unattended login was saved, enabled or disabled).</summary>
-    public static void Forget() => _cached = null;
+    public static void Forget()
+    {
+        _cached = null;
+        ApiSignInRows.ForgetUnattended(); // known gaps 2026-12-14: an older per-API answer no longer describes the changed login
+    }
 
     private static async Task<UnattendedLoginView?> ReadAsync(IBrowserAuthenticationApiService api)
     {
