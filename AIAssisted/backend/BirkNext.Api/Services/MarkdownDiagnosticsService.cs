@@ -57,7 +57,14 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
         return new(Guid.NewGuid(), started, completed, status, docs, real.Used, real.Status, real.Note);
     }
 
-    public ExplorerCoverageRun RunExplorerCoverage(CancellationToken cancellationToken = default)
+    public ExplorerCoverageRun RunExplorerCoverage(CancellationToken cancellationToken = default) => RunExplorerCoverage(null, cancellationToken);
+
+    /// <summary>
+    /// The built-in samples, the configured acceptance ZIP when there is one and, when <paramref name="currentProject"/> is given, the current
+    /// project's documents (validated by <see cref="ExplorerCoverageAssessment.Validate"/>; the caller rejects invalid input first).
+    /// 2026-12-14: every status comes from <see cref="ExplorerCoverageAssessment"/> — «render not checked» is Limited, never «Partial».
+    /// </summary>
+    public ExplorerCoverageRun RunExplorerCoverage(IReadOnlyList<ExplorerCoverageSourceDocument>? currentProject, CancellationToken cancellationToken = default)
     {
         var started = DateTimeOffset.UtcNow;
         var documents = new List<ExplorerCoverageDocument>();
@@ -67,10 +74,31 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
             documents.Add(AnalyzeCoverage(fixture.Role, fixture.Name, fixture.Text));
         }
         var real = AnalyzeConfiguredCoverage(documents, cancellationToken);
+        var current = AnalyzeCurrentProject(currentProject, documents, cancellationToken);
         var completed = DateTimeOffset.UtcNow;
-        return new(Guid.NewGuid(), started, completed,
-            documents.Any(d => d.MissingCount > 0) ? DiagnosticStatus.Fail : documents.Any(d => d.Status == DiagnosticStatus.Partial) ? DiagnosticStatus.Partial : DiagnosticStatus.Pass,
-            documents, real.Used, real.Status, real.Note);
+        return new(Guid.NewGuid(), started, completed, ExplorerCoverageAssessment.Status(documents),
+            documents, real.Used, real.Status, real.Note, current.Status, current.Note);
+    }
+
+    private static (DiagnosticStatus Status, string? Note) AnalyzeCurrentProject(IReadOnlyList<ExplorerCoverageSourceDocument>? input,
+        List<ExplorerCoverageDocument> docs, CancellationToken ct)
+    {
+        if (input is null) return (DiagnosticStatus.NotRun, null);
+        if (ExplorerCoverageAssessment.Validate(input) is { } invalid) return (DiagnosticStatus.Fail, invalid);
+        var analyzed = new List<ExplorerCoverageDocument>();
+        try
+        {
+            foreach (var document in input)
+            {
+                ct.ThrowIfCancellationRequested();
+                analyzed.Add(AnalyzeCoverage(document.ArtifactRole, ExplorerCoverageAssessment.SafeDisplayName(document.DisplayName, document.ArtifactRole),
+                    document.Text, sourceOrigin: ExplorerCoverageOrigins.CurrentProject));
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return (DiagnosticStatus.Fail, $"The current project could not be checked ({ex.GetType().Name})."); }
+        docs.AddRange(analyzed);
+        return (ExplorerCoverageAssessment.Status(analyzed), $"Checked {analyzed.Count} {(analyzed.Count == 1 ? "document" : "documents")} of the current project.");
     }
 
     private (bool Used, DiagnosticStatus Status, string? Note) AppendConfiguredArchive(List<ContentIntegrityDocument> docs, CancellationToken ct)
@@ -157,18 +185,25 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
                 new ArtifactDocumentDiscovery.Candidate(NormalizePath(d.Path), System.IO.Path.GetFileName(d.Path), d.Content)));
             var candidates = classified.Where(d => d.Status == ArtifactDiscoveryStatus.Detected && d.Role is not null).ToList();
             const int maxCandidates = 500;
+            // 2026-12-14: the archive's documents are collected first and added only when the whole archive was analysed. They used to be added
+            // one by one, so a failure half-way left some archive documents in the run beside a «failed safely» note. The status is now judged
+            // over the ARCHIVE documents only (it was judged over the built-in samples too, so a sample's limit coloured the real project).
+            var archiveDocs = new List<ExplorerCoverageDocument>();
             foreach (var candidate in candidates.Take(maxCandidates))
             {
                 ct.ThrowIfCancellationRequested();
                 var file = read.Workspace.DocumentFiles.First(d => NormalizePath(d.Path).Equals(NormalizePath(candidate.RelativePath), StringComparison.OrdinalIgnoreCase));
                 var role = candidate.Role switch { WorkspaceArtifactType.DataModel => "Data Model", _ => candidate.Role!.Value.ToString() };
-                if (role is "Specification" or "Constitution" or "Plan" or "Tasks" or "Data Model")
-                    docs.Add(AnalyzeCoverage(role, System.IO.Path.GetFileName(candidate.RelativePath), file.Content,
-                        includePreview: false, sourceOrigin: "ConfiguredArchive"));
+                if (ExplorerCoverageAssessment.Roles.Contains(role))
+                    archiveDocs.Add(AnalyzeCoverage(role, System.IO.Path.GetFileName(candidate.RelativePath), file.Content,
+                        includePreview: false, sourceOrigin: ExplorerCoverageOrigins.ConfiguredArchive));
             }
+            docs.AddRange(archiveDocs);
+            // Nothing to measure is not a pass (it used to read Pass with «Analyzed 0 … candidates»).
+            if (archiveDocs.Count == 0)
+                return (true, DiagnosticStatus.NotRun, "The configured ZIP holds no Explorer document (specification, constitution, plan, tasks or data model); nothing was measured.");
             var capped = candidates.Count > maxCandidates;
-            var missing = docs.Sum(d => d.MissingCount);
-            var status = capped ? DiagnosticStatus.Partial : missing > 0 ? DiagnosticStatus.Fail : docs.Any(d => d.Status == DiagnosticStatus.Partial) ? DiagnosticStatus.Partial : DiagnosticStatus.Pass;
+            var status = capped ? DiagnosticStatus.Partial : ExplorerCoverageAssessment.Status(archiveDocs);
             return (true, status, $"Analyzed {Math.Min(candidates.Count, maxCandidates)} detected role candidates independently; no candidate authority was selected.{(capped ? " Candidate analysis cap reached." : "")}");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -178,7 +213,7 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
     private static string NormalizePath(string path) => path.Replace('\\', '/').TrimStart('/');
 
     private static ExplorerCoverageDocument AnalyzeCoverage(string role, string displayName, string text, bool includePreview = true,
-        string sourceOrigin = "BuiltInFixture")
+        string sourceOrigin = ExplorerCoverageOrigins.BuiltInFixture)
     {
         var parsed = ParseWithProductionExplorer(role, text);
         var projections = CollectProjectionProvenance(parsed);
@@ -233,11 +268,11 @@ public sealed class MarkdownDiagnosticsService(IConfiguration configuration)
         var ignored = blocks.Count(b => b.Classification == CoverageClassification.IntentionallyIgnored);
         var unsupported = blocks.Count(b => b.Classification == CoverageClassification.Unsupported);
         var missing = blocks.Count(b => b.Classification == CoverageClassification.Missing);
-        var renderUnverified = blocks.Any(b => b.Classification == CoverageClassification.RepresentedStructurally &&
-            b.RenderEvidence == CoverageEvidenceStatus.NotVerified);
-        return new(role, displayName, blocks.Count, direct, structural, ignored, unsupported, missing,
-            missing > 0 ? DiagnosticStatus.Fail : unsupported > 0 || renderUnverified ? DiagnosticStatus.Partial : DiagnosticStatus.Pass,
-            blocks, ExpectedDocumentId: artifactFingerprint, SourceOrigin: sourceOrigin);
+        // 2026-12-14: the shared assessment decides (missing → Fail; render not checked → Limited; unsupported/ignored → Info). It was
+        // «Partial» whenever render was not verified — even with nothing missing — and only for structured blocks, not direct ones.
+        var document = new ExplorerCoverageDocument(role, displayName, blocks.Count, direct, structural, ignored, unsupported, missing,
+            DiagnosticStatus.Pass, blocks, ExpectedDocumentId: artifactFingerprint, SourceOrigin: sourceOrigin);
+        return document with { Status = ExplorerCoverageAssessment.Status(document) };
     }
 
     private static object ParseWithProductionExplorer(string role, string text) => role switch

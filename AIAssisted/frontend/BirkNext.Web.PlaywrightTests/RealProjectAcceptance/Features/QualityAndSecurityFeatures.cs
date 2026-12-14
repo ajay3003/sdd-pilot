@@ -120,7 +120,7 @@ public sealed class ImplementationTraceabilityFeature : AcceptanceFeature
 public sealed class DiagnosticFeature(string featureId, string displayName, string section, string endpoint) : AcceptanceFeature
 {
     public const string CoverageExpectedIdsKey = "explorer-coverage:expected-document-ids";
-    private static readonly string[] StatusNames = ["Pass", "Partial", "Unsupported", "Fail", "NotRun"];
+    private static readonly string[] StatusNames = ["Pass", "Partial", "Unsupported", "Fail", "NotRun", "Limited"];
 
     public override string FeatureId => featureId;
     public override string DisplayName => displayName;

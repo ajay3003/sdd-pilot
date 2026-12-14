@@ -1,0 +1,250 @@
+@using BirkNext.MarkdownDiagnostics
+@using P = BirkNext.Web.Services.ExplorerTextCoveragePresentation
+
+@* System Settings › Diagnostics › Explorer Text Coverage. English (System Settings).
+   2026-12-14 (user: «This page needs an overhaul like System Diagnostics… Maybe we will also need to see if the code behind it needs changes»),
+   the Diagnostics pattern:
+   1. one plain line, then «How to read this page» collapsed (the stages and classifications, with the precise meaning) — explanation above
+      the action;
+   2. a kit StatusSummary whose headline is computed from the counts («5 Explorer roles checked · 2,436 blocks · nothing missing · render not
+      checked (no browser evidence)»), count tags and «Run check» right under them. The status comes from the shared ExplorerCoverageAssessment
+      (readiness engine): missing fails, «render not checked» is a named limit, never «Partial»;
+   3. «Real projects»: the current project (with «Check the current project») and the acceptance ZIP, each a kit CheckRow with its fix;
+   4. the filter (default «Needs attention») and search, then one kit Details per file, grouped by source: open only when the file fails,
+      rows rendered only while open, kit Table (Compact) with kit Pagination, plain labels, a kit StageChain per block and its developer
+      details collapsed;
+   5. «Technical details» of the run, collapsed, last.
+   No flicker: nothing renders as a result before the first answer, a rerun keeps the shown results, and a group the person opened or closed
+   stays that way across reruns (keys are origin + position). *@
+<section class="settings-card settings-card-full-width etc" data-testid="etc" aria-labelledby="explorer-coverage-title">
+    <h2 class="settings-card-title" id="explorer-coverage-title">@P.Title</h2>
+    <p class="settings-card-note" data-testid="etc-intro">@P.Intro</p>
+
+    <Details Summary="How to read this page" Icon="IconName.QuestionmarkCircle" Class="etc-more" data-testid="etc-how-to-read"
+             SummaryTestId="etc-how-to-read-summary" SummaryTitle="The five stages a block passes through, and what Shown, Ignored, Not supported and Missing mean">
+        <p class="etc-reading-intro">Each block passes five stages, from left to right:</p>
+        <StageChain Label="The five stages" Stages="@P.LegendStages()" ShowNames="true" data-testid="etc-legend" />
+        <dl class="etc-reading">
+            @foreach (var (_, name, meaning) in P.Stages)
+            {
+                <div><dt>@name</dt><dd>@meaning</dd></div>
+            }
+        </dl>
+        <dl class="etc-reading">
+            @foreach (var (term, meaning) in P.Reading)
+            {
+                <div><dt>@term</dt><dd>@meaning</dd></div>
+            }
+        </dl>
+    </Details>
+
+    @{
+        var (headline, overall) = P.Describe(Run);
+    }
+    <StatusSummary Headline="@(Run is null && IsRunning ? "Checking the Explorer documents…" : headline)"
+                   Status="@(Run is null && IsRunning ? CheckState.Info : overall)" Counts="@P.Counts(Run)" CountsLabel="Counts"
+                   HeadlineTestId="etc-headline" Note="@P.Note(Run)" ActionsBelow="true" data-testid="etc-summary">
+        <Actions>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Play" Busy="@IsRunning" Disabled="@IsRunning" OnClick="RunAsync"
+                    Title="@(IsRunning ? "A check is running; its results replace these when it finishes." : P.RunTooltip)" data-testid="etc-run">Run check</Button>
+        </Actions>
+    </StatusSummary>
+
+    @if (Error is { Length: > 0 } error)
+    {
+        <Alert Severity="AlertSeverity.Danger" Title="The check could not run" data-testid="etc-error">@error@(Run is null ? "" : " The results below are from the previous run.")</Alert>
+    }
+
+    <CheckList Label="Real projects" Class="etc-projects" data-testid="etc-projects">
+        @foreach (var row in P.ProjectRows(Run, CurrentProjectFiles))
+        {
+            <CheckRow @key="row.Id" Label="@row.Label" Value="@row.Value" MoreLabel="more" Detail="@row.Detail" Status="@row.Status" StatusText="@row.StatusText"
+                      StatusTooltip="@row.StatusTooltip" Actions="@ProjectFix(row)" data-testid="etc-project" data-project="@row.Id" />
+        }
+    </CheckList>
+
+    @if (Run is { } run && run.Documents.Count > 0)
+    {
+        var groups = P.Groups(run);
+        <div class="etc-filters" data-testid="etc-filters">
+            <Select Label="Show" Items="@FilterItems" Value="@_filter" ValueChanged="SetFilterAsync" TestId="coverage-classification-filter"
+                    Help="Which blocks the file lists show. «Needs attention» lists missing, not supported and ignored blocks, and blocks the browser did not show." />
+            <SearchInput Label="Search blocks" ShowLabel="true" Placeholder="Text, block type or line" Value="@_search" ValueChanged="SetSearchAsync"
+                         data-testid="etc-search" title="Finds blocks by their text, their type (Heading, ListItem …) or a line number" />
+        </div>
+
+        @foreach (var origin in P.Origins)
+        {
+            var inOrigin = groups.Where(g => g.Document.SourceOrigin == origin.Origin)
+                .OrderBy(g => g.Status == CheckState.Failed ? 0 : 1).ToList();
+            if (inOrigin.Count == 0) continue;
+            var groupPage = _groupPage.GetValueOrDefault(origin.Origin);
+            <section class="etc-origin" data-testid="etc-origin" data-origin="@origin.Origin" aria-label="@origin.Name">
+                <h3 class="etc-origin-title">@origin.Name <span class="etc-origin-note">@origin.Description</span></h3>
+                @foreach (var g in Pagination.Slice(inOrigin, groupPage, P.GroupPageSize))
+                {
+                    var d = g.Document;
+                    var open = IsOpen(g);
+                    <Details @key="g.Key" Open="@open" OpenChanged="v => _open[g.Key] = v" Class="etc-group" SummaryTestId="etc-group-summary"
+                             SummaryTitle="@g.Tooltip" data-testid="etc-group" data-status="@g.Status" data-role="@d.ArtifactRole" data-file="@d.DisplayName">
+                        <SummaryContent>
+                            <span class="etc-group-head">
+                                <span class="etc-group-title">@d.DisplayName</span>
+                                <Tag Text="@d.ArtifactRole" Title="Explorer role" />
+                                <Tag Color="@CheckStateStyle.Color(g.Status)" Text="@g.StatusText" Title="@g.Tooltip" data-testid="etc-group-status" data-status="@g.Status" />
+                                <span class="etc-group-line" data-testid="etc-group-line">@g.Line</span>
+                            </span>
+                        </SummaryContent>
+                        <ChildContent>
+                            @if (open)
+                            {
+                                @GroupBody(g)
+                            }
+                        </ChildContent>
+                    </Details>
+                }
+                <Pagination Total="@inOrigin.Count" Page="@groupPage" PageChanged="p => _groupPage[origin.Origin] = p" PageSize="@P.GroupPageSize"
+                            TestIdPrefix="etc-groups" Noun="files" Label="@($"{origin.Name} pages")" />
+            </section>
+        }
+    }
+
+    <Details Summary="Technical details" Icon="IconName.Cog" Class="etc-more" data-testid="etc-technical" SummaryTestId="etc-technical-summary"
+             SummaryTitle="Run id, timings, notes from the API and the browser render evidence per file">
+        @if (Run is { } r)
+        {
+            <dl class="etc-reading">
+                <div><dt>Run id</dt><dd><code>@r.RunId</code></dd></div>
+                <div><dt>Started</dt><dd>@r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff")</dd></div>
+                <div><dt>Duration</dt><dd>@((int)(r.CompletedAt - r.StartedAt).TotalMilliseconds) ms</dd></div>
+                <div><dt>Overall status (API)</dt><dd><code>@r.OverallStatus</code></dd></div>
+                <div><dt>Acceptance ZIP</dt><dd><code>@r.RealFixtureStatus</code>@(r.RealFixtureNote is { Length: > 0 } n ? $" · {n}" : "")</dd></div>
+                <div><dt>Current project</dt><dd><code>@r.CurrentProjectStatus</code>@(r.CurrentProjectNote is { Length: > 0 } c ? $" · {c}" : "")</dd></div>
+            </dl>
+            @foreach (var doc in r.Documents.Where(d => d.RenderVerifications is { Count: > 0 }))
+            {
+                foreach (var render in doc.RenderVerifications!)
+                {
+                    <p class="etc-render" data-testid="coverage-render-verification">@doc.DisplayName: browser evidence @render.ExecutionStatus · expected @render.ExpectedProjectionIds.Count · found @render.FoundProjectionIds.Count · missing @render.MissingProjectionIds.Count · duplicates @render.DuplicateProjectionIds.Count · unexpected @render.UnexpectedProjectionIds.Count@(render.UnavailableReason is null ? "" : $" · {render.UnavailableReason}")</p>
+                }
+            }
+        }
+        else
+        {
+            <p class="etc-reading-intro">Run the check to see its technical details.</p>
+        }
+    </Details>
+</section>
+
+@code {
+    /// <summary>The last answer; it stays on screen while a rerun is busy (no flicker).</summary>
+    [Parameter] public ExplorerCoverageRun? Run { get; set; }
+    [Parameter] public bool IsRunning { get; set; }
+    /// <summary>Why the last run failed; the previous results stay.</summary>
+    [Parameter] public string? Error { get; set; }
+    /// <summary>The file names of the Explorer documents imported into this browser session (empty: none).</summary>
+    [Parameter] public IReadOnlyList<string> CurrentProjectFiles { get; set; } = [];
+    [Parameter] public EventCallback OnRun { get; set; }
+    [Parameter] public EventCallback OnRunWithCurrentProject { get; set; }
+    /// <summary>Where «Import a project» leads when nothing is imported.</summary>
+    [Parameter] public string ImportHref { get; set; } = "project-import";
+
+    private static readonly IReadOnlyList<Select.Item> FilterItems = P.Filters.Select(f => new Select.Item(f.Key, f.Text)).ToList();
+
+    private string _filter = P.FilterAttention;
+    private string _search = "";
+    /// <summary>The groups a person opened or closed; the rest follow the default (open when the file fails).</summary>
+    private readonly Dictionary<string, bool> _open = new();
+    private readonly Dictionary<string, int> _blockPage = new();
+    private readonly Dictionary<string, int> _groupPage = new();
+
+    private bool IsOpen(ExplorerCoverageGroup g) => _open.TryGetValue(g.Key, out var open) ? open : CheckStateStyle.IsProblem(g.Status);
+
+    private Task RunAsync() => OnRun.InvokeAsync();
+
+    private Task SetFilterAsync(string value)
+    {
+        _filter = string.IsNullOrEmpty(value) ? P.FilterAttention : value;
+        _blockPage.Clear();
+        return Task.CompletedTask;
+    }
+
+    private Task SetSearchAsync(string value)
+    {
+        _search = value;
+        _blockPage.Clear();
+        return Task.CompletedTask;
+    }
+
+    private string FilterName => P.Filters.FirstOrDefault(f => f.Key == _filter)?.Text ?? "";
+
+    /// <summary>The current project's fix: run it, or import a project first. Disabled with its reason while a check runs.</summary>
+    private RenderFragment? ProjectFix(ExplorerCoverageProjectRow row)
+    {
+        if (row.Id != "current-project") return null;
+        if (CurrentProjectFiles.Count == 0)
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@ImportHref" IconAfter="IconName.ArrowRight" data-testid="etc-current-project-action"
+                            Title="Opens Project Import; come back here to check the imported documents">Import a project</Button>;
+        return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Icon="IconName.Play" Busy="@IsRunning" Disabled="@IsRunning"
+                        OnClick="() => OnRunWithCurrentProject.InvokeAsync()" data-testid="etc-current-project-action"
+                        Title="@(IsRunning ? "A check is running; wait for it to finish." : "Runs the check with the Explorer documents imported in this browser. They are read in memory by the local API and not stored.")">@P.CurrentProjectAction</Button>;
+    }
+
+    /// <summary>An open file: its summary row, then the blocks the filter and search show, a page at a time.</summary>
+    private RenderFragment GroupBody(ExplorerCoverageGroup g) => __builder =>
+    {
+        var d = g.Document;
+        var visible = P.Visible(d, _filter, _search);
+        var blockPage = _blockPage.GetValueOrDefault(g.Key);
+        <CheckList Label="@($"Coverage of {d.DisplayName}")">
+            <CheckRow Label="@($"{d.ArtifactRole} Explorer")" TechnicalId="@d.DisplayName" TechnicalIdTooltip="File name" Value="@g.Line" MoreLabel="more"
+                      Detail="@g.Tooltip" Tags="@g.Tags" TagsLabel="Blocks" TagsTooltip="How the blocks of this file reach the Explorer"
+                      Status="@g.Status" StatusText="@g.StatusText" StatusTooltip="@g.Tooltip" data-testid="etc-file-row" />
+        </CheckList>
+        if (visible.Count == 0)
+        {
+            <p class="etc-empty" data-testid="etc-empty">
+                @(string.IsNullOrWhiteSpace(_search) ? $"No block in this file is in «{FilterName}»." : $"No block in this file matches «{_search.Trim()}» in «{FilterName}».")
+                @if (_filter != P.FilterAll)
+                {
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => SetFilterAsync(P.FilterAll)" data-testid="etc-show-all"
+                            Title="Lists every block of every file, shown ones included">Show all blocks</Button>
+                }
+            </p>
+        }
+        else
+        {
+            <Table Compact="true" Caption="@($"Blocks of {d.DisplayName}")" Class="etc-blocks" data-testid="etc-blocks">
+                <thead>
+                    <tr><th scope="col">Lines</th><th scope="col">Text</th><th scope="col">Shown as</th><th scope="col">Stages</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in Pagination.Slice(visible, blockPage, P.BlockPageSize))
+                    {
+                        var status = P.BlockStatus(b);
+                        <tr @key="b.BlockId" data-source-block-id="@b.BlockId" data-testid="etc-block" data-status="@status" data-classification="@b.Classification">
+                            <td class="etc-lines">@P.Lines(b)</td>
+                            <td class="etc-preview">
+                                <span class="etc-preview-text" title="@b.Preview">@b.Preview</span>
+                                <Details Quiet="true" Summary="Technical details" Class="etc-block-tech" SummaryTestId="etc-block-tech-summary"
+                                         SummaryTitle="Reason, destination, rule, ids and fingerprint (for developers)">
+                                    <dl class="etc-tech-list">
+                                        @foreach (var (term, value) in P.TechnicalDetails(b))
+                                        {
+                                            <div><dt>@term</dt><dd>@value</dd></div>
+                                        }
+                                    </dl>
+                                </Details>
+                            </td>
+                            <td class="etc-label"><Tag Wrap="true" Color="@CheckStateStyle.Color(status)" Text="@P.BlockLabel(b)" Title="@P.ClassificationTooltip(b)"
+                                                       data-testid="etc-block-label" /></td>
+                            <td class="etc-stages"><StageChain Label="@($"Stages of line {P.Lines(b)}")" Stages="@P.StagesOf(b)" data-testid="etc-block-stages" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <Pagination Total="@visible.Count" Page="@blockPage" PageChanged="p => _blockPage[g.Key] = p" PageSize="@P.BlockPageSize" TestIdPrefix="etc-blocks"
+                        Noun="blocks" Label="@($"Pages of {d.DisplayName}")" />
+        }
+    };
+}

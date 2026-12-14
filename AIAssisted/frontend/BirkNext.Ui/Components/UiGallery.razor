@@ -139,6 +139,14 @@
         </CheckList>
     </Card>
 
+    <Card Title="StageChain" Icon="IconName.Branching" Description="The stages one item passes through, in order, as small icons joined by a line: done (green tick), missing (red), not checked (empty circle) and not applicable (dash). Each icon's hover text and accessible name say the stage and its state. With ShowNames it doubles as the legend." data-ui-component="StageChain">
+        <StageChain Label="Stages (legend)" Stages="@_galleryStages" ShowNames="true" />
+        <div class="ui-gallery-row">
+            <StageChain Label="Stages of lines 4–6" Stages="@_galleryStages" />
+            <StageChain Label="Stages of line 9" Stages="@_galleryStagesMissing" />
+        </div>
+    </Card>
+
     <Card Title="StatusPill" Icon="IconName.CircleFill" Description="A header or toolbar status: dot or icon, short text, tooltip. A link or button when it leads to the fix; Strong for a problem that must be seen; Pulse while work runs or a problem just started." data-ui-component="StatusPill">
         <div class="ui-gallery-row">
             <StatusPill Text="Attended" Color="UiColor.Success" Tooltip="Automated runs use your sign-in from the dedicated browser." />
@@ -357,6 +365,20 @@
     ];
     private readonly IReadOnlyList<string> _checkTags = ["Browser Runtime", "Accessibility"];
     private readonly IReadOnlyList<StatusCount> _capabilityCounts = [new("5 available", CheckState.Passed), new("2 set up per target", CheckState.Info)];
+    // 2026-12-14: StageChain (Explorer Text Coverage).
+    private static readonly IReadOnlyList<StageChain.Stage> _galleryStages =
+    [
+        new("source", "Source", StageState.Done, "found"), new("parsed", "Parsed", StageState.Done, "found"),
+        new("extracted", "Extracted", StageState.Done, "found"), new("model", "Page model", StageState.Done, "found"),
+        new("shown", "Shown in browser", StageState.NotChecked, "not checked", "Shown in browser: not checked — no browser evidence"),
+    ];
+    private static readonly IReadOnlyList<StageChain.Stage> _galleryStagesMissing =
+    [
+        new("source", "Source", StageState.Done, "found"), new("parsed", "Parsed", StageState.Done, "found"),
+        new("extracted", "Extracted", StageState.Missing, "missing"), new("model", "Page model", StageState.Missing, "missing"),
+        new("shown", "Shown in browser", StageState.NotApplicable, "does not apply"),
+    ];
+
     // 2026-12-13: MenuButton, ReorderList and Details actions.
     private bool _galleryGroupOpen = true;
     private string? _menuChoice;

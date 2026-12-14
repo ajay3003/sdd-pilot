@@ -1,0 +1,32 @@
+@* StageChain (kit, 2026-12-14, Explorer Text Coverage overhaul; «if the kit lacks a stage chain component, create it»): the stages one item
+   passes through, in order, as small icons joined by a line — e.g. source → parsed → extracted → page model → shown in browser. Each stage is
+   an Icon whose accessible name and hover text say the stage and its state («Shown in browser: not checked — no browser evidence»); the list
+   has its own name (Label). Done is green, Missing red, Not checked an empty neutral circle and Not applicable a neutral dash, so a chain is
+   readable without colour. ShowNames writes the stage names under the icons (a legend). Not for progress of a running job (ProgressBar) or for
+   steps a person follows (StepList). Test ids: data-stage and data-state on each stage. *@
+<ol class="@UiClass.Join("ui-stage-chain", ShowNames ? "ui-stage-chain-named" : null, Class)" aria-label="@Label" @attributes="AdditionalAttributes">
+    @foreach (var stage in Stages)
+    {
+        var text = stage.Tooltip is { Length: > 0 } tip ? tip : $"{stage.Name}: {stage.StateText}";
+        <li class="@UiClass.Join("ui-stage", $"ui-color-{UiClass.Color(StageStateStyle.Color(stage.State))}")" data-stage="@stage.Key" data-state="@stage.State">
+            <Icon Name="@StageStateStyle.Icon(stage.State)" Label="@text" Class="ui-stage-icon" />
+            @if (ShowNames)
+            {
+                <span class="ui-stage-name" aria-hidden="true">@stage.Name</span>
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    /// <summary>One stage: a stable key, its plain name, its state, the state in words and an optional longer hover text.</summary>
+    public sealed record Stage(string Key, string Name, StageState State, string StateText, string? Tooltip = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Stage> Stages { get; set; } = [];
+    /// <summary>The accessible name of the chain («Stages of lines 4–6»).</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>Write each stage's name under its icon (a legend, or a chain shown once).</summary>
+    [Parameter] public bool ShowNames { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

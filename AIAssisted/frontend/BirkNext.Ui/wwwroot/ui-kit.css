@@ -533,3 +533,15 @@
 .ui-reorder.is-disabled .ui-reorder-handle .ui-menu-trigger { cursor: not-allowed; }
 .ui-reorder-content { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); overflow-wrap: anywhere; }
 .ui-reorder-handle .ui-menu-list { left: 0; right: auto; }
+
+/* StageChain (2026-12-14, Explorer Text Coverage overhaul): stages as small icons joined by a thin line; wraps, never widens the page. */
+.ui-stage-chain { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-1) 0; list-style: none; margin: 0; padding: 0; min-width: 0; }
+.ui-stage { display: inline-flex; align-items: center; color: var(--ui-c-base); }
+.ui-stage + .ui-stage::before { content: ""; display: inline-block; width: 0.5rem; height: 1px; margin: 0 0.125rem; background: var(--ui-color-neutral-border-default); }
+.ui-stage-icon { width: 1rem; height: 1rem; flex: none; }
+.ui-stage[data-state="NotChecked"], .ui-stage[data-state="NotApplicable"] { color: var(--ui-color-neutral-text-subtle); }
+.ui-stage-chain-named { align-items: flex-start; gap: var(--ui-space-2) 0; }
+.ui-stage-chain-named .ui-stage { flex-direction: column; gap: 0.125rem; max-width: 7rem; text-align: center; }
+.ui-stage-chain-named .ui-stage + .ui-stage::before { display: none; }
+.ui-stage-chain-named .ui-stage + .ui-stage { margin-left: var(--ui-space-3); }
+.ui-stage-name { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); line-height: 1.3; overflow-wrap: anywhere; }

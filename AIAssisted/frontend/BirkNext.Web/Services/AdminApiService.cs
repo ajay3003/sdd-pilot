@@ -60,6 +60,16 @@ public class AdminApiService
         return await response.Content.ReadFromJsonAsync<BirkNext.MarkdownDiagnostics.ExplorerCoverageRun>(cancellationToken);
     }
 
+    /// <summary>2026-12-14: the same run, plus the current project's Explorer documents (sent to the local API, analysed in memory, never stored).</summary>
+    public async Task<BirkNext.MarkdownDiagnostics.ExplorerCoverageRun?> RunExplorerCoverageWithCurrentProjectAsync(
+        IReadOnlyList<BirkNext.MarkdownDiagnostics.ExplorerCoverageSourceDocument> documents, CancellationToken cancellationToken = default)
+    {
+        using var response = await _client.PostAsJsonAsync("api/system-diagnostics/markdown/explorer-coverage/run-current-project",
+            new BirkNext.MarkdownDiagnostics.ExplorerCoverageRequest(documents), cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BirkNext.MarkdownDiagnostics.ExplorerCoverageRun>(cancellationToken);
+    }
+
     public async Task<FeatureVisibilityDto?> GetFeatureVisibilityAsync()
     {
         try

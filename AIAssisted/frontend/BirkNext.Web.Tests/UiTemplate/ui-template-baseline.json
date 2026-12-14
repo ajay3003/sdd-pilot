@@ -424,7 +424,7 @@
     "Layout/NavMenu.razor": 8,
     "Layout/WorkspaceSaveIndicator.razor": 1,
     "Layout/WorkspaceScopeNotice.razor": 2,
-    "Pages/Admin/SystemSettings.razor": 11,
+    "Pages/Admin/SystemSettings.razor": 10,
     "Pages/AiGeneratedCodeReview.razor": 11,
     "Pages/AllModules.razor": 1,
     "Pages/ApiQualityReview.razor": 9,

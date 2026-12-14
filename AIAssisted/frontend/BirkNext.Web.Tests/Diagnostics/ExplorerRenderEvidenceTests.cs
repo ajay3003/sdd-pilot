@@ -57,7 +57,11 @@ public sealed class ExplorerRenderEvidenceTests
 
         actual.Blocks[0].RenderEvidence.Should().Be(CoverageEvidenceStatus.Present);
         actual.Blocks[0].RootCause.Should().BeNull();
-        actual.Status.Should().Be(DiagnosticStatus.Partial, "render evidence must not change source accounting status");
+        // 2026-12-14 (status honesty): the status is decided again from the updated blocks. Every block was seen in the browser and nothing is
+        // missing, so the document passes; it used to keep its stale «Partial».
+        actual.Status.Should().Be(DiagnosticStatus.Pass, "nothing is missing and every stage, the browser included, was checked");
+        actual.Blocks.Select(b => b.Classification).Should().Equal(document.Blocks.Select(b => b.Classification), "render evidence must not change source accounting");
+        actual.RepresentedStructurallyCount.Should().Be(document.RepresentedStructurallyCount);
     }
 
     [Fact]

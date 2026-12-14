@@ -232,5 +232,101 @@ public sealed class MarkdownDiagnosticsServiceTests
         results[1].Documents.Should().HaveCount(5);
     }
 
+    // ── 2026-12-14 (Explorer Text Coverage overhaul): status honesty and the current project ─────────────────────────────────────────────
+
+    [Fact]
+    public void ExplorerCoverage_NothingMissingWithRenderNotChecked_IsLimitedNeverPartial()
+    {
+        var run = Service().RunExplorerCoverage();
+
+        run.Documents.Should().OnlyContain(d => d.MissingCount == 0);
+        run.Documents.Should().OnlyContain(d => d.Status == DiagnosticStatus.Limited,
+            "nothing is missing; only the browser stage has no evidence — a named limit, not «Partial»");
+        run.OverallStatus.Should().Be(DiagnosticStatus.Limited);
+        run.Documents.Should().OnlyContain(d => d.Status == ExplorerCoverageAssessment.Status(d), "one shared assessment decides every status");
+        run.CurrentProjectStatus.Should().Be(DiagnosticStatus.NotRun);
+        run.CurrentProjectNote.Should().BeNull();
+    }
+
+    [Fact]
+    public void ExplorerCoverage_ChecksTheCurrentProjectDocumentsInMemory()
+    {
+        var run = Service().RunExplorerCoverage(
+        [
+            new("Plan", @"C:\work\specs\001\plan.md", "# Plan\n\n## Architecture\nArchitecture notes.\n\n## Risks\n- Risk 1: dependency delay.\n"),
+            new("Tasks", "tasks.md", "# Tasks\n\n## Phase 1\n\n- [ ] T001 Verify the current project\n"),
+        ]);
+
+        var current = run.Documents.Where(d => d.SourceOrigin == ExplorerCoverageOrigins.CurrentProject).ToList();
+        current.Select(d => d.DisplayName).Should().Equal("plan.md", "tasks.md");
+        current.Should().OnlyContain(d => d.SourceBlockCount > 0 && d.Blocks.All(b => !b.Preview.StartsWith("Preview suppressed")));
+        run.Documents.Count(d => d.SourceOrigin == ExplorerCoverageOrigins.BuiltInFixture).Should().Be(5);
+        run.CurrentProjectStatus.Should().Be(ExplorerCoverageAssessment.Status(current));
+        run.CurrentProjectNote.Should().Be("Checked 2 documents of the current project.");
+    }
+
+    [Fact]
+    public void ExplorerCoverage_InvalidCurrentProjectInputFailsWithItsReasonAndAddsNothing()
+    {
+        var run = Service().RunExplorerCoverage([new("Research", "research.md", "# Research")]);
+
+        run.CurrentProjectStatus.Should().Be(DiagnosticStatus.Fail);
+        run.CurrentProjectNote.Should().Contain("Explorer roles");
+        run.Documents.Should().OnlyContain(d => d.SourceOrigin == ExplorerCoverageOrigins.BuiltInFixture);
+    }
+
+    [Fact]
+    public void ExplorerCoverage_AConfiguredZipWithoutExplorerDocumentsIsNotRunNotPass()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), $"coverage-empty-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var stream = File.Create(archivePath))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("README.md").Open());
+                writer.Write("# Readme\n\nNot an Explorer document.\n");
+            }
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ProjectCompatibility:AcceptanceArchivePath"] = archivePath }).Build();
+
+            var run = new MarkdownDiagnosticsService(config).RunExplorerCoverage();
+
+            run.RealFixtureStatus.Should().Be(DiagnosticStatus.NotRun, "nothing was measured, so nothing passed");
+            run.RealFixtureNote.Should().Contain("no Explorer document");
+            run.Documents.Should().OnlyContain(d => d.SourceOrigin == ExplorerCoverageOrigins.BuiltInFixture);
+        }
+        finally
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+    }
+
+    [Fact]
+    public void ExplorerCoverage_TheZipStatusIsJudgedOnTheZipDocumentsOnly()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), $"coverage-scope-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var stream = File.Create(archivePath))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("specs/001-fixture/tasks.md").Open());
+                writer.Write("# Tasks\n\n## Phase 1\n\n- [ ] T001 Verify archive ownership\n");
+            }
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ProjectCompatibility:AcceptanceArchivePath"] = archivePath }).Build();
+
+            var run = new MarkdownDiagnosticsService(config).RunExplorerCoverage();
+
+            var zip = run.Documents.Where(d => d.SourceOrigin == ExplorerCoverageOrigins.ConfiguredArchive).ToList();
+            zip.Should().ContainSingle();
+            run.RealProjectFixtureUsed.Should().BeTrue();
+            run.RealFixtureStatus.Should().Be(ExplorerCoverageAssessment.Status(zip), "the built-in samples never colour the real project's status");
+        }
+        finally
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+    }
+
     private static MarkdownDiagnosticsService Service() => new(new ConfigurationBuilder().Build());
 }

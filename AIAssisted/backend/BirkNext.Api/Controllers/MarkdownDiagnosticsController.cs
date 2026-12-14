@@ -13,4 +13,18 @@ public sealed class MarkdownDiagnosticsController(MarkdownDiagnosticsService dia
 
     [HttpPost("explorer-coverage/run")]
     public ActionResult<ExplorerCoverageRun> ExplorerCoverage(CancellationToken cancellationToken) => Ok(diagnostics.RunExplorerCoverage(cancellationToken));
+
+    /// <summary>
+    /// 2026-12-14 (Explorer Text Coverage overhaul): the same run, plus the Markdown documents of the project imported into the caller's browser
+    /// session (at most one per Explorer role, each within <see cref="ExplorerCoverageAssessment.MaxCurrentProjectChars"/>). The documents are
+    /// analysed in memory and never stored; nothing in the workspace changes. Invalid input → 400 with the reason.
+    /// </summary>
+    [HttpPost("explorer-coverage/run-current-project")]
+    [RequestSizeLimit(16 * 1024 * 1024)]
+    public ActionResult<ExplorerCoverageRun> ExplorerCoverageWithCurrentProject([FromBody] ExplorerCoverageRequest? request, CancellationToken cancellationToken)
+    {
+        if (ExplorerCoverageAssessment.Validate(request?.CurrentProjectDocuments) is { } invalid)
+            return BadRequest(new { error = invalid });
+        return Ok(diagnostics.RunExplorerCoverage(request!.CurrentProjectDocuments, cancellationToken));
+    }
 }

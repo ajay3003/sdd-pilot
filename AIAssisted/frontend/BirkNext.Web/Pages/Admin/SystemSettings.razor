@@ -672,37 +672,15 @@ else if (_settings is not null)
             }
             @if (_activeSection == "explorer-text-coverage")
             {
-                <section class="settings-card settings-card-full-width" aria-labelledby="explorer-coverage-title">
-                    <div class="settings-card-title" id="explorer-coverage-title">Explorer Text Coverage</div>
-                    <p class="settings-card-note">Tracks supported source blocks through parser, extractor, Explorer page model, and browser-observed DOM identity. Missing blocks are defects when supported content has no destination; Unsupported and Intentionally Ignored have separate reasons. Page Model Verified does not imply Render Verified. Render becomes Verified or Missing only when browser evidence is attached; unavailable browser execution remains NotVerified. Direct blocks without block-level DOM identity remain NotVerified. This diagnostic does not change workspace selections.</p>
-                    <button class="btn-edit-settings" @onclick="RunExplorerCoverageAsync" disabled="@_coverageRunning">@(_coverageRunning ? "Running Explorer coverage diagnostics…" : "Run Explorer coverage diagnostics")</button>
-                    @if (_coverageError is not null) { <p role="alert" class="settings-card-note">@_coverageError</p> }
-                    @if (_coverageRun is { } coverage)
-                    {
-                        <p role="status" class="settings-card-note">@coverage.OverallStatus — source block coverage across @coverage.Documents.Count Explorer roles.</p>
-                        <p class="settings-card-note">Real-project candidate coverage: @coverage.RealFixtureStatus. @coverage.RealFixtureNote</p>
-                        <label for="coverage-classification-filter">Filter source blocks</label>
-                        <select id="coverage-classification-filter" @bind="_coverageFilter">
-                            <option>All</option><option>Missing</option><option>Unsupported</option><option>Ignored</option><option>Direct</option><option>Structured</option>
-                        </select>
-                        @foreach (var doc in coverage.Documents)
-                        {
-                            <details class="settings-card-note"><summary>@doc.DisplayName — @doc.Status · @doc.SourceBlockCount blocks · @doc.MissingCount missing</summary>
-                                <p>Direct @doc.RepresentedDirectlyCount · Structured @doc.RepresentedStructurallyCount · Ignored @doc.IntentionallyIgnoredCount · Unsupported @doc.UnsupportedCount · Missing @doc.MissingCount</p>
-                                @if (doc.RenderVerifications is { Count: > 0 })
-                                {
-                                    @foreach (var render in doc.RenderVerifications)
-                                    {
-                                        <p data-testid="coverage-render-verification">Render verification: @render.ExecutionStatus · expected @render.ExpectedProjectionIds.Count · found @render.FoundProjectionIds.Count · missing @render.MissingProjectionIds.Count · duplicates @render.DuplicateProjectionIds.Count · unexpected @render.UnexpectedProjectionIds.Count@(render.UnavailableReason is null ? "" : $" · {render.UnavailableReason}")</p>
-                                    }
-                                }
-                                <div class="table-responsive"><table class="settings-table"><thead><tr><th>Lines</th><th>Type</th><th>Preview</th><th>Classification</th><th>Evidence stages</th><th>Rule</th><th>Reason / destination</th></tr></thead><tbody>
-                                @foreach (var block in VisibleCoverageBlocks(doc)) { <tr data-source-block-id="@block.BlockId"><td>@block.StartLine–@block.EndLine</td><td>@block.BlockType</td><td>@block.Preview</td><td>@block.Classification</td><td>Source @block.SourceEvidence · Parser @block.ParserEvidence · Extractor @block.ExtractorEvidence · Page model @block.PageModelEvidence · Render @RenderEvidenceLabel(block.RenderEvidence)</td><td>@block.RuleId</td><td>@block.Reason@if (block.Destination is not null) { <span> · @block.Destination</span> }</td></tr> }
-                                </tbody></table></div>
-                            </details>
-                        }
-                    }
-                </section>
+                @* 2026-12-14 (Explorer Text Coverage overhaul): the Diagnostics layout (ExplorerTextCoveragePanel); the status comes from the shared
+                   ExplorerCoverageAssessment, so «render not checked» is a named limit, never «Partial». *@
+                <BirkNext.Web.Components.Admin.ExplorerTextCoveragePanel
+                    Run="@_coverageRun"
+                    IsRunning="@_coverageRunning"
+                    Error="@_coverageError"
+                    CurrentProjectFiles="@CurrentProjectCoverageFiles"
+                    OnRun="RunExplorerCoverageAsync"
+                    OnRunWithCurrentProject="RunExplorerCoverageWithCurrentProjectAsync" />
             }
 
             @* ══ Documentation Health ═════════════════════════════════════════════════ *@
@@ -947,25 +925,10 @@ else if (_settings is not null)
     private bool _coverageRunning;
     private string? _coverageError;
     private BirkNext.MarkdownDiagnostics.ExplorerCoverageRun? _coverageRun;
-    private string _coverageFilter = "Missing";
 
-    private IEnumerable<BirkNext.MarkdownDiagnostics.ExplorerCoverageBlock> VisibleCoverageBlocks(BirkNext.MarkdownDiagnostics.ExplorerCoverageDocument document) => _coverageFilter switch
-    {
-        "Missing" => document.Blocks.Where(b => b.Classification == BirkNext.MarkdownDiagnostics.CoverageClassification.Missing),
-        "Unsupported" => document.Blocks.Where(b => b.Classification == BirkNext.MarkdownDiagnostics.CoverageClassification.Unsupported),
-        "Ignored" => document.Blocks.Where(b => b.Classification == BirkNext.MarkdownDiagnostics.CoverageClassification.IntentionallyIgnored),
-        "Direct" => document.Blocks.Where(b => b.Classification == BirkNext.MarkdownDiagnostics.CoverageClassification.RepresentedDirectly),
-        "Structured" => document.Blocks.Where(b => b.Classification == BirkNext.MarkdownDiagnostics.CoverageClassification.RepresentedStructurally),
-        _ => document.Blocks
-    };
-
-    private static string RenderEvidenceLabel(BirkNext.MarkdownDiagnostics.CoverageEvidenceStatus status) => status switch
-    {
-        BirkNext.MarkdownDiagnostics.CoverageEvidenceStatus.Present => "Verified",
-        BirkNext.MarkdownDiagnostics.CoverageEvidenceStatus.Absent => "Missing",
-        BirkNext.MarkdownDiagnostics.CoverageEvidenceStatus.NotApplicable => "NotApplicable",
-        _ => "NotVerified"
-    };
+    /// <summary>The file names of the Explorer documents imported into this browser session (Explorer Text Coverage › Current project).</summary>
+    private IReadOnlyList<string> CurrentProjectCoverageFiles =>
+        ExplorerTextCoveragePresentation.CurrentProjectDocuments(Workspace).Select(d => d.DisplayName).ToList();
 
     private async Task RunProjectCompatibilityAsync()
     {
@@ -1000,8 +963,21 @@ else if (_settings is not null)
     {
         if (_coverageRunning) return;
         _coverageRunning = true; _coverageError = null;
-        try { _coverageRun = await AdminApi.RunExplorerCoverageDiagnosticsAsync(); if (_coverageRun is null) _coverageError = "The diagnostic returned no result."; }
-        catch (HttpRequestException) { _coverageError = "The Explorer coverage diagnostic is unavailable because the local API could not be reached."; }
+        // 2026-12-14: a rerun keeps the shown results until the new ones arrive, and an empty or failed answer never clears them (no flicker).
+        try { var run = await AdminApi.RunExplorerCoverageDiagnosticsAsync(); if (run is null) _coverageError = "The check returned no result."; else _coverageRun = run; }
+        catch (HttpRequestException) { _coverageError = "The local BirkNext API could not be reached."; }
+        finally { _coverageRunning = false; }
+    }
+
+    /// <summary>2026-12-14: the same check plus the Explorer documents imported into this browser session (read in memory by the local API).</summary>
+    private async Task RunExplorerCoverageWithCurrentProjectAsync()
+    {
+        if (_coverageRunning) return;
+        var documents = ExplorerTextCoveragePresentation.CurrentProjectDocuments(Workspace);
+        if (documents.Count == 0) { _coverageError = "No Explorer document is imported in this browser session."; return; }
+        _coverageRunning = true; _coverageError = null;
+        try { var run = await AdminApi.RunExplorerCoverageWithCurrentProjectAsync(documents); if (run is null) _coverageError = "The check returned no result."; else _coverageRun = run; }
+        catch (HttpRequestException) { _coverageError = "The local BirkNext API could not be reached, or it refused the documents."; }
         finally { _coverageRunning = false; }
     }
 

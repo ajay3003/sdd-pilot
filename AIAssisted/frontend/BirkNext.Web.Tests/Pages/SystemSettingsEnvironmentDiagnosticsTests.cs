@@ -133,8 +133,11 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
         cut.Markup.Should().Contain("Run content integrity diagnostics");
         cut.Markup.Should().Contain("does not read or change the current workspace");
         FindButton(cut, "Explorer Text Coverage")!.Click();
-        cut.Markup.Should().Contain("Run Explorer coverage diagnostics");
-        cut.Markup.Should().Contain("Missing blocks are defects");
+        // 2026-12-14 (Explorer Text Coverage overhaul): the kit «Run check» button; the scope (changes nothing) is in the intro and the
+        // meaning of Missing (a defect) is in «How to read this page».
+        cut.Find("[data-testid=etc-run]").TextContent.Should().Contain("Run check");
+        cut.Find("[data-testid=etc-intro]").TextContent.Should().Contain("changes nothing in your workspace");
+        cut.Find("[data-testid=etc-how-to-read]").TextContent.Should().Contain("Supported text with no place in the Explorer. This is a defect");
         DocumentationCatalog.SettingsGroups.Single(g => g.Label == DocumentationCatalog.DiagnosticsGroup).Items.Select(i => i.Label)
             .Should().ContainInOrder("Project Compatibility", "Content Integrity", "Explorer Text Coverage");
     }
@@ -164,12 +167,20 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
             """;
         var cut = Render<SystemSettings>();
         FindButton(cut, "Explorer Text Coverage")!.Click();
-        FindButton(cut, "Run Explorer coverage diagnostics")!.Click();
+        FindButton(cut, "Run check")!.Click();
 
+        // 2026-12-14 (Explorer Text Coverage overhaul): the failing file opens by itself and its missing line is listed by the default
+        // «Needs attention» filter, with its line range, a plain label and the reason in its technical details; «Shown» lists the other block.
         cut.WaitForAssertion(() => cut.Markup.Should().Contain("Rollback procedure"));
+        cut.Find("[data-testid=etc-headline]").TextContent.Should().StartWith("1 block missing in 1 file");
+        cut.Find("[data-testid=etc-group]").GetAttribute("data-status").Should().Be("Failed");
         cut.Markup.Should().Contain("Lines");
+        var missing = cut.Find("[data-testid=etc-block]");
+        missing.QuerySelector(".etc-lines")!.TextContent.Should().Be("4");
+        missing.QuerySelector("[data-testid=etc-block-label]")!.TextContent.Should().Contain("Missing (no place in the Explorer)");
         cut.Markup.Should().Contain("No model or source-note destination exists.");
-        cut.Find("#coverage-classification-filter").Change("Direct");
+        cut.Markup.Should().NotContain("Operations note", "a shown block does not need attention");
+        cut.Find("[data-testid=coverage-classification-filter]").Change("shown");
         cut.Markup.Should().Contain("Operations note");
         cut.Markup.Should().NotContain("Rollback procedure");
     }
