@@ -164,6 +164,13 @@
             @if (targetReviews.Count == 0)
             {
                 <p class="aqr-muted" data-testid="aqr-no-targets">@(_targets.Count == 0 ? ApiReviewRunEligibility.NoTargetsReason : "No API target is selected. Choose targets below.")</p>
+                @* 2026-12-14 (common sign-in engine): no traffic and no configured URL — the APIs the application is known to call, with where
+                   BirkNext knows them from, on the Target Environment's own host (never invented, never production). *@
+                @if (_targets.Count == 0 && _knownApis is { Count: > 0 } knownApis)
+                {
+                    <BirkNext.Ui.ApiSignInList Title="Known APIs" Rows="@KnownApiRows(knownApis)" ShowCount="false" data-testid="aqr-known-apis"
+                        Explanation="Known without the proxy. Add the ones to review as API targets in Target Environments, then review them here." />
+                }
             }
             <ul class="aqr-target-reviews" data-testid="aqr-target-reviews">
                 @foreach (var review in targetReviews)
@@ -1054,8 +1061,17 @@
 
     /// <summary>After the page state is committed: a stored run named in the address replaces the shown report; otherwise the shown report is stored
     /// (idempotent: this moves the browser copy server-side); then the project's finding follow-ups and the environment's stored runs are read.</summary>
+    /// <summary>2026-12-14: the APIs known without traffic or configuration (null = not asked; empty = none known).</summary>
+    private IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget>? _knownApis;
+
+    private static IReadOnlyList<BirkNext.Ui.ApiSignInListRow> KnownApiRows(IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget> apis) =>
+        [.. apis.Select(a => new BirkNext.Ui.ApiSignInListRow(a.Url, a.Name, "Not a target yet", BirkNext.Ui.UiColor.Neutral) { Path = a.Url, Note = $"Known from {a.Origin}." })];
+
     private async Task AfterCommitAsync(FrontendAnalysisContext context)
     {
+        if (_targets.Count == 0 && context.ActiveProfileOrNull is { TargetUrl: { Length: > 0 } url } profile
+            && ServiceProvider.GetService<BirkNext.Web.Services.IRuntimeAuthenticationApiService>() is { } runtimeAuth)
+            _knownApis = await runtimeAuth.KnownApiTargetsAsync(new(profile.Id, profile.EnvironmentType.ToString(), url)) ?? [];
             if (RunParam is { } runId && ServiceProvider.GetService<ITechnicalHistoryApiService>() is { } stored)
             {
                 // A stored run opened from Technical Testing → Verify (or a link): exactly that run's report, read-only.

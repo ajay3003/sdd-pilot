@@ -13,6 +13,10 @@ public interface IRuntimeAuthenticationApiService
     /// <summary>2026-12-14: a token for every API as the unattended login (Sign-in per API, Unattended); null when the backend did not answer.</summary>
     Task<IReadOnlyList<UnattendedApiSignInResult>?> UnattendedApiSignInsAsync(UnattendedApiSignInRequest request, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<UnattendedApiSignInResult>?>(null);
+
+    /// <summary>2026-12-14: the APIs the application is known to call, with their origin (AQR targets without the proxy); null = no answer.</summary>
+    Task<IReadOnlyList<KnownApiTarget>?> KnownApiTargetsAsync(UnattendedApiSignInRequest request, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<KnownApiTarget>?>(null);
 }
 
 public sealed class RuntimeAuthenticationApiService(HttpClient http) : IRuntimeAuthenticationApiService
@@ -25,6 +29,16 @@ public sealed class RuntimeAuthenticationApiService(HttpClient http) : IRuntimeA
         {
             var response = await http.PostAsJsonAsync("api/runtime-authentication/resolve", new RuntimeAuthenticationResolveRequest([.. requests]), Json, ct);
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<List<RuntimeAuthenticationResolution>>(Json, ct) : null;
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return null; }
+    }
+
+    public async Task<IReadOnlyList<KnownApiTarget>?> KnownApiTargetsAsync(UnattendedApiSignInRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await http.PostAsJsonAsync("api/runtime-authentication/known-api-targets", request, Json, ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<List<KnownApiTarget>>(Json, ct) : null;
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return null; }
     }

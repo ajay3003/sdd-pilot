@@ -359,6 +359,16 @@
     private bool _loaded;
     private FrontendAnalysisProfile? _profile;
     private BirkNext.LocalHttpsProxy.AuthenticatedReviewIdentity? _identity;
+
+    /// <summary>2026-12-14: the chosen sign-in travels with the identity, so Readiness, trial requests and the run lease the same credential.</summary>
+    private async Task OnSignInResolvedAsync(BirkNext.RuntimeAuthentication.RuntimeAuthenticationResolution? resolution)
+    {
+        var mode = resolution?.Effective ?? BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Auto;
+        if (_identity is null || _identity.SignIn == mode) return;
+        _identity = _identity with { SignIn = mode };
+        if (_profile is not null && _draft is not null && _draft.Version > 0) _readiness = await Api.ReadinessAsync(_profile.Id, _draft.Id, _identity);
+        StateHasChanged();
+    }
     private PerformanceTestOverview? _overview;
     private PerformanceTestDefinition _draft = new();
     private bool _isNew;
@@ -2131,6 +2141,10 @@
 
     private RenderFragment ReadinessView() => @<section class="pt-section" aria-labelledby="pt-readiness-h" data-testid="pt-readiness">
         <h2 id="pt-readiness-h">Test readiness</h2>
+        @* 2026-12-14 (common sign-in engine): how k6 signs in — Attended (the proxy's captured sign-in), Unattended (the test account's per-API token)
+           or Service credential — chosen here, above the check; the token is leased per run, in memory only, never in the script or the report. *@
+        <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.PerformanceK6"
+            Profile="@_profile" Compact="true" ResolutionChanged="OnSignInResolvedAsync" />
         @if (_checkingReadiness)
         {
             <div class="ptc-check-progress" role="status" aria-live="polite" data-testid="pt-check-progress">

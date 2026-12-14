@@ -148,6 +148,10 @@ public sealed class RuntimeSignInEngine(ExecutionCredentialResolver credentials,
     /// Whether the mode can sign in for this environment at all (before any API is known): the status pill, Target Environments › Authentication
     /// and every tool's choice read the same answer. Never fetches a token.
     /// </summary>
+    /// <summary>The environment is production (or looks like it): nothing is signed in to and no target is offered.</summary>
+    public bool IsProductionLike(ApiSignInRequest request) =>
+        !Uri.TryCreate(request.TargetUrl, UriKind.Absolute, out var app) || ProductionProblem(request, app) is not null;
+
     public ApiSignInCheck CheckMode(ApiSignInRequest request)
     {
         var label = ModeLabel(request.Mode);

@@ -322,3 +322,7 @@ public sealed record UnattendedApiSignInRequest(string EnvironmentId, string? En
 
 /// <summary>One API's unattended sign-in: signed in as the test identity, blocked with the engine's reason, or no sign-in needed. Never a token.</summary>
 public sealed record UnattendedApiSignInResult(string Name, string Path, bool SignedIn, bool NoSignInNeeded, string? Identity, string? Reason);
+
+/// <summary>2026-12-14: an API the application is known to call, offered as an API Quality Review target when nothing was discovered or
+/// configured. <see cref="Origin"/> names where BirkNext knows it from; hosts come only from the Target Environment (never invented).</summary>
+public sealed record KnownApiTarget(string Name, string Url, string Origin);

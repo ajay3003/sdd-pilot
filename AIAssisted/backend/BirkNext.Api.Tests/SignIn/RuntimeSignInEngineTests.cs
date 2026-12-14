@@ -291,6 +291,13 @@ public sealed class RuntimeSignInEngineTests : IDisposable
         tooShort.Should().Contain("before the run would end");
     }
 
+    [Fact]
+    public void Production_is_production_like_for_every_tool_that_offers_targets()
+    {
+        Engine().IsProductionLike(Request(RuntimeAuthenticationMode.None, type: "Production")).Should().BeTrue();
+        Engine().IsProductionLike(Request(RuntimeAuthenticationMode.None)).Should().BeFalse();
+    }
+
     // ── Stand-ins ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private sealed class FakeTokens : IUnattendedApiTokens
