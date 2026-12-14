@@ -264,7 +264,8 @@ public sealed class HeadlessE2ePocTests : IDisposable
         check.Items.Single(i => i.Key == "compile").Should().BeEquivalentTo(new { State = HeadlessE2eCheckState.Problem, FixHref = "/headless-e2e/flows" });
 
         _compiler.Ok = true;
-        var flow = _service.FlowView(HeadlessE2eSeedFlows.BarneprofilId)!;
+        // 2026-12-14 (missing things 3.1): Barneprofil is protected, so the token goes into its «Lag kopi» copy (generated as its own test).
+        var flow = _service.Copy(HeadlessE2eSeedFlows.BarneprofilId).Flow!;
         var step = flow.Steps[0];
         var edit = new HeadlessE2eFlowEdit(flow.Name, flow.Description, flow.RequiredRole,
             [new(step.Key, step.Name, [.. step.CheckItems.Select(c => c.Enabled)], AddChecks: [new("Present", "data.barn.birkId", null, "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlLXZhbHVl")]),
@@ -275,7 +276,7 @@ public sealed class HeadlessE2ePocTests : IDisposable
         var withToken = await _service.PrepareAsync(default);
         var scanned = await _service.SendCheckAsync(withToken.PreviewId!, default);
         scanned.Passed.Should().BeFalse();
-        scanned.Items.Single(i => i.Key == "secrets").Text.Should().Contain("tests/Flows/BarneprofilTests.cs linje");
+        scanned.Items.Single(i => i.Key == "secrets").Text.Should().Contain("tests/Flows/BarneprofilKopiTests.cs linje");
         scanned.Items.Should().OnlyContain(i => !i.Text.Contains("eyJhbGciOiJIUzI1NiJ9"), "a finding names the file and line, never the value");
     }
 

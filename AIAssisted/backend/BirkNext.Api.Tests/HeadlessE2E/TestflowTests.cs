@@ -197,15 +197,16 @@ public sealed class TestflowTests : IDisposable
     [Fact]
     public void Tilbakestill_til_BirkNext_versjonen_puts_one_shipped_flow_back_and_leaves_the_others()
     {
-        var barn = _f.Service.FlowView(HeadlessE2eSeedFlows.BarneprofilId)!;
-        _f.Service.Edit(barn.FlowId, new("Barneprofil endret", barn.Description, barn.RequiredRole,
-            [.. barn.Steps.Select(s => new HeadlessE2eStepEdit(s.Key, s.Name, [.. s.CheckItems.Select(c => c.Enabled)]))], []));
+        // 2026-12-14 (missing things 3.1): Barneprofil is protected (read-only), so the editable shipped flow «Skolenærvær lesing» is reset here.
+        var read = _f.Service.FlowView(HeadlessE2eSeedFlows.SkolenaervaerReadId)!;
+        _f.Service.Edit(read.FlowId, new("Skolenærvær lesing endret", read.Description, read.RequiredRole,
+            [.. read.Steps.Select(s => new HeadlessE2eStepEdit(s.Key, s.Name, [.. s.CheckItems.Select(c => c.Enabled)]))], [])).Ok.Should().BeTrue();
         var made = Made();
-        _f.Service.FlowView(barn.FlowId)!.CanReset.Should().BeTrue();
+        _f.Service.FlowView(read.FlowId)!.CanReset.Should().BeTrue();
 
-        var reset = _f.Service.ResetToShipped(barn.FlowId);
+        var reset = _f.Service.ResetToShipped(read.FlowId);
         reset.Ok.Should().BeTrue(reset.Message);
-        reset.Flow!.Should().BeEquivalentTo(new { Name = "Barneprofil", State = HeadlessE2eFlowState.Godkjent, CanReset = false });
+        reset.Flow!.Should().BeEquivalentTo(new { Name = "Skolenærvær lesing", State = HeadlessE2eFlowState.Utkast, CanReset = false });
         _f.Service.FlowView(made.FlowId).Should().NotBeNull();
         _f.Service.ResetToShipped(made.FlowId).Ok.Should().BeFalse("only flows from BirkNext can be reset");
     }

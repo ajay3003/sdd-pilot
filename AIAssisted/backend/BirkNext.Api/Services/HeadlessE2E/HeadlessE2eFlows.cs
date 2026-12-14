@@ -34,13 +34,23 @@ public static class HeadlessE2eFlowSeeds
         ? new()
         {
             Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now,
-            ApprovedBy = ApprovedBy, ApprovedAt = now, ApprovedHash = draft.ContentHash(),
+            ApprovedBy = ApprovedBy, ApprovedAt = now, ApprovedHash = draft.ContentHash(), Protected = IsProtected(seedId),
         }
-        : new() { Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now };
+        : new() { Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now, Protected = IsProtected(seedId) };
+
+    /// <summary>
+    /// 2026-12-14 (missing things 3.1): the protected («felles») flows BirkNext ships — like a protected testplan (PermanentTestPlans), read-only,
+    /// never deleted, and changed only through «Lag kopi». «Barneprofil» is the shared base flow of the M2lbE2eTests pipeline: every installation
+    /// generates the same test from it.
+    /// </summary>
+    public static IReadOnlySet<string> ProtectedSeeds { get; } = new HashSet<string>(StringComparer.Ordinal) { HeadlessE2eSeedFlows.BarneprofilId };
+
+    public static bool IsProtected(string? seedId) => seedId is not null && ProtectedSeeds.Contains(seedId);
 
     /// <summary>Adds every shipped flow that was never added (a deleted one stays deleted). Returns how many were added.</summary>
     public static int Ensure(HeadlessE2eStore store, DateTimeOffset now)
     {
+        Protect(store, now);
         var state = store.Read();
         if (All.All(s => state.AppliedSeeds.Contains(s.SeedId))) return 0;
         var added = 0;
@@ -56,6 +66,55 @@ public static class HeadlessE2eFlowSeeds
             return s with { Flows = flows, AppliedSeeds = applied };
         });
         return added;
+    }
+
+    /// <summary>
+    /// A protected flow is always there, as shipped. An installation that has it from before it was protected: unchanged → it becomes the
+    /// protected one; changed by a person → the person's version is kept as their own flow («(egen versjon)», an Utkast since its name changed)
+    /// and BirkNext's version is added as the protected one. Nothing a person made is lost. Returns how many records changed.
+    /// </summary>
+    public static int Protect(HeadlessE2eStore store, DateTimeOffset now)
+    {
+        bool Needs(HeadlessE2eState s) => All.Where(x => IsProtected(x.SeedId)).Any(x =>
+            s.Flows.FirstOrDefault(f => f.SeedId == x.SeedId) is not { Protected: true } current || current.Draft.ContentHash() != x.Draft.ContentHash());
+        if (!Needs(store.Read())) return 0;
+        var changed = 0;
+        store.Update(s =>
+        {
+            var flows = s.Flows.ToList();
+            foreach (var (id, draft) in All.Where(x => IsProtected(x.SeedId)))
+            {
+                var shippedHash = draft.ContentHash();
+                var current = flows.FirstOrDefault(f => f.SeedId == id) ?? flows.FirstOrDefault(f => f.SeedId is null && f.Draft.FlowId == draft.FlowId);
+                if (current is { Protected: true } && current.Draft.ContentHash() == shippedHash) continue;
+                var shipped = Record(id, draft, now) with { CreatedAt = current?.CreatedAt ?? now };
+                if (current is null)
+                {
+                    // A flow a person made with the same test name keeps its content under another name (the generator needs unique test names).
+                    for (var i = 0; i < flows.Count; i++)
+                        if (HeadlessE2eGenerator.ClassName(flows[i].Draft.Name) == HeadlessE2eGenerator.ClassName(draft.Name))
+                            flows[i] = flows[i] with { Draft = flows[i].Draft with { Name = $"{flows[i].Draft.Name} (egen versjon)" }, UpdatedAt = now };
+                    flows.Insert(0, shipped);
+                    changed++;
+                    continue;
+                }
+                var at = flows.IndexOf(current);
+                flows[at] = shipped;
+                if (current.Draft.ContentHash() != shippedHash && !current.Protected)
+                {
+                    var name = HeadlessE2eGenerator.ClassName(current.Draft.Name) == HeadlessE2eGenerator.ClassName(draft.Name) ? $"{current.Draft.Name} (egen versjon)" : current.Draft.Name;
+                    var ownId = HeadlessE2eFlowRules.FlowId(name, flows.Select(f => f.Draft.FlowId));
+                    flows.Add(current with
+                    {
+                        Draft = current.Draft with { FlowId = ownId, Name = name }, SeedId = null, SeedHash = null, Protected = false, UpdatedAt = now,
+                        Notes = [.. current.Notes, $"«{draft.Name}» er nå en felles testflyt fra BirkNext. Endringene dine er tatt vare på her."],
+                    });
+                }
+                changed++;
+            }
+            return s with { Flows = flows, AppliedSeeds = [.. s.AppliedSeeds.Union(ProtectedSeeds)] };
+        });
+        return changed;
     }
 
     public static int Missing(HeadlessE2eState s) => All.Count(x => s.Flows.All(f => f.SeedId != x.SeedId));

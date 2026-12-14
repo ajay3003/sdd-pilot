@@ -92,40 +92,69 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
     // ── Seeded Barneprofil ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Barneprofil_is_a_seeded_approved_flow_that_can_be_edited_deleted_and_restored()
+    public async Task Barneprofil_is_a_protected_seeded_approved_flow_that_cannot_be_edited_or_deleted_and_Lag_kopi_gives_an_editable_draft()
     {
         var flow = _f.Service.FlowViews().Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
-        flow.Should().BeEquivalentTo(new { FlowId = HeadlessE2eSeedFlows.BarneprofilId, Seeded = true, State = HeadlessE2eFlowState.Godkjent, Source = "SourceCode", SourceText = "Forslag fra kode" });
+        flow.Should().BeEquivalentTo(new { FlowId = HeadlessE2eSeedFlows.BarneprofilId, Seeded = true, Protected = true, State = HeadlessE2eFlowState.Godkjent, Source = "SourceCode", SourceText = "Forslag fra kode" });
         flow.ApprovedBy.Should().Be(HeadlessE2eFlowSeeds.ApprovedBy);
+        flow.ApproveBlockedReason.Should().Contain("felles");
 
         var edit = EditOf(flow) with { Name = "Barneprofil (lest)" };
-        _f.Service.Edit(flow.FlowId, edit).Flow!.State.Should().Be(HeadlessE2eFlowState.Utkast, "an edit makes the approved flow a draft again");
+        _f.Service.Edit(flow.FlowId, edit).Problems.Should().ContainSingle().Which.Should().Contain("Lag kopi");
+        _f.Service.Approve(flow.FlowId, new HeadlessE2eApproveRequest("Testeren")).Ok.Should().BeFalse("a protected flow keeps BirkNext's approval");
+        _f.Service.Delete(flow.FlowId).Should().BeFalse("a protected flow is never deleted");
         var source = new HeadlessE2eFlowSeedSource(_f.Store, _f.Clock);
         var set = (await source.SetsAsync(new SeedScope(), default)).Single();
-        set.Should().BeEquivalentTo(new { Source = SeedSources.HeadlessE2eFlows, Items = 4, Missing = 0, Edited = 1 }, "Barneprofil, Skolenærvær lesing, Kode 6 og 7 synlighet and Skolenærvær rapport are shipped");
+        set.Should().BeEquivalentTo(new { Source = SeedSources.HeadlessE2eFlows, Items = 4, Missing = 0, Edited = 0 }, "Barneprofil, Skolenærvær lesing, Kode 6 og 7 synlighet and Skolenærvær rapport are shipped");
 
-        _f.Service.Delete(flow.FlowId).Should().BeTrue();
-        _f.Service.FlowViews().Select(f => f.FlowId).Should().Equal([HeadlessE2eSeedFlows.SkolenaervaerReadId, HeadlessE2eSeedFlows.Kode67Id, HeadlessE2eSeedFlows.SkolenaervaerId], "a deleted seed stays deleted");
-        (await source.EnsureAsync(new SeedScope(), default)).Should().Be(0);
-        (await source.SetsAsync(new SeedScope(), default)).Single().Missing.Should().Be(1);
-
-        var restored = await source.RunAsync(HeadlessE2eFlowSeedSource.Key, SeedAction.RestoreMissing, new SeedScope(), "tester", default);
-        restored!.Count.Should().Be(1);
-        _f.Service.FlowViews().Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { Name = "Barneprofil", State = HeadlessE2eFlowState.Godkjent });
+        var copy = _f.Service.Copy(flow.FlowId);
+        copy.Flow!.Should().BeEquivalentTo(new { Name = "Barneprofil (kopi)", Protected = false, Seeded = false, State = HeadlessE2eFlowState.Utkast });
+        _f.Service.Edit(copy.Flow.FlowId, EditOf(copy.Flow) with { RequiredRole = "Leder" }).Ok.Should().BeTrue("the copy is the person's own flow");
+        _f.Service.FlowView(HeadlessE2eSeedFlows.BarneprofilId)!.RequiredRole.Should().Be("Hovedsaksbehandler", "the protected flow is unchanged");
     }
 
     [Fact]
-    public async Task Reset_puts_the_shipped_flow_back_and_keeps_the_flows_a_person_made()
+    public void A_protected_flow_missing_from_the_store_comes_back_on_the_next_read()
+    {
+        _f.Service.FlowViews();
+        _f.Store.Update(s => s with { Flows = [.. s.Flows.Where(f => f.SeedId != HeadlessE2eSeedFlows.BarneprofilId)] });
+
+        _f.Service.FlowViews().Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { Protected = true, State = HeadlessE2eFlowState.Godkjent },
+            "a protected flow is always there, like a protected testplan (add missing)");
+    }
+
+    [Fact]
+    public void A_Barneprofil_from_before_it_was_protected_becomes_protected_and_a_persons_changes_are_kept_as_their_own_flow()
+    {
+        _f.Service.FlowViews();
+        _f.Store.Update(s => s with
+        {
+            Flows = [.. s.Flows.Select(f => f.SeedId == HeadlessE2eSeedFlows.BarneprofilId ? f with { Protected = false, Draft = f.Draft with { RequiredRole = "Leder" } } : f)],
+        });
+
+        var flows = _f.Service.FlowViews();
+        flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { Name = "Barneprofil", RequiredRole = "Hovedsaksbehandler", Protected = true, State = HeadlessE2eFlowState.Godkjent });
+        flows.Single(f => f.Name == "Barneprofil (egen versjon)").Should().BeEquivalentTo(new { RequiredRole = "Leder", Protected = false, Seeded = false, State = HeadlessE2eFlowState.Utkast },
+            "the person's edit is kept, never approved silently under another name");
+        _f.Service.FlowViews().Should().HaveCount(flows.Count, "the upgrade happens once");
+    }
+
+    [Fact]
+    public async Task Reset_puts_the_shipped_flows_back_and_keeps_the_flows_a_person_made()
     {
         var service = With(SearchBarn(), GetBarn(), Tjenester());
         Propose(service);
-        service.Edit(HeadlessE2eSeedFlows.BarneprofilId, EditOf(service.FlowView(HeadlessE2eSeedFlows.BarneprofilId)!) with { RequiredRole = "Leder" });
+        var read = service.FlowView(HeadlessE2eSeedFlows.SkolenaervaerReadId)!;
+        service.Edit(read.FlowId, EditOf(read) with { RequiredRole = "Leder" }).Ok.Should().BeTrue();
+        var copy = service.Copy(HeadlessE2eSeedFlows.BarneprofilId).Flow!;
 
         await new HeadlessE2eFlowSeedSource(_f.Store, _f.Clock).RunAsync(HeadlessE2eFlowSeedSource.Key, SeedAction.ResetToDefault, new SeedScope(), "tester", default);
 
         var flows = service.FlowViews();
-        flows.Select(f => f.Name).Should().BeEquivalentTo(["Barneprofil", "Skolenærvær lesing", "Kode 6 og 7 synlighet", "Skolenærvær rapport", "Barn og tjenester"]);
-        flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { RequiredRole = "Hovedsaksbehandler", State = HeadlessE2eFlowState.Godkjent });
+        flows.Select(f => f.Name).Should().BeEquivalentTo(["Barneprofil", "Skolenærvær lesing", "Kode 6 og 7 synlighet", "Skolenærvær rapport", "Barn og tjenester", "Barneprofil (kopi)"]);
+        flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.SkolenaervaerReadId).RequiredRole.Should().Be(read.RequiredRole);
+        flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { RequiredRole = "Hovedsaksbehandler", Protected = true, State = HeadlessE2eFlowState.Godkjent });
+        flows.Single(f => f.FlowId == copy.FlowId).Protected.Should().BeFalse();
     }
 
     // ── Saved calls → proposed flow ───────────────────────────────────────────────────────────────────────────────────────────

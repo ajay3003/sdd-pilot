@@ -299,3 +299,7 @@ A step can refer to a Technical Testing case (`HeadlessE2eDraftCase`: plan id an
 - **Menu and visibility.** The tab keeps its route (`/headless-e2e/flows`) and is relabelled «Testflyter»; Headless E2E's existing Feature Visibility switch covers it, because Headless E2E is the only consumer under D1. A new switch would only matter when a second consumer (k6, UI automation) is decided.
 
 The user guide chapter «Slik lager du automatiserte headless-tester» (`/user-guide#headless-e2e-slik`) is the step-by-step version; every Headless E2E tab and «Neste steg» links into it.
+
+## Follow-up: missing things fixed (14 December 2026, branch `fix/missing-things`)
+
+- **3.1 Protected «Barneprofil».** `HeadlessE2eFlowSeeds.ProtectedSeeds` marks «Barneprofil» as the protected («felles») base flow of the M2lbE2eTests pipeline, the same rule as a protected testplan (`PermanentTestPlans`): seeded by the shared seed engine (`headless-e2e-flows`), approved as shipped, read-only (edit, approve, refresh and delete are refused with «Lag kopi»), added back whenever it is missing (also after «Reset to default»), and brought up to BirkNext's shipped content on every read. An installation that had «Barneprofil» before it was protected: unchanged → it becomes the protected one; changed by a person → their version is kept as «Barneprofil (egen versjon)» (an Utkast, never approved silently) and BirkNext's is added.

@@ -304,6 +304,7 @@ public sealed partial class HeadlessE2eService
     {
         var record = Records().FirstOrDefault(r => r.Draft.FlowId == flowId);
         if (record is null) return new(false, "Testflyten finnes ikke.", []);
+        if (record.Protected) return new(false, "Testflyten er felles og kan ikke endres. Bruk «Lag kopi».", []);
         var calls = CallsOf(record.ProfileId);
         if (HeadlessE2eFlowRules.Outdated(record, calls) is null) return new(false, "Testflyten er ikke utdatert: ingen nyere lagret kall har en annen operasjon.", []);
         var steps = record.Draft.Steps.Select(step =>

@@ -190,7 +190,8 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
         {
             Source = record.Origin.ToString(), SourceText = HeadlessE2eFlowRules.SourceText(record.Origin), State = state,
             StateReason = HeadlessE2eFlowRules.StateReason(record, state, outdated), Seeded = record.SeedId is not null, ApprovedAt = record.ApprovedAt,
-            ApproveBlockedReason = problems.Count > 0 ? "Rett det som står under «Kan ikke godkjennes ennå» først."
+            ApproveBlockedReason = record.Protected ? "Testflyten er felles og godkjent slik BirkNext leverer den. Bruk «Lag kopi» for å endre den."
+                : problems.Count > 0 ? "Rett det som står under «Kan ikke godkjennes ennå» først."
                 : state == HeadlessE2eFlowState.Godkjent ? "Testflyten er allerede godkjent slik den er." : null,
             Variables = HeadlessE2eFlowRules.Variables(flow), Notes = record.Notes,
             LastResult = last.result?.Status, LastResultCause = last.result?.Cause, LastResultAt = last.result is null ? null : last.run.RunStartedAt ?? last.run.ImportedAt,
@@ -413,6 +414,8 @@ public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE
     {
         var record = Records().FirstOrDefault(r => r.Draft.FlowId == flowId);
         if (record is null) return new(false, "Testflyten finnes ikke.", null, []);
+        // 2026-12-14 (missing things 3.1): a protected flow is approved as BirkNext ships it; its approval is not changed here either.
+        if (record.Protected) return new(false, "Testflyten er felles og godkjent slik BirkNext leverer den.", FlowView(flowId), ["Testflyten er felles (Fra BirkNext · felles). Bruk «Lag kopi» for å endre den."]);
         var by = (request.ApprovedBy ?? "").Trim();
         if (by.Length is 0 or > 80) return new(false, "Skriv hvem som godkjenner.", FlowView(flowId), ["Skriv hvem som godkjenner."]);
         var view = FlowView(flowId)!;
