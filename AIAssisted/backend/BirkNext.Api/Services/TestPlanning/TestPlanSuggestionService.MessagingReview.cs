@@ -204,6 +204,21 @@ public sealed partial class TestPlanSuggestionService
         return list;
     }
 
+    /// <summary>Story closure check (2026-12-14): every recorded result (all rounds) of the project's «Meldinger røyktest» plans — the seeded
+    /// plan by its key, or a plan with that name — with the case and the testmiljø it was recorded for. Read-only.</summary>
+    public async Task<List<BirkNext.Api.Services.StoryClosure.ClosureSmokeResult>> MessagingSmokeResultsAsync(string projectKey, CancellationToken ct)
+    {
+        var list = new List<BirkNext.Api.Services.StoryClosure.ClosureSmokeResult>();
+        foreach (var (_, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
+        {
+            if (!MessagingTestPlans.IsKey(plan.SeedKey) && !string.Equals(plan.PlanName, MessagingReviewCaseChecks.PlanName, StringComparison.OrdinalIgnoreCase)) continue;
+            var titles = plan.Cases.ToDictionary(c => c.Source.ScenarioId, c => c.EffectiveTitle, StringComparer.Ordinal);
+            foreach (var e in (await EventsAsync(plan.Id, ct)).Values.SelectMany(x => x))
+                list.Add(new(e.CaseId is { } id && titles.TryGetValue(id, out var t) ? t : plan.PlanName, e.Status, e.At, e.EnvironmentName ?? e.Environment));
+        }
+        return list;
+    }
+
     /// <summary>Seeds «Meldinger røyktest» for the project when its import uses reviewed messaging (the same seeding as on every plan read).</summary>
     public async Task<(bool Applies, string Note)> EnsureMessagingPlanAsync(string? projectKey, CancellationToken ct)
     {

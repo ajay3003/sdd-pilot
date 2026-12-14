@@ -245,6 +245,7 @@ public static partial class StoryClosureRules
                 "A test step in the pipeline is configuration, not a result."));
         }
         checks.AddRange(e.TestExtra);
+        checks.AddRange(e.MessagingExtra);
         var relevant = e.TestResults.Where(r => mergedAt is { } m && r.RunAt is { } at && at >= m).ToList();
         var older = e.TestResults.Count - relevant.Count;
         if (relevant.Count == 0)

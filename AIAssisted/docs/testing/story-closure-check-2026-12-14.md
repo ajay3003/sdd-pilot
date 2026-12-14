@@ -70,6 +70,15 @@ shows its **source** and **Checked** time, and the StatusSummary note shows the 
 - With the scope limited, in-source version differences become Info.
 - No review run gives one «Supply-chain checks: Not verified» row with *Open Dependency Review*.
 - Both sources stay interfaces (`IClosurePipelineTestFacts`, `IClosureDependencyFacts`) registered in `Program.cs`.
+
+### Messaging Review: `MessagingReviewClosureFacts` (`IClosureMessagingFacts`, 2026-12-14)
+
+- `MessagingClosureHook.Evaluate(changed files, touched packages, review of the imported snapshot, latest stand-in run)` decides whether the story
+  touches messaging: a handler or endpoint file, a `WolverineFx*` package, or the library the services register Wolverine through (M2LB.Common).
+- When it does, «Automated tests» gets «Run Meldinger røyktest in QA»: Verified by a passed result recorded in a QA testmiljø after the merge in
+  the project's «Meldinger røyktest»; Failed when the latest such result failed; otherwise a Limit (no project chosen = it cannot read results).
+  A stand-in result names no testmiljø and never counts. BirkNext never sends a message to QA.
+- The latest stand-in check run is an Info row («Messaging stand-in checks»). Tests: `StoryClosureMessagingFactsTests`.
 - `POST api/story-closure/check` carries `[ProductionNotShown]`. Snapshot-derived names, versions and pipelines go through the production rule.
 - Proposal keys never carry a name: `story-{id}:{kind}:{12 hex}`, a SHA-256 of stable ids (the pipeline's YAML file, else its definition id; the package id; the test project), computed server-side before the scrub. The scrub cannot change a key, so a re-check finds the case it created even when a name holds a production word. `POST test-cases` accepts only keys of that shape for the story (`StoryClosureRules.IsProposalKey`). Test: `A_production_word_in_a_name_never_changes_a_key_so_a_recheck_never_creates_a_case_twice`.
 

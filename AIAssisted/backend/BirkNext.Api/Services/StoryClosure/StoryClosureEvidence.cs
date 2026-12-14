@@ -52,6 +52,9 @@ public sealed record StoryClosureEvidence
     public string TestProjectsSource { get; init; } = "Pipeline Review";
     /// <summary>Further Pipeline Review facts about the test steps (likely failures, results not published, unresolved targets), already as checks.</summary>
     public List<ClosureCheck> TestExtra { get; init; } = [];
+    /// <summary>Messaging Review's closure hook (2026-12-14): «Run Meldinger røyktest in QA» and the latest stand-in checks, when the story changes
+    /// a message handler, the messaging configuration, WolverineFx or the library the services register Wolverine through. Already as checks.</summary>
+    public List<ClosureCheck> MessagingExtra { get; init; } = [];
     public List<ClosureTestResult> TestResults { get; init; } = [];
     public ClosureDependencyFacts Dependencies { get; init; } = new();
     public bool ScopeLimitedByUser { get; init; }

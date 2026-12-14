@@ -849,12 +849,14 @@ builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
 // 2026-12-14 Story closure check (Change Traceability › Story closure check): read-only Azure DevOps (work item, pull requests, builds after the merge)
 // through Change Traceability's AzureDevOps settings or the System Settings connection; Pipeline Review and Dependency Review facts through their
-// extension points (IClosurePipelineTestFacts, IClosureDependencyFacts) — replace those registrations to add newer facts.
+// extension points (IClosurePipelineTestFacts, IClosureDependencyFacts, IClosureMessagingFacts) — replace those registrations to add newer facts.
 builder.Services.AddHttpClient(BirkNext.Api.Services.StoryClosure.AzureDevOpsStoryClosureSource.ClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IStoryClosureAdoSource, BirkNext.Api.Services.StoryClosure.AzureDevOpsStoryClosureSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosurePipelineTestFacts, BirkNext.Api.Services.StoryClosure.PipelineReviewClosureTestFacts>();
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureDependencyFacts, BirkNext.Api.Services.StoryClosure.DependencyReviewClosureFacts>();
+// Messaging Review's closure hook: «Run Meldinger røyktest in QA» when a story changes a handler, WolverineFx or the Wolverine wrapper library.
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureMessagingFacts, BirkNext.Api.Services.StoryClosure.MessagingReviewClosureFacts>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
