@@ -5,14 +5,14 @@ using Xunit;
 
 namespace M2lbE2eTests.Flows;
 
-/// <summary>Skolenærvær rapport: Beviser kjeden Altinn → MU → MM → Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.</summary>
+/// <summary>Skolenærvær rapport: Beviser kjeden fra Altinn via MU og MM til Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.</summary>
 [Collection("Integrasjon")]
 public sealed class SkolenaervaerRapportTests
 {
     public static readonly E2eFlow Flow = new(
         FlowId: "hl-e2e:skolenaervaer-rapport",
         Name: "Skolenærvær rapport",
-        Description: "Beviser kjeden Altinn → MU → MM → Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.",
+        Description: "Beviser kjeden fra Altinn via MU og MM til Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som «Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.",
         RequiredRole: "PRIV i Altinn TT02 (syntetisk innsender); ingen M2LB-rolle før M2LB-stadiet kan leses",
         Classification: E2eClassification.ChangesData,
         Inputs:
@@ -52,9 +52,9 @@ public sealed class SkolenaervaerRapportTests
                 new(2, "Altinn-instansen er avsluttet", E2eStageKind.WaitUntil, "Altinn TT02 instans-API", E2eIdentity.IdPortenTestReporter, E2eStageObserver.AltinnInstanceEnded,
                     Expectation: "Instansens prosess har sluttsteg (avsluttet i Altinn ≠ mottatt i MU)",
                     Wait: new(600, true, "Ingen målte tider i Messaging Review, Gateway Review eller pakken; standardgrense", 15)),
-                new(3, "Følg instansen til MU-meldingen", E2eStageKind.Follow, "Altinn → MU", E2eIdentity.None, E2eStageObserver.NotObservable,
+                new(3, "Følg instansen til MU-meldingen", E2eStageKind.Follow, "Altinn til MU", E2eIdentity.None, E2eStageObserver.NotObservable,
                     Expectation: "Altinn-instansen og MU-meldingen er den samme rapporten",
-                    Follows: "Altinn-instans → MU-melding (Meldingshode/Id)",
+                    Follows: "Altinn-instans til MU-melding (Meldingshode/Id)",
                     NotObservableReason: "Meldingshode/Id settes av Altinn-appen og vises ikke i noe API BirkNext kan lese, og MU har ikke noe lese-API. Kjøringen følges på Altinn-instansen."),
                 new(4, "MU har mottatt og lagret meldingen", E2eStageKind.WaitUntil, "MU", E2eIdentity.None, E2eStageObserver.NotObservable,
                     Expectation: "MU har lagret den krypterte meldingen og lagt referansen på køen",

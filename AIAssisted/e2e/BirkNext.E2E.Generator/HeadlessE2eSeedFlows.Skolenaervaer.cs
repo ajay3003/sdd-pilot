@@ -23,7 +23,7 @@ public static partial class HeadlessE2eSeedFlows
     public static E2eFlow Skolenaervaer() => new(
         FlowId: SkolenaervaerId,
         Name: "Skolenærvær rapport",
-        Description: "Beviser kjeden Altinn → MU → MM → Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et "
+        Description: "Beviser kjeden fra Altinn via MU og MM til Skolenærvær så langt den kan leses med API-er: en syntetisk innsender sender en skolenærværsrapport for et "
             + "syntetisk barn i Altinn TT02, og Altinn-instansen avsluttes. MU, MM, rapporten i M2LB og Bufdata har ikke noe API BirkNext kan lese ennå; de vises som "
             + "«Ikke observerbar» og er aldri grønne. Utviklernes tester dekker hver tjeneste og kontraktene; denne flyten beviser bare at kjeden starter ekte i TT02.",
         RequiredRole: "PRIV i Altinn TT02 (syntetisk innsender); ingen M2LB-rolle før M2LB-stadiet kan leses",
@@ -58,8 +58,8 @@ public static partial class HeadlessE2eSeedFlows
                     "Instansen er opprettet, skjemaet lagret og validert uten feil, og prosessen ført videre én gang (sendt inn ≠ mottatt i MU)", ChangesData: true),
                 new(2, "Altinn-instansen er avsluttet", E2eStageKind.WaitUntil, "Altinn TT02 instans-API", E2eIdentity.IdPortenTestReporter, E2eStageObserver.AltinnInstanceEnded,
                     "Instansens prosess har sluttsteg (avsluttet i Altinn ≠ mottatt i MU)", Wait: E2eWaitLimit.Default(NoTimeEvidence)),
-                new(3, "Følg instansen til MU-meldingen", E2eStageKind.Follow, "Altinn → MU", E2eIdentity.None, E2eStageObserver.NotObservable,
-                    "Altinn-instansen og MU-meldingen er den samme rapporten", Follows: "Altinn-instans → MU-melding (Meldingshode/Id)",
+                new(3, "Følg instansen til MU-meldingen", E2eStageKind.Follow, "Altinn til MU", E2eIdentity.None, E2eStageObserver.NotObservable,
+                    "Altinn-instansen og MU-meldingen er den samme rapporten", Follows: "Altinn-instans til MU-melding (Meldingshode/Id)",
                     NotObservableReason: "Meldingshode/Id settes av Altinn-appen og vises ikke i noe API BirkNext kan lese, og MU har ikke noe lese-API. Kjøringen følges på Altinn-instansen."),
                 new(4, "MU har mottatt og lagret meldingen", E2eStageKind.WaitUntil, "MU", E2eIdentity.None, E2eStageObserver.NotObservable,
                     "MU har lagret den krypterte meldingen og lagt referansen på køen", Wait: E2eWaitLimit.Default(NoTimeEvidence),
