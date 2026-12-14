@@ -149,22 +149,41 @@ public sealed partial class TestPlanSuggestionService
     /// <summary>Snapshots are immutable: whether one seeds «Meldinger røyktest» is decided once per snapshot.</summary>
     private static readonly ConcurrentDictionary<Guid, bool> MessagingSeedBySnapshot = new();
 
-    /// <summary>The tool-seeded definitions (2026-12-14: «Meldinger røyktest») the project's import applies to, besides the embedded ones.</summary>
+    /// <summary>The tool-seeded definitions the project's import applies to, besides the embedded ones (2026-12-14): Gateway Review's smoke plan
+    /// («Proxy røyktest» / «Gateway røyktest») when the import has a reviewed gateway, and «Meldinger røyktest» when it uses reviewed messaging.
+    /// Built from the current import's evidence on every read; never registered anywhere.</summary>
     internal async Task<IReadOnlyList<PermanentTestPlanDefinition>> ToolSeededDefinitionsAsync(string projectKey, string? application, CancellationToken ct)
     {
-        if (sourceStore is null || specificationCatalogs is null || string.IsNullOrWhiteSpace(application)) return [];
+        if (specificationCatalogs is null || string.IsNullOrWhiteSpace(application)) return [];
         if (await specificationCatalogs.CurrentAsync(projectKey, ct) is not { SnapshotId: { } snapshotId }) return [];
-        if (!MessagingSeedBySnapshot.TryGetValue(snapshotId, out var applies))
+        var list = new List<PermanentTestPlanDefinition>();
+        if (await ReviewedGatewayAsync(snapshotId, ct) is { } gateway) list.Add(GatewaySmokeDefinition(gateway, application));
+        if (sourceStore is not null)
         {
-            applies = MessagingTestPlans.Applies((await sourceStore.FindSourceAnalysisAsync(snapshotId, ct))?.MessagingEvidence);
-            MessagingSeedBySnapshot[snapshotId] = applies;
+            if (!MessagingSeedBySnapshot.TryGetValue(snapshotId, out var applies))
+            {
+                applies = MessagingTestPlans.Applies((await sourceStore.FindSourceAnalysisAsync(snapshotId, ct))?.MessagingEvidence);
+                MessagingSeedBySnapshot[snapshotId] = applies;
+            }
+            if (applies) list.Add(MessagingTestPlans.Definition(application));
         }
-        return applies ? [MessagingTestPlans.Definition(application)] : [];
+        return list;
     }
 
-    /// <summary>A definition by key: an embedded one, or a tool-seeded one (null = unknown).</summary>
+    /// <summary>A definition by key: an embedded one, or a tool-seeded one whose key alone names it (null = unknown).</summary>
     internal static PermanentTestPlanDefinition? DefinitionByKey(string? key) =>
         PermanentTestPlans.All.FirstOrDefault(d => d.Key == key) ?? MessagingTestPlans.ByKey(key);
+
+    /// <summary>A definition by key, including the tool-seeded ones built from <paramref name="projectKey"/>'s current import (Gateway Review's
+    /// smoke plan needs the import's gateway). Null = unknown.</summary>
+    internal async Task<PermanentTestPlanDefinition?> DefinitionByKeyAsync(string? projectKey, string? key, CancellationToken ct)
+    {
+        if (DefinitionByKey(key) is { } known) return known;
+        if (key is null || string.IsNullOrWhiteSpace(projectKey)) return null;
+        var facts = await ImportFactsForAsync(projectKey, ct);
+        if (facts.Application is null) return null;
+        return (await ToolSeededDefinitionsAsync(TestScenarioDiscoveryService.Key(projectKey), facts.Application, ct)).FirstOrDefault(d => d.Key == key);
+    }
 
     /// <summary>Messaging Review → «Record in testplans»: the stand-in run of one snapshot onto the cases that name its checks. Once per case,
     /// snapshot and harness version. The basis is the source archive on a stand-in — never a testmiljø.</summary>

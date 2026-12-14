@@ -168,20 +168,9 @@ public static class PermanentTestPlans
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
-    private static readonly IReadOnlyList<PermanentTestPlanDefinition> Embedded = Load();
-    /// <summary>2026-12-14 (Gateway Review): definitions built from an import (the smoke plan of a project's gateway), registered at run time.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PermanentTestPlanDefinition> Registered = new(StringComparer.Ordinal);
-
-    /// <summary>The embedded definitions, then the ones registered from imports (in key order).</summary>
-    public static IReadOnlyList<PermanentTestPlanDefinition> All => Registered.IsEmpty ? Embedded : [.. Embedded, .. Registered.Values.OrderBy(d => d.Key, StringComparer.Ordinal)];
-
-    /// <summary>Adds (or replaces, same key) a definition built from an import; validated like the embedded ones. An embedded key is never replaced.</summary>
-    public static void Register(PermanentTestPlanDefinition definition)
-    {
-        if (Embedded.Any(d => d.Key == definition.Key)) return;
-        Validate(definition, definition.Key);
-        Registered[definition.Key] = definition;
-    }
+    /// <summary>The embedded definitions. Definitions built from an import (Gateway Review's smoke plan, «Meldinger røyktest») are tool-seeded:
+    /// see <see cref="TestPlanSuggestionService.ToolSeededDefinitionsAsync"/>.</summary>
+    public static IReadOnlyList<PermanentTestPlanDefinition> All { get; } = Load();
 
     private static List<PermanentTestPlanDefinition> Load()
     {
@@ -242,13 +231,13 @@ public sealed partial class TestPlanSuggestionService
     /// </summary>
     internal async Task<IReadOnlyList<TestPlanDraft>> EnsurePermanentPlansAsync(string projectKey, CancellationToken ct)
     {
-        await RegisterGatewaySmokePlansAsync(projectKey, ct);
         var key = TestScenarioDiscoveryService.Key(projectKey);
         (string? Application, IReadOnlyCollection<string> Paths) facts;
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }
         var wanted = PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)).ToList();
-        // 2026-12-14: tool-seeded plans («Meldinger røyktest» when the import uses Wolverine messaging), by the same seeding rule.
+        // 2026-12-14: tool-seeded plans (Gateway Review's smoke plan when the import has a reviewed gateway, «Meldinger røyktest» when it uses
+        // Wolverine messaging), by the same seeding rule.
         wanted.AddRange(await ToolSeededDefinitionsAsync(key, facts.Application, ct));
         // 2026-12-09 (one seeding rule): the application's Test Data seeds, and those its testplans name, are added with its testplans.
         if (testDataSeeds is not null)

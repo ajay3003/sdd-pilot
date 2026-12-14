@@ -69,8 +69,10 @@ per API area as API Quality Review chooses it (area credential → unattended �
 Each result opens its request/response in the existing CallInspector. «Frontend uses only the gateway» is read in the browser from the latest
 Frontend Quality Review capture of the environment (`GatewayFrontendHosts`); without one it is «Not checked» with a link to FQR.
 
-**Testplans** — the seeded «Proxy røyktest» («Gateway røyktest» for API Management), registered at runtime per application from the import's
-gateway evidence and created by the shared seeding (add-missing only, editable, not protected). GW-01..GW-04 Kritisk (anonym, tilgangskontroll,
+**Testplans** — the seeded «Proxy røyktest» («Gateway røyktest» for API Management), a tool-seeded definition built per application from the
+import's gateway evidence (`ToolSeededDefinitionsAsync`, next to Messaging Review's «Meldinger røyktest»; key `gateway-review-smoke-{application}`)
+and created by the shared seeding: api/seeds, ensure-on-import and System Settings › Seeded content (add-missing only, matched by stable id,
+editable, not protected). GW-01..GW-04 Kritisk (anonym, tilgangskontroll,
 ruting, ukjent sti), GW-05..GW-08 Høy (ytelse, robusthet — manual, korrelasjons-id, sikkerhetsheadere). Cases name their checks in
 `tech.gateway-review-checks`. «Record in testplans» uses the shared `RecordReviewVerdictsAsync` (marker `gateway-review-run:{runId}`).
 

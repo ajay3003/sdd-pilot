@@ -8,9 +8,9 @@ namespace BirkNext.Api.Services.TestPlanning;
 /// <summary>
 /// 2026-12-14 (Gateway Review): the seeded smoke testplan of a project's gateway («Proxy røyktest» / «Gateway røyktest») and Gateway Review's
 /// Testplans view and write-back. The plan is a seeded BirkNext testplan like every other (add-missing only, editable, archivable, «Hent på nytt»):
-/// its definition is built from the import's gateway evidence and registered with the permanent-plan definitions, so the one seeding path
-/// (<see cref="EnsurePermanentPlansAsync"/>, api/seeds) creates and restores it. Results come from a stored check run through the shared
-/// write-back (<see cref="RecordReviewVerdictsAsync"/>).
+/// its definition is built from the import's gateway evidence and declared as a tool-seeded definition (<see cref="ToolSeededDefinitionsAsync"/>,
+/// next to Messaging Review's «Meldinger røyktest»), so the one seeding path (<see cref="EnsurePermanentPlansAsync"/>, api/seeds) creates and
+/// restores it. Results come from a stored check run through the shared write-back (<see cref="RecordReviewVerdictsAsync"/>).
 /// </summary>
 public sealed partial class TestPlanSuggestionService
 {
@@ -34,7 +34,7 @@ public sealed partial class TestPlanSuggestionService
             TestType = c.Checks is "anonymous" or "access-control" or "security-headers" ? TestCaseType.Security : c.Checks == "latency" ? null : TestCaseType.Integration,
             Technical = new() { ["tools"] = CaseTools.GatewayReview, [GatewayCaseChecks.Key] = c.Checks },
         }).ToList();
-        return new PermanentTestPlanDefinition
+        var d = new PermanentTestPlanDefinition
         {
             Key = GatewaySmokeKey(application), ApplicationKey = application, ApplicationName = applicationName ?? application,
             PlanName = GatewayNames.SmokePlanName(gateway.Kind), DeliveryLabel = gateway.DisplayName,
@@ -51,27 +51,31 @@ public sealed partial class TestPlanSuggestionService
             ],
             Cases = cases, Protected = false, Kind = ScenarioTestKind.Technical, Automated = true, Tools = [CaseTools.GatewayReview],
         };
+        PermanentTestPlans.Validate(d, d.Key);
+        return d;
     }
 
-    /// <summary>Registers the smoke plan of every reviewed gateway in the project's current import (idempotent), so the shared seeding finds it.</summary>
-    internal async Task RegisterGatewaySmokePlansAsync(string projectKey, CancellationToken ct)
+    /// <summary>Snapshots are immutable: the reviewed gateway of one (null = none) is read once per snapshot.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, GatewayDetection?> GatewaySeedBySnapshot = new();
+
+    /// <summary>The reviewed gateway of a Source Analysis snapshot — what seeds the smoke plan (null = none, or the evidence cannot be read).</summary>
+    private async Task<GatewayDetection?> ReviewedGatewayAsync(Guid snapshotId, CancellationToken ct)
     {
+        if (GatewaySeedBySnapshot.TryGetValue(snapshotId, out var known)) return known;
         try
         {
-            var key = TestScenarioDiscoveryService.Key(projectKey);
-            var facts = await ImportFactsAsync(key, ct);
-            if (facts.Application is not { Length: > 0 } application) return;
             // The identity projection (ProjectImportSnapshotsAsync) leaves the gateway evidence out: read the current import's row itself.
-            if (specificationCatalogs is null || await specificationCatalogs.CurrentAsync(key, ct) is not { SnapshotId: { } snapshotId }) return;
             var json = await db.IqrSourceSnapshots.AsNoTracking().Where(r => r.Id == snapshotId).Select(r => r.EvidenceJson).FirstOrDefaultAsync(ct);
-            if (json is null) return;
-            using var document = System.Text.Json.JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("gatewayEvidence", out var element) || element.ValueKind != System.Text.Json.JsonValueKind.Object) return;
-            var evidence = element.Deserialize<GatewaySourceEvidence>(new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-            if (evidence?.Gateway is { Reviewed: true } gateway)
-                PermanentTestPlans.Register(GatewaySmokeDefinition(gateway, application));
+            if (json is null) return null;
+            GatewayDetection? gateway = null;
+            using (var document = JsonDocument.Parse(json))
+                if (document.RootElement.TryGetProperty("gatewayEvidence", out var element) && element.ValueKind == JsonValueKind.Object
+                    && element.Deserialize<GatewaySourceEvidence>(new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Gateway is { Reviewed: true } reviewed)
+                    gateway = reviewed;
+            GatewaySeedBySnapshot[snapshotId] = gateway;
+            return gateway;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { /* never fails the reader */ }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; /* never fails the reader */ }
     }
 
     /// <summary>2026-12-14 (Story closure check): every recorded result of the project's gateway smoke plan (seeded key, or the plan's name) —

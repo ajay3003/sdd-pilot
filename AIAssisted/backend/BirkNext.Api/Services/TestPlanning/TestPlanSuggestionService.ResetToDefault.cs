@@ -21,7 +21,7 @@ public sealed partial class TestPlanSuggestionService
         var plan = Read(row);
         var key = plan.SeedKey ?? plan.PermanentKey
             ?? throw new TestPlanException(409, "not-seeded", "Bare testplaner fra BirkNext kan tilbakestilles til BirkNext-standard.");
-        var d = (definition?.Key == key ? definition : null) ?? DefinitionByKey(key)
+        var d = (definition?.Key == key ? definition : null) ?? await DefinitionByKeyAsync(plan.ProjectKey, key, ct)
             ?? throw new TestPlanException(404, "seed-unknown", "BirkNext har ikke lenger denne plandefinisjonen.");
         await PermanentGate.WaitAsync(ct);
         try

@@ -40,7 +40,7 @@ public sealed partial class TestPlanSuggestionService
     public async Task<TestPlanDraft> RefetchSeededPlanAsync(string projectKey, string definitionKey, string actor, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        var d = DefinitionByKey(definitionKey)
+        var d = await DefinitionByKeyAsync(key, definitionKey, ct)
             ?? throw new TestPlanException(404, "seed-unknown", "BirkNext har ingen seedet testplan med denne nøkkelen.");
         if (d.Protected) throw new TestPlanException(409, "seed-protected", "Felles testplaner fra BirkNext kan ikke slettes, så de hentes aldri på nytt.");
         var facts = await ImportFactsAsync(key, ct);

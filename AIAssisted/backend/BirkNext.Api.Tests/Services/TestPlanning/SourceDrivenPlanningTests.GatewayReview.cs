@@ -15,8 +15,9 @@ namespace BirkNext.Api.Tests.Services.TestPlanning;
 
 /// <summary>
 /// 2026-12-14: Gateway Review seeds «Proxy røyktest» for a project whose import has a reviewed gateway — through the shared seeding (add-missing
-/// only, never a second copy, not protected, editable) — and the Testplans view judges its cases against a check run. A unique application key
-/// keeps the runtime-registered definition away from the M2LB seeding tests.
+/// only, never a second copy, not protected, editable) — and the Testplans view judges its cases against a check run. The definition is
+/// tool-seeded (built from the import's gateway evidence, like «Meldinger røyktest»), never added to the embedded definitions. A unique
+/// application key keeps the seeded plan away from the M2LB seeding tests.
 /// </summary>
 public sealed partial class SourceDrivenPlanningTests
 {
@@ -62,7 +63,11 @@ public sealed partial class SourceDrivenPlanningTests
         plan.PermanentKey.Should().BeNull("a seeded plan is not protected: it can be edited, archived and deleted");
         plan.DeliveryLabel.Should().Be("Shop Proxy (YARP)");
 
-        var definition = PermanentTestPlans.All.Single(d => d.Key == key);
+        PermanentTestPlans.All.Should().NotContain(d => d.Key == key, "the smoke plan is tool-seeded from the import, not registered with the embedded plans");
+        var state = (await x.Plans.SeedPlansAsync(project, default)).Single(s => s.Definition.Key == key);
+        state.Plan!.Id.Should().Be(plan.Id, "the seed engine (api/seeds, Seeded content) finds the seeded plan by its stable key");
+        state.MissingCases.Should().Be(0);
+        var definition = state.Definition;
         definition.Protected.Should().BeFalse();
         definition.Automated.Should().BeTrue();
         definition.Tools.Should().Contain(CaseTools.GatewayReview);
@@ -104,5 +109,32 @@ public sealed partial class SourceDrivenPlanningTests
         await using var db = Context();
         var x = Services(db);
         (await x.Plans.GatewayCheckedPlansAsync(project, null, default)).Should().BeEmpty();
+        (await x.Plans.SeedPlansAsync(project, default)).Should().NotContain(s => s.Definition.Key == TestPlanSuggestionService.GatewaySmokeKey("gw-none-seed"));
+    }
+
+    [Fact]
+    public async Task A_deleted_smoke_plan_is_fetched_again_and_resets_to_default_through_the_seed_engine()
+    {
+        const string application = "gw-shop-refetch";
+        var project = await ImportGatewayApplicationAsync("import-gw-shop-refetch", ShopProxy(), application);
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var key = TestPlanSuggestionService.GatewaySmokeKey(application);
+        var original = await x.Plans.DraftAsync((await SeededPlansAsync(db)).Single(p => p.SeedKey == key).Id, default);
+
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Active);
+        await x.Plans.ArchiveAsync(original.Id, new TestPlanLifecycleRequest(original.Revision), "tester", default);
+        original = await x.Plans.DraftAsync(original.Id, default);
+        await x.Plans.DeleteAsync(original.Id, new DeleteTestPlanRequest(original.Revision, original.PlanName), "tester", default);
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Deleted);
+
+        var fresh = await x.Plans.RefetchSeededPlanAsync(project, key, "tester", default);
+        fresh.Id.Should().NotBe(original.Id);
+        (fresh.SeedKey, fresh.PlanName, fresh.Cases.Count).Should().Be((key, "Proxy røyktest", 8));
+
+        var reset = await x.Plans.ResetSeedPlanToDefaultAsync(project, key, "tester", default);
+        reset.Plan.Id.Should().Be(fresh.Id, "reset finds the tool-seeded definition from the project's import");
+        (await x.Plans.RestoreMissingSeedPlanAsync(project, key, "tester", default)).Should().Be(0, "nothing is missing after a reset");
     }
 }
