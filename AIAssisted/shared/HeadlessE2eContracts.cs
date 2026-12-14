@@ -28,7 +28,25 @@ public static class HeadlessE2eNames
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum HeadlessE2eStatus { Bestatt, Feilet, Blokkert, IkkeKjort, IkkeDekket }
+public enum HeadlessE2eStatus { Bestatt, Feilet, Blokkert, IkkeKjort, IkkeDekket,
+    /// <summary>Integration flows: a stage with no API BirkNext can read («Ikke observerbar», Ikke vurdert) — never green, never red.</summary>
+    IkkeObserverbar,
+    /// <summary>Integration flows: a stage after the one that stopped the chain («Ikke nådd»).</summary>
+    IkkeNadd }
+
+public static class HeadlessE2eIntegrationNames
+{
+    public const string Category = "Integrasjon";
+    public const string ChildReference = "{oppsett:integrasjonsbarn}";
+    public const string ReporterReference = "{oppsett:innsender}";
+    public const string ChildVariable = "E2E_INTEGRATION_CHILD_PID";
+    /// <summary>The variables the nightly step maps from the variable group (names only; secret ones are marked secret in the group).</summary>
+    public static readonly IReadOnlyList<(string Name, bool Secret)> Variables =
+    [
+        ("IDPORTEN_TEST_CLIENT_ID", false), ("IDPORTEN_TEST_CLIENT_SECRET", true), ("IDPORTEN_TEST_REDIRECT_URI", false), ("IDPORTEN_TEST_SCOPES", false),
+        ("IDPORTEN_TEST_REPORTER_PID", true), ("IDPORTEN_TEST_ACR", false), (ChildVariable, true),
+    ];
+}
 
 /// <summary>How far a prerequisite is established. Only <see cref="Verified"/> and <see cref="Found"/> are green; a user's word is not a verification.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -49,15 +67,42 @@ public sealed record HeadlessE2eSettingsView
     public string TestAccount { get; init; } = "";
     public string? TestAccountFromUnattendedLogin { get; init; }
     public HeadlessE2eTargetInput? Target { get; init; }
-    /// <summary>Always true in the proof of concept: only flows that read are generated.</summary>
+    /// <summary>Always true for flows from saved calls: they only read. Integration flows are shipped by BirkNext and approved one by one.</summary>
     public bool ReadOnlyLocked { get; init; } = true;
+    /// <summary>Integration flows: the synthetic child (alias only, never its identifier) and whether the user marked it for integration flows.</summary>
+    public string IntegrationChild { get; init; } = "";
+    public bool IntegrationChildMarked { get; init; }
+    /// <summary>Integration flows: the synthetic ID-porten TEST reporter (alias only).</summary>
+    public string IntegrationReporter { get; init; } = "";
+    public IReadOnlyList<HeadlessE2eIdentityOption> IntegrationChildOptions { get; init; } = [];
+    public IReadOnlyList<HeadlessE2eIdentityOption> IntegrationReporterOptions { get; init; } = [];
+    /// <summary>Altinn apps approved for this BirkNext (backend AltinnTesting:ApprovedApps); an integration flow is generated only for these.</summary>
+    public IReadOnlyList<string> ApprovedAltinnApps { get; init; } = [];
     public bool RoleConfirmedByUser { get; init; }
     public string WorkingFolder { get; init; } = "";
     public string? GitVersion { get; init; }
     public bool CredentialManagerFound { get; init; }
 }
 
-public sealed record HeadlessE2eSettingsUpdate(string RepositoryUrl, string TargetBranch, string VariableGroup, string? TestAccount, HeadlessE2eTargetInput? Target, bool RoleConfirmedByUser);
+/// <summary>Null integration values keep what is saved.</summary>
+public sealed record HeadlessE2eSettingsUpdate(string RepositoryUrl, string TargetBranch, string VariableGroup, string? TestAccount, HeadlessE2eTargetInput? Target, bool RoleConfirmedByUser,
+    string? IntegrationChild = null, bool? IntegrationChildMarked = null, string? IntegrationReporter = null);
+
+/// <summary>A synthetic Altinn identity BirkNext knows (Test Data › Altinn): alias and label, never the identifier.</summary>
+public sealed record HeadlessE2eIdentityOption(string Alias, string Label);
+
+/// <summary>One stage of an integration flow as «Flyter» shows it.</summary>
+public sealed record HeadlessE2eStageView(int Number, string Name, string Kind, string System, string Identity, bool Observable, string Expectation)
+{
+    public bool ChangesData { get; init; }
+    /// <summary>«10 min»; null for a stage that does not wait.</summary>
+    public string? WaitLimit { get; init; }
+    /// <summary>The limit is BirkNext's default, not measured («antatt»).</summary>
+    public bool WaitAssumed { get; init; }
+    public string? WaitSource { get; init; }
+    public string? Follows { get; init; }
+    public string? NotObservableReason { get; init; }
+}
 
 public sealed record HeadlessE2eInputView(string Key, string Description, string Reference, string? Value, string? Problem);
 public sealed record HeadlessE2eStepView(int Number, string Name, string ApiArea, string Kind, string Method, string Path, string? OperationName, string? Document,
@@ -103,6 +148,15 @@ public sealed record HeadlessE2eFlowView(string FlowId, string Name, string Desc
     public HeadlessE2eStatus? LastResult { get; init; }
     public string? LastResultCause { get; init; }
     public DateTimeOffset? LastResultAt { get; init; }
+    /// <summary>Integration flow (category «Integrasjon»): stages instead of steps, runs nightly only, changes data in TT02/QA.</summary>
+    public bool IsIntegration { get; init; }
+    public IReadOnlyList<HeadlessE2eStageView> Stages { get; init; } = [];
+    /// <summary>«Endrer data i TT02/QA: …»; null for a flow that only reads.</summary>
+    public string? ChangesDataText { get; init; }
+    /// <summary>How the run is followed through the chain (or why it cannot carry a run reference).</summary>
+    public string? RunReference { get; init; }
+    /// <summary>«2 av 7 stadier kan observeres».</summary>
+    public string? Coverage { get; init; }
 }
 
 /// <summary>A saved real call (AQR › Real calls) offered for a new flow. <see cref="Refusal"/> says why it cannot be a step (it changes data …).</summary>
@@ -120,7 +174,8 @@ public sealed record HeadlessE2eProposeResult(bool Created, string Message, Head
 public sealed record HeadlessE2eFlowEdit(string Name, string Description, string RequiredRole, IReadOnlyList<HeadlessE2eStepEdit> Steps, IReadOnlyList<HeadlessE2eInputBinding> Inputs);
 public sealed record HeadlessE2eStepEdit(string Key, string Name, IReadOnlyList<bool> Checks);
 public sealed record HeadlessE2eInputBinding(string Key, string Reference);
-public sealed record HeadlessE2eApproveRequest(string ApprovedBy);
+/// <summary><see cref="ConfirmCreatesData"/>: the approver ticked «Denne flyten oppretter data» (required for an integration flow).</summary>
+public sealed record HeadlessE2eApproveRequest(string ApprovedBy, bool ConfirmCreatesData = false);
 public sealed record HeadlessE2eFlowActionResult(bool Ok, string Message, HeadlessE2eFlowView? Flow, IReadOnlyList<string> Problems);
 
 /// <summary>A Test Data value an input can read: «{testdata:alias/row/field}», a label and the (synthetic QA) value.</summary>
@@ -130,7 +185,11 @@ public sealed record HeadlessE2eTestDataOption(string Reference, string Label, s
 public enum HeadlessE2eFileChangeKind { Added, Changed, Removed, Unchanged }
 
 public sealed record HeadlessE2eFileDiff(string Path, HeadlessE2eFileChangeKind Kind, bool InLibrary, string Diff, bool Truncated);
-public sealed record HeadlessE2eFlowChangeView(string FlowId, string Name, string Change);
+public sealed record HeadlessE2eFlowChangeView(string FlowId, string Name, string Change)
+{
+    /// <summary>An integration flow: runs nightly only and changes data in TT02/QA.</summary>
+    public bool IsIntegration { get; init; }
+}
 public sealed record HeadlessE2eDriftView(string Path, string Text, bool InLibrary);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -170,8 +229,18 @@ public sealed record HeadlessE2eSendResult
 
 public sealed record HeadlessE2eImportRequest(string FileName, string ContentBase64);
 
-public sealed record HeadlessE2eStepResultView(int Number, string Name, HeadlessE2eStatus Status, string Detail);
-public sealed record HeadlessE2eFlowResultView(string FlowId, string Name, HeadlessE2eStatus Status, string? Cause, string Message, IReadOnlyList<HeadlessE2eStepResultView> Steps);
+public sealed record HeadlessE2eStepResultView(int Number, string Name, HeadlessE2eStatus Status, string Detail)
+{
+    /// <summary>Integration stages: the reference followed («inst-1a2b3c4d») and the time the stage used («12 s»), when the run wrote them.</summary>
+    public string? Reference { get; init; }
+    public string? Elapsed { get; init; }
+}
+public sealed record HeadlessE2eFlowResultView(string FlowId, string Name, HeadlessE2eStatus Status, string? Cause, string Message, IReadOnlyList<HeadlessE2eStepResultView> Steps)
+{
+    public bool IsIntegration { get; init; }
+    /// <summary>Integration flows: «2 av 7 stadier observert» — the rest are «Ikke observerbar» and not part of Bestått.</summary>
+    public string? Coverage { get; init; }
+}
 
 public sealed record HeadlessE2eRunView
 {

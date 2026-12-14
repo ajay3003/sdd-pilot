@@ -14,7 +14,8 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 /// <summary>
 /// 2026-12-14 Headless E2E phase 2: the flows BirkNext ships, under the one seeding rule — added once (add missing only), editable and deletable
 /// like any flow, a delete stays deleted until «Gjenopprett manglende», «Tilbakestill» puts BirkNext's content back (flows a person made are kept).
-/// A seeded flow is approved as shipped; an edit makes it an «Utkast» until it is approved again.
+/// A seeded flow that only reads is approved as shipped; an edit makes it an «Utkast» until it is approved again. A seeded integration flow
+/// (it creates data in TT02/QA) ships as an «Utkast»: a person approves it, ticking «Denne flyten oppretter data».
 /// </summary>
 public static class HeadlessE2eFlowSeeds
 {
@@ -23,11 +24,13 @@ public static class HeadlessE2eFlowSeeds
     public static IReadOnlyList<(string SeedId, HeadlessE2eDraftFlow Draft)> All { get; } =
         [.. HeadlessE2eSeedFlows.All.Select(f => (f.FlowId, HeadlessE2eDraftFlow.From(f)))];
 
-    public static HeadlessE2eFlowRecord Record(string seedId, HeadlessE2eDraftFlow draft, DateTimeOffset now) => new()
-    {
-        Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now,
-        ApprovedBy = ApprovedBy, ApprovedAt = now, ApprovedHash = draft.ContentHash(),
-    };
+    public static HeadlessE2eFlowRecord Record(string seedId, HeadlessE2eDraftFlow draft, DateTimeOffset now) => draft.Integration is null
+        ? new()
+        {
+            Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now,
+            ApprovedBy = ApprovedBy, ApprovedAt = now, ApprovedHash = draft.ContentHash(),
+        }
+        : new() { Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now };
 
     /// <summary>Adds every shipped flow that was never added (a deleted one stays deleted). Returns how many were added.</summary>
     public static int Ensure(HeadlessE2eStore store, DateTimeOffset now)
@@ -70,7 +73,7 @@ public static class HeadlessE2eFlowSeeds
         return added;
     }
 
-    /// <summary>«Tilbakestill til standard»: BirkNext's shipped flows again, approved as shipped; flows a person made are kept.</summary>
+    /// <summary>«Tilbakestill til standard»: BirkNext's shipped flows again, as shipped (read flows approved, integration flows as an «Utkast»); flows a person made are kept.</summary>
     public static int Reset(HeadlessE2eStore store, DateTimeOffset now)
     {
         store.Update(s =>

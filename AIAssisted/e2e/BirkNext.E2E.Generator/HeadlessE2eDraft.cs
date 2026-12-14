@@ -36,7 +36,8 @@ public sealed record HeadlessE2eDraftFlow(
     E2eClassification Classification,
     IReadOnlyList<E2eInput> Inputs,
     IReadOnlyList<HeadlessE2eDraftStep> Steps,
-    IReadOnlyList<E2eNotCoveredStep>? NotCovered = null)
+    IReadOnlyList<E2eNotCoveredStep>? NotCovered = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] E2eIntegration? Integration = null)
 {
     private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web) { WriteIndented = false };
 
@@ -44,9 +45,12 @@ public sealed record HeadlessE2eDraftFlow(
     public E2eFlow ToFlow()
     {
         var steps = Steps.Select((s, i) => s.Step with { Number = i + 1, Checks = [.. s.Checks.Where(c => c.Enabled).Select(c => c.Check)] }).ToList();
-        var used = steps.SelectMany(s => new[] { s.Path, s.Document, s.VariablesJson }.Concat(s.Checks.Select(c => c.Expected)))
+        var reads = Integration?.Stages.Select(s => s.Read).OfType<E2eStep>() ?? [];
+        var used = steps.Concat(reads).SelectMany(s => new[] { s.Path, s.Document, s.VariablesJson }.Concat(s.Checks.Select(c => c.Expected)))
             .SelectMany(t => E2eValues.Expressions(t)).Where(e => e.Kind == "input").Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
-        return new E2eFlow(FlowId, Name, Description, RequiredRole, Classification, [.. Inputs.Where(i => used.Contains(i.Key))], steps, NotCovered);
+        // An integration flow's Start reads the child and the reporter by key.
+        if (Integration is { } integration) used.UnionWith([integration.Altinn.ChildInput, integration.Altinn.ReporterInput]);
+        return new E2eFlow(FlowId, Name, Description, RequiredRole, Classification, [.. Inputs.Where(i => used.Contains(i.Key))], steps, NotCovered, Integration);
     }
 
     /// <summary>A content hash of <see cref="ToFlow"/>: an approval holds for exactly this content; any edit makes the flow a draft again.</summary>
@@ -56,7 +60,7 @@ public sealed record HeadlessE2eDraftFlow(
     public static HeadlessE2eDraftFlow From(E2eFlow flow) => new(flow.FlowId, flow.Name, flow.Description, flow.RequiredRole, flow.Classification, flow.Inputs,
         [.. flow.Steps.OrderBy(s => s.Number).Select(s => new HeadlessE2eDraftStep($"s{s.Number}", s with { Checks = [] },
             [.. s.Checks.Select(c => new HeadlessE2eDraftCheck(c, true, "Levert med flyten"))]))],
-        flow.NotCovered);
+        flow.NotCovered, flow.Integration);
 }
 
 /// <summary>Where a flow came from (the «Kilde» column).</summary>

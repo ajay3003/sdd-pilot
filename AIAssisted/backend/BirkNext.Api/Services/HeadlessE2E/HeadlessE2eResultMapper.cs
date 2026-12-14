@@ -13,6 +13,9 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 /// hidden); skipped without the marker → Ikke kjørt; a run that did not finish (error, timeout, aborted) → Feilet, since it proves nothing.
 /// Steps come from the <c>BIRKNEXT-STEP</c> lines in the test output; a step without a line is «Ikke kjørt», never Bestått on its own,
 /// except for a passed flow (every step ran and passed by construction). Steps of the business flow with no API are «Ikke dekket».
+/// Integration flows: one row per stage. A stage with no readable API is «Ikke observerbar» (never Bestått, even in a passed flow); a stage after
+/// the one that stopped the chain is «Ikke nådd»; a time-out is Blokkert with the cause «Tidsavbrudd». Each row keeps the reference the run
+/// followed and the time the stage used.
 /// </summary>
 public static class HeadlessE2eResultMapper
 {
@@ -25,8 +28,22 @@ public static class HeadlessE2eResultMapper
         E2eBlockCause.Role => "Rolle",
         E2eBlockCause.QaUnreachable => "QA ikke tilgjengelig",
         E2eBlockCause.Environment => "Miljø",
+        E2eBlockCause.Timeout => "Tidsavbrudd",
+        E2eBlockCause.TestData => "Testdata",
         _ => "Ukjent",
     };
+
+    public static string StageKindText(E2eStageKind kind) => kind switch
+    {
+        E2eStageKind.Start => "Start",
+        E2eStageKind.WaitUntil => "Vent til",
+        E2eStageKind.Follow => "Følg",
+        _ => "Les",
+    };
+
+    /// <summary>«2 av 7 stadier kan observeres» — the others are «Ikke observerbar» and not part of Bestått.</summary>
+    public static string CoverageText(E2eIntegration integration) =>
+        $"{integration.Stages.Count(s => s.Observable)} av {integration.Stages.Count} stadier kan observeres";
 
     /// <param name="messages">Extra output per TRX test name (<see cref="TrxTextMessages"/>): the lines a runner wrote as <c>TextMessages</c>
     /// instead of <c>StdOut</c> (xUnit v3's own TRX writer does so for the test output helper). Read only for the step lines.</param>
@@ -48,7 +65,8 @@ public static class HeadlessE2eResultMapper
         }
         foreach (var missing in flows.Where(f => results.All(r => r.FlowId != f.FlowId)))
             results.Add(new(missing.FlowId, missing.Name, HeadlessE2eStatus.IkkeKjort, null, NotInFile,
-                [.. Steps(missing, [], HeadlessE2eStatus.IkkeKjort)]));
+                [.. Steps(missing, [], HeadlessE2eStatus.IkkeKjort)])
+            { IsIntegration = missing.Integration is not null, Coverage = missing.Integration is { } i ? CoverageText(i) : null });
         var warnings = preview.Warnings.ToList();
         if (other > 0) warnings.Add($"{other} resultat(er) i filen hører ikke til en kjent flyt og er ikke vist.");
         return new HeadlessE2eRunView
@@ -97,16 +115,28 @@ public static class HeadlessE2eResultMapper
         HeadlessE2eStatus status;
         string? cause = null;
         string message;
-        if (execution.ExecutionState == "Completed" && execution.Result == "Passed") { status = HeadlessE2eStatus.Bestatt; message = "Bestått."; }
+        if (execution.ExecutionState == "Completed" && execution.Result == "Passed")
+        {
+            status = HeadlessE2eStatus.Bestatt;
+            message = flow.Integration is { } passed && passed.Stages.Count(s => !s.Observable) is var unobserved and > 0
+                ? $"Bestått for de {passed.Stages.Count(s => s.Observable)} stadiene som kan observeres. {unobserved} stadier er ikke observerbare (Ikke vurdert)."
+                : "Bestått.";
+        }
         else if (execution.ExecutionState == "Completed" && execution.Result == "Failed") { status = HeadlessE2eStatus.Feilet; message = FirstLine(execution.ErrorMessage) ?? "Feilet."; }
         else if (execution.ExecutionState == "NotExecuted" && blocked is { } b) { status = HeadlessE2eStatus.Blokkert; cause = CauseText(b.Cause); message = b.Sentence; }
         else if (execution.ExecutionState == "NotExecuted") { status = HeadlessE2eStatus.IkkeKjort; message = FirstLine(execution.ErrorMessage) is { } why ? $"Hoppet over: {why}" : "Ikke kjørt."; }
         else { status = HeadlessE2eStatus.Feilet; message = $"Kjøringen ble ikke fullført ({execution.ExecutionState}); det beviser ingenting."; }
-        return new(flow.FlowId, flow.Name, status, cause, message, [.. Steps(flow, lines.Where(l => l.FlowId == flow.FlowId).ToList(), status)]);
+        return new(flow.FlowId, flow.Name, status, cause, message, [.. Steps(flow, lines.Where(l => l.FlowId == flow.FlowId).ToList(), status)])
+        { IsIntegration = flow.Integration is not null, Coverage = flow.Integration is { } i ? CoverageText(i) : null };
     }
 
     private static IEnumerable<HeadlessE2eStepResultView> Steps(E2eFlow flow, List<(string FlowId, int Number, E2eOutcome Outcome, string Detail)> lines, HeadlessE2eStatus flowStatus)
     {
+        if (flow.Integration is { } integration)
+        {
+            foreach (var stage in integration.Stages.OrderBy(s => s.Number)) yield return Stage(stage, lines, flowStatus);
+            yield break;
+        }
         foreach (var step in flow.Steps.OrderBy(s => s.Number))
         {
             if (lines.LastOrDefault(l => l.Number == step.Number) is { FlowId: not null } line)
@@ -120,11 +150,29 @@ public static class HeadlessE2eResultMapper
             yield return new(n.Number, n.Name, HeadlessE2eStatus.IkkeDekket, n.Reason);
     }
 
+    private static HeadlessE2eStepResultView Stage(E2eStage stage, List<(string FlowId, int Number, E2eOutcome Outcome, string Detail)> lines, HeadlessE2eStatus flowStatus)
+    {
+        if (lines.LastOrDefault(l => l.Number == stage.Number) is { FlowId: not null } line)
+        {
+            var status = Status(line.Outcome);
+            // A stage BirkNext cannot read is never green, whatever the line says.
+            if (!stage.Observable && status == HeadlessE2eStatus.Bestatt) status = HeadlessE2eStatus.IkkeObserverbar;
+            var (text, reference, elapsed) = E2eMarkers.ParseStageDetail(line.Detail.Replace('∕', '/').Replace('¦', '|'));
+            return new(stage.Number, stage.Name, status, text) { Reference = reference, Elapsed = elapsed };
+        }
+        if (!stage.Observable) return new(stage.Number, stage.Name, HeadlessE2eStatus.IkkeObserverbar, $"Ikke observerbar (Ikke vurdert): {stage.NotObservableReason}");
+        return flowStatus == HeadlessE2eStatus.Bestatt
+            ? new(stage.Number, stage.Name, HeadlessE2eStatus.Bestatt, "Bestått (testen bestod; ingen stadielinje i filen).")
+            : new(stage.Number, stage.Name, HeadlessE2eStatus.IkkeKjort, "Ingen stadielinje i filen.");
+    }
+
     private static HeadlessE2eStatus Status(E2eOutcome outcome) => outcome switch
     {
         E2eOutcome.Passed => HeadlessE2eStatus.Bestatt,
         E2eOutcome.Failed => HeadlessE2eStatus.Feilet,
         E2eOutcome.Blocked => HeadlessE2eStatus.Blokkert,
+        E2eOutcome.NotReached => HeadlessE2eStatus.IkkeNadd,
+        E2eOutcome.NotObservable => HeadlessE2eStatus.IkkeObserverbar,
         _ => HeadlessE2eStatus.IkkeKjort,
     };
 

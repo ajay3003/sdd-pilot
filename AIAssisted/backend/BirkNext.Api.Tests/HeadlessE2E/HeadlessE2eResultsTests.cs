@@ -54,7 +54,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
         var result = await Import(Trx("Passed", null, Step(1, E2eOutcome.Passed, "200 OK"), Step(2, E2eOutcome.Passed, "200 OK"), Step(3, E2eOutcome.Passed, "200 OK"), Step(4, E2eOutcome.Passed, "200 OK")));
 
         result.Imported.Should().BeTrue(result.Message);
-        var flow = result.Run!.Flows.Single();
+        var flow = result.Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.Bestatt);
         flow.Steps.Where(s => s.Number <= 4).Should().OnlyContain(s => s.Status == HeadlessE2eStatus.Bestatt);
         flow.Steps.Single(s => s.Number == 5).Status.Should().Be(HeadlessE2eStatus.IkkeDekket);
@@ -78,7 +78,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
 
         result.Imported.Should().BeTrue(result.Message);
         result.Run!.OtherResults.Should().Be(0);
-        var flow = result.Run.Flows.Single();
+        var flow = result.Run.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.Blokkert, "a skipped test with BLOKKERT[sign-in] is Blokkert, never Feilet");
         flow.Cause.Should().Be("Innlogging");
         flow.Message.Should().Contain("E2E_TEST_PASSWORD er ikke satt");
@@ -95,7 +95,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
         var message = "Steg 2 «Hent barnet»: Sjekken «birkId er B022-0059» feilet: fant B022-0098.";
         var result = await Import(Trx("Failed", message, Step(1, E2eOutcome.Passed, "200 OK"), Step(2, E2eOutcome.Failed, "fant B022-0098"), Step(3, E2eOutcome.NotRun, "ikke kjørt"), Step(4, E2eOutcome.NotRun, "ikke kjørt")));
 
-        var flow = result.Run!.Flows.Single();
+        var flow = result.Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.Feilet);
         flow.Message.Should().Be(message);
         flow.Steps.Select(s => s.Status).Should().Equal(HeadlessE2eStatus.Bestatt, HeadlessE2eStatus.Feilet, HeadlessE2eStatus.IkkeKjort, HeadlessE2eStatus.IkkeKjort, HeadlessE2eStatus.IkkeDekket);
@@ -107,7 +107,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
         var reason = E2eMarkers.SkipReason(E2eBlockCause.Role, "Steg 1: QA svarte 403. testbruker01 mangler rollen Hovedsaksbehandler.");
         var result = await Import(Trx("NotExecuted", reason, Step(1, E2eOutcome.Blocked, "403"), Step(2, E2eOutcome.NotRun, "ikke kjørt")));
 
-        var flow = result.Run!.Flows.Single();
+        var flow = result.Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.Blokkert);
         flow.Cause.Should().Be("Rolle");
         flow.Message.Should().Contain("403");
@@ -126,13 +126,13 @@ public sealed class HeadlessE2eResultsTests : IDisposable
     public async Task Every_blocked_cause_keeps_its_name(E2eBlockCause cause, string text)
     {
         var result = await Import(Trx("NotExecuted", E2eMarkers.SkipReason(cause, "Årsaken med ord.")));
-        result.Run!.Flows.Single().Should().Match<HeadlessE2eFlowResultView>(f => f.Status == HeadlessE2eStatus.Blokkert && f.Cause == text && f.Message == "Årsaken med ord.");
+        result.Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().Match<HeadlessE2eFlowResultView>(f => f.Status == HeadlessE2eStatus.Blokkert && f.Cause == text && f.Message == "Årsaken med ord.");
     }
 
     [Fact]
     public async Task A_skipped_test_without_the_marker_is_not_run_not_blocked()
     {
-        var flow = (await Import(Trx("NotExecuted", "Skipped by filter"))).Run!.Flows.Single();
+        var flow = (await Import(Trx("NotExecuted", "Skipped by filter"))).Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.IkkeKjort);
         flow.Cause.Should().BeNull();
     }
@@ -143,7 +143,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
     [InlineData("Aborted")]
     public async Task A_run_that_did_not_finish_is_Feilet_never_greener(string outcome)
     {
-        var flow = (await Import(Trx(outcome, null, Step(1, E2eOutcome.Passed, "200 OK")))).Run!.Flows.Single();
+        var flow = (await Import(Trx(outcome, null, Step(1, E2eOutcome.Passed, "200 OK")))).Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.Feilet);
         flow.Steps.Skip(1).Where(s => s.Status != HeadlessE2eStatus.IkkeDekket).Should().OnlyContain(s => s.Status == HeadlessE2eStatus.IkkeKjort);
     }
@@ -152,7 +152,7 @@ public sealed class HeadlessE2eResultsTests : IDisposable
     public async Task A_flow_missing_from_the_file_is_not_run_and_only_trx_files_are_accepted()
     {
         var other = Trx("Passed", null).Replace(Fqn, "Somebody.Else");
-        var flow = (await Import(other)).Run!.Flows.Single();
+        var flow = (await Import(other)).Run!.Flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Status.Should().Be(HeadlessE2eStatus.IkkeKjort);
         flow.Message.Should().Be("Flyten er ikke med i filen.");
 

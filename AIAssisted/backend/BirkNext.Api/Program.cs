@@ -899,7 +899,8 @@ builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE
     sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),
     () => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>().View().TestIdentity,
     () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGitInstallation.Of(sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect()),
-    sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>()));
+    sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>(),
+    () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eAltinnFacts.Of(sp.GetRequiredService<BirkNext.Api.Services.AltinnTesting.AltinnTestingOptions>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();

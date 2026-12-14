@@ -1,4 +1,5 @@
 using BirkNext.Api.Services.HeadlessE2E;
+using BirkNext.E2E.Generator;
 using BirkNext.HeadlessE2E;
 using FluentAssertions;
 
@@ -67,7 +68,7 @@ public sealed class HeadlessE2eSettingsTests : IDisposable
     [Fact]
     public void The_flow_reads_B022_0059_from_Test_Data()
     {
-        var flow = _f.Service.FlowViews().Single();
+        var flow = _f.Service.FlowViews().Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
         flow.Name.Should().Be("Barneprofil");
         flow.Classification.Should().Be("Leser bare");
         flow.Inputs.Single(i => i.Key == "child.birkId").Value.Should().Be("B022-0059");

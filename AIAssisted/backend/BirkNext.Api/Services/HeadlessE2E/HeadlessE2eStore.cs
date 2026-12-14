@@ -24,6 +24,11 @@ public sealed record HeadlessE2eState
     public List<HeadlessE2eFlowRecord> Flows { get; init; } = [];
     /// <summary>The seed flows BirkNext has added once (the seeding rule: a deleted seed is not added again until «Gjenopprett manglende»).</summary>
     public List<string> AppliedSeeds { get; init; } = [];
+    /// <summary>Integration flows: the synthetic child (Test Data › Altinn alias; never its identifier), whether the user marked it as reserved for
+    /// integration flows (an ordinary QA child is never used), and the synthetic ID-porten TEST reporter.</summary>
+    public string IntegrationChild { get; init; } = "";
+    public bool IntegrationChildMarked { get; init; }
+    public string IntegrationReporter { get; init; } = "";
 }
 
 /// <summary>
