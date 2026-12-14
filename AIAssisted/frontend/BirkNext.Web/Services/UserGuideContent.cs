@@ -43,7 +43,7 @@ public static class UserGuideContent
         new("how-to-manual-test", "Slik tester du manuelt", HowTo, "slik tester du manuelt steg for steg testerreise how to manual test step by step journey import find plan write approve run retest report export azure devops share json archive move tester beginner brukerhistorier user stories ny import new import fullført nå",
             "mt-import", "mt-find", "mt-plan", "mt-write", "mt-approve", "mt-environment", "mt-run", "mt-retest", "mt-report", "mt-export", "mt-share", "mt-tidy", "mt-changes", "mt-stories", "mt-after-import"),
         new("how-to-technical-test", "Slik tester du teknisk", HowTo, "finn qa-adressene fra terraform qa adresser infrastruktur slik tester du teknisk steg for steg testerreise verktøy innlogging how to technical test step by step journey verktøy tools api graphql rest sign-in auth client credentials api key token proxy attended unattended integration performance frontend pipeline trivy msdo dependency renovate developer report export lukke brukerhistorie lukkesjekk story closure check close user story",
-            "tt-import", "tt-overview", "tt-find", "tt-plan", "tt-environment", "tt-signin", "tt-plans", "tt-aqr", "tt-iqr", "tt-ptr", "tt-fqr", "tt-pipeline", "tt-dependency", "tt-developer", "tt-results", "tt-export", "tt-trouble", "tt-stories", "tt-after-import", "finn-qa-adresser", "tt-story-closure"),
+            "tt-import", "tt-overview", "tt-find", "tt-plan", "tt-environment", "tt-signin", "tt-plans", "tt-aqr", "tt-iqr", "tt-ptr", "tt-fqr", "tt-pipeline", "tt-messaging", "tt-dependency", "tt-developer", "tt-results", "tt-export", "tt-trouble", "tt-stories", "tt-after-import", "finn-qa-adresser", "tt-story-closure"),
         new("how-to-testplans", "Alle typer testplaner, og slik kjører du de automatiserte", HowTo, "alle typer testplaner automatiserte før etter kjøring testdata testplan kinds seeded protected felles shared archived automated before after run check test data testdata birkid anand us 52881 us 51990 kode 6/7 skolenærvær renovate ytelsestest sikkerhetstest personverntest universell utforming",
             "tp-kinds", "tp-seeded", "tp-testdata", "tp-automated", "tp-lifecycle", "tp-always"),
         new("overview", "What BirkNext does", GettingStarted, "introduction home purpose quick start tasks"),
@@ -108,6 +108,9 @@ public static class UserGuideContent
             "pipeline-review-test-runs", "pipeline-review-security", "pipeline-review-testplans"),
         new("robusthet", "Robusthet (Resilience)", Reviews, "robusthet resilience retry retries timeout tidsavbrudd circuit breaker kretsbryter backoff hedging dead-letter fallback polly http resilience standard resilience handler worst case verste ventetid treg nede slow down proxy gateway messaging wolverine verktøy",
             "robusthet-tabell", "robusthet-kjeder", "robusthet-funn"),
+        // 2026-12-14: Messaging Review (asynchronous messaging; Norwegian guide entry).
+        new("messaging", "Messaging Review", Reviews, "messaging meldinger asynkron wolverine service bus azure servicebus kø emne topic abonnement subscription dead letter feilkø dlq retry nytt forsøk outbox inbox idempotent duplikat stand-in røyktest meldinger røyktest håndterer handler terraform verktøy gateway review",
+            "messaging-review-handlers", "messaging-review-checks", "messaging-review-testplans", "messaging-vs-gateway"),
 
         new("documentation-drift", "Documentation Drift", Governance, "drift compare changes overview authored generated lineage consistent difference conflict", "drift-statuses"),
         new("readiness", "Readiness and review decisions", Governance, "readiness blockers ownership next action review decision"),

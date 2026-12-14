@@ -1,0 +1,228 @@
+@using BirkNext.MessagingReview
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.MessagingReviewPresentation
+
+@*
+    Messaging Review → Handlers (2026-12-14): read from source only, no network. Findings first (what to look at), then the message map, the
+    handlers with their effective error policy, the routes, the Terraform match per environment (production never shown) and what changed since
+    the previous import. Every fact carries its file:line (kit SourceRef).
+*@
+<div class="mr-handlers" data-testid="mr-handlers">
+    @{
+        var high = Review.Findings.Count(f => f.Severity == MessagingFindingSeverity.High);
+        var medium = Review.Findings.Count(f => f.Severity == MessagingFindingSeverity.Medium);
+        var notes = Review.Findings.Count - high - medium;
+    }
+    <StatusSummary Headline="@Headline" Status="@(high > 0 ? CheckState.Failed : medium > 0 ? CheckState.Warning : CheckState.Passed)" HeadlineTestId="mr-summary"
+                   Counts="@([new($"{Review.Handlers.Count} handlers", CheckState.Info, "Message handlers found in source", "mr-count-handlers"),
+                             new($"{Review.Messages.Count} message types", CheckState.Info, "Message types sent, routed or handled", "mr-count-messages"),
+                             new($"{high} high", high > 0 ? CheckState.Failed : CheckState.Passed, "Findings that can lose or duplicate messages", "mr-count-high"),
+                             new($"{medium} to check", medium > 0 ? CheckState.Warning : CheckState.Passed, "Findings a developer should look at", "mr-count-medium"),
+                             new($"{notes} notes", CheckState.Info, "Limits of what was read", "mr-count-notes")])"
+                   Note="Declared in source. Nothing here shows that a message was ever sent, retried or dead-lettered in a real environment." />
+
+    <section class="mr-section" aria-labelledby="mr-findings-h" data-testid="mr-findings">
+        <h2 id="mr-findings-h">Findings</h2>
+        @if (Review.Findings.Count == 0)
+        {
+            <p class="mr-muted" data-testid="mr-findings-none">No findings: every handler has an error policy, sends go through an outbox and the queues match Terraform.</p>
+        }
+        else
+        {
+            <CheckList Label="Messaging findings">
+                @foreach (var f in Review.Findings.Skip(_findingPage * P.PageSize).Take(P.PageSize))
+                {
+                    <CheckRow Label="@f.Title" Detail="@f.Detail" Status="@P.State(f.Severity)" StatusText="@P.Text(f.Severity)"
+                              StatusTooltip="@(f.Severity == MessagingFindingSeverity.High ? "Can lose or duplicate messages" : f.Severity == MessagingFindingSeverity.Medium ? "A developer should look at this" : "A limit or a note")"
+                              TechnicalId="@f.Kind.ToString()" TechnicalIdTooltip="The kind of finding" data-testid="mr-finding" data-kind="@f.Kind">
+                        <Actions>
+                            @foreach (var e in f.Evidence.Take(3)) { <SourceRef File="@e.File" Line="@e.Line" Note="@e.Note" /> }
+                        </Actions>
+                    </CheckRow>
+                }
+            </CheckList>
+            <Pagination Total="@Review.Findings.Count" PageSize="P.PageSize" Page="_findingPage" PageChanged="p => _findingPage = p" Label="Finding pages" Noun="findings" TestIdPrefix="mr-findings" />
+        }
+    </section>
+
+    @if (Changes is { } changes)
+    {
+        <Details Summary="@($"Changes since the previous import ({changes.Changes.Count})")" Open="@(changes.Changes.Count > 0)" data-testid="mr-changes"
+                 SummaryTitle="@($"Compared with {changes.PreviousArchive}, analysed {changes.PreviousAnalyzedAt.ToLocalTime():dd.MM.yyyy HH:mm}")">
+            @if (changes.Changes.Count == 0) { <p class="mr-muted">No messaging change since @changes.PreviousArchive.</p> }
+            else
+            {
+                <Table Caption="Messaging changes since the previous import" Compact="true">
+                    <thead><tr><th scope="col">Change</th><th scope="col">What</th><th scope="col">Detail</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in changes.Changes) { <tr data-testid="mr-change"><td>@c.Kind</td><td>@c.Subject</td><td>@c.Detail</td></tr> }
+                    </tbody>
+                </Table>
+            }
+        </Details>
+    }
+
+    <section class="mr-section" aria-labelledby="mr-map-h" data-testid="mr-map">
+        <h2 id="mr-map-h">Message map</h2>
+        <div class="mr-toolbar">
+            <SearchInput Label="Search messages, handlers and queues" Placeholder="Search messages, handlers, queues" Value="@_query" ValueChanged="Search" data-testid="mr-search" />
+            @if (Review.Services.Count > 1)
+            {
+                <Select Label="Service" Items="@ServiceItems" Value="@_service" ValueChanged="v => { _service = v; _handlerPage = 0; }" TestId="mr-service"
+                        Help="Show the handlers of one service." />
+            }
+        </div>
+        @{ var rows = P.Filter(Review.Messages, _query); }
+        @if (rows.Count == 0) { <p class="mr-muted" data-testid="mr-map-none">No message type matches.</p> }
+        else
+        {
+            <Table Caption="Message types: who sends them, where they go and who handles them" Compact="true" Zebra="true">
+                <thead><tr><th scope="col">Message</th><th scope="col">Sent by</th><th scope="col">Route</th><th scope="col">Handled by</th></tr></thead>
+                <tbody>
+                    @foreach (var m in rows.Skip(_mapPage * P.PageSize).Take(P.PageSize))
+                    {
+                        <tr data-testid="mr-message" data-message="@m.MessageType">
+                            <th scope="row" class="mr-type">@m.MessageType</th>
+                            <td>@Parties(m.Senders, "No sender in source")</td>
+                            <td>@if (m.Endpoints.Count == 0) { <span class="mr-muted" title="No explicit route: Wolverine routes it to a local queue by default">local queue</span> } else { @foreach (var e in m.Endpoints) { <div>@e</div> } }</td>
+                            <td>@Parties(m.Handlers, "No handler in this source")</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <Pagination Total="@rows.Count" PageSize="P.PageSize" Page="_mapPage" PageChanged="p => _mapPage = p" Label="Message pages" Noun="message types" TestIdPrefix="mr-map" />
+        }
+    </section>
+
+    <section class="mr-section" aria-labelledby="mr-handlers-h" data-testid="mr-handler-list">
+        <h2 id="mr-handlers-h">Handlers and their error policy
+            <Tooltip Text="The policy that applies to each handler: its own (attribute or Configure method), else its listener's, else the service's. «Default policy, not configured here» = the source sets none." Focusable="true"><Icon Name="IconName.QuestionmarkCircle" Label="More about this section" /></Tooltip>
+        </h2>
+        @{ var handlers = P.Filter(Review.Handlers, _query, _service); }
+        @if (handlers.Count == 0) { <p class="mr-muted">No handler matches.</p> }
+        else
+        {
+            <Table Caption="Handlers with their error policy, outbox, concurrency and idempotency" Compact="true">
+                <thead><tr><th scope="col">Handler</th><th scope="col">Error policy</th><th scope="col">Outbox</th><th scope="col">Runs</th><th scope="col">Run twice</th></tr></thead>
+                <tbody>
+                    @foreach (var h in handlers.Skip(_handlerPage * P.PageSize).Take(P.PageSize))
+                    {
+                        <tr data-testid="mr-handler" data-handler="@h.Name" data-configured="@(h.Policy.Configured ? "true" : "false")">
+                            <th scope="row"><div class="mr-type">@h.Name</div><div class="mr-small">@h.MessageType · @h.Service</div><SourceRef File="@h.Evidence.File" Line="@h.Evidence.Line" Note="handler" /></th>
+                            <td title="@P.PolicyTip(h.Policy)">
+                                @if (h.Policy.Configured) { <span data-testid="mr-policy">@h.Policy.Summary</span> }
+                                else { <Tag Text="@MessagingReviewText.DefaultPolicy" Color="UiColor.Warning" Wrap="true" Title="@P.PolicyTip(h.Policy)" data-testid="mr-policy-default" /> }
+                                @foreach (var r in h.Policy.Rules.Take(3)) { <div><SourceRef File="@r.Evidence.File" Line="@r.Evidence.Line" Note="@r.Text" /></div> }
+                            </td>
+                            <td>@h.Outbox</td>
+                            <td>@h.Concurrency@(h.Timeout is { } t ? $" · timeout {t}" : "")</td>
+                            <td>@if (h.Idempotency == MessagingReviewText.CheckRunTwice) { <Tag Text="@h.Idempotency" Color="UiColor.Warning" Wrap="true" Title="Changes data without reading first and without a durable inbox: a message delivered twice may change data twice." /> } else { @h.Idempotency }</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+            <Pagination Total="@handlers.Count" PageSize="P.PageSize" Page="_handlerPage" PageChanged="p => _handlerPage = p" Label="Handler pages" Noun="handlers" TestIdPrefix="mr-handlers" />
+        }
+    </section>
+
+    <Details Summary="@($"Routes and listeners ({Review.Endpoints.Count})")" data-testid="mr-endpoints" SummaryTitle="Where each service sends and listens, with outbox, inbox and concurrency">
+        <Table Caption="Routes and listeners per service" Compact="true">
+            <thead><tr><th scope="col">Service</th><th scope="col">Direction</th><th scope="col">Queue / topic</th><th scope="col">Message</th><th scope="col">Durability</th><th scope="col">Where</th></tr></thead>
+            <tbody>
+                @foreach (var e in Review.Endpoints)
+                {
+                    <tr data-testid="mr-endpoint">
+                        <td>@e.Service</td>
+                        <td>@(e.Direction == MessagingDirection.Send ? "Sends to" : "Listens on") @MessagingReviewText.Label(e.Type).ToLowerInvariant()</td>
+                        <td><span class="mr-type">@e.Name</span>@if (e.EntityName is null) { <Tag Text="Computed" Title="The name is decided at run time" /> }@if (e.Condition is { } c) { <div class="mr-small">@c</div> }</td>
+                        <td>@(e.MessageType ?? "—")</td>
+                        <td>@Durability(e)</td>
+                        <td><SourceRef File="@e.Evidence.File" Line="@e.Evidence.Line" /></td>
+                    </tr>
+                }
+            </tbody>
+        </Table>
+    </Details>
+
+    <section class="mr-section" aria-labelledby="mr-broker-h" data-testid="mr-broker">
+        <h2 id="mr-broker-h">Queues and topics against Terraform
+            <Tooltip Text="Names in code compared with Terraform's Service Bus per environment. Production is never shown; an environment BirkNext cannot recognise is hidden." Focusable="true"><Icon Name="IconName.QuestionmarkCircle" Label="More about this section" /></Tooltip>
+        </h2>
+        <p class="mr-muted" data-testid="mr-broker-note">@Review.BrokerMatch.Note@(Review.BrokerMatch.InfrastructureSource is { } infra ? $" Terraform from {infra}." : "")</p>
+        @if (Review.BrokerMatch.Rows.Count > 0)
+        {
+            <Table Caption="Service Bus entities in code and in Terraform, per environment" Compact="true">
+                <thead>
+                    <tr><th scope="col">Entity</th><th scope="col">State</th>
+                        @foreach (var env in Review.BrokerMatch.Environments) { <th scope="col" data-testid="mr-broker-env">@env</th> }
+                        <th scope="col">Where</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Review.BrokerMatch.Rows)
+                    {
+                        <tr data-testid="mr-broker-row" data-state="@row.State" data-entity="@row.Entity">
+                            <th scope="row"><span class="mr-type">@row.Entity</span><div class="mr-small">@MessagingReviewText.Label(row.Type)@(row.Services.Count > 0 ? $" · {string.Join(", ", row.Services)}" : "")</div></th>
+                            <td><Tag Text="@MessagingReviewText.Label(row.State)" Color="@P.Color(row.State)" Title="@row.Detail" Wrap="true" /></td>
+                            @foreach (var cell in row.Environments)
+                            {
+                                <td title="@P.Tip(cell.State)" data-env="@cell.Environment" data-state="@cell.State">@MessagingReviewText.Label(cell.State)@if (cell.TerraformName is { } n && n != row.Entity) { <div class="mr-small">@n</div> }</td>
+                            }
+                            <td>@foreach (var e in row.Evidence.Take(2)) { <div><SourceRef File="@e.File" Line="@e.Line" /></div> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+        }
+    </section>
+
+    @if (Review.Limitations.Count > 0)
+    {
+        <Details Summary="What this review cannot see" Quiet="true" data-testid="mr-limitations">
+            <ul class="mr-how">@foreach (var l in Review.Limitations) { <li>@l</li> }</ul>
+        </Details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MessagingReviewResult Review { get; set; } = default!;
+    [Parameter] public MessagingReviewComparison? Changes { get; set; }
+
+    private string _query = "", _service = "";
+    private int _findingPage, _mapPage, _handlerPage;
+
+    private string Headline
+    {
+        get
+        {
+            var high = Review.Findings.Count(f => f.Severity == MessagingFindingSeverity.High);
+            var medium = Review.Findings.Count(f => f.Severity == MessagingFindingSeverity.Medium);
+            return high > 0 ? $"{high} finding{(high == 1 ? "" : "s")} can lose or duplicate messages"
+                : medium > 0 ? $"{medium} finding{(medium == 1 ? "" : "s")} to check"
+                : "Nothing to check in the declared messaging";
+        }
+    }
+
+    private IReadOnlyList<Select.Item> ServiceItems => [new("", "All services"), .. Review.Services.Select(s => new Select.Item(s, s))];
+
+    private void Search(string value) { _query = value; _mapPage = 0; _handlerPage = 0; }
+
+    private static string Durability(MessagingEndpointReview e)
+    {
+        var parts = new List<string>();
+        if (e.DurableInbox) parts.Add("durable inbox");
+        if (e.DurableOutbox) parts.Add("durable outbox");
+        if (e.Concurrency is { Length: > 0 } c && c != "framework default") parts.Add(c.ToLowerInvariant());
+        if (e.Expiration is { } x) parts.Add($"expires {x}");
+        return parts.Count == 0 ? "—" : string.Join(" · ", parts);
+    }
+
+    private static RenderFragment Parties(IReadOnlyList<MessageParty> parties, string none) => __builder =>
+    {
+        if (parties.Count == 0) { <span class="mr-muted">@none</span> return; }
+        foreach (var p in parties.Take(4))
+        {
+            <div><span>@p.Name</span> <span class="mr-small">(@p.Service)</span> <SourceRef File="@p.Evidence.File" Line="@p.Evidence.Line" /></div>
+        }
+        if (parties.Count > 4) { <div class="mr-small">+@(parties.Count - 4) more</div> }
+    };
+}

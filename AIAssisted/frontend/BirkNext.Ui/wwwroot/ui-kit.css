@@ -575,3 +575,7 @@
 .ui-copy-text-body:focus-visible { outline: 2px solid var(--ui-color-accent-border-strong); outline-offset: 2px; }
 .ui-copy-text-status { margin: 0; min-height: 1.2em; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
 .ui-copy-text-status[data-copied="true"] { color: var(--ui-color-success-text-default); }
+
+/* SourceRef (2026-12-14, Messaging Review): file:line of a fact; monospace, wraps anywhere so a long path never widens the page. */
+.ui-source-ref { display: inline; min-width: 0; color: var(--ui-color-neutral-text-subtle); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--ui-font-size-sm); line-height: 1.35; overflow-wrap: anywhere; word-break: break-word; background: none; padding: 0; }
+a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-decoration: underline; }

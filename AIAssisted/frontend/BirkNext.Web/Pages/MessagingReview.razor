@@ -1,0 +1,187 @@
+@page "/messaging-review"
+@using BirkNext.MessagingReview
+@using BirkNext.Web.Services
+@using BirkNext.Web.Components.MessagingReview
+@using P = BirkNext.Web.Services.MessagingReviewPresentation
+@inject IMessagingReviewApiService Api
+@inject FeatureVisibilityService FeatureViz
+@inject NavigationManager Nav
+
+@*
+    2026-12-14 (user: «Build a new Verktøy tool, Messaging Review … Messaging failures are silent»): the project's asynchronous messaging read
+    from a Source Analysis snapshot (Handlers), the declared policies checked on a local stand-in (Checks — never QA or a real broker), and
+    «Meldinger røyktest» with the cases those checks prove (Testplans). Setup (source, readiness) above the action, results after it. English
+    (a Verktøy page); the testplan stays Norwegian. Feature Visibility «MessagingReview»: when it is off, the page says so and shows nothing else.
+*@
+<PageTitle>Messaging Review</PageTitle>
+
+@if (!FeatureViz.MessagingReview)
+{
+    <div class="mr-page" data-testid="mr-page" data-hidden="true">
+        <EmptyState Icon="IconName.EyeSlash" Title="@P.HiddenTitle" Message="@P.HiddenMessage" data-testid="mr-hidden">
+            <Actions>
+                <Button Href="@P.FeatureVisibilityHref" Icon="IconName.Cog" Title="Open System Settings › Feature Visibility" data-testid="mr-hidden-settings">Open Feature Visibility</Button>
+            </Actions>
+        </EmptyState>
+    </div>
+}
+else
+{
+<div class="mr-page" data-testid="mr-page" aria-busy="@(_loaded ? "false" : "true")">
+    <header class="mr-header">
+        <PageTitleRow Title="@P.PageTitle(_review)"><Status><ReadinessPill Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="mr-readiness-pill" /></Status></PageTitleRow>
+        <p class="mr-lead">@P.Lead</p>
+    </header>
+
+    <Tabs Items="@P.Views(_snapshotId, _review, _run)" Selected="@View" Label="Messaging Review views" TestIdPrefix="mr-view-" data-testid="mr-views" />
+
+    @* Setup: which analysed source, and whether the review can be trusted — above every action. *@
+    <section class="mr-setup" aria-label="Source and readiness" data-testid="mr-setup">
+        @if (_loaded && _sources.Snapshots.Count > 0)
+        {
+            <Select Label="Analysed source" Items="@SnapshotItems" Value="@(_snapshotId?.ToString())" ValueChanged="SnapshotChanged" TestId="mr-snapshot"
+                    Help="A Source Analysis snapshot. Messaging Review reads its messaging facts; nothing is uploaded or parsed again." />
+        }
+        <ReadinessCard Report="@ReadinessNow()" Anchor="_readinessAnchor" TestId="mr-readiness-card" OnCheckAgain="LoadAsync" Latest="@P.Latest(_run)" />
+        <Details Summary="How to read this page" Quiet="true" Icon="IconName.Information" data-testid="mr-how-to-read">
+            <ul class="mr-how">
+                <li><strong>Handlers</strong> is read from source only: which message goes to which queue or topic, who handles it, the error policy (retries, cooldowns, dead-lettering) and whether an outbox keeps messages and database changes together. Every fact shows where it is written (file:line).</li>
+                <li><strong>Default policy, not configured here</strong> means the source sets no policy for that handler. BirkNext does not guess the framework's default.</li>
+                <li><strong>Terraform match</strong> compares queue and topic names in code with Terraform's Service Bus per environment (QA, TT02, dev). Production is never shown; an environment BirkNext cannot recognise is hidden too.</li>
+                <li><strong>Checks</strong> run the declared policies on a stand-in inside BirkNext with synthetic handlers. It shows whether the policy does what it says; it is not the real service, and nothing is sent to QA.</li>
+                <li><strong>Testplans</strong>: «@BirkNext.TestPlanning.MessagingReviewCaseChecks.PlanName» is added once per application that uses Wolverine. Its QA cases are manual.</li>
+            </ul>
+        </Details>
+    </section>
+
+    @if (!_loaded)
+    {
+        <Spinner Label="Reading the analysed source …" data-testid="mr-loading" />
+    }
+    else if (!_sources.SourceAnalysisEnabled)
+    {
+        <EmptyState Icon="IconName.EyeSlash" Title="Source Analysis is turned off" Message="Messaging Review reads the messaging from Source Analysis snapshots. Turn Source Analysis on in Feature Visibility." data-testid="mr-no-source-analysis">
+            <Actions><Button Href="@P.FeatureVisibilityHref" Icon="IconName.Cog">Open Feature Visibility</Button></Actions>
+        </EmptyState>
+    }
+    else if (_sources.Snapshots.Count == 0)
+    {
+        <EmptyState Icon="IconName.FileImport" Title="No analysed source yet" Message="Import the project or analyse its source in Source Analysis; Messaging Review then reads its messaging." data-testid="mr-no-source">
+            <Actions><Button Href="/source-analysis" Icon="IconName.FileImport">Open Source Analysis</Button></Actions>
+        </EmptyState>
+    }
+    else if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Title="The review could not be read" data-testid="mr-error">@error</Alert>
+    }
+    else if (_review is { } review && review.State != MessagingReviewText.Reviewed && View != P.ViewTestplans)
+    {
+        <EmptyState Icon="@(review.State == MessagingReviewText.NeedsReanalysis ? IconName.ArrowsCirclepath : IconName.Inbox)"
+                    Title="@(review.State switch { MessagingReviewText.NeedsReanalysis => "Analyse the source again", MessagingReviewText.NoMessaging => "No messaging found", _ => "Detected, not reviewed" })"
+                    Message="@review.StateReason" data-testid="mr-state" data-state="@review.State">
+            @if (review.Frameworks.Count > 0)
+            {
+                <ul class="mr-frameworks" data-testid="mr-frameworks">
+                    @foreach (var f in review.Frameworks)
+                    {
+                        <li><Tag Text="@f.Name" Color="@(f.Support == MessagingFrameworkSupport.Reviewed ? UiColor.Success : UiColor.Neutral)" Title="@f.Basis" />
+                            @(f.Support == MessagingFrameworkSupport.Reviewed ? "reviewed" : MessagingReviewText.DetectedNotReviewed)
+                            @foreach (var e in f.Evidence.Take(2)) { <text> </text><SourceRef File="@e.File" Line="@e.Line" Note="@e.Note" /> }</li>
+                    }
+                </ul>
+            }
+            @if (review.State == MessagingReviewText.NeedsReanalysis) { <Button Href="/source-analysis" Icon="IconName.ArrowsCirclepath">Open Source Analysis</Button> }
+        </EmptyState>
+    }
+    else if (View == P.ViewChecks && _review is { } checkedReview)
+    {
+        <MessagingChecksTab Review="@checkedReview" Run="@_run" Running="@_running" OnRun="RunChecksAsync" RunError="@_runError" />
+    }
+    else if (View == P.ViewTestplans)
+    {
+        <MessagingTestplansTab SnapshotId="@_snapshotId" Review="@_review" Run="@_run" />
+    }
+    else if (_review is { } reviewed)
+    {
+        <MessagingHandlersTab Review="@reviewed" Changes="@_changes" />
+    }
+</div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewParam { get; set; }
+    [SupplyParameterFromQuery(Name = "snapshot")] public Guid? SnapshotParam { get; set; }
+
+    private string View => P.View(ViewParam);
+    private readonly ReadinessAnchor _readinessAnchor = new();
+    private MessagingReviewSources _sources = new(true, [], null, null);
+    private MessagingReviewResult? _review;
+    private MessagingReviewComparison? _changes;
+    private MessagingCheckRun? _run;
+    private Guid? _snapshotId;
+    private bool _loaded, _running;
+    private string? _error, _runError;
+    private DateTimeOffset? _checkedAt;
+
+    private IReadOnlyList<Select.Item> SnapshotItems =>
+        [.. _sources.Snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => new Select.Item(s.Id.ToString(),
+            $"{s.ArchiveName} · {s.AnalyzedAt.ToLocalTime():dd.MM.yyyy HH:mm}{(s.Framework is { Length: > 0 } f ? $" · {f}" : s.HasMessagingEvidence ? " · no messaging" : " · analyse again")}"))];
+
+    private ReadinessReport ReadinessNow() => P.Readiness(new(_loaded, _sources.SourceAnalysisEnabled, _sources.Snapshots.Count, _review, _error, _run, _checkedAt));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!FeatureViz.MessagingReview) return;
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A link to another snapshot (?snapshot=…) on the same page: read that one, nothing else changes.
+        if (_loaded && SnapshotParam is { } wanted && wanted != _snapshotId) await SelectAsync(wanted);
+    }
+
+    private async Task LoadAsync()
+    {
+        var sources = await Api.SourcesAsync();
+        _sources = sources;
+        await SelectAsync(SnapshotParam ?? sources.DefaultSnapshotId, initial: true);
+    }
+
+    private async Task SelectAsync(Guid? id, bool initial = false)
+    {
+        var (review, error) = id is null && _sources.Snapshots.Count == 0 ? (null, null) : await Api.ReviewAsync(id);
+        var snapshot = review?.SourceSnapshotId ?? id;
+        MessagingReviewComparison? changes = null;
+        MessagingCheckRun? run = null;
+        if (review is { State: MessagingReviewText.Reviewed } && snapshot is { } s)
+        {
+            changes = await Api.ChangesAsync(s);
+            run = await Api.LatestChecksAsync(s);
+        }
+        // Everything read first, then set together: the page never shows one snapshot's review with another's run.
+        (_review, _error, _snapshotId, _changes, _run, _runError) = (review, error, snapshot, changes, run, null);
+        _checkedAt = DateTimeOffset.Now;
+        _loaded = true;
+        if (!initial) StateHasChanged();
+    }
+
+    private async Task SnapshotChanged(string value)
+    {
+        if (!Guid.TryParse(value, out var id) || id == _snapshotId) return;
+        Nav.NavigateTo(P.Href(View, id), replace: true);
+        await SelectAsync(id);
+    }
+
+    private async Task RunChecksAsync()
+    {
+        if (_snapshotId is not { } id || _running) return;
+        _running = true; _runError = null;
+        try
+        {
+            var (run, error) = await Api.RunChecksAsync(id);
+            (_run, _runError) = (run ?? _run, error);
+        }
+        finally { _running = false; }
+    }
+}

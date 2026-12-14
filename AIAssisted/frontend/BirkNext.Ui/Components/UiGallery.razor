@@ -159,6 +159,14 @@
         </Details>
     </Card>
 
+    <Card Title="SourceRef" Icon="IconName.FileCode" Description="Where a fact is written in the analysed source: the file name and line, the whole path in the hover text and the accessible name. Wraps anywhere, so a long path never widens the page. Full shows the whole path; with Href it is a link. Never source text." data-ui-component="SourceRef">
+        <div class="ui-gallery-row">
+            <SourceRef File="src/Orders/Messaging/OrderPlacedHandler.cs" Line="42" Note="handler" />
+            <SourceRef File="src/Orders/Program.cs" Line="17" Note="OnException registered here" Full="true" />
+            <SourceRef File="infra/servicebus.tf" />
+        </div>
+    </Card>
+
     <Card Title="StatusPill" Icon="IconName.CircleFill" Description="A header or toolbar status: dot or icon, short text, tooltip. A link or button when it leads to the fix; Strong for a problem that must be seen; Pulse while work runs or a problem just started." data-ui-component="StatusPill">
         <div class="ui-gallery-row">
             <StatusPill Text="Attended" Color="UiColor.Success" Tooltip="Automated runs use your sign-in from the dedicated browser." />

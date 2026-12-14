@@ -60,6 +60,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("IntegrationQualityReview",   "Integration Quality Review"),
         // 2026-12-14: Verktøy → Resilience (retries, timeouts and fallbacks per service), on by default.
         ("ResilienceReview",           "Resilience"),
+        // 2026-12-14: Verktøy → Messaging Review (asynchronous messaging from source + stand-in checks); on by default.
+        ("MessagingReview",            "Messaging Review"),
         ("CriticalE2ERegression",      "UI Test Automation"),
         ("ImplementationReview",       "Task Alignment Review"),
         ("ImplementationTraceability", "Change Traceability"),
@@ -358,6 +360,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             ApiQualityReview            = s.GetValue("ApiQualityReview",            true),
             IntegrationQualityReview    = s.GetValue("IntegrationQualityReview",    true),
             ResilienceReview            = s.GetValue("ResilienceReview",            true),
+            MessagingReview             = s.GetValue("MessagingReview",             true),
             BlazorWasmSecurityReview    = s.GetValue("BlazorWasmSecurityReview",    true),
             BlazorWasmPerformanceReview = s.GetValue("BlazorWasmPerformanceReview", true),
             TaskExplorer                = s.GetValue("TaskExplorer",                true),

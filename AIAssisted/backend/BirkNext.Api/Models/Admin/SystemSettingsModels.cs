@@ -165,6 +165,8 @@ public class FeatureVisibilityInfo
     public bool IntegrationQualityReview { get; set; } = true;
     /// <summary>2026-12-14: Verktøy → Resilience; on by default.</summary>
     public bool ResilienceReview { get; set; } = true;
+    /// <summary>2026-12-14: Verktøy → Messaging Review; on by default.</summary>
+    public bool MessagingReview { get; set; } = true;
     public bool CriticalE2ERegression { get; set; } = true;
     public bool BlazorWasmSecurityReview { get; set; } = true;
     public bool BlazorWasmPerformanceReview { get; set; } = true;

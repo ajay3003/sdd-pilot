@@ -229,12 +229,13 @@ public sealed partial class TestPlanSuggestionService
     /// </summary>
     internal async Task<IReadOnlyList<TestPlanDraft>> EnsurePermanentPlansAsync(string projectKey, CancellationToken ct)
     {
-        if (PermanentTestPlans.All.Count == 0) return [];
         var key = TestScenarioDiscoveryService.Key(projectKey);
         (string? Application, IReadOnlyCollection<string> Paths) facts;
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }
         var wanted = PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)).ToList();
+        // 2026-12-14: tool-seeded plans («Meldinger røyktest» when the import uses Wolverine messaging), by the same seeding rule.
+        wanted.AddRange(await ToolSeededDefinitionsAsync(key, facts.Application, ct));
         // 2026-12-09 (one seeding rule): the application's Test Data seeds, and those its testplans name, are added with its testplans.
         if (testDataSeeds is not null)
             try { testDataSeeds?.EnsureFor(facts.Application, facts.Paths, [.. wanted.Select(d => JsonSerializer.Serialize(d, PermanentTestPlans.Json))]); }

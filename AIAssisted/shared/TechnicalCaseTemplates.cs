@@ -58,6 +58,8 @@ public static partial class TechnicalCaseTemplates
         new("pipeline-review-checks", "Sjekk i Pipeline Review", "Sjekkene i Pipeline Review som beviser testtilfellet, skilt med «;»: No placeholder scans, Code scan (SAST/MSDO) runs, Every delivery pipeline scans, Image scan before push, Image scan blocks (QA/prod), Nightly rescan of deployed images. Resultatet føres fra Pipeline Review → Testplans (konfigurasjon i pipeline-kilden, ikke en kjøring)."),
         // 2026-12-13: which pipelines those checks are judged on (PipelineReviewCaseChecks.Scoped) — «backend» for SEC-06, «frontend» for SEC-07.
         new("pipeline-review-scope", "Pipelines i Pipeline Review", "Hvilke pipelines sjekkene gjelder, skilt med «;»: «frontend», «backend» (alle leveransepipelines som ikke er frontend) eller en del av et pipelinenavn, for eksempel «person-qa». Tomt = alle pipelines."),
+        // 2026-12-14: the stand-in checks of Messaging Review that prove the case (MessagingReviewCaseChecks) — a policy check on a stand-in, never QA.
+        new("messaging-review-checks", "Sjekk i Messaging Review", "Stand-in-sjekkene i Messaging Review som beviser testtilfellet, skilt med «;»: Message arrives, Nothing sent when the database change fails, Repeated failure goes to the dead-letter queue, Failure is retried per policy, Duplicate delivery is handled. Resultatet føres fra Messaging Review → Testplans (policy-sjekk på en stand-in, ikke en kjøring mot QA)."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
@@ -65,7 +67,7 @@ public static partial class TechnicalCaseTemplates
     {
         [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "run-as", "api-review-checks", "tools"],
         [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "graphql-query", "graphql-variables", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "api-sign-in", "run-as", "api-review-checks", "tools"],
-        [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure", "integration-review-checks"],
+        [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure", "integration-review-checks", "messaging-review-checks"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation", "integration-review-checks"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],
         [TestWorkCategory.TechnicalOther] = ["objective", "system", "environment", "response", "pipeline-review-checks", "pipeline-review-scope"],

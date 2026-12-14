@@ -321,6 +321,7 @@
         <Button Href="/user-guide#tt-ptr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">9 Ytelse</Button>
         <Button Href="/user-guide#tt-fqr" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">10 Frontend</Button>
         <Button Href="/user-guide#tt-pipeline" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">11 Pipeline</Button>
+        <Button Href="/user-guide#tt-messaging" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">11b Meldinger</Button>
         <Button Href="/user-guide#tt-dependency" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">12 Avhengigheter</Button>
         <Button Href="/user-guide#tt-developer" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">13 Utviklertester</Button>
         <Button Href="/user-guide#tt-results" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">14 Resultater og rapport</Button>
@@ -602,6 +603,33 @@
                         <tr><td>MSDO / SAST og den nattlige nye skanningen</td><td>kjører kodeanalyse med Microsoft Security DevOps, og en planlagt ny skanning av imagene</td></tr>
                     </tbody>
                 </Table>
+            </Step>
+        </StepList>
+    </Card>
+
+    @* 2026-12-14: Messaging Review — the journey «Røyktest meldingshåndteringen etter en endring». *@
+    <Card id="tt-messaging" Title="11b · Røyktest meldingshåndteringen etter en endring (Messaging Review)" HeadingLevel="3" Icon="IconName.Chat" Color="UiColor.Info" Class="ug-howto-card" data-testid="ug-howto-messaging">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer den nye versjonen av kilden" Where="Prosjektkilder eller Source Analysis" WhereHref="/source-analysis" Result="Kilden er analysert; Messaging Review leser meldingsfaktaene fra den.">
+                Endringen gjelder en håndterer, meldingsoppsettet, WolverineFx eller meldingsbiblioteket tjenestene registrerer seg gjennom. Er siden skjult, slå på «Messaging Review» i System Settings › Feature Visibility.
+            </Step>
+            <Step Title="Se om verktøyet er klart" Where="Verktøy → Messaging Review → «Readiness»" WhereHref="/messaging-review" Result="«Ready with limits: 2 handlers without an error policy · checks run on a stand-in only» eller tilsvarende; tittelen sier rammeverket, for eksempel «Messaging Review · Wolverine + Azure Service Bus».">
+                Kortet sier hva gjennomgangen ikke kan se, for eksempel oppsett i et bibliotek som ikke er i arkivet.
+            </Step>
+            <Step Title="Les hva som er endret og funnene" Where="«Handlers» → «Changes since the previous import» og «Findings»" Result="Nye eller fjernede håndterere og ruter, endrede feilpolicyer og nye funn, hver med fil og linje.">
+                Se særlig på «sent while changing the database without an outbox», «retry without limit» og «Check whether it is safe to run twice». Står det «default policy, not configured here», har kilden ingen egen policy for håndtereren.
+            </Step>
+            <Step Title="Sjekk køene mot Terraform" Where="«Queues and topics against Terraform»" Result="Per miljø (QA, TT02, dev): Matches, In code, not in Terraform, In Terraform, not used in code eller Computed. Produksjon vises ikke.">
+                En kø som finnes i koden, men ikke i Terraform for QA, gir feil først når meldingen sendes der.
+            </Step>
+            <Step Title="Kjør stand-in-sjekkene" Where="«Checks» → «Run stand-in checks»" Result="Levering, nye forsøk, dead-letter, outbox og duplikat per håndterer, med livsløpet sendt → mottatt → prøvd på nytt → dead-letter.">
+                Sjekkene kjøres i BirkNext med syntetiske håndterere. Ingenting sendes til QA eller en ekte Service Bus.
+            </Step>
+            <Step Title="Registrer i «Meldinger røyktest»" Where="«Testplans» → «Record in testplans»" Result="Bestått eller Feilet på de automatiske tilfellene (MSG-01 til MSG-05), én gang per tilfelle og kildeversjon.">
+                Testplanen er lagt til én gang for applikasjonen og er din å endre.
+            </Step>
+            <Step Title="Sjekk QA for hånd" Where="Azure Portal / Service Bus Explorer" Result="Dead-letter-køene er tomme etter endringen, og mottakeren har fått meldingen (MSG-06 til MSG-08).">
+                Registrer resultatet i testplanen som vanlig. Bruker tjenesten Wolverines meldingslager, se også i dead-letter-tabellen i databasen.
             </Step>
         </StepList>
     </Card>

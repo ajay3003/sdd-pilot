@@ -75,3 +75,21 @@ zips them itself, in memory, at test time; nothing is written to `AIAssisted/tes
 | `Shop-resilience-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-resilience-zip.ps1` |
 
 Run: `scripts\run-workflow-tests.ps1 -Classes ResilienceOverviewWorkflowTests` (no M2LB archive needed).
+
+## messaging-review/
+
+Used by `MessagingReviewWorkflowTests` (Verktøy › Messaging Review: handlers with file:line, findings, the Terraform match without
+production, the stand-in checks, «Record in testplans» on the seeded «Meldinger røyktest», no horizontal scroll at 1440 and 390 px).
+Like infrastructure-workspace, nothing here comes from a real project: the files are **hand-written and synthetic** («Shop», an order and a
+billing service), so they are committed. The test zips them itself, in memory, under a project-named root folder and imports the ZIP as a
+new project; nothing is written to `AIAssisted/testdata`. No message is sent anywhere: the checks run on BirkNext's stand-in.
+
+| File | What it is | How it was made |
+|------|------------|-----------------|
+| `source/OrderService/**`, `source/BillingService/**` (committed) | Two services using Wolverine over Azure Service Bus: a fluent service policy (`RetryWithCooldown(100ms, 1s).Then.MoveToErrorQueue()`), retry attributes, a handler's own `Configure(HandlerChain)`, a queue name from `appsettings.json`, a computed queue name, `AutoApplyTransactions` with a SQL Server message store (an outbox), a controller that saves and sends without an outbox, `DisableDeadLetterQueueing()` and `[RequeueOn]` without a limit. | Written by hand. |
+| `source/infra/*.tf`, `source/infra/{qa,tt02,prod}.tfvars` (committed) | The Service Bus in Terraform: the topic, subscription and queues the code uses (except `shipping-orders`), and `legacy-export`, which no code uses. | Written by hand. |
+| `source/infra/prod/reconcile.tf` (committed) | A production-only queue: hidden, counted as «1 resource hidden because it may belong to production». | Written by hand. |
+| `build-messaging-zip.ps1` (committed) | Builds `Messaging-shop-synthetic.zip` from `source/` (root folder `Shop/`; `-OutDir` to override; accepts and ignores `-Source`). | Written by hand. |
+| `Messaging-shop-synthetic.zip` (built, git-ignored) | The same files as one ZIP. | `build-messaging-zip.ps1` |
+
+Run: `scripts\run-workflow-tests.ps1 -Classes MessagingReviewWorkflowTests` (no M2LB archive needed).

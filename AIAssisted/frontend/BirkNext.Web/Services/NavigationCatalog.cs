@@ -246,6 +246,10 @@ public static class NavigationCatalog
             new(ResilienceRoute, "Resilience", "nav-icon-source-analysis", f => f.ResilienceReview, WrapLabel: true,
                 Hint: "what happens when a service is slow or down: retries, timeouts, circuit breakers and fallbacks per service, and the worst-case wait",
                 Aliases: ["Robusthet", "Resilience overview", "Retries", "Timeouts", "Circuit breaker", "Polly", "Http.Resilience", "Dead-letter", "Worst-case wait"]),
+            // 2026-12-14: Messaging Review — asynchronous messaging (Wolverine over Azure Service Bus) read from source, checked on a local
+            // stand-in only, with the «Meldinger røyktest» testplan (?view=testplans). Feature Visibility «MessagingReview», on by default.
+            new("messaging-review", "Messaging Review", "nav-icon-task-alignment", f => f.MessagingReview, ReviewId: "messaging-review",
+                Aliases: ["Meldinger", "Wolverine", "Service Bus", "Azure Service Bus", "Dead letter", "Dead-letter queue", "Outbox", "Meldinger røyktest", "Async messaging"]),
             new("dependency-review", "Dependency Review", "nav-icon-constitution-compliance", Always, ReviewId: "dependency-review"),
         ], "nav-icon-constitution-compliance"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
@@ -503,7 +507,7 @@ public static class WorkspaceViews
     /// views that show all tools.</summary>
     /// (A property, not a field: <see cref="All"/> is initialised before the fields below it.)
     public static IReadOnlyList<string> ToolRoutes =>
-        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "dependency-review"];
+        ["api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"];
 
     private static IReadOnlyList<WorkspaceViewDefinition> Definitions() =>
     [
@@ -572,7 +576,7 @@ public static class WorkspaceViews
             new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability", StoryClosurePresentation.Route]),
             new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
             // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
-            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),
+            new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "messaging-review", "dependency-review"]),
             new("dev-impact", "Change impact & tests", "nav-icon-impact-analysis", ["impact-analysis", "execution-results"]),
             new("dev-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),

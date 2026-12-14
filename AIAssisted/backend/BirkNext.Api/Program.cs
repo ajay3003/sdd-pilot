@@ -857,6 +857,9 @@ builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureDependency
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
+// Messaging Review (2026-12-14): asynchronous messaging from Source Analysis snapshots; stand-in checks in-process only (never QA or a real broker).
+builder.Services.AddScoped<BirkNext.Api.Services.MessagingReview.IMessagingReviewService>(sp => new BirkNext.Api.Services.MessagingReview.MessagingReviewService(
+    sp.GetRequiredService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>(), sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), sp.GetService<TimeProvider>()));
 // Code Risk Review (formerly AI-Generated Code Review): deterministic rules over Source Analysis snapshots (shared source-evidence provider; no upload, no model).
 builder.Services.AddScoped<BirkNext.Api.Services.SourceAnalysis.SourceRepositoryAssociationService>();
 builder.Services.AddScoped<BirkNext.Api.Services.AiCodeReview.IAiCodeReviewService, BirkNext.Api.Services.AiCodeReview.AiCodeReviewService>();

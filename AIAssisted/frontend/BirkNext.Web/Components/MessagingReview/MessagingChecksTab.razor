@@ -1,0 +1,87 @@
+@using BirkNext.MessagingReview
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.MessagingReviewPresentation
+
+@*
+    Messaging Review → Checks (2026-12-14): «Policy check on a stand-in». The declared policies run in an in-process stand-in with synthetic
+    handlers — never QA, TT02 or any real broker (a message sent to QA changes data). The page says so above the action. Each check shows its
+    lines, and a handler's line shows the message's life: sent → received → retried → dead-lettered (kit StageChain).
+*@
+<div class="mr-checks" data-testid="mr-checks">
+    <Alert Severity="AlertSeverity.Info" Title="@MessagingReviewText.StandInBasis" Compact="true" Live="false" data-testid="mr-never-qa">
+        @MessagingReviewText.NeverQa @MessagingReviewText.StandInHonesty
+    </Alert>
+
+    <ActionBar Label="Stand-in checks" Summary="@($"{Review.Handlers.Count} handler{(Review.Handlers.Count == 1 ? "" : "s")} · {Review.SendSites.Count(s => s.ChangesDatabase)} place(s) that change data and send · {MessagingCheckIds.All.Count} checks")"
+               DisabledReason="@DisabledReason" WhyTestId="mr-run-why">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(DisabledReason is not null)" Busy="@Running" OnClick="OnRun" data-testid="mr-run"
+                Title="@(DisabledReason ?? "Run the declared policies on the local stand-in (in BirkNext; nothing is sent anywhere)")">Run stand-in checks</Button>
+    </ActionBar>
+
+    @if (RunError is { } error) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mr-run-error">@error</Alert> }
+
+    @if (Run is null)
+    {
+        <EmptyState Icon="IconName.TestFlask" Title="Not run yet" Message="Run the stand-in checks to see delivery, retries, dead-lettering, the outbox and duplicate delivery for each handler." Compact="true" data-testid="mr-not-run" />
+    }
+    else
+    {
+        <StatusSummary Headline="@(Run.Failed > 0 ? $"{Run.Failed} check{(Run.Failed == 1 ? "" : "s")} failed on the stand-in" : Run.Passed > 0 ? "The declared policies did what they say on the stand-in" : "Nothing could be checked")"
+                       Status="@(Run.Failed > 0 ? CheckState.Failed : Run.Passed > 0 ? CheckState.Passed : CheckState.NotRun)" HeadlineTestId="mr-run-summary"
+                       Counts="@([new($"{Run.Passed} passed", CheckState.Passed, null, "mr-run-passed"), new($"{Run.Failed} failed", Run.Failed > 0 ? CheckState.Failed : CheckState.Passed, null, "mr-run-failed"),
+                                 new($"{Run.NotChecked} not checked", CheckState.NotRun, "No declared policy or nothing to check: never counted as passed", "mr-run-not-checked")])"
+                       Note="@($"{Run.Basis} · {Run.ArchiveName} · run {Run.RanAt.ToLocalTime():dd.MM.yyyy HH:mm}")" />
+
+        @foreach (var check in Run.Checks)
+        {
+            <Details Open="@(check.Result == MessagingCheckResult.Failed)" data-testid="mr-check" data-check="@check.Id" data-result="@check.Result"
+                     SummaryTitle="@BirkNext.TestPlanning.MessagingReviewCaseChecks.Known.First(k => k.Id == check.Id).Description">
+                <SummaryContent>
+                    <Tag Text="@MessagingReviewText.Label(check.Result)" Color="@(check.Result == MessagingCheckResult.Passed ? UiColor.Success : check.Result == MessagingCheckResult.Failed ? UiColor.Danger : UiColor.Neutral)" />
+                    <span class="mr-check-name">@check.Label</span>
+                    <span class="mr-small">@check.Summary</span>
+                </SummaryContent>
+                <ChildContent>
+                    @if (check.Lines.Count == 0) { <p class="mr-muted">@check.Summary</p> }
+                    else
+                    {
+                        <CheckList Label="@check.Label">
+                            @foreach (var line in check.Lines.Take(60))
+                            {
+                                <CheckRow Label="@line.Target" Value="@line.Service" Detail="@line.Detail" Status="@P.State(line.Result)" StatusText="@MessagingReviewText.Label(line.Result)"
+                                          StatusTooltip="@(line.Result == MessagingCheckResult.NotChecked ? "Not checked is never counted as passed" : null)" data-testid="mr-check-line">
+                                    <Actions>
+                                        @if (line.Lifecycle.Count > 0) { <StageChain Label="@($"Life of the message for {line.Target}")" Stages="@P.Stages(line)" /> }
+                                        @if (line.Attempts is { } a) { <Tag Text="@($"{a} attempt{(a == 1 ? "" : "s")}{(line.ExpectedAttempts is { } x && x != a ? $" (declared {x})" : "")}")" Title="Attempts the stand-in counted" /> }
+                                    </Actions>
+                                </CheckRow>
+                            }
+                        </CheckList>
+                    }
+                </ChildContent>
+            </Details>
+        }
+        <p class="mr-muted">Record the result on «@BirkNext.TestPlanning.MessagingReviewCaseChecks.PlanName» under <a href="@P.Href(P.ViewTestplans, Run.SourceSnapshotId)">Testplans</a>.</p>
+    }
+
+    <Details Summary="Checking QA" Quiet="true" data-testid="mr-qa-manual">
+        <p>BirkNext never sends a message to QA or TT02. Check QA by hand with the manual cases in «@BirkNext.TestPlanning.MessagingReviewCaseChecks.PlanName», for example:</p>
+        <ul class="mr-how">
+            @foreach (var e in Review.Endpoints.Where(e => e.Direction == MessagingDirection.Listen && e.Type != MessagingEndpointType.LocalQueue).Take(8))
+            {
+                <li>Check in Azure Portal / Service Bus Explorer that the dead-letter queue for <strong>@e.Name</strong> is empty after the change.</li>
+            }
+            <li>Do the action in QA that sends a message, and see that the receiving service shows the change.</li>
+        </ul>
+    </Details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MessagingReviewResult Review { get; set; } = default!;
+    [Parameter] public MessagingCheckRun? Run { get; set; }
+    [Parameter] public bool Running { get; set; }
+    [Parameter] public string? RunError { get; set; }
+    [Parameter] public EventCallback OnRun { get; set; }
+
+    private string? DisabledReason => Running ? "The checks are running." : Review.State != MessagingReviewText.Reviewed ? "Nothing reviewed to check." : null;
+}

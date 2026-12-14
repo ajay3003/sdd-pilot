@@ -1,0 +1,160 @@
+@using BirkNext.MessagingReview
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.MessagingReviewPresentation
+@inject IMessagingReviewApiService Api
+@inject IServiceProvider Services
+
+@*
+    Messaging Review → Testplans (2026-12-14): «Meldinger røyktest» (seeded once per application that uses Wolverine; then the testers' plan) and
+    every case that names a Messaging Review check, judged against the snapshot's latest stand-in run. «Record in testplans» uses the shared
+    write-back (Bestått / Feilet by «Messaging Review», once per case and snapshot; partly checked and not checked are never written).
+*@
+<section class="mr-testplans" aria-labelledby="mr-tp-h" data-testid="mr-testplans">
+    <h2 id="mr-tp-h">Testplans checked by Messaging Review</h2>
+    <p class="mr-muted" data-testid="mr-tp-source">
+        @if (_view?.Run is { } run) { <text>Judged against the stand-in run of <strong>@run.ArchiveName</strong> (@run.RanAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")). @MessagingReviewText.StandInBasis.</text> }
+        else if (_view?.Source is { Length: > 0 } source) { <text>No stand-in run for <strong>@source</strong> yet: run the checks under <a href="@P.Href(P.ViewChecks, SnapshotId)">Checks</a>, or record — the checks run first.</text> }
+        else { <text>No reviewed snapshot yet.</text> }
+    </p>
+    @if (_view?.SeedNote is { Length: > 0 } seed)
+    {
+        <p class="mr-small" data-testid="mr-tp-seed"><SeedTag /> @seed</p>
+    }
+
+    @if (_notice is { } notice) { <Alert Severity="@(_noticeOk ? AlertSeverity.Success : AlertSeverity.Warning)" Compact="true" data-testid="mr-tp-notice">@notice</Alert> }
+
+    <ActionBar Label="Record results" Summary="Bestått / Feilet on the cases whose checks the stand-in judged — once per case and snapshot." DisabledReason="@RecordReason" WhyTestId="mr-tp-why">
+        <Button Icon="IconName.ArrowsCirclepath" Disabled="@_loading" OnClick="LoadAsync" Title="Read the testplans again" data-testid="mr-tp-refresh">Refresh</Button>
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" Disabled="@(RecordReason is not null)" Busy="_recording" OnClick="RecordAsync" data-testid="mr-tp-record"
+                Title="@(RecordReason ?? "Write the stand-in result on the cases that name its checks")">Record in testplans</Button>
+    </ActionBar>
+
+    @if (_error is { } error)
+    {
+        <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mr-tp-error">@error</Alert>
+    }
+    else if (_view is { } view)
+    {
+        @if (view.Plans.Count == 0)
+        {
+            <EmptyState Icon="IconName.ClipboardCheckmark" Title="No testplan uses Messaging Review" Compact="true" data-testid="mr-tp-none"
+                        Message="@($"«{MessagingReviewCaseChecks.PlanName}» is seeded when the project's import uses Wolverine. In a technical case you can also write the checks in «Sjekk i Messaging Review».")" />
+        }
+        else
+        {
+            @foreach (var plan in view.Plans.Skip(_page * PageSize).Take(PageSize))
+            {
+                <Details Open="@(!plan.Archived)" data-testid="mr-tp-plan" data-plan="@plan.PlanId" data-archived="@(plan.Archived ? "true" : null)"
+                         SummaryTitle="@(plan.Archived ? "Archived in Testplaner: shown, never written to" : "The cases that use Messaging Review")">
+                    <SummaryContent>
+                        <span class="mr-check-name">@plan.PlanName</span>
+                        @if (plan.SeedKey is not null) { <SeedTag /> }
+                        @if (plan.Archived) { <Tag Text="Archived" Title="Archived in Testplaner: shown, never written to" /> }
+                        <Tag Text="@($"{plan.Cases.Count} case{(plan.Cases.Count == 1 ? "" : "s")}")" Title="Cases that use Messaging Review" />
+                    </SummaryContent>
+                    <ChildContent>
+                        <CheckList Label="@plan.PlanName">
+                            @foreach (var c in plan.Cases)
+                            {
+                                <CheckRow Label="@c.Title" TechnicalId="@(c.StableId.Length > 0 ? c.StableId : null)" TechnicalIdTooltip="The case's fixed test id"
+                                          Value="@Recorded(c)" Detail="@(c.Now?.Summary ?? "Names no stand-in check: a tester records the result (QA is checked by hand).")"
+                                          Status="@NowState(c)" StatusText="@NowText(c)" StatusTooltip="@NowTip(c)"
+                                          Tags="@c.Checks" TagsLabel="Checks" TagsTooltip="The Messaging Review checks this case names" data-testid="mr-tp-case" data-case="@c.CaseId" data-stable-id="@c.StableId"
+                                          data-now="@(c.Now?.Kind.ToString() ?? "Manual")" data-recorded="@(c.Recorded?.Status.ToString() ?? "None")" />
+                            }
+                        </CheckList>
+                    </ChildContent>
+                </Details>
+            }
+            <Pagination Total="@view.Plans.Count" PageSize="PageSize" Page="_page" PageChanged="p => _page = p" Label="Testplan pages" Noun="testplans" TestIdPrefix="mr-tp" />
+        }
+    }
+    else if (_loading)
+    {
+        <Spinner Label="Reading the testplans …" data-testid="mr-tp-loading" />
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? SnapshotId { get; set; }
+    [Parameter] public MessagingReviewResult? Review { get; set; }
+    [Parameter] public MessagingCheckRun? Run { get; set; }
+    /// <summary>The project whose testplans are listed; null = the selected project.</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private const int PageSize = 8;
+    private MessagingTestplansView? _view;
+    private string? _error, _notice, _project;
+    private bool _loading, _recording, _noticeOk;
+    private int _page;
+
+    private string? RecordReason => _recording ? "Recording …"
+        : _project is not { Length: > 0 } ? "Choose a project first."
+        : Review is not { State: MessagingReviewText.Reviewed } ? "No reviewed messaging in the selected source."
+        : _view is null || !_view.Plans.Any(p => !p.Archived && p.Cases.Any(c => c.Checks.Count > 0)) ? "No active testplan has a case that names a Messaging Review check."
+        : null;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            var project = ProjectKey;
+            if (project is null && Services.GetService<ICurrentWorkspaceProjection>() is { } projection)
+                try { project = (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; } catch (InvalidOperationException) { }
+            var (view, error) = await Api.TestplansAsync(SnapshotId, project);
+            (_project, _view, _error) = (project, view ?? _view, view is null ? error ?? "The testplans could not be read." : null);
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task RecordAsync()
+    {
+        if ((Review?.SourceSnapshotId ?? SnapshotId) is not { } snapshot || _project is not { Length: > 0 } project) return;
+        _recording = true; _notice = null;
+        try
+        {
+            var (writes, error) = await Api.RecordAsync(snapshot, project);
+            (_noticeOk, _notice) = writes is null ? (false, error ?? "Nothing was recorded.") : (true, P.RecordSummary(writes));
+            await LoadAsync();
+        }
+        finally { _recording = false; }
+    }
+
+    private static string Recorded(MessagingCheckedCaseView c) => c.Recorded?.Status switch
+    {
+        ScenarioExecutionStatus.Passed => $"Bestått {c.Recorded.At.ToLocalTime():dd.MM HH:mm}",
+        ScenarioExecutionStatus.Failed => $"Feilet {c.Recorded.At.ToLocalTime():dd.MM HH:mm}",
+        null => "Not recorded yet",
+        var s => s.ToString()!,
+    };
+
+    private static CheckState NowState(MessagingCheckedCaseView c) => c.Now?.Kind switch
+    {
+        ReviewCaseVerdictKind.Passed => CheckState.Passed,
+        ReviewCaseVerdictKind.Failed => CheckState.Failed,
+        ReviewCaseVerdictKind.PartlyChecked => CheckState.Warning,
+        _ => CheckState.NotRun,
+    };
+
+    private static string NowText(MessagingCheckedCaseView c) => c.Now?.Kind switch
+    {
+        ReviewCaseVerdictKind.Passed => "Passes now",
+        ReviewCaseVerdictKind.Failed => "Fails now",
+        ReviewCaseVerdictKind.PartlyChecked => "Partly checked",
+        ReviewCaseVerdictKind.NotChecked => "Not checked",
+        _ => "Manual",
+    };
+
+    private static string NowTip(MessagingCheckedCaseView c) => c.Now?.Kind switch
+    {
+        ReviewCaseVerdictKind.Passed => "Every check the case names passed on the stand-in.",
+        ReviewCaseVerdictKind.Failed => "A check the case names failed on the stand-in.",
+        ReviewCaseVerdictKind.PartlyChecked => "Some named checks passed; others could not be checked. Not recorded.",
+        ReviewCaseVerdictKind.NotChecked => "The stand-in could not check this (no declared policy, or not run yet). Not recorded.",
+        _ => "No stand-in check named: a tester records the result.",
+    };
+}

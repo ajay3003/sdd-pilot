@@ -21,7 +21,7 @@ public sealed partial class TestPlanSuggestionService
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }
         var result = new List<SeededPlanState>();
-        foreach (var d in PermanentTestPlans.All.Where(d => !d.Protected && d.Matches(facts.Application, facts.Paths)))
+        foreach (var d in PermanentTestPlans.All.Where(d => !d.Protected && d.Matches(facts.Application, facts.Paths)).Concat(await ToolSeededDefinitionsAsync(key, facts.Application, ct)))
         {
             var rows = await SeededRowsAsync(d.Key, ct);
             var state = rows.Count == 0 ? SeededPlanLifecycle.Missing
@@ -40,7 +40,7 @@ public sealed partial class TestPlanSuggestionService
     public async Task<TestPlanDraft> RefetchSeededPlanAsync(string projectKey, string definitionKey, string actor, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        var d = PermanentTestPlans.All.FirstOrDefault(x => x.Key == definitionKey)
+        var d = DefinitionByKey(definitionKey)
             ?? throw new TestPlanException(404, "seed-unknown", "BirkNext har ingen seedet testplan med denne nøkkelen.");
         if (d.Protected) throw new TestPlanException(409, "seed-protected", "Felles testplaner fra BirkNext kan ikke slettes, så de hentes aldri på nytt.");
         var facts = await ImportFactsAsync(key, ct);

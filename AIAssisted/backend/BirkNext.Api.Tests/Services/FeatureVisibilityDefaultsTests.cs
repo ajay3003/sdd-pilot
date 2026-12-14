@@ -53,6 +53,7 @@ public sealed class FeatureVisibilityDefaultsTests : IDisposable
     [InlineData("ImplementationTraceability", false)]
     [InlineData("StoryClosureCheck", true)]       // 2026-12-14: Change Traceability › Story closure check, on by default
     [InlineData("SourceAnalysis", true)]
+    [InlineData("MessagingReview", true)]        // 2026-12-14: Verktøy → Messaging Review, on like the other Verktøy tools
     public void A_key_the_configuration_omits_takes_its_single_default(string key, bool expected)
     {
         Flag(Service().BuildFeatureVisibility(), key).Should().Be(expected);

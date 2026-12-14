@@ -35,7 +35,7 @@ public sealed partial class TestPlanSuggestionService
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }
         var result = new List<SeedPlanState>();
-        foreach (var d in PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)))
+        foreach (var d in PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)).Concat(await ToolSeededDefinitionsAsync(key, facts.Application, ct)))
         {
             var marker = $"\"{d.Key}\"";
             var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains(marker) && r.Lifecycle == ActiveState).ToListAsync(ct);

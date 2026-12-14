@@ -1,0 +1,33 @@
+@* SourceRef (kit, 2026-12-14, Messaging Review; «Evidence file:line for every fact»): where a fact is written in the analysed source, as a short
+   monospace «OrderHandler.cs:42». The full path and line are the hover text and the accessible name («Source: src/Orders/OrderHandler.cs, line
+   42»); Full writes the whole path instead. It wraps anywhere, so a long path never widens the page (390 px). With Href it is a link (for
+   example to the file in a repository view). Not for code excerpts (BirkNext never shows source text). Test id: data-source-ref = the path:line. *@
+@if (Href is { Length: > 0 } href)
+{
+    <a class="@UiClass.Join("ui-source-ref", Class)" href="@href" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" @attributes="AdditionalAttributes">@Shown</a>
+}
+else
+{
+    <code class="@UiClass.Join("ui-source-ref", Class)" title="@Tip" aria-label="@AccessibleName" data-source-ref="@Display" @attributes="AdditionalAttributes">@Shown</code>
+}
+
+@code {
+    /// <summary>The file's path in the analysed archive («src/Orders/OrderHandler.cs»).</summary>
+    [Parameter, EditorRequired] public string File { get; set; } = "";
+    /// <summary>The 1-based line; 0 or less = the file as a whole.</summary>
+    [Parameter] public int Line { get; set; }
+    /// <summary>Show the whole path instead of the file name only.</summary>
+    [Parameter] public bool Full { get; set; }
+    /// <summary>A short note after the path in the hover text («OnException registered here»).</summary>
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string Path => (File ?? "").Replace('\\', '/');
+    private string Name => Path.Split('/').LastOrDefault(p => p.Length > 0) ?? Path;
+    private string Display => Line > 0 ? $"{Path}:{Line}" : Path;
+    private string Shown => Full ? Display : Line > 0 ? $"{Name}:{Line}" : Name;
+    private string Tip => Note is { Length: > 0 } note ? $"{Display} — {note}" : Display;
+    private string AccessibleName => Line > 0 ? $"Source: {Path}, line {Line}" : $"Source: {Path}";
+}

@@ -59,6 +59,8 @@ public sealed record IqrSourceSnapshot
     public ApplicationMessagingEvidenceSet? ApplicationMessagingEvidence { get; init; }
     /// <summary>SCIM provisioning source observations of this snapshot for Integration Quality Review. Null in historical snapshots.</summary>
     public ScimSourceEvidence? ScimEvidence { get; init; }
+    /// <summary>Messaging Review's source facts (frameworks, routes, handlers, error policies, outbox, send sites; file:line, never source). Null in older snapshots.</summary>
+    public BirkNext.MessagingReview.MessagingSourceEvidence? MessagingEvidence { get; init; }
     /// <summary>Source-only signals for source integration discovery (capture-technology markers, orchestration-declared channels). Empty in older snapshots.</summary>
     public List<SourceIntegrationSignal> IntegrationSignals { get; init; } = [];
     /// <summary>Technologies and capabilities the archive contains, including ones BirkNext does not analyze (tool limitations, never findings). Null in older snapshots.</summary>

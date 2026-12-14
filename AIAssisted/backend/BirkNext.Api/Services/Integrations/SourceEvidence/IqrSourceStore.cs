@@ -309,6 +309,8 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         {
             ApplicationMessagingEvidence = ApplicationMessaging.ApplicationMessagingStore.ExtractSnapshotEvidence(environmentId, name, bytes),
             ScimEvidence = Scim.ScimEvidenceService.ExtractSnapshotEvidence(environmentId, name, bytes),
+            // Messaging Review (2026-12-14): frameworks, routes, handlers, error policies and outbox, with file:line — read once here.
+            MessagingEvidence = global::BirkNext.Api.Services.MessagingReview.MessagingSourceAnalyzer.Extract(name, bytes),
         };
         // A Git Sources import knows its exact revision: the commit SHA and branch come from the provider, never guessed from the archive.
         snapshot = projectImport?.Git is { } git
