@@ -234,6 +234,7 @@ public sealed class RecommendedWorkflowEvidenceTests : BunitContext
     public void Change_traceability_page_without_Azure_DevOps_shows_not_configured_and_no_evidence()
     {
         Services.AddSingleton(new ImplementationTraceabilityApiService(new HttpClient(new StatusHandler(() => _adoStatus)) { BaseAddress = new Uri("http://localhost/") }));
+        Services.AddSingleton<FeatureVisibilityService>(); // ChangeTraceabilityTabs reads it (4a783e62)
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var cut = Render<ImplementationTraceability>();

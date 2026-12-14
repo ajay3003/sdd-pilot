@@ -108,7 +108,11 @@ public sealed class FrontendAnalysisContextSnapshotIdentityTests
         profile.Authentication.AuthenticatedTestingMethod = AuthenticatedTestingMethod.ManualOnly;
         var context = new FrontendAnalysisContext { ActiveProfile = profile };
 
-        ReviewAuthenticationIdentity.ForContext(context).Should().Be(ReviewAuthenticationIdentity.For(profile));
+        // Member-by-member, not record Equals: since the common sign-in engine (76d97bef) the identity carries ApprovedHosts, a List,
+        // which the synthesized record Equals compares by reference, so two separately built identities are never Equal. Every member
+        // (Method, ProfileId, ContextFingerprint, SignIn, TargetUrl, EnvironmentType, ApprovedHosts in order) is still compared by value.
+        ReviewAuthenticationIdentity.ForContext(context).Should().BeEquivalentTo(ReviewAuthenticationIdentity.For(profile), o => o.WithStrictOrdering());
+        ReviewAuthenticationIdentity.ForContext(context).ApprovedHosts.Should().Equal("x.example.test:443");
         ReviewAuthenticationIdentity.ForContext(null).Method.Should().Be(AuthenticatedTestingMethod.ManagedEdgeCdp);
     }
 
