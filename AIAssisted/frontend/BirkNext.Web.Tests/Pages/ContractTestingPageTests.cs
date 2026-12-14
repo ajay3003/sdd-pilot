@@ -566,6 +566,23 @@ public sealed class ContractTestingPageTests : BunitContext
     }
 
     [Fact]
+    public void A_contracts_Chains_view_lists_only_chains_that_use_its_tests()
+    {
+        // 2026-12-14 (full run): an approved composite E2E chain of other contracts was listed first on this contract's Chains view.
+        _api.Bind = true;
+        _api.Chains.Add(new ContractTestChain { Id = Guid.NewGuid(), Name = "Composite E2E · other contracts", Revision = 1, State = ContractChainState.Approved,
+            Steps = [new() { StepId = "elsewhere", TestId = Guid.NewGuid() }] });
+        _api.Chains.Add(new ContractTestChain { Id = Guid.NewGuid(), Name = "Read with another contract", Revision = 1, State = ContractChainState.Draft,
+            Steps = [new() { StepId = "elsewhere", TestId = Guid.NewGuid() }, new() { StepId = "read", TestId = GetTest }] });
+        var page = Open("?contract=children-api&cview=chains");
+        var row = page.Find("[data-testid=ct-chain-row]");
+        page.FindAll("[data-testid=ct-chain-row]").Should().ContainSingle("a chain only of other contracts is not this contract's");
+        row.GetAttribute("data-state").Should().Be("Draft");
+        row.TextContent.Should().Contain("Read with another contract");
+        row.QuerySelector("[data-testid=ct-chain-readiness]")!.TextContent.Should().Contain("1 step(s) from another contract");
+    }
+
+    [Fact]
     public void The_attended_session_shows_its_generation_and_expiry_and_can_be_ended_without_showing_a_credential()
     {
         var proxy = new Mock<ILocalHttpsProxyApiService>();

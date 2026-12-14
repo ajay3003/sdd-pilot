@@ -1229,6 +1229,12 @@
             + (elsewhere > 0 ? $" · {elsewhere} step(s) from another contract" : "") + (mutating ? " · changes data (needs the confirmation)" : "");
     }
 
+    /// <summary>The chains of this contract: every chain with at least one step that runs one of its tests (a chain may also have steps of another
+    /// contract; those are named as such). Chains only of other contracts (a composite E2E plan, another contract's suggestion of the same name)
+    /// are not listed here: they look the same and would be approved or run from the wrong contract.</summary>
+    private List<ContractTestChain> ContractChains =>
+        [.. (_chains ?? []).Where(c => c.Steps.Any(s => _tests?.Any(t => t.Test.Id == s.TestId) == true))];
+
     private string TestName(Guid id) => _tests?.FirstOrDefault(t => t.Test.Id == id)?.Test.Name ?? $"test {id.ToString()[..8]} (another contract)";
 
     private RenderFragment ChainsView(ApiContractDetail d) => __builder =>
@@ -1236,7 +1242,7 @@
         <section class="ct-card" aria-labelledby="ct-chains-h" data-testid="ct-chains">
             <h3 id="ct-chains-h">Chains</h3>
             <p class="ct-muted">A chain runs existing tests in dependency order and passes outputs (an id, a code) from one call to the next. A step whose dependency did not pass is blocked and never sent; outputs are never invented.</p>
-            @if (_chains is { Count: > 0 } chains)
+            @if (ContractChains is { Count: > 0 } chains)
             {
                 <div class="ct-row ct-runbar">
                     <label class="ct-inline"><input type="checkbox" data-testid="ct-chain-confirm" @bind="_confirmMutating" /> Confirm data-changing calls for chain runs</label>
@@ -1267,7 +1273,7 @@
                     </table>
                 </div>
             }
-            else { <p class="ct-muted" data-testid="ct-chains-empty">No chains yet.</p> }
+            else { <p class="ct-muted" data-testid="ct-chains-empty">No chains use this contract's tests yet.</p> }
             <div class="ct-row ct-runbar">
                 @if (_chainEdit is null) { <Button Icon="IconName.Plus" data-testid="ct-chain-new" Disabled="@(_tests is not { Count: > 0 })" OnClick="NewChain">New chain</Button> }
                 <Button data-testid="ct-chain-suggest" Disabled="@_busy" OnClick="() => SuggestChainsAsync(d.Contract.Key)">Suggest chains</Button>
