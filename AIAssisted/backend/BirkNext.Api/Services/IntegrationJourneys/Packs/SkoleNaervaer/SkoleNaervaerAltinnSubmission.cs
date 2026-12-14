@@ -491,35 +491,11 @@ public sealed class SkoleNaervaerAltinnExecutor(IServiceScopeFactory scopes, Alt
 
     /// <summary>
     /// The form as XML exactly as the app's schema declares it: the schema's root element in its namespace, child elements qualified when
-    /// ElementFormDefault is Qualified, and elements in schema order (an XSD sequence is order-sensitive).
+    /// ElementFormDefault is Qualified, and elements in schema order (an XSD sequence is order-sensitive). Written by the shared
+    /// <see cref="BirkNext.E2E.Runtime.E2eAltinnFormXml"/>, the same source the Headless E2E integration testflyt submits with.
     /// </summary>
-    internal static string ToXml(JsonObject model, IReadOnlyList<AltinnSchemaField> fields, string rootElement, string ns, bool qualified)
-    {
-        System.Xml.Linq.XNamespace target = ns;
-        var child = qualified ? target : System.Xml.Linq.XNamespace.None;
-        var root = new System.Xml.Linq.XElement(target + rootElement);
-        Add(root, model, "");
-        return new System.Xml.Linq.XDocument(new System.Xml.Linq.XDeclaration("1.0", "utf-8", null), root).Declaration + root.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
-
-        int Order(string path)
-        {
-            var index = fields.ToList().FindIndex(field => field.Path == path || field.Path.StartsWith(path + ".", StringComparison.Ordinal));
-            return index < 0 ? int.MaxValue : index;
-        }
-
-        void Add(System.Xml.Linq.XElement parent, JsonObject node, string prefix)
-        {
-            foreach (var (name, value) in node.OrderBy(item => Order(prefix + item.Key)).ToArray())
-            {
-                var element = new System.Xml.Linq.XElement(child + name);
-                if (value is JsonObject nested) Add(element, nested, $"{prefix}{name}.");
-                else if (value is JsonValue leaf)
-                    // Strings as they are; numbers as their invariant JSON number text (whatever CLR type backs the node).
-                    element.Value = leaf.TryGetValue<string>(out var text) ? text : leaf.ToJsonString();
-                parent.Add(element);
-            }
-        }
-    }
+    internal static string ToXml(JsonObject model, IReadOnlyList<AltinnSchemaField> fields, string rootElement, string ns, bool qualified) =>
+        BirkNext.E2E.Runtime.E2eAltinnFormXml.ToXml(model, fields.Select(field => field.Path).ToList(), rootElement, ns, qualified);
 
     private async Task<JourneyStepResult> WithSession(JourneyStepContext context, Func<JourneyStepContext, Session, CancellationToken, Task<JourneyStepResult>> step, CancellationToken ct) =>
         _sessions.TryGetValue(context.RunId, out var session) && (context.Step.StepId == InstanceStep || session.Instance is not null)

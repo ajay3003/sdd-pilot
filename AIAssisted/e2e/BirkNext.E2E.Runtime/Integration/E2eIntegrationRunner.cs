@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
-using System.Xml.Linq;
 
 namespace BirkNext.E2E.Runtime;
 
@@ -284,25 +283,14 @@ public sealed class E2eIntegrationRunner(
 
     // ── The form ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>The form as XML: the root element in its namespace, every field qualified, nested by its dotted path, in the order given.</summary>
-    public string FormXml(E2eAltinnStart start)
-    {
-        XNamespace ns = start.Namespace;
-        var root = new XElement(ns + start.RootElement);
-        foreach (var field in start.Fields)
-        {
-            var node = root;
-            var segments = field.Path.Split('.', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var segment in segments[..^1])
-            {
-                var child = node.Element(ns + segment);
-                if (child is null) { child = new XElement(ns + segment); node.Add(child); }
-                node = child;
-            }
-            node.Add(new XElement(ns + segments[^1], FieldValue(field)));
-        }
-        return new XDeclaration("1.0", "utf-8", null) + root.ToString(SaveOptions.DisableFormatting);
-    }
+    /// <summary>
+    /// The form as XML, written by <see cref="E2eAltinnFormXml"/>, the same writer BirkNext's Skolenærvær pack uses: the root element in its
+    /// namespace, every field qualified (the Altinn form schemas BirkNext submits declare ElementFormDefault qualified), nested by its dotted
+    /// path, in the schema order the fields are listed in.
+    /// </summary>
+    public string FormXml(E2eAltinnStart start) =>
+        E2eAltinnFormXml.ToXml(E2eAltinnFormXml.Model(start.Fields.Select(field => (field.Path, FieldValue(field)))),
+            start.Fields.Select(field => field.Path).ToList(), start.RootElement, start.Namespace, qualified: true);
 
     private string FieldValue(E2eAltinnFormField field) => field.Value switch
     {
