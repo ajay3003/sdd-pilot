@@ -121,7 +121,7 @@ public sealed class InfrastructureAddressEvidenceTests
     [Fact]
     public void Addresses_are_declared_or_computed_never_made_up()
     {
-        I.AnalyzerVersion.Should().Be(InfrastructureAutomationText.HealthAnalyzerVersion, "the current analyzer (v6 reads health probes, 2026-12-14)");
+        I.AnalyzerVersion.Should().Be(InfrastructureAutomationText.PlatformTimeoutAnalyzerVersion, "the current analyzer (v7 reads platform timeouts, known gaps 2026-12-14)");
         // A literal-resolvable address (defaults) is declared; an address another resource computes keeps its expression.
         R("azurerm_app_service_custom_hostname_binding").Settings.Should().Contain(s => s.Key == "hostname" && s.Area == "Address" && s.Value == "shop-dev.example.test" && s.Resolved);
         var computed = R("azurerm_cdn_frontdoor_custom_domain").Settings.Single(s => s.Key == "host_name");

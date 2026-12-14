@@ -205,6 +205,10 @@ public static class InfrastructureAutomationText
     /// <summary>v6 (2026-12-14, Infrastructure Review): health check paths and probes (area «Health») and HTTPS-only for storage are read.
     /// Earlier analyses do not have them until the archive is imported again; Infrastructure Review says so instead of «not stated».</summary>
     public const int HealthAnalyzerVersion = 6;
+    /// <summary>v7 (known gaps 2026-12-14, Resilience › Infrastructure): platform request timeouts (Front Door response_timeout_seconds, Application
+    /// Gateway backend_http_settings.request_timeout, classic Front Door send/receive timeout; area «Timeout») and Application Gateway probes
+    /// (probe.*, area «Health») are read. Earlier analyses say «Not read», never «not stated».</summary>
+    public const int PlatformTimeoutAnalyzerVersion = 7;
     public const string NotExecuted = "Not executed by analysis";
     public const string CheckImplemented = "Check implemented in source";
     public const string ConfiguredNotAssessed = "Configured; execution not assessed";

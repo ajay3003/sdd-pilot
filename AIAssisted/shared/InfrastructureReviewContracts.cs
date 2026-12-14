@@ -23,6 +23,29 @@ public enum InfraCheck { Addresses, Health, Transport, Identity, Drift, Secrets,
 public enum InfraOutcome { Ok, Attention, Limit, Info }
 
 /// <summary>One fact's place in the source: a repository-relative file and a 1-based line (0 = the whole file).</summary>
+/// <summary>
+/// Known gaps 2026-12-14: one resilience-relevant fact Terraform states (or does not state) for one resource. <see cref="Kind"/> «Health»: the
+/// probe <see cref="Paths"/> and its <see cref="Interval"/> when stated. «Timeout»: the platform's request <see cref="Timeout"/> when stated.
+/// <see cref="State"/>: «Declared», «Not stated» (a limit, never a pass) or «Not read» (analysed before BirkNext read it).
+/// </summary>
+public sealed record InfraResilienceFact(string Subject, string ResourceType, string Platform, string Kind, IReadOnlyList<string> Environments, string State)
+{
+    public const string HealthKind = "Health", TimeoutKind = "Timeout", Declared = "Declared", NotStated = "Not stated in Terraform", NotRead = "Not read";
+    public IReadOnlyList<string> Paths { get; init; } = [];
+    public TimeSpan? Interval { get; init; }
+    /// <summary>What the interval means («between probes», «before an unhealthy instance is removed»).</summary>
+    public string? IntervalMeaning { get; init; }
+    public TimeSpan? Timeout { get; init; }
+    /// <summary>The Terraform setting the value comes from («backend_http_settings.request_timeout»), or why none can be.</summary>
+    public string? Setting { get; init; }
+    public InfraEvidence? Evidence { get; init; }
+    /// <summary>The resource's name in each environment (from that environment's variable file), when it differs per environment.</summary>
+    public IReadOnlyDictionary<string, string> NamesByEnvironment { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The resource's name in <paramref name="environment"/>, else <see cref="Subject"/>.</summary>
+    public string SubjectIn(string environment) => NamesByEnvironment.TryGetValue(environment, out var n) ? n : Subject;
+}
+
 public sealed record InfraEvidence(string File, int Line, string Fact)
 {
     public string Text => Line > 0 ? $"{File}:{Line}" : File;
@@ -85,6 +108,9 @@ public sealed record InfraReviewResult
     /// <summary>Target Environments not compared: production, unknown, RC and local ones (never named).</summary>
     public int HiddenTargets { get; init; }
     public IReadOnlyList<string> Limitations { get; init; } = [];
+    /// <summary>Known gaps 2026-12-14: what Terraform states about health probes and platform timeouts (Front Door, Application Gateway, API
+    /// Management), for the Resilience overview's Infrastructure layer. Production is removed first, like every finding.</summary>
+    public IReadOnlyList<InfraResilienceFact> Resilience { get; init; } = [];
 
     public int Count(InfraOutcome outcome) => Findings.Count(f => f.Outcome == outcome);
 }

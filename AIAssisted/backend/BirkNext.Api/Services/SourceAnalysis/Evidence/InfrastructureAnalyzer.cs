@@ -16,7 +16,7 @@ internal sealed class InfrastructureAnalyzer : ISourceEvidenceDomainAnalyzer
     /// required_version, lock files, remote state, count/for_each as written, excluded state files and infrastructure automation scripts (static;
     /// reads the CI/CD domain's script references). v5: address settings (declared or computed), per-environment addresses from tfvars, IP
     /// restriction rule counts and terraform.workspace environments. Snapshots analysed earlier keep their evidence; nothing is reinterpreted.</summary>
-    public const int Version = InfrastructureAutomationText.HealthAnalyzerVersion;
+    public const int Version = InfrastructureAutomationText.PlatformTimeoutAnalyzerVersion;
 
     internal static IReadOnlyList<IInfrastructureSourceEvidenceProvider> Providers { get; } =
         [new TerraformEvidenceProvider(), new DeclarativeManifestEvidenceProvider(), new InfrastructureScriptEvidenceProvider()];

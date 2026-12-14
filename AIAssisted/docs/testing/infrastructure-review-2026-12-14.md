@@ -82,7 +82,10 @@ terraform validate and plan, policy and security scanning (tfsec, Checkov), modu
 «Run Infrastruktur røyktest i QA in QA» under «Automated tests». Verified only by a passed result recorded in a QA testmiljø after the merge;
 Failed when the latest such result failed; otherwise a Limit (no project = «choose a project»). Same shape as the Gateway hook.
 
-## Resilience: skipped
+## Resilience: ~~skipped~~ done (known gaps, 2026-12-14)
+
+Done: `InfraReviewResult.Resilience` feeds the Resilience overview's fourth layer «Infrastructure» (health probes with path and interval,
+platform timeouts from analyzer v7); see resilience-overview-2026-12-14.md. The original reasoning:
 
 `IResilienceFactSource` has the layers Gateway, Http and Messaging and the aspects timeouts, retries, backoff, circuit breaker, hedging and
 fallback. Terraform declares none of those (App Service has no request timeout or retry setting in Terraform), and a health probe has no

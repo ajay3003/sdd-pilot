@@ -57,6 +57,11 @@ public static class ResilienceText
     public const string Default = "Default";
     /// <summary>The Messaging layer is missing from a result (Messaging Review did not read the snapshot).</summary>
     public const string MessagingNotRead = "Messaging Review did not read this snapshot.";
+    /// <summary>Known gaps 2026-12-14: a column that is not a platform setting (an Infrastructure fact has no retries or circuit breaker).</summary>
+    public const string NotPlatformSetting = "—";
+
+    /// <summary>The layers that carry calls someone waits for (HTTP and the gateway); Messaging and Infrastructure never are part of a wait.</summary>
+    public static bool Waits(ResilienceFact f) => f.Layer is ResilienceLayer.Http or ResilienceLayer.Gateway;
 
     /// <summary>«500 ms», «30 s», «1.5 s», «2 min», «1 min 30 s».</summary>
     public static string Duration(TimeSpan t)
@@ -87,6 +92,7 @@ public static class ResilienceText
     {
         ResilienceLayer.Gateway => "Gateway",
         ResilienceLayer.Http => "HTTP",
+        ResilienceLayer.Infrastructure => "Infrastructure",
         _ => "Messaging",
     };
 
@@ -127,6 +133,7 @@ public static class ResilienceText
 
     public static string Retries(ResilienceFact f)
     {
+        if (f.Layer == ResilienceLayer.Infrastructure) return NotPlatformSetting;
         string text;
         if (f.Retries is { } r) text = r == 0 ? "none" : $"{r}×" + (Backoff(f.Backoff) is { Length: > 0 } b ? $" · {b}" : f.Has(ResilienceAspect.Backoff) ? $" · wait: {f.GapReason(ResilienceAspect.Backoff)}" : "");
         else text = f.GapReason(ResilienceAspect.Retries) ?? NotConfigured;
@@ -137,6 +144,7 @@ public static class ResilienceText
 
     public static string CircuitBreaker(ResilienceFact f)
     {
+        if (f.Layer == ResilienceLayer.Infrastructure) return NotPlatformSetting;
         if (f.CircuitBreaker is { } cb)
         {
             var opens = cb.ConsecutiveFailures is { } n ? $"opens after {n} failures in a row"
@@ -148,11 +156,26 @@ public static class ResilienceText
         return f.GapReason(ResilienceAspect.CircuitBreaker) ?? NotConfigured;
     }
 
-    public static string Fallback(ResilienceFact f) => f.Fallback ?? f.DeadLetter ?? f.GapReason(ResilienceAspect.Fallback) ?? NotConfigured;
+    public static string Fallback(ResilienceFact f) => f.Layer == ResilienceLayer.Infrastructure ? NotPlatformSetting
+        : f.Fallback ?? f.DeadLetter ?? f.GapReason(ResilienceAspect.Fallback) ?? NotConfigured;
+
+    /// <summary>Known gaps 2026-12-14: an Infrastructure fact's Timeout column: the health probe or the platform's request timeout, or the gap.</summary>
+    public static string InfrastructureValue(ResilienceFact f) =>
+        f.Dependency == "health probe"
+            ? f.GapReason(ResilienceAspect.HealthProbe) is { } probeGap ? $"health probe: {probeGap}" : string.Join(" ", f.Notes)
+            : f.TotalTimeout is { } t ? $"request timeout {Duration(t)}" : $"request timeout: {f.GapReason(ResilienceAspect.TotalTimeout) ?? NotConfigured}";
 
     /// <summary>The plain sentence for one dependency, built from the fact and its bound only.</summary>
     public static string Summary(ResilienceFact f, ResilienceBound bound)
     {
+        if (f.Layer == ResilienceLayer.Infrastructure)
+            return f.Dependency == "health probe"
+                ? f.GapReason(ResilienceAspect.HealthProbe) is { } probeGap
+                    ? $"{f.Service}'s {f.Mechanism}: {probeGap}. Without a probe the platform cannot take an unhealthy instance out of rotation."
+                    : $"{string.Join(" ", f.Notes)} Nobody waits on a probe, so there is no wait to compute."
+                : f.TotalTimeout is { } platform
+                    ? $"{f.Service} ({f.Mechanism}) stops waiting for its backends after {Duration(platform)}. It is not mapped to a route, so it is not part of a path's worst case."
+                    : $"{f.Service} ({f.Mechanism}): {f.GapReason(ResilienceAspect.TotalTimeout) ?? NotConfigured}; the platform default applies and is not shown.";
         var who = Who(f);
         var parts = new List<string>();
         if (f.Retries is { } r) parts.Add(r == 0 ? $"{who} does not retry" : $"{who} retries {r}×{(Backoff(f.Backoff) is { Length: > 0 } b ? $" ({b})" : "")}");
@@ -218,7 +241,8 @@ public static class ResilienceOverviewBuilder
             .OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
         var rows = serviceNames.Select(s => new ResilienceServiceRow(s, facts.Where(f => f.Service.Equals(s, StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f.Layer).ThenBy(f => f.Dependency, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Mechanism, StringComparer.Ordinal)
-            .Select((f, i) => new ResilienceDependencyRow($"{s}|{f.Layer}|{f.Dependency}|{f.Mechanism}|{i}", f, ResilienceText.Timeout(f), ResilienceText.Retries(f),
+            .Select((f, i) => new ResilienceDependencyRow($"{s}|{f.Layer}|{f.Dependency}|{f.Mechanism}|{i}", f,
+                f.Layer == ResilienceLayer.Infrastructure ? ResilienceText.InfrastructureValue(f) : ResilienceText.Timeout(f), ResilienceText.Retries(f),
                 ResilienceText.CircuitBreaker(f), ResilienceText.Fallback(f), ResilienceText.Summary(f, bounds[f]), bounds[f])).ToList())).ToList();
 
         var chains = Chains(sets, facts);
@@ -395,7 +419,7 @@ public static class ResilienceOverviewBuilder
                 path[0].Service, last.Dependency, [.. retrying.SelectMany(h => h.Evidence.Take(1))]));
         }
 
-        foreach (var f in facts.Where(f => f.Layer != ResilienceLayer.Messaging))
+        foreach (var f in facts.Where(ResilienceText.Waits))
         {
             var who = ResilienceText.Who(f);
             var total = Min(f.TotalTimeout, f.ClientTimeout);
@@ -432,7 +456,7 @@ public static class ResilienceOverviewBuilder
         }
 
         // A dependency many services call, without a circuit breaker on some callers (a heuristic: «consider»).
-        foreach (var group in facts.Where(f => f.Layer != ResilienceLayer.Messaging && f.DependencyService is not null)
+        foreach (var group in facts.Where(f => ResilienceText.Waits(f) && f.DependencyService is not null)
                      .GroupBy(f => f.DependencyService!, StringComparer.OrdinalIgnoreCase))
         {
             var callers = group.Select(f => f.Service).Distinct(StringComparer.OrdinalIgnoreCase).Count();
@@ -445,7 +469,7 @@ public static class ResilienceOverviewBuilder
         }
 
         // The inner call may outlast the outer one: the outer cancels first.
-        foreach (var f in facts.Where(f => f.Layer != ResilienceLayer.Messaging && f.DependencyService is not null))
+        foreach (var f in facts.Where(f => ResilienceText.Waits(f) && f.DependencyService is not null))
         {
             var outer = f.AttemptTimeout ?? Min(f.TotalTimeout, f.ClientTimeout);
             if (outer is not { } o) continue;
@@ -487,15 +511,21 @@ public static class ResilienceOverviewBuilder
         else
             facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, "HTTP layer read", $"{http.Facts.Count(f => f.AppliesTo(overview.Environment))} calls in {overview.Environment}"));
 
-        foreach (var layer in new[] { ResilienceLayer.Gateway, ResilienceLayer.Messaging })
+        foreach (var layer in new[] { ResilienceLayer.Gateway, ResilienceLayer.Messaging, ResilienceLayer.Infrastructure })
         {
             var set = overview.Layer(layer);
+            // Known gaps 2026-12-14: a result without the Infrastructure layer (an older API) adds nothing; one with it is read or a limit.
+            if (layer == ResilienceLayer.Infrastructure && set is null) continue;
             if (set is { Read: true }) facts.Add(ReadinessFact.Ok(ReadinessAreas.Sources, $"{ResilienceText.LayerName(layer)} layer read"));
             else facts.Add(ReadinessFact.Limit(ReadinessAreas.Sources, $"{ResilienceText.LayerName(layer)} layer {ResilienceText.NotReviewed}",
                 (set?.Note ?? (layer == ResilienceLayer.Gateway ? GatewayResilienceFactSourceStub.Note : ResilienceText.MessagingNotRead)).TrimEnd('.')));
         }
 
-        var gaps = overview.Services.SelectMany(s => s.Dependencies).Count(d => d.Fact.Gaps.Count > 0);
+        // «Not stated in Terraform» is a limit, never a pass.
+        var notStated = overview.Services.SelectMany(s => s.Dependencies).Count(d => d.Fact.Layer == ResilienceLayer.Infrastructure && d.Fact.Gaps.Count > 0);
+        if (notStated > 0) facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Not stated in Terraform",
+            $"{notStated} health {(notStated == 1 ? "probe or platform timeout is" : "probes or platform timeouts are")} not stated (or not read) in Terraform"));
+        var gaps = overview.Services.SelectMany(s => s.Dependencies).Count(d => d.Fact.Layer != ResilienceLayer.Infrastructure && d.Fact.Gaps.Count > 0);
         if (gaps > 0) facts.Add(ReadinessFact.Limit(ReadinessAreas.Evidence, "Some values are not shown",
             $"{gaps} {(gaps == 1 ? "call uses" : "calls use")} standard handler defaults or configuration BirkNext cannot resolve"));
         var unknown = overview.Chains.Count(c => !c.WorstCase.Known);

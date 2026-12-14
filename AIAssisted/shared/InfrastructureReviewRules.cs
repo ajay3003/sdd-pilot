@@ -172,6 +172,7 @@ public static class InfrastructureReviewRules
             State = InfraReviewStates.Reviewed, AnalyzerVersion = i.AnalyzerVersion, Environments = views,
             Findings = [.. findings.OrderBy(f => f.Check).ThenBy(f => Rank(f.Outcome)).ThenBy(f => f.Subject, StringComparer.OrdinalIgnoreCase)],
             ProductionHidden = i.ProductionHidden, HiddenEnvironments = hiddenEnvironments, HiddenTargets = hiddenTargets, Limitations = limitations,
+            Resilience = ResilienceFacts(reviewed, EnvsOf, r => NameIn(r, null), i.AnalyzerVersion),
         };
     }
 
@@ -250,6 +251,92 @@ public static class InfrastructureReviewRules
                         yield return F(InfraOutcome.Attention, "Differs", $"{t.Name}: {label} differs from Terraform", $"{t.Name} uses {configured}, but Terraform declares {string.Join(", ", declared.Take(3))} for {env.Text}. Tests may run against the wrong place.",
                             "Find out which address is right before you test, then correct the Target Environment or tell the developers. Nothing is changed for you.");
                 }
+    }
+
+    // ── Resilience (known gaps 2026-12-14) ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Platforms in front of the apps whose request timeout Terraform may state, with the setting that holds it.</summary>
+    private static readonly Dictionary<string, (string Platform, string? Key)> TimeoutPlatforms = new(StringComparer.Ordinal)
+    {
+        ["azurerm_cdn_frontdoor_profile"] = ("Front Door", "response_timeout_seconds"),
+        ["azurerm_frontdoor"] = ("Front Door (classic)", "backend_pools_settings.backend_pools_send_receive_timeout_seconds"),
+        ["azurerm_application_gateway"] = ("Application Gateway", "backend_http_settings.request_timeout"),
+        // API Management sets its forward-request timeout in policy XML, which is not read.
+        ["azurerm_api_management"] = ("API Management", null),
+    };
+
+    /// <summary>Resources that probe the health of what they send traffic to (apps probe themselves).</summary>
+    private static readonly Dictionary<string, string> ProbingPlatforms = new(StringComparer.Ordinal)
+    {
+        ["azurerm_application_gateway"] = "Application Gateway",
+        ["azurerm_cdn_frontdoor_origin_group"] = "Front Door",
+        ["azurerm_frontdoor"] = "Front Door (classic)",
+    };
+
+    private static string AppPlatform(InfrastructureResource r) => r.ResourceType.Contains("container_app", StringComparison.Ordinal) ? "Container App"
+        : r.ResourceType.Contains("function_app", StringComparison.Ordinal) ? "Function App" : "App Service";
+
+    /// <summary>
+    /// What Terraform states about health probes (apps, Application Gateway, Front Door origin groups) and platform request timeouts (Front Door,
+    /// Application Gateway, API Management), per reviewed resource. A probe or timeout Terraform does not state is «Not stated in Terraform» (a
+    /// limit); an analysis older than the reader is «Not read». Values only as Source Analysis stored them; nothing is parsed here.
+    /// </summary>
+    private static List<InfraResilienceFact> ResilienceFacts(List<InfrastructureResource> reviewed, Func<InfrastructureResource, List<string>> envsOf,
+        Func<InfrastructureResource, string> name, int analyzerVersion)
+    {
+        var facts = new List<InfraResilienceFact>();
+        foreach (var r in reviewed)
+        {
+            var app = IsApp(r);
+            var prober = ProbingPlatforms.TryGetValue(r.ResourceType, out var probingPlatform);
+            if (app || prober)
+            {
+                var platform = app ? AppPlatform(r) : probingPlatform!;
+                var paths = r.Settings.Where(s => s.Area == "Health" && s.Key.EndsWith("path", StringComparison.Ordinal)).Select(s => s.Resolved ? s.Value : "(computed)").Distinct().ToList();
+                var (interval, meaning, key) = ProbeInterval(r);
+                // Apps and Front Door health probes were read from v6 on; Application Gateway probes from v7.
+                var read = analyzerVersion >= (r.ResourceType == "azurerm_application_gateway" ? InfrastructureAutomationText.PlatformTimeoutAnalyzerVersion : HealthAnalyzerVersion);
+                facts.Add(new(name(r), r.ResourceType, platform, InfraResilienceFact.HealthKind, envsOf(r),
+                    paths.Count > 0 ? InfraResilienceFact.Declared : read ? InfraResilienceFact.NotStated : InfraResilienceFact.NotRead)
+                {
+                    Paths = paths, Interval = interval, IntervalMeaning = meaning, Setting = key, Evidence = Ev(r, r.ResourceType), NamesByEnvironment = NamesByEnvironment(r),
+                });
+            }
+            if (TimeoutPlatforms.TryGetValue(r.ResourceType, out var timeoutPlatform))
+            {
+                var setting = timeoutPlatform.Key is { } k ? r.Settings.FirstOrDefault(s => s.Key == k) : null;
+                var value = setting is { Resolved: true } && double.TryParse(setting.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+                    ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+                var read = timeoutPlatform.Key is null || analyzerVersion >= InfrastructureAutomationText.PlatformTimeoutAnalyzerVersion;
+                facts.Add(new(name(r), r.ResourceType, timeoutPlatform.Platform, InfraResilienceFact.TimeoutKind, envsOf(r),
+                    value is not null ? InfraResilienceFact.Declared : read ? InfraResilienceFact.NotStated : InfraResilienceFact.NotRead)
+                {
+                    Timeout = value,
+                    Setting = timeoutPlatform.Key ?? "set in API Management policies, which BirkNext does not read",
+                    Evidence = Ev(r, setting is null ? r.ResourceType : $"{timeoutPlatform.Key} = {setting.Value}"), NamesByEnvironment = NamesByEnvironment(r),
+                });
+            }
+        }
+        return facts;
+    }
+
+    /// <summary>The resource's name per reviewed environment («app-shop-qa» in QA), as its variable files resolve it.</summary>
+    private static Dictionary<string, string> NamesByEnvironment(InfrastructureResource r) =>
+        r.EnvironmentNames.Where(n => Reviewed(n.Environment)).GroupBy(n => Label(n.Environment), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The probe interval Terraform states, what it means, and its setting: seconds between probes (Application Gateway, Front Door,
+    /// Container Apps), or App Service's minutes before an unhealthy instance is removed.</summary>
+    private static (TimeSpan? Interval, string? Meaning, string? Key) ProbeInterval(InfrastructureResource r)
+    {
+        foreach (var s in r.Settings.Where(s => s.Area == "Health" && s.Resolved))
+        {
+            if (!double.TryParse(s.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) || n <= 0) continue;
+            if (s.Key.EndsWith("health_check_eviction_time_in_min", StringComparison.Ordinal)) return (TimeSpan.FromMinutes(n), "before an unhealthy instance is removed", s.Key);
+            if (s.Key.EndsWith(".interval", StringComparison.Ordinal) || s.Key.EndsWith("interval_in_seconds", StringComparison.Ordinal) || s.Key.EndsWith("interval_seconds", StringComparison.Ordinal))
+                return (TimeSpan.FromSeconds(n), "between probes", s.Key);
+        }
+        return (null, null, null);
     }
 
     // ── 2. Health probes ─────────────────────────────────────────────────────────────────────────────────────────────────

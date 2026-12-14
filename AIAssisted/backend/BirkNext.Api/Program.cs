@@ -866,6 +866,8 @@ builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
     new BirkNext.Api.Services.Resilience.GatewayResilienceFactSource(sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
     new BirkNext.Api.Services.Resilience.MessagingResilienceFactSource(sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
+// Known gaps 2026-12-14: the Infrastructure layer (health probes, platform timeouts) from Infrastructure Review.
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Api.Services.Resilience.InfrastructureResilienceFactSource>();
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
 // 2026-12-14 Story closure check (Change Traceability › Story closure check): read-only Azure DevOps (work item, pull requests, builds after the merge)
 // through Change Traceability's AzureDevOps settings or the System Settings connection; Pipeline Review and Dependency Review facts through their

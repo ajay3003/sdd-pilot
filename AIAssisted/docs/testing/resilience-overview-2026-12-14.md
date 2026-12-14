@@ -16,7 +16,7 @@ to Feature Visibility.
 
 | Name | What it is |
 |------|------------|
-| `ResilienceLayer` | Gateway, Http, Messaging. |
+| `ResilienceLayer` | Gateway, Http, Messaging, Infrastructure (known gaps 2026-12-14). |
 | `ResilienceFact` | One caller → dependency in one environment: timeouts (per try, total, HttpClient.Timeout), retries + backoff, circuit breaker, hedging, fallback / dead-letter, gaps (values BirkNext can't see, with the reason), methods, Idempotency-Key, notes, evidence (file:line). |
 | `ResilienceFactSet` | One layer's facts for a snapshot, with the state (Reviewed, NothingFound, NotAnalysed, NotAvailable), a note and the review page link. |
 | `IResilienceFactSource` | The adapter each layer comes through: `ResilienceFactSet Read(IqrSourceSnapshot?)`. |
@@ -77,6 +77,21 @@ value, and that is not cheap for a page with no stored runs.
 | `BirkNext.Web.Tests/Pages/ResilienceReviewPageTests` | Table columns, rows and sentence; the environment switch without another read; paths with StageChain and «can't compute»; findings; readiness «Ready with limits» and the disabled review links with their reason; no snapshot; not analysed; hidden by Feature Visibility; sidebar row follows the switch; kit-only source and term tooltips. |
 | `BirkNext.Web.Tests` guards | Feature Visibility inventory (switch 30, entries 61, `ResilienceReview` gates `resilience-review`), Verktøy menu order, tool routes + readiness pill/card theory, kit `Table Stacked`. |
 | `BirkNext.Web.PlaywrightTests/Tests/Workflows/ResilienceOverviewWorkflowTests` | The synthetic shop source (`journey-data/resilience-overview/`): table, production never shown, paths, findings, environment switch, no horizontal scroll at 1440/390, StableRender, screenshots. Written, not run here. |
+
+## Infrastructure layer (known gaps, 2026-12-14)
+
+`InfrastructureResilienceFactSource` maps Infrastructure Review's `InfraReviewResult.Resilience` (shared `InfrastructureReviewRules`, production
+removed first, QA/test/development only) to facts of layer `Infrastructure`: a health probe per app, Application Gateway and Front Door origin
+group (path; interval when stated — seconds between probes, or App Service's eviction minutes) and a request timeout per platform (Front Door
+`response_timeout_seconds`, Application Gateway `backend_http_settings.request_timeout`, classic Front Door send/receive timeout; API Management
+sets it in policies, which are not read). What Terraform does not state is a gap «not stated in Terraform» (aspect `HealthProbe` or
+`TotalTimeout`), counted as the readiness limit «Not stated in Terraform» — never a pass. Analyses older than the reader say «not read».
+The Terraform analyzer (Source Analysis, v7 `PlatformTimeoutAnalyzerVersion`) stores the timeouts (area «Timeout») and Application Gateway
+`probe.*` (area «Health»); nothing outside Source Analysis parses Terraform. Terraform is usually its own import: the layer reads the chosen
+snapshot when it holds Terraform, else the newest snapshot with Terraform (as Infrastructure Review opens). Nobody waits on a probe and a
+platform is not mapped to a route, so the layer never enters a chain's worst case or the HTTP/gateway findings (`ResilienceText.Waits`); the
+Paths tab lists the platform timeouts above the chains. The layer row links to Infrastructure Review (off when it is hidden in Feature
+Visibility).
 
 ## Kit addition
 

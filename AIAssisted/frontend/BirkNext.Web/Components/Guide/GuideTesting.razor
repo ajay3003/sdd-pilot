@@ -499,6 +499,11 @@
         for hver tjeneste. Siden setter sammen tre lag: <em>HTTP</em> mellom tjenestene (HttpClient med Microsoft.Extensions.Http.Resilience, Polly v7/v8 og HttpClient.Timeout,
         lest fra kildekoden i Source Analysis), <em>Gateway</em> (fra <a href="/gateway-review">Gateway Review</a>: hver rute til en tjeneste med rutens tidsavbrudd, klyngens ActivityTimeout per forsøk – YARPs standard på 100 s når kilden ikke setter den – helsesjekken, og ingen gjentak, fordi YARP ikke gjentar) og <em>Messaging</em> (gjentak, dead-letter og outbox
         fra Messaging Review, slik kilden erklærer dem: gjentak og pauser, dead-letter, outbox og tidsavbrudd per kø, emne og håndterer, med fil og linje; knappen <em>Open Messaging Review</em> virker så lenge Messaging Review er synlig i Feature Visibility). Gateway-laget er ikke gjennomgått ennå og står som <em>Not reviewed</em> med en lenke som sier hvorfor. BirkNext kaller aldri tjenestene fra denne siden.</p>
+    <p data-testid="guide-resilience-infrastructure">Det fjerde laget, <em>Infrastructure</em>, kommer fra <a href="/infrastructure-review">Infrastructure Review</a>: det
+        Terraform sier om helsesjekker (sti, og intervall når det står) for hver app, Application Gateway og Front Door, og om tidsavbrudd i plattformen foran tjenestene
+        (Front Door, Application Gateway; API Management setter sitt i policyer, som ikke leses). Det som ikke står i Terraform, vises som <em>not stated in Terraform</em> og er en
+        begrensning, aldri godkjent. Plattformens tidsavbrudd står over kjedene under <em>Paths</em>, men regnes ikke inn i verste ventetid, fordi BirkNext ikke vet hvilken rute
+        som går gjennom hvilken plattform. Ligger Terraform i en egen import, leses den nyeste med Terraform, slik Infrastructure Review gjør. Produksjon vises ikke.</p>
     <h3 id="robusthet-tabell" class="ug-subtitle">Tabellen per tjeneste</h3>
     <p data-testid="guide-resilience-table">For hver tjeneste vises hver avhengighet den kaller, med kolonnene <em>Timeout</em> (per forsøk, totalt og HttpClient.Timeout),
         <em>Retries</em> (antall gjentak og <em>backoff</em> – ventetiden mellom gjentakene), <em>Circuit breaker</em> (en kretsbryter som slutter å kalle en tjeneste som feiler,

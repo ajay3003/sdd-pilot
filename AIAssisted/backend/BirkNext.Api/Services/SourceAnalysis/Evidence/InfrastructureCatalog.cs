@@ -183,12 +183,17 @@ internal static class InfrastructureCatalog
         ["backup_retention_period"] = "Datastore", ["multi_az"] = "Datastore",
         // v6 (2026-12-14, Infrastructure Review): HTTPS-only for storage accounts (both provider spellings).
         ["https_traffic_only_enabled"] = "Security", ["enable_https_traffic_only"] = "Security",
+        // v7 (known gaps 2026-12-14, Resilience › Infrastructure): platform request timeouts.
+        ["response_timeout_seconds"] = "Timeout", ["backend_http_settings.request_timeout"] = "Timeout",
+        ["backend_pools_settings.backend_pools_send_receive_timeout_seconds"] = "Timeout",
     };
 
     public static string? SettingArea(string key) => SettingAreas.TryGetValue(key, out var area) ? area
         // v6: health check paths and probes (site_config.health_check_path, health_check_eviction_time_in_min, container app
         // liveness/readiness/startup probes) — what Infrastructure Review's health check reads.
         : key.Contains("health_check", StringComparison.Ordinal) || key.Contains("_probe.", StringComparison.Ordinal) ? "Health"
+        // v7: Application Gateway probe blocks (probe.path, probe.interval, probe.timeout).
+        : key.StartsWith("probe.", StringComparison.Ordinal) ? "Health"
         : key.StartsWith("cors.", StringComparison.Ordinal) || key.StartsWith("site_config.cors.", StringComparison.Ordinal) ? "Security"
         : key.StartsWith("app_settings.", StringComparison.Ordinal) ? "Configuration"
         : SourceEvidenceRedaction.SensitiveKey(key) ? "Security" : null;

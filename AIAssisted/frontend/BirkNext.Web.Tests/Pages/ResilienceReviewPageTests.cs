@@ -203,6 +203,36 @@ public sealed class ResilienceReviewPageTests : BunitContext
         }
     }
 
+    /// <summary>Known gaps 2026-12-14: the fourth layer, Infrastructure, from Infrastructure Review: its row, its link (Feature Visibility), its
+    /// facts in the table and the platform timeouts above the paths; «not stated in Terraform» keeps the page from Ready.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_Infrastructure_layer_shows_probes_and_platform_timeouts_and_not_stated_is_a_limit(bool visible)
+    {
+        var infrastructure = new ResilienceFactSet(ResilienceLayer.Infrastructure, ResilienceSourceState.Reviewed, null,
+        [
+            new() { Layer = ResilienceLayer.Infrastructure, Service = "agw-shop-qa", Dependency = "its backends", Mechanism = "Application Gateway request timeout",
+                Environment = "QA", TotalTimeout = TimeSpan.FromSeconds(45), Evidence = [new("infra/main.tf", 21, "backend_http_settings.request_timeout = 45")] },
+            new() { Layer = ResilienceLayer.Infrastructure, Service = "app-shop-api-qa", Dependency = "health probe", Mechanism = "App Service health probe",
+                Environment = "QA", Gaps = [new(ResilienceAspect.HealthProbe, "not stated in Terraform")], Evidence = [new("infra/main.tf", 14, "azurerm_linux_web_app")] },
+        ], new("Infrastructure Review", "infrastructure-review", true), ["QA"]);
+        _result = Result() with { Layers = [.. Result().Layers, infrastructure] };
+        _features.ApplyLocalFlags(new FeatureVisibilityDto { InfrastructureReview = visible, GatewayReview = true });
+        var page = Page();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
+
+        var layer = page.Find("[data-testid=rs-layer][data-layer=Infrastructure]");
+        layer.TextContent.Should().Contain("Read: 2 probes and platform timeouts in QA (1 not stated in Terraform)");
+        var link = layer.QuerySelector("[data-testid=rs-layer-link]")!;
+        if (visible) link.GetAttribute("href").Should().Be("infrastructure-review");
+        else layer.QuerySelector("[data-testid=rs-layer-why]")!.TextContent.Should().Be(ResiliencePresentation.InfrastructureReviewHidden);
+
+        page.Find("[data-testid=rs-readiness]").TextContent.Should().Contain("Ready with limits").And.Contain("Not stated in Terraform");
+        page.Find("[data-testid=rs-tab-paths]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-paths-platform]").TextContent.Should().Contain("Application Gateway agw-shop-qa: 45 s"));
+    }
+
     [Fact]
     public void Without_a_snapshot_it_asks_for_source_and_is_not_ready()
     {

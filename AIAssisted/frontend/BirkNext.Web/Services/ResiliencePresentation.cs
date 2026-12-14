@@ -51,17 +51,20 @@ public static class ResiliencePresentation
     {
         ResilienceLayer.Gateway => UiColor.Brand1,
         ResilienceLayer.Http => UiColor.Info,
+        ResilienceLayer.Infrastructure => UiColor.Neutral,
         _ => UiColor.Accent,
     };
 
     public const string MessagingReviewHidden = "Messaging Review is turned off in System Settings › Feature Visibility.";
     public const string GatewayReviewHidden = "Gateway Review is turned off in System Settings › Feature Visibility.";
+    public const string InfrastructureReviewHidden = "Infrastructure Review is turned off in System Settings › Feature Visibility.";
 
     /// <summary>A layer's review link as the page shows it: Messaging Review's and Gateway Review's links work only while that page is visible.</summary>
     public static ResilienceToolLink? ToolLink(ResilienceToolLink? tool, FeatureVisibilityService features) => tool switch
     {
         { Available: true, Route: "messaging-review" } when !features.MessagingReview => tool with { Available = false, UnavailableReason = MessagingReviewHidden },
         { Available: true, Route: "gateway-review" } when !features.GatewayReview => tool with { Available = false, UnavailableReason = GatewayReviewHidden },
+        { Available: true, Route: "infrastructure-review" } when !features.InfrastructureReview => tool with { Available = false, UnavailableReason = InfrastructureReviewHidden },
         _ => tool,
     };
 
@@ -75,16 +78,30 @@ public static class ResiliencePresentation
 
     public static string LayerValue(ResilienceFactSet? set, string environment) => set?.State switch
     {
+        ResilienceSourceState.Reviewed when set.Layer == ResilienceLayer.Infrastructure =>
+            $"Read: {set.Facts.Count(f => f.AppliesTo(environment))} probes and platform timeouts in {environment}"
+            + (set.Facts.Count(f => f.AppliesTo(environment) && f.Gaps.Count > 0) is > 0 and var notStated ? $" ({notStated} not stated in Terraform)" : ""),
         ResilienceSourceState.Reviewed => $"Read: {set.Facts.Count(f => f.AppliesTo(environment))} calls in {environment}",
         ResilienceSourceState.NothingFound => set.Note ?? "Nothing found",
         ResilienceSourceState.NotAnalysed => set.Note ?? HttpResilienceFactSource.NotAnalysed,
         _ => set?.Note ?? "Not reviewed yet.",
     };
 
+    public const string PlatformTimeoutTip = "What Terraform states for Front Door, Application Gateway and API Management in this environment. BirkNext can't tell which route goes through which platform, so these are not part of a path's worst-case wait.";
+
+    /// <summary>Known gaps 2026-12-14: «Front Door fd-qa: 60 s» per platform timeout fact of the environment, «not stated in Terraform» when none.</summary>
+    public static IReadOnlyList<string> PlatformTimeouts(ResilienceOverview overview) =>
+        [.. overview.Services.SelectMany(s => s.Dependencies).Select(d => d.Fact)
+            .Where(f => f.Layer == ResilienceLayer.Infrastructure && f.Dependency != "health probe")
+            .Select(f => $"{f.Mechanism.Replace(" request timeout", "", StringComparison.Ordinal)} {f.Service}: "
+                + (f.TotalTimeout is { } t ? ResilienceText.Duration(t) : f.GapReason(ResilienceAspect.TotalTimeout) ?? ResilienceText.NotConfigured))
+            .Distinct()];
+
     public static string LayerDescription(ResilienceLayer layer) => layer switch
     {
         ResilienceLayer.Gateway => "Route timeouts, retries and health checks of the Proxy (from Gateway Review).",
         ResilienceLayer.Http => "HttpClient retries, timeouts and circuit breakers between services (read here from the source).",
+        ResilienceLayer.Infrastructure => "Health probes and platform request timeouts (Front Door, Application Gateway, API Management) that Terraform states (from Infrastructure Review). Not stated in Terraform is a limit, never a pass.",
         _ => "Retries, dead-letter queues and the outbox per message endpoint (from Messaging Review).",
     };
 

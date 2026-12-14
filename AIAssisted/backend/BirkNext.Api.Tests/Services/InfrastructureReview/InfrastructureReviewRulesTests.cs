@@ -108,7 +108,7 @@ public sealed class InfrastructureReviewRulesTests
     public void Only_QA_and_TT02_are_reviewed_QA_first_and_the_rest_is_counted_not_shown()
     {
         R.State.Should().Be(InfraReviewStates.Reviewed);
-        R.AnalyzerVersion.Should().Be(InfrastructureReviewRules.HealthAnalyzerVersion);
+        R.AnalyzerVersion.Should().Be(InfrastructureAutomationText.PlatformTimeoutAnalyzerVersion, "known gaps 2026-12-14: analyzer v7 reads platform timeouts");
         R.Environments.Select(e => e.Label).Should().Equal("QA", "TT02");
         R.Environments[0].Targets.Should().Equal("Shop QA");
         R.Environments[1].Targets.Should().Equal("Shop TT02");

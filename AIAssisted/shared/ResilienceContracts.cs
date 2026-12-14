@@ -9,6 +9,9 @@ namespace BirkNext.Resilience;
 //               reads it itself, during Source Analysis (HttpResilienceSourceAnalyzer), and stores it on the snapshot.
 //   Gateway   — the reverse proxy's route timeouts, retries and health checks: Gateway Review's facts.
 //   Messaging — per-endpoint retry, dead-letter and outbox: Messaging Review's facts (shared/MessagingResilienceFacts.cs).
+//   Infrastructure — (known gaps 2026-12-14) what Terraform states: health probes per app (path, interval) and platform request timeouts
+//               (Front Door, Application Gateway, API Management), from Infrastructure Review (InfrastructureResilienceFactSource). «Not stated
+//               in Terraform» is a gap (a limit), never a pass. Nobody waits on a probe, so the layer is never part of a chain's worst case.
 // Each layer reaches the overview through one small adapter, IResilienceFactSource. Messaging comes from Messaging Review
 // (MessagingResilienceFactSource in the backend), Gateway from Gateway Review (GatewayResilienceFactSource, 2026-12-14); the stub below is
 // what a BirkNext without Gateway Review would say, and what the overview falls back to when no gateway set is given. Every
@@ -18,11 +21,11 @@ namespace BirkNext.Resilience;
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ResilienceLayer { Gateway, Http, Messaging }
+public enum ResilienceLayer { Gateway, Http, Messaging, Infrastructure }
 
 /// <summary>One kind of setting a fact may carry (and a gap may name).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ResilienceAspect { AttemptTimeout, TotalTimeout, Retries, Backoff, CircuitBreaker, Hedging, Fallback }
+public enum ResilienceAspect { AttemptTimeout, TotalTimeout, Retries, Backoff, CircuitBreaker, Hedging, Fallback, HealthProbe }
 
 /// <summary>How a layer's facts were obtained. Only <see cref="Reviewed"/> and <see cref="NothingFound"/> mean the layer was read.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

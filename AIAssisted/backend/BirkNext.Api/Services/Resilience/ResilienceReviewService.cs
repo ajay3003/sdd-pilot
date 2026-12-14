@@ -13,7 +13,7 @@ public interface IResilienceReviewService
 
 /// <summary>
 /// 2026-12-14 (Resilience overview): reads a Source Analysis snapshot through every <see cref="IResilienceFactSource"/> (HTTP from the snapshot;
-/// Messaging from Messaging Review; a Gateway stub until Gateway Review is wired). Read-only; nothing is called. Production never leaves: the HTTP source filters it
+/// Messaging from Messaging Review; Gateway from Gateway Review; Infrastructure from Infrastructure Review, known gaps 2026-12-14). Read-only; nothing is called. Production never leaves: the HTTP source filters it
 /// again, and every fact of every layer is checked once more here.
 /// </summary>
 public sealed class ResilienceReviewService(IReviewSourceEvidenceProvider sources, IEnumerable<IResilienceFactSource> layers) : IResilienceReviewService
@@ -34,13 +34,18 @@ public sealed class ResilienceReviewService(IReviewSourceEvidenceProvider source
             ? await sources.ResolveAsync(environmentId, id, ct)
             : (await sources.ListAsync(environmentId, ct)).Where(s => s.HttpResilienceEvidence is not null).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault();
         if (snapshotId is not null && snapshot is null) return null;
-        return Read(snapshot, layers);
+        // Known gaps 2026-12-14: Terraform is usually its own import. The Infrastructure layer reads the chosen snapshot when it holds Terraform,
+        // else the snapshot Infrastructure Review opens on (the newest with Terraform).
+        var infrastructure = snapshot is not null && InfrastructureReview.InfrastructureReviewService.HasTerraform(snapshot) ? snapshot
+            : (await sources.ListAsync("", ct)).Where(InfrastructureReview.InfrastructureReviewService.HasTerraform).MaxBy(s => s.AnalyzedAt);
+        return Read(snapshot, layers, infrastructure);
     }
 
-    /// <summary>Every layer of one snapshot, production removed from every fact.</summary>
-    public static ResilienceReviewResult Read(IqrSourceSnapshot? snapshot, IEnumerable<IResilienceFactSource> layers)
+    /// <summary>Every layer of one snapshot, production removed from every fact. <paramref name="infrastructure"/>: the snapshot the Infrastructure
+    /// layer reads (the same one when null).</summary>
+    public static ResilienceReviewResult Read(IqrSourceSnapshot? snapshot, IEnumerable<IResilienceFactSource> layers, IqrSourceSnapshot? infrastructure = null)
     {
-        var sets = layers.OrderBy(l => l.Layer).Select(l => l.Read(snapshot)).Select(set => set with
+        var sets = layers.OrderBy(l => l.Layer).Select(l => l.Read(l.Layer == ResilienceLayer.Infrastructure ? infrastructure ?? snapshot : snapshot)).Select(set => set with
         {
             Facts = [.. set.Facts.Where(ResilienceProduction.Shown).Select(ResilienceProduction.WithoutProductionAddress)],
             Environments = set.Environments is null ? null : ResilienceProduction.Visible(set.Environments),
