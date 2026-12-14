@@ -3,6 +3,22 @@ using BirkNext.E2E.Runtime;
 namespace BirkNext.E2E.Generator;
 
 /// <summary>
+/// The Skolenærvær form's field map (missing things 3.12), the one place BirkNext's Skolenærvær pack (SkoleNaervaerAltinnForm) and the
+/// «Skolenærvær rapport» testflyt take it from: each logical field → its element, with as many parent names as make it unique. Where the
+/// element sits (the hours at the root in one schema version, under <c>SkolenaervaerRegistrering</c> in another), the date format and the
+/// number type come from the app's data model (<see cref="E2eAltinnFormSchema.Find"/>), so a new schema version needs no change here; only a
+/// renamed or removed element does, and until then the run is Blokkert naming the field.
+/// </summary>
+public static class SkolenaervaerFormMap
+{
+    public const string ChildIdentifier = "Klient.Identifikator.Fodselsnummer";
+    public const string PeriodFrom = "Periode.StartDato";
+    public const string PeriodTo = "Periode.SluttDato";
+    public const string PlannedHours = "AntallTimerEtterPlanen";
+    public const string ActualHours = "AntallTimerFaktiskNaervaer";
+}
+
+/// <summary>
 /// The first integration flow (design «integration flows» 2026-12-14, decisions 1–6): the Skolenærvær chain Altinn → MU → M2LB-mottaket →
 /// SkoleService, built on BirkNext's own testplan «Skolenærvær – API-kall ende til ende» (m2lb-skolenaervaer-api-ende-til-ende.json): the stages
 /// follow its case order and operations and each names the case it covers (<see cref="E2eStage.Covers"/>). It starts in Altinn TT02 as the
@@ -84,11 +100,11 @@ public static partial class HeadlessE2eSeedFlows
                 Namespace: "https://bufdir.no/barnevern.tiltak.skolenaervaer.v2.0.0.altinn",
                 Fields:
                 [
-                    new("Klient.Identifikator.Fodselsnummer", E2eFormValue.ChildIdentifier),
-                    new("Periode.StartDato", E2eFormValue.PeriodFrom, DateFormat: "date-time"),
-                    new("Periode.SluttDato", E2eFormValue.PeriodTo, DateFormat: "date-time"),
-                    new("AntallTimerEtterPlanen", E2eFormValue.Literal, "20"),
-                    new("AntallTimerFaktiskNaervaer", E2eFormValue.Literal, "18"),
+                    new(SkolenaervaerFormMap.ChildIdentifier, E2eFormValue.ChildIdentifier),
+                    new(SkolenaervaerFormMap.PeriodFrom, E2eFormValue.PeriodFrom),
+                    new(SkolenaervaerFormMap.PeriodTo, E2eFormValue.PeriodTo),
+                    new(SkolenaervaerFormMap.PlannedHours, E2eFormValue.Literal, "20"),
+                    new(SkolenaervaerFormMap.ActualHours, E2eFormValue.Literal, "18"),
                 ],
                 ChildInput: ChildInput,
                 ReporterInput: ReporterInput),

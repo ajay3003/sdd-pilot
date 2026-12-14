@@ -74,12 +74,18 @@ public sealed record E2eWaitLimit(int Seconds, bool Assumed, string Source, int 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum E2eFormValue { ChildIdentifier, PeriodFrom, PeriodTo, Literal }
 
-/// <summary>One field of the Altinn form, at its dotted path in the form model (e.g. <c>Klient.Identifikator.Fodselsnummer</c>).</summary>
+/// <summary>
+/// One field of the Altinn form. <see cref="Path"/> names the element, with as many parent names as make it unique (e.g.
+/// <c>Klient.Identifikator.Fodselsnummer</c>, <c>AntallTimerEtterPlanen</c>); where it sits comes from the app's data model, read before Start
+/// (<see cref="E2eAltinnFormSchema.Find"/>). <see cref="DateFormat"/> is used only when the model gives a date field no format.
+/// </summary>
 public sealed record E2eAltinnFormField(string Path, E2eFormValue Value, string? Literal = null, string? DateFormat = null);
 
 /// <summary>
 /// What a Start stage submits in Altinn TT02: the approved app (org/app), the form data type and its content type, the form's root element and
-/// namespace, its fields in schema order, and which inputs name the synthetic child and the reporter.
+/// namespace, its fields, and which inputs name the synthetic child and the reporter. The form data type, root element and namespace are the
+/// version the flow was made against: the run writes what the app's data model says (missing things 3.12), so a new schema version needs no
+/// new flow, and the stage text names the app's version when it differs.
 /// </summary>
 public sealed record E2eAltinnStart(
     string AppId,

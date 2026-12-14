@@ -5,6 +5,8 @@ internal static class RealSchemaFixtures
 {
     public const string Skolenaervaer200 = "bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd";
     public const string Skolenaervaer082 = "bufdir_barnevern_tiltak_skolenaervaer_v0_8_2_altinn.xsd";
+    /// <summary>v2.0.1 (flat): the hours at the root. Byte copy of Terraform-iac-meldingsutveksler/xsd/v2/xsd (sha256 3d13b8da…, the same file M2LB's receiver embeds).</summary>
+    public const string Skolenaervaer201 = "bufdir.barnevern.tiltak.skolenaervaer.v2.0.1.flat.xsd";
     public const string VedleggMelding = "bufdir.melding.vedleggmelding.v2.0.0.xsd";
     public const string VedleggLib = "bufdir.melding.vedlegg.lib.v1.0.0.xsd";
 

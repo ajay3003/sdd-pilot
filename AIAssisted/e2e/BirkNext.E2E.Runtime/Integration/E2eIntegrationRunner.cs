@@ -40,6 +40,8 @@ public sealed class E2eIntegrationRunner(
         public Uri? AppBase;
         public E2eAltinnInstance? Instance;
         public string? Reference;
+        /// <summary>The form data type the app's data model named before Start (the flow's own when none was read).</summary>
+        public string? FormDataType;
     }
 
     private sealed record StageOutcome(E2eStepResult Result, E2eBlockCause Cause, string? SkipReason = null);
@@ -135,21 +137,33 @@ public sealed class E2eIntegrationRunner(
     }
 
     /// <summary>
-    /// Start: the reporter's Altinn token, the party, a new instance, the form, validation and ONE process/next. Nothing is retried: a refused
+    /// Start: the app's data model (read-only; a field it does not have → Blokkert, nothing sent), the reporter's Altinn token, the party, a new instance, the form, validation and ONE process/next. Nothing is retried: a refused
     /// or unanswered call stops the chain where it is. 401 → Blokkert (innlogging), 403 → Blokkert (rolle), 5xx → Blokkert (ikke tilgjengelig).
     /// </summary>
     private async Task<StageOutcome> SubmitAsync(E2eIntegration integration, E2eStage stage, RunState state, CancellationToken ct)
     {
+        var start = integration.Altinn;
+        // Before anything is sent (missing things 3.12): the app's data model, and every field of the flow placed in it. A field the model does
+        // not have is Blokkert with its name and the model's version, never sent and never Feilet.
+        var (modelCall, model) = await altinn.ReadFormModelAsync(state.AppBase!, ct);
+        if (model is null)
+            return Done(stage, E2eOutcome.Blocked, $"Datamodellen til {start.AppId} ble ikke lest, så skjemaet kan ikke sjekkes før innsending: {modelCall.Detail} Ingenting ble sendt.",
+                (int)modelCall.Status >= 500 ? E2eBlockCause.QaUnreachable : E2eBlockCause.Environment);
+        var (form, problems) = FormXml(start, model);
+        if (form is null)
+            return Done(stage, E2eOutcome.Blocked, $"Skjemaet passer ikke datamodellen til {start.AppId} (skjemaversjon {model.Version}): {string.Join(" ", problems)} Ingenting ble sendt.",
+                E2eBlockCause.Environment);
+        var dataType = state.FormDataType = model.DataType ?? start.FormDataType;
+
         var token = await altinnTokens.GetAsync(ct);
         if (token.Value is not { } value) return Done(stage, E2eOutcome.Blocked, token.Problem ?? "Ingen Altinn-token for innsenderen.", token.Cause == E2eBlockCause.None ? E2eBlockCause.SignIn : token.Cause);
-        var start = integration.Altinn;
         var (partyCall, party) = await altinn.CurrentPartyAsync(state.AppBase!, value, ct);
         if (party is not { } partyId) return FromCall(stage, partyCall);
-        var (created, instance) = await altinn.CreateInstanceAsync(state.AppBase!, value, partyId, start.FormDataType, ct);
+        var (created, instance) = await altinn.CreateInstanceAsync(state.AppBase!, value, partyId, dataType, ct);
         if (instance is null) return FromCall(stage, created);
         state.Instance = instance;
         state.Reference = instance.Reference;
-        var (stored, dataGuid) = await altinn.PutFormDataAsync(state.AppBase!, value, instance, start.FormDataType, FormXml(start), start.ContentType, ct);
+        var (stored, dataGuid) = await altinn.PutFormDataAsync(state.AppBase!, value, instance, dataType, form, start.ContentType, ct);
         if (!stored.Success) return FromCall(stage, stored, "Instansen er opprettet, men skjemaet ble ikke lagret: ");
         state.Instance = instance = instance with { FormDataGuid = dataGuid ?? instance.FormDataGuid };
         var (validated, errors, codes) = await altinn.ValidateAsync(state.AppBase!, value, instance, ct);
@@ -158,7 +172,9 @@ public sealed class E2eIntegrationRunner(
             return Done(stage, E2eOutcome.Failed, $"Altinn-appen fant {errors} valideringsfeil ({(codes.Count > 0 ? string.Join(", ", codes) : "uten kode")}); prosessen ble ikke ført videre.");
         var next = await altinn.ProcessNextAsync(state.AppBase!, value, instance, ct);
         if (!next.Success) return FromCall(stage, next);
-        return Done(stage, E2eOutcome.Passed, $"Rapporten er sendt inn i Altinn TT02 ({start.AppId}) for testperioden {Date(context.PeriodFrom)}–{Date(context.PeriodTo)}; kjøring {context.RunReference}.");
+        var version = model.Namespace == start.Namespace && dataType == start.FormDataType ? ""
+            : $" Appens skjemaversjon er {model.Version} (flyten ble laget mot {start.Namespace}); skjemaet er skrevet etter appens datamodell.";
+        return Done(stage, E2eOutcome.Passed, $"Rapporten er sendt inn i Altinn TT02 ({start.AppId}) for testperioden {Date(context.PeriodFrom)}–{Date(context.PeriodTo)}; kjøring {context.RunReference}.{version}");
     }
 
     /// <summary>Wait until: reads the instance until its process has ended, or the limit passes. A read only — nothing is ever resent.</summary>
@@ -172,7 +188,7 @@ public sealed class E2eIntegrationRunner(
         var last = "ikke lest ennå";
         while (true)
         {
-            var (call, read) = await altinn.GetInstanceAsync(state.AppBase!, value, instance, integration.Altinn.FormDataType, ct);
+            var (call, read) = await altinn.GetInstanceAsync(state.AppBase!, value, instance, state.FormDataType ?? integration.Altinn.FormDataType, ct);
             if (call.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return FromCall(stage, call);
             if (read is { } now)
             {
@@ -202,7 +218,7 @@ public sealed class E2eIntegrationRunner(
         var last = "ikke lest ennå";
         while (true)
         {
-            var (call, read) = await altinn.GetInstanceAsync(state.AppBase!, value, instance, integration.Altinn.FormDataType, ct);
+            var (call, read) = await altinn.GetInstanceAsync(state.AppBase!, value, instance, state.FormDataType ?? integration.Altinn.FormDataType, ct);
             if (call.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return FromCall(stage, call);
             if (read is { } now)
             {
@@ -284,23 +300,48 @@ public sealed class E2eIntegrationRunner(
     // ── The form ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The form as XML, written by <see cref="E2eAltinnFormXml"/>, the same writer BirkNext's Skolenærvær pack uses: the root element in its
-    /// namespace, every field qualified (the Altinn form schemas BirkNext submits declare ElementFormDefault qualified), nested by its dotted
-    /// path, in the schema order the fields are listed in.
+    /// The form as XML for the app's data model, written by <see cref="E2eAltinnFormXml"/>, the same writer BirkNext's Skolenærvær pack uses.
+    /// Each field of the flow is placed in the model by its element name (<see cref="E2eAltinnFormSchema.Find"/>); root element, namespace,
+    /// qualification, nesting and order come from the model, dates take the model's format and numbers its type. Null with the problems (in
+    /// plain Norwegian, naming the field) when a field is missing or ambiguous in the model or its value does not fit: then nothing is sent.
     /// </summary>
-    public string FormXml(E2eAltinnStart start) =>
-        E2eAltinnFormXml.ToXml(E2eAltinnFormXml.Model(start.Fields.Select(field => (field.Path, FieldValue(field)))),
-            start.Fields.Select(field => field.Path).ToList(), start.RootElement, start.Namespace, qualified: true);
-
-    private string FieldValue(E2eAltinnFormField field) => field.Value switch
+    public (string? Xml, IReadOnlyList<string> Problems) FormXml(E2eAltinnStart start, E2eFormModel model)
     {
-        E2eFormValue.ChildIdentifier => context.ChildIdentifier,
-        E2eFormValue.PeriodFrom => FormDate(context.PeriodFrom, field.DateFormat),
-        E2eFormValue.PeriodTo => FormDate(context.PeriodTo, field.DateFormat),
-        _ => field.Literal ?? "",
-    };
+        var problems = new List<string>();
+        if (model.RootElement is not { Length: > 0 } || model.Namespace is not { Length: > 0 }) problems.Add("Datamodellen oppgir ikke XML-rotelement og navnerom.");
+        var values = new List<(string Path, string Value)>();
+        foreach (var field in start.Fields)
+        {
+            var place = E2eAltinnFormSchema.Find(model, field.Path);
+            if (place.Match == E2eFormElementMatch.Missing) { problems.Add($"Feltet «{field.Path}» finnes ikke i datamodellen."); continue; }
+            if (place.Match == E2eFormElementMatch.Ambiguous)
+            {
+                problems.Add($"Feltet «{field.Path}» finnes flere steder i datamodellen ({string.Join(", ", place.Candidates)}).");
+                continue;
+            }
+            var target = place.Field!;
+            (string? Text, string? Problem) value = field.Value switch
+            {
+                E2eFormValue.ChildIdentifier => (context.ChildIdentifier, null),
+                E2eFormValue.PeriodFrom => FormDate(context.PeriodFrom, field, target),
+                E2eFormValue.PeriodTo => FormDate(context.PeriodTo, field, target),
+                _ when target.Type is "number" or "integer" => E2eAltinnFormSchema.NumberText(field.Literal ?? "", target) is { } number
+                    ? (number, null)
+                    : (null, $"Feltet «{field.Path}» er {(target.Type == "integer" ? "et heltall" : "et tall")} i datamodellen ({target.Path}); verdien «{field.Literal}» passer ikke."),
+                _ => (field.Literal ?? "", null),
+            };
+            if (value.Text is null) problems.Add(value.Problem!);
+            else values.Add((target.Path, value.Text));
+        }
+        return problems.Count > 0 ? (null, problems) : (E2eAltinnFormXml.ToXml(model, values), []);
+    }
 
-    private static string FormDate(DateOnly date, string? format) => format == "date" ? Date(date) : $"{Date(date)}T00:00:00";
+    /// <summary>The date in the model's format; the flow's <see cref="E2eAltinnFormField.DateFormat"/> only when the model gives none. Never guessed.</summary>
+    private static (string? Text, string? Problem) FormDate(DateOnly date, E2eAltinnFormField field, E2eFormModelField target) =>
+        E2eAltinnFormSchema.DateText(date, target) is { } text ? (text, null)
+        : field.DateFormat is "date" ? (Date(date), null)
+        : field.DateFormat is "date-time" ? ($"{Date(date)}T00:00:00", null)
+        : (null, $"Datofeltet «{field.Path}» har verken date- eller date-time-format i datamodellen ({target.Path}); formatet gjettes ikke.");
 
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

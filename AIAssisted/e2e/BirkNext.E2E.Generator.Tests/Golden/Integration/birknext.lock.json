@@ -17,12 +17,13 @@
       "lib/BirkNext.E2E.Runtime/E2eSafety.cs": "92d2c1d7ee60f5e571c95cfac5b96b94bd811195cbbc13bbe0aa379efe8b1740",
       "lib/BirkNext.E2E.Runtime/E2eSession.cs": "40aa3e92636abe1faa6e91bed6e932ead257fbcf7b8791dd0f5028150efecd6a",
       "lib/BirkNext.E2E.Runtime/E2eValues.cs": "eb3f578b29ddd602b2bd6c2812ce7966235f8af36df9025b6b2fcb3cb3580a77",
-      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnClient.cs": "a6589ee85cd2cb013be36f7d1dbfb02946ac65256e17c9ecce3fc1daa4560cec",
-      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnFormXml.cs": "4300a47a2568820d34e36930ae3b1b8dce6c453839ced42ca12c810769f1b72f",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnClient.cs": "ae5f0f93475fa14886d8679e6c6f750f3fa01d16874fc1eb1406607b0a619af9",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnFormSchema.cs": "694a2492b233f8f1cc880069fe95ba28391223995edc6dee82a1ad9d900db889",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnFormXml.cs": "acab7d2bb50db10a884c40212003816ac575abb51cd0be768d7d7e049d107706",
       "lib/BirkNext.E2E.Runtime/Integration/E2eAltinnGuard.cs": "5700c6e0df2cd29b968eb0900ecc29360d86b363663b008c41723619a67c355d",
       "lib/BirkNext.E2E.Runtime/Integration/E2eIdPortenTest.cs": "3c46751c8ebe1b2d63107ddd6d88cc8ff943174bc2954dd78c6e3c3fbaaf8e6e",
-      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegration.cs": "aaee01d18ab15d76b48bc102d00e323917b50dfb9335ff8d512d2f50e5fe5e8d",
-      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationRunner.cs": "2e1b89f8ce7ed825c0ac83bb0a21dfb59d83f3ed5277c562db6b0cfa70f080d1",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegration.cs": "9bf9a74f40b85c50ad20a6c71244e2f67de42b00ea47fe3df0996db3a4fd12d1",
+      "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationRunner.cs": "06f7ae17ede29283f76254d6e881c555a262dca046cb2ad74e1ca63dbe7f2243",
       "lib/BirkNext.E2E.Runtime/Integration/E2eIntegrationSession.cs": "238213f5b9dc102cd0a4c54d9229b161cfd2a6cb2d861bddb0b193c8c4390c2e",
       "lib/BirkNext.E2E.Runtime/SignIn/E2eHiddenSignIn.cs": "bc3f42d662750c3cb90a691b94f9f09c1f9d66149846838cb31d40453a269201",
       "lib/BirkNext.E2E.Runtime/SignIn/E2eSignInRules.cs": "932319961cdaf1283d12994a212f2a2966ea886ffff8af71755c58f43570f2c9",
@@ -77,7 +78,7 @@
       "name": "Skolenærvær rapport",
       "file": "tests/Flows/SkolenaervaerRapportTests.cs",
       "test": "M2lbE2eTests.Flows.SkolenaervaerRapportTests.SkolenaervaerRapport",
-      "contentHash": "9c7e3ab42d5822ea423402fd90c33017fb2cc12de4ef40d81745ad5988d63f8d",
+      "contentHash": "70b098c28d85f9a4eb0972be68ebeb668b1fa572cdec9132401b158422bdda94",
       "steps": [
         "1 Send inn rapporten i Altinn TT02",
         "2 Altinn-instansen er avsluttet",
@@ -97,7 +98,7 @@
     "tests/Flows/BarneprofilTests.cs": "1e776dc35d33d32a97f20a01f22febcf388c9bff8000ec435c66893e4d745f04",
     "tests/Flows/Kode6Og7SynlighetTests.cs": "f935452ef11e0abb75c9bd5736bfcf66fccada204804091d5314a494136b428d",
     "tests/Flows/SkolenaervaerLesingTests.cs": "24c26d54a6219a9de5ae3bbd8ada88d203e6e2aea3dbd38bd8baf4581845c0d4",
-    "tests/Flows/SkolenaervaerRapportTests.cs": "9c7e3ab42d5822ea423402fd90c33017fb2cc12de4ef40d81745ad5988d63f8d",
+    "tests/Flows/SkolenaervaerRapportTests.cs": "70b098c28d85f9a4eb0972be68ebeb668b1fa572cdec9132401b158422bdda94",
     "tests/M2lbE2eTests.csproj": "4a13b91cd48daeae50ae548822600ebb321f0e513e0846f0191d1369a0e9d130"
   }
 }

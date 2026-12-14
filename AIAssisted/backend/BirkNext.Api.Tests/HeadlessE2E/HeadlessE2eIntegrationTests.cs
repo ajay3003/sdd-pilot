@@ -10,6 +10,7 @@ using BirkNext.Api.Services.TestEvidence;
 using BirkNext.E2E.Generator;
 using BirkNext.E2E.Runtime;
 using BirkNext.HeadlessE2E;
+using BirkNext.Integrations;
 using FluentAssertions;
 
 namespace BirkNext.Api.Tests.HeadlessE2E;
@@ -96,25 +97,48 @@ public sealed class HeadlessE2eIntegrationContractTests
     public void The_token_exchange_is_BirkNexts_TT02_exchange() =>
         E2eAltinnGuard.TokenExchange.Should().Be(new Uri("https://platform.tt02.altinn.no/authentication/api/v1/exchange/id-porten"));
 
-    [Fact]
-    public void The_form_XML_is_the_same_as_BirkNexts_Skolenaervaer_submission()
+    /// <summary>
+    /// Missing things 3.12: the pack and the library place the same field map (<see cref="SkolenaervaerFormMap"/>) in the same data model and
+    /// write the same XML, for every real schema version — the hours at the root (v2.0.1) or under SkolenaervaerRegistrering (v0.8.2, v2.0.0).
+    /// </summary>
+    [Theory]
+    [InlineData(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Skolenaervaer082)]
+    [InlineData(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Skolenaervaer200)]
+    [InlineData(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Skolenaervaer201)]
+    public void The_form_XML_is_the_same_as_BirkNexts_Skolenaervaer_submission(string xsd)
     {
+        var schema = E2eAltinnFormSchema.FromXsd(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Read(xsd));
         var start = HeadlessE2eSeedFlows.Skolenaervaer().Integration!.Altinn;
         var context = new E2eIntegrationContext(new E2eTarget("QA", "QA", "https://m2lb-qa.example.no", "https://m2lb-qa.example.no", "testbruker01@example.no"),
             new E2eAltinnTarget("TT02", ["buf/skolenaervaer"]), new Dictionary<string, E2eInputValue>(), "04061076692", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 14), "bn-test");
         var runner = new E2eIntegrationRunner(null!, null!, null, null, context, TimeProvider.System, (_, _) => Task.CompletedTask);
-        var library = runner.FormXml(start);
+        var (library, problems) = runner.FormXml(start, schema);
+        problems.Should().BeEmpty();
 
-        var model = new JsonObject
-        {
-            ["Klient"] = new JsonObject { ["Identifikator"] = new JsonObject { ["Fodselsnummer"] = "04061076692" } },
-            ["Periode"] = new JsonObject { ["StartDato"] = "2026-12-01T00:00:00", ["SluttDato"] = "2026-12-14T00:00:00" },
-            ["AntallTimerEtterPlanen"] = "20",
-            ["AntallTimerFaktiskNaervaer"] = "18",
-        };
-        var birkNext = SkoleNaervaerAltinnExecutor.ToXml(model, [], start.RootElement, start.Namespace, qualified: true);
+        var fields = schema.Fields.Select(field => new AltinnSchemaField(field.Path, field.Type, field.Format, field.Required)).ToList();
+        var input = new SkoleNaervaerReportInput(SkoleNaervaerReportInput.Supplied, "04061076692", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 14), 20, 18);
+        var (model, problem) = SkoleNaervaerAltinnExecutor.BuildModel(input, fields);
+        problem.Should().BeNull();
+        var birkNext = SkoleNaervaerAltinnExecutor.ToXml(model!, fields, schema.RootElement!, schema.Namespace!, schema.Qualified);
 
-        XNode.DeepEquals(XDocument.Parse(library).Root, XDocument.Parse(birkNext).Root).Should().BeTrue($"library {library} vs BirkNext {birkNext}");
+        XNode.DeepEquals(XDocument.Parse(library!).Root, XDocument.Parse(birkNext).Root).Should().BeTrue($"library {library} vs BirkNext {birkNext}");
+        new SkoleNaervaerAltinnForm().Fields.Select(field => field.Path).Should().Equal(start.Fields.Select(field => field.Path), "one field map for both");
+        XDocument.Parse(birkNext).Descendants().Single(e => e.Name.LocalName == "AntallTimerEtterPlanen").Parent!.Name.LocalName
+            .Should().Be(xsd == BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Skolenaervaer201 ? "Skolenaervaer" : "SkolenaervaerRegistrering");
+    }
+
+    [Fact]
+    public void A_field_the_apps_schema_does_not_have_keeps_the_pack_from_building_the_form_and_names_it()
+    {
+        var schema = E2eAltinnFormSchema.FromXsd(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Read(BirkNext.Api.Tests.Services.Schemas.RealSchemaFixtures.Skolenaervaer201));
+        var fields = schema.Fields.Where(field => field.Path != "AntallTimerFaktiskNaervaer")
+            .Select(field => new AltinnSchemaField(field.Path, field.Type, field.Format, field.Required)).ToList();
+        var input = new SkoleNaervaerReportInput(SkoleNaervaerReportInput.Supplied, "04061076692", new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 14), 20, 18);
+
+        var (model, problem) = SkoleNaervaerAltinnExecutor.BuildModel(input, fields);
+
+        model.Should().BeNull();
+        problem.Should().Be("AntallTimerFaktiskNaervaer is not in the app's schema.");
     }
 
     private static string Token(object claims) =>

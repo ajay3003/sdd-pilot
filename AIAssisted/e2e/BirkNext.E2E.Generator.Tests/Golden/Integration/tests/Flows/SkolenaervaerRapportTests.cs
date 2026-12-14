@@ -38,8 +38,8 @@ public sealed class SkolenaervaerRapportTests
                 Fields:
                 [
                     new("Klient.Identifikator.Fodselsnummer", E2eFormValue.ChildIdentifier),
-                    new("Periode.StartDato", E2eFormValue.PeriodFrom, DateFormat: "date-time"),
-                    new("Periode.SluttDato", E2eFormValue.PeriodTo, DateFormat: "date-time"),
+                    new("Periode.StartDato", E2eFormValue.PeriodFrom),
+                    new("Periode.SluttDato", E2eFormValue.PeriodTo),
                     new("AntallTimerEtterPlanen", E2eFormValue.Literal, Literal: "20"),
                     new("AntallTimerFaktiskNaervaer", E2eFormValue.Literal, Literal: "18"),
                 ],

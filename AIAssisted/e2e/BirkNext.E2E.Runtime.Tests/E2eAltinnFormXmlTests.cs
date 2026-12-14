@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using BirkNext.E2E.Runtime;
 using FluentAssertions;
 
@@ -21,6 +22,47 @@ public sealed class E2eAltinnFormXmlTests
 
         xml.Should().Be($"<?xml version=\"1.0\" encoding=\"utf-8\"?><Root xmlns=\"{Ns}\"><A><X>x</X><Y>y</Y></A><B>2</B><Extra>e</Extra></Root>",
             "an XSD sequence is order-sensitive; a field the schema does not list goes last");
+    }
+
+    [Theory]
+    [InlineData(XsdFixtures.V082)]
+    [InlineData(XsdFixtures.V200)]
+    [InlineData(XsdFixtures.V201)]
+    public void The_Skolenaervaer_form_fits_each_real_XSD_version_it_is_written_for(string xsd)
+    {
+        // Missing things 3.12: the same field map and the same writer; the nesting, order, namespace and formats come from the version's model.
+        var model = XsdFixtures.Model(xsd);
+        var from = new DateOnly(2026, 12, 1);
+        var to = new DateOnly(2026, 12, 14);
+        string Path(string element) => E2eAltinnFormSchema.Find(model, element).Field!.Path;
+        var start = E2eAltinnFormSchema.Find(model, "Periode.StartDato").Field!;
+        var end = E2eAltinnFormSchema.Find(model, "Periode.SluttDato").Field!;
+        var hours = E2eAltinnFormSchema.Find(model, "AntallTimerEtterPlanen").Field!;
+        var actual = E2eAltinnFormSchema.Find(model, "AntallTimerFaktiskNaervaer").Field!;
+
+        var xml = E2eAltinnFormXml.ToXml(model,
+        [
+            (Path("AntallTimerFaktiskNaervaer"), E2eAltinnFormSchema.NumberText("18", actual)!),
+            (Path("Periode.SluttDato"), E2eAltinnFormSchema.DateText(to, end)!),
+            (Path("Klient.Identifikator.Fodselsnummer"), "04061076692"),
+            (Path("AntallTimerEtterPlanen"), E2eAltinnFormSchema.NumberText("20", hours)!),
+            (Path("Periode.StartDato"), E2eAltinnFormSchema.DateText(from, start)!),
+        ]);
+
+        XsdFixtures.AssertFitsXsd(xml, xsd);
+        var hoursElement = XDocument.Parse(xml).Descendants().Single(e => e.Name.LocalName == "AntallTimerEtterPlanen");
+        hoursElement.Parent!.Name.LocalName.Should().Be(xsd == XsdFixtures.V201 ? "Skolenaervaer" : "SkolenaervaerRegistrering");
+    }
+
+    [Fact]
+    public void Writing_the_v2_0_0_form_at_the_root_does_not_fit_its_XSD()
+    {
+        // The check above is not vacuous: the old flat layout against the v2.0.0 altinn XSD is caught.
+        var model = XsdFixtures.Model(XsdFixtures.V200);
+        var xml = E2eAltinnFormXml.ToXml(model, [("Klient.Identifikator.Fodselsnummer", "04061076692"), ("AntallTimerEtterPlanen", "20")]);
+
+        var check = () => XsdFixtures.AssertFitsXsd(xml, XsdFixtures.V200);
+        check.Should().Throw<Exception>().WithMessage("*AntallTimerEtterPlanen must be a child of Skolenaervaer*");
     }
 
     [Fact]

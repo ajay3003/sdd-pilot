@@ -59,7 +59,9 @@ public static class SkoleNaervaerPayloadFlow
         string Redact(string text) => MaskDigits(string.IsNullOrEmpty(input.ChildIdentifier) ? text : text.Replace(input.ChildIdentifier, Mask, StringComparison.Ordinal));
         var form = new SkoleNaervaerAltinnForm();
         var masked = (JsonObject)model.DeepClone();
-        var childPath = form.Fields.First(item => item.Key == SkoleNaervaerAltinnForm.ChildIdentifier).Path;
+        // Each expected element at its place in the app's schema (missing things 3.12): the nesting is the schema's, not the field map's.
+        string PathOf(AltinnFormFieldExpectation expected) => AltinnFormPlacement.Find(fields, expected.Path).Field?.Path ?? expected.Path;
+        var childPath = PathOf(form.Fields.First(item => item.Key == SkoleNaervaerAltinnForm.ChildIdentifier));
         Set(masked, childPath, JsonValue.Create(Mask)!);
         var xml = contentType == "application/xml" && rootElement is not null && xmlNamespace is not null;
         var content = xml
@@ -70,11 +72,12 @@ public static class SkoleNaervaerPayloadFlow
         var mappings = new List<PayloadMappingEntry>();
         foreach (var expected in form.Fields)
         {
-            var field = fields.FirstOrDefault(item => item.Path == expected.Path);
-            var target = Leaf(model, expected.Path);
+            var path = PathOf(expected);
+            var field = fields.FirstOrDefault(item => item.Path == path);
+            var target = Leaf(model, path);
             var child = expected.Key == SkoleNaervaerAltinnForm.ChildIdentifier;
             var shown = child ? $"{ChildAlias} (masked)" : target;
-            values.Add(new(expected.Path, expected.Label, Redact(shown), child ? "Test input (synthetic, masked)" : "Test input"));
+            values.Add(new(path, expected.Label, Redact(shown), child ? "Test input (synthetic, masked)" : "Test input"));
             var (source, status, transformation) = expected.Key switch
             {
                 SkoleNaervaerAltinnForm.ChildIdentifier => ($"{ChildAlias} (masked)", PayloadMappingStatus.Matched, (string?)null),
@@ -86,7 +89,7 @@ public static class SkoleNaervaerPayloadFlow
                       field?.Type == "integer" ? PayloadMappingStatus.Transformed : PayloadMappingStatus.Matched,
                       field?.Type == "integer" ? "number → integer (the app's schema declares an integer)" : null),
             };
-            mappings.Add(new("Test input", $"{expected.Key} ({expected.Label})", Redact(source), "Altinn FormData", expected.Path, Redact(shown), status, PayloadProvenance.Configured, transformation,
+            mappings.Add(new("Test input", $"{expected.Key} ({expected.Label})", Redact(source), "Altinn FormData", path, Redact(shown), status, PayloadProvenance.Configured, transformation,
                 "BirkNext form binding; the target path and type were checked against the app's form schema before the payload was built."));
         }
         return new JourneyPayloadCapture

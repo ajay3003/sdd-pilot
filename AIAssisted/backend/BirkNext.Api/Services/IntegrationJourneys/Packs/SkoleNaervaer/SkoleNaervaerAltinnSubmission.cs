@@ -10,10 +10,11 @@ using BirkNext.Integrations;
 namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 
 /// <summary>
-/// The fields a Skolenærvær report submission fills, at the element paths of the Altinn form model
-/// (bufdir.barnevern.tiltak.skolenaervaer v2.0.0.altinn, read from the buf/skolenaervaer app's public TT02 schema on 2026-10-12). They are
-/// still only expectations: the contract service checks each path and type against the app's schema at every evaluation, and execution
-/// stays Not ready until all match. The MU message (.flat) nests the hours differently; that is not the form.
+/// The fields a Skolenærvær report submission fills, named by element (the field map <see cref="BirkNext.E2E.Generator.SkolenaervaerFormMap"/>,
+/// shared with the Headless E2E «Skolenærvær rapport» testflyt). They are only expectations: the contract service places each element in the
+/// app's schema at every evaluation (<see cref="AltinnFormPlacement"/>), so where it sits — at the root, or under
+/// <c>SkolenaervaerRegistrering</c> as in MU's v2.0.0 test-data XSD — comes from the schema and a new schema version needs no change here
+/// (missing things 3.12). A renamed or removed element keeps execution Not ready and is named.
 /// </summary>
 public sealed class SkoleNaervaerAltinnForm : IAltinnFormBinding
 {
@@ -25,14 +26,14 @@ public sealed class SkoleNaervaerAltinnForm : IAltinnFormBinding
 
     public IReadOnlyList<AltinnFormFieldExpectation> Fields { get; } =
     [
-        new(ChildIdentifier, "Barnets fødselsnummer", "Klient.Identifikator.Fodselsnummer", "string"),
-        new(PeriodFrom, "Dato fra", "Periode.StartDato", "string", ["date", "date-time"]),
-        new(PeriodTo, "Dato til", "Periode.SluttDato", "string", ["date", "date-time"]),
-        new(PlannedHours, "Antall timer etter planen for perioden", "AntallTimerEtterPlanen", "number"),
-        new(ActualHours, "Antall timer faktisk nærvær for perioden", "AntallTimerFaktiskNaervaer", "number"),
+        new(ChildIdentifier, "Barnets fødselsnummer", BirkNext.E2E.Generator.SkolenaervaerFormMap.ChildIdentifier, "string"),
+        new(PeriodFrom, "Dato fra", BirkNext.E2E.Generator.SkolenaervaerFormMap.PeriodFrom, "string", ["date", "date-time"]),
+        new(PeriodTo, "Dato til", BirkNext.E2E.Generator.SkolenaervaerFormMap.PeriodTo, "string", ["date", "date-time"]),
+        new(PlannedHours, "Antall timer etter planen for perioden", BirkNext.E2E.Generator.SkolenaervaerFormMap.PlannedHours, "number"),
+        new(ActualHours, "Antall timer faktisk nærvær for perioden", BirkNext.E2E.Generator.SkolenaervaerFormMap.ActualHours, "number"),
     ];
 
-    public string BindingBasis => "Expected paths come from the buf/skolenaervaer form model (v2.0.0.altinn); they are used only when the app's schema has them.";
+    public string BindingBasis => "The expected elements come from the Skolenærvær field map; each is placed in the app's schema by name, and used only when the schema has it.";
 }
 
 /// <summary>
@@ -457,31 +458,35 @@ public sealed class SkoleNaervaerAltinnExecutor(IServiceScopeFactory scopes, Alt
                 "Altinn does not show the instance as completed.", Reference(instance));
     }
 
-    /// <summary>The typed form model at the verified schema paths, with dates in the schema's own format (date or date-time).</summary>
+    /// <summary>
+    /// The typed form model with each field placed in the app's schema by element name (<see cref="AltinnFormPlacement"/>), with dates in the
+    /// schema's own format (date or date-time) and hours as its number type.
+    /// </summary>
     internal static (JsonObject? Model, string? Problem) BuildModel(SkoleNaervaerReportInput input, IReadOnlyList<AltinnSchemaField> fields)
     {
         var form = new SkoleNaervaerAltinnForm();
         var root = new JsonObject();
         foreach (var expected in form.Fields)
         {
-            var field = fields.FirstOrDefault(item => item.Path == expected.Path);
-            if (field is null) return (null, $"The app's schema has no field {expected.Path}.");
+            var place = AltinnFormPlacement.Find(fields, expected.Path);
+            if (place.Field is null) return (null, AltinnFormPlacement.Problem(place, expected.Path, null));
+            var field = fields.First(item => item.Path == place.Field.Path);
             JsonNode value;
             switch (expected.Key)
             {
                 case SkoleNaervaerAltinnForm.ChildIdentifier: value = JsonValue.Create(input.ChildIdentifier)!; break;
                 case SkoleNaervaerAltinnForm.PeriodFrom or SkoleNaervaerAltinnForm.PeriodTo:
                     var date = expected.Key == SkoleNaervaerAltinnForm.PeriodFrom ? input.From : input.To;
-                    if (field.Format is not ("date" or "date-time")) return (null, $"{expected.Path} has no date or date-time format in the app's schema; the date format is not guessed.");
+                    if (field.Format is not ("date" or "date-time")) return (null, $"{field.Path} has no date or date-time format in the app's schema; the date format is not guessed.");
                     value = JsonValue.Create(field.Format == "date" ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : $"{date:yyyy-MM-dd}T00:00:00")!;
                     break;
                 default:
                     var hours = expected.Key == SkoleNaervaerAltinnForm.PlannedHours ? input.PlannedHours : input.ActualHours;
-                    if (field.Type == "integer" && hours != Math.Floor(hours)) return (null, $"{expected.Path} is an integer in the app's schema; {hours} hours is not.");
+                    if (field.Type == "integer" && hours != Math.Floor(hours)) return (null, $"{field.Path} is an integer in the app's schema; {hours} hours is not.");
                     value = field.Type == "integer" ? JsonValue.Create((long)hours) : JsonValue.Create(hours);
                     break;
             }
-            var segments = expected.Path.Split('.');
+            var segments = field.Path.Split('.');
             var node = root;
             foreach (var segment in segments[..^1]) node = (node[segment] as JsonObject) ?? (JsonObject)(node[segment] = new JsonObject());
             node[segments[^1]] = value;

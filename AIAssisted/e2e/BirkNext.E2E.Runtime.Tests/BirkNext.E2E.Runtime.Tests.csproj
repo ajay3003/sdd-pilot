@@ -24,4 +24,13 @@
     <ProjectReference Include="..\BirkNext.E2E.Runtime\BirkNext.E2E.Runtime.csproj" />
   </ItemGroup>
 
+  <!-- Missing things 3.12: real Skolenærvær form schemas (AIAssisted/xsd, stored byte for byte) as fixtures, so the schema lookup and the form
+       writer are shown to handle more than one version: v0.8.2 and v2.0.0 (altinn, hours under SkolenaervaerRegistrering) and v2.0.1 (hours at
+       the root, dates as xs:date, hours as xs:nonNegativeInteger). -->
+  <ItemGroup>
+    <None Include="..\..\xsd\bufdir_barnevern_tiltak_skolenaervaer_v0_8_2_altinn.xsd" Link="Fixtures\Xsd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\xsd\bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd" Link="Fixtures\Xsd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\xsd\bufdir.barnevern.tiltak.skolenaervaer.v2.0.1.flat.xsd" Link="Fixtures\Xsd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

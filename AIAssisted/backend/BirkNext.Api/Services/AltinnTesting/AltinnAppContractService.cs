@@ -306,20 +306,24 @@ public sealed class AltinnAppContractService(
                 ? "The form data type allows only application/xml, and the form schema declares no XML root element and namespace to write it with."
                 : $"The form data type allows only {string.Join(", ", contentTypes)}; BirkNext submits the form as application/json or application/xml only.");
 
-        var bindings = binding.Fields.Select(expected =>
+        // Each expected element is placed in the schema by name (missing things 3.12): the nesting comes from the schema, so a new schema version
+        // that moves a field needs no change; a renamed or removed element is named here and blocks execution.
+        var placements = binding.Fields.Select(expected => (Expected: expected, Place: AltinnFormPlacement.Find(fields, expected.Path))).ToArray();
+        var bindings = placements.Select(item =>
         {
-            var field = fields.FirstOrDefault(item => string.Equals(item.Path, expected.Path, StringComparison.Ordinal));
+            var (expected, place) = item;
+            var field = place.Field is { } found ? fields.First(candidate => candidate.Path == found.Path) : null;
             var compatible = field is not null && (field.Type == expected.JsonType || (expected.JsonType == "number" && field.Type == "integer"))
                 && (expected.Formats is null || expected.Formats.Contains(field.Format ?? "", StringComparer.Ordinal));
             return new AltinnFieldBinding(expected.Key, expected.Label, expected.Path, expected.JsonType, compatible,
-                field is null ? (schemaSource is null ? "Not checked: no schema." : $"Not in the app's schema at {expected.Path}.")
-                : compatible ? $"Found: {field.Type}{(field.Format is { } format ? $" ({format})" : "")}{(field.Required ? ", required" : "")}."
-                : field.Type != expected.JsonType && !(expected.JsonType == "number" && field.Type == "integer") ? $"Found at {expected.Path} but as {field.Type}, not {expected.JsonType}."
-                : $"Found at {expected.Path} but with format {field.Format ?? "(none)"}, not {string.Join(" or ", expected.Formats!)}.");
+                field is null ? (schemaSource is null ? "Not checked: no schema." : AltinnFormPlacement.Problem(place, expected.Path, schemaSource.XmlNamespace))
+                : compatible ? $"Found at {field.Path}: {field.Type}{(field.Format is { } format ? $" ({format})" : "")}{(field.Required ? ", required" : "")}."
+                : field.Type != expected.JsonType && !(expected.JsonType == "number" && field.Type == "integer") ? $"Found at {field.Path} but as {field.Type}, not {expected.JsonType}."
+                : $"Found at {field.Path} but with format {field.Format ?? "(none)"}, not {string.Join(" or ", expected.Formats!)}.");
         }).ToArray();
         if (schemaSource is not null && bindings.Any(item => !item.Present))
             missing.Add($"The form schema does not contain every field BirkNext fills ({string.Join(", ", bindings.Where(item => !item.Present).Select(item => item.ExpectedPath))}). {binding.BindingBasis}");
-        var bound = binding.Fields.Select(item => item.Path).ToHashSet(StringComparer.Ordinal);
+        var bound = placements.Where(item => item.Place.Field is not null).Select(item => item.Place.Field!.Path).ToHashSet(StringComparer.Ordinal);
         var requiredUnbound = fields.Where(item => item.Required && !bound.Contains(item.Path) && !fields.Any(child => child.Path.StartsWith(item.Path + ".", StringComparison.Ordinal))).ToArray();
 
         // The App API operations: from the deployed contract when it was read (each must be declared), otherwise app-lib's documented defaults.
@@ -397,103 +401,16 @@ public sealed class AltinnAppContractService(
     internal static IReadOnlyList<AltinnSchemaField> FlattenSchema(string json) => ParseSchema(json).Fields;
 
     /// <summary>
-    /// Flattens an Altinn JSON schema to leaf fields with dot paths, in schema order. Handles what Altinn apps publish: a document that is
-    /// itself a JSON string (the app's jsonschema endpoint double-encodes it), local $ref, single oneOf/allOf, multi-part allOf
-    /// (XSD extension: base type first), and integer XSD types carried as "number" with an @xsdType. Reads @xsdRootElement,
-    /// @xsdNamespaces and ElementFormDefault so an XML-only app can be written exactly as its schema says.
+    /// Flattens an Altinn JSON schema to fields with dot paths, in schema order, with the root element, namespace and ElementFormDefault an
+    /// XML-only app is written with. The one parser is the runtime library's (<see cref="BirkNext.E2E.Runtime.E2eAltinnFormSchema.FromJsonSchema"/>),
+    /// which the Headless E2E integration testflyt reads the same app schema with before Start (missing things 3.12).
     /// </summary>
     internal static AltinnSchemaDocument ParseSchema(string json)
     {
-        using var outer = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 128 });
-        using var inner = outer.RootElement.ValueKind == JsonValueKind.String ? JsonDocument.Parse(outer.RootElement.GetString() ?? "{}", new JsonDocumentOptions { MaxDepth = 128 }) : null;
-        var root = (inner ?? outer).RootElement.Clone();
-        var fields = new List<AltinnSchemaField>();
-        Walk(root, "", true, 0);
-        var rootElement = root.TryGetProperty("@xsdRootElement", out var element) ? element.GetString() : null;
-        var ns = root.TryGetProperty("@xsdNamespaces", out var namespaces) && namespaces.ValueKind == JsonValueKind.Object && namespaces.TryGetProperty("", out var defaultNs) ? defaultNs.GetString() : null;
-        if (ns is null && root.TryGetProperty("@xsdSchemaAttributes", out var attrs) && attrs.TryGetProperty("TargetNamespace", out var target)) ns = target.GetString();
-        var qualified = root.TryGetProperty("@xsdSchemaAttributes", out var schemaAttributes) && schemaAttributes.TryGetProperty("ElementFormDefault", out var form)
-            && string.Equals(form.GetString(), "Qualified", StringComparison.OrdinalIgnoreCase);
-        return new AltinnSchemaDocument(fields, rootElement, ns, qualified);
-
-        void Walk(JsonElement node, string path, bool required, int depth)
-        {
-            if (depth > 16 || fields.Count > 5000) return;
-            node = Resolve(root, node);
-            if (Collect(node, 0) is { } shape)
-            {
-                if (path.Length > 0) fields.Add(new AltinnSchemaField(path, "object", null, required));
-                foreach (var (name, value) in shape.Properties)
-                    Walk(value, path.Length == 0 ? name : $"{path}.{name}", required && shape.Required.Contains(name), depth + 1);
-                return;
-            }
-            var type = Type(node);
-            if (type == "array" && node.TryGetProperty("items", out var items)) { Walk(items, path + "[]", false, depth + 1); return; }
-            if (path.Length > 0) fields.Add(new AltinnSchemaField(path, type, node.TryGetProperty("format", out var format) ? format.GetString() : null, required));
-        }
-
-        // Properties of an object node, including every allOf part in order (an XSD extension puts the base type first).
-        (List<(string Name, JsonElement Value)> Properties, HashSet<string> Required)? Collect(JsonElement node, int depth)
-        {
-            if (depth > 16) return null;
-            var properties = new List<(string, JsonElement)>();
-            var required = new HashSet<string>(StringComparer.Ordinal);
-            var found = false;
-            if (node.TryGetProperty("allOf", out var all) && all.ValueKind == JsonValueKind.Array)
-                foreach (var part in all.EnumerateArray())
-                    if (Collect(Resolve(root, part), depth + 1) is { } inherited)
-                    {
-                        found = true;
-                        properties.AddRange(inherited.Properties.Where(item => properties.All(existing => existing.Item1 != item.Name)));
-                        required.UnionWith(inherited.Required);
-                    }
-            if (node.TryGetProperty("properties", out var own) && own.ValueKind == JsonValueKind.Object)
-            {
-                found = true;
-                foreach (var property in own.EnumerateObject())
-                    if (!property.Name.StartsWith('@') && properties.All(existing => existing.Item1 != property.Name)) properties.Add((property.Name, property.Value));
-            }
-            if (node.TryGetProperty("required", out var req) && req.ValueKind == JsonValueKind.Array)
-                required.UnionWith(req.EnumerateArray().Select(item => item.GetString() ?? ""));
-            return found ? (properties, required) : null;
-        }
-
-        static JsonElement Resolve(JsonElement root, JsonElement node)
-        {
-            for (var guard = 0; guard < 16; guard++)
-            {
-                if (node.TryGetProperty("$ref", out var reference) && reference.GetString() is { } pointer && pointer.StartsWith("#/", StringComparison.Ordinal))
-                {
-                    var target = root;
-                    foreach (var segment in pointer[2..].Split('/'))
-                        if (!target.TryGetProperty(segment.Replace("~1", "/").Replace("~0", "~"), out target)) return node;
-                    node = target;
-                    continue;
-                }
-                if (!node.TryGetProperty("properties", out _))
-                {
-                    if (node.TryGetProperty("oneOf", out var one) && one.ValueKind == JsonValueKind.Array && one.GetArrayLength() == 1) { node = one[0]; continue; }
-                    if (node.TryGetProperty("allOf", out var all) && all.ValueKind == JsonValueKind.Array && all.GetArrayLength() == 1) { node = all[0]; continue; }
-                }
-                return node;
-            }
-            return node;
-        }
-
-        static string Type(JsonElement node)
-        {
-            if (node.TryGetProperty("@xsdType", out var xsd) && xsd.GetString() is { } xsdType && IntegerXsdTypes.Contains(xsdType)) return "integer";
-            return node.TryGetProperty("type", out var type)
-                ? type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().Select(item => item.GetString()).FirstOrDefault(item => item != "null") ?? "unknown" : type.GetString() ?? "unknown"
-                : "unknown";
-        }
+        var model = BirkNext.E2E.Runtime.E2eAltinnFormSchema.FromJsonSchema(json);
+        return new AltinnSchemaDocument([.. model.Fields.Select(field => new AltinnSchemaField(field.Path, field.Type, field.Format, field.Required))],
+            model.RootElement, model.Namespace, model.Qualified);
     }
-
-    private static readonly HashSet<string> IntegerXsdTypes = new(StringComparer.Ordinal)
-    {
-        "integer", "int", "long", "short", "byte", "nonNegativeInteger", "positiveInteger", "nonPositiveInteger", "negativeInteger",
-        "unsignedInt", "unsignedLong", "unsignedShort", "unsignedByte",
-    };
 
     /// <summary>Reads a sequential BPMN process (start → tasks → end, no gateways) with each task's Altinn task type.</summary>
     internal static (IReadOnlyList<AltinnProcessTask>? Tasks, string? Note) ParseProcess(string xml)
@@ -561,4 +478,24 @@ public sealed class AltinnAppContractService(
         }
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
+}
+
+/// <summary>
+/// 2026-12-14 (missing things 3.12): places an expected form element in an app's schema fields with the runtime library's lookup
+/// (<see cref="BirkNext.E2E.Runtime.E2eAltinnFormSchema.Find"/>), the same one the Headless E2E integration testflyt uses before Start. The
+/// element is found by name, so the nesting is the schema's; a missing or ambiguous element is named with the schema's version.
+/// </summary>
+public static class AltinnFormPlacement
+{
+    public static BirkNext.E2E.Runtime.E2eFormElementPlacement Find(IReadOnlyList<AltinnSchemaField> fields, string element) =>
+        BirkNext.E2E.Runtime.E2eAltinnFormSchema.Find(Model(fields), element);
+
+    public static BirkNext.E2E.Runtime.E2eFormModel Model(IReadOnlyList<AltinnSchemaField> fields, string? rootElement = null, string? ns = null, bool qualified = false) =>
+        new([.. fields.Select(field => new BirkNext.E2E.Runtime.E2eFormModelField(field.Path, field.Type, field.Format, field.Required))], rootElement, ns, qualified);
+
+    /// <summary>Why <paramref name="element"/> could not be placed, naming it and the schema version (its namespace) when known.</summary>
+    public static string Problem(BirkNext.E2E.Runtime.E2eFormElementPlacement place, string element, string? version) =>
+        place.Match == BirkNext.E2E.Runtime.E2eFormElementMatch.Ambiguous
+            ? $"{element} is in the app's schema{(version is null ? "" : $" ({version})")} more than once ({string.Join(", ", place.Candidates)}); the field map needs a parent name."
+            : $"{element} is not in the app's schema{(version is null ? "" : $" ({version})")}.";
 }

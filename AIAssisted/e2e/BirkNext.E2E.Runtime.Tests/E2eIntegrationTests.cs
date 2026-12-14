@@ -38,6 +38,15 @@ internal sealed class StandInAltinn : HttpMessageHandler
     public int? ReadsBeforeConfirmed { get; set; }
     /// <summary>Who else has confirmed the download (shown as the last state when «buf» has not).</summary>
     public string? OtherConfirmer { get; set; }
+    /// <summary>The form data type the app's metadata names, and its JSON schema (missing things 3.12: read before Start).</summary>
+    public string DataType { get; set; } = "skjema";
+    public string FormSchema { get; set; } = XsdFixtures.SchemaJson(new E2eFormModel(
+    [
+        new("Klient", "object", null, true), new("Klient.Identifikator", "object", null, true), new("Klient.Identifikator.Fodselsnummer", "string", null, true),
+        new("Periode", "object", null, true), new("Periode.StartDato", "string", "date-time", true), new("Periode.SluttDato", "string", "date", true),
+        new("AntallTimerEtterPlanen", "number", null, true),
+    ], "Skolenaervaer", "https://bufdir.no/test", true));
+    public HttpStatusCode SchemaStatus { get; set; } = HttpStatusCode.OK;
     private int _reads;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -71,6 +80,10 @@ internal sealed class StandInAltinn : HttpMessageHandler
     private HttpResponseMessage App(HttpMethod method, string path)
     {
         var instance = $"/buf/skolenaervaer/instances/50001234/{Instance:D}";
+        if (method == HttpMethod.Get && path == "/buf/skolenaervaer/api/v1/applicationmetadata")
+            return Json($$$"""{"id":"buf/skolenaervaer","dataTypes":[{"id":"ref-data-as-pdf"},{"id":"{{{DataType}}}","appLogic":{"classRef":"Altinn.App.Models.Skolenaervaer"}}]}""");
+        if (method == HttpMethod.Get && path == $"/buf/skolenaervaer/api/jsonschema/{DataType}")
+            return SchemaStatus == HttpStatusCode.OK ? Json(FormSchema) : new HttpResponseMessage(SchemaStatus);
         if (path.EndsWith("/api/authorization/parties/current", StringComparison.Ordinal)) return Json("""{"partyId":50001234}""");
         if (method == HttpMethod.Post && path == "/buf/skolenaervaer/instances")
             return CreateStatus == HttpStatusCode.Created ? Json(InstanceJson(ended: false), HttpStatusCode.Created) : new HttpResponseMessage(CreateStatus);
@@ -220,6 +233,64 @@ public sealed class E2eIntegrationRunTests
         var all = string.Join("\n", output);
         foreach (var secret in new[] { StandInAltinn.Child, StandInAltinn.Reporter, "standin-secret-value", "altinn-token", "idporten-access", "standin-code" })
             all.Should().NotContain(secret, "identifiers, secrets, codes and tokens are never written");
+    }
+
+    [Theory]
+    [InlineData(XsdFixtures.V200, "<SkolenaervaerRegistrering><AntallTimerEtterPlanen>20</AntallTimerEtterPlanen></SkolenaervaerRegistrering>", "2026-12-01T00:00:00")]
+    [InlineData(XsdFixtures.V201, "</Periode><AntallTimerEtterPlanen>20</AntallTimerEtterPlanen>", "2026-12-01")]
+    public async Task The_form_follows_the_apps_data_model_whichever_version_it_is(string xsd, string hours, string startDate)
+    {
+        // Missing things 3.12: the app's model is read before Start and the form is written after it; the flow names no version.
+        var model = XsdFixtures.Model(xsd);
+        var stand = new StandInAltinn { DataType = "skjema_ny_versjon", FormSchema = XsdFixtures.SchemaJson(model) };
+
+        var (result, output, altinn, _) = await IntegrationSetup.RunAsync(altinn: stand);
+
+        result.Outcome.Should().Be(E2eOutcome.Passed, result.Message);
+        var form = altinn.Calls.Single(c => c.Uri.AbsolutePath.EndsWith("/data", StringComparison.Ordinal));
+        form.Uri.Query.Should().Contain("dataType=skjema_ny_versjon", "the data type is the app's, not the flow's");
+        form.Body.Should().Contain($"<Skolenaervaer xmlns=\"{model.Namespace}\">").And.Contain(hours).And.Contain($"<StartDato>{startDate}</StartDato>");
+        XsdFixtures.AssertFitsXsd(form.Body!, xsd);
+        Lines(output)[0].Detail.Replace('∕', '/').Should().Contain($"Appens skjemaversjon er {model.Namespace}");
+        altinn.Calls.Take(2).Select(c => (c.Method, c.Uri.AbsolutePath)).Should().Equal(
+            (HttpMethod.Get, "/buf/skolenaervaer/api/v1/applicationmetadata"), (HttpMethod.Get, "/buf/skolenaervaer/api/jsonschema/skjema_ny_versjon"));
+    }
+
+    [Fact]
+    public async Task A_field_the_apps_data_model_does_not_have_is_Blokkert_naming_the_field_and_the_version_and_nothing_is_sent()
+    {
+        var model = XsdFixtures.Model(XsdFixtures.V201);
+        var stand = new StandInAltinn { FormSchema = XsdFixtures.SchemaJson(model, "AntallTimerEtterPlanen") };
+
+        var (result, output, altinn, _) = await IntegrationSetup.RunAsync(altinn: stand);
+
+        result.Outcome.Should().Be(E2eOutcome.Blocked, "a schema mismatch is never Feilet");
+        result.Cause.Should().Be(E2eBlockCause.Environment);
+        result.Message.Should().Contain("Feltet «AntallTimerEtterPlanen» finnes ikke i datamodellen")
+            .And.Contain($"skjemaversjon {model.Namespace}").And.Contain("Ingenting ble sendt");
+        Lines(output).Select(l => l.Outcome).Should().Equal(E2eOutcome.Blocked, E2eOutcome.NotReached, E2eOutcome.NotReached);
+        altinn.Calls.Select(c => c.Uri.AbsolutePath).Should().Equal(["/buf/skolenaervaer/api/v1/applicationmetadata", "/buf/skolenaervaer/api/jsonschema/skjema"],
+            "only the two reads: no sign-in, no instance, no form");
+        altinn.Calls.Should().OnlyContain(c => c.Method == HttpMethod.Get);
+    }
+
+    [Fact]
+    public async Task A_value_that_does_not_fit_the_models_type_is_Blokkert_and_an_unreadable_model_blocks_before_anything_is_sent()
+    {
+        var model = XsdFixtures.Model(XsdFixtures.V201);
+        var flow = IntegrationSetup.Flow();
+        var start = flow.Integration!.Altinn;
+        flow = flow with { Integration = flow.Integration with { Altinn = start with { Fields = [.. start.Fields.Select(f => f.Path == "AntallTimerEtterPlanen" ? f with { Literal = "20.5" } : f)] } } };
+        var (typed, _, a1, _) = await IntegrationSetup.RunAsync(flow, altinn: new StandInAltinn { FormSchema = XsdFixtures.SchemaJson(model) });
+        typed.Outcome.Should().Be(E2eOutcome.Blocked);
+        typed.Message.Should().Contain("Feltet «AntallTimerEtterPlanen» er et heltall i datamodellen (AntallTimerEtterPlanen); verdien «20.5» passer ikke.");
+        a1.Calls.Should().HaveCount(2);
+
+        var (unread, _, a2, _) = await IntegrationSetup.RunAsync(altinn: new StandInAltinn { SchemaStatus = HttpStatusCode.ServiceUnavailable });
+        unread.Outcome.Should().Be(E2eOutcome.Blocked);
+        unread.Cause.Should().Be(E2eBlockCause.QaUnreachable);
+        unread.Message.Should().Contain("Datamodellen til buf/skolenaervaer ble ikke lest").And.Contain("Ingenting ble sendt");
+        a2.Calls.Should().OnlyContain(c => c.Method == HttpMethod.Get).And.HaveCount(2);
     }
 
     [Fact]

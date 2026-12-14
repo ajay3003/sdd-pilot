@@ -25,6 +25,11 @@ public sealed record E2eAltinnConfirmation(string StakeholderId, DateTimeOffset?
 /// <summary>The Altinn TT02 App API calls of an integration run. The library's own implementation; BirkNext's <c>AltinnAppApiClient</c> is not used.</summary>
 public interface IE2eAltinnApi
 {
+    /// <summary>
+    /// The app's form data model, read before anything is sent: the application metadata (which data type is the form) and that data type's
+    /// JSON schema. Two anonymous GETs, the same public reads BirkNext's Skolenærvær pack makes; nothing is created or changed.
+    /// </summary>
+    Task<(E2eAltinnCall Call, E2eFormModel? Model)> ReadFormModelAsync(Uri appBase, CancellationToken ct);
     Task<(E2eAltinnCall Call, long? PartyId)> CurrentPartyAsync(Uri appBase, string token, CancellationToken ct);
     Task<(E2eAltinnCall Call, E2eAltinnInstance? Instance)> CreateInstanceAsync(Uri appBase, string token, long partyId, string formDataType, CancellationToken ct);
     Task<(E2eAltinnCall Call, Guid? DataGuid)> PutFormDataAsync(Uri appBase, string token, E2eAltinnInstance instance, string formDataType, string body, string contentType, CancellationToken ct);
@@ -41,6 +46,26 @@ public interface IE2eAltinnApi
 /// </summary>
 public sealed class E2eAltinnTt02Client(HttpClient guarded) : IE2eAltinnApi
 {
+    public async Task<(E2eAltinnCall Call, E2eFormModel? Model)> ReadFormModelAsync(Uri appBase, CancellationToken ct)
+    {
+        using var metadata = await SendAsync(HttpMethod.Get, new Uri(appBase, "api/v1/applicationmetadata"), null, null, ct);
+        if (!metadata.IsSuccessStatusCode) return (Fail(metadata, "leste appens metadata"), null);
+        string? dataType, problem;
+        try { (dataType, problem) = E2eAltinnFormSchema.FormDataType(await metadata.Content.ReadAsStringAsync(ct)); }
+        catch (JsonException) { return (new(false, metadata.StatusCode, "Appens metadata kunne ikke leses."), null); }
+        if (dataType is null) return (new(false, metadata.StatusCode, $"Fant ikke skjemaets datatype: {problem}."), null);
+        using var schema = await SendAsync(HttpMethod.Get, new Uri(appBase, $"api/jsonschema/{Uri.EscapeDataString(dataType)}"), null, null, ct);
+        if (!schema.IsSuccessStatusCode) return (Fail(schema, $"leste datamodellen til {dataType}"), null);
+        try
+        {
+            var model = E2eAltinnFormSchema.FromJsonSchema(await schema.Content.ReadAsStringAsync(ct), dataType);
+            return model.Fields.Count == 0
+                ? (new(false, schema.StatusCode, $"Datamodellen til {dataType} har ingen felt."), null)
+                : (new(true, schema.StatusCode, $"Datamodellen til {dataType} er lest."), model);
+        }
+        catch (JsonException) { return (new(false, schema.StatusCode, $"Datamodellen til {dataType} kunne ikke leses."), null); }
+    }
+
     public async Task<(E2eAltinnCall Call, long? PartyId)> CurrentPartyAsync(Uri appBase, string token, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Get, new Uri(appBase, "api/authorization/parties/current?returnPartyObject=true"), token, null, ct);
@@ -143,10 +168,11 @@ public sealed class E2eAltinnTt02Client(HttpClient guarded) : IE2eAltinnApi
         _ => $"Altinn svarte HTTP {(int)response.StatusCode} da testen {action}.",
     });
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, string token, HttpContent? content, CancellationToken ct)
+    /// <summary>Sends through the guarded client; <paramref name="token"/> null = an anonymous read (the app's public metadata and schema).</summary>
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri uri, string? token, HttpContent? content, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, uri) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return await guarded.SendAsync(request, ct);
     }
