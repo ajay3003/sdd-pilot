@@ -30,20 +30,27 @@ public static class E2eSession
         if (Environment.GetEnvironmentVariable(PasswordVariable) is not { Length: > 0 } password)
             return Blocked(flow, E2eBlockCause.SignIn, $"{PasswordVariable} er ikke satt: legg testkontoens passord inn som hemmelig verdi i variabelgruppen (Pipelines › Library), og gi pipelinen tilgang til gruppen.", output);
 
-        E2eSignInTokenSource tokens;
-        lock (Gate)
-        {
-            tokens = _tokens ??= new E2eSignInTokenSource(async c =>
-            {
-                await using var page = await PlaywrightSignInPage.CreateAsync(target.ApiBaseUrl, target.TestAccount);
-                return await new E2eHiddenSignIn(page, target.TestAccount, password).SignInAsync(target.FrontendUrl, c);
-            });
-        }
+        var tokens = Tokens(target, password);
         var result = await new E2eRunner(Http, tokens, target, data.Inputs, output).RunAsync(flow, ct);
         if (result.Cause == E2eBlockCause.SignIn)
             foreach (var line in tokens.Diagnostics) output?.Invoke(E2eMasking.Mask(line, target.TestAccount));
         return result;
     }
+
+    /// <summary>The one hidden sign-in of this test run (shared by read flows and integration flows' M2LB stages).</summary>
+    internal static E2eSignInTokenSource Tokens(E2eTarget target, string password)
+    {
+        lock (Gate)
+        {
+            return _tokens ??= new E2eSignInTokenSource(async c =>
+            {
+                await using var page = await PlaywrightSignInPage.CreateAsync(target.ApiBaseUrl, target.TestAccount);
+                return await new E2eHiddenSignIn(page, target.TestAccount, password).SignInAsync(target.FrontendUrl, c);
+            });
+        }
+    }
+
+    internal static HttpClient SharedHttp => Http;
 
     private static E2eFlowResult Blocked(E2eFlow flow, E2eBlockCause cause, string sentence, Action<string>? output)
     {

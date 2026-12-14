@@ -34,6 +34,8 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
     {
         var safety = E2eProductionGuard.Evaluate(target);
         if (!safety.Allowed) return Finish(flow, [], E2eOutcome.Blocked, E2eBlockCause.Environment, safety.Reason);
+        if (flow.Integration is not null)
+            return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten ble ikke sendt: en integrasjonsflyt kjøres av E2eIntegrationSession, ikke av E2eRunner.");
         if (E2eReadOnlyRule.Violations(flow) is { Count: > 0 } violations)
             return Finish(flow, [], E2eOutcome.Failed, E2eBlockCause.None, "Flyten ble ikke sendt: " + string.Join(" ", violations));
 
@@ -67,7 +69,8 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
         return result;
     }
 
-    private async Task<(E2eStepResult Result, E2eBlockCause Cause)> RunStepAsync(E2eFlow flow, E2eStep step, E2eValues values, CancellationToken ct)
+    /// <summary>One read step with its token, timeout, correlation header and checks (also used by an integration flow's M2LB read stage).</summary>
+    internal async Task<(E2eStepResult Result, E2eBlockCause Cause)> RunStepAsync(E2eFlow flow, E2eStep step, E2eValues values, CancellationToken ct)
     {
         E2eStepResult Result(E2eOutcome outcome, string detail) => new(step.Number, step.Name, outcome, E2eMasking.Mask(detail, target.TestAccount));
 

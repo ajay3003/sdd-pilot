@@ -66,8 +66,13 @@ public static class E2eReadOnlyRule
         return ChangingOperation.IsMatch(document) ? $"Steg {step.Number} inneholder en GraphQL-mutation eller -subscription; en flyt som bare leser, kan bare bruke query." : null;
     }
 
+    /// <summary>
+    /// Why the flow may not be sent. A read flow must be <see cref="E2eClassification.ReadOnly"/> with read steps only; an integration flow
+    /// (<see cref="E2eFlow.Integration"/>) follows <see cref="E2eIntegrationRules"/>: only its Start stage changes data, every read stays a read.
+    /// </summary>
     public static IReadOnlyList<string> Violations(E2eFlow flow) =>
-        flow.Classification != E2eClassification.ReadOnly
+        flow.Integration is not null ? E2eIntegrationRules.Violations(flow)
+        : flow.Classification != E2eClassification.ReadOnly
             ? ["Flyten endrer data. Bare flyter som leser, er tillatt i første versjon."]
             : [.. flow.Steps.Select(Violation).OfType<string>()];
 

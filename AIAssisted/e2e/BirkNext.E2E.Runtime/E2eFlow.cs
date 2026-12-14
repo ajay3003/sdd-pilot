@@ -80,6 +80,8 @@ public sealed record E2eStep(
 /// A flow: an ordered list of API steps that together prove one business behaviour. <see cref="FlowId"/> is stable and carries through to the
 /// test (trait «BirkNextFlowId») and back from the TRX result. <see cref="NotCovered"/> names steps of the business flow that have no API yet
 /// (they are shown in BirkNext, never generated, and never counted as passed).
+/// <see cref="Integration"/> (integration flows, design «integration flows» 2026-12-14) makes the flow a chain of stages — Start, Wait until,
+/// Follow, Read — instead of API steps; it is null for every read flow (and then not written, so read flows keep their content hash).
 /// </summary>
 public sealed record E2eFlow(
     string FlowId,
@@ -89,7 +91,14 @@ public sealed record E2eFlow(
     E2eClassification Classification,
     IReadOnlyList<E2eInput> Inputs,
     IReadOnlyList<E2eStep> Steps,
-    IReadOnlyList<E2eNotCoveredStep>? NotCovered = null);
+    IReadOnlyList<E2eNotCoveredStep>? NotCovered = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] E2eIntegration? Integration = null)
+{
+    /// <summary>The numbered units a result line refers to: the steps of a read flow, the stages of an integration flow.</summary>
+    public IReadOnlyList<(int Number, string Name)> Units() => Integration is { } integration
+        ? [.. integration.Stages.OrderBy(s => s.Number).Select(s => (s.Number, s.Name))]
+        : [.. Steps.OrderBy(s => s.Number).Select(s => (s.Number, s.Name))];
+}
 
 /// <summary>A step of the business flow that cannot be generated yet, and why (e.g. «M2LB-frontenden bruker en stub; det finnes ikke noe API»).</summary>
 public sealed record E2eNotCoveredStep(int Number, string Name, string Reason);

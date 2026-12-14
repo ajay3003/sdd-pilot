@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace BirkNext.E2E.Runtime;
@@ -14,6 +15,9 @@ public sealed record E2eTestDataFile
     public string GeneratedBy { get; init; } = "";
     public SortedDictionary<string, E2eEnvironmentEntry> Environments { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, E2eInputValue> Inputs { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Integration flows only: Altinn TT02 and the apps a Start step may submit to (BirkNext's approved apps). Null for read flows.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public E2eAltinnTarget? Altinn { get; init; }
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -28,8 +32,17 @@ public sealed record E2eTestDataFile
 
 public sealed record E2eEnvironmentEntry(string Name, string Type, string FrontendUrl, string ApiBaseUrl, string TestAccount);
 
-/// <summary>One input value and where BirkNext took it from («Test Data qa-testbarn › anand-ordinaert › birkId»).</summary>
-public sealed record E2eInputValue(string Value, string Source);
+/// <summary>
+/// One input value and where BirkNext took it from («Test Data qa-testbarn › anand-ordinaert › birkId»). Integration flows: a synthetic child
+/// marked for integration flows in Test Data has <see cref="IntegrationFlows"/> set, its alias as <see cref="Value"/>, and the name of the
+/// environment variable that holds its identifier (<see cref="IdentifierVariable"/>, from the variable group): the identifier itself is never in
+/// the file. Both are left out of the file when not set, so read flows' test data is unchanged.
+/// </summary>
+public sealed record E2eInputValue(
+    string Value,
+    string Source,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IntegrationFlows = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IdentifierVariable = null);
 
 /// <summary>Values the steps use: the inputs from the test data file and the variables captured so far.</summary>
 public sealed class E2eValues(IReadOnlyDictionary<string, E2eInputValue> inputs)
