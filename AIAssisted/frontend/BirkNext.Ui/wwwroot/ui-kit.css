@@ -599,3 +599,35 @@ a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-deco
 .ui-api-signin-name { font-weight: 600; min-width: 8rem; }
 .ui-api-signin-path { font-weight: 400; color: var(--ui-color-neutral-text-subtle); }
 .ui-api-signin-note { flex-basis: 100%; color: var(--ui-color-neutral-text-subtle); font-size: .875rem; }
+
+/* FilePicker (2026-12-14): a styled button over the browser's file input; the input stays focusable and fills the button. */
+.ui-file-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2) var(--ui-space-3); min-width: 0; }
+.ui-file-picker-button { position: relative; display: inline-flex; align-items: center; gap: var(--ui-space-2); min-height: 2.5rem; padding: 0 var(--ui-space-4);
+    font-weight: 600; border: 1px solid var(--ui-color-neutral-border-default); border-radius: var(--ui-radius-md); background: var(--ui-color-neutral-surface-default); cursor: pointer; }
+.ui-file-picker-button:hover { background: var(--ui-color-neutral-surface-hover); }
+.ui-file-picker-button:focus-within { box-shadow: var(--ui-focus-ring); }
+.ui-file-picker-button .ui-icon { width: 1.15em; height: 1.15em; }
+.ui-file-picker-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ui-file-picker.is-disabled .ui-file-picker-button { cursor: not-allowed; opacity: 0.55; }
+.ui-file-picker.is-disabled .ui-file-picker-input { cursor: not-allowed; }
+.ui-file-picker-name { display: inline-flex; align-items: center; gap: var(--ui-space-1); overflow-wrap: anywhere; }
+.ui-file-picker-size { color: var(--ui-color-neutral-text-subtle); }
+.ui-file-picker-status { flex-basis: 100%; margin: 0; min-height: 1.2em; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.ui-file-picker-status[data-refused="true"] { color: var(--ui-color-danger-text-default); }
+
+/* DiffView (2026-12-14): a unified diff, read-only; a visible +/− sign on every changed line (never colour alone). */
+.ui-diff { display: flex; flex-direction: column; gap: var(--ui-space-2); min-width: 0; }
+.ui-diff-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.ui-diff-path { overflow-wrap: anywhere; }
+.ui-diff-counts { margin-left: auto; font-size: var(--ui-font-size-sm); }
+.ui-diff-added-count { color: var(--ui-color-success-text-default); }
+.ui-diff-removed-count { color: var(--ui-color-danger-text-default); }
+.ui-diff-body { margin: 0; max-height: 32rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-font-size-sm); line-height: 1.45;
+    background: var(--ui-color-neutral-background-tinted); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md); }
+.ui-diff-body:focus-visible { outline: 2px solid var(--ui-color-accent-border-strong); outline-offset: 2px; }
+.ui-diff-line { display: block; padding: 0 var(--ui-space-2); }
+.ui-diff-sign { display: inline-block; width: 1.25em; user-select: none; }
+.ui-diff-added { background: var(--ui-color-success-surface-tinted); color: var(--ui-color-success-text-default); }
+.ui-diff-removed { background: var(--ui-color-danger-surface-tinted); color: var(--ui-color-danger-text-default); }
+.ui-diff-hunk { color: var(--ui-color-neutral-text-subtle); }
+.ui-diff-empty, .ui-diff-truncated { margin: 0; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }

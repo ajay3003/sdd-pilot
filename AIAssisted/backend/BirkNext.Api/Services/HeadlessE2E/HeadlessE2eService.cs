@@ -92,7 +92,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             f.Classification == E2eClassification.ReadOnly ? "Leser bare" : "Endrer data", "BirkNext (levert med, godkjent for første versjon)",
             [.. f.Inputs.Select(i => new HeadlessE2eInputView(i.Key, i.Description, i.TestDataReference, data.GetValueOrDefault(i.Key)?.Value, inputProblems.GetValueOrDefault(i.Key)))],
             [.. f.Steps.OrderBy(s => s.Number).Select(s => new HeadlessE2eStepView(s.Number, s.Name, s.ApiArea, s.Kind == E2eStepKind.GraphQl ? "GraphQL" : "REST", s.Method, s.Path,
-                s.OperationName, s.Document, s.VariablesJson, [.. s.Captures.Select(c => $"{c.Name} ← {c.Path}")], [.. s.Checks.Select(c => c.Describe())], s.Origin))],
+                s.OperationName, s.Document, s.VariablesJson, [.. s.Captures.Select(c => $"{c.Name} fra {c.Path}")], [.. s.Checks.Select(c => c.Describe())], s.Origin))],
             [.. (f.NotCovered ?? []).Select(n => new HeadlessE2eNotCoveredView(n.Number, n.Name, n.Reason))],
             HeadlessE2eGenerator.ValidateFlow(f, new E2eTestDataFile { Inputs = data })))];
     }

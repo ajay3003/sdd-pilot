@@ -1,0 +1,13 @@
+/* 2026-12-14: Headless E2E. Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone. */
+.hle { display: flex; flex-direction: column; gap: var(--ui-space-4, 1rem); min-width: 0; max-width: 100%; }
+.hle-lead { margin: 0; color: var(--ui-color-neutral-text-subtle); }
+.hle-section { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.hle-section h2 { margin: 0; font-size: 1.15rem; }
+.hle-h3 { margin: var(--ui-space-2, .5rem) 0 0; font-size: 1rem; }
+.hle-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.hle-message { margin: 0; overflow-wrap: anywhere; }
+.hle-label { margin: var(--ui-space-2, .5rem) 0 0; font-weight: 600; }
+.hle-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; overflow-wrap: anywhere; }
+.hle-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.hle-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; }
+::deep .hle-flow-result { min-width: 0; }

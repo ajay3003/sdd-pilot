@@ -333,6 +333,7 @@
         <Button Href="/user-guide#tt-story-closure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">20 Lukke brukerhistorie</Button>
         <Button Href="/user-guide#tt-gateway" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">21 Røyktest proxyen</Button>
         <Button Href="/user-guide#tt-infrastructure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">22 Røyktest infrastrukturen</Button>
+        <Button Href="/user-guide#tt-headless-e2e" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">23 API-tester for en forretningsflyt</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -830,6 +831,18 @@
             <Step Title="Se om verktøyet er klart" Where="Verktøy → Infrastructure Review → «Overview»" WhereHref="/infrastructure-review" Result="«Ready», «Ready with limits» eller «Not ready», og én rad per sjekk.">«Not stated in Terraform» er en begrensning, ikke en godkjenning.</Step>
             <Step Title="Les sjekkene" Where="«Checks» → miljø «QA»" WhereHref="/infrastructure-review?view=checks" Result="Hver rad med fil:linje, hva den betyr og hva du gjør; «Differs» og «Attention» først.">En adresse som er forskjellig fra Target Environment, rettes i Target Environments eller meldes til utviklerne. En hemmelighet vises bare med nøkkelnavnet.</Step>
             <Step Title="Kjør røyktesten i QA" Where="«Testplan» → «Open the testplan»" WhereHref="/infrastructure-review?view=testplan" Result="«Infrastruktur røyktest i QA» med fem testtilfeller; resultatet vises på Testplan-fanen.">Kjør testtilfellene i QA og registrer resultatet. Story Closure Check teller bare et bestått resultat i QA etter merge.</Step>
+        </StepList>
+    </Card>
+
+    @* 2026-12-14: Headless E2E — generate the Barneprofil API tests into M2lbE2eTests, send a branch, open the pull request, import the TRX. *@
+    <Card id="tt-headless-e2e" Title="23 · Lag API-tester for en forretningsflyt og les resultatet (Headless E2E)" HeadingLevel="3" Icon="IconName.Branching" Color="UiColor.Info" Class="ug-howto-card">
+        <StepList Color="UiColor.Info" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Sjekk oppsettet" Where="Headless E2E → Oppsett" WhereHref="/headless-e2e/setup" Result="Repoet M2lbE2eTests, målgren main, variabelgruppe M2lbE2eTests og QA-miljøet er lagret.">Velg QA-miljøet fra Target Environments. Testkontoen er testbruker01; passordet legges bare i variabelgruppen i Azure DevOps, aldri i BirkNext.</Step>
+            <Step Title="Se flyten" Where="Headless E2E → Flyter" WhereHref="/headless-e2e/flows" Result="«Barneprofil» med stegene, testbarnet B022-0059 fra Test Data og «Ikke dekket» for henvisning og handlingsplan.">Flyten leser bare; ingen data endres i QA.</Step>
+            <Step Title="Generer og se gjennom" Where="Headless E2E → Generer og gjennomgå → «Generer og vis endringer»" WhereHref="/headless-e2e/review" Result="Endringene fil for fil; biblioteket som egen, lukket gruppe; grenen som blir sendt.">Står noe under «Endret utenfor BirkNext», bekreft bare hvis det skal overskrives.</Step>
+            <Step Title="Godkjenn og send" Where="«Godkjent av» → «Godkjenn og send»" Result="«Grenen … er sendt» og knappen «Opprett pull request».">Første gang kan Git Credential Manager be deg logge inn. Oversikt viser da «Bekreftet (første push …)» for repoet.</Step>
+            <Step Title="Opprett pull request" Where="«Opprett pull request»" Result="Azure DevOps med grenen og main ferdig utfylt.">Lim inn tittel og beskrivelse hvis de mangler. Pipelinen kjører testene når pull requesten er opprettet.</Step>
+            <Step Title="Les resultatet" Where="Headless E2E → Resultater → «Velg TRX-fil»" WhereHref="/headless-e2e/results" Result="Barneprofil og hvert steg: Bestått, Feilet, Blokkert (med årsak) eller Ikke kjørt.">Last ned artefaktet headless-e2e-trx fra kjøringen først. Blokkert (rolle) betyr at testkontoen mangler rollen, ikke at M2LB feiler.</Step>
         </StepList>
     </Card>
 </section>

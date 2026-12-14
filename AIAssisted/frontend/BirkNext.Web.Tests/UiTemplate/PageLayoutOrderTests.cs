@@ -43,6 +43,8 @@ public sealed class PageLayoutOrderTests
         { "Pages/Admin/SystemSettings.razor", ["Sections=\"@MaintenanceDiagnosticSections\"", "ContentAfterStatus=\"true\">", "<DataResetPanel"] },
         // 2026-12-14: Story closure check — setup (work item), then «Check story», then the result.
         { "Pages/StoryClosureCheck.razor", ["data-testid=\"scc-setup\"", "data-testid=\"scc-check\"", "data-testid=\"scc-result\""] },
+        // 2026-12-14: Headless E2E — repo and problems, then «Generer», then the diff, then approver and «Godkjenn og send», then the result; on Resultater the file picker above the runs.
+        { "Pages/HeadlessE2e.razor", ["data-testid=\"he-review-setup\"", "data-testid=\"he-generation-problems\"", "data-testid=\"he-prepare\"", "data-testid=\"he-prepare-result\"", "TestId=\"he-approved-by\"", "data-testid=\"he-send\"", "data-testid=\"he-send-result\"", "TestId=\"he-trx\"", "data-testid=\"he-run\""] },
         // Second round (2026-12-13, the rows the first round left open).
         { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
         { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },

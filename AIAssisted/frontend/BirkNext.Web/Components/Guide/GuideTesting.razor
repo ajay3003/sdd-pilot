@@ -442,6 +442,33 @@
     <GuideCallout Kind="CalloutKind.Important">A suggestion's counts and locators describe the snapshot it came from. When a newer build of the application is deployed, locators can go stale: verify them again before trusting an approved flow, and treat an unresolved locator as unresolved, never as passed.</GuideCallout>
 </section>
 
+@* 2026-12-14: Headless E2E — generated API tests for approved M2LB business flows in M2lbE2eTests (design docs/birknext-headless-e2e-design-2026-12-14.md). *@
+<section id="headless-e2e" class="ug-section ug-topic" data-topic="headless-e2e" aria-labelledby="headless-e2e-title">
+    <h2 id="headless-e2e-title" class="ug-section-title" tabindex="-1">Headless E2E</h2>
+    <GuideArticleMeta Topic="headless-e2e" />
+    <p class="ug-lead"><a href="/headless-e2e">Headless E2E</a> lager API-tester for godkjente forretningsflyter i M2LB og legger dem i repoet <strong>M2lbE2eTests</strong> i Azure DevOps. Testene kjører i repoets egen pipeline mot QA som testkontoen (testbruker01) — BirkNext kaller ikke QA, Entra eller Azure DevOps sitt API selv.</p>
+    <p data-testid="guide-he-location">Headless E2E har sin egen del i hovedmenyen, ved siden av Manuell og Teknisk testing: <strong>Oversikt</strong>, <strong>Flyter</strong>, <strong>Generer og gjennomgå</strong>, <strong>Resultater</strong> og <strong>Oppsett</strong>. En administrator kan skjule den i <a href="/admin/system-settings?section=feature-visibility">System Settings › Feature Visibility</a> (bryteren «Headless E2E», på som standard).</p>
+
+    <h3 id="headless-e2e-flyt" class="ug-subtitle">Flyten Barneprofil</h3>
+    <p>Første versjon har én flyt som bare leser: saksbehandleren åpner barnets profil. Stegene er GraphQL-kallene M2LB-frontenden gjør (søk etter barnet, hent barnet, tjenestene og hendelsene). Testbarnet hentes fra <a href="/test-data">Test Data</a> (qa-testbarn, B022-0059) og skrives aldri rett inn i testen. Henvisning og handlingsplan har ikke noe API ennå, så det steget står som <em>Ikke dekket</em> — det telles aldri som bestått.</p>
+
+    <h3 id="headless-e2e-send" class="ug-subtitle">Generer, gjennomgå og send</h3>
+    <ul class="ug-list" data-testid="guide-he-send">
+        <li><strong>Generer og vis endringer</strong> henter repoet til BirkNext sin egen arbeidsmappe på denne maskinen, skriver testene, testdata/qa.json, birknext.lock.json, pipelinen og en kopi av kjøringsbiblioteket (lib/BirkNext.E2E.Runtime), og viser endringene fil for fil. Biblioteket er en egen gruppe som er lukket.</li>
+        <li>Er en fil endret for hånd siden BirkNext skrev den, står den under <em>Endret utenfor BirkNext</em>. Du må bekrefte at den skal overskrives. Endre heller flyten i BirkNext.</li>
+        <li><strong>Godkjenn og send</strong> lager en commit og sender en egen gren <code>birknext/headless-e2e/&lt;dato-tid&gt;</code> med git på denne maskinen. BirkNext sender aldri til main og tvinger aldri en push. Er den forrige grenen ikke flettet ennå, oppdateres den i stedet for å lage en ny pull request.</li>
+        <li>Knappen <strong>Opprett pull request</strong> åpner Azure DevOps med grenen og main ferdig utfylt. Tittelen og beskrivelsen kan kopieres.</li>
+    </ul>
+    <GuideCallout Kind="CalloutKind.Important"><p>Ingen PAT eller passord legges inn i BirkNext. Git logger inn med Git Credential Manager, som når du kjører git selv. Får du «Logg inn med git én gang på denne maskinen», kjør for eksempel <code>git clone</code> av M2lbE2eTests i et terminalvindu én gang. «main er beskyttet – riktig» betyr at repoet stopper en push rett til main, slik det skal.</p></GuideCallout>
+
+    <h3 id="headless-e2e-resultater" class="ug-subtitle">Resultater</h3>
+    <p data-testid="guide-he-results">Last ned artefaktet <strong>headless-e2e-trx</strong> fra pipeline-kjøringen og velg TRX-filen under <strong>Resultater</strong>. Hver flyt og hvert steg får én status: <em>Bestått</em>, <em>Feilet</em>, <em>Blokkert</em> eller <em>Ikke kjørt</em>. Blokkert har alltid en årsak — innlogging, rolle, QA ikke tilgjengelig eller miljø — og er ikke en feil i M2LB. Svarer QA 403, er flyten Blokkert (rolle), aldri Feilet.</p>
+
+    <h3 id="headless-e2e-forutsetninger" class="ug-subtitle">Forutsetninger</h3>
+    <p data-testid="guide-he-prereqs"><strong>Oversikt</strong> viser hva som må være på plass. En rad er grønn bare når BirkNext har sett det selv: tilgangen til repoet etter første push («Bekreftet (første push …)»), variabelgruppen og påloggingen når en importert TRX viser at påloggingen kjørte, og rollen etter første grønne kjøring. At testkontoen ser testbarnet B022-0059, er <em>Bekreftet av bruker (manuelt)</em> til en kjøring viser det. Testkontoens passord legges som hemmelig <code>E2E_TEST_PASSWORD</code> i variabelgruppen <strong>M2lbE2eTests</strong> (Pipelines › Library), og pipelinen må ha tilgang til gruppen. Passordet havner aldri i koden, i qa.json eller i låsefilen.</p>
+    <p data-testid="guide-he-production"><strong>Aldri produksjon.</strong> Under Oppsett kan du bare velge QA-, test- og dev-miljøer fra Target Environments. Både BirkNext og biblioteket i pipelinen stopper produksjon og ukjente miljøer.</p>
+</section>
+
 <section id="parquet-viewer" class="ug-section ug-topic" data-topic="parquet-viewer" aria-labelledby="parquet-viewer-title">
     <h2 id="parquet-viewer-title" class="ug-section-title" tabindex="-1">Parquet Quality Review</h2>
     <GuideArticleMeta Topic="parquet-viewer" />

@@ -121,6 +121,16 @@
                   CopyLabel="Copy comment" CopyTooltip="Copies the comment to the clipboard; nothing is posted" Note="Copy only: BirkNext never posts it." TestId="gallery-copy-text" />
     </Card>
 
+    <Card Title="FilePicker" Icon="IconName.Upload" Description="Choose one file from this computer: a button over the browser's own file input, the chosen file's name and size, and a status line that says why a file was refused (too large, wrong kind). The file is read in the browser and handed to the page; the kit sends it nowhere." data-ui-component="FilePicker">
+        <FilePicker ButtonLabel="Choose TRX file" Accept=".trx" Tooltip="Choose the TRX file the pipeline published" Note="Only the file you choose is read." TestId="gallery-file-picker" />
+        <FilePicker ButtonLabel="Choose TRX file" Accept=".trx" Disabled="true" DisabledReason="Set up the repository first." />
+    </Card>
+
+    <Card Title="DiffView" Icon="IconName.FileCode" Description="One file's change as a unified diff, read-only: added lines green with +, removed lines red with − (a visible sign, never colour alone), hunk headers quiet. Long lines wrap; the block scrolls, never the page sideways." data-ui-component="DiffView">
+        <DiffView Path="testdata/qa.json" Diff="@_galleryDiff" TestId="gallery-diff" />
+        <DiffView Path="README.md" Diff="" EmptyText="No changes." />
+    </Card>
+
     <Card Title="StatusSummary, CheckList and CheckRow" Icon="IconName.Tasklist" Description="A list of checks: one plain summary line computed from the counts, then one row per check — plain label, technical name in monospace, value on one line (whole in its tooltip), status in sentence case. Rows stack on narrow screens; nothing overlaps." data-ui-component="StatusSummary">
         <StatusSummary Headline="3 unavailable — nothing failed" Status="CheckState.Unavailable" CountsLabel="Counts"
                        Counts="@_checkCounts">
@@ -372,6 +382,7 @@
 </div>
 
 @code {
+    private const string _galleryDiff = "diff --git a/testdata/qa.json b/testdata/qa.json\nindex 1..2 100644\n--- a/testdata/qa.json\n+++ b/testdata/qa.json\n@@ -3,3 +3,3 @@\n   \"inputs\": {\n-    \"child.birkId\": \"B022-0098\",\n+    \"child.birkId\": \"B022-0059\",\n   }\n";
     private string _text = "", _select = "";
     private string _notes = "", _radio = "attended";
     private int _number = 30;

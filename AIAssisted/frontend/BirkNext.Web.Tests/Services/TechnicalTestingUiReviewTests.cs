@@ -53,7 +53,8 @@ public sealed class TechnicalTestingUiReviewTests
         definition.Focused.Should().BeTrue("only the workspace's own pages are listed");
         // 2026-12-01: Technical Testing has a third group, Prosjektutvidelser, between them (rows only when an extension applies to the project).
         // 2026-12-04 (Technical Testing audit): and a fourth, «Verktøy», with API Quality Review first, so the tools are visible.
-        var groups = definition.Groups!.Where(g => g.Id is not "tt-extensions" and not "tt-tools").ToList();
+        // 2026-12-14: and «Headless E2E» (tt-headless-e2e), the generated API tests, between Verktøy and Felles.
+        var groups = definition.Groups!.Where(g => g.Id is not "tt-extensions" and not "tt-tools" and not "tt-headless-e2e").ToList();
         groups.Should().HaveCount(2);
         groups[0].Routes.Should().Equal(primary);
         // 2026-12-06: Technical Testing → Testplaner is the third stage, one row like the others (Manual Testing's is unchanged).

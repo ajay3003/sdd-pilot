@@ -1,0 +1,79 @@
+@using Microsoft.AspNetCore.Components.Forms
+@* FilePicker (kit, 2026-12-14, Headless E2E «Resultater»): choose one file from this computer and hand its bytes to the page — a styled
+   button over the browser's own file input (InputFile), the chosen file's name and size, and a status line that says why a file was refused
+   (too large, wrong kind, could not be read). Reads the file in the browser only; the kit sends it nowhere. Accept limits the picker
+   («.trx»); MaxBytes refuses a larger file before it is read. Disabled with DisabledReason says why it cannot be used (tooltip and status
+   line). Labels are the caller's, in the page's language. Test ids: TestId on the wrapper, TestId-input on the input, TestId-name on the
+   chosen file, TestId-status on the status line. *@
+<div class="@UiClass.Join("ui-file-picker", Disabled ? "is-disabled" : null, Class)" data-testid="@TestId" @attributes="AdditionalAttributes">
+    <label class="ui-file-picker-button" title="@(Disabled ? DisabledReason : Tooltip)">
+        <Icon Name="IconName.Upload" />
+        <span>@ButtonLabel</span>
+        <InputFile class="ui-file-picker-input" accept="@Accept" disabled="@Disabled" OnChange="PickAsync" aria-describedby="@StatusId"
+                   data-testid="@(TestId is null ? null : TestId + "-input")" />
+    </label>
+    @if (_name is { } name)
+    {
+        <span class="ui-file-picker-name" data-testid="@(TestId is null ? null : TestId + "-name")"><Icon Name="IconName.File" /> @name <span class="ui-file-picker-size">(@Size(_size))</span></span>
+    }
+    <p class="ui-file-picker-status" id="@StatusId" role="status" data-testid="@(TestId is null ? null : TestId + "-status")" data-refused="@(_problem is null ? "false" : "true")">@StatusText</p>
+</div>
+
+@code {
+    /// <summary>A file the person chose: its name, size and content.</summary>
+    public sealed record PickedFile(string Name, long Size, byte[] Content);
+
+    [Parameter] public string ButtonLabel { get; set; } = "Choose file";
+    /// <summary>The button's one-line tooltip («Choose the TRX file the pipeline published»).</summary>
+    [Parameter] public string? Tooltip { get; set; }
+    /// <summary>File kinds the picker offers («.trx», «.zip,.json»); a chosen file with another extension is refused.</summary>
+    [Parameter] public string? Accept { get; set; }
+    [Parameter] public long MaxBytes { get; set; } = 20 * 1024 * 1024;
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Why the picker cannot be used now (shown as tooltip and status line when <see cref="Disabled"/>).</summary>
+    [Parameter] public string? DisabledReason { get; set; }
+    /// <summary>A quiet line before anything is chosen («Only the file you choose is read»).</summary>
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string TooLargeText { get; set; } = "The file is too large.";
+    [Parameter] public string WrongKindText { get; set; } = "That kind of file is not accepted here.";
+    [Parameter] public string NotReadText { get; set; } = "The file could not be read.";
+    [Parameter] public EventCallback<PickedFile> OnPicked { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string StatusId = "ui-file-picker-" + Guid.NewGuid().ToString("N")[..8];
+    private string? _name, _problem;
+    private long _size;
+
+    private string? StatusText => Disabled && DisabledReason is { Length: > 0 } reason ? reason : _problem ?? (_name is null ? Note : null);
+
+    private async Task PickAsync(InputFileChangeEventArgs e)
+    {
+        _problem = null;
+        var file = e.File;
+        _name = file.Name;
+        _size = file.Size;
+        if (!AcceptsName(file.Name)) { _problem = WrongKindText; return; }
+        if (file.Size > MaxBytes) { _problem = TooLargeText; return; }
+        try
+        {
+            using var stream = file.OpenReadStream(MaxBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            await OnPicked.InvokeAsync(new PickedFile(file.Name, file.Size, memory.ToArray()));
+        }
+        catch (IOException) { _problem = NotReadText; }
+        catch (InvalidOperationException) { _problem = NotReadText; }
+    }
+
+    private bool AcceptsName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(Accept)) return true;
+        var extensions = Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(a => a.StartsWith('.')).ToList();
+        return extensions.Count == 0 || extensions.Any(x => name.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string Size(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.#} MB" : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} B";
+}

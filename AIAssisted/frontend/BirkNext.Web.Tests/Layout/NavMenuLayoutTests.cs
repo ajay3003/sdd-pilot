@@ -262,9 +262,9 @@ public sealed class NavMenuLayoutTests : BunitContext
         var cut = Render<NavMenu>();
 
         cut.FindAll("button.nav-section").Select(b => b.GetAttribute("data-testid")!["nav-section-".Length..]).Should().Equal(
-            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "tools", "quality-testing", "admin");
+            "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "headless-e2e", "tools", "quality-testing", "admin");
         cut.FindAll("button.nav-section").Select(b => b.TextContent.Trim()).Should().Equal(
-            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Verktøy", "Quality & Testing", "Help & Settings");
+            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Headless E2E", "Verktøy", "Quality & Testing", "Help & Settings");
     }
 
     [Theory]
@@ -277,6 +277,8 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
     // The Technical Testing workspace (2026-12-06): home, then Finn og forstå, Planlegg og klargjør and Testplaner, as in Manual Testing.
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
+    // 2026-12-14: Headless E2E, its own section next to Manual and Technical Testing: overview, flows, generate and review, results, setup.
+    [InlineData("headless-e2e", new[] { "headless-e2e", "headless-e2e/flows", "headless-e2e/review", "headless-e2e/results", "headless-e2e/setup" })]
     [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "integration-suites", "execution-results", "parquet-viewer", "integration-topology", "integration-journeys", "ui-test-automation" })]
     // 2026-12-11: Verktøy (the tools a technical tester runs) — Performance Test Review, with its automated testplans.
     [InlineData("tools", new[] { "api-quality-review", "integration-quality-review", "frontend-quality-review", "performance-test-review", "pipeline-review", "infrastructure-review", "gateway-review", "resilience-review", "messaging-review", "dependency-review" })]

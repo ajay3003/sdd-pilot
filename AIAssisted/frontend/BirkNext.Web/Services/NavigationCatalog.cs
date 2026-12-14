@@ -225,6 +225,21 @@ public static class NavigationCatalog
                 Hint: "the test plans tagged technical, and the tools' recorded results per area with environment, time and identity",
                 Aliases: ["Testplaner", "Technical results", "Investigate failures", "Verify & investigate"]),
         ], "nav-icon-workflow"),
+        // 2026-12-14 Headless E2E (own section next to Manual/Technical Testing; design docs/birknext-headless-e2e-design-2026-12-14.md): API tests for
+        // approved M2LB business flows, generated into the repository M2lbE2eTests and run by its own pipeline; BirkNext calls no environment.
+        new("headless-e2e", "Headless E2E",
+        [
+            new(HeadlessE2ePresentation.Route, "Oversikt", "nav-icon-dashboard", f => f.HeadlessE2E,
+                Hint: "hva som er klart, hva som mangler og siste resultater for de genererte API-testene", Aliases: ["Headless E2E", "E2E API tests", "M2lbE2eTests"]),
+            new(HeadlessE2ePresentation.FlowsRoute, "Flyter", "nav-icon-workflow", f => f.HeadlessE2E,
+                Hint: "forretningsflytene BirkNext lager API-tester for (Barneprofil)", Aliases: ["Business flows", "Forretningsflyter", "Barneprofil"]),
+            new(HeadlessE2ePresentation.ReviewRoute, "Generer og gjennomgå", "nav-icon-task-alignment", f => f.HeadlessE2E, WrapLabel: true,
+                Hint: "lag testene, se endringene og send dem som en gren til M2lbE2eTests", Aliases: ["Generate", "Godkjenn og send", "Pull request"]),
+            new(HeadlessE2ePresentation.ResultsRoute, "Resultater", "nav-icon-dashboard", f => f.HeadlessE2E,
+                Hint: "importer TRX-filen fra pipelinen og se resultatet per flyt og steg", Aliases: ["TRX", "Results", "Blokkert"]),
+            new(HeadlessE2ePresentation.SetupRoute, "Oppsett", "nav-icon-constitution-compliance", f => f.HeadlessE2E,
+                Hint: "repo, målgren, variabelgruppe, testkonto og QA-miljø", Aliases: ["Setup", "Variabelgruppe", "E2E_TEST_PASSWORD"]),
+        ], "nav-icon-workflow"),
         // 2026-12-11 (user: «Move Performance Test Review to verktøy section in main menu and it should be visible to technical testers»; later
         // «fix All modules … so that menu items are under correct section (like technical and manual testing view)»): the tools a technical tester
         // runs, in the same order as the Technical Testing sidebar's «Verktøy» group (tt-tools). Each module is in exactly one section.
@@ -572,6 +587,9 @@ public static class WorkspaceViews
             new("tt-tools", "Verktøy", "nav-icon-constitution-compliance",
                 // 2026-12-08 (user): Dependency Review is one of the tools too (last; still in Developer and Architect).
                 ToolRoutes),
+            // 2026-12-14: Headless E2E — generated API tests for approved business flows (M2lbE2eTests), its own group like its own menu section.
+            new("tt-headless-e2e", "Headless E2E", "nav-icon-workflow",
+                [HeadlessE2ePresentation.Route, HeadlessE2ePresentation.FlowsRoute, HeadlessE2ePresentation.ReviewRoute, HeadlessE2ePresentation.ResultsRoute, HeadlessE2ePresentation.SetupRoute]),
             // 2026-12-11: no «Prosjektutvidelser» group any more — the Kode 6/7 checks are the Kode 6/7 API testplan in API Quality Review →
             // Automated testplans, and the Skolenærvær test pack is a tab of Integration Quality Review (both under Verktøy).
             new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),

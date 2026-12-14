@@ -1,0 +1,74 @@
+@* DiffView (kit, 2026-12-14, Headless E2E «Generer og gjennomgå»): one file's change as a unified diff (git diff), read-only. Each line keeps
+   its text; added lines are green with «+», removed lines red with «−» as a visible sign (never colour alone), hunk headers («@@ … @@»)
+   quiet, and git's own header lines (diff --git, index, ---/+++) are left out. Long lines wrap; the block scrolls vertically, never the page
+   sideways. Truncated adds a line that says the rest is not shown. Empty text shows EmptyText. Labels are the caller's, in the page's
+   language. Test ids: TestId on the wrapper; each line carries data-kind="added|removed|hunk|context". *@
+<div class="@UiClass.Join("ui-diff", Class)" data-testid="@TestId" @attributes="AdditionalAttributes">
+    @if (Path is { Length: > 0 } path)
+    {
+        <div class="ui-diff-head">
+            <Icon Name="IconName.FileCode" />
+            <code class="ui-diff-path">@path</code>
+            <span class="ui-diff-counts" title="@CountsTooltip"><span class="ui-diff-added-count">+@Added</span> <span class="ui-diff-removed-count">−@Removed</span></span>
+        </div>
+    }
+    @if (Lines.Count == 0)
+    {
+        <p class="ui-diff-empty">@EmptyText</p>
+    }
+    else
+    {
+        <pre class="ui-diff-body" tabindex="0" aria-label="@(AriaLabel ?? Path)">@foreach (var line in Lines)
+{<span class="ui-diff-line ui-diff-@line.Kind" data-kind="@line.Kind"><span class="ui-diff-sign" aria-hidden="@(line.Kind == "context" ? "true" : null)">@line.Sign</span>@line.Text
+</span>}</pre>
+    }
+    @if (Truncated)
+    {
+        <p class="ui-diff-truncated">@TruncatedText</p>
+    }
+</div>
+
+@code {
+    /// <summary>One shown line: kind (added, removed, hunk, context), the visible sign and the text after it.</summary>
+    public sealed record DiffLine(string Kind, string Sign, string Text);
+
+    /// <summary>The unified diff text (as from git diff); git's header lines are skipped.</summary>
+    [Parameter] public string? Diff { get; set; }
+    /// <summary>The file the diff is about, shown above it.</summary>
+    [Parameter] public string? Path { get; set; }
+    [Parameter] public bool Truncated { get; set; }
+    [Parameter] public string TruncatedText { get; set; } = "The change is longer than shown here; the rest is not shown.";
+    [Parameter] public string EmptyText { get; set; } = "No changes.";
+    [Parameter] public string CountsTooltip { get; set; } = "Lines added and removed";
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyList<DiffLine> Lines { get; set; } = [];
+    private int Added => Lines.Count(l => l.Kind == "added");
+    private int Removed => Lines.Count(l => l.Kind == "removed");
+
+    protected override void OnParametersSet() => Lines = Parse(Diff);
+
+    /// <summary>The lines of a unified diff to show (public so a page can count them the same way).</summary>
+    public static IReadOnlyList<DiffLine> Parse(string? diff)
+    {
+        if (string.IsNullOrEmpty(diff)) return [];
+        var lines = new List<DiffLine>();
+        var inHunk = false;
+        foreach (var raw in diff.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (raw.StartsWith("@@", StringComparison.Ordinal)) { inHunk = true; lines.Add(new("hunk", "", raw)); continue; }
+            if (!inHunk) continue; // diff --git, index, new file mode, ---, +++
+            if (raw.StartsWith("\\ No newline", StringComparison.Ordinal)) continue;
+            if (raw.StartsWith("diff --git", StringComparison.Ordinal)) { inHunk = false; continue; }
+            lines.Add(raw.Length == 0 ? new("context", " ", "")
+                : raw[0] == '+' ? new("added", "+", raw[1..])
+                : raw[0] == '-' ? new("removed", "−", raw[1..])
+                : new("context", " ", raw[1..]));
+        }
+        while (lines.Count > 0 && lines[^1] is { Kind: "context", Text: "" }) lines.RemoveAt(lines.Count - 1);
+        return lines;
+    }
+}

@@ -1,0 +1,573 @@
+@page "/headless-e2e"
+@page "/headless-e2e/flows"
+@page "/headless-e2e/review"
+@page "/headless-e2e/results"
+@page "/headless-e2e/setup"
+@using BirkNext.HeadlessE2E
+@using BirkNext.Web.Models
+@using BirkNext.Web.Services
+@using H = BirkNext.Web.Services.HeadlessE2ePresentation
+@implements IDisposable
+@inject IHeadlessE2eApiService Api
+@inject FeatureVisibilityService Features
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IServiceProvider Services
+
+@*
+    2026-12-14 Headless E2E (phase 1, proof of concept; design: docs/birknext-headless-e2e-design-2026-12-14.md). BirkNext generates API tests for
+    approved business flows into the repository M2lbE2eTests; they run in that repository's own pipeline against QA as the test account. BirkNext
+    calls no environment: «Godkjenn og send» pushes a branch with this machine's own git (Git Credential Manager signs in — BirkNext never sees a
+    credential), the pull request is opened from Azure DevOps' prefilled page, and results come from the TRX file the tester chooses.
+    Norwegian page. BirkNext.Ui only. Setup above the actions, results below. Hidden when Feature Visibility says so.
+*@
+<PageTitle>Headless E2E</PageTitle>
+
+<div class="hle" data-testid="he-page" aria-busy="@(_loaded ? "false" : "true")" data-view="@View">
+    @if (!Features.HeadlessE2E)
+    {
+        <PageTitleRow Title="Headless E2E" />
+        <EmptyState Icon="IconName.EyeSlash" Title="Headless E2E er slått av" data-testid="he-hidden"
+                    Message="En administrator har skjult Headless E2E i Systeminnstillinger › Feature Visibility, så menyen og sidene vises ikke.">
+            <Actions><Button Href="@H.FeatureVisibilityHref" Icon="IconName.Cog" Title="Slå Headless E2E på igjen i Systeminnstillinger › Feature Visibility" data-testid="he-hidden-settings">Åpne Feature Visibility</Button></Actions>
+        </EmptyState>
+    }
+    else
+    {
+        <PageTitleRow Title="Headless E2E" />
+        <p class="hle-lead">BirkNext lager API-tester for godkjente forretningsflyter i M2LB og legger dem i repoet M2lbE2eTests. Testene kjører i repoets egen pipeline mot QA som testkontoen — BirkNext kaller ikke QA selv.</p>
+
+        <Tabs Items="@H.Views()" Selected="@View" Label="Headless E2E" data-testid="he-views" TestIdPrefix="he-tab-" />
+
+        @if (!_loaded)
+        {
+            <Spinner Label="Leser Headless E2E …" data-testid="he-loading" />
+        }
+        else if (_error is { } error)
+        {
+            <Alert Severity="AlertSeverity.Warning" data-testid="he-error">@error</Alert>
+        }
+        else if (View == H.FlowsView) { @FlowsView() }
+        else if (View == H.ReviewView) { @ReviewView() }
+        else if (View == H.ResultsView) { @ResultsView() }
+        else if (View == H.SetupView) { @SetupView() }
+        else { @OverviewView() }
+    }
+</div>
+
+@code {
+    private bool _loaded, _busy;
+    private string? _error;
+    private HeadlessE2eOverview? _overview;
+    private IReadOnlyList<HeadlessE2eFlowView> _flows = [];
+    private IReadOnlyList<HeadlessE2eRunView> _runs = [];
+    private string? _runId;
+    private HeadlessE2eSettingsView? _settings;
+    private IReadOnlyList<HeadlessE2eTargetInput> _targets = [];
+    private HeadlessE2ePrepareResult? _prepared;
+    private HeadlessE2eSendResult? _sent;
+    private HeadlessE2eImportResult? _imported;
+    private string _approvedBy = "";
+    private bool _confirmOverwrite;
+    // Oppsett form
+    private string _repoUrl = "", _branch = "", _group = "", _account = "", _targetId = "";
+    private bool _roleConfirmed;
+    private IReadOnlyList<string> _settingsErrors = [];
+    private bool _settingsSaved;
+    private string _view = H.OverviewView;
+
+    private string View => _view;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Features.Changed += OnFeaturesChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        _view = H.ViewOf(Nav.ToBaseRelativePath(Nav.Uri));
+        if (Features.HeadlessE2E) await LoadAsync();
+        _loaded = true;
+    }
+
+    private void OnFeaturesChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        var view = H.ViewOf(Nav.ToBaseRelativePath(e.Location));
+        if (view == _view) return;
+        _view = view;
+        InvokeAsync(async () => { if (Features.HeadlessE2E) await LoadAsync(); StateHasChanged(); });
+    }
+
+    public void Dispose()
+    {
+        Features.Changed -= OnFeaturesChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+
+    /// <summary>Reads what the current view shows; the previous values stay on screen until the new ones are in (no flicker).</summary>
+    private async Task LoadAsync()
+    {
+        string? error = null;
+        if (View is H.OverviewView or H.ReviewView)
+        {
+            var (overview, e) = await Api.OverviewAsync();
+            if (overview is not null) _overview = overview; else error = e;
+        }
+        if (View == H.FlowsView)
+        {
+            var (flows, e) = await Api.FlowsAsync();
+            if (flows is not null) _flows = flows; else error = e;
+        }
+        if (View is H.ResultsView)
+        {
+            var (runs, e) = await Api.RunsAsync();
+            if (runs is not null) { _runs = runs; _runId ??= runs.FirstOrDefault()?.Id; } else error = e;
+        }
+        if (View is H.SetupView or H.ReviewView)
+        {
+            var (settings, e) = await Api.SettingsAsync();
+            if (settings is not null) { _settings = settings; FillForm(settings); } else error ??= e;
+            if (View == H.SetupView) _targets = H.Targets(await ProfilesAsync());
+        }
+        _error = error;
+    }
+
+    /// <summary>The Target Environments of this browser (read only; never changed here).</summary>
+    private async Task<IReadOnlyList<FrontendAnalysisProfile>> ProfilesAsync()
+    {
+        if (Services.GetService<IFrontendAnalysisSettingsService>() is not { } settings) return [];
+        try { if (!settings.IsLoaded) await settings.LoadAsync(JS); }
+        catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { return []; }
+        return settings.Settings.Profiles;
+    }
+
+    private void FillForm(HeadlessE2eSettingsView s)
+    {
+        _repoUrl = s.RepositoryUrl; _branch = s.TargetBranch; _group = s.VariableGroup; _account = s.TestAccount;
+        _targetId = s.Target?.Id ?? ""; _roleConfirmed = s.RoleConfirmedByUser;
+    }
+
+    // ── Oversikt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment OverviewView() => __builder =>
+    {
+        var overview = _overview ?? new HeadlessE2eOverview();
+        <section class="hle-section" aria-labelledby="he-prereq-h" data-testid="he-overview">
+            <h2 id="he-prereq-h">Forutsetninger</h2>
+            <p class="hle-muted">Det som må være på plass før testene kan kjøre. Grønt betyr at BirkNext har sett det selv (en push eller en importert kjøring); det du har bekreftet, står som «Bekreftet av bruker».</p>
+            <StatusSummary Headline="@H.Headline(overview.Prerequisites)" Status="@H.Overall(overview.Prerequisites)" HeadlineTestId="he-prereq-headline" />
+            @Prerequisites(overview.Prerequisites)
+        </section>
+
+        <section class="hle-section" aria-labelledby="he-latest-h" data-testid="he-latest">
+            <h2 id="he-latest-h">Siste resultater</h2>
+            @if (overview.LatestRun is { } run)
+            {
+                <p class="hle-muted" data-testid="he-latest-run">Fra @run.FileName, importert @run.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm").</p>
+            }
+            else
+            {
+                <p class="hle-muted" data-testid="he-no-results">Ingen resultater ennå. Når pipelinen har kjørt, importer TRX-filen under <a href="/@H.ResultsRoute">Resultater</a>.</p>
+            }
+            @foreach (var flow in overview.Flows) { @FlowResult(flow, false) }
+        </section>
+
+        @if (overview.LastSend is { } last)
+        {
+            <section class="hle-section" aria-labelledby="he-last-send-h" data-testid="he-last-send">
+                <h2 id="he-last-send-h">Sist sendt</h2>
+                <DescriptionList Dense="true" Entries="@([new("Gren", last.Branch, true), new("Sendt", last.SentAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")), new("Godkjent av", last.ApprovedBy)])" />
+                @PullRequestLink(last.PullRequestCreateUrl)
+            </section>
+        }
+    };
+
+    private RenderFragment Prerequisites(IReadOnlyList<HeadlessE2ePrerequisite> list) => __builder =>
+    {
+        <CheckList Label="Forutsetninger" data-testid="he-prereqs">
+            @foreach (var p in list)
+            {
+                <CheckRow Label="@p.Title" Detail="@p.Detail" Status="@H.CheckOf(p.State)" StatusText="@p.StateText" data-testid="he-prereq" data-key="@p.Key" data-state="@p.State"
+                          StatusTooltip="@(p.State == HeadlessE2ePrerequisiteState.UserConfirmed ? "Du har bekreftet dette; BirkNext har ikke sjekket det selv" : null)">
+                    <Actions>
+                        @if (p.FixText is { Length: > 0 } fix)
+                        {
+                            @if (p.FixHref is { Length: > 0 } href) { <Button Size="UiSize.Sm" Variant="ButtonVariant.Link" Href="@href">@fix</Button> }
+                            else { <span class="hle-muted">@fix</span> }
+                        }
+                    </Actions>
+                </CheckRow>
+            }
+        </CheckList>
+    };
+
+    private RenderFragment FlowResult(HeadlessE2eFlowResultView flow, bool open) => __builder =>
+    {
+        var segments = flow.Steps.GroupBy(s => H.TestStatusOf(s.Status)).Select(g => new StatusBarSegment(H.StatusText(g.First().Status), g.Count(), g.Key)).ToList();
+        <Card Compact="true" Class="hle-flow-result" data-testid="he-flow-result" data-flow="@flow.FlowId" data-status="@flow.Status">
+            <Header>
+                <div class="hle-row">
+                    <strong>@flow.Name</strong>
+                    <Tag Text="@(H.StatusText(flow.Status) + (flow.Cause is { } c ? $" · {c}" : ""))" Color="@H.Color(flow.Status)" Title="@H.StatusTooltip(flow.Status)" data-testid="he-flow-status" />
+                </div>
+            </Header>
+            <ChildContent>
+                <p class="hle-message" data-testid="he-flow-message">@flow.Message</p>
+                @if (segments.Count > 0)
+                {
+                    <StatusBar Segments="@segments" Legend="true" Heading="Steg" />
+                }
+                @if (flow.Steps.Count > 0)
+                {
+                    <Details Summary="@($"Steg ({flow.Steps.Count})")" Quiet="true" Open="@open" data-testid="he-flow-steps">
+                        <CheckList Label="@($"Steg i {flow.Name}")">
+                            @foreach (var step in flow.Steps)
+                            {
+                                <CheckRow Label="@($"{step.Number}. {step.Name}")" Detail="@step.Detail" Status="@StepCheck(step.Status)" StatusText="@H.StatusText(step.Status)"
+                                          StatusTooltip="@H.StatusTooltip(step.Status)" data-testid="he-step" data-status="@step.Status" />
+                            }
+                        </CheckList>
+                    </Details>
+                }
+            </ChildContent>
+        </Card>
+    };
+
+    private static CheckState StepCheck(HeadlessE2eStatus s) => s switch
+    {
+        HeadlessE2eStatus.Bestatt => CheckState.Passed,
+        HeadlessE2eStatus.Feilet => CheckState.Failed,
+        HeadlessE2eStatus.Blokkert => CheckState.Warning,
+        _ => CheckState.NotRun,
+    };
+
+    private RenderFragment PullRequestLink(string? url) => __builder =>
+    {
+        @if (url is { Length: > 0 })
+        {
+            <Button Href="@url" Target="_blank" Variant="ButtonVariant.Primary" Icon="IconName.ExternalLink" data-testid="he-open-pr"
+                    Title="Åpner Azure DevOps med grenen og main ferdig utfylt; du oppretter pull requesten der">Opprett pull request</Button>
+        }
+        else
+        {
+            <p class="hle-muted" data-testid="he-no-pr-link">Repoet er ikke i Azure DevOps, så det finnes ingen side for å opprette pull request herfra.</p>
+        }
+    };
+
+    // ── Flyter ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment FlowsView() => __builder =>
+    {
+        <section class="hle-section" aria-labelledby="he-flows-h" data-testid="he-flows">
+            <h2 id="he-flows-h">Flyter</h2>
+            <p class="hle-muted">Flytene BirkNext lager tester for. I første versjon leser de bare (ingen data endres). Inndata hentes fra Test Data, aldri skrevet inn i testen.</p>
+            @if (_flows.Count == 0)
+            {
+                <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="BirkNext har ingen flyter å vise." Compact="true" />
+            }
+            @foreach (var flow in _flows)
+            {
+                <Card Title="@flow.Name" Icon="IconName.Branching" data-testid="he-flow" data-flow="@flow.FlowId">
+                    <p>@flow.Description</p>
+                    <div class="hle-row">
+                        <Tag Text="@flow.Classification" Color="UiColor.Info" Title="Flyten bruker bare lesende kall (GET og GraphQL query)" data-testid="he-flow-classification" />
+                        <Tag Text="@($"Rolle: {flow.RequiredRole}")" Title="Rollen testkontoen trenger i QA" />
+                        <Tag Text="@flow.ApprovedBy" Title="Hvem som har godkjent flyten" />
+                    </div>
+                    @if (flow.Problems.Count > 0)
+                    {
+                        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Kan ikke genereres ennå" data-testid="he-flow-problems">
+                            <ul class="hle-list">@foreach (var problem in flow.Problems) { <li>@problem</li> }</ul>
+                        </Alert>
+                    }
+                    <h3 class="hle-h3">Inndata (fra Test Data)</h3>
+                    <DescriptionList Dense="true" data-testid="he-flow-inputs"
+                                     Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry(i.Description, i.Value ?? i.Problem ?? "Mangler", true, i.Reference))])" />
+                    <p class="hle-muted"><a href="@H.TestDataHref">Åpne Test Data</a> for å se eller endre testbarnet.</p>
+                    <h3 class="hle-h3">Steg</h3>
+                    <ol class="hle-steps" data-testid="he-flow-step-list">
+                        @foreach (var step in flow.Steps)
+                        {
+                            <li data-testid="he-flow-step" data-step="@step.Number">
+                                <Details Summary="@($"{step.Number}. {step.Name}")" Quiet="true">
+                                    <DescriptionList Dense="true" Entries="@StepEntries(step)" />
+                                    @if (step.Checks.Count > 0)
+                                    {
+                                        <p class="hle-label">Sjekker</p>
+                                        <ul class="hle-list">@foreach (var check in step.Checks) { <li>@check</li> }</ul>
+                                    }
+                                    @if (step.Document is { Length: > 0 } document)
+                                    {
+                                        <CopyText Label="GraphQL" Text="@document" CopyLabel="Kopier" CopyTooltip="Kopierer spørringen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." />
+                                    }
+                                </Details>
+                            </li>
+                        }
+                        @foreach (var missing in flow.NotCovered)
+                        {
+                            <li data-testid="he-flow-not-covered" data-step="@missing.Number">
+                                <div class="hle-row"><span>@missing.Number. @missing.Name</span> <Tag Text="Ikke dekket" Title="@H.StatusTooltip(HeadlessE2eStatus.IkkeDekket)" /></div>
+                                <p class="hle-muted">@missing.Reason</p>
+                            </li>
+                        }
+                    </ol>
+                </Card>
+            }
+        </section>
+    };
+
+    private static IReadOnlyList<DescriptionList.Entry> StepEntries(HeadlessE2eStepView step) =>
+    [
+        new("Kall", $"{step.Kind} {step.Method} {step.Path}", true),
+        .. step.OperationName is { } op ? [new DescriptionList.Entry("Operasjon", op, true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.Variables is { } vars ? [new DescriptionList.Entry("Variabler", vars, true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.Captures.Count > 0 ? [new DescriptionList.Entry("Tar vare på", string.Join(", ", step.Captures), true)] : Array.Empty<DescriptionList.Entry>(),
+        new("Kilde", step.Origin, true, "Hvor kallet er hentet fra i M2LB-kildekoden"),
+    ];
+
+    // ── Generer og gjennomgå ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private string? PrepareDisabledReason => _busy ? "Venter på git …"
+        : _overview?.GenerationProblems is { Count: > 0 } ? "Rett det som står over først."
+        : null;
+
+    private string? SendDisabledReason => _busy ? "Venter på git …"
+        : _prepared is not { State: HeadlessE2ePrepareState.Ready } ? "Generer og se gjennom endringene først."
+        : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
+        : _prepared.Drift.Count > 0 && !_confirmOverwrite ? "Bekreft at filene som er endret utenfor BirkNext skal overskrives."
+        : null;
+
+    private RenderFragment ReviewView() => __builder =>
+    {
+        <section class="hle-section" aria-labelledby="he-review-h" data-testid="he-review">
+            <h2 id="he-review-h">Generer og gjennomgå</h2>
+            <p class="hle-muted">BirkNext lager testene, viser hva som endres i M2lbE2eTests og sender dem som en egen gren når du godkjenner. main endres aldri direkte: du oppretter pull requesten selv i Azure DevOps.</p>
+            @if (_settings is { } s)
+            {
+                <DescriptionList Dense="true" data-testid="he-review-setup" Entries="@([new("Repo", s.RepositoryUrl, true), new("Målgren", s.TargetBranch, true), new("Variabelgruppe", s.VariableGroup), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" />
+                <p class="hle-muted"><a href="/@H.SetupRoute">Endre oppsett</a></p>
+            }
+            @if (_overview?.GenerationProblems is { Count: > 0 } problems)
+            {
+                <Alert Severity="AlertSeverity.Warning" Live="false" Title="Dette må på plass før BirkNext kan generere" data-testid="he-generation-problems">
+                    <ul class="hle-list">@foreach (var p in problems) { <li>@p</li> }</ul>
+                </Alert>
+            }
+            <ActionBar Label="Generer" DisabledReason="@PrepareDisabledReason" WhyTestId="he-prepare-why">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.FileCode" OnClick="PrepareAsync" Busy="@_busy" Disabled="@(PrepareDisabledReason is not null)"
+                        Title="@(PrepareDisabledReason ?? "Henter repoet, skriver testene i BirkNext sin arbeidsmappe og viser endringene. Ingenting sendes ennå.")" data-testid="he-prepare">
+                    @(_prepared is null ? "Generer og vis endringer" : "Generer på nytt")
+                </Button>
+            </ActionBar>
+
+            @if (_prepared is { } prepared)
+            {
+                @PreparedView(prepared)
+            }
+            @if (_sent is { } sent) { @SentView(sent) }
+        </section>
+    };
+
+    private RenderFragment PreparedView(HeadlessE2ePrepareResult prepared) => __builder =>
+    {
+        var severity = prepared.State switch { HeadlessE2ePrepareState.Ready => AlertSeverity.Info, HeadlessE2ePrepareState.NothingToSend => AlertSeverity.Success, _ => AlertSeverity.Warning };
+        <Alert Severity="@severity" data-testid="he-prepare-result" data-state="@prepared.State">@prepared.Message</Alert>
+        @if (prepared.Refusals.Count > 0)
+        {
+            <ul class="hle-list" data-testid="he-refusals">@foreach (var r in prepared.Refusals) { <li>@r</li> }</ul>
+        }
+        @if (prepared.State != HeadlessE2ePrepareState.Ready) { return; }
+
+        var own = prepared.Files.Where(f => !f.InLibrary).ToList();
+        var library = prepared.Files.Where(f => f.InLibrary).ToList();
+        <h3 class="hle-h3">Flyter</h3>
+        <ul class="hle-list" data-testid="he-changed-flows">
+            @foreach (var f in prepared.Flows) { <li>@f.Name: @f.Change</li> }
+        </ul>
+        <p class="hle-muted" data-testid="he-branch">Gren: <code>@prepared.Branch</code>@(prepared.UpdatesOpenBranch ? " (den forrige grenen er ikke flettet ennå, så den oppdateres i stedet for å lage en ny pull request)" : "")</p>
+
+        @if (prepared.Drift.Count > 0)
+        {
+            <Alert Severity="AlertSeverity.Warning" Live="false" Title="Endret utenfor BirkNext" data-testid="he-drift">
+                <p>Disse filene er endret for hånd siden BirkNext skrev dem. Sender du, blir endringene overskrevet. Endre heller flyten i BirkNext.</p>
+                <ul class="hle-list">@foreach (var d in prepared.Drift) { <li><code>@d.Path</code>: @d.Text</li> }</ul>
+                <Checkbox Label="Overskriv filene som er endret utenfor BirkNext" @bind-Checked="_confirmOverwrite" TestId="he-confirm-overwrite" />
+            </Alert>
+        }
+
+        <h3 class="hle-h3">Endringer (@own.Count @(own.Count == 1 ? "fil" : "filer"))</h3>
+        @foreach (var file in own)
+        {
+            <Details Summary="@($"{file.Path} · {H.FileChangeText(file.Kind)}")" Quiet="true" Open="@(own.Count <= 4)" data-testid="he-file" data-path="@file.Path">
+                <DiffView Path="@file.Path" Diff="@file.Diff" Truncated="@file.Truncated" EmptyText="Filen fjernes." TruncatedText="Endringen er lengre enn det som vises her."
+                          CountsTooltip="Linjer lagt til og fjernet" />
+            </Details>
+        }
+        @if (library.Count > 0)
+        {
+            <Details Summary="@($"Bibliotek lib/BirkNext.E2E.Runtime ({library.Count} {(library.Count == 1 ? "fil" : "filer")})")" Quiet="true" data-testid="he-library-group"
+                     SummaryTitle="Kjøringsbiblioteket kopieres som kildekode inn i repoet; endres bare når BirkNext oppdaterer det">
+                @foreach (var file in library)
+                {
+                    <DiffView Path="@file.Path" Diff="@file.Diff" Truncated="@file.Truncated" EmptyText="Filen fjernes." TruncatedText="Endringen er lengre enn det som vises her."
+                              CountsTooltip="Linjer lagt til og fjernet" data-testid="he-library-file" />
+                }
+            </Details>
+        }
+
+        <h3 class="hle-h3">Pull request</h3>
+        <CopyText Label="Tittel" Text="@prepared.PullRequestTitle" CopyLabel="Kopier" CopyTooltip="Kopierer tittelen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-pr-title" />
+
+        <h3 class="hle-h3">Godkjenn og send</h3>
+        <TextInput Label="Godkjent av" Help="Navnet ditt; står i commit-meldingen og i pull requesten" @bind-Value="_approvedBy" TestId="he-approved-by" />
+        <ActionBar Label="Send" DisabledReason="@SendDisabledReason" WhyTestId="he-send-why">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" OnClick="SendAsync" Busy="@_busy" Disabled="@(SendDisabledReason is not null)"
+                    Title="@(SendDisabledReason ?? $"Lager en commit og sender grenen {prepared.Branch} med git på denne maskinen. main endres ikke.")" data-testid="he-send">Godkjenn og send</Button>
+        </ActionBar>
+
+    };
+
+    private RenderFragment SentView(HeadlessE2eSendResult sent) => __builder =>
+    {
+        <Alert Severity="@(sent.Sent ? AlertSeverity.Success : AlertSeverity.Danger)" data-testid="he-send-result" data-sent="@(sent.Sent ? "true" : "false")">@sent.Message</Alert>
+        @if (sent.Sent)
+        {
+            @PullRequestLink(sent.PullRequestCreateUrl)
+            <CopyText Label="Tittel" Text="@sent.PullRequestTitle" CopyLabel="Kopier" CopyTooltip="Kopierer tittelen til pull requesten" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-sent-title" />
+            <CopyText Label="Beskrivelse" Text="@sent.PullRequestDescription" CopyLabel="Kopier" CopyTooltip="Kopierer beskrivelsen til pull requesten" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-sent-description" />
+        }
+    };
+
+    private async Task PrepareAsync()
+    {
+        _busy = true; _sent = null; _confirmOverwrite = false;
+        try { _prepared = await Api.PrepareAsync(); }
+        finally { _busy = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (_prepared?.PreviewId is not { } id || SendDisabledReason is not null) return;
+        _busy = true;
+        try
+        {
+            _sent = await Api.SendAsync(new HeadlessE2eSendRequest(id, _approvedBy.Trim(), _confirmOverwrite));
+            if (_sent.Sent)
+            {
+                _prepared = _prepared with { State = HeadlessE2ePrepareState.NothingToSend, Message = "Sendt. Generer på nytt for å se om noe er endret siden." };
+                var (overview, _) = await Api.OverviewAsync();
+                if (overview is not null) _overview = overview;
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    // ── Resultater ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment ResultsView() => __builder =>
+    {
+        var run = _runs.FirstOrDefault(r => r.Id == _runId) ?? _runs.FirstOrDefault();
+        <section class="hle-section" aria-labelledby="he-results-h" data-testid="he-results">
+            <h2 id="he-results-h">Resultater</h2>
+            <p class="hle-muted">Last ned artefaktet <strong>@HeadlessE2eNames.TrxArtifact</strong> fra pipeline-kjøringen i Azure DevOps og velg TRX-filen her. BirkNext leser bare filen du velger.</p>
+            <FilePicker ButtonLabel="Velg TRX-fil" Accept=".trx" MaxBytes="@(20L * 1024 * 1024)" Tooltip="Velg TRX-filen som pipelinen publiserte" Disabled="@_busy" DisabledReason="@(_busy ? "Importerer …" : null)"
+                        Note="Bare filen du velger leses." TooLargeText="Filen er over 20 MB." WrongKindText="Velg en .trx-fil." NotReadText="Filen kunne ikke leses." OnPicked="ImportAsync" TestId="he-trx" />
+            @if (_imported is { } imported)
+            {
+                <Alert Severity="@(imported.Imported ? AlertSeverity.Success : AlertSeverity.Warning)" data-testid="he-import-result">@imported.Message</Alert>
+            }
+
+            @if (run is null)
+            {
+                <EmptyState Icon="IconName.TestFlask" Title="Ingen resultater ennå" Message="Når pipelinen i M2lbE2eTests har kjørt, velg TRX-filen over." Compact="true" data-testid="he-results-empty" />
+            }
+            else
+            {
+                @if (_runs.Count > 1)
+                {
+                    <Select Label="Kjøring" Items="@([.. _runs.Select(r => new Select.Item(r.Id, $"{r.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} · {r.FileName}"))])" Value="@run.Id" ValueChanged="@(v => _runId = v)" TestId="he-run-select" />
+                }
+                <p class="hle-muted" data-testid="he-run">@run.FileName@(run.RunStartedAt is { } at ? $", kjørt {at.ToLocalTime():dd.MM.yyyy HH:mm}" : "")@(run.OtherResults > 0 ? $" · {run.OtherResults} andre resultater i filen er ikke vist" : "")</p>
+                @foreach (var warning in run.Warnings)
+                {
+                    <Alert Severity="AlertSeverity.Info" Live="false" Compact="true">@warning</Alert>
+                }
+                @foreach (var flow in run.Flows) { @FlowResult(flow, true) }
+            }
+        </section>
+    };
+
+    private async Task ImportAsync(FilePicker.PickedFile file)
+    {
+        _busy = true;
+        try
+        {
+            _imported = await Api.ImportAsync(file.Name, file.Content);
+            if (_imported.Imported && _imported.Run is { } run)
+            {
+                _runs = [run, .. _runs.Where(r => r.Id != run.Id)];
+                _runId = run.Id;
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    // ── Oppsett ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment SetupView() => __builder =>
+    {
+        var s = _settings ?? new HeadlessE2eSettingsView();
+        <section class="hle-section" aria-labelledby="he-setup-h" data-testid="he-setup">
+            <h2 id="he-setup-h">Oppsett</h2>
+            <p class="hle-muted">Hvor testene skrives, og hvem de kjører som. Ingen passord eller token legges inn her: git logger inn med Git Credential Manager, og testkontoens passord ligger bare i variabelgruppen i Azure DevOps.</p>
+
+            <Card Title="Repo" Icon="IconName.Branching">
+                <TextInput Label="Repo-adresse" Help="Azure DevOps-repoet testene skrives til" @bind-Value="_repoUrl" TestId="he-repo-url" />
+                <TextInput Label="Målgren" Help="Grenen pull requesten går mot. BirkNext sender aldri direkte hit" @bind-Value="_branch" TestId="he-target-branch" />
+                <DescriptionList Dense="true" Entries="@([new("Git på denne maskinen", s.GitVersion is { } v ? $"Git {v}{(s.CredentialManagerFound ? " med Git Credential Manager" : " – Git Credential Manager ikke funnet")}" : "Ikke funnet"), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" data-testid="he-git" />
+            </Card>
+
+            <Card Title="Pipeline" Icon="IconName.Rocket">
+                <TextInput Label="Variabelgruppe" Help="Variabelgruppen i Pipelines › Library som har den hemmelige E2E_TEST_PASSWORD" @bind-Value="_group" TestId="he-variable-group" />
+                <p class="hle-muted">Legg inn <code>@HeadlessE2eNames.PasswordVariable</code> som hemmelig verdi i gruppen, og gi pipelinen tilgang til gruppen. Passordet havner aldri i koden, i testdata/qa.json eller i låsefilen.</p>
+            </Card>
+
+            <Card Title="Testkonto og miljø" Icon="IconName.Person">
+                <TextInput Label="Testkonto" Help="Kontoen testene logger inn som (en adresse, aldri et passord)" Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"tom = {u} (fra uinnlogget pålogging)" : "for eksempel testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
+                @if (_targets.Count == 0)
+                {
+                    <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="he-no-targets">Ingen QA-, test- eller dev-miljøer i Target Environments i denne nettleseren. <a href="/@NavigationCatalog.TargetEnvironmentsRoute">Åpne Target Environments</a>.</Alert>
+                }
+                <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
+                        Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
+                <Switch Label="Bare lesende flyter" Checked="true" Disabled="true" Description="Låst i første versjon: flyter som endrer data genereres ikke." data-testid="he-read-only" />
+                <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
+            </Card>
+
+            <ActionBar Label="Lagre oppsett" DisabledReason="@(_busy ? "Lagrer …" : null)">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="Lagrer oppsettet på denne maskinen" data-testid="he-save">Lagre</Button>
+            </ActionBar>
+            @if (_settingsErrors.Count > 0)
+            {
+                <Alert Severity="AlertSeverity.Warning" Title="Ikke lagret" data-testid="he-settings-errors"><ul class="hle-list">@foreach (var e in _settingsErrors) { <li>@e</li> }</ul></Alert>
+            }
+            else if (_settingsSaved)
+            {
+                <Alert Severity="AlertSeverity.Success" data-testid="he-settings-saved">Oppsettet er lagret.</Alert>
+            }
+        </section>
+    };
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _settingsSaved = false;
+        try
+        {
+            var target = _targets.FirstOrDefault(t => t.Id == _targetId) ?? (_targetId == _settings?.Target?.Id ? _settings?.Target : null);
+            var (saved, errors) = await Api.SaveSettingsAsync(new HeadlessE2eSettingsUpdate(_repoUrl.Trim(), _branch.Trim(), _group.Trim(),
+                string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(), target, _roleConfirmed));
+            _settingsErrors = errors;
+            if (saved is not null) { _settings = saved; FillForm(saved); _settingsSaved = true; }
+        }
+        finally { _busy = false; }
+    }
+}

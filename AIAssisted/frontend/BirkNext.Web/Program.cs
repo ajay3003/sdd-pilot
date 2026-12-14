@@ -394,6 +394,9 @@ builder.Services.AddHttpClient<IGatewayReviewApiService, GatewayReviewApiService
 // 2026-12-14: Infrastructure Review (Terraform read from the source; Target Environments compared; no calls).
 builder.Services.AddHttpClient<IInfrastructureReviewApiService, InfrastructureReviewApiService>(client =>
     client.BaseAddress = backendBase);
+// 2026-12-14: Headless E2E (generated API tests in M2lbE2eTests; Git writing and TRX import in the backend; no environment is called).
+builder.Services.AddHttpClient<IHeadlessE2eApiService, HeadlessE2eApiService>(client =>
+    client.BaseAddress = backendBase);
 // 2026-12-12: accept / dismiss decisions on Dependency Review and Pipeline Review findings.
 builder.Services.AddHttpClient<IFindingDecisionApiService, FindingDecisionApiService>(client =>
     client.BaseAddress = backendBase);
