@@ -78,22 +78,23 @@ public sealed class InfrastructureAutomationUiTests : BunitContext
     }
 
     [Fact]
-    public void Overview_counts_scripts_checks_artifacts_and_remote_state_beside_the_declarations()
+    public void Automation_and_checks_is_a_group_of_evidence_and_changes_with_scripts_counted()
     {
+        // 2026-12-14 overhaul: the old Overview counters became the StatusSummary; automation is one folding group of «Evidence & changes».
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence()));
-        cut.FindAll("[data-testid=sd-infra-overview] dt").Select(d => d.TextContent).Should().Equal("Resources", "Resource types", "Bindings", "Environment references", "Unresolved references");
-        cut.FindAll("[data-testid=sd-infra-automation-overview] > div").Select(d => d.TextContent).Should()
-            .Equal("Infrastructure scripts3", "Source validation checks2", "Generated artifact definitions1", "Remote-state dependencies1");
-        cut.Find("[data-testid=sd-infra-automation-summary]").TextContent.Should().Contain("never run").And.Contain("not executed or passed");
-        cut.Find("[data-testid=sd-infra-review-automation]").Click();
-        cut.Find("[data-testid=sd-infra-automation]").Should().NotBeNull();
+        cut.Find("[data-testid=sd-infra-headline]").Should().NotBeNull();
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
+        var group = cut.Find("[data-testid=sd-infra-group-automation]");
+        group.HasAttribute("open").Should().BeFalse("groups other than the first stay folded until opened");
+        cut.Find("[data-testid=sd-infra-automation-count]").TextContent.Should().Contain("3");
+        cut.Find("[data-testid=sd-infra-automation]").TextContent.Should().Contain("never run");
     }
 
     [Fact]
     public void Automation_and_checks_lists_check_type_script_scope_pipeline_usage_and_execution_evidence()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence()));
-        cut.Find("[data-testid=sd-infra-tab-automation]").Click();
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         cut.FindAll("[data-testid=sd-infra-automation-table] thead th").Select(h => h.TextContent).Should()
             .Equal("Check / automation", "Type", "Script", "Scope", "Pipeline usage", "Execution evidence");
         var rows = cut.FindAll("[data-testid=sd-infra-automation-row]");
@@ -112,7 +113,7 @@ public sealed class InfrastructureAutomationUiTests : BunitContext
     public void A_check_detail_shows_rules_exit_behaviour_relationships_and_protects_sensitive_names()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence()));
-        cut.Find("[data-testid=sd-infra-tab-automation]").Click();
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         var toggle = cut.FindAll("[data-testid=sd-infra-automation-toggle]")[1];
         toggle.GetAttribute("aria-expanded").Should().Be("false");
         toggle.Click();
@@ -129,10 +130,10 @@ public sealed class InfrastructureAutomationUiTests : BunitContext
     public void Generated_artifacts_and_other_scripts_are_listed_without_claiming_generation()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence()));
-        cut.Find("[data-testid=sd-infra-tab-automation]").Click();
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         cut.Find("[data-testid=sd-infra-artifact]").TextContent.Should().Contain("rbac-inventory.md").And.Contain("not produced by this analysis");
         cut.Find("[data-testid=sd-infra-artifacts]").TextContent.Should().Contain("A definition is not a generated file");
-        cut.Find("[data-testid=sd-infra-other-scripts-toggle]").Click();
+        cut.Find("[data-testid=sd-infra-other-scripts]").TriggerEvent("ondetailstoggle", new BirkNext.Ui.DetailsToggleEventArgs { Open = true });
         cut.Find("[data-testid=sd-infra-other-scripts-body]").TextContent.Should().Contain("tools/build.py").And.Contain("No infrastructure source");
     }
 
@@ -140,7 +141,7 @@ public sealed class InfrastructureAutomationUiTests : BunitContext
     public void Remote_state_conditional_declarations_providers_and_excluded_state_are_visible()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence()));
-        cut.Find("[data-testid=sd-infra-tab-dependencies]").Click();
+        cut.Find("[data-testid=sd-infra-tab-resources]").Click();
         var remote = cut.Find("[data-testid=sd-infra-remote-state]");
         remote.GetAttribute("data-resolution").Should().Be("Strong source match");
         remote.TextContent.Should().Contain("layers/01-network").And.Contain("vnet_id");
@@ -156,9 +157,9 @@ public sealed class InfrastructureAutomationUiTests : BunitContext
     public void A_snapshot_analyzed_before_the_script_provider_says_so_instead_of_showing_zero()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, Evidence(version: 3)));
+        cut.Find("[data-testid=sd-infra-reimport]").TextContent.Should().Contain("Re-import the Terraform ZIP");
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         cut.Find("[data-testid=sd-infra-automation-version]").TextContent.Should().Contain(InfrastructureAutomationText.NotAvailableInVersion);
-        cut.FindAll("[data-testid=sd-infra-automation-overview]").Should().BeEmpty();
-        cut.Find("[data-testid=sd-infra-tab-automation]").Click();
         cut.Find("[data-testid=sd-infra-automation]").TextContent.Should().Contain(InfrastructureAutomationText.NotAvailableInVersion);
         cut.FindAll("[data-testid=sd-infra-automation-row]").Should().BeEmpty();
     }

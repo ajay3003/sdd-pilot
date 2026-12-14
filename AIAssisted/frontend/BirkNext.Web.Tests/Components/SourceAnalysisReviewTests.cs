@@ -142,11 +142,11 @@ public sealed class SourceAnalysisReviewTests : BunitContext
     public void Infrastructure_summary_groups_declared_resources_by_kind()
     {
         var cut = Render<InfrastructureWorkspace>(p => p.Add(x => x.Evidence, SourceEvidenceDomainsUiTests.Evidence()));
-        cut.Find("[data-testid=sd-infra-lead]").TextContent.Should().Be("Infrastructure detected");
-        cut.FindAll("[data-testid=sd-infra-overview] dt").Select(d => d.TextContent).Should().Equal("Resources", "Resource types", "Bindings", "Environment references", "Unresolved references");
+        // 2026-12-14: the summary is one kit StatusSummary; the kinds are a folding group of «Resources».
+        cut.Find("[data-testid=sd-infra-headline]").TextContent.Should().Contain("3 resources declared in Terraform");
+        cut.Find("[data-testid=sd-infra-tab-resources]").Click();
         cut.FindAll("[data-testid=sd-infra-category]").Select(c => c.GetAttribute("data-category")).Should().Equal("Compute", "Messaging", "Networking");
         cut.Find("[data-testid=sd-infra-categories]").TextContent.Should().Contain("A declaration does not prove the resource exists");
-        cut.Find("[data-testid=sd-infra-review]").TextContent.Should().Be("Review infrastructure");
     }
 
     [Fact]

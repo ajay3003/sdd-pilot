@@ -1,216 +1,349 @@
 @using BirkNext.SourceDomains
 @using BirkNext.SourceArchitecture
 @using BirkNext.Web.Services
+@using BirkNext.Web.Models
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+@inject IJSRuntime JS
 
-@* Source Analysis → Infrastructure: Infrastructure as Code declarations read from the selected snapshot's stored analysis (never re-analyzed).
-   Summary first; resources, dependencies, identity, networking, messaging, datastores and telemetry are filterable drill-downs.
-   Declared ≠ exists ≠ reachable ≠ permitted ≠ delivering. *@
-<section class="sd-workspace" aria-labelledby="sd-infra-heading" data-testid="infrastructure-workspace">
+@* Source Analysis › Quality Evidence › Infrastructure: the stored Terraform analysis of the selected snapshot (never re-analysed, nothing contacted).
+   2026-12-14 overhaul (user: «Show QA related information, URLs, other details etc., using BirkNext.Ui», like System Diagnostics):
+   - «Per environment» first, QA first: addresses, what runs there, messaging and data, access, reachability and secrets (names only), each
+     fact labelled «Declared in Terraform», «Computed: <expression>» or «Derived», with file:line; compared with the Target Environment of
+     the same environment («Matches» / «Differs» / «Not configured», the shared comparer) and «Use as QA URL…» that asks first.
+   - User decision the same day: «Don't show production infrastructure». The API already removed production (shared rule
+     InfrastructureProduction); the page applies the same rule again (idempotent) and says «Production is not shown.» No switch reveals it.
+   - Four short tabs (the twelve old views are folding kit groups inside them; old «tab» deep links map to tab + open group), one kit
+     StatusSummary computed from the counts, kit Table/CheckRow/FactRow/Details only. The first render waits for the Target Environments; a
+     person's open/closed choice on every group is kept. *@
+<section class="sd-workspace" aria-labelledby="sd-infra-heading" data-testid="infrastructure-workspace" data-tab="@_tab">
     @if (I.Status == SourceDomainStatus.NotDetected)
     {
         @* Neutral and compact: no supported IaC in this source is not "no infrastructure". *@
         <h2 id="sd-infra-heading" tabindex="-1">Infrastructure <SourceStatusBadge Dimension="SourceStatusDimension.Completeness" Label="Not detected" HiddenPrefix="Analysis status: " TestId="sd-infra-status" /></h2>
-        <div class="sd-neutral" data-testid="sd-infra-not-assessed">
-            <p><strong>No infrastructure evidence detected in this snapshot.</strong> This analyzer found no supported Infrastructure as Code files or infrastructure automation scripts. It does not mean the project has no infrastructure — it may exist in another source package or repository.</p>
-            <p class="sd-muted">Supported: Terraform · Bicep · ARM · Kubernetes · Helm (partial) · infrastructure scripts (Python, shell, PowerShell; read statically, never run)</p>
-            @if (!I.AutomationAnalyzed) { <p class="sd-muted" data-testid="sd-infra-automation-version">@InfrastructureAutomationText.NotAvailableInVersion</p> }
-            else if (I.OtherScriptCount > 0) { <p class="sd-muted" data-testid="sd-infra-other-scripts-note">@I.OtherScriptCount script(s) were read; none is infrastructure automation.</p> }
-            <a class="btn-secondary" href="technology-coverage" data-testid="sd-infra-coverage-link">Check infrastructure source coverage</a>
-        </div>
+        <EmptyState Icon="IconName.Cloud" Title="No infrastructure evidence detected in this snapshot."
+                    Message="This analyzer found no supported Infrastructure as Code files or infrastructure automation scripts. It does not mean the project has no infrastructure — it may exist in another source package or repository."
+                    data-testid="sd-infra-not-assessed">
+            <ChildContent>
+                <p class="sd-muted">Supported: Terraform, Bicep, ARM, Kubernetes, Helm (partly) and infrastructure scripts (Python, shell, PowerShell; read, never run).</p>
+                @if (!I.AutomationAnalyzed) { <p class="sd-muted" data-testid="sd-infra-automation-version">@InfrastructureAutomationText.NotAvailableInVersion</p> }
+                else if (I.OtherScriptCount > 0) { <p class="sd-muted" data-testid="sd-infra-other-scripts-note">@I.OtherScriptCount script(s) were read; none is infrastructure automation.</p> }
+            </ChildContent>
+            <Actions><Button Variant="ButtonVariant.Secondary" Href="technology-coverage" data-testid="sd-infra-coverage-link">Check infrastructure source coverage</Button></Actions>
+        </EmptyState>
     }
     else if (!SourceEvidenceDomainsPresentation.Assessed(I))
     {
         <SourceDomainHeader Area="@(SourceAnalysisDashboard.Infrastructure(new BirkNext.Integrations.IqrSourceSnapshot { EvidenceDomains = Evidence }, []))" Title="Infrastructure" Slug="infra" Result="Evidence.Infrastructure" Note="@SourceEvidenceDomainsPresentation.InfrastructureNote" HeadingId="sd-infra-heading" />
-        <div class="sd-neutral" data-testid="sd-infra-not-assessed"><p><strong>@SourceDomainText.Label(I.Status)</strong> @I.StatusReason</p></div>
+        <Alert Severity="AlertSeverity.Info" Live="false" data-testid="sd-infra-not-assessed" Title="@SourceDomainText.Label(I.Status)">@I.StatusReason</Alert>
         <SourceDomainLimitations Slug="infra" Result="I" Capabilities="Capabilities" />
+    }
+    else if (!_ready)
+    {
+        <Spinner Label="Reading Target Environments" data-testid="sd-infra-loading" />
     }
     else
     {
         <SourceDomainHeader Area="@(SourceAnalysisDashboard.Infrastructure(new BirkNext.Integrations.IqrSourceSnapshot { EvidenceDomains = Evidence }, []))" Title="Infrastructure" Slug="infra" Result="Evidence.Infrastructure" Note="@SourceEvidenceDomainsPresentation.InfrastructureNote" HeadingId="sd-infra-heading" />
-        <SourceViewNav Label="Infrastructure views" Views="Tabs" @bind-Current="_tab" Prefix="sd-infra-tab" Slug="Slug" />
-        @switch (_tab)
+
+        <p class="sd-muted" data-testid="sd-infra-production-note">
+            <Tooltip Text="@InfrastructureProduction.NoticeTooltip" Focusable="true"><Icon Name="IconName.EyeSlash" /> @InfrastructureProduction.Notice</Tooltip>
+            @if (I.ProductionHidden > 0) { <span data-testid="sd-infra-production-hidden"> @InfrastructureProduction.HiddenNote(I.ProductionHidden)</span> }
+        </p>
+
+        <Details Quiet="true" Summary="How to read this page" Open="@IsOpen(HowToRead, false)" OpenChanged="v => _open[HowToRead] = v" data-testid="sd-infra-how-to-read">
+            <p>Everything here comes from the imported Terraform ZIP. <strong>Declared in Terraform</strong> means it is written in the source: it is not proof that it exists, answers or that anyone may use it. BirkNext never contacts an environment from this page.</p>
+            <p><strong>Computed</strong> means Terraform builds the value from an expression (shown as written); BirkNext does not evaluate it, so open the deployed resource to read the real value. <strong>Derived</strong> is the provider's default host name for a declared name.</p>
+            <p>Environments come from tfvars files, folders, terraform.workspace comparisons and resource names. What cannot be tied to one is under <strong>Not tied to an environment</strong>. Production is never shown.</p>
+            <p>Each fact shows the file and line it was read from. Compare the addresses with your Target Environment under the environment; «Use as QA URL…» asks before it saves anything.</p>
+        </Details>
+
+        @if (I.AnalyzerVersion < InfrastructureAutomationText.AddressAnalyzerVersion)
         {
-            case "Overview":
-                var resources = I.Resources.Where(r => r.Kind == "resource").ToList();
-                <p class="sd-lead" data-testid="sd-infra-lead">Infrastructure detected</p>
-                <dl class="sd-summary" data-testid="sd-infra-overview">
-                    <div><dt>Resources</dt><dd>@resources.Count</dd></div>
-                    <div><dt>Resource types</dt><dd>@resources.Select(r => r.ResourceType).Distinct().Count()</dd></div>
-                    <div><dt>Bindings</dt><dd>@I.Dependencies.Count</dd></div>
-                    <div><dt>Environment references</dt><dd>@I.Environments.Count</dd></div>
-                    <div><dt>Unresolved references</dt><dd data-testid="sd-infra-unresolved">@I.UnresolvedReferences.Count</dd></div>
-                </dl>
-                <section class="sd-panel" aria-labelledby="sd-infra-automation-heading" data-testid="sd-infra-automation-summary">
-                    <h3 id="sd-infra-automation-heading">Infrastructure automation</h3>
-                    @if (!I.AutomationAnalyzed)
-                    {
-                        <p class="sd-muted" data-testid="sd-infra-automation-version">@InfrastructureAutomationText.NotAvailableInVersion Analyze the archive again to read its scripts.</p>
-                    }
-                    else
-                    {
-                        <dl class="sd-summary" data-testid="sd-infra-automation-overview">
-                            <div><dt>Infrastructure scripts</dt><dd>@I.Scripts.Count</dd></div>
-                            <div><dt>Source validation checks</dt><dd>@I.Checks.Count</dd></div>
-                            <div><dt>Generated artifact definitions</dt><dd>@I.GeneratedArtifacts.Count</dd></div>
-                            <div><dt>Remote-state dependencies</dt><dd>@I.RemoteStates.Count</dd></div>
-                        </dl>
-                        <p class="sd-muted">Scripts are read statically and never run: a check here is implemented in source, not executed or passed.</p>
-                    }
-                </section>
-                <div class="sa-actions"><button type="button" class="btn-primary" data-testid="sd-infra-review" @onclick='() => _tab = "Resources"'>Review infrastructure</button>
-                    @if (I.Scripts.Count > 0) { <button type="button" class="btn-secondary" data-testid="sd-infra-review-automation" @onclick='() => _tab = "Automation & checks"'>Review automation &amp; checks</button> }</div>
-                <section class="sd-panel" aria-labelledby="sd-infra-categories-heading" data-testid="sd-infra-categories">
-                    <h3 id="sd-infra-categories-heading">Declared resources by kind</h3>
-                    <p class="sd-muted">A declaration does not prove the resource exists.</p>
-                    <dl class="sd-mini">
-                        @foreach (var g in resources.GroupBy(r => KindGroup(r.Category)).OrderBy(g => Array.IndexOf(KindOrder, g.Key)))
-                        {
-                            <div data-testid="sd-infra-category" data-category="@g.Key"><dt>@g.Key <span class="sd-context">@string.Join(", ", g.Select(r => r.CategoryDetail).Where(x => x.Length > 0).Distinct().Take(3))</span></dt><dd>@g.Count()</dd></div>
-                        }
-                    </dl>
-                </section>
-                <SourceDomainLimitations Slug="infra" Result="I" Capabilities="Capabilities" />
-                break;
-            case "Resources":
-                @Resources(I.Resources, "all", "All declared resources and data sources")
-                break;
-            case "Dependencies":
-                <section class="sd-panel" aria-labelledby="sd-infra-deps-heading" data-testid="sd-infra-dependencies">
-                    <h3 id="sd-infra-deps-heading">Static dependencies <span class="sd-count">@I.Dependencies.Count</span></h3>
-                    <p class="sd-muted">From explicit depends_on, attribute references and module wiring. A static dependency is not runtime connectivity.</p>
-                    <div class="sd-scroll" tabindex="0" role="region" aria-label="Infrastructure dependencies">
-                        <table data-testid="sd-infra-dependency-table">
-                            <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind</th><th scope="col">Evidence</th><th scope="col">Location</th></tr></thead>
-                            <tbody>
-                                @foreach (var d in I.Dependencies.Take(_dependencyLimit))
-                                {
-                                    <tr data-testid="sd-infra-dependency"><th scope="row">@SourceEvidenceDomainsPresentation.ResourceLabel(I, d.FromId)</th><td>@SourceEvidenceDomainsPresentation.ResourceLabel(I, d.ToId)</td><td>@d.Kind</td>
-                                        <td><span class="sd-pill sd-pill-@SourceEvidenceDomainsPresentation.Tone(d.State)">@SourceDomainText.Label(d.State)</span></td><td class="sd-path">@SourceEvidenceDomainsPresentation.Location(d.File, d.Line)</td></tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                    @if (I.Dependencies.Count > _dependencyLimit) { <button type="button" class="btn-secondary" data-testid="sd-infra-more-deps" @onclick="() => _dependencyLimit += 200">Show more (@(I.Dependencies.Count - _dependencyLimit) remaining)</button> }
-                    @if (I.RemoteStates.Count > 0)
-                    {
-                        <h4 id="sd-infra-layers-heading">Layer dependencies (remote state) <span class="sd-count">@I.RemoteStates.Count</span></h4>
-                        <p class="sd-muted">From data "terraform_remote_state". The source layer is matched by name only; the state backend is never contacted.</p>
-                        <div class="sd-scroll" tabindex="0" role="region" aria-labelledby="sd-infra-layers-heading">
-                            <table data-testid="sd-infra-remote-state-table">
-                                <thead><tr><th scope="col">Used by</th><th scope="col">Reads</th><th scope="col">Source layer</th><th scope="col">Outputs read</th><th scope="col">Location</th></tr></thead>
-                                <tbody>
-                                    @foreach (var r in I.RemoteStates)
-                                    {
-                                        <tr data-testid="sd-infra-remote-state" data-resolution="@r.Resolution"><th scope="row" class="sd-path">@r.UsedBy</th><td>@r.Name</td>
-                                            <td>@(r.SourceLayer ?? "Not resolved") <span class="sd-pill sd-pill-@(r.Resolution == "Strong source match" ? "muted" : "partial")" title="@r.ResolutionBasis">@r.Resolution</span></td>
-                                            <td>@(r.ReferencedOutputs.Count == 0 ? "—" : string.Join(", ", r.ReferencedOutputs))@if (r.OutputsNotDeclared.Count > 0) { <span class="sd-context" data-testid="sd-infra-remote-missing">Not declared in the source layer: @string.Join(", ", r.OutputsNotDeclared)</span> }</td>
-                                            <td class="sd-path">@SourceEvidenceDomainsPresentation.Location(r.File, r.Line)</td></tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                    @if (I.UnresolvedReferences.Count > 0)
-                    {
-                        <ReviewDisclosure Text="@($"View unresolved references ({I.UnresolvedReferences.Count})")" CollapseText="Hide unresolved references" TestId="sd-infra-unresolved-detail" Class="disclosure-inline">
-                            <ul class="sd-list">@foreach (var u in I.UnresolvedReferences) { <li>@u</li> }</ul>
-                        </ReviewDisclosure>
-                    }
-                </section>
-                break;
-            case "Identity & RBAC":
-                <section class="sd-panel" aria-labelledby="sd-infra-access-heading" data-testid="sd-infra-access">
-                    <h3 id="sd-infra-access-heading">Access assignments <span class="sd-count">@I.AccessAssignments.Count</span></h3>
-                    <p class="sd-muted">Role assignments and policy bindings as declared. A declared assignment is not an effective permission.</p>
-                    @if (I.AccessAssignments.Count == 0) { <p class="sd-empty">No role assignment or access binding declared in the selected source.</p> }
-                    else
-                    {
-                        <div class="sd-scroll" tabindex="0" role="region" aria-label="Access assignments">
-                            <table data-testid="sd-infra-access-table">
-                                <thead><tr><th scope="col">Declaration</th><th scope="col">Role</th><th scope="col">Scope</th><th scope="col">Principal</th><th scope="col">Runtime</th></tr></thead>
-                                <tbody>@foreach (var a in I.AccessAssignments) { <tr data-testid="sd-infra-access-row"><th scope="row">@SourceEvidenceDomainsPresentation.ResourceLabel(I, a.ResourceId)</th><td>@(a.Role ?? "Not resolved")</td><td>@(a.ScopeReference is { } s ? SourceEvidenceDomainsPresentation.ResourceLabel(I, s) : "Not resolved")</td><td>@(a.PrincipalReference is { } p ? SourceEvidenceDomainsPresentation.ResourceLabel(I, p) : "Not resolved")</td><td class="sd-muted">@a.RuntimeState</td></tr> }</tbody>
-                            </table>
-                        </div>
-                    }
-                </section>
-                @Resources(I.Resources.Where(r => SourceEvidenceDomainsPresentation.IdentityCategories.Contains(r.Category)), "identity", "Identities, access control and secret stores")
-                break;
-            case "Networking":
-                @Resources(I.Resources.Where(r => SourceEvidenceDomainsPresentation.NetworkCategories.Contains(r.Category)), "network", "Networking declarations (reachability not verified)")
-                break;
-            case "Messaging":
-                @Resources(I.Resources.Where(r => r.Category == InfrastructureCategory.Messaging), "messaging", "Messaging declarations (a declared entity is not a consumer processing it)")
-                break;
-            case "Datastores":
-                @Resources(I.Resources.Where(r => SourceEvidenceDomainsPresentation.DatastoreCategories.Contains(r.Category)), "datastores", "Datastore declarations (declared is not connected)")
-                break;
-            case "Observability":
-                @Resources(I.Resources.Where(r => r.Category == InfrastructureCategory.Observability), "observability", "Telemetry sinks, diagnostic settings and alerts (declared is not telemetry delivered)")
-                break;
-            case "Variables":
-                <section class="sd-panel" aria-labelledby="sd-infra-vars-heading" data-testid="sd-infra-variables">
-                    <h3 id="sd-infra-vars-heading">Variables and environments <span class="sd-count">@I.Variables.Count</span></h3>
-                    <p class="sd-muted">Only safe literal values are shown; sensitive variables and secret-shaped values are redacted. Environments come from tfvars/parameter file and folder names.</p>
-                    <div class="sd-scroll" tabindex="0" role="region" aria-label="Infrastructure variables">
-                        <table data-testid="sd-infra-variable-table">
-                            <thead><tr><th scope="col">Variable</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Per environment</th><th scope="col">Declared in</th></tr></thead>
-                            <tbody>
-                                @foreach (var v in I.Variables)
-                                {
-                                    <tr data-testid="sd-infra-variable"><th scope="row">@v.Name @if (v.Sensitive) { <span class="sd-pill sd-pill-muted">sensitive</span> }</th><td>@(v.Type ?? "—")</td>
-                                        <td>@(v.DefaultState switch { "literal" => v.SafeDefault, "redacted" => "Redacted", "expression" => "(expression)", _ => "None" })</td>
-                                        <td>@(v.Values.Count == 0 ? "—" : string.Join("; ", v.Values.Select(x => $"{SourceDomainText.Label(x.Environment)}: {(x.State == "literal" ? x.SafeValue : x.State == "redacted" ? "redacted" : "(expression)")}")))</td>
-                                        <td class="sd-path">@SourceEvidenceDomainsPresentation.Location(v.File, v.Line)</td></tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                    @if (I.Outputs.Count > 0) { <p class="sd-muted">Outputs: @string.Join(", ", I.Outputs.Select(o => o.Sensitive ? $"{o.Name} (sensitive)" : o.Name))</p> }
-                </section>
-                break;
-            case "Evidence":
-                <div class="sd-panels">
-                    <section class="sd-panel" aria-labelledby="sd-infra-modules-heading" data-testid="sd-infra-modules">
-                        <h3 id="sd-infra-modules-heading">Modules <span class="sd-count">@I.Modules.Count</span></h3>
-                        @if (I.Modules.Count == 0) { <p class="sd-muted">No modules declared.</p> }
-                        <ul class="sd-list">@foreach (var m in I.Modules) { <li data-testid="sd-infra-module" data-analyzed="@(m.Analyzed ? "true" : "false")"><strong>@m.Name</strong> — @m.Source@(m.Version is { } v ? $" ({v})" : "") · @(m.Analyzed ? "analyzed" : "not analyzed")@(m.Note is { } n ? $" · {n}" : "")</li> }</ul>
-                    </section>
-                    <section class="sd-panel" aria-labelledby="sd-infra-providers-heading" data-testid="sd-infra-providers">
-                        <h3 id="sd-infra-providers-heading">Providers and state backends</h3>
-                        <ul class="sd-list">
-                            @foreach (var p in I.Providers) { <li><strong>@p.Name</strong>@(p.Source is { } s ? $" · {s}" : "")@(p.Version is { } v ? $" · {v}" : "")@(p.HasCredentialSettings ? " · credential settings declared (values not read)" : "")</li> }
-                            @foreach (var b in I.Backends) { <li>Backend <strong>@b.Type</strong> · settings: @string.Join(", ", b.SettingNames) (values not read)</li> }
-                            @foreach (var v in I.RequiredVersions.GroupBy(r => r.Constraint)) { <li data-testid="sd-infra-required-version">Terraform <strong>@v.Key</strong> · required in @v.Count() director@(v.Count() == 1 ? "y" : "ies")</li> }
-                            @foreach (var l in I.LockedProviders.GroupBy(l => (l.Address, l.Version))) { <li data-testid="sd-infra-locked-provider">Locked <strong>@l.Key.Address</strong> @l.Key.Version · @l.Count() lock file(s)@(l.First().Constraints is { } c ? $" · constraints {c}" : "")</li> }
-                        </ul>
-                    </section>
-                    @if (I.ProviderRuns.Count > 0)
-                    {
-                        <section class="sd-panel" aria-labelledby="sd-infra-runs-heading" data-testid="sd-infra-provider-runs">
-                            <h3 id="sd-infra-runs-heading">Evidence providers</h3>
-                            <ul class="sd-list">@foreach (var r in I.ProviderRuns) { <li data-testid="sd-infra-provider-run" data-provider="@r.Key"><strong>@r.Name</strong> v@(r.Version) · @SourceDomainText.Label(r.Status) · @r.Detail</li> }</ul>
-                        </section>
-                    }
-                    @if (I.ExcludedFiles.Count > 0)
-                    {
-                        <section class="sd-panel" aria-labelledby="sd-infra-excluded-heading" data-testid="sd-infra-excluded">
-                            <h3 id="sd-infra-excluded-heading">Intentionally not read <span class="sd-count">@I.ExcludedFiles.Count</span></h3>
-                            <ul class="sd-list">@foreach (var x in I.ExcludedFiles) { <li><span class="sd-path">@x.Path</span> — @x.Reason</li> }</ul>
-                        </section>
-                    }
-                </div>
-                <SourceDomainLimitations Slug="infra" Result="I" Capabilities="Capabilities" />
-                break;
-            case "Automation & checks":
-                @Automation()
-                break;
-            case "Changes":
-                <SourceDomainChanges Slug="infra" Label="Infrastructure" Domain="SourceEvidenceDomain.Infrastructure" Current="Evidence" Previous="Previous" />
-                break;
+            <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="sd-infra-reimport">This analysis was made before BirkNext read addresses per environment. Re-import the Terraform ZIP to see host names, URLs and IP restrictions per environment.</Alert>
         }
+        @if (NotRead() is { Count: > 0 } notRead)
+        {
+            <Alert Severity="AlertSeverity.Warning" Live="false" Compact="true" Title="Partly read" data-testid="sd-infra-partial">
+                <p>Some of the Terraform could not be read, so this page may miss things. Not read: @string.Join("; ", notRead).</p>
+            </Alert>
+        }
+
+        var (headline, status, counts) = InfrastructureEnvironmentPresentation.Summary(I, _groups);
+        <StatusSummary Headline="@headline" Status="@status" Counts="@counts" CountsLabel="Counts" HeadlineTestId="sd-infra-headline" data-testid="sd-infra-summary"
+                       Note="@($"{InfrastructureEnvironmentPresentation.Declared}: not proof that anything exists, answers or is permitted.")" />
+
+        @if (_message is { } message)
+        {
+            <Alert Severity="@_messageSeverity" Compact="true" OnDismiss="() => _message = null" data-testid="sd-infra-use-message">@message</Alert>
+        }
+
+        <Tabs Items="@TabItems" Selected="@_tab" SelectedChanged="SelectTab" Label="Infrastructure views" IdPrefix="sd-infra-tab-" TestIdPrefix="sd-infra-tab-" PanelId="sd-infra-panel" data-testid="sd-infra-tabs" />
+        <div id="sd-infra-panel" role="tabpanel" aria-labelledby="@($"sd-infra-tab-{_tab}")" data-testid="sd-infra-panel">
+            @switch (_tab)
+            {
+                case "resources": @ResourcesTab() break;
+                case "access": @AccessTab() break;
+                case "evidence": @EvidenceTab() break;
+                default: @EnvironmentsTab() break;
+            }
+        </div>
+        <SourceDomainLimitations Slug="infra" Result="I" Capabilities="Capabilities" />
     }
 </section>
 @code {
+    [Parameter, EditorRequired] public SourceEvidenceDomainsSnapshot Evidence { get; set; } = default!;
+    [Parameter] public (string Label, SourceEvidenceDomainsSnapshot Evidence)? Previous { get; set; }
+    /// <summary>The «tab» of a deep link: a new key (environments, resources, access, evidence) or an old view («Identity & RBAC», «variables» …).</summary>
+    [Parameter] public string? InitialTab { get; set; }
+
+    /// <summary>Production removed by the shared rule (the API already did; this is idempotent).</summary>
+    private InfrastructureEvidence I => _evidence ??= InfrastructureProduction.Hide(Evidence.Infrastructure);
+    private InfrastructureEvidence? _evidence;
+    private SourceEvidenceDomainsSnapshot? _evidenceFor;
+    private IEnumerable<DomainCapability> Capabilities => Evidence.Capabilities.Where(c => c.Domain == SourceEvidenceDomain.Infrastructure);
+    private (string Label, SourceEvidenceDomainsSnapshot Evidence)? PreviousFiltered =>
+        Previous is { } p ? (p.Label, InfrastructureProduction.Hide(p.Evidence)!) : null;
+    private SourceEvidenceDomainsSnapshot Current => _current ??= InfrastructureProduction.Hide(Evidence)!;
+    private SourceEvidenceDomainsSnapshot? _current;
+
+    private IReadOnlyList<InfraEnvironmentGroup> _groups = [];
+    private List<TargetEnvironment> _targets = [];
+    private bool _targetsReadable;
+    private bool _ready;
+    private string _tab = "environments";
+    private string? _appliedInitialTab;
+    private string? _message;
+    private AlertSeverity _messageSeverity = AlertSeverity.Success;
+    private IFrontendAnalysisSettingsService? _settings;
+    /// <summary>The groups a person opened or closed; every other group follows its default.</summary>
+    private readonly Dictionary<string, bool> _open = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Category, string Search)> _filters = [];
+    private readonly HashSet<string> _settingsOpen = [];
+    private string? _automationOpen;
+    private int _dependencyLimit = 200;
+
+    private const string HowToRead = "how-to-read", Unresolved = "unresolved", OtherScripts = "other-scripts";
+    private bool IsOpen(string key, bool fallback) => _open.TryGetValue(key, out var open) ? open : fallback;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_evidenceFor, Evidence))
+        {
+            _evidenceFor = Evidence; _evidence = null; _current = null;
+            _groups = InfrastructureEnvironmentPresentation.Groups(I);
+        }
+        if (InitialTab != _appliedInitialTab)
+        {
+            _appliedInitialTab = InitialTab;
+            var (tab, group) = InfrastructureEnvironmentPresentation.Resolve(InitialTab);
+            _tab = tab;
+            if (group is not null) _open[group] = true;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _settings = Services.GetService<IFrontendAnalysisSettingsService>();
+        await ReadTargetsAsync();
+        if (_settings is not null) _settings.Changed += OnTargetsChanged;
+        _ready = true;
+    }
+
+    private async Task ReadTargetsAsync()
+    {
+        if (_settings is null) { _targetsReadable = false; return; }
+        try
+        {
+            if (!_settings.IsLoaded) await _settings.LoadAsync(JS);
+            _targets = [.. (_settings.Settings?.Profiles ?? []).Select(p => new TargetEnvironment
+            {
+                Id = p.Id, Name = p.Name, EnvironmentType = p.EnvironmentType, FrontendBaseUrl = p.TargetUrl, RestBaseUrl = p.RestBaseUrl,
+            })];
+            _targetsReadable = true;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or System.Text.Json.JsonException) { _targetsReadable = false; }
+    }
+
+    /// <summary>Target Environments saved elsewhere: the comparison follows quietly (the shown content stays until the new list is read).</summary>
+    private void OnTargetsChanged() => _ = InvokeAsync(async () => { await ReadTargetsAsync(); StateHasChanged(); });
+
+    public void Dispose() { if (_settings is not null) _settings.Changed -= OnTargetsChanged; }
+
+    private void SelectTab(string key) => _tab = key;
+
+    private IReadOnlyList<Tabs.TabItem> TabItems =>
+    [
+        new("environments", "Per environment", IconName.Globe, _groups.Count(g => g.Tied), Tip: "Addresses, apps, data, access, reachability and secrets per environment, QA first."),
+        new("resources", "Resources", IconName.Layers, I.Resources.Count, Tip: "Every declared resource with its settings, kinds and dependencies."),
+        new("access", "Access & network", IconName.ShieldLock, I.AccessAssignments.Count, Tip: "Role assignments, identities, secret stores, networking and reachability."),
+        new("evidence", "Evidence & changes", IconName.FileCode, Tip: "Modules, providers, variables, automation and checks, and changes since the previous analysis."),
+    ];
+
+    /// <summary>What the analysis could not read, in plain words (partial analysis is never shown as complete).</summary>
+    private List<string> NotRead()
+    {
+        var list = new List<string>();
+        if (I.Status != SourceDomainStatus.Partial) return list;
+        var external = I.Modules.Where(m => !m.Analyzed).Select(m => m.Name).ToList();
+        if (external.Count > 0) list.Add($"{external.Count} module(s) outside this source ({string.Join(", ", external.Take(4))}{(external.Count > 4 ? " …" : "")})");
+        if (I.UnresolvedReferences.Count > 0) list.Add($"{I.UnresolvedReferences.Count} reference(s) that could not be followed");
+        var parse = I.Diagnostics.Where(d => d.Kind == "Parse error").Select(d => d.File).OfType<string>().Distinct().ToList();
+        if (parse.Count > 0) list.Add($"{parse.Count} file(s) only partly parsed ({string.Join(", ", parse.Take(3))})");
+        if (list.Count == 0 && I.StatusReason is { } reason) list.Add(reason);
+        return list;
+    }
+
+    // ── Per environment ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static readonly (InfraSection Section, string Title, IconName Icon, string Empty)[] Sections =
+    [
+        (InfraSection.Addresses, "Addresses", IconName.Link, "No address is declared for this environment."),
+        (InfraSection.Apps, "What runs there", IconName.Rocket, "No app, function or container app is declared for this environment."),
+        (InfraSection.MessagingAndData, "Messaging and data", IconName.Database, "No messaging, database or storage is declared for this environment."),
+        (InfraSection.Access, "Access", IconName.PersonGroup, "No identity or role assignment is declared for this environment."),
+        (InfraSection.Reachability, "Reachability", IconName.PadlockLocked, "No network limit is declared: nothing here says the environment is closed to you."),
+        (InfraSection.Secrets, "Secrets (names only)", IconName.KeyHorizontal, "No Key Vault or secret is declared for this environment."),
+    ];
+
+    private static string SectionSlug(InfraSection s) => s.ToString().ToLowerInvariant();
+
+    private RenderFragment EnvironmentsTab() => __builder =>
+    {
+        if (_groups.Count == 0)
+        {
+            <EmptyState Icon="IconName.Globe" Title="No environment found" Message="Nothing in this Terraform is tied to an environment, and nothing else was declared." data-testid="sd-infra-env-empty" />
+            return;
+        }
+        var first = _groups[0].Key;
+        foreach (var g in _groups)
+        {
+            var key = $"env:{g.Key}";
+            var line = string.Join(" · ", Sections.Where(s => g.Count(s.Section) > 0).Select(s => $"{g.Count(s.Section)} {s.Title.ToLowerInvariant()}"));
+            <Details @key="key" Open="@IsOpen(key, g.Key == first)" OpenChanged="@(v => _open[key] = v)" Icon="@(g.Tied ? IconName.Globe : IconName.Layers)"
+                     SummaryTestId="sd-infra-env-summary" data-testid="sd-infra-env" data-env="@g.Key" data-kind="@(g.Environment?.Kind.ToString() ?? "None")">
+                <SummaryContent><strong>@g.Label</strong> <span class="sd-muted">@(line.Length == 0 ? "nothing declared" : line)</span></SummaryContent>
+                <ChildContent>
+                    @if (g.Tied)
+                    {
+                        <FactRow Label="How we know" Value="@g.Basis" Tooltip="Where the environment's name comes from (a tfvars file, a folder, a workspace or a resource name)." data-testid="sd-infra-env-basis" />
+                        @Comparison(g)
+                    }
+                    else
+                    {
+                        <p class="sd-muted" data-testid="sd-infra-env-not-tied">Declared once, without anything that says which environment it belongs to. It may be deployed to several environments through variables.</p>
+                    }
+                    @foreach (var s in Sections)
+                    {
+                        var sectionKey = $"{key}:{SectionSlug(s.Section)}";
+                        var facts = g.In(s.Section).ToList();
+                        <Details @key="sectionKey" Open="@IsOpen(sectionKey, s.Section == InfraSection.Addresses && facts.Count > 0)" OpenChanged="@(v => _open[sectionKey] = v)" Icon="s.Icon"
+                                 SummaryTestId="sd-infra-section-summary" data-testid="sd-infra-env-section" data-section="@SectionSlug(s.Section)" data-count="@facts.Count">
+                            <SummaryContent>@s.Title <Badge Count="@facts.Count" Tinted="true" Color="UiColor.Neutral" /></SummaryContent>
+                            <ChildContent>
+                                @if (facts.Count == 0) { <p class="sd-muted" data-testid="sd-infra-section-empty">@s.Empty</p> }
+                                else
+                                {
+                                    <CheckList Label="@($"{s.Title} in {g.Label}")">
+                                        @foreach (var f in facts) { @FactRowFor(g, f) }
+                                    </CheckList>
+                                }
+                            </ChildContent>
+                        </Details>
+                    }
+                </ChildContent>
+            </Details>
+        }
+    };
+
+    private RenderFragment FactRowFor(InfraEnvironmentGroup g, InfraFact f) => __builder =>
+    {
+        var (statusText, status, tip) = f.State switch
+        {
+            InfraValueState.Computed => ("Computed", CheckState.NotRun, "Terraform builds this from an expression; BirkNext does not evaluate it."),
+            InfraValueState.Derived => ("Derived", CheckState.Info, "The provider's default host name for the declared name. Not declared in Terraform."),
+            _ => (InfrastructureEnvironmentPresentation.Declared, CheckState.Info, InfrastructureEnvironmentPresentation.DeclaredTooltip),
+        };
+        var detail = string.Join(" · ", new[] { f.Note, f.Basis is { Length: > 0 } b && b != g.Basis ? b : null, f.Location }.Where(x => !string.IsNullOrEmpty(x)));
+        var target = f.Url is not null && f.Section == InfraSection.Addresses ? InfrastructureEnvironmentPresentation.TargetsFor(g, _targets).FirstOrDefault() : null;
+        <CheckRow Label="@f.Name" TechnicalId="@f.Kind" Value="@f.Display" Detail="@detail" Status="@status" StatusText="@statusText" StatusTooltip="@tip" MoreLabel="more"
+                  data-testid="sd-infra-fact" data-section="@SectionSlug(f.Section)" data-state="@f.State" data-location="@f.Location">
+            <Actions>
+                @if (target is not null)
+                {
+                    var api = f.Use == InfraAddressUse.Api;
+                    var configured = api ? target.RestBaseUrl : target.FrontendBaseUrl;
+                    var same = configured is { Length: > 0 } && string.Equals(InfrastructureIdentity.NormalizeName(configured), InfrastructureIdentity.NormalizeName(f.Url), StringComparison.Ordinal);
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Disabled="@(same || _settings is null)" OnClick="() => UseAsync(g, target, f, api)"
+                            Title="@(same ? $"{target.Name} already uses this address." : _settings is null ? "Target Environments cannot be changed from here." : $"Asks first, then saves it as the {(api ? "API base URL" : "Frontend URL")} of {target.Name}.")"
+                            data-testid="sd-infra-use-url" data-field="@(api ? "api" : "frontend")">@($"Use as {g.Label} {(api ? "API URL" : "URL")}…")</Button>
+                }
+            </Actions>
+        </CheckRow>
+    };
+
+    /// <summary>The environment's Target Environment(s) compared with what Terraform declares (shared comparer). Read-only.</summary>
+    private RenderFragment Comparison(InfraEnvironmentGroup g) => __builder =>
+    {
+        if (!_targetsReadable)
+        {
+            <p class="sd-muted" data-testid="sd-infra-compare-unavailable">Target Environments could not be read here, so nothing is compared.</p>
+            return;
+        }
+        var rows = InfrastructureEnvironmentPresentation.Compare(g, _targets);
+        if (rows.Count == 0)
+        {
+            <p class="sd-muted" data-testid="sd-infra-compare-none">No Target Environment is set up for @g.Label, so nothing is compared. Add one under System Settings › Target Environments.</p>
+            return;
+        }
+        <CheckList Label="@($"Target Environment compared with Terraform for {g.Label}")" data-testid="sd-infra-compare">
+            @foreach (var r in rows)
+            {
+                <CheckRow Label="@($"{r.TargetName} · {r.FieldLabel}")" Value="@(r.Configured ?? "Not configured")" Status="@InfrastructureEnvironmentPresentation.Status(r.State)"
+                          StatusText="@InfrastructureEnvironmentPresentation.Label(r.State)" StatusTooltip="Compared by host name with what Terraform declares for this environment. Nothing was contacted."
+                          Detail="@(r.Declared.Count > 0 ? $"Declared: {string.Join(", ", r.Declared.Take(3))}{(r.Declared.Count > 3 ? " …" : "")} · {r.Detail}" : r.Detail)" MoreLabel="more"
+                          data-testid="sd-infra-compare-row" data-state="@r.State" data-field="@r.Field" />
+            }
+        </CheckList>
+    };
+
+    /// <summary>«Use as QA URL…»: asks in the kit's dialog, then saves through the Target Environment settings (the same save the editor uses).
+    /// Nothing changes without the yes.</summary>
+    private async Task UseAsync(InfraEnvironmentGroup g, TargetEnvironment target, InfraFact fact, bool api)
+    {
+        if (_settings is null || fact.Url is not { } url) return;
+        var field = api ? "API base URL" : "Frontend URL";
+        var current = api ? target.RestBaseUrl : target.FrontendBaseUrl;
+        var yes = await Services.ConfirmAsync(JS, new ConfirmOptions($"Use as {g.Label} {(api ? "API URL" : "URL")}?",
+            $"Set the {field} of «{target.Name}» to {url}?{(string.IsNullOrWhiteSpace(current) ? "" : $" It is {current} now.")} This address is {(fact.State == InfraValueState.Derived ? "derived from a name" : "declared")} in Terraform ({fact.Location}); that does not prove it answers.",
+            "Use this address", "Cancel"));
+        if (!yes) return;
+        var profile = _settings.Settings?.Profiles.FirstOrDefault(p => p.Id == target.Id);
+        if (profile is null) { _message = $"«{target.Name}» is no longer a Target Environment. Nothing was saved."; _messageSeverity = AlertSeverity.Warning; return; }
+        if (api)
+        {
+            profile.RestBaseUrl = url;
+            if (Uri.TryCreate(url, UriKind.Absolute, out var u) && !profile.AllowedRestHosts.Contains(u.Host, StringComparer.OrdinalIgnoreCase)) profile.AllowedRestHosts.Add(u.Host);
+        }
+        else profile.TargetUrl = url;
+        try
+        {
+            await _settings.SaveAsync(JS);
+            _message = $"Saved: {url} is now the {field} of «{target.Name}».";
+            _messageSeverity = AlertSeverity.Success;
+        }
+        catch (TargetEnvironmentSaveConflictException conflict)
+        {
+            await _settings.ReloadAsync(JS);
+            _message = conflict.Message;
+            _messageSeverity = AlertSeverity.Warning;
+        }
+        await ReadTargetsAsync();
+    }
+
+    // ── Resources ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
     private static readonly string[] KindOrder = ["Compute", "Messaging", "Storage", "Identity", "Networking", "Monitoring", "Other"];
     /// <summary>Presentation grouping of the provider-neutral categories into the seven kinds a reviewer scans first.</summary>
     private static string KindGroup(InfrastructureCategory category) => category switch
@@ -223,79 +356,305 @@
         InfrastructureCategory.Observability => "Monitoring",
         _ => "Other",
     };
-    [Parameter, EditorRequired] public SourceEvidenceDomainsSnapshot Evidence { get; set; } = default!;
-    [Parameter] public (string Label, SourceEvidenceDomainsSnapshot Evidence)? Previous { get; set; }
 
-    private InfrastructureEvidence I => Evidence.Infrastructure;
-    private IEnumerable<DomainCapability> Capabilities => Evidence.Capabilities.Where(c => c.Domain == SourceEvidenceDomain.Infrastructure);
-    private static readonly string[] Tabs = ["Overview", "Resources", "Dependencies", "Identity & RBAC", "Networking", "Messaging", "Datastores", "Observability", "Variables", "Automation & checks", "Evidence", "Changes"];
-    private static string Slug(string tab) => tab switch { "Identity & RBAC" => "identity", "Automation & checks" => "automation", _ => tab.ToLowerInvariant() };
-    private string? _automationOpen;
+    private RenderFragment Group(string key, string title, int count, bool fallback, string testId, RenderFragment body, string? line = null) => __builder =>
+    {
+        <Details @key="key" Open="@IsOpen(key, fallback)" OpenChanged="@(v => _open[key] = v)" SummaryTestId="@($"{testId}-summary")" data-testid="@testId" data-group="@key">
+            <SummaryContent><strong>@title</strong> <Badge Count="@count" Tinted="true" Color="UiColor.Neutral" /> @if (line is not null) { <span class="sd-muted">@line</span> }</SummaryContent>
+            <ChildContent>@body</ChildContent>
+        </Details>
+    };
+
+    private RenderFragment ResourcesTab() => __builder =>
+    {
+        var declared = I.Resources.Where(r => r.Kind == "resource").ToList();
+        @Group("resources", "All declared resources and data sources", I.Resources.Count, true, "sd-infra-group-resources", ResourceList(I.Resources, "all", "All declared resources and data sources"))
+        @Group("kinds", "Declared resources by kind", declared.Count, false, "sd-infra-categories", Kinds(declared))
+        @Group("dependencies", "Static dependencies", I.Dependencies.Count, false, "sd-infra-dependencies", Dependencies(), "a static dependency is not runtime connectivity")
+        @Group("messaging", "Messaging", I.Resources.Count(r => r.Category == InfrastructureCategory.Messaging), false, "sd-infra-group-messaging",
+            ResourceList(I.Resources.Where(r => r.Category == InfrastructureCategory.Messaging), "messaging", "Messaging declarations (a declared entity is not a consumer processing it)"))
+        @Group("datastores", "Datastores", I.Resources.Count(r => SourceEvidenceDomainsPresentation.DatastoreCategories.Contains(r.Category)), false, "sd-infra-group-datastores",
+            ResourceList(I.Resources.Where(r => SourceEvidenceDomainsPresentation.DatastoreCategories.Contains(r.Category)), "datastores", "Datastore declarations (declared is not connected)"))
+        @Group("observability", "Observability", I.Resources.Count(r => r.Category == InfrastructureCategory.Observability), false, "sd-infra-group-observability",
+            ResourceList(I.Resources.Where(r => r.Category == InfrastructureCategory.Observability), "observability", "Telemetry sinks, diagnostic settings and alerts (declared is not telemetry delivered)"))
+    };
+
+    private RenderFragment Kinds(List<InfrastructureResource> declared) => __builder =>
+    {
+        <p class="sd-muted">A declaration does not prove the resource exists.</p>
+        foreach (var g in declared.GroupBy(r => KindGroup(r.Category)).OrderBy(g => Array.IndexOf(KindOrder, g.Key)))
+        {
+            <FactRow Label="@g.Key" Value="@g.Count().ToString()" Secondary="@string.Join(", ", g.Select(r => r.CategoryDetail).Where(x => x.Length > 0).Distinct().Take(3))" data-testid="sd-infra-category" data-category="@g.Key" />
+        }
+    };
+
+    private RenderFragment Dependencies() => __builder =>
+    {
+        <p class="sd-muted">From explicit depends_on, attribute references and module wiring.</p>
+        @if (I.Dependencies.Count == 0) { <p class="sd-muted">No static dependency between declarations.</p> }
+        else
+        {
+            <Table Caption="Infrastructure dependencies" Compact="true" data-testid="sd-infra-dependency-table">
+                <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Kind and evidence</th></tr></thead>
+                <tbody>
+                    @foreach (var d in I.Dependencies.Take(_dependencyLimit))
+                    {
+                        <tr data-testid="sd-infra-dependency"><th scope="row">@SourceEvidenceDomainsPresentation.ResourceLabel(I, d.FromId)</th><td>@SourceEvidenceDomainsPresentation.ResourceLabel(I, d.ToId)</td>
+                            <td>@d.Kind · @SourceDomainText.Label(d.State) <span class="sd-path">@SourceEvidenceDomainsPresentation.Location(d.File, d.Line)</span></td></tr>
+                    }
+                </tbody>
+            </Table>
+            @if (I.Dependencies.Count > _dependencyLimit) { <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" data-testid="sd-infra-more-deps" OnClick="() => _dependencyLimit += 200">Show more (@(I.Dependencies.Count - _dependencyLimit) remaining)</Button> }
+        }
+        @if (I.RemoteStates.Count > 0)
+        {
+            <p><strong>Layer dependencies (remote state)</strong> <Badge Count="@I.RemoteStates.Count" Tinted="true" Color="UiColor.Neutral" /></p>
+            <p class="sd-muted">From data «terraform_remote_state». The source layer is matched by name only; the state backend is never contacted.</p>
+            <Table Caption="Layer dependencies (remote state)" Compact="true" data-testid="sd-infra-remote-state-table">
+                <thead><tr><th scope="col">Used by</th><th scope="col">Reads</th><th scope="col">Outputs read</th></tr></thead>
+                <tbody>
+                    @foreach (var r in I.RemoteStates)
+                    {
+                        <tr data-testid="sd-infra-remote-state" data-resolution="@r.Resolution"><th scope="row" class="sd-path">@r.UsedBy</th>
+                            <td>@r.Name · @(r.SourceLayer ?? "Not resolved") <Tag Text="@r.Resolution" Title="@r.ResolutionBasis" Color="@(r.Resolution == "Strong source match" ? UiColor.Neutral : UiColor.Warning)" />
+                                <span class="sd-path">@SourceEvidenceDomainsPresentation.Location(r.File, r.Line)</span></td>
+                            <td>@(r.ReferencedOutputs.Count == 0 ? "None" : string.Join(", ", r.ReferencedOutputs))@if (r.OutputsNotDeclared.Count > 0) { <span class="sd-muted" data-testid="sd-infra-remote-missing"> Not declared in the source layer: @string.Join(", ", r.OutputsNotDeclared)</span> }</td></tr>
+                    }
+                </tbody>
+            </Table>
+        }
+        @if (I.UnresolvedReferences.Count > 0)
+        {
+            <Details Quiet="true" Summary="@($"Unresolved references ({I.UnresolvedReferences.Count})")" Open="@IsOpen(Unresolved, false)" OpenChanged="v => _open[Unresolved] = v" data-testid="sd-infra-unresolved-detail">
+                @foreach (var u in I.UnresolvedReferences) { <FactRow Label="Reference" Value="@u" /> }
+            </Details>
+        }
+    };
+
+    /// <summary>A filterable resource table (kit Select + SearchInput + Table), with each row's settings behind a kit Button.</summary>
+    private RenderFragment ResourceList(IEnumerable<InfrastructureResource> source, string key, string title) => __builder =>
+    {
+        var all = source.ToList();
+        (string Category, string Search) f = _filters.TryGetValue(key, out var x) ? x : ("", "");
+        var rows = SourceEvidenceDomainsPresentation.FilterResources(all, f.Category, f.Search).ToList();
+        <div data-testid="@($"sd-infra-resources-{key}")">
+            <p class="sd-muted">@title</p>
+            @if (all.Count == 0) { <p class="sd-muted" data-testid="sd-infra-resources-empty">No declarations of this kind in the selected source.</p> }
+            else
+            {
+                @if (key == "all")
+                {
+                    <Select Label="Category" Value="@f.Category" EmptyText="All" TestId="sd-infra-filter-category" Items="@(all.Select(r => r.Category).Distinct().Order().Select(c => new Select.Item(c.ToString(), SourceDomainText.Label(c))).ToList())"
+                            ValueChanged="@(v => _filters[key] = (v, f.Search))" />
+                }
+                <SearchInput Label="@($"Search {title.ToLowerInvariant()}")" Value="@f.Search" ValueChanged="@(v => _filters[key] = (f.Category, v))" Placeholder="Name, type or file" data-testid="@($"sd-infra-search-{key}")" />
+                <p class="sd-muted" role="status" data-testid="@($"sd-infra-shown-{key}")">@rows.Count of @all.Count shown</p>
+                <Table Caption="@title" Compact="true" data-testid="sd-infra-resource-table">
+                    <thead><tr><th scope="col">Resource</th><th scope="col">Declared name</th><th scope="col">Settings</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in rows.Take(400))
+                        {
+                            var open = _settingsOpen.Contains(r.Id);
+                            <tr data-testid="sd-infra-resource" data-category="@r.Category">
+                                <th scope="row">@r.LogicalName
+                                    <span class="sd-muted"> @r.CategoryDetail@(r.Kind == "data" ? " · data source" : "")@(r.ModulePath is { } m ? $" · module {m}" : "")@(r.Environment is { } env ? $" · {InfrastructureEnvironmentPresentation.Label(env)}" : "")</span>
+                                    @if (r.Conditional) { <Tag Text="Conditional declaration" Title="@r.InstanceExpression" Color="UiColor.Warning" data-testid="sd-infra-conditional" /> }
+                                    <span class="sd-path"> @r.ResourceType · @SourceEvidenceDomainsPresentation.Location(r.File, r.Line)</span></th>
+                                <td>@(InfrastructureEnvironmentPresentation.Mask(r.DeclaredName) ?? "Not resolved")@if (r.EnvironmentNames.Count > 0) { <span class="sd-muted"> · @string.Join(", ", r.EnvironmentNames.Select(n => $"{InfrastructureEnvironmentPresentation.Label(n.Environment)}: {InfrastructureEnvironmentPresentation.Mask(n.Name)}"))</span> }</td>
+                                <td>
+                                    @if (r.Settings.Count == 0) { <span class="sd-muted">None recorded</span> }
+                                    else
+                                    {
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(open ? "true" : "false")" data-testid="sd-infra-settings-toggle" OnClick="() => ToggleSettings(r.Id)">@(open ? "Hide" : "View") @r.Settings.Count setting(s)<span class="ui-visually-hidden"> of @r.LogicalName</span></Button>
+                                    }
+                                </td>
+                            </tr>
+                            @if (open)
+                            {
+                                <tr data-testid="sd-infra-settings"><td colspan="3">
+                                    @foreach (var s in r.Settings) { <FactRow Label="@s.Key" Value="@(InfrastructureEnvironmentPresentation.Mask(s.Value.StartsWith("computed: ", StringComparison.Ordinal) ? "Computed: " + s.Value[10..] : s.Value))" Secondary="@s.Area" /> }
+                                    <p class="sd-muted">@r.RuntimeState@(r.TagKeys.Count > 0 ? $" · tags: {string.Join(", ", r.TagKeys)}" : "")</p>
+                                </td></tr>
+                            }
+                        }
+                    </tbody>
+                </Table>
+                @if (rows.Count > 400) { <p class="sd-muted">First 400 of @rows.Count shown — narrow with the filters.</p> }
+            }
+        </div>
+    };
+
+    private void ToggleSettings(string id) { if (!_settingsOpen.Add(id)) _settingsOpen.Remove(id); }
+
+    // ── Access & network ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment AccessTab() => __builder =>
+    {
+        var reach = _groups.SelectMany(g => g.In(InfraSection.Reachability).Select(f => (g, f))).ToList();
+        @Group("assignments", "Access assignments", I.AccessAssignments.Count, true, "sd-infra-access", Assignments())
+        @Group("identity", "Identities, access control and secret stores", I.Resources.Count(r => SourceEvidenceDomainsPresentation.IdentityCategories.Contains(r.Category)), false, "sd-infra-group-identity",
+            ResourceList(I.Resources.Where(r => SourceEvidenceDomainsPresentation.IdentityCategories.Contains(r.Category)), "identity", "Identities, access control and secret stores (secret values are never read)"))
+        @Group("network", "Networking", I.Resources.Count(r => SourceEvidenceDomainsPresentation.NetworkCategories.Contains(r.Category)), false, "sd-infra-group-network",
+            ResourceList(I.Resources.Where(r => SourceEvidenceDomainsPresentation.NetworkCategories.Contains(r.Category)), "network", "Networking declarations (reachability not verified)"))
+        @Group("reachability", "Reachability", reach.Count, reach.Count > 0, "sd-infra-reachability", ReachabilityList(reach))
+    };
+
+    private RenderFragment Assignments() => __builder =>
+    {
+        <p class="sd-muted">Role assignments and policy bindings as declared. A declared assignment is not an effective permission.</p>
+        if (I.AccessAssignments.Count == 0) { <p class="sd-muted">No role assignment or access binding declared in the selected source.</p> return; }
+        <Table Caption="Access assignments" Compact="true" data-testid="sd-infra-access-table">
+            <thead><tr><th scope="col">Who</th><th scope="col">Role</th><th scope="col">On</th></tr></thead>
+            <tbody>
+                @foreach (var a in I.AccessAssignments)
+                {
+                    <tr data-testid="sd-infra-access-row"><th scope="row">@(a.PrincipalReference is { } p ? SourceEvidenceDomainsPresentation.ResourceLabel(I, p) : "Not resolved")
+                            <span class="sd-path"> @SourceEvidenceDomainsPresentation.ResourceLabel(I, a.ResourceId)</span></th>
+                        <td>@(a.Role ?? "Not resolved")</td>
+                        <td>@(a.ScopeReference is { } s ? SourceEvidenceDomainsPresentation.ResourceLabel(I, s) : "Not resolved") <span class="sd-muted"> · @a.RuntimeState</span></td></tr>
+                }
+            </tbody>
+        </Table>
+    };
+
+    private RenderFragment ReachabilityList(List<(InfraEnvironmentGroup g, InfraFact f)> reach) => __builder =>
+    {
+        if (reach.Count == 0) { <p class="sd-muted">No network limit is declared.</p> return; }
+        <CheckList Label="Reachability">
+            @foreach (var (g, f) in reach)
+            {
+                <CheckRow Label="@($"{f.Name} ({g.Label})")" TechnicalId="@f.Kind" Value="@f.Value" Detail="@($"{f.Note} · {f.Location}")" Status="CheckState.Info"
+                          StatusText="@InfrastructureEnvironmentPresentation.Declared" StatusTooltip="@InfrastructureEnvironmentPresentation.DeclaredTooltip" data-testid="sd-infra-reach-row" />
+            }
+        </CheckList>
+    };
+
+    // ── Evidence & changes ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment EvidenceTab() => __builder =>
+    {
+        @Group("sources", "Modules, providers and what was read", I.Modules.Count + I.Providers.Count, true, "sd-infra-group-sources", SourcesRead())
+        @Group("variables", "Variables and outputs", I.Variables.Count, false, "sd-infra-variables", Variables())
+        @Group("automation", "Automation & checks", InfrastructureAutomationPresentation.Rows(I).Count(), false, "sd-infra-group-automation", Automation())
+        @Group("changes", "Changes since the previous analysis", 0, false, "sd-infra-group-changes", Changes())
+    };
+
+    private RenderFragment Changes() => __builder =>
+    {
+        <SourceDomainChanges Slug="infra" Label="Infrastructure" Domain="SourceEvidenceDomain.Infrastructure" Current="Current" Previous="PreviousFiltered" />
+    };
+
+    private RenderFragment SourcesRead() => __builder =>
+    {
+            <div data-testid="sd-infra-modules">
+                <p><strong>Modules</strong> <Badge Count="@I.Modules.Count" Tinted="true" Color="UiColor.Neutral" /></p>
+                @if (I.Modules.Count == 0) { <p class="sd-muted">No modules declared.</p> }
+                @foreach (var m in I.Modules)
+                {
+                    <FactRow Label="@m.Name" Value="@($"{m.Source}{(m.Version is { } v ? $" ({v})" : "")} · {(m.Analyzed ? "analyzed" : "not analyzed")}{(m.Note is { } n ? $" · {n}" : "")}")"
+                             Secondary="@SourceEvidenceDomainsPresentation.Location(m.File, m.Line)" data-testid="sd-infra-module" data-analyzed="@(m.Analyzed ? "true" : "false")" />
+                }
+            </div>
+            <div data-testid="sd-infra-providers">
+                <p><strong>Providers and state backends</strong></p>
+                @foreach (var p in I.Providers) { <FactRow Label="@p.Name" Value="@($"{p.Source}{(p.Version is { } v ? $" · {v}" : "")}{(p.HasCredentialSettings ? " · credential settings declared (values not read)" : "")}")" Secondary="@SourceEvidenceDomainsPresentation.Location(p.File, p.Line)" /> }
+                @foreach (var b in I.Backends) { <FactRow Label="@($"Backend {b.Type}")" Value="@($"settings: {string.Join(", ", b.SettingNames)} (values not read)")" Secondary="@SourceEvidenceDomainsPresentation.Location(b.File, b.Line)" /> }
+                @foreach (var v in I.RequiredVersions.GroupBy(r => r.Constraint)) { <FactRow Label="Terraform" Value="@($"{v.Key} · required in {v.Count()} director{(v.Count() == 1 ? "y" : "ies")}")" data-testid="sd-infra-required-version" /> }
+                @foreach (var l in I.LockedProviders.GroupBy(l => (l.Address, l.Version))) { <FactRow Label="@($"Locked {l.Key.Address}")" Value="@($"{l.Key.Version} · {l.Count()} lock file(s){(l.First().Constraints is { } c ? $" · constraints {c}" : "")}")" data-testid="sd-infra-locked-provider" /> }
+            </div>
+            @if (I.ProviderRuns.Count > 0)
+            {
+                <div data-testid="sd-infra-provider-runs">
+                    <p><strong>Evidence providers</strong></p>
+                    @foreach (var r in I.ProviderRuns) { <FactRow Label="@r.Name" Value="@($"v{r.Version} · {SourceDomainText.Label(r.Status)} · {r.Detail}")" data-testid="sd-infra-provider-run" data-provider="@r.Key" /> }
+                </div>
+            }
+            @if (I.ExcludedFiles.Count > 0)
+            {
+                <div data-testid="sd-infra-excluded">
+                    <p><strong>Intentionally not read</strong> <Badge Count="@I.ExcludedFiles.Count" Tinted="true" Color="UiColor.Neutral" /></p>
+                    @foreach (var x in I.ExcludedFiles) { <FactRow Label="@x.Path" Value="@x.Reason" /> }
+                </div>
+            }
+    };
+
+    private RenderFragment Variables() => __builder =>
+    {
+        <p class="sd-muted">Only safe literal values are shown; sensitive variables and secret-shaped values are hidden. Environments come from tfvars and folder names.</p>
+        <Table Caption="Infrastructure variables" Compact="true" data-testid="sd-infra-variable-table">
+            <thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Per environment</th></tr></thead>
+            <tbody>
+                @foreach (var v in I.Variables)
+                {
+                    <tr data-testid="sd-infra-variable"><th scope="row">@v.Name @if (v.Sensitive) { <Tag Text="sensitive" /> } <span class="sd-path"> @(v.Type ?? "") · @SourceEvidenceDomainsPresentation.Location(v.File, v.Line)</span></th>
+                        <td>@(v.DefaultState switch { "literal" => InfrastructureEnvironmentPresentation.Mask(v.SafeDefault), "redacted" => "Redacted", "expression" => "(expression)", _ => "None" })</td>
+                        <td>@(v.Values.Count == 0 ? "None" : string.Join("; ", v.Values.Select(x => $"{x.Environment.Raw}: {(x.State == "literal" ? InfrastructureEnvironmentPresentation.Mask(x.SafeValue) : x.State == "redacted" ? "redacted" : "(expression)")}")))</td></tr>
+                }
+            </tbody>
+        </Table>
+        @if (I.Outputs.Count > 0) { <p class="sd-muted">Outputs: @string.Join(", ", I.Outputs.Select(o => o.Sensitive ? $"{o.Name} (sensitive)" : o.Name))</p> }
+    };
 
     /// <summary>Automation &amp; checks: source-side checks and other infrastructure automation, where each is configured to run, and the
     /// execution evidence Source Analysis has — never more than "not executed by analysis".</summary>
     private RenderFragment Automation() => __builder =>
     {
         var rows = InfrastructureAutomationPresentation.Rows(I).ToList();
-        <section class="sd-panel" aria-labelledby="sd-infra-auto-heading" data-testid="sd-infra-automation">
-            <h3 id="sd-infra-auto-heading">Automation &amp; checks <span class="sd-count">@rows.Count</span></h3>
+        <div data-testid="sd-infra-automation">
             <p class="sd-muted">Checks and automation implemented in this source. Scripts are read statically and never run: execution and results are not assessed here.</p>
             @if (!I.AutomationAnalyzed)
             {
-                <p class="sd-empty" data-testid="sd-infra-automation-version">@InfrastructureAutomationText.NotAvailableInVersion</p>
+                <p class="sd-muted" data-testid="sd-infra-automation-version">@InfrastructureAutomationText.NotAvailableInVersion Analyze the archive again to read its scripts.</p>
             }
             else if (rows.Count == 0)
             {
-                <p class="sd-empty" data-testid="sd-infra-automation-empty">No infrastructure automation scripts in this source.</p>
+                <p class="sd-muted" data-testid="sd-infra-automation-empty">No infrastructure automation scripts in this source.</p>
             }
             else
             {
-                <div class="sd-scroll" tabindex="0" role="region" aria-label="Automation and checks">
-                    <table data-testid="sd-infra-automation-table">
-                        <thead><tr><th scope="col">Check / automation</th><th scope="col">Type</th><th scope="col">Script</th><th scope="col">Scope</th><th scope="col">Pipeline usage</th><th scope="col">Execution evidence</th></tr></thead>
-                        <tbody>
-                            @foreach (var row in rows)
+                <FactRow Label="Infrastructure scripts" Value="@I.Scripts.Count.ToString()" data-testid="sd-infra-automation-count" />
+                <Table Caption="Automation and checks" Compact="true" data-testid="sd-infra-automation-table">
+                    <thead><tr><th scope="col">Check / automation</th><th scope="col">Type</th><th scope="col">Script</th><th scope="col">Scope</th><th scope="col">Pipeline usage</th><th scope="col">Execution evidence</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            var open = _automationOpen == row.Key;
+                            var detailId = $"sd-infra-auto-detail-{rows.IndexOf(row)}";
+                            <tr data-testid="sd-infra-automation-row" data-kind="@(row.Check is null ? "automation" : "check")">
+                                <th scope="row">@row.Name
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId" data-testid="sd-infra-automation-toggle" OnClick="() => _automationOpen = open ? null : row.Key">@(open ? "Hide" : "View") details<span class="ui-visually-hidden"> of @row.Name</span></Button></th>
+                                <td>@row.Type@if (row.Check is { } c) { <span class="sd-muted"> @InfrastructureAutomationText.Label(c.Enforcement)</span> }</td>
+                                <td class="sd-path">@if (row.Scripts.Count == 1) { @row.Scripts[0].Path } else { <span>@row.Scripts.Count source implementations</span> }</td>
+                                <td>@row.Scope@if (row.Check?.MatchingDeclarations is int n) { <span class="sd-muted"> @n matching declaration@(n == 1 ? "" : "s") in this source</span> }</td>
+                                <td data-testid="sd-infra-automation-usage">@row.PipelineUsage</td>
+                                <td data-testid="sd-infra-automation-execution"><Tag Text="@row.ExecutionEvidence" /></td>
+                            </tr>
+                            @if (open)
                             {
-                                var open = _automationOpen == row.Key;
-                                var detailId = $"sd-infra-auto-detail-{rows.IndexOf(row)}";
-                                <tr data-testid="sd-infra-automation-row" data-kind="@(row.Check is null ? "automation" : "check")">
-                                    <th scope="row">@row.Name
-                                        <button type="button" class="sd-link" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId" data-testid="sd-infra-automation-toggle" @onclick="() => _automationOpen = open ? null : row.Key">@(open ? "Hide" : "View") details<span class="visually-hidden"> of @row.Name</span></button></th>
-                                    <td>@row.Type@if (row.Check is { } c) { <span class="sd-context">@InfrastructureAutomationText.Label(c.Enforcement)</span> }</td>
-                                    <td class="sd-path">@if (row.Scripts.Count == 1) { @row.Scripts[0].Path } else { <span>@row.Scripts.Count source implementations</span> }</td>
-                                    <td>@row.Scope@if (row.Check?.MatchingDeclarations is int n) { <span class="sd-context">@n matching declaration@(n == 1 ? "" : "s") in this source</span> }</td>
-                                    <td data-testid="sd-infra-automation-usage">@row.PipelineUsage</td>
-                                    <td data-testid="sd-infra-automation-execution"><span class="sd-pill sd-pill-muted">@row.ExecutionEvidence</span></td>
-                                </tr>
-                                @if (open)
-                                {
-                                    <tr class="sd-detail-row" id="@detailId" data-testid="sd-infra-automation-detail"><td colspan="6">@AutomationDetail(row)</td></tr>
-                                }
+                                <tr id="@detailId" data-testid="sd-infra-automation-detail"><td colspan="6">@AutomationDetail(row)</td></tr>
                             }
-                        </tbody>
-                    </table>
-                </div>
+                        }
+                    </tbody>
+                </Table>
             }
-        </section>
+        </div>
         @if (I.GeneratedArtifacts.Count > 0)
         {
-            <section class="sd-panel" aria-labelledby="sd-infra-artifacts-heading" data-testid="sd-infra-artifacts">
-                <h3 id="sd-infra-artifacts-heading">Generated artifact definitions <span class="sd-count">@I.GeneratedArtifacts.Count</span></h3>
+            <div data-testid="sd-infra-artifacts">
+                <p><strong>Generated artifact definitions</strong> <Badge Count="@I.GeneratedArtifacts.Count" Tinted="true" Color="UiColor.Neutral" /></p>
                 <p class="sd-muted">What scripts would write if run. A definition is not a generated file; a copy is listed only when this source package contains one.</p>
-                <div class="sd-scroll" tabindex="0" role="region" aria-label="Generated artifact definitions">
-                    <table data-testid="sd-infra-artifact-table">
-                        <thead><tr><th scope="col">Artifact</th><th scope="col">Kind</th><th scope="col">Generated by</th><th scope="col">In this source</th></tr></thead>
-                        <tbody>@foreach (var a in I.GeneratedArtifacts) { <tr data-testid="sd-infra-artifact"><th scope="row">@a.Name <span class="sd-context sd-path">@a.PathTemplate</span></th><td>@a.Kind</td><td class="sd-path">@a.GeneratedBy</td><td>@a.PresenceNote</td></tr> }</tbody>
-                    </table>
-                </div>
-            </section>
+                @foreach (var a in I.GeneratedArtifacts) { <FactRow Label="@a.Name" Value="@($"{a.Kind} · {a.PresenceNote}")" Secondary="@($"{a.PathTemplate} · by {a.GeneratedBy}")" data-testid="sd-infra-artifact" /> }
+            </div>
         }
         @if (I.OtherScriptCount > 0)
         {
-            <ReviewDisclosure Text="@($"View other scripts ({I.OtherScriptCount})")" CollapseText="Hide other scripts" TestId="sd-infra-other-scripts" Class="disclosure-inline">
-                <p class="sd-muted">Read, but not infrastructure automation (a script's language or folder is never enough).</p>
-                <ul class="sd-list">@foreach (var o in I.OtherScripts) { <li><span class="sd-path">@o.Path</span> — @o.Reason</li> }</ul>
-            </ReviewDisclosure>
+            <Details Quiet="true" Summary="@($"Other scripts ({I.OtherScriptCount})")" Open="@IsOpen(OtherScripts, false)" OpenChanged="v => _open[OtherScripts] = v"
+                     SummaryTestId="sd-infra-other-scripts-toggle" data-testid="sd-infra-other-scripts">
+                <div data-testid="sd-infra-other-scripts-body">
+                    <p class="sd-muted">Read, but not infrastructure automation (a script's language or folder is never enough).</p>
+                    @foreach (var o in I.OtherScripts) { <FactRow Label="@o.Path" Value="@o.Reason" /> }
+                </div>
+            </Details>
         }
     };
 
@@ -303,36 +662,35 @@
     {
         if (row.Check is { } check)
         {
-            <dl class="sd-facts" data-testid="sd-infra-check-facts">
-                <div><dt>Implementation</dt><dd>@check.ImplementationState</dd></div>
-                <div><dt>Behaviour on violation</dt><dd>@InfrastructureAutomationText.Label(check.Enforcement)</dd></div>
-                <div><dt>Execution</dt><dd>@check.ExecutionState</dd></div>
-                <div><dt>Rules (@check.RulesState)</dt><dd>@if (check.Rules.Count == 0) { <span>@(check.RulesState == "Not applicable" ? "Report: lists findings without failing" : "Complex dynamic logic could not be statically resolved")</span> } else { <ul class="sd-list" data-testid="sd-infra-check-rules">@foreach (var r in check.Rules) { <li>@r</li> }</ul> }</dd></div>
-            </dl>
+            <div data-testid="sd-infra-check-facts">
+                <FactRow Label="Implementation" Value="@check.ImplementationState" />
+                <FactRow Label="Behaviour on violation" Value="@InfrastructureAutomationText.Label(check.Enforcement)" />
+                <FactRow Label="Execution" Value="@check.ExecutionState" />
+                @if (check.Rules.Count == 0) { <FactRow Label="@($"Rules ({check.RulesState})")" Value="@(check.RulesState == "Not applicable" ? "Report: lists findings without failing" : "Complex dynamic logic could not be statically resolved")" /> }
+                else { <div data-testid="sd-infra-check-rules">@foreach (var r in check.Rules) { <FactRow Label="Rule" Value="@r" /> }</div> }
+            </div>
         }
         foreach (var script in row.Scripts)
         {
-            <section class="sd-script" data-testid="sd-infra-script" aria-label="@($"Script {script.Path}")">
-                <h4 class="sd-path">@script.Path <span class="sd-pill sd-pill-@InfrastructureAutomationPresentation.Tone(script.AnalysisState)">@InfrastructureAutomationText.Label(script.AnalysisState)</span></h4>
+            <section data-testid="sd-infra-script" aria-label="@($"Script {script.Path}")">
+                <p><strong class="sd-path">@script.Path</strong> <Tag Text="@InfrastructureAutomationText.Label(script.AnalysisState)" /></p>
                 @if (script.AnalysisNote is { } note) { <p class="sd-muted">@note</p> }
-                <dl class="sd-facts">
-                    <div><dt>Language</dt><dd>@script.Language@(script.EmbeddedPrograms.Count > 0 ? $" · embedded {string.Join(", ", script.EmbeddedPrograms)}" : "")</dd></div>
-                    <div><dt>Why infrastructure</dt><dd>@InfrastructureAutomationPresentation.Relevance(script.Relevance): @string.Join("; ", script.RelevanceBasis)</dd></div>
-                    <div><dt>Purpose</dt><dd>@string.Join(", ", script.Purposes.Select(InfrastructureAutomationText.Label)) — @string.Join("; ", script.PurposeBasis)</dd></div>
-                    @if (script.EnforcementBasis is { } eb) { <div><dt>Exit behaviour</dt><dd>@InfrastructureAutomationText.Label(script.Enforcement) — @eb</dd></div> }
-                    @if (script.TerraformConcepts.Count > 0) { <div><dt>Terraform concepts</dt><dd>@string.Join(", ", script.TerraformConcepts)</dd></div> }
-                    @if (script.Inputs.Count > 0) { <div><dt>Reads</dt><dd class="sd-path">@string.Join(", ", script.Inputs.Select(i => i.Value))</dd></div> }
-                    @if (script.Outputs.Count > 0) { <div><dt>Writes</dt><dd class="sd-path">@string.Join(", ", script.Outputs.Select(o => o.Path))</dd></div> }
-                    @if (script.Commands.Any(c => c.ExternalTool)) { <div><dt>Commands it would run</dt><dd>@string.Join(", ", script.Commands.Where(c => c.ExternalTool).Select(c => c.Subcommand is null ? c.Command : $"{c.Command} {c.Subcommand}").Distinct()) <span class="sd-context">static references only</span></dd></div> }
-                    @if (script.EnvironmentVariables.Count > 0) { <div><dt>Environment variables</dt><dd>@foreach (var v in script.EnvironmentVariables) { <span class="sd-chip">@v.Name@if (v.Sensitive) { <span class="sd-pill sd-pill-muted">sensitive · value never read</span> }</span> }</dd></div> }
-                    @if (script.CliArguments.Count > 0) { <div><dt>Arguments</dt><dd>@string.Join(", ", script.CliArguments)</dd></div> }
-                    @if (script.Capabilities.Count > 0) { <div><dt>Could do if run</dt><dd>@string.Join("; ", script.Capabilities.Select(c => $"{c.Capability} ({c.Detail})"))</dd></div> }
-                    @if (script.LocalIncludes.Count > 0) { <div><dt>Includes</dt><dd class="sd-path">@string.Join(", ", script.LocalIncludes)</dd></div> }
-                </dl>
+                <FactRow Label="Language" Value="@($"{script.Language}{(script.EmbeddedPrograms.Count > 0 ? $" · embedded {string.Join(", ", script.EmbeddedPrograms)}" : "")}")" />
+                <FactRow Label="Why infrastructure" Value="@($"{InfrastructureAutomationPresentation.Relevance(script.Relevance)}: {string.Join("; ", script.RelevanceBasis)}")" />
+                <FactRow Label="Purpose" Value="@($"{string.Join(", ", script.Purposes.Select(InfrastructureAutomationText.Label))} — {string.Join("; ", script.PurposeBasis)}")" />
+                @if (script.EnforcementBasis is { } eb) { <FactRow Label="Exit behaviour" Value="@($"{InfrastructureAutomationText.Label(script.Enforcement)} — {eb}")" /> }
+                @if (script.TerraformConcepts.Count > 0) { <FactRow Label="Terraform concepts" Value="@string.Join(", ", script.TerraformConcepts)" /> }
+                @if (script.Inputs.Count > 0) { <FactRow Label="Reads" Value="@string.Join(", ", script.Inputs.Select(i => i.Value))" /> }
+                @if (script.Outputs.Count > 0) { <FactRow Label="Writes" Value="@string.Join(", ", script.Outputs.Select(o => o.Path))" /> }
+                @if (script.Commands.Any(c => c.ExternalTool)) { <FactRow Label="Commands it would run" Value="@($"{string.Join(", ", script.Commands.Where(c => c.ExternalTool).Select(c => c.Subcommand is null ? c.Command : $"{c.Command} {c.Subcommand}").Distinct())} (static references only)")" /> }
+                @if (script.EnvironmentVariables.Count > 0) { <FactRow Label="Environment variables" Value="@string.Join(", ", script.EnvironmentVariables.Select(v => v.Sensitive ? $"{v.Name} (sensitive · value never read)" : v.Name))" /> }
+                @if (script.CliArguments.Count > 0) { <FactRow Label="Arguments" Value="@string.Join(", ", script.CliArguments)" /> }
+                @if (script.Capabilities.Count > 0) { <FactRow Label="Could do if run" Value="@string.Join("; ", script.Capabilities.Select(c => $"{c.Capability} ({c.Detail})"))" /> }
+                @if (script.LocalIncludes.Count > 0) { <FactRow Label="Includes" Value="@string.Join(", ", script.LocalIncludes)" /> }
                 @{ var relations = I.ScriptRelationships.Where(r => r.ScriptId == script.Id).ToList(); }
                 @if (relations.Count > 0)
                 {
-                    <ul class="sd-list" data-testid="sd-infra-script-relations">@foreach (var r in relations) { <li>@r.Relation → <span class="sd-path">@r.Target</span>@(r.Matches is int m ? $" ({m} in this source)" : "")</li> }</ul>
+                    <div data-testid="sd-infra-script-relations">@foreach (var r in relations) { <FactRow Label="@r.Relation" Value="@($"{r.Target}{(r.Matches is int m ? $" ({m} in this source)" : "")}")" /> }</div>
                 }
                 @foreach (var i in InfrastructureEvidenceQueries.Invocations(I, script.Id))
                 {
@@ -341,63 +699,4 @@
             </section>
         }
     };
-    private string _tab = "Overview";
-    private int _dependencyLimit = 200;
-    private readonly Dictionary<string, (string Category, string Search)> _filters = [];
-    private readonly HashSet<string> _open = [];
-
-    private RenderFragment Resources(IEnumerable<InfrastructureResource> source, string key, string title) => __builder =>
-    {
-        var all = source.ToList();
-        (string Category, string Search) f = _filters.TryGetValue(key, out var x) ? x : ("", "");
-        var rows = SourceEvidenceDomainsPresentation.FilterResources(all, f.Category, f.Search).ToList();
-        var headingId = $"sd-infra-{key}-heading";
-        <section class="sd-panel" aria-labelledby="@headingId" data-testid="@($"sd-infra-resources-{key}")">
-            <h3 id="@headingId">@title <span class="sd-count">@all.Count</span></h3>
-            @if (all.Count == 0) { <p class="sd-empty" data-testid="sd-infra-resources-empty">No declarations of this kind in the selected source.</p> }
-            else
-            {
-                <div class="sd-filterbar">
-                    @if (key == "all")
-                    {
-                        <label>Category <select data-testid="sd-infra-filter-category" value="@f.Category" @onchange="e => _filters[key] = ((string)e.Value!, f.Search)"><option value="">All</option>@foreach (var c in all.Select(r => r.Category).Distinct().Order()) { <option value="@c">@SourceDomainText.Label(c)</option> }</select></label>
-                    }
-                    <label>Search <input type="search" data-testid="@($"sd-infra-search-{key}")" value="@f.Search" @oninput="e => _filters[key] = (f.Category, (string?)e.Value ?? string.Empty)" /></label>
-                </div>
-                <p class="sd-muted" role="status" data-testid="@($"sd-infra-shown-{key}")">@rows.Count of @all.Count shown</p>
-                <div class="sd-scroll" tabindex="0" role="region" aria-label="@title">
-                    <table data-testid="sd-infra-resource-table">
-                        <thead><tr><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Declared name</th><th scope="col">Location</th><th scope="col">Settings</th></tr></thead>
-                        <tbody>
-                            @foreach (var r in rows.Take(400))
-                            {
-                                var open = _open.Contains(r.Id);
-                                <tr data-testid="sd-infra-resource" data-category="@r.Category">
-                                    <th scope="row">@r.LogicalName<span class="sd-context">@r.CategoryDetail@(r.Kind == "data" ? " · data source" : "")@(r.ModulePath is { } m ? $" · module {m}" : "")@(r.Environment is { } env ? $" · {SourceDomainText.Label(env)}" : "")</span>
-                                        @if (r.Conditional) { <span class="sd-pill sd-pill-partial" data-testid="sd-infra-conditional" title="@r.InstanceExpression">Conditional declaration</span> }</th>
-                                    <td class="sd-path">@r.ResourceType</td>
-                                    <td>@(r.DeclaredName ?? "Not resolved")</td>
-                                    <td class="sd-path">@SourceEvidenceDomainsPresentation.Location(r.File, r.Line)</td>
-                                    <td>
-                                        @if (r.Settings.Count == 0) { <span class="sd-muted">None recorded</span> }
-                                        else { <button type="button" class="sd-link" aria-expanded="@(open ? "true" : "false")" data-testid="sd-infra-settings-toggle" @onclick="() => Toggle(r.Id)">@(open ? "Hide" : "View") @r.Settings.Count setting(s)<span class="visually-hidden"> of @r.LogicalName</span></button> }
-                                    </td>
-                                </tr>
-                                @if (open)
-                                {
-                                    <tr class="sd-detail-row" data-testid="sd-infra-settings"><td colspan="5">
-                                        <dl class="sd-facts">@foreach (var s in r.Settings) { <div><dt>@s.Key <span class="sd-context">@s.Area</span></dt><dd>@s.Value</dd></div> }</dl>
-                                        <p class="sd-muted">@r.RuntimeState@(r.TagKeys.Count > 0 ? $" · tags: {string.Join(", ", r.TagKeys)}" : "")</p>
-                                    </td></tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
-                </div>
-                @if (rows.Count > 400) { <p class="sd-muted">First 400 of @rows.Count shown — narrow with the filters.</p> }
-            }
-        </section>
-    };
-
-    private void Toggle(string id) { if (!_open.Add(id)) _open.Remove(id); }
 }

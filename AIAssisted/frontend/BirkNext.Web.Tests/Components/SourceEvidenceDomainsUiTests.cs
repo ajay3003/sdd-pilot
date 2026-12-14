@@ -201,17 +201,17 @@ public sealed class SourceEvidenceDomainsUiTests : BunitContext
         // The header shows the same canonical area state as the Source Analysis overview card (one truth per domain).
         cut.Find("[data-testid=sd-infra-status] .ssb-label").TextContent.Should().Be(StatusVocabulary.Label(SemanticStatus.Detected));
         cut.Find("[data-testid=sd-infra-provenance]").TextContent.Should().Contain("abcdef01").And.Contain("analyzer v1");
-        cut.Find("[data-testid=sd-infra-overview]").TextContent.Should().Contain("Resources3");
-        cut.Find("[data-testid=sd-infra-categories]").TextContent.Should().Contain("Messaging");
+        cut.Find("[data-testid=sd-infra-count-resources]").TextContent.Should().Contain("3 resources");
         cut.Find("[data-testid=sd-infra-tab-resources]").Click();
-        cut.FindAll("[data-testid=sd-infra-resource]").Should().HaveCount(3);
+        cut.Find("[data-testid=sd-infra-categories]").TextContent.Should().Contain("Messaging");
+        cut.FindAll("[data-testid=sd-infra-resources-all] [data-testid=sd-infra-resource]").Should().HaveCount(3);
         cut.Find("[data-testid=sd-infra-filter-category]").Change("Messaging");
-        cut.FindAll("[data-testid=sd-infra-resource]").Should().ContainSingle();
+        cut.FindAll("[data-testid=sd-infra-resources-all] [data-testid=sd-infra-resource]").Should().ContainSingle();
         cut.Find("[data-testid=sd-infra-settings-toggle]").Click();
         cut.Find("[data-testid=sd-infra-settings]").TextContent.Should().Contain("max_delivery_count").And.Contain(SourceDomainText.DeclaredNotVerified);
-        cut.Find("[data-testid=sd-infra-tab-identity]").Click();
+        cut.Find("[data-testid=sd-infra-tab-access]").Click();
         cut.Find("[data-testid=sd-infra-access-row]").TextContent.Should().Contain("Azure Service Bus Data Sender").And.Contain("Effective permission not verified");
-        cut.Find("[data-testid=sd-infra-tab-variables]").Click();
+        cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         cut.Find("[data-testid=sd-infra-variable]").TextContent.Should().Contain("Redacted").And.Contain("qa: redacted");
         cut.Find("[data-testid=sd-infra-tab-evidence]").Click();
         cut.Find("[data-testid=sd-infra-module]").TextContent.Should().Contain("never fetched");
@@ -224,7 +224,7 @@ public sealed class SourceEvidenceDomainsUiTests : BunitContext
         cut.Find("[data-testid=sd-infra-status]").TextContent.Should().Contain("Not detected");
         cut.Find("[data-testid=sd-infra-not-assessed]").TextContent.Should().Contain("No infrastructure evidence detected in this snapshot").And.Contain("may exist in another source package or repository");
         cut.Find("[data-testid=sd-infra-coverage-link]").GetAttribute("href").Should().Be("technology-coverage");
-        cut.FindAll("[data-testid=sd-infra-overview]").Should().BeEmpty();
+        cut.FindAll("[data-testid=sd-infra-summary]").Should().BeEmpty();
         cut.FindAll("[data-testid^=sd-infra-tab-]").Should().BeEmpty();
     }
 

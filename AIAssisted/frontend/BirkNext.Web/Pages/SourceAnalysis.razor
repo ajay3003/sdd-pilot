@@ -337,7 +337,7 @@
                     {
                         var previous = PreviousEvidence(prior);
                         @PreviousNote(prior)
-                        @if (_domain == "Infrastructure") { <InfrastructureWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
+                        @if (_domain == "Infrastructure") { <InfrastructureWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" InitialTab="@InfraTab" /> }
                         else if (_domain == "Configuration") { <ConfigurationWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
                         else if (_domain == "CI/CD") { <PipelineWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
                         else { <ContractsWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" SourceName="@selected.Archive.FileName" /> }
@@ -378,6 +378,8 @@
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     /// <summary>An exact snapshot to open (Project Sources links its own snapshot by id). Never substituted by another snapshot.</summary>
     [SupplyParameterFromQuery(Name = "snapshot")] public string? SnapshotParam { get; set; }
+    /// <summary>Infrastructure deep link: a tab (environments, resources, access, evidence) or one of the twelve views before the 2026-12-14 overhaul.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? InfraTab { get; set; }
     private string? _linkedMissing;
     private BirkNext.Web.Models.SddProjectImportRecord? _currentImport;
     private static readonly Dictionary<string, string> ReturnTargets = new(StringComparer.Ordinal)
