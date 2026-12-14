@@ -168,9 +168,14 @@
                    BirkNext knows them from, on the Target Environment's own host (never invented, never production). *@
                 @if (_targets.Count == 0 && _knownApis is { Count: > 0 } knownApis)
                 {
-                    <BirkNext.Ui.ApiSignInList Title="Known APIs" Rows="@KnownApiRows(knownApis)" ShowCount="false" data-testid="aqr-known-apis"
-                        Explanation="Known without the proxy. Add the ones to review as API targets in Target Environments, then review them here." />
+                    @* Known gaps 2026-12-14: one-click «Add as target» (asks first, saves into the Target Environment's API fields). *@
+                    <BirkNext.Ui.ApiSignInList Title="Known APIs" Rows="@KnownApiRows(knownApis)" ShowCount="false" data-testid="aqr-known-apis" RowAction="AddKnownApiAsync"
+                        Explanation="Known without the proxy. «Add as target» saves one in the Target Environment (it asks first); then review it here." />
                 }
+            }
+            @if (_knownApiMessage is { } knownApiMessage)
+            {
+                <BirkNext.Ui.Alert Severity="@_knownApiSeverity" Compact="true" OnDismiss="() => _knownApiMessage = null" data-testid="aqr-known-api-message">@knownApiMessage</BirkNext.Ui.Alert>
             }
             <ul class="aqr-target-reviews" data-testid="aqr-target-reviews">
                 @foreach (var review in targetReviews)
@@ -1064,8 +1069,51 @@
     /// <summary>2026-12-14: the APIs known without traffic or configuration (null = not asked; empty = none known).</summary>
     private IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget>? _knownApis;
 
-    private static IReadOnlyList<BirkNext.Ui.ApiSignInListRow> KnownApiRows(IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget> apis) =>
-        [.. apis.Select(a => new BirkNext.Ui.ApiSignInListRow(a.Url, a.Name, "Not a target yet", BirkNext.Ui.UiColor.Neutral) { Path = a.Url, Note = $"Known from {a.Origin}." })];
+    private string? _knownApiMessage;
+    private BirkNext.Ui.AlertSeverity _knownApiSeverity = BirkNext.Ui.AlertSeverity.Success;
+
+    private IFrontendAnalysisSettingsService? KnownApiSettings => ServiceProvider.GetService<IFrontendAnalysisSettingsService>();
+
+    private BirkNext.Web.Models.FrontendAnalysisProfile? KnownApiProfile =>
+        _context?.ActiveProfileOrNull is { } active ? KnownApiSettings?.Settings?.Profiles.FirstOrDefault(p => p.Id == active.Id) ?? active : null;
+
+    private IReadOnlyList<BirkNext.Ui.ApiSignInListRow> KnownApiRows(IReadOnlyList<BirkNext.RuntimeAuthentication.KnownApiTarget> apis) =>
+        KnownApiTargetPresentation.Rows(apis, KnownApiProfile, KnownApiSettings is not null);
+
+    /// <summary>«Add as target»: asks in the kit's dialog, then saves through the Target Environment settings (the editor's own save) and assesses
+    /// again, so the API shows up as a configured target. Nothing changes without the yes.</summary>
+    private async Task AddKnownApiAsync(string url)
+    {
+        if (_knownApis?.FirstOrDefault(a => a.Url == url) is not { } api || KnownApiSettings is not { } settings) return;
+        if (!settings.IsLoaded) await settings.LoadAsync(JS);
+        var profile = _context?.ActiveProfileOrNull is { } active ? settings.Settings?.Profiles.FirstOrDefault(p => p.Id == active.Id) : null;
+        if (profile is null) { _knownApiMessage = "The Target Environment is no longer there. Nothing was saved."; _knownApiSeverity = BirkNext.Ui.AlertSeverity.Warning; return; }
+        if (KnownApiTargetPresentation.DisabledReason(profile, api, true) is { } reason) { _knownApiMessage = reason; _knownApiSeverity = BirkNext.Ui.AlertSeverity.Info; return; }
+        var (title, message) = KnownApiTargetPresentation.Confirm(profile, api);
+        if (!await ServiceProvider.ConfirmAsync(JS, new BirkNext.Ui.ConfirmOptions(title, message, KnownApiTargetPresentation.ActionLabel, "Cancel"))) return;
+        var field = KnownApiTargetPresentation.Apply(profile, api);
+        try
+        {
+            await settings.SaveAsync(JS);
+            _knownApiMessage = $"Saved: {api.Url} is now the {field} of «{profile.Name}».";
+            _knownApiSeverity = BirkNext.Ui.AlertSeverity.Success;
+        }
+        catch (TargetEnvironmentSaveConflictException conflict)
+        {
+            await settings.ReloadAsync(JS);
+            _knownApiMessage = conflict.Message;
+            _knownApiSeverity = BirkNext.Ui.AlertSeverity.Warning;
+            return;
+        }
+        catch (JSException)
+        {
+            await settings.ReloadAsync(JS);
+            _knownApiMessage = $"The address could not be saved in this browser. «{profile.Name}» is unchanged.";
+            _knownApiSeverity = BirkNext.Ui.AlertSeverity.Warning;
+            return;
+        }
+        await AssessAsync();
+    }
 
     private async Task AfterCommitAsync(FrontendAnalysisContext context)
     {

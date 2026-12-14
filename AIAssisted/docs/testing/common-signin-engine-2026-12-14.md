@@ -62,6 +62,17 @@ Target Environments › Authentication › Sign-in per API:
 AQR without traffic or configured URL lists the known APIs (API areas, saved calls, earlier sessions, source pages) with
 their origin, on the environment's own host, never for production.
 
+Known gaps (2026-12-14): `KnownApiTargetSources` adds two more origins to `known-api-targets`:
+- Gateway Review routes — the newest snapshot with a reviewed gateway, the routes of the gateway environment that matches the Target
+  Environment's type (else the gateway's Default routes), on the environment's own host; catch-all routes are skipped; production and
+  unknown gateway environments are never read (Gateway Review's own rule). Origin: «Gateway Review (route <id> in <env>, file:line)».
+- OpenAPI `servers` — from Source Analysis's configuration values of the newest snapshot, only servers whose role (from the server's own
+  description) matches the environment: Local/Development → local, QA/Test → test. The document's own URL; unclassified, production and
+  production-marked hosts are hidden. Origin: «an OpenAPI document's servers (file servers[i]: basis)».
+A Target Environment of type Production, RC, Custom or blank gets neither. AQR's «Known APIs» rows have one-click «Add as target» (kit
+Button with tooltip): it asks in the kit confirm dialog, then saves the URL as the environment's API base URL (allowed REST host added) or,
+for a GraphQL API, its GraphQL endpoint (allowed endpoint added) — the same fields and save as Target Environments — and assesses again.
+
 ## Guards
 
 `RuntimeSignInEngineGuardTests`: outside `Services/SignIn/` no service reads the sign-in stores or builds an Authorization
@@ -71,6 +82,5 @@ hand-written «not supported» unattended texts remain; the capability matrix is
 
 ## Not done
 
-- Gateway Review routes and OpenAPI servers are not yet offered as known AQR targets (API areas, saved calls, earlier
-  sessions and source pages are); adding a known API as a target is a step in Target Environments.
+- ~~Gateway Review routes and OpenAPI servers are not yet offered as known AQR targets~~ — done (known gaps, see above).
 - The status pill reads the same resolver but was not reworked.
