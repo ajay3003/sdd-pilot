@@ -18,14 +18,14 @@ public sealed class SkolenaervaerChainWorkflowTests : IAsyncLifetime
     private BirkNextWebApplicationFixture _fixture = null!;
     private readonly SkolenaervaerStandIn _chain = new();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _chain.Start();
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         await _chain.DisposeAsync();

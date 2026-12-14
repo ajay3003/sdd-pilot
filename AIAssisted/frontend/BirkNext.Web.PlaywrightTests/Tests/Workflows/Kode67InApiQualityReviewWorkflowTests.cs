@@ -1,6 +1,5 @@
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -15,13 +14,13 @@ public sealed class Kode67InApiQualityReviewWorkflowTests(ITestOutputHelper outp
 {
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     [BrowserFact]
     public async Task The_old_page_opens_the_Kode67_testplan_and_each_case_says_who_it_runs_as()

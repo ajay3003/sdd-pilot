@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -31,13 +30,13 @@ public sealed class InfrastructureReviewWorkflowTests(ITestOutputHelper output) 
     private static readonly string[] Production = ["app-shop-prod", "app-shop-api-prod", "shop-prod.example.test", "kv-shop-prod", "sb-shop-prod", "rg-shop-prod", "kv-shop-edge",
         "prod.tfvars", "infra/prod/", "stshopnonprod", "Shop PROD", "P3v3"];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     /// <summary>journey-data/&lt;journey&gt;/terraform of the repository (BIRKNEXT_REPOSITORY_ROOT, or found by walking up).</summary>
     private static string TerraformFolder(string journey)

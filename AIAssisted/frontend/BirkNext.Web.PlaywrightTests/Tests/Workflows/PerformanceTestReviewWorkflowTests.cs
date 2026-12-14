@@ -21,13 +21,13 @@ public sealed class PerformanceTestReviewWorkflowTests : IAsyncLifetime
     private BirkNextWebApplicationFixture _fixture = null!;
     private static readonly HttpClient Target = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private static async Task<JsonElement> ControlAsync(string target, string query) =>
         JsonDocument.Parse(await Target.GetStringAsync($"{target}/__control{query}")).RootElement;

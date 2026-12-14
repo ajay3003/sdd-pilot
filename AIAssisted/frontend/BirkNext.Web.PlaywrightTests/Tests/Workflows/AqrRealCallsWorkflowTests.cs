@@ -5,7 +5,6 @@ using BirkNext.TestPlanning;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -33,7 +32,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
     private readonly ProxyStandIn _proxy = new();
     private readonly List<string> _pageErrors = [];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
@@ -46,7 +45,7 @@ public sealed class AqrRealCallsWorkflowTests(ITestOutputHelper output) : IAsync
         await _fixture.Context.RouteAsync("**/api/test-plan-suggestions/api-test-plans**", _proxy.HandleAsync);
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private async Task<IPage> OpenAsync(string path = "/api-quality-review", bool showAll = true)
     {

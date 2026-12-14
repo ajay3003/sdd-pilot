@@ -5,7 +5,6 @@ using BirkNext.LocalHttpsProxy;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -44,14 +43,14 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
     private readonly List<string> _pageErrors = [];
     private readonly string _stamp = DateTime.Now.ToString("HHmmss") + Guid.NewGuid().ToString("N")[..3];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
         Directory.CreateDirectory(Shots);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         try { Directory.Delete(_folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

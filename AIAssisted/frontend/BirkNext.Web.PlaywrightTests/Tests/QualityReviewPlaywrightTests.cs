@@ -20,13 +20,13 @@ public sealed class QualityReviewPlaywrightTests : IAsyncLifetime
 {
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
     }

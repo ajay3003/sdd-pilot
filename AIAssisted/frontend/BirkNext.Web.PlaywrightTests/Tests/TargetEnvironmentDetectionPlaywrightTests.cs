@@ -13,13 +13,13 @@ public sealed class TargetEnvironmentDetectionPlaywrightTests : IAsyncLifetime
 {
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private async Task OnPageAsync(Func<IPage, Task> scenario)
     {

@@ -29,7 +29,7 @@ public sealed class BirkNextWebApplicationFixture_PreStarted : IAsyncLifetime
     public string FrontendUrl => BrowserTestServers.FrontendUrl;
     public string BackendUrl => BrowserTestServers.BackendUrl;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         try
         {
@@ -48,7 +48,7 @@ public sealed class BirkNextWebApplicationFixture_PreStarted : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_context != null)
         {

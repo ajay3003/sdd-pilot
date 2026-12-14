@@ -5,7 +5,6 @@ using BirkNext.HeadlessE2E;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -43,13 +42,13 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
     private BirkNextWebApplicationFixture _fixture = null!;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "birknext-pw-headless-e2e-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         try { if (Directory.Exists(_root)) { foreach (var f in Directory.GetFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(_root, true); } }

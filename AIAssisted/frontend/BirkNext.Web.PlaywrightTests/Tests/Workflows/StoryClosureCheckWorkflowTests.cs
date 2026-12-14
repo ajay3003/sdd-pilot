@@ -3,7 +3,6 @@ using System.Text;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -23,13 +22,13 @@ public sealed class StoryClosureCheckWorkflowTests(ITestOutputHelper output) : I
     private const string MergeCommit = "4f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c";
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     /// <summary>A synthetic monorepo: a pipeline, a runtime project and a test project (the story changes the pipeline and the test project).</summary>
     private static byte[] Archive(string name)

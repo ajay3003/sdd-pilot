@@ -3,7 +3,6 @@ using System.Text.Json;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -25,13 +24,13 @@ public sealed class ResilienceOverviewWorkflowTests(ITestOutputHelper output) : 
     /// <summary>Everything production in the synthetic source: none of it may reach the page.</summary>
     private static readonly string[] Production = ["payment.prod.example.test", "appsettings.Production.json", "Production"];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     /// <summary>journey-data/resilience-overview/source of the repository (BIRKNEXT_REPOSITORY_ROOT, or found by walking up).</summary>
     private static string SourceFolder()

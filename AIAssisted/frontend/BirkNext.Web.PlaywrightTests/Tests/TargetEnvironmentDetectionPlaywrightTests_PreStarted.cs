@@ -14,13 +14,13 @@ public sealed class TargetEnvironmentDetectionPlaywrightTests_PreStarted : IAsyn
 {
     private BirkNextWebApplicationFixture_PreStarted _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture_PreStarted();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private async Task OnPageAsync(Func<IPage, Task> scenario)
     {

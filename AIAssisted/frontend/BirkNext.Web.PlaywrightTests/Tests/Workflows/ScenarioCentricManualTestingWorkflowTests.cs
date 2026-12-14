@@ -21,13 +21,13 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
     private const string Spec = "SkoleService/specs/001-skoleservice/spec.md";
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     /// <summary>The innermost elements that reach past the window's right edge (tag.class[testid] → right edge px), for a failing width check.</summary>
     private static Task<string> OverflowingAsync(IPage page) => page.EvaluateAsync<string>(@"() => {

@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -31,7 +30,7 @@ public sealed class IntegrationQualityReviewRecordRealM2lbTests(ITestOutputHelpe
     private int _port;
     private int _locks;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
@@ -42,7 +41,7 @@ public sealed class IntegrationQualityReviewRecordRealM2lbTests(ITestOutputHelpe
         _ = Task.Run(ServeAsync);
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         try { _listener.Stop(); _listener.Close(); } catch (ObjectDisposedException) { }
         await _fixture.DisposeAsync();

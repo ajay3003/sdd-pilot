@@ -10,19 +10,19 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// say so for every area — static evidence is never shown as a runtime result — and a reload keeps the stage.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
-public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutputHelper output) : IAsyncLifetime
+public sealed class TechnicalTestingWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
 {
     // UI Test Automation is a module of its own since 2026-11-30, not a Technical Testing area.
     private static readonly string[] Areas = ["frontend", "api", "integration", "performance"];
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private static Task StageReadyAsync(IPage page, string stage) =>
         page.Locator($"[data-testid=tts][data-stage={stage}][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });

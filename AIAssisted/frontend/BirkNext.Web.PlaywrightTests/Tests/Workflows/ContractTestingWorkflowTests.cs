@@ -1,7 +1,6 @@
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -18,14 +17,14 @@ public sealed class ContractTestingWorkflowTests(ITestOutputHelper output) : IAs
     private BirkNextWebApplicationFixture _fixture = null!;
     private readonly ContractStandIn _api = new();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _api.Start();
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         await _api.DisposeAsync();

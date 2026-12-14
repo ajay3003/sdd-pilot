@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -21,13 +20,13 @@ public sealed class DataQualityRealM2lbTests(ITestOutputHelper output) : IAsyncL
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "birknext-pw-dq-m2lb-" + Guid.NewGuid().ToString("N")[..8]);
     private static readonly string[] KnownStatuses = ["Pass", "Fail", "Warning", "Inconclusive", "NotVerified"];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         try { Directory.Delete(_folder, true); } catch (IOException) { }

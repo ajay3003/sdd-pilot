@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using FluentAssertions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -20,13 +19,13 @@ public sealed class RenderStabilityRealM2lbTests(ITestOutputHelper output) : IAs
     private BirkNextWebApplicationFixture _fixture = null!;
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "birknext-pw-stable-m2lb-" + Guid.NewGuid().ToString("N")[..8]);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         try { Directory.Delete(_folder, true); } catch (IOException) { }

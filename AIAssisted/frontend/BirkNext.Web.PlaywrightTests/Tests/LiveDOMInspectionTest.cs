@@ -9,13 +9,13 @@ public sealed class LiveDOMInspectionTest : IAsyncLifetime
 {
     private BirkNextWebApplicationFixture_PreStarted _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture_PreStarted();
         await _fixture.InitializeAsync();
     }
 
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     [BrowserFact]
     public async Task Inspect_Live_Maintenance_DOM_For_Structured_Presentation()

@@ -20,13 +20,13 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
     public const string ModuleVariable = "BIRKNEXT_M2LB_MANUAL_MODULE";
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     private static Task ReadyAsync(IPage page, string testId) =>
         page.Locator($"[data-testid={testId}][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });

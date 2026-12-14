@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -24,13 +23,13 @@ public sealed class MessagingReviewWorkflowTests(ITestOutputHelper output) : IAs
     /// <summary>Everything production in the synthetic Terraform: none of it may reach the page.</summary>
     private static readonly string[] Production = ["reconcile-prod", "sb-shop-prod", "rg-shop-prod", "prod.tfvars", "infra/prod/"];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     /// <summary>journey-data/messaging-review/source of the repository (BIRKNEXT_REPOSITORY_ROOT, or found by walking up).</summary>
     private static string SourceFolder()

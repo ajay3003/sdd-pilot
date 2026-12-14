@@ -9,7 +9,7 @@ public sealed class LiveMaintenanceInspectionTest : IAsyncLifetime
 {
     private BirkNextWebApplicationFixture_PreStarted? _fixture;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture_PreStarted();
         try
@@ -23,7 +23,7 @@ public sealed class LiveMaintenanceInspectionTest : IAsyncLifetime
         }
     }
 
-    public Task DisposeAsync() => _fixture?.DisposeAsync() ?? Task.CompletedTask;
+    public ValueTask DisposeAsync() => _fixture?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     [BrowserFact]
     public async Task Inspect_Maintenance_Live_DOM()

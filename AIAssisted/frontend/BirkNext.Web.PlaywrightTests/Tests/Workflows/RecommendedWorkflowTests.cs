@@ -13,13 +13,13 @@ public sealed class RecommendedWorkflowTests : IAsyncLifetime
 {
     private BirkNextWebApplicationFixture _fixture = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync() => await _fixture.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _fixture.DisposeAsync();
 
     [BrowserFact]
     public async Task Old_getting_started_links_land_on_the_dashboard_with_their_query_kept()

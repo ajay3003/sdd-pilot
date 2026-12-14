@@ -9,8 +9,8 @@ public sealed class FqrContrastBrowserTests : IAsyncLifetime
 {
     private readonly BirkNextWebApplicationFixture_PreStarted _fixture = new();
 
-    public Task InitializeAsync() => _fixture.InitializeAsync();
-    public Task DisposeAsync() => _fixture.DisposeAsync();
+    public ValueTask InitializeAsync() => _fixture.InitializeAsync();
+    public ValueTask DisposeAsync() => _fixture.DisposeAsync();
 
     [BrowserFact]
     public async Task FqrLandingHasNoAxeContrastViolations()

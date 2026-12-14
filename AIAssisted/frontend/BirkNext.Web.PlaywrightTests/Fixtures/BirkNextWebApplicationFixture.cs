@@ -49,7 +49,7 @@ public sealed class BirkNextWebApplicationFixture : IAsyncLifetime
         _frontendPath = Path.Combine(_repoRoot, "AIAssisted", "frontend");
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         // 1. Verify paths exist
         if (!Directory.Exists(_backendPath))
@@ -80,7 +80,7 @@ public sealed class BirkNextWebApplicationFixture : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         // Clean up in reverse order
         if (_context != null)

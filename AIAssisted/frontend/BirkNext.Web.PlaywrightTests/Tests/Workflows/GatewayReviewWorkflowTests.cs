@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -27,14 +26,14 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
     private BirkNextWebApplicationFixture _fixture = null!;
     private readonly GatewayStandIn _gateway = new();
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _gateway.Start();
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         await _gateway.DisposeAsync();

@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
@@ -25,13 +24,13 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "birknext-pw-tt-m2lb-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly List<string> _pageErrors = [];
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _fixture = new BirkNextWebApplicationFixture();
         await _fixture.InitializeAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _fixture.DisposeAsync();
         try { Directory.Delete(_folder, true); } catch (IOException) { }

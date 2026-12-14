@@ -1,6 +1,5 @@
 using BirkNext.RealProjectAcceptance;
 using BirkNext.RealProjectAcceptance.Datasets;
-using Xunit.Abstractions;
 
 namespace BirkNext.Web.PlaywrightTests.RealProjectAcceptance;
 
