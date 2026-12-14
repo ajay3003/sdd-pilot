@@ -44,6 +44,8 @@ public sealed record ApiSignInOpenResult(bool Done, string Message)
     public List<string> Steps { get; init; } = [];
     /// <summary>2026-12-13 (G3): the page was opened in a NEW tab of the dedicated browser, because no open tab could be told to be the signed-in one.</summary>
     public bool NewTab { get; init; }
+    /// <summary>Known gaps 2026-12-14: the first search hit was opened (its page is shown). False when the tester opens it by hand.</summary>
+    public bool HitOpened { get; init; }
 }
 
 public static class ApiSignInRecipes
@@ -100,6 +102,46 @@ public static class ApiSignInRecipes
     public static bool SafeRoute(string? route) =>
         route is { Length: > 0 and <= MaxRouteLength } && route[0] == '/' && !route.StartsWith("//", StringComparison.Ordinal) && !route.Contains('\\')
         && !route.Contains("://", StringComparison.Ordinal) && !route.Any(c => char.IsControl(c) || char.IsWhiteSpace(c));
+
+    /// <summary>
+    /// Known gaps 2026-12-14 (open the first search hit when it isn't a link): where the hit that opens the page with the route parameter may be,
+    /// most specific first — a link to that page, an element with the link role in a result, a button inside a result row (M2LB's PersonTable:
+    /// <c>tr</c> with a click handler and a «Name – Åpne profil» button), the result row itself. A row's click handler cannot be seen in the DOM,
+    /// so the row is the last resort and the page change is confirmed after the click. Resolved with the Browser Companion's own resolver
+    /// (VerifySelectors), which counts visible matches.
+    /// </summary>
+    public static IReadOnlyList<CompanionSelector> ResultHits(string prefix) =>
+    [
+        new() { Kind = CompanionSelectorKind.Css, Value = $"a[href^=\"{prefix.Replace("\"", "", StringComparison.Ordinal)}\"]" },
+        new() { Kind = CompanionSelectorKind.Css, Value = "tbody [role=link], [role=row] [role=link], [role=listitem] [role=link]" },
+        new() { Kind = CompanionSelectorKind.Css, Value = "tbody tr button, [role=row] button" },
+        new() { Kind = CompanionSelectorKind.Css, Value = "tbody tr, [role=row]:not(:has([role=columnheader]))" },
+    ];
+
+    /// <summary>A button whose name says it changes data is never pressed to open a hit.</summary>
+    private static readonly string[] ChangingWords =
+        ["slett", "fjern", "lagre", "send", "godkjenn", "avvis", "avslutt", "endre", "rediger", "delete", "remove", "save", "submit", "approve", "reject", "edit"];
+
+    /// <summary>
+    /// The hit to click among <see cref="ResultHits"/> checks (request order): the first candidate that matches anything decides. It is chosen
+    /// only when it matches exactly ONE visible, enabled element (several hits are never guessed) and, for a button, its name does not say it
+    /// changes data. Null with why otherwise; <see cref="HitChoice.Waiting"/> = nothing shown yet.
+    /// </summary>
+    public static HitChoice ChooseHit(IReadOnlyList<CompanionSelectorCheck> checks)
+    {
+        var first = checks.FirstOrDefault(c => c.MatchCount > 0);
+        if (first is null) return new(null, "no hit was shown", Waiting: true);
+        if (first.MatchCount > 1) return new(null, $"{first.MatchCount} hits were shown and BirkNext does not guess which one");
+        if (!first.Visible || !first.Enabled) return new(null, "the hit is not visible or not enabled");
+        var isButton = string.Equals(first.TagName, "button", StringComparison.OrdinalIgnoreCase) || string.Equals(first.Role, "button", StringComparison.OrdinalIgnoreCase);
+        var name = first.AccessibleName ?? "";
+        if (isButton && ChangingWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            return new(null, "the only button in the hit may change data");
+        return new(first.Selector, null);
+    }
+
+    /// <summary>The hit to click, or why none is clicked.</summary>
+    public sealed record HitChoice(CompanionSelector? Selector, string? Why, bool Waiting = false);
 
     /// <summary>The search term as it is typed: trimmed, 2–80 characters, no control characters; null otherwise.</summary>
     public static string? SafeTerm(string? term)

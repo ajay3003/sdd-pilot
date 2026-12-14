@@ -57,7 +57,10 @@ Target Environments › Authentication › Sign-in per API:
 - Attended: explanation once; one «Open page» per row with a tooltip; «Refresh status» («Reads which APIs the dedicated browser
   has used. It does not sign in.»); header count from the rows.
 - Pages come from source: a page's injected services → the API path each implementation names. A page with a route
-  parameter is reached by searching (Test Data term) and opening the first hit; «Sign in to all remaining» opens each page
+  parameter is reached by searching (Test Data term) and opening the first hit (known gaps: the hit need not be a link —
+  `ApiSignInRecipes.ResultHits` ranks a link to the page, `[role=link]` in a result, a button in a result row, the row itself;
+  the companion's VerifySelectors counts them, exactly ONE hit is clicked (two equal reads, no button whose name changes
+  data) and the profile page is confirmed; otherwise «open the first hit by hand»); «Sign in to all remaining» opens each page
   once. No page known → no button and «No page in the application calls this API. It can't be signed in attended. Use
   Unattended or an API credential.» The name-based guess (`LikelyPage`, Endpoint Discovery page) is gone.
 

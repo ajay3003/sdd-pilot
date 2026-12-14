@@ -43,6 +43,11 @@ public sealed class ApiSignInOpenerTests
         /// <summary>Selector value → found (visible and unique) or not.</summary>
         public Func<CompanionSelector, bool> Finds = s => s.Value.Contains("Søk etter", StringComparison.Ordinal);
         private readonly Dictionary<string, CompanionAutomationResult> _results = [];
+        /// <summary>Known gaps 2026-12-14: what the page shows for each hit candidate (VerifySelectors); per read, so a list can change.</summary>
+        public Func<int, CompanionSelector, CompanionSelectorCheck>? Hits;
+        private int _hitReads;
+        /// <summary>The route a Click on the chosen hit opens in the same tab (null = the click opens nothing).</summary>
+        public string? ClickOpens;
 
         public BrowserCompanionStatus Status(string profileId) => new()
         {
@@ -56,8 +61,18 @@ public sealed class ApiSignInOpenerTests
             {
                 CompanionActionKind.Navigate or CompanionActionKind.OpenTab => true,
                 CompanionActionKind.WaitForVisible or CompanionActionKind.Fill => Finds(command.Selector!) && Pages.Any(p => p.PageId == command.PageId),
+                CompanionActionKind.VerifySelectors => Hits is not null,
+                CompanionActionKind.Click => Hits is not null || Finds(command.Selector!),
                 _ => false,
             };
+            List<CompanionSelectorCheck>? checks = null;
+            if (command.Action == CompanionActionKind.VerifySelectors && Hits is not null)
+            {
+                var read = _hitReads++;
+                checks = [.. command.Selectors!.Select(s => Hits(read, s) with { Selector = s })];
+            }
+            if (command.Action == CompanionActionKind.Click && ClickOpens is not null && Pages.FirstOrDefault(p => p.PageId == command.PageId) is { } clickedIn)
+                Pages = [.. Pages.Select(p => p == clickedIn ? p with { PageId = $"{p.TabKey}-z", Route = ClickOpens } : p)];
             // Navigate reloads the bound tab (same TabKey, a new instance «b», «c», …); OpenTab adds tab t9 on the route.
             if (command.Action == CompanionActionKind.Navigate && Pages.FirstOrDefault(p => p.PageId == command.PageId) is { } bound)
             {
@@ -70,6 +85,7 @@ public sealed class ApiSignInOpenerTests
             {
                 CommandId = command.CommandId, Status = passed ? CriticalE2EStatus.Passed : CriticalE2EStatus.Failed,
                 SanitizedError = passed ? null : "Selector matched 2 elements; it must identify exactly one.",
+                SelectorChecks = checks,
             };
             return new CompanionCommandDispatchResult { Accepted = true, CommandId = command.CommandId };
         }
@@ -90,6 +106,109 @@ public sealed class ApiSignInOpenerTests
 
     private static ApiSignInOpenRequest Request(string route = "/person", string? term = "Anand", string session = Session) =>
         new(session, Profile, Fingerprint, "/api/person", route, term);
+
+    // ── Known gaps 2026-12-14: open the first search hit when it isn't a link ──────────────────────────────────────────────────────────────
+
+    private static ApiSignInOpenRequest ProfileRequest() => Request() with { OpenResult = "/person/" };
+
+    private static readonly string RowButton = ApiSignInRecipes.ResultHits("/person/")[2].Value;
+    private static readonly string Row = ApiSignInRecipes.ResultHits("/person/")[3].Value;
+
+    /// <summary>M2LB's PersonTable after a search with one hit: no link; one row with a click handler and an «Åpne profil» button in it.</summary>
+    private static CompanionSelectorCheck M2lbOneHit(int read, CompanionSelector s) =>
+        s.Value == RowButton ? new() { MatchCount = 1, Visible = true, Enabled = true, TagName = "button", Role = "button", AccessibleName = "Ajay Barn Anand – Åpne profil" }
+        : s.Value == Row ? new() { MatchCount = 1, Visible = true, Enabled = true, TagName = "tr", Role = "row" }
+        : new() { MatchCount = 0 };
+
+    private static Companion SelectorVerifying(Func<int, CompanionSelector, CompanionSelectorCheck> hits, string? clickOpens = "/person/0b1c") =>
+        new() { Capabilities = [CompanionCapabilities.SelectorVerify], Hits = hits, ClickOpens = clickOpens };
+
+    private static ApiSignInOpener HitOpener(Companion companion) =>
+        new(new StatusQuery(Proxy()), companion, NullLogger<ApiSignInOpener>.Instance) { PollInterval = TimeSpan.FromMilliseconds(1), HitPollInterval = TimeSpan.FromMilliseconds(1) };
+
+    [Fact]
+    public async Task A_hit_that_is_a_table_row_with_a_button_inside_is_opened_through_that_button_and_the_profile_page_is_confirmed()
+    {
+        var companion = SelectorVerifying(M2lbOneHit);
+
+        var result = await HitOpener(companion).OpenAsync(ProfileRequest(), CancellationToken.None);
+
+        result.Done.Should().BeTrue(result.Message);
+        result.Message.Should().Be("Searched for «Anand» on /person and opened the first hit in the dedicated browser.");
+        result.Steps.Last().Should().Be("Opened the first hit (/person/0b1c).");
+        result.HitOpened.Should().BeTrue();
+        var click = companion.Sent.Single(c => c.Action == CompanionActionKind.Click);
+        click.Selector!.Value.Should().Be(RowButton, "the button inside the only result row is the most specific candidate that matched");
+        companion.Sent.Count(c => c.Action == CompanionActionKind.VerifySelectors).Should().Be(2, "the hit is chosen on two equal reads in a row");
+        companion.Sent.First(c => c.Action == CompanionActionKind.VerifySelectors).Selectors.Should().BeEquivalentTo(ApiSignInRecipes.ResultHits("/person/"));
+    }
+
+    [Fact]
+    public async Task Several_hits_are_never_guessed_and_the_tester_opens_the_first_by_hand()
+    {
+        var companion = SelectorVerifying((_, s) => s.Value == RowButton ? new() { MatchCount = 3, Visible = true, Enabled = true, TagName = "button" } : new() { MatchCount = 0 });
+
+        var result = await HitOpener(companion).OpenAsync(ProfileRequest(), CancellationToken.None);
+
+        result.Done.Should().BeTrue();
+        result.Message.Should().Be("Searched for «Anand» on /person; open the first hit by hand in that tab.");
+        result.Steps.Last().Should().Be("Did not open a hit: 3 hits were shown and BirkNext does not guess which one.");
+        result.HitOpened.Should().BeFalse("the progress line must not say the hit was opened");
+        companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.Click);
+    }
+
+    [Fact]
+    public async Task A_click_that_opens_no_profile_page_is_not_reported_as_opened()
+    {
+        var companion = SelectorVerifying(M2lbOneHit, clickOpens: null);
+        var opener = new ApiSignInOpener(new StatusQuery(Proxy()), companion, NullLogger<ApiSignInOpener>.Instance)
+        { PollInterval = TimeSpan.FromMilliseconds(1), HitPollInterval = TimeSpan.FromMilliseconds(1), HitOpenWait = TimeSpan.FromMilliseconds(20) };
+
+        var result = await opener.OpenAsync(ProfileRequest(), CancellationToken.None);
+
+        result.Message.Should().Be("Searched for «Anand» on /person; open the first hit by hand in that tab.");
+        result.Steps.Last().Should().Be("Clicked the only hit, but no /person/… page opened.");
+    }
+
+    [Fact]
+    public async Task The_list_shown_before_the_search_is_not_clicked_while_the_hits_still_change()
+    {
+        // First read: the unit list (one row) is still shown; then the search shows two hits.
+        var companion = SelectorVerifying((read, s) => s.Value == RowButton
+            ? new() { MatchCount = read == 0 ? 1 : 2, Visible = true, Enabled = true, TagName = "button" } : new() { MatchCount = 0 });
+
+        var result = await HitOpener(companion).OpenAsync(ProfileRequest(), CancellationToken.None);
+
+        result.Message.Should().Contain("open the first hit by hand");
+        companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.Click);
+    }
+
+    [Fact]
+    public void The_most_specific_candidate_that_shows_anything_decides_and_a_button_that_may_change_data_is_never_pressed()
+    {
+        CompanionSelectorCheck None() => new() { MatchCount = 0 };
+        CompanionSelectorCheck One(string tag, string? name = null, bool visible = true, bool enabled = true) =>
+            new() { Selector = new() { Value = tag }, MatchCount = 1, Visible = visible, Enabled = enabled, TagName = tag, AccessibleName = name };
+
+        ApiSignInRecipes.ChooseHit([None(), None(), None(), None()]).Waiting.Should().BeTrue();
+        ApiSignInRecipes.ChooseHit([One("a"), None(), One("button"), One("tr")]).Selector!.Value.Should().Be("a", "a link to the page wins");
+        ApiSignInRecipes.ChooseHit([None(), One("span"), One("button"), One("tr")]).Selector!.Value.Should().Be("span", "an element with the link role is next");
+        ApiSignInRecipes.ChooseHit([None(), None(), None(), One("tr")]).Selector!.Value.Should().Be("tr", "the row itself is the last resort");
+        ApiSignInRecipes.ChooseHit([None(), None(), One("button", "Slett barn"), One("tr")]).Why.Should().Be("the only button in the hit may change data");
+        ApiSignInRecipes.ChooseHit([None(), None(), One("button", enabled: false), One("tr")]).Why.Should().Be("the hit is not visible or not enabled");
+    }
+
+    [Fact]
+    public async Task A_companion_without_selector_checks_still_follows_only_a_link()
+    {
+        var companion = new Companion { Finds = s => s.Value.Contains("Søk etter", StringComparison.Ordinal) || s.Value.StartsWith("a[href^=", StringComparison.Ordinal) };
+
+        var result = await Opener(Proxy(), companion).OpenAsync(ProfileRequest(), CancellationToken.None);
+
+        result.Message.Should().Be("Searched for «Anand» on /person and opened the first hit in the dedicated browser.");
+        companion.Sent.Single(c => c.Action == CompanionActionKind.Click).Selector!.Value.Should().Be("a[href^=\"/person/\"]");
+        companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.VerifySelectors);
+    }
 
     [Fact]
     public async Task Opens_the_page_in_the_signed_in_tab_waits_for_the_search_box_and_types_the_term()

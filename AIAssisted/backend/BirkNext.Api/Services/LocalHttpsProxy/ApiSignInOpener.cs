@@ -16,7 +16,7 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 /// (Edge's RemoteDebuggingAllowed=0 policy does not apply), no script and no credential crosses it. Fails closed: nothing is sent unless the
 /// proxy session of exactly this environment, session and context fingerprint is running, the environment allows automation (never
 /// Production), a dedicated browser is in use for it (BirkNext started it, or the proxy has seen signed-in traffic) and the companion is
-/// connected. Only a page load and a search box are touched: never a button that changes data. The tester's own sign-in (MFA) is reused;
+/// connected. Only a page load, a search box and the ONE hit of the search are touched: never a button that changes data. The tester's own sign-in (MFA) is reused;
 /// BirkNext never types a credential.
 /// </para>
 /// <para>
@@ -99,17 +99,40 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
             logger.LogInformation("Sign-in per API: opened {Route} and searched for {Api}", request.Route, request.Api);
             if (request.OpenResult is { } prefix && ApiSignInRecipes.SafeRoute(prefix))
             {
-                // 2026-12-14: the page that signs in has a route parameter (a profile page): open the first hit of the search. Only a link to that
-                // page is followed — a navigation, never a button that changes data. Without one, the tester opens it by hand.
-                var hit = new CompanionSelector { Kind = CompanionSelectorKind.Css, Value = $"a[href^=\"{prefix}\"]" };
+                // 2026-12-14: the page that signs in has a route parameter (a profile page): open the first hit of the search. Without one, the
+                // tester opens it by hand.
+                var byHand = new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route}; open the first hit by hand in that tab.") { Steps = steps, NewTab = newTab };
+                if (companion.Status(request.ProfileId).Live.SupportsSelectorVerify)
+                {
+                    // Known gaps 2026-12-14: the hit need not be a link (M2LB: a table row with a click handler and a button inside). The
+                    // companion's resolver counts the ranked candidates; exactly ONE hit is clicked, and the page change is confirmed.
+                    var hitChoice = await FirstHitAsync(request, origin!, loaded.PageId, prefix, cancellationToken).ConfigureAwait(false);
+                    if (hitChoice.Selector is not { } chosen)
+                    {
+                        steps.Add($"Did not open a hit: {hitChoice.Why}.");
+                        return byHand;
+                    }
+                    var clicked = await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Click, chosen, null, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                    if (clicked.Status != CriticalE2EStatus.Passed) return byHand;
+                    var profile = await LoadedPageAsync(request.ProfileId, p => p.TabKey == loaded.TabKey && p.Route.StartsWith(prefix, StringComparison.OrdinalIgnoreCase),
+                        origin!, null, cancellationToken, HitOpenWait).ConfigureAwait(false);
+                    if (profile is null)
+                    {
+                        steps.Add($"Clicked the only hit, but no {prefix}… page opened.");
+                        return byHand;
+                    }
+                    steps.Add($"Opened the first hit ({profile.Route}).");
+                    return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab, HitOpened = true };
+                }
+                // An older companion: only a link to that page is followed.
+                var hit = ApiSignInRecipes.ResultHits(prefix)[0];
                 var shown = await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.WaitForVisible, hit, null, SearchFieldWait, cancellationToken).ConfigureAwait(false);
                 var opened = shown.Status == CriticalE2EStatus.Passed
                     ? await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Click, hit, null, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false)
                     : shown;
-                if (opened.Status != CriticalE2EStatus.Passed)
-                    return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route}; open the first hit by hand in that tab.") { Steps = steps, NewTab = newTab };
+                if (opened.Status != CriticalE2EStatus.Passed) return byHand;
                 steps.Add($"Opened the first hit ({prefix}…).");
-                return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab };
+                return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab, HitOpened = true };
             }
             return new ApiSignInOpenResult(true, $"Opened {request.Route} and searched for «{term}» in {where}.") { Steps = steps, NewTab = newTab };
         }
@@ -171,14 +194,14 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
     }
 
     private async Task<CompanionAutomationResult> SendAsync(ApiSignInOpenRequest request, string origin, string? pageId, CompanionActionKind action, CompanionSelector? selector,
-        string? value, TimeSpan timeout, CancellationToken cancellationToken)
+        string? value, TimeSpan timeout, CancellationToken cancellationToken, List<CompanionSelector>? selectors = null)
     {
         var commandId = $"api-sign-in:{Guid.NewGuid():N}";
         var dispatch = companion.Dispatch(new CompanionAutomationCommand
         {
             CommandId = commandId, RunId = "api-sign-in", FlowId = "api-sign-in", StepId = action.ToString(),
             ProfileId = request.ProfileId, EnvironmentId = request.ProfileId, TargetOrigin = origin, PageId = pageId,
-            Action = action, Selector = selector, Value = value, TimeoutMs = (int)timeout.TotalMilliseconds,
+            Action = action, Selector = selector, Value = value, TimeoutMs = (int)timeout.TotalMilliseconds, Selectors = selectors,
         });
         if (!dispatch.Accepted) return new CompanionAutomationResult { CommandId = commandId, Status = CriticalE2EStatus.Blocked, SanitizedError = dispatch.Message };
         try { return await companion.AwaitResultAsync(commandId, cancellationToken).ConfigureAwait(false); }
@@ -191,18 +214,49 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
 
     /// <summary>The page after the navigation (the same tab's new page instance, or the new tab), on the origin and the route. Null when it does not
     /// come within <see cref="PageLoadWait"/>.</summary>
-    private async Task<BrowserCompanionLivePage?> LoadedPageAsync(string profileId, Func<BrowserCompanionLivePage, bool> which, string origin, string route, CancellationToken cancellationToken)
+    private async Task<BrowserCompanionLivePage?> LoadedPageAsync(string profileId, Func<BrowserCompanionLivePage, bool> which, string origin, string? route, CancellationToken cancellationToken,
+        TimeSpan? wait = null)
     {
-        var attempts = (int)Math.Max(1, PageLoadWait / PollInterval);
+        var attempts = (int)Math.Max(1, (wait ?? PageLoadWait) / PollInterval);
         for (var i = 0; i < attempts; i++)
         {
             var loaded = companion.Status(profileId).Live.LivePages.FirstOrDefault(p => which(p)
-                && string.Equals(p.Origin, origin, StringComparison.OrdinalIgnoreCase) && CriticalE2ERoutes.Matches(route, p.Route));
+                && string.Equals(p.Origin, origin, StringComparison.OrdinalIgnoreCase) && (route is null || CriticalE2ERoutes.Matches(route, p.Route)));
             if (loaded is not null) return loaded;
             await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
         }
         return null;
     }
+
+    /// <summary>
+    /// Known gaps 2026-12-14: reads the ranked hit candidates (<see cref="ApiSignInRecipes.ResultHits"/>) until the search shows something, and
+    /// decides only on two equal reads in a row (the list that was on the page before the search may still be shown on the first one).
+    /// </summary>
+    private async Task<ApiSignInRecipes.HitChoice> FirstHitAsync(ApiSignInOpenRequest request, string origin, string pageId, string prefix, CancellationToken cancellationToken)
+    {
+        var candidates = ApiSignInRecipes.ResultHits(prefix).ToList();
+        var attempts = (int)Math.Max(1, SearchFieldWait / HitPollInterval);
+        string? previous = null;
+        var last = new ApiSignInRecipes.HitChoice(null, "no hit was shown", Waiting: true);
+        for (var i = 0; i < attempts; i++)
+        {
+            var read = await SendAsync(request, origin, pageId, CompanionActionKind.VerifySelectors, null, null, TimeSpan.FromSeconds(5), cancellationToken, candidates).ConfigureAwait(false);
+            if (read.Status != CriticalE2EStatus.Passed || read.SelectorChecks is not { } checks)
+                return new(null, $"the hits could not be read ({Reason(read)})");
+            last = ApiSignInRecipes.ChooseHit(checks);
+            var counts = string.Join(',', checks.Select(c => c.MatchCount));
+            if (!last.Waiting && counts == previous) return last;
+            previous = last.Waiting ? null : counts;
+            await Task.Delay(HitPollInterval, cancellationToken).ConfigureAwait(false);
+        }
+        return last;
+    }
+
+    /// <summary>How long the page the hit opens may take to show after the click.</summary>
+    public TimeSpan HitOpenWait { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Delay between reads of the search hits.</summary>
+    public TimeSpan HitPollInterval { get; init; } = TimeSpan.FromMilliseconds(500);
 
     private static string Reason(CompanionAutomationResult result) => result.SanitizedError ?? result.SafeSummary ?? result.Status.ToString();
 }
