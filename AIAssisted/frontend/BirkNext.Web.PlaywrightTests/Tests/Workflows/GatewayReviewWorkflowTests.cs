@@ -120,7 +120,10 @@ public sealed class GatewayReviewWorkflowTests(ITestOutputHelper output) : IAsyn
                 await Outcome("Anonymous", "health", "Passed");
                 await Assertions.Expect(page.Locator("[data-testid=gw-result][data-kind=UnknownPath]")).ToHaveAttributeAsync("data-outcome", "Passed");
                 await Assertions.Expect(page.Locator("[data-testid=gw-result][data-kind=Correlation]").First).ToHaveAttributeAsync("data-outcome", "Passed");
-                await page.Locator("[data-testid=gw-result][data-kind=Anonymous]").First.GetByTestId("gw-result-calls").ClickAsync();
+                // The anonymous check of the signed-in route «orders» (checks run in route order: health, orders, people — the first
+                // anonymous result is the anonymous route «health», which answers 200 on purpose).
+                await page.Locator("[data-testid=gw-result][data-kind=Anonymous]", new() { HasText = "orders" }).First.GetByTestId("gw-result-calls").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("gw-call")).ToContainTextAsync("/api/orders");
                 await Assertions.Expect(page.GetByTestId("gw-call")).ToContainTextAsync("401");
                 _gateway.Unsafe.Should().Be(0, "Gateway Review sends only GET, HEAD and OPTIONS");
                 return $"{_gateway.Calls} calls to the stand-in; {await page.GetByTestId("gw-count-failed").InnerTextAsync()}";
