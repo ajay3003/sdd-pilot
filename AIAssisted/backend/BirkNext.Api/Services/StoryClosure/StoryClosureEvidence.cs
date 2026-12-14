@@ -50,6 +50,8 @@ public sealed record StoryClosureEvidence
     public string? PipelineMappingLimit { get; init; }
     public List<ClosureTestProject> TestProjects { get; init; } = [];
     public string TestProjectsSource { get; init; } = "Pipeline Review";
+    /// <summary>Further Pipeline Review facts about the test steps (likely failures, results not published, unresolved targets), already as checks.</summary>
+    public List<ClosureCheck> TestExtra { get; init; } = [];
     public List<ClosureTestResult> TestResults { get; init; } = [];
     public ClosureDependencyFacts Dependencies { get; init; } = new();
     public bool ScopeLimitedByUser { get; init; }

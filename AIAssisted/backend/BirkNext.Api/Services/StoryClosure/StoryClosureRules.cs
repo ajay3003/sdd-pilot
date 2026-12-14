@@ -236,6 +236,7 @@ public static partial class StoryClosureRules
             {
                 TestProjectRunKind.Runs => ($"Runs in {t.Pipeline}{trx}", ClosureCheckStatus.Info, $"{t.Project} kjøres i {t.Pipeline}."),
                 TestProjectRunKind.BuiltOnly => ($"Built only in {t.Pipeline}: not run", ClosureCheckStatus.Limited, $"{t.Project} bygges, men kjøres ikke i {t.Pipeline}."),
+                TestProjectRunKind.NotBuiltOrRun => ($"Neither built nor run in {t.Pipeline}", ClosureCheckStatus.Limited, $"{t.Project} bygges ikke og kjøres ikke i {t.Pipeline}."),
                 TestProjectRunKind.OptIn => ($"Runs only on opt-in in {t.Pipeline}{(t.OptInVariable is { Length: > 0 } v ? $" ({v})" : "")}", ClosureCheckStatus.Limited,
                     $"{t.Project} kjøres bare ved opt-in i {t.Pipeline}{(t.OptInVariable is { Length: > 0 } v2 ? $" ({v2})" : "")}."),
                 _ => ($"Not known whether {t.Pipeline} runs it", ClosureCheckStatus.Info, $"Ukjent om {t.Pipeline} kjører {t.Project}."),
@@ -243,6 +244,7 @@ public static partial class StoryClosureRules
             checks.Add(Check(g, $"tests-{Slug(t.Pipeline)}-{Slug(t.Project)}", t.Project, value, status, t.Source, e.CheckedAt, nb,
                 "A test step in the pipeline is configuration, not a result."));
         }
+        checks.AddRange(e.TestExtra);
         var relevant = e.TestResults.Where(r => mergedAt is { } m && r.RunAt is { } at && at >= m).ToList();
         var older = e.TestResults.Count - relevant.Count;
         if (relevant.Count == 0)
@@ -305,7 +307,9 @@ public static partial class StoryClosureRules
             checks.Add(Check(g, "deps-indirect", "Indirect packages", "Not checked: advisories of indirect (transitive) packages are not in the evidence", ClosureCheckStatus.NotVerified,
                 d.Source, d.CheckedAt ?? e.CheckedAt, "Indirekte pakker er ikke sjekket for sårbarheter.", "Run the vulnerability scan of the pipeline, or Dependency Health with an SBOM.",
                 "Open Dependency Review", ClosureLinks.DependencyReview));
-        checks.AddRange(d.Extra);
+        // Dependency Review's supply-chain facts; with the scope limited to these pipelines, version differences in other modules are context.
+        checks.AddRange(d.Extra.Select(x => scopeLimited && x.Id.StartsWith("deps-" + BirkNext.Dependencies.DependencySupplyChainFacts.Areas.InSourceVersions, StringComparison.Ordinal)
+            && x.Status == ClosureCheckStatus.Limited ? x with { Status = ClosureCheckStatus.Info, Detail = (x.Detail is { Length: > 0 } dd ? dd + " " : "") + "Outside the story's scope." } : x));
     }
 
     // ── 6. Manual testing needed? ─────────────────────────────────────────────────────────────────────────────────────────────────────────

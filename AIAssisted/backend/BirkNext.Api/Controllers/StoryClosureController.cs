@@ -19,6 +19,7 @@ public sealed class StoryClosureController(StoryClosureService service, ILogger<
     private string Actor => User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "Local user (this PC)";
 
     [HttpPost("check")]
+    [BirkNext.Api.Filters.ProductionNotShown] // a read: file names, package versions and pipeline names from the snapshot go through the production rule
     public async Task<ActionResult<StoryClosureResult>> Check([FromBody] StoryClosureRequest request, CancellationToken ct)
     {
         if (request.WorkItemId <= 0) return BadRequest(new { message = "Enter the user story's work item id." });

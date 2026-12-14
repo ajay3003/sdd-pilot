@@ -74,7 +74,7 @@ public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourc
             sourceFacts = new ClosureSourceFacts(snapshot.Archive.FileName, snapshot.AnalyzedAt, snapshot.Commit,
                 snapshot.TargetIndex is { FileInventoryComplete: true } index ? index.Files.Select(f => f.RelativePath).ToList() : null, contains, detail);
         }
-        var (projects, testSource) = await testFacts.ForAsync(new ClosurePipelineTestQuery(review, runs, env, snapshot?.Id), ct);
+        var (projects, testSource, testExtra) = await testFacts.ForAsync(new ClosurePipelineTestQuery(review, runs, env, snapshot?.Id), ct);
         var dependencies = await dependencyFacts.ForAsync(new ClosureDependencyQuery(snapshot, paths), ct);
         var decision = decisions.Get(request.WorkItemId);
         var created = request.ProjectKey is { Length: > 0 } key ? await CreatedCasesAsync(key, ct) : new Dictionary<string, string>();
@@ -83,7 +83,7 @@ public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourc
         {
             WorkItemId = request.WorkItemId, WorkItem = story.WorkItem, AdoSource = connection.Source, AdoConnected = connection.Connected,
             AdoError = connection.Connected ? story.Error : null, CheckedAt = now, PullRequests = story.PullRequests, Source = sourceFacts, Pipelines = runs,
-            PipelineMappingLimit = limit, TestProjects = projects, TestProjectsSource = testSource, TestResults = request.TestResults, Dependencies = dependencies,
+            PipelineMappingLimit = limit, TestProjects = projects, TestProjectsSource = testSource, TestExtra = testExtra, TestResults = request.TestResults, Dependencies = dependencies,
             ScopeLimitedByUser = decision?.Limited == true, ScopeLimitedAt = decision?.Limited == true ? decision.At : null, CreatedCases = created,
         });
     }

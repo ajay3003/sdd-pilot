@@ -18,7 +18,7 @@ vulnerability fix). The page gathers the same facts and gives **one verdict**: R
   - Switched off, the row disappears and the Change Traceability tab is hidden. A deep link shows only «Story closure check is turned off» with
     *Open Feature Visibility*, and nothing is read.
 - **Language:** the page is in English, like Change Traceability. The Azure DevOps comment and the Teknisk testing cases are in Norwegian. The
-  user guide is in Norwegian: the GuideProject card `#story-closure` and the GuideHowTo journey `#tt-story-closure` «Sjekk om en brukerhistorie
+  user guide is in Norwegian: the GuideProject card `#story-closure` and the GuideHowTo journey 20 `#tt-story-closure` «Sjekk om en brukerhistorie
   kan lukkes».
 
 ## The verdict
@@ -50,17 +50,27 @@ shows its **source** and **Checked** time, and the StatusSummary note shows the 
 | 7 | Suggested technical test cases | TC01… from the facts (pipeline green after merge, TRX published, built-only projects, vulnerability scan, other modules, smoke test, functional). | — | Created only after a kit confirm, in one technical testplan «Lukkesjekk US {id} – {title}» (idempotent `CreationRequestId story-closure:{id}`). Each case has Origin `story-closure|{key}`, so it is **never duplicated**; a re-check marks it «In Teknisk testing». |
 | 8 | Comment for Azure DevOps | Norwegian: Vurdering, «Bekreftet:», «Rapportert av utvikler (ikke verifisert av BirkNext):», «Åpne punkter:», Manuell testing, the suggested cases, Omfang. | — | Copy only (kit `CopyText`); never posted. |
 
-## Extension points (parallel jobs)
+## Pipeline Review and Dependency Review facts (wired after rebase onto 224002cb)
 
-- **Pipeline Review (prtests job):** `IClosurePipelineTestFacts` (`backend/BirkNext.Api/Services/StoryClosure/StoryClosureFactSources.cs`).
-  - Today: `PipelineReviewClosureTestFacts` reads `ReviewedTest` (a condition → OptIn).
-  - Swap the registration in `Program.cs` to supply which test projects each pipeline runs, built-only / opt-in projects and TRX publishing
-    (`ClosureTestProject.Kind`, `PublishesTrx`, `OptInVariable`). The rules already turn these into checks and TC proposals.
-- **Dependency Review (drgaps job):** `IClosureDependencyFacts`. Today: `DependencyReviewClosureFacts`.
-  - In-source version differences, transitive advisory coverage (`IndirectChecked`), NoWarn / TreatWarningsAsErrors / NuGetAudit findings and
-    ignore-file entries plug in as `ClosureDependencyFacts.Extra` (ready-made `ClosureCheck`s in group `dependencies`) or through the existing
-    fields.
-  - Extra checks count in the verdict like any other.
+### Pipeline Review: `PipelineReviewClosureTestFacts.FromTestRuns`
+
+- Reads `PipelineReviewResult.TestRuns` (`PipelineTestRunSummary`) for each pipeline that touches the change. Runs → Info; BuiltNotRun → Limit
+  «Built only»; NotBuiltOrRun → Limit «Neither built nor run»; OptIns → Limit «Runs only on opt-in (VAR=value)».
+- TRX publishing comes from `ResultsPublished` and the results-not-published/not-produced observations.
+- The other `PipelineTestRunReadiness.Facts` become rows in «Automated tests». «Test step likely fails» is a Blocker → **Failed** → Not ready.
+  Results not published / unresolved targets / a solution without tests → Limit.
+- Evidence analysed before CI/CD v5 falls back to the review's test steps.
+
+### Dependency Review: `DependencyReviewClosureFacts.WithSupplyChain`
+
+- Reads the newest Dependency Review run for the imported snapshot (`PrimarySnapshotId`, otherwise the newest run).
+- `DependencySupplyChainFacts.For(result)` becomes rows in «Vulnerabilities and dependencies»: in-source versions, indirect packages, build
+  settings (NoWarn / TreatWarningsAsErrors / NuGetAudit) and ignore files. These are never a Blocker; «not known» is a Limit.
+- The review's indirect-packages fact replaces the Dependency Health «Indirect packages» row.
+- With the scope limited, in-source version differences become Info.
+- No review run gives one «Supply-chain checks: Not verified» row with *Open Dependency Review*.
+- Both sources stay interfaces (`IClosurePipelineTestFacts`, `IClosureDependencyFacts`) registered in `Program.cs`.
+- `POST api/story-closure/check` carries `[ProductionNotShown]`. Snapshot-derived names, versions and pipelines go through the production rule.
 
 ## M2LB example mapping (the manual review → the check)
 

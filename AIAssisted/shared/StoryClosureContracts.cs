@@ -164,7 +164,7 @@ public sealed record ClosurePipelineRun
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum TestProjectRunKind { Runs, BuiltOnly, OptIn, Unknown }
+public enum TestProjectRunKind { Runs, BuiltOnly, OptIn, Unknown, NotBuiltOrRun }
 
 /// <summary>A test project a pipeline runs, builds only or runs on opt-in. Today from Pipeline Review's test steps; the Pipeline Review
 /// test-project facts (which projects run, built-only and opt-in, TRX publishing) plug in through IClosurePipelineTestFacts.</summary>
