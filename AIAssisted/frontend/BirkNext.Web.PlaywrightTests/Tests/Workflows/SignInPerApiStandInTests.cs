@@ -245,7 +245,7 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 return $"run {run["outcome"]} {run["status"]} · Person {personState}";
             });
 
-            await steps.RunAsync("Authentication → Sign-in per API: Person not signed in; «Open in dedicated browser» says it opens /person and searches the Test Data term", async () =>
+            await steps.RunAsync("Authentication → Sign-in per API: Person not signed in; «Open page» says (tooltip) it opens /person and searches the Test Data term", async () =>
             {
                 await TargetEnvironmentSettingsPage.OpenAsync(page);
                 await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Authentication");
@@ -257,18 +257,18 @@ public sealed class SignInPerApiStandInTests(ITestOutputHelper output) : IAsyncL
                 var open = person.GetByTestId("awf-api-open");
                 await Assertions.Expect(open).ToHaveAttributeAsync("data-route", "/person");
                 await Assertions.Expect(open).ToHaveAttributeAsync("data-search", term);
-                await Assertions.Expect(person.GetByTestId("awf-api-open-what")).ToHaveTextAsync($"Opens /person and searches for «{term}»");
-                // The search info stands out: the Info box (kit Alert) holds «Search: <term>», what BirkNext does and the fallback.
-                var box = person.GetByTestId("awf-api-search-info");
-                await Assertions.Expect(box).ToHaveClassAsync(new Regex(@"\bui-alert-info\b"));
-                await Assertions.Expect(box.GetByTestId("awf-api-search-chip")).ToHaveTextAsync($"Search: {term}");
-                await Assertions.Expect(box.GetByTestId("awf-api-assist-advice")).ToContainTextAsync("checked automatically");
-                await Assertions.Expect(box.GetByTestId("awf-api-fallback")).ToHaveTextAsync($"If the automatic search can't run: search for «{term}» on /person yourself, in the tab you signed in with.");
+                // 2026-12-14 (compact rows, intent changed): what «Open page» does is its tooltip; the explanation is once at the top of the step and
+                // «Refresh status» only re-reads. The per-row Info box (term chip, advice, fallback) is gone.
+                await Assertions.Expect(open).ToHaveTextAsync("Open page");
+                await Assertions.Expect(open).ToHaveAttributeAsync("title", new Regex($"opens /person and searches for «{Regex.Escape(term)}»"));
+                await Assertions.Expect(person.GetByTestId("awf-api-search-info")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.GetByTestId("awf-api-check")).ToHaveTextAsync("Refresh status");
+                await Assertions.Expect(page.GetByTestId("awf-api-count")).ToContainTextAsync("not signed in");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "signin-01-person-not-signed-in.png"), FullPage = true });
                 return $"Person Refused (401), not signed in · term «{term}» · {Flat(await page.GetByTestId("awf-api-term-source").InnerTextAsync())} · tooltip «{await open.GetAttributeAsync("title")}»";
             });
 
-            await steps.RunAsync("One click with two tabs open: /person opens and the search runs in the tab the tester signed in with; Person flips to «Signed in» without Check sign-ins", async () =>
+            await steps.RunAsync("One click with two tabs open: /person opens and the search runs in the tab the tester signed in with; Person flips to «Signed in» without Refresh status", async () =>
             {
                 var person = page.Locator("[data-testid=awf-api][data-api='/api/person']");
                 var before = checksPressed;

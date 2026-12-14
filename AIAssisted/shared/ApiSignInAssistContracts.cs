@@ -19,14 +19,22 @@ public sealed record ApiSignInRecipe
     public bool Search { get; init; }
     /// <summary>The operation the action makes the application call («SearchBarn»), as a note; null when none is known.</summary>
     public string? Operation { get; init; }
+    /// <summary>2026-12-14: after the search, open the first hit whose link starts with this path («/person/»): the page that signs in is a
+    /// profile page with a route parameter. Null = the page itself signs in.</summary>
+    public string? OpenResult { get; init; }
+
+    /// <summary>The same page opened the same way: «Sign in to all remaining» opens it once for every API it signs in to.</summary>
+    public string Key => $"{Route}|{Search}|{OpenResult}";
 
     /// <summary>«opens /person and searches for «Anand»» or «opens /autorisasjon».</summary>
-    public string Describe(string? term) => Search && term is { Length: > 0 } ? $"opens {Route} and searches for «{term}»" : $"opens {Route}";
+    public string Describe(string? term) => Search && term is { Length: > 0 }
+        ? $"opens {Route} and searches for «{term}»{(OpenResult is not null ? " and opens the first hit" : "")}"
+        : $"opens {Route}";
 }
 
 /// <summary>«Open in the dedicated browser» for one API: the page and, for a search, the term. The backend drives only the dedicated browser of
 /// the running proxy session of this environment, through the paired Browser Companion. No credential is sent or returned.</summary>
-public sealed record ApiSignInOpenRequest(string SessionId, string ProfileId, string ContextFingerprint, string Api, string Route, string? SearchTerm = null);
+public sealed record ApiSignInOpenRequest(string SessionId, string ProfileId, string ContextFingerprint, string Api, string Route, string? SearchTerm = null, string? OpenResult = null);
 
 /// <summary>What happened in the dedicated browser, in plain words. <see cref="Done"/> = the page was opened (and the term typed); the sign-in
 /// itself is seen by «Check sign-ins», never claimed here.</summary>
@@ -41,6 +49,9 @@ public sealed record ApiSignInOpenResult(bool Done, string Message)
 public static class ApiSignInRecipes
 {
     public const int MinTermLength = 2, MaxTermLength = 80, MaxRouteLength = 200;
+
+    /// <summary>2026-12-14: an API no page of the application calls (by source) — no page is invented for it.</summary>
+    public const string NoPage = "No page in the application calls this API. It can't be signed in attended. Use Unattended or an API credential.";
 
     /// <summary>
     /// Where a page's main search box is, most specific first; the first that matches exactly ONE visible field is used (an ambiguous
@@ -63,6 +74,14 @@ public static class ApiSignInRecipes
     {
         if (area.State is ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded) return null;
         if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var target)) return null;
+        // 2026-12-14: the page read from the application's source wins; a page with a parameter is reached by a search and its first hit.
+        if (area.SignInRoute is { } route)
+        {
+            if (area.SearchRoute is { } search)
+                return SafeRoute(search) && route.IndexOf('{') is > 0 and var cut && SafeRoute(route[..cut])
+                    ? new ApiSignInRecipe { Api = area.Path, Route = search, Search = true, OpenResult = route[..cut] } : null;
+            return SafeRoute(route) ? new ApiSignInRecipe { Api = area.Path, Route = route } : null;
+        }
         var op = ApiSignInActions.Pick(area.Operations);
         // Another operation's page is the last resort: «GetBarn» is called on /person/{id}, which is not where a search starts.
         var page = op?.Page ?? area.Page ?? area.Operations.Select(o => o.Page).FirstOrDefault(p => p is not null);

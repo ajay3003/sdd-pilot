@@ -316,3 +316,9 @@ public static class RuntimeAuthenticationPolicy
         _ => "Auto",
     };
 }
+
+/// <summary>2026-12-14 (Sign-in per API, Unattended): get a token for every API of the environment, as the validated unattended login. No secret.</summary>
+public sealed record UnattendedApiSignInRequest(string EnvironmentId, string? EnvironmentType, string TargetUrl);
+
+/// <summary>One API's unattended sign-in: signed in as the test identity, blocked with the engine's reason, or no sign-in needed. Never a token.</summary>
+public sealed record UnattendedApiSignInResult(string Name, string Path, bool SignedIn, bool NoSignInNeeded, string? Identity, string? Reason);

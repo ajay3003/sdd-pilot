@@ -86,11 +86,17 @@ public sealed class ApiReviewCapabilitiesTests
     }
 
     [Fact]
-    public void SelectedUnattendedOrNone_NeverRunsActiveChecks_EvenWithALiveContext()
+    /// <remarks>2026-12-14 (common sign-in engine, intent changed): Unattended used to be NotAvailable whatever the live answer («not API
+    /// credentials»). Its active checks now follow the engine's live answer for Unattended: Ready when it signs in, the engine's reason when not.
+    /// None still never runs them.</remarks>
+    public void SelectedNone_NeverRunsActiveChecks_AndUnattendedFollowsTheEnginesLiveAnswer()
     {
         var live = Live(AuthenticatedApiContextStatus.Available, authenticated: true);
-        var unattended = new RuntimeAuthenticationResolution { Effective = RuntimeAuthenticationMode.Unattended, State = RuntimeAuthenticationState.Unsupported };
-        Cap(Evaluate(Protected(), live, unattended), ApiReviewCapabilities.Active).State.Should().Be(ApiReviewCapabilityState.NotAvailable);
+        var unattended = new RuntimeAuthenticationResolution { Effective = RuntimeAuthenticationMode.Unattended, State = RuntimeAuthenticationState.Authenticated };
+        Cap(Evaluate(Protected(), live, unattended), ApiReviewCapabilities.Active).State.Should().Be(ApiReviewCapabilityState.Ready);
+        var blocked = Cap(Evaluate(Protected(), live with { AuthenticatedApi = false, Reason = "Blocked by Entra: MFA registration." }, unattended), ApiReviewCapabilities.Active);
+        blocked.State.Should().Be(ApiReviewCapabilityState.AuthenticationRequired, "never greener than the engine's answer");
+        blocked.Detail.Should().Contain("Blocked by Entra: MFA registration.");
         var none = new RuntimeAuthenticationResolution { Effective = RuntimeAuthenticationMode.None, State = RuntimeAuthenticationState.NotRequired };
         var skipped = Cap(Evaluate(Protected(), live, none), ApiReviewCapabilities.Active);
         skipped.State.Should().Be(ApiReviewCapabilityState.NotSelected);

@@ -181,7 +181,7 @@ public sealed class ApiSignInAssistTests
 
         h.Checks.Should().Be((int)(ApiSignInPolling.Limit / ApiSignInPolling.Interval), "bounded: at most one read per interval for 60 s");
         assistant.Progress["/api/person"].State.Should().Be(ApiSignInStepState.Failed);
-        assistant.Progress["/api/person"].Text.Should().Contain("after 60 s").And.Contain("press Check sign-ins");
+        assistant.Progress["/api/person"].Text.Should().Contain("after 60 s").And.Contain("press Refresh status");
     }
 
     [Fact]

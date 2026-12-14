@@ -52,9 +52,11 @@ public sealed class ApiSignInStepTests : BunitContext
         all.Single(a => a.Name == "Person").Operations.Select(o => (o.Name, o.Calls)).Should().Equal(("searchBarn", 2), ("getBarn", 0));
         var skole = all.Single(a => a.Name == "Skole");
         skole.State.Should().Be(ApiSignInState.NotSignedIn);
-        skole.Action.Should().Be("On /skole: open one item — the application then calls getSkolerapporter");
-        skole.Advice.Should().StartWith("Not signed in yet.").And.Contain("Check sign-ins").And.NotContain("do what calls");
-        skole.Advice.Should().Contain("dedicated browser").And.Contain("tab you signed in with");
+        // 2026-12-14 (intent changed: no guessed pages): Endpoint Discovery knows the API, not the page that calls it; /skole was made up from the
+        // API's name. Now no page, no action and the plain «can't be signed in attended» text.
+        skole.Page.Should().BeNull();
+        skole.Action.Should().BeNull();
+        skole.Advice.Should().StartWith("Not signed in yet.").And.Contain(ApiSignInRecipes.NoPage);
     }
 
     private IRenderedComponent<AuthenticationWorkflowPanel> Panel(IReadOnlyList<ApiSignInArea> apis, bool busy = false, Action? onCheck = null)

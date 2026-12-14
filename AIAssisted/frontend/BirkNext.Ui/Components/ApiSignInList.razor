@@ -1,0 +1,67 @@
+@* ApiSignInList (kit, 2026-12-14, common sign-in engine): which APIs a tool can sign in to, one compact row each — name, where it is, its live
+   state and at most one action with a tooltip; the longer text sits behind the row's «Details». The explanation is shown ONCE above the rows,
+   the primary actions right under it (setup above the action), and the header count is computed from the rows (NeedsSignIn), so the two never
+   disagree. Rows keep their order and identity between renders (no flicker). Domain-free. *@
+<section class="@UiClass.Join("ui-api-signin", Class)" aria-label="@Title" @attributes="AdditionalAttributes">
+    <header class="ui-api-signin-head">
+        <span class="ui-api-signin-title">@Title</span>
+        <Tag Color="@(Pending == 0 ? UiColor.Success : UiColor.Warning)" data-testid="ui-api-signin-count">@CountText</Tag>
+    </header>
+    @if (Explanation is { Length: > 0 })
+    {
+        <p class="ui-api-signin-explanation" data-testid="ui-api-signin-explanation">@Explanation</p>
+    }
+    @if (Actions is not null)
+    {
+        <div class="ui-api-signin-actions" data-testid="ui-api-signin-actions">@Actions</div>
+    }
+    @if (Rows.Count == 0)
+    {
+        <p class="ui-api-signin-empty" data-testid="ui-api-signin-empty">@EmptyText</p>
+    }
+    else
+    {
+        <ul class="ui-api-signin-rows" role="list">
+            @foreach (var row in Rows)
+            {
+                <li @key="row.Key" class="ui-api-signin-row" data-testid="ui-api-signin-row" data-api="@row.Key" data-needs-sign-in="@(row.NeedsSignIn ? "true" : "false")">
+                    <span class="ui-api-signin-name">@row.Name@if (row.Path is { Length: > 0 }) {<span class="ui-api-signin-path"> @row.Path</span>}</span>
+                    <Tag Color="@row.Tone" data-testid="ui-api-signin-state">@row.StateText</Tag>
+                    @if (row.ActionLabel is { Length: > 0 } label)
+                    {
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Title="@(row.ActionDisabledReason ?? row.ActionTooltip)" Disabled="@(row.ActionDisabledReason is { Length: > 0 })"
+                                OnClick="() => RowAction.InvokeAsync(row.Key)" data-testid="ui-api-signin-action">@label</Button>
+                    }
+                    @if (row.Note is { Length: > 0 }) { <span class="ui-api-signin-note" data-testid="ui-api-signin-note">@row.Note</span> }
+                    @if (row.Details is { Length: > 0 })
+                    {
+                        <Details Summary="Details" Quiet="true" SummaryClass="ui-api-signin-details" data-testid="ui-api-signin-details"><p>@row.Details</p></Details>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Sign-in per API";
+    [Parameter, EditorRequired] public IReadOnlyList<ApiSignInListRow> Rows { get; set; } = [];
+    /// <summary>What the rows mean and what to do, shown once above them.</summary>
+    [Parameter] public string? Explanation { get; set; }
+    /// <summary>The primary actions («Sign in to all remaining (3)», «Refresh status»), between the explanation and the rows.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public EventCallback<string> RowAction { get; set; }
+    [Parameter] public string EmptyText { get; set; } = "No API is known yet.";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>Rows that still need a sign-in: the header count.</summary>
+    public int Pending => Rows.Count(r => r.NeedsSignIn);
+
+    private string CountText => Pending switch
+    {
+        0 => Rows.Count == 0 ? "No APIs" : "All APIs ready",
+        1 => "1 API not signed in",
+        var n => $"{n} APIs not signed in",
+    };
+}

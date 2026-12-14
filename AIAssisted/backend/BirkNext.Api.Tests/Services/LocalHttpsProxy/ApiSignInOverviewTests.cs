@@ -49,7 +49,12 @@ public sealed class ApiSignInOverviewTests
         ApiSignInActions.Verb("GET /api/autorisasjon/v1/users/x/accesses").Should().Be("use the page");
         ApiSignInActions.Verb("getSkolerapporter").Should().Be("open one item");
         ApiSignInActions.Verb("followUpList").Should().Be("open a list");
-        list.Single(a => a.Name == "Skole").Advice.Should().Contain("HTTP 401").And.Contain("role does not include this API").And.Contain($"https://{Host}/skole", "a likely page when it was never called");
+        // 2026-12-14 (intent changed: no guessed pages): Skole was never called on a page and no source page is known, so no page is made up
+        // from its name (it used to say https://host/skole); it says it can't be signed in attended.
+        var skole = list.Single(a => a.Name == "Skole");
+        skole.Advice.Should().Contain("HTTP 401").And.Contain("role does not include this API").And.Contain(ApiSignInRecipes.NoPage).And.NotContain($"https://{Host}/skole");
+        skole.Page.Should().BeNull();
+        ApiSignInRecipes.For(skole, $"https://{Host}/").Should().BeNull("no page known → no button");
         list.Should().NotContain(a => a.Path.Contains("framework") || a.Path.Contains("appsettings"), "pages, files and settings are not APIs");
     }
 

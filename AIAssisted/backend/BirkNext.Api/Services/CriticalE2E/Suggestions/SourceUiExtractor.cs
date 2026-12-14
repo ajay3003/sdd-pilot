@@ -135,10 +135,15 @@ public static partial class SourceUiExtractor
             .GroupBy(f => f.Path[..^3], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Content, StringComparer.OrdinalIgnoreCase);
         var pages = new List<SourceUiPage>();
         var failed = new List<string>();
+        var serviceApis = BirkNext.Api.Services.SignIn.ApiSignInSourcePages.ServiceApis(codeFiles ?? []);
         foreach (var file in uiFiles.OrderBy(f => f.Path, StringComparer.Ordinal).Take(MaxPages))
         {
             // One file the extractor cannot read never erases the facts of every other page: it is named as a limitation instead.
-            try { pages.Add(Page(file, codeBehind.GetValueOrDefault(file.Path), models)); }
+            try
+            {
+                var page = Page(file, codeBehind.GetValueOrDefault(file.Path), models);
+                pages.Add(page with { ApiUses = BirkNext.Api.Services.SignIn.ApiSignInSourcePages.ApiUses(file, codeBehind.GetValueOrDefault(file.Path), serviceApis) });
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { failed.Add($"{file.Path.Replace('\\', '/')}({ex.GetType().Name})"); }
         }
         pages = Compose(pages);
@@ -175,6 +180,7 @@ public static partial class SourceUiExtractor
         var messages = page.Messages.ToList();
         var limitations = page.Limitations.ToList();
         var composed = new List<string>();
+        var apiUses = page.ApiUses.ToList();
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { page.File };
         void Visit(SourceUiPage host, int depth, bool conditional, bool repeated)
         {
@@ -208,13 +214,14 @@ public static partial class SourceUiExtractor
                     });
                 }
                 messages.AddRange(component.Messages.Select(m => m with { Conditional = m.Conditional || c }));
+                apiUses.AddRange(component.ApiUses.Where(u => !apiUses.Any(h => string.Equals(h.ApiPath, u.ApiPath, StringComparison.OrdinalIgnoreCase))));
                 Visit(component, depth + 1, c, r);
             }
         }
         Visit(page, 0, false, false);
         if (composed.Count == 0) return page;
         limitations.Insert(0, $"Includes {composed.Count} composed component(s): {string.Join(", ", composed.Select(System.IO.Path.GetFileNameWithoutExtension))}. Their parameters are not evaluated.");
-        return page with { Controls = controls, Forms = forms, Messages = messages, ComposedFrom = composed, Limitations = limitations };
+        return page with { Controls = controls, Forms = forms, Messages = messages, ComposedFrom = composed, Limitations = limitations, ApiUses = apiUses };
     }
 
     internal static Dictionary<string, Dictionary<string, PropertyRules>> ModelRules(IReadOnlyList<SourceFile> codeFiles)

@@ -515,7 +515,8 @@
                                                  Busy="@(_authBusy ?? (_isDetecting ? AuthenticationSettingsChecks.CheckActionId : null))"
                                                  OnAction="RunAuthWorkflowActionAsync" OnModeChanged="SetAuthMode" OnDecide="DecideAdoptionAsync"
                                                  ApiSignIns="_apiSignIns" ApiSignInsBusy="_apiSignInsBusy" OnCheckApiSignIns="CheckApiSignInsAsync"
-                                                 ApiSignInAssist="@(_apiSignIns is null ? null : ApiSignInAssist)" />
+                                                 ApiSignInAssist="@(_apiSignIns is null ? null : ApiSignInAssist)"
+                                                 UnattendedApiSignIns="@(_unattendedApiSignInsFor == CurrentProfile?.Id ? _unattendedApiSignIns : null)" UnattendedApiSignInsBusy="_unattendedApiSignInsBusy" OnGetUnattendedTokens="GetUnattendedTokensAsync" />
                     @* 2026-12-10 (user: «why 2 panels when Unattended auth can use Authentication panel»): the unattended login setup lives here,
                        under «Unattended authentication» — no separate System Settings page. *@
                     @if (_authMode == AuthenticationMode.Unattended && ServiceProvider.GetService(typeof(IBrowserAuthenticationApiService)) is not null)
@@ -3113,6 +3114,31 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         if (_apiSignIns is not null && CurrentProfile is { } profile)
             await ApiSignInAssist.LoadTermAsync(profile.Id, profile.EnvironmentType.ToString(), async () =>
                 ServiceProvider.GetService<ITestDataApiService>() is { } testData ? (await testData.ResourcesAsync()).Resources : null);
+    }
+
+    // ── Sign-in per API, Unattended (2026-12-14): the common sign-in engine gets a token per API as the test account ─────────────────
+    private IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult>? _unattendedApiSignIns;
+    private string? _unattendedApiSignInsFor;
+    private bool _unattendedApiSignInsBusy;
+
+    private async Task GetUnattendedTokensAsync()
+    {
+        if (_unattendedApiSignInsBusy || CurrentProfile is not { } profile || CurrentTargetUrl is not { Length: > 0 } target
+            || ServiceProvider.GetService<IRuntimeAuthenticationApiService>() is not { } api) return;
+        _unattendedApiSignInsBusy = true;
+        StateHasChanged();
+        try
+        {
+            var asked = profile.Id;
+            var results = await api.UnattendedApiSignInsAsync(new(profile.Id, profile.EnvironmentType.ToString(), target));
+            // An answer for an environment the tester has since left is dropped (never shown under another one).
+            if (CurrentProfile?.Id == asked) { _unattendedApiSignIns = results ?? []; _unattendedApiSignInsFor = asked; }
+        }
+        finally
+        {
+            _unattendedApiSignInsBusy = false;
+            if (!_disposed) await InvokeAsync(StateHasChanged);
+        }
     }
 
     // ── Sign-in per API: «Open in dedicated browser» (2026-12-13) ──────────────────────────────────────────────────────────

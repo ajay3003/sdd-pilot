@@ -136,21 +136,25 @@ public sealed class ApiSignInAssistant(
         if (Busy || session() is not { } request) return;
         var todo = areas.Select(a => (Area: a, Recipe: RecipeFor(a))).Where(x => x.Recipe is not null).ToList();
         if (todo.Count == 0) return;
+        // 2026-12-14: one page signs in to several APIs (a profile page calls Person, Hendelse, Tjeneste …): each page is opened once.
+        var byPage = todo.GroupBy(t => t.Recipe!.Key, StringComparer.Ordinal).ToList();
         Busy = true;
         Stop();
         try
         {
-            foreach (var (area, recipe) in todo)
+            foreach (var group in byPage)
             {
+                var (area, recipe) = group.First();
                 var term = recipe!.Search ? ApiSignInRecipes.SafeTerm(Term) : null;
-                _progress[area.Path] = new(ApiSignInStepState.Working, $"Opening {recipe.Route} in the dedicated browser…");
+                foreach (var (a, _) in group) _progress[a.Path] = new(ApiSignInStepState.Working, $"Opening {recipe.Route} in the dedicated browser…");
                 await changed();
                 ApiSignInOpenResult result;
-                try { result = await open(new ApiSignInOpenRequest(request.SessionId, request.ProfileId, request.ContextFingerprint, area.Path, recipe.Route, term)); }
+                try { result = await open(new ApiSignInOpenRequest(request.SessionId, request.ProfileId, request.ContextFingerprint, area.Path, recipe.Route, term, recipe.OpenResult)); }
                 catch (Exception) { result = new ApiSignInOpenResult(false, "BirkNext could not reach the dedicated browser. Open the page by hand (Copy); the sign-in is checked automatically."); }
-                _progress[area.Path] = result.Done
-                    ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»")}{(result.NewTab ? " in a new tab" : "")} — waiting for {area.Path}…")
-                    : new(ApiSignInStepState.Failed, result.Message);
+                foreach (var (a, _) in group)
+                    _progress[a.Path] = result.Done
+                        ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»{(recipe.OpenResult is not null ? " and opened the first hit" : "")}")}{(result.NewTab ? " in a new tab" : "")} — waiting for {a.Path}…")
+                        : new(ApiSignInStepState.Failed, result.Message);
                 await changed();
             }
         }
@@ -181,7 +185,7 @@ public sealed class ApiSignInAssistant(
                 if (decision == ApiSignInWatch.TimedOut)
                     foreach (var api in apis.Where(a => _progress.TryGetValue(a, out var p) && p.State is ApiSignInStepState.Waiting or ApiSignInStepState.Working))
                         _progress[api] = new(ApiSignInStepState.Failed,
-                            $"Not signed in to {api} after {ApiSignInPolling.Limit.TotalSeconds:0} s. Do it by hand in the dedicated browser (the tab you signed in with), then press Check sign-ins.");
+                            $"Not signed in to {api} after {ApiSignInPolling.Limit.TotalSeconds:0} s. Do it by hand in the dedicated browser (the tab you signed in with), then press Refresh status.");
                 await changed();
                 if (decision != ApiSignInWatch.Continue) break;
             }

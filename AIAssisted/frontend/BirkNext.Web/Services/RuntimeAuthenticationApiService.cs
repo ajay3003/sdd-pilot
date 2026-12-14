@@ -9,6 +9,10 @@ namespace BirkNext.Web.Services;
 public interface IRuntimeAuthenticationApiService
 {
     Task<IReadOnlyList<RuntimeAuthenticationResolution>?> ResolveAsync(IReadOnlyList<RuntimeAuthenticationRequest> requests, CancellationToken ct = default);
+
+    /// <summary>2026-12-14: a token for every API as the unattended login (Sign-in per API, Unattended); null when the backend did not answer.</summary>
+    Task<IReadOnlyList<UnattendedApiSignInResult>?> UnattendedApiSignInsAsync(UnattendedApiSignInRequest request, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<UnattendedApiSignInResult>?>(null);
 }
 
 public sealed class RuntimeAuthenticationApiService(HttpClient http) : IRuntimeAuthenticationApiService
@@ -21,6 +25,16 @@ public sealed class RuntimeAuthenticationApiService(HttpClient http) : IRuntimeA
         {
             var response = await http.PostAsJsonAsync("api/runtime-authentication/resolve", new RuntimeAuthenticationResolveRequest([.. requests]), Json, ct);
             return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<List<RuntimeAuthenticationResolution>>(Json, ct) : null;
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return null; }
+    }
+
+    public async Task<IReadOnlyList<UnattendedApiSignInResult>?> UnattendedApiSignInsAsync(UnattendedApiSignInRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await http.PostAsJsonAsync("api/runtime-authentication/unattended-api-sign-ins", request, Json, ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<List<UnattendedApiSignInResult>>(Json, ct) : null;
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return null; }
     }

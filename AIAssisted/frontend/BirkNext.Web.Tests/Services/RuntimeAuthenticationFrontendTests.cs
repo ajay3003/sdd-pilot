@@ -43,16 +43,25 @@ public sealed class RuntimeAuthenticationFrontendTests : BunitContext
         return api;
     }
 
+    /// <remarks>2026-12-14 (common sign-in engine, intent changed): API checks used to show Unattended as Unsupported («not API credentials»). The
+    /// engine signs API checks in with Unattended and Service credential, so both are offered; the companion flow (UI Test Automation) is the one
+    /// operation still Unsupported for Unattended — «Not implemented yet». The capability comes from the engine, never from page text.</remarks>
     [Fact]
-    public void ApiChecks_ShowUnattendedAsUnsupported_WithTheReason()
+    public void ApiChecks_OfferUnattendedAndServiceCredential_AndTheCompanionFlowSaysNotImplementedYet()
     {
         Register();
         var cut = Render<RuntimeAuthenticationSelector>(p => p.Add(x => x.OperationKey, RuntimeAuthenticationCatalog.ApiAuthenticatedChecks).Add(x => x.Profile, Profile("dev")));
         cut.WaitForAssertion(() => cut.Find("[data-testid=rta-effective]").GetAttribute("data-effective").Should().Be("Attended"));
-        cut.Find("[data-testid=rta-mode-unattended]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-mode=Unattended]").TextContent.Should().Contain("Unsupported").And.Contain("not API credentials");
+        cut.Find("[data-testid=rta-mode-unattended]").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-mode=Unattended]").GetAttribute("data-support").Should().Be("Supported");
+        cut.Find("[data-mode=ServiceCredential]").GetAttribute("data-support").Should().Be("Supported");
         cut.Find("[data-testid=rta-auto-reason]").TextContent.Should().Contain("Attended");
         cut.Find("[data-testid=rta-no-fallback]").TextContent.Should().Contain("Never switches");
+
+        var companion = Render<RuntimeAuthenticationSelector>(p => p.Add(x => x.OperationKey, RuntimeAuthenticationCatalog.CriticalE2EBrowser).Add(x => x.Profile, Profile("dev")));
+        companion.WaitForAssertion(() => companion.Find("[data-testid=rta-mode-unattended]").HasAttribute("disabled").Should().BeTrue());
+        companion.Find("[data-mode=Unattended]").TextContent.Should().Contain("Not implemented yet");
+        companion.Find("[data-mode=Unattended]").GetAttribute("title").Should().Contain("Not implemented yet", "a disabled way says why in its tooltip");
     }
 
     [Fact]

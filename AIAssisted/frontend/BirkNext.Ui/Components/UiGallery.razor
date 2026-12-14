@@ -327,6 +327,16 @@
         </div>
     </Card>
 
+    @* 2026-12-14 (common sign-in engine): how a tool signs in, and which APIs it can sign in to — the same on every page. *@
+    <Card Title="SignInModeChoice, ApiSignInList" Icon="IconName.Person" Description="How a tool signs in (live state per way), and one compact row per API with the explanation once above." data-ui-component="SignInModeChoice">
+        <SignInModeChoice Options="_signInOptions" @bind-Selected="_signInMode" />
+        <div data-ui-component="ApiSignInList" style="margin-top: 1rem;">
+            <ApiSignInList Rows="_signInRows" Explanation="Each API gets its sign-in when the application calls it in the dedicated browser. Open the page once; BirkNext sees the sign-in.">
+                <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Primary">Sign in to all remaining (1)</Button><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Title="Reads which APIs the dedicated browser has used. It does not sign in.">Refresh status</Button></Actions>
+            </ApiSignInList>
+        </div>
+    </Card>
+
     <Card Title="Tooltip, Spinner, Skeleton, Divider" Icon="IconName.LightBulb" data-ui-component="Tooltip">
         <div class="ui-gallery-row">
             <Tooltip Text="Read from renovate.json in the ZIP." Focusable="true"><Icon Name="IconName.InformationSquare" Label="About the rules" /></Tooltip>
@@ -368,6 +378,20 @@
     private UiSize _valueSize = UiSize.Md;
     private bool _check = true;
     private bool _optionA = true, _optionB;
+    private string? _signInMode = "Unattended";
+    private static readonly IReadOnlyList<SignInModeOption> _signInOptions =
+    [
+        new("Attended", "Attended", "Signed in", UiColor.Success) { Detail = "Your own sign-in in the dedicated browser.", IsDefault = true },
+        new("Unattended", "Unattended", "Validated", UiColor.Success) { Detail = "BirkNext signs in as the test account." },
+        new("ServiceCredential", "Service credential", "Not configured", UiColor.Warning) { Detail = "An API credential per API area." },
+        new("None", "None", "Public only", UiColor.Neutral) { DisabledReason = "Every selected API needs a sign-in." },
+    ];
+    private static readonly IReadOnlyList<ApiSignInListRow> _signInRows =
+    [
+        new("person", "Person", "Signed in", UiColor.Success) { Path = "/api/person", Note = "Signed in by opening a child's profile (also Hendelse, Tjeneste)." },
+        new("skole", "Skole", "Not signed in yet", UiColor.Warning) { Path = "/api/skole", NeedsSignIn = true, ActionLabel = "Open page", ActionTooltip = "Opens /skole in the signed-in tab.", Details = "No call to /api/skole has been seen in this session." },
+        new("config", "Config", "No sign-in needed", UiColor.Neutral) { Path = "/api/config" },
+    ];
     private bool _toast;
     private readonly ReadinessAnchor _galleryAnchor = new();
     private static readonly DateTimeOffset _galleryChecked = new(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);

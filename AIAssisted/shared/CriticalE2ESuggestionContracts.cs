@@ -88,8 +88,14 @@ public sealed record SourceUiPage
     public List<SourceUiNavigation> Navigations { get; init; } = [];
     /// <summary>Component callbacks that reach one of <see cref="Navigations"/>: choosing an item in that component opens another page.</summary>
     public List<SourceUiResultNavigation> ResultNavigations { get; init; } = [];
+    /// <summary>2026-12-14 (common sign-in engine): the APIs this page calls, through the services it (or a component it composes) injects —
+    /// «IPersonService → /api/person». Read from source (the service's implementation names the API path); never guessed from a name.</summary>
+    public List<SourceUiApiUse> ApiUses { get; init; } = [];
     public List<string> Limitations { get; init; } = [];
 }
+
+/// <summary>A page calls an API: the injected service and the API path its implementation uses («/api/person»), with the file that injects it.</summary>
+public sealed record SourceUiApiUse(string Service, string ApiPath, string File);
 
 public sealed record SourceUiComponentUse(string Component, int Line, bool Conditional, bool Repeated)
 {

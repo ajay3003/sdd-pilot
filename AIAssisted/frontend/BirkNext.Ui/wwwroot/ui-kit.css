@@ -579,3 +579,23 @@
 /* SourceRef (2026-12-14, Messaging Review): file:line of a fact; monospace, wraps anywhere so a long path never widens the page. */
 .ui-source-ref { display: inline; min-width: 0; color: var(--ui-color-neutral-text-subtle); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--ui-font-size-sm); line-height: 1.35; overflow-wrap: anywhere; word-break: break-word; background: none; padding: 0; }
 a.ui-source-ref { color: var(--ui-color-accent-text-default, inherit); text-decoration: underline; }
+
+/* SignInModeChoice, ApiSignInList (2026-12-14, common sign-in engine) */
+.ui-signin-choice { display: grid; gap: var(--ui-space-2); min-width: 0; }
+.ui-signin-option { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding: var(--ui-space-2) var(--ui-space-3); border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md, 6px); cursor: pointer; }
+.ui-signin-option.is-selected { border-color: var(--ui-color-accent-border-default, var(--ui-color-neutral-border-default)); }
+.ui-signin-option.is-disabled { cursor: not-allowed; opacity: .75; }
+.ui-signin-option-label { font-weight: 600; }
+.ui-signin-option-default { font-weight: 400; color: var(--ui-color-neutral-text-subtle); }
+.ui-signin-option-detail { flex-basis: 100%; color: var(--ui-color-neutral-text-subtle); font-size: .875rem; }
+.ui-signin-choice.is-compact .ui-signin-option { padding: var(--ui-space-1) var(--ui-space-2); }
+.ui-api-signin { display: grid; gap: var(--ui-space-2); min-width: 0; }
+.ui-api-signin-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.ui-api-signin-title { font-weight: 600; }
+.ui-api-signin-explanation, .ui-api-signin-empty { margin: 0; color: var(--ui-color-neutral-text-subtle); }
+.ui-api-signin-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.ui-api-signin-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ui-space-1); }
+.ui-api-signin-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding: var(--ui-space-1) 0; border-bottom: 1px solid var(--ui-color-neutral-border-subtle); }
+.ui-api-signin-name { font-weight: 600; min-width: 8rem; }
+.ui-api-signin-path { font-weight: 400; color: var(--ui-color-neutral-text-subtle); }
+.ui-api-signin-note { flex-basis: 100%; color: var(--ui-color-neutral-text-subtle); font-size: .875rem; }

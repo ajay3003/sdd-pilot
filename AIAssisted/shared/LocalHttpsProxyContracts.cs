@@ -1015,6 +1015,13 @@ public sealed record ApiSignInArea(string Name, string Path, ApiSignInState Stat
     public bool NotUsedYet { get; init; }
     /// <summary>Where BirkNext knows the API from when it was not used yet: «the application's API areas», «saved real calls», «an earlier session».</summary>
     public string? KnownFrom { get; init; }
+    /// <summary>2026-12-14 (no guessed pages): the application's page that signs in to this API, read from the imported source («/person/{id}»);
+    /// null when no page is known — then it cannot be signed in attended.</summary>
+    public string? SignInRoute { get; init; }
+    /// <summary>For a <see cref="SignInRoute"/> with a parameter: the page to search on, whose first hit opens it («/person»).</summary>
+    public string? SearchRoute { get; init; }
+    /// <summary>The other APIs the same page signs in to («Hendelse», «Tjeneste»): one page opened signs them all in.</summary>
+    public List<string> AlsoSignsIn { get; init; } = [];
 }
 
 /// <summary>

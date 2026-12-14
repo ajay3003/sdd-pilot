@@ -77,7 +77,7 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
             where = "a new tab of the dedicated browser";
         }
         if (loaded is null)
-            return new ApiSignInOpenResult(false, $"{request.Route} did not finish loading in {where} within {PageLoadWait.TotalSeconds:0} s. If the application asks you to sign in, do it in that tab; then press Check sign-ins.") { Steps = steps };
+            return new ApiSignInOpenResult(false, $"{request.Route} did not finish loading in {where} within {PageLoadWait.TotalSeconds:0} s. If the application asks you to sign in, do it in that tab; then press Refresh status.") { Steps = steps };
         // The next sign-in («Sign in to all remaining») goes to the same tab.
         _signInTabs[TabMemoryKey(request)] = loaded.TabKey;
         steps.Add($"Opened {request.Route} in {where} ({choice.Why}).");
@@ -97,6 +97,20 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
                 return new ApiSignInOpenResult(false, $"Opened {request.Route}, but the search box did not take «{term}»: {Reason(typed)}") { Steps = steps, NewTab = newTab };
             steps.Add($"Searched for «{term}».");
             logger.LogInformation("Sign-in per API: opened {Route} and searched for {Api}", request.Route, request.Api);
+            if (request.OpenResult is { } prefix && ApiSignInRecipes.SafeRoute(prefix))
+            {
+                // 2026-12-14: the page that signs in has a route parameter (a profile page): open the first hit of the search. Only a link to that
+                // page is followed — a navigation, never a button that changes data. Without one, the tester opens it by hand.
+                var hit = new CompanionSelector { Kind = CompanionSelectorKind.Css, Value = $"a[href^=\"{prefix}\"]" };
+                var shown = await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.WaitForVisible, hit, null, SearchFieldWait, cancellationToken).ConfigureAwait(false);
+                var opened = shown.Status == CriticalE2EStatus.Passed
+                    ? await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Click, hit, null, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false)
+                    : shown;
+                if (opened.Status != CriticalE2EStatus.Passed)
+                    return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route}; open the first hit by hand in that tab.") { Steps = steps, NewTab = newTab };
+                steps.Add($"Opened the first hit ({prefix}…).");
+                return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab };
+            }
             return new ApiSignInOpenResult(true, $"Opened {request.Route} and searched for «{term}» in {where}.") { Steps = steps, NewTab = newTab };
         }
         return new ApiSignInOpenResult(false, $"Opened {request.Route}, but found no single search box there ({lastProblem ?? "none"}). Search for «{term}» by hand in that tab.") { Steps = steps, NewTab = newTab };

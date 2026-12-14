@@ -1,0 +1,50 @@
+@* SignInModeChoice (kit, 2026-12-14, common sign-in engine): the one way every tool shows how it signs in — Attended / Unattended / Service
+   credential / None — each with its live state, a tooltip and, when it cannot be chosen, why. A radio group; ReadOnly shows the same rows as a
+   list (a tool that only reports). The host maps its modes to SignInModeOption; nothing here knows a project or a mode name. *@
+<div class="@UiClass.Join("ui-signin-choice", Compact ? "is-compact" : null, Class)" role="@(ReadOnly ? "list" : "radiogroup")" aria-label="@AriaLabel" @attributes="AdditionalAttributes">
+    @foreach (var option in Options)
+    {
+        var disabled = option.DisabledReason is { Length: > 0 };
+        var selected = string.Equals(option.Key, Selected, StringComparison.Ordinal);
+        var tooltip = disabled ? option.DisabledReason : option.Help ?? option.Detail;
+        @if (ReadOnly)
+        {
+            <div class="@UiClass.Join("ui-signin-option", disabled ? "is-disabled" : null)" role="listitem" title="@tooltip" data-testid="@(TestIdPrefix + "option")" data-mode="@option.Key" data-support="@(option.Support ?? (option.DisabledReason is { Length: > 0 } ? "Unavailable" : "Supported"))">
+                <span class="ui-signin-option-label">@option.Label</span>
+                <Tag Color="@option.Tone" data-testid="@(TestIdPrefix + "option-state")">@option.StateText</Tag>
+                @if (!Compact && Text(option) is { Length: > 0 } line) { <span class="ui-signin-option-detail">@line</span> }
+            </div>
+        }
+        else
+        {
+            <label class="@UiClass.Join("ui-signin-option", disabled ? "is-disabled" : null, selected ? "is-selected" : null)" title="@tooltip" data-testid="@(TestIdPrefix + "option")" data-mode="@option.Key" data-support="@(option.Support ?? (option.DisabledReason is { Length: > 0 } ? "Unavailable" : "Supported"))">
+                <input type="radio" class="ui-radio" name="@_name" value="@option.Key" checked="@selected" disabled="@disabled" data-testid="@($"{TestIdPrefix}mode-{option.Key.ToLowerInvariant()}")"
+                       @onchange="() => SelectedChanged.InvokeAsync(option.Key)" />
+                <span class="ui-signin-option-label">@option.Label@if (option.IsDefault) {<span class="ui-signin-option-default" data-testid="@(TestIdPrefix + "default")"> · Default</span>}</span>
+                <Tag Color="@option.Tone" data-testid="@(TestIdPrefix + "option-state")">@option.StateText</Tag>
+                <span class="@(Compact ? "visually-hidden" : "ui-signin-option-detail")" data-testid="@(TestIdPrefix + "option-detail")">@Text(option)</span>
+            </label>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SignInModeOption> Options { get; set; } = [];
+    /// <summary>The chosen option's key (the default's key when the tester has not chosen).</summary>
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string> SelectedChanged { get; set; }
+    /// <summary>One line per option; the detail is its tooltip (still read by screen readers).</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Shows the ways and their states without a choice.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "How to sign in";
+    /// <summary>Prefix of the test hooks («ui-signin-» → ui-signin-option, ui-signin-mode-attended, ui-signin-option-state, ui-signin-default).</summary>
+    [Parameter] public string TestIdPrefix { get; set; } = "ui-signin-";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _name = "ui-signin-" + Guid.NewGuid().ToString("N")[..8];
+
+    /// <summary>The visible line: why it cannot be chosen, else its detail.</summary>
+    private static string? Text(SignInModeOption option) => option.DisabledReason is { Length: > 0 } why ? why : option.Detail;
+}

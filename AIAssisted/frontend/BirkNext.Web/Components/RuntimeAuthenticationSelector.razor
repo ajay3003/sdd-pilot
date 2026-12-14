@@ -19,35 +19,11 @@
     }
     else
     {
-        <div class="rta-options" role="@(ReadOnly ? "list" : "radiogroup")" aria-label="Authentication mode">
-            @* 2026-12-07 (user: «I dont know what Auto does.. do we really need it?»): no separate «Auto» choice. The default — from the environment's
-               sign-in setup — is shown as the checked mode with «Default»; picking another mode is the tester's own choice, «Use the default» undoes it. *@
-            @foreach (var option in Options.Where(o => o.Mode != RuntimeAuthenticationMode.Auto))
-            {
-                var supported = option.Support == RuntimeAuthenticationSupport.Supported;
-                var isDefault = _resolution is { } dr && DefaultMode(dr) == option.Mode;
-                var selected = _mode == option.Mode || (_mode == RuntimeAuthenticationMode.Auto && isDefault);
-                @if (ReadOnly)
-                {
-                    <div class="rta-option rta-readonly @(supported ? "" : "rta-off")" role="listitem" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
-                        <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)</span>
-                        <Tag Color="@UiTone.Color(Tone(option.State))" Class='@($"rta-badge rta-{(Tone(option.State))}")' data-testid="rta-option-state">@SupportLabel(option)</Tag>
-                        <span class="rta-muted rta-detail">@option.Detail</span>
-                    </div>
-                }
-                else
-                {
-                    <label class="rta-option @(supported ? "" : "rta-off") @(selected ? "rta-selected" : "") @(Compact ? "rta-compact" : "")" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support"
-                           title="@(Compact ? option.Detail : null)">
-                        <Radio Name="@($"rta-{_id}")" Value="@option.Mode.ToString()" Checked="@selected" Disabled="@(!supported)" data-testid="@($"rta-mode-{option.Mode.ToString().ToLowerInvariant()}")" OnChange="() => SelectAsync(option.Mode)" />
-                        <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)@if (isDefault) { <span class="rta-default" data-testid="rta-default"> · Default</span> }</span>
-                        <Tag Color="@UiTone.Color(Tone(option.State))" Class='@($"rta-badge rta-{(Tone(option.State))}")' data-testid="rta-option-state">@SupportLabel(option)</Tag>
-                        @* Compact: one line per mode; the explanation is the option's tooltip (and still read out by screen readers). *@
-                        <span class="@(Compact ? "rta-detail visually-hidden" : "rta-muted rta-detail")">@option.Detail</span>
-                    </label>
-                }
-            }
-        </div>
+        @* 2026-12-14 (common sign-in engine): the modes are shown by the kit's SignInModeChoice — the same rows on every tool. The default (from the
+           environment's sign-in setup) is the checked mode with «Default»; picking another is the tester's own choice, «Use the default» undoes it.
+           The data-support hook keeps the operation's support (Supported / Unsupported / NotApplicable) for tests and tooling. *@
+        <BirkNext.Ui.SignInModeChoice Options="@KitOptions" Selected="@SelectedKey" SelectedChanged="k => SelectAsync(Enum.Parse<RuntimeAuthenticationMode>(k))"
+            ReadOnly="@ReadOnly" Compact="@Compact" TestIdPrefix="rta-" AriaLabel="Authentication mode" Class="rta-options" />
         <div class="rta-summary" id="@($"rta-summary-{_id}")" data-testid="rta-summary" aria-live="polite">
             @if (_loading)
             {
@@ -123,6 +99,18 @@
     private string? _resolvedFor, _resolvedState;
 
     private RuntimeAuthenticationOperation? Operation => RuntimeAuthenticationCatalog.Find(OperationKey);
+
+    /// <summary>The operation's modes as the kit shows them: live state, the detail as tooltip, and why a mode cannot be chosen.</summary>
+    private IReadOnlyList<BirkNext.Ui.SignInModeOption> KitOptions => [.. Options.Where(o => o.Mode != RuntimeAuthenticationMode.Auto).Select(o => new BirkNext.Ui.SignInModeOption(
+        o.Mode.ToString(), RuntimeAuthenticationPolicy.ModeLabel(o.Mode), SupportLabel(o), UiTone.Color(Tone(o.State)))
+    {
+        Detail = o.Detail, Help = o.Detail,
+        DisabledReason = o.Support == RuntimeAuthenticationSupport.Supported ? null : o.Detail ?? SupportLabel(o),
+        IsDefault = _resolution is { } dr && DefaultMode(dr) == o.Mode, Support = o.Support.ToString(),
+    })];
+
+    /// <summary>The checked mode: the tester's own choice, else the default.</summary>
+    private string? SelectedKey => _mode != RuntimeAuthenticationMode.Auto ? _mode.ToString() : _resolution is { } r ? DefaultMode(r)?.ToString() : null;
 
     /// <summary>Resolved options when known; otherwise the catalog's support with unknown state.</summary>
     private IReadOnlyList<RuntimeAuthenticationModeOption> Options => _resolution?.Options

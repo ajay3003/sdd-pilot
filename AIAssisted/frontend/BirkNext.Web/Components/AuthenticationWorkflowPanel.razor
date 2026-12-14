@@ -55,9 +55,16 @@
                     @if (step.DisabledReason is { } why) { <p class="awf-muted awf-small" data-testid="awf-step-disabled">@why</p> }
                     @if (step.Id == "api-sign-ins")
                     {
-                        @* 2026-12-10 (user: «create a spinner and a button check»): reads the dedicated browser's sign-ins again; never opens a tab. *@
+                        @* 2026-12-10 (user: «create a spinner and a button check»): reads the dedicated browser's sign-ins again; never opens a tab.
+                           2026-12-14: «Refresh status» — it re-reads, it does not sign in. The header count is computed from the same rows. *@
                         <div class="awf-api-check">
-                            <Button Size="UiSize.Sm" Busy="ApiSignInsBusy" Disabled="ApiSignInsBusy" OnClick="OnCheckApiSignIns" data-testid="awf-api-check">Check sign-ins</Button>
+                            @if (ApiSignIns is { } counted)
+                            {
+                                var pending = counted.Count(a => a.State is ApiSignInState.Refused or ApiSignInState.Expired or ApiSignInState.NotSignedIn);
+                                <Tag Color="@(pending == 0 ? UiColor.Success : UiColor.Warning)" data-testid="awf-api-count" data-pending="@pending">@(pending == 0 ? "All APIs signed in" : pending == 1 ? "1 API not signed in" : $"{pending} APIs not signed in")</Tag>
+                            }
+                            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Busy="ApiSignInsBusy" Disabled="ApiSignInsBusy" OnClick="OnCheckApiSignIns" data-testid="awf-api-check"
+                                    Title="@RefreshStatusTooltip">Refresh status</Button>
                             @if (ApiSignInsBusy) { <InlineLoading Text="Checking the dedicated browser's sign-ins…" TestId="awf-api-checking" /> }
                             @if (ApiSignInAssist is { Watching: true } && !ApiSignInsBusy) { <span class="awf-muted awf-small" data-testid="awf-api-watching">Checking by itself every few seconds…</span> }
                         </div>
@@ -105,11 +112,7 @@
                                         </SummaryContent>
                                         <ChildContent>
                                             <div class="awf-api-body">
-                                                @if (ApiSignInAssist?.RecipeFor(item) is null || item.State == ApiSignInState.Refused)
-                                                {
-                                                    @* With «Open in dedicated browser» the row's Info box says what to do; a refusal keeps its own explanation. *@
-                                                    <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
-                                                }
+                                                <p class="awf-api-advice" data-testid="awf-api-advice">@item.Advice</p>
                                                 @if (item.Page is { } pageUrl && item.State is not (ApiSignInState.SignedIn or ApiSignInState.NoSignInNeeded))
                                                 {
                                                     <p class="awf-api-page">Page: <code data-testid="awf-api-page">@pageUrl</code>
@@ -132,33 +135,17 @@
                                             </div>
                                         </ChildContent>
                                     </Details>
+                                    @if (SignedInBy(item) is { } by) { <p class="awf-muted awf-small awf-api-by" data-testid="awf-api-signed-by">@by</p> }
                                     @if (ApiSignInAssist is { } helper && helper.RecipeFor(item) is { } recipe)
                                     {
                                         var term = recipe.Search ? BirkNext.LocalHttpsProxy.ApiSignInRecipes.SafeTerm(helper.Term) : null;
-                                        @* 2026-12-13 (user: the search info must stand out): what BirkNext does, the search term and the fallback, in the kit's
-                                           Info box (Designsystemet tokens; light and dark). *@
-                                        <Alert Severity="AlertSeverity.Info" Compact="true" Live="false" Class="awf-api-search-info" data-testid="awf-api-search-info"
-                                               Title="@AssistTitle(recipe, term)">
-                                            @if (recipe.Search && term is not null)
-                                            {
-                                                <p class="awf-api-search-term">
-                                                    <Tag Color="UiColor.Info" Size="UiSize.Md" Icon="IconName.MagnifyingGlass" Title="Typed in the page's search box. Change it with «Change»." data-testid="awf-api-search-chip">Search: @term</Tag>
-                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => CopyAsync(term, item.Path)" data-testid="awf-api-term-copy"
-                                                            Title="Copies the search term, for a search by hand.">@CopyLabel(term)</Button>
-                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="FocusTermAsync" data-testid="awf-api-term-edit"
-                                                            Title="Goes to «Search term» above, where you change it.">Change</Button>
-                                                </p>
-                                            }
-                                            <p class="awf-api-assist-advice" data-testid="awf-api-assist-advice">@AssistAdvice(item, recipe, term)</p>
-                                            <div class="awf-api-open" data-testid="awf-api-open-row">
-                                                <Button Size="UiSize.Sm" Busy="helper.Busy" Disabled="helper.Busy" OnClick="() => helper.OpenAsync([item])" data-testid="awf-api-open"
-                                                        data-route="@recipe.Route" data-search="@(term ?? "")"
-                                                        Title="@(helper.Busy ? "Wait: BirkNext is opening a page in the dedicated browser." : $"In the dedicated browser, BirkNext {recipe.Describe(term)}{(recipe.Search && term is null ? " (no search term: write one above)" : "")}, so the application calls {item.Path}.")">Open in dedicated browser</Button>
-                                                <span class="awf-muted awf-small" data-testid="awf-api-open-what">@Capitalized(recipe.Describe(term))</span>
-                                                @if (helper.Progress.TryGetValue(item.Path, out var progress)) { @ProgressView(progress) }
-                                            </div>
-                                            <p class="awf-small" data-testid="awf-api-fallback">@Fallback(recipe, term)</p>
-                                        </Alert>
+                                        @* 2026-12-14 (coordinator: «messy»): one compact action per row; what it does is its tooltip, the explanation is once above. *@
+                                        <div class="awf-api-open" data-testid="awf-api-open-row">
+                                            <Button Size="UiSize.Sm" Busy="helper.Busy" Disabled="helper.Busy" OnClick="() => helper.OpenAsync([item])" data-testid="awf-api-open"
+                                                    data-route="@recipe.Route" data-search="@(term ?? "")" data-open-result="@(recipe.OpenResult ?? "")"
+                                                    Title="@(helper.Busy ? "Wait: BirkNext is opening a page in the dedicated browser." : $"In the dedicated browser, BirkNext {recipe.Describe(term)}{(recipe.Search && term is null ? " (no search term: write one above)" : "")}, so the application calls {item.Path}.")">Open page</Button>
+                                            @if (helper.Progress.TryGetValue(item.Path, out var progress)) { @ProgressView(progress) }
+                                        </div>
                                     }
                                     else if (ApiSignInAssist is { } finished && finished.Progress.TryGetValue(item.Path, out var outcome))
                                     {
@@ -178,6 +165,21 @@
             </li>
         }
     </ol>
+
+    @* 2026-12-14 (coordinator: Sign-in per API was the same in both modes): Unattended signs in to each API itself, through the common sign-in
+       engine, as the validated test account — no dedicated browser, no page to open, no per-row instructions. One action, one row per API. *@
+    @if (State.Mode == AuthenticationMode.Unattended && OnGetUnattendedTokens.HasDelegate)
+    {
+        <BirkNext.Ui.ApiSignInList Title="Sign-in per API" Rows="@(UnattendedApiSignIns is { } results ? UnattendedRows(results) : [])" data-testid="awf-unattended-apis"
+            Explanation="In Unattended, BirkNext signs in to each API itself as the test account, in a browser it starts in the background. Nothing to open; a blocked API says why."
+            EmptyText="@(UnattendedApiSignIns is null ? "Not asked yet: «Get tokens for all APIs» signs in to each API now." : "No API is known yet: import the application's source or save a real call.")">
+            <Actions>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Busy="UnattendedApiSignInsBusy" Disabled="UnattendedApiSignInsBusy" OnClick="OnGetUnattendedTokens"
+                        Title="Signs in to every API of the application as the unattended test account and shows who is signed in. No token is shown or stored on disk."
+                        data-testid="awf-unattended-get-tokens">Get tokens for all APIs</Button>
+            </Actions>
+        </BirkNext.Ui.ApiSignInList>
+    }
 
     @* Detected configuration: a summary by default; the values in Configuration details; only genuine conflicts ask for a decision. *@
     @* 2026-12-10 (user: «more mess»): unattended, the «Configuration» step already says the configuration is validated. *@
@@ -278,34 +280,28 @@
     </span>;
 
     private TextInput? _termInput;
-    private async Task FocusTermAsync() { if (_termInput is not null) await _termInput.FocusAsync(); }
 
-    private static string AssistTitle(ApiSignInRecipe recipe, string? term) => recipe.Search && term is not null
-        ? $"BirkNext opens {recipe.Route} and searches for «{term}»" : $"BirkNext opens {recipe.Route}";
+    /// <summary>2026-12-14: «Refresh status» only re-reads; it never signs in.</summary>
+    public const string RefreshStatusTooltip = "Reads which APIs the dedicated browser has used. It does not sign in.";
 
-    /// <summary>2026-12-13: what BirkNext does for the tester, what is left to them (only a sign-in the application asks for) and that the check is automatic.</summary>
-    private static string AssistAdvice(ApiSignInArea item, ApiSignInRecipe recipe, string? term)
-    {
-        var state = item.State switch
-        {
-            ApiSignInState.Expired => "The sign-in expired.", ApiSignInState.Refused => "A run was refused (HTTP 401).",
-            _ when item.NotUsedYet => "Not used yet in this session, so the dedicated browser has no sign-in for it.", _ => "Not signed in yet.",
-        };
-        var does = recipe.Search && term is not null
-            ? $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with and searches for «{term}»"
-            : $"«Open in dedicated browser» opens {recipe.Route} in the tab you signed in with";
-        var calls = item.Action is { } act && act.IndexOf("the application then calls ", StringComparison.Ordinal) is var i and >= 0
-            ? $"; the application then calls {act[(i + "the application then calls ".Length)..]}" : "";
-        return $"{state} {does}{calls}. Other tabs of the application can stay open; if BirkNext can't tell which one you signed in with, it opens the page in a new tab. "
-            + "You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.";
-    }
+    /// <summary>«Signed in by opening /person/{id} (also Hendelse, Tjeneste)»: the page from the application's source that signs this API in.</summary>
+    internal static string? SignedInBy(ApiSignInArea item) => item.SignInRoute is not { } route ? null
+        : (item.SearchRoute is { } search ? $"Signed in by searching on {search} and opening the first hit ({route})" : $"Signed in by opening {route}")
+          + (item.AlsoSignsIn.Count > 0 ? $" (also {string.Join(", ", item.AlsoSignsIn)})." : ".");
 
-    private static string Fallback(ApiSignInRecipe recipe, string? term) => recipe.Search
-        ? (term is not null ? $"If the automatic search can't run: search for «{term}» on {recipe.Route} yourself, in the tab you signed in with."
-            : $"No search term: write one above, or search on {recipe.Route} yourself, in the tab you signed in with.")
-        : $"If it can't open the page: open {recipe.Route} yourself, in the tab you signed in with.";
+    // ── Unattended (2026-12-14): the engine signs in to each API itself; no dedicated browser, no page to open ──────────────────────
+    /// <summary>The engine's answer per API for the unattended login; null = not asked yet.</summary>
+    [Parameter] public IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult>? UnattendedApiSignIns { get; set; }
+    [Parameter] public bool UnattendedApiSignInsBusy { get; set; }
+    /// <summary>«Get tokens for all APIs»; not offered when no handler is set.</summary>
+    [Parameter] public EventCallback OnGetUnattendedTokens { get; set; }
 
-    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    internal static IReadOnlyList<ApiSignInListRow> UnattendedRows(IReadOnlyList<BirkNext.RuntimeAuthentication.UnattendedApiSignInResult> results) =>
+        [.. results.Select(r => r.NoSignInNeeded
+            ? new ApiSignInListRow(r.Path, r.Name, "No sign-in needed", UiColor.Neutral) { Path = r.Path }
+            : r.SignedIn
+                ? new ApiSignInListRow(r.Path, r.Name, $"Signed in as {r.Identity ?? "the test account"}", UiColor.Success) { Path = r.Path }
+                : new ApiSignInListRow(r.Path, r.Name, "Blocked", UiColor.Danger) { Path = r.Path, NeedsSignIn = true, Note = r.Reason })];
 
     private string _apiSearch = "";
     private string _apiFilter = "all";

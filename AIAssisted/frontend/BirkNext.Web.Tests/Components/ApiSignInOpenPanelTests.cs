@@ -67,7 +67,8 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
 
         panel.FindAll("[data-testid=awf-api-open]").Select(b => (b.GetAttribute("data-route"), b.GetAttribute("data-search")))
             .Should().Equal(("/person", "Anand"), ("/", ""));
-        panel.Find("[data-api='/api/person'] [data-testid=awf-api-open-what]").TextContent.Should().Be("Opens /person and searches for «Anand»");
+        // 2026-12-14 (compact rows): what the action does is its tooltip, not a line next to it (the old awf-api-open-what line is gone).
+        panel.Find("[data-api='/api/person'] [data-testid=awf-api-open]").TextContent.Trim().Should().Be("Open page");
         panel.Find("[data-api='/api/person'] [data-testid=awf-api-open]").GetAttribute("title").Should()
             .Be("In the dedicated browser, BirkNext opens /person and searches for «Anand», so the application calls /api/person.");
         panel.FindAll("[data-api='/api/skole'] [data-testid=awf-api-open]").Should().BeEmpty("a signed-in API needs nothing");
@@ -80,30 +81,31 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
         sent.Should().ContainSingle().Which.Should().Match<ApiSignInOpenRequest>(r => r.Route == "/person" && r.SearchTerm == "Anand" && r.Api == "/api/person");
     }
 
+    /// <remarks>2026-12-14 (coordinator: Sign-in per API was «messy»; intent changed): the per-row Info box with the term, Copy/Change, a long
+    /// paragraph and a fallback (2026-12-13) is replaced by the explanation ONCE at the top of the step and one compact action per row with a
+    /// tooltip; the row's what-to-do sits in its Details. «Check sign-ins» is «Refresh status» — it re-reads, it does not sign in — and the
+    /// header count is computed from the same rows.</remarks>
     [Fact]
-    public async Task The_search_info_stands_out_in_an_Info_box_with_the_term_Copy_Change_what_BirkNext_does_and_the_fallback()
+    public async Task The_explanation_is_shown_once_each_row_has_one_compact_action_and_the_count_matches_the_rows()
     {
-        // 2026-12-13 (user: the search info must be clearly shown, with a background colour): kit Alert, Info severity (tokens, light and dark).
         var panel = Panel(Apis, await WithTermAsync(Assistant([])));
-        var box = panel.Find("[data-api='/api/person'] [data-testid=awf-api-search-info]");
-        box.ClassList.Should().Contain("ui-alert").And.Contain("ui-alert-info");
-        box.QuerySelector(".ui-alert-title")!.TextContent.Should().Be("BirkNext opens /person and searches for «Anand»");
-        box.QuerySelector("[data-testid=awf-api-search-chip]")!.TextContent.Trim().Should().Be("Search: Anand", "the search term is inside the highlighted box");
-        box.QuerySelector("[data-testid=awf-api-term-copy]")!.GetAttribute("title").Should().Be("Copies the search term, for a search by hand.");
-        box.QuerySelector("[data-testid=awf-api-term-edit]")!.TextContent.Trim().Should().Be("Change");
-        box.QuerySelector("[data-testid=awf-api-open]").Should().NotBeNull("the one-click action is in the same box");
-        box.QuerySelector("[data-testid=awf-api-assist-advice]")!.TextContent.Should().Be(
-            "Not signed in yet. «Open in dedicated browser» opens /person in the tab you signed in with and searches for «Anand»; the application then calls SearchBarn. " +
-            "Other tabs of the application can stay open; if BirkNext can't tell which one you signed in with, it opens the page in a new tab. " +
-            "You only sign in (with MFA) if the application asks. The sign-in is then checked automatically; «Check sign-ins» is only a fallback.");
-        box.TextContent.Should().NotContain("close all", "several tabs are fine (audit G3)");
-        box.QuerySelector("[data-testid=awf-api-fallback]")!.TextContent.Should().Be(
-            "If the automatic search can't run: search for «Anand» on /person yourself, in the tab you signed in with.");
-        panel.FindAll("[data-api='/api/person'] [data-testid=awf-api-advice]").Should().BeEmpty("the box replaces the old «press Check sign-ins» advice");
+        panel.FindAll("[data-testid=awf-api-search-info]").Should().BeEmpty("no per-row Info box any more");
+        panel.FindAll("p").Count(p => p.TextContent.Contains("Each API gets its sign-in when the application calls it")).Should().Be(1, "the explanation is shown once");
+        foreach (var open in panel.FindAll("[data-testid=awf-api-open]"))
+        {
+            open.TextContent.Trim().Should().Be("Open page");
+            open.GetAttribute("title").Should().StartWith("In the dedicated browser, BirkNext opens");
+        }
+        panel.Find("[data-api='/api/person'] [data-testid=awf-api-advice]").TextContent.Should().Be("Advice for Person.", "the row's what-to-do is in its Details");
 
-        var start = panel.Find("[data-api='/api/autorisasjon'] [data-testid=awf-api-search-info]");
-        start.QuerySelector("[data-testid=awf-api-search-chip]").Should().BeNull("a page without a search has no search term");
-        start.QuerySelector("[data-testid=awf-api-fallback]")!.TextContent.Should().Be("If it can't open the page: open / yourself, in the tab you signed in with.");
+        var refresh = panel.Find("[data-testid=awf-api-check]");
+        refresh.TextContent.Trim().Should().Be("Refresh status");
+        refresh.GetAttribute("title").Should().Be("Reads which APIs the dedicated browser has used. It does not sign in.");
+
+        var pending = panel.FindAll("[data-testid=awf-api]").Count(r => r.GetAttribute("data-state") is "NotSignedIn" or "Refused" or "Expired");
+        var count = panel.Find("[data-testid=awf-api-count]");
+        count.GetAttribute("data-pending").Should().Be(pending.ToString());
+        count.TextContent.Trim().Should().Be("2 APIs not signed in");
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
 
         // Once the list says Signed in, the Info box goes away but the outcome stays visible (found by the stand-in journey).
         panel.Render(p => p.Add(x => x.ApiSignIns, (IReadOnlyList<ApiSignInArea>)[.. Apis.Select(a => a.Path == "/api/person" ? a with { State = ApiSignInState.SignedIn } : a)]));
-        panel.FindAll("[data-api='/api/person'] [data-testid=awf-api-search-info]").Should().BeEmpty();
+        panel.FindAll("[data-api='/api/person'] [data-testid=awf-api-open]").Should().BeEmpty("signed in: nothing to open");
         panel.Find("[data-api='/api/person'] [data-testid=awf-api-progress]").TextContent.Should().Contain("Waiting for /api/person… signed in");
     }
 
@@ -154,7 +156,7 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
     {
         var panel = Panel(Apis, null);
         panel.FindAll("[data-testid=awf-api-open], [data-testid=awf-api-open-all], [data-testid=awf-api-term]").Should().BeEmpty();
-        panel.Find("[data-testid=awf-api-check]").Should().NotBeNull("Check sign-ins stays as the fallback");
+        panel.Find("[data-testid=awf-api-check]").Should().NotBeNull("Refresh status stays as the fallback");
     }
 
     [Fact]
@@ -204,7 +206,7 @@ public sealed class ApiSignInOpenPanelTests : BunitContext
         person.QuerySelector("[data-testid=awf-api-state]")!.GetAttribute("title").Should().Contain("known to call this API (from the application's API areas)");
         panel.Find("[data-api='/api/versions'] [data-testid=awf-api-state]").TextContent.Trim().Should().Be("No sign-in needed");
         panel.Find("[data-testid=awf-api-open-all]").TextContent.Should().Contain("Sign in to all remaining (1)", "Versions needs no sign-in and Autorisasjon is signed in");
-        panel.Find("[data-api='/api/person'] [data-testid=awf-api-open-what]").TextContent.Should().Be("Opens /person and searches for «Anand»");
+        panel.Find("[data-api='/api/person'] [data-testid=awf-api-open]").GetAttribute("title").Should().Contain("opens /person and searches for «Anand»");
 
         await panel.InvokeAsync(() => panel.Find("[data-testid=awf-api-open-all]").Click());
 

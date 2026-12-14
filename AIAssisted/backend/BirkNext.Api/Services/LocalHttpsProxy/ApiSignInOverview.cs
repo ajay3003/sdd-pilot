@@ -13,8 +13,11 @@ public static class ApiSignInOverview
     /// <param name="known">2026-12-13 (user: «In the older version we had /person in Check sign-ins»): APIs the application is known to call
     /// (<see cref="ApiSignInKnownApis"/>): listed even before the dedicated browser calls them in this context («Not used yet»). They bring a page and
     /// operations only, never a sign-in or a refusal: those belong to this context (G4).</param>
+    /// <param name="sourcePages">2026-12-14 (no guessed pages): the application's pages and the APIs each signs in to, from the imported source
+    /// (<see cref="BirkNext.Api.Services.SignIn.ApiSignInSourcePages"/>). An API no page calls, and that was never seen on a page, has no page.</param>
     public static IReadOnlyList<ApiSignInArea> Build(IReadOnlyList<ObservedCall> calls, IReadOnlyList<(string Area, DateTimeOffset SeenAt, DateTimeOffset ExpiresAt)> signIns,
-        IReadOnlyList<(string Area, DateTimeOffset At)> refusals, DateTimeOffset now, IReadOnlyList<KnownApi>? known = null)
+        IReadOnlyList<(string Area, DateTimeOffset At)> refusals, DateTimeOffset now, IReadOnlyList<KnownApi>? known = null,
+        IReadOnlyList<BirkNext.Api.Services.SignIn.ApiSignInSourcePages.SignInPage>? sourcePages = null)
     {
         var areas = new Dictionary<string, (bool Bearer, string? Page)>(StringComparer.OrdinalIgnoreCase);
         var operations = new Dictionary<string, List<(string Name, string? Page)>>(StringComparer.OrdinalIgnoreCase);
@@ -46,7 +49,8 @@ public static class ApiSignInOverview
             var (area, (bearer, page)) = (pair.Key, pair.Value);
             var path = "/" + area.Split('/', 2)[1];
             var name = Name(path);
-            page ??= LikelyPage(area);
+            var fromSource = sourcePages is null ? null : BirkNext.Api.Services.SignIn.ApiSignInSourcePages.PageFor(sourcePages, path);
+            var also = fromSource?.Apis.Where(a => !string.Equals(a, path, StringComparison.OrdinalIgnoreCase)).Select(Name).ToList() ?? [];
             var signIn = signIns.Where(s => string.Equals(s.Area, area, StringComparison.OrdinalIgnoreCase)).Select(s => ((DateTimeOffset, DateTimeOffset)?)(s.SeenAt, s.ExpiresAt)).FirstOrDefault();
             var refused = refusals.Where(r => string.Equals(r.Area, area, StringComparison.OrdinalIgnoreCase)).Select(r => (DateTimeOffset?)r.At).FirstOrDefault();
             var ops = operations.TryGetValue(area, out var seenOps)
@@ -58,11 +62,17 @@ public static class ApiSignInOverview
             var unused = notUsed.TryGetValue(area, out var source) ? source : null;
             var action = ActionText(ops, page);
             // What to do, in the dedicated browser and the tab the tester signed in with: the action that calls the API when it is known.
-            var todo = action is not null ? $"In the dedicated browser, in the tab you signed in with: {action}."
+            var todo = fromSource is { SearchRoute: { } search } ? $"In the dedicated browser, in the tab you signed in with: search on {search} and open the first hit ({fromSource.Route})."
+                : fromSource is not null ? $"In the dedicated browser, in the tab you signed in with: open {fromSource.Route}."
+                : action is not null ? $"In the dedicated browser, in the tab you signed in with: {action}."
                 : page is not null ? $"In the dedicated browser, in the tab you signed in with: open {page} and use it once (a search or a list, not only the page)."
-                : "In the dedicated browser, in the tab you signed in with: use the part of the application that calls this API once.";
+                : NoPage;
             ApiSignInArea Make(ApiSignInState state, DateTimeOffset? seen, DateTimeOffset? refusedAt, string advice) =>
-                new ApiSignInArea(name, path, state, seen, refusedAt, page, advice) { Operations = ops, Action = action, NotUsedYet = unused is not null, KnownFrom = unused };
+                new ApiSignInArea(name, path, state, seen, refusedAt, page, advice)
+                {
+                    Operations = ops, Action = action, NotUsedYet = unused is not null, KnownFrom = unused,
+                    SignInRoute = fromSource?.Route, SearchRoute = fromSource?.SearchRoute, AlsoSignsIn = also,
+                };
             if (signIn is { } si && si.Item2 > now && (refused is null || si.Item1 >= refused))
                 return Make(ApiSignInState.SignedIn, si.Item1, null, $"Signed in · seen {si.Item1.ToLocalTime():HH:mm}.");
             if (signIn is { } old && old.Item2 <= now)
@@ -94,7 +104,7 @@ public static class ApiSignInOverview
     private static bool IsApi(string area) => area.Split('/', 2) is [_, var p] && p.StartsWith("api/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>«/api/person» → «Person».</summary>
-    internal static string Name(string path)
+    public static string Name(string path)
     {
         var last = path.TrimEnd('/').Split('/').Last();
         return last.Length == 0 ? path : char.ToUpperInvariant(last[0]) + last[1..];
@@ -109,6 +119,6 @@ public static class ApiSignInOverview
         return $"{page.Scheme}://{page.Authority}{(page.AbsolutePath is "" ? "/" : page.AbsolutePath)}";
     }
 
-    /// <summary>For an API never called: the application's page with the API's name («host/api/person» → https://host/person).</summary>
-    private static string? LikelyPage(string area) => area.Split('/') is [var host, _, var name, ..] && name.Length > 0 ? $"https://{host}/{name}" : null;
+    /// <summary>2026-12-14: an API no page of the application calls (by source) and never seen on a page — no page is invented for it.</summary>
+    public const string NoPage = ApiSignInRecipes.NoPage;
 }

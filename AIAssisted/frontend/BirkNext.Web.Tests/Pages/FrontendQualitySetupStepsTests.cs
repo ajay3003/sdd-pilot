@@ -257,10 +257,11 @@ public sealed class FrontendQualitySetupStepsTests : BunitContext
         var page = Page();
         page.WaitForAssertion(() => page.FindAll("[data-testid=fqr-signin] [data-testid=rta-option]").Should().NotBeEmpty());
 
+        // 2026-12-14: the modes are the kit's SignInModeChoice; compact is a property of the whole choice (is-compact), the detail keeps its hook.
+        page.Find("[data-testid=fqr-signin] .ui-signin-choice").ClassList.Should().Contain("is-compact");
         foreach (var option in page.FindAll("[data-testid=fqr-signin] [data-testid=rta-option]"))
         {
-            option.ClassList.Should().Contain("rta-compact");
-            var detail = option.QuerySelector(".rta-detail")!;
+            var detail = option.QuerySelector("[data-testid=rta-option-detail]")!;
             detail.ClassList.Should().Contain("visually-hidden", "the long explanation is not printed on the page");
             option.GetAttribute("title").Should().Be(detail.TextContent, "it is the option's tooltip instead");
         }

@@ -509,6 +509,8 @@ builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.IBrowserCom
 builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>());
 // 2026-12-13: Sign-in per API → «Open in dedicated browser»: the API's page (and its search) in the dedicated browser, through the companion.
 builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiSignInOpener>();
+// 2026-12-14: which page signs in to which API, from the imported source (no guessed pages).
+builder.Services.AddSingleton<BirkNext.Api.Services.SignIn.ApiSignInSourcePageProvider>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.LocalHttpsProxy.ApiSignInKnownApis(
     sp.GetService<BirkNext.Api.Services.ExecutionEvidence.ApiAreaStore>(), sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>()));
 
