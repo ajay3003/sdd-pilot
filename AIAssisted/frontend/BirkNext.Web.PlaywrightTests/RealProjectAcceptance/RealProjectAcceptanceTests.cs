@@ -11,7 +11,7 @@ public sealed class RealProjectAcceptanceFactAttribute : FactAttribute
 {
     public const string ServersNotConfigured = "Real-project acceptance servers not configured (set BIRKNEXT_ACCEPTANCE_FRONTEND_URL and BIRKNEXT_ACCEPTANCE_BACKEND_URL, or use scripts/run-real-project-acceptance.ps1).";
 
-    public RealProjectAcceptanceFactAttribute()
+    public RealProjectAcceptanceFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         var preparation = KnownRealProjectDatasets.PrepareFromEnvironment();
         if (preparation.State is DatasetPreparationState.NotConfigured or DatasetPreparationState.ArchiveMissing) Skip = preparation.Message;

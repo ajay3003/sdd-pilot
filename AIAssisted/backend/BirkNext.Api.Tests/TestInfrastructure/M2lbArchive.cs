@@ -42,7 +42,7 @@ public static class M2lbArchive
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class M2lbArchiveFactAttribute : FactAttribute
 {
-    public M2lbArchiveFactAttribute()
+    public M2lbArchiveFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (M2lbArchive.Path() is null)
             Skip = $"Real-archive measurement: {M2lbArchive.FileName} is not available (AIAssisted/testdata/ is git-ignored). Set {RealArchiveTestGate.EnvironmentVariableName} " +

@@ -11,7 +11,7 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 /// <summary>Runs only when the isolated host is configured AND <c>BIRKNEXT_M2LB_CLASSIFICATION_ARCHIVE</c> names the analysed M2LB archive.</summary>
 public sealed class M2lbClassificationFactAttribute : FactAttribute
 {
-    public M2lbClassificationFactAttribute()
+    public M2lbClassificationFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason;
         else if (Environment.GetEnvironmentVariable(ScenarioClassificationJourney.ArchiveVariable) is not { Length: > 0 })

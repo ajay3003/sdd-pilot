@@ -12,7 +12,7 @@ public enum EnvironmentFactTarget { Value, File, Directory }
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class EnvironmentFactAttribute : FactAttribute
 {
-    public EnvironmentFactAttribute(string variable, EnvironmentFactTarget target = EnvironmentFactTarget.Value, string? needs = null)
+    public EnvironmentFactAttribute(string variable, EnvironmentFactTarget target = EnvironmentFactTarget.Value, string? needs = null, [System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (!IsAvailable(variable, target))
             Skip = $"Needs {variable}{(needs is null ? "" : $" ({needs})")}: not set{(target == EnvironmentFactTarget.Value ? "" : $" to an existing {target.ToString().ToLowerInvariant()}")} in this run.";

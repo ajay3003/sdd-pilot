@@ -267,7 +267,7 @@ public sealed class ScenarioTestReferenceTests
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class RealSourceFolderFactAttribute : FactAttribute
 {
-    public RealSourceFolderFactAttribute(string folderName)
+    public RealSourceFolderFactAttribute(string folderName, [System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (RealArchiveTestGate.Directory is not { } dir)
             Skip = $"Real-source acceptance test: set {RealArchiveTestGate.EnvironmentVariableName} to a folder containing «{folderName}». Mandatory coverage is the synthetic tests.";

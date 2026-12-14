@@ -12,7 +12,7 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 /// <summary>Runs only when the isolated host is configured AND <c>BIRKNEXT_M2LB_ARCHIVE</c> names the real archive.</summary>
 public sealed class M2lbBrowserFactAttribute : FactAttribute
 {
-    public M2lbBrowserFactAttribute()
+    public M2lbBrowserFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason;
         else if (Environment.GetEnvironmentVariable(M2lbTechnicalImportJourney.ArchiveVariable) is not { Length: > 0 })

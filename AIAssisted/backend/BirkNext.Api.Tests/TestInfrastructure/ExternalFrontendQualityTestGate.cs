@@ -57,7 +57,7 @@ public static class ExternalFrontendQualityTestGate
 /// </summary>
 public sealed class ExternalFrontendQualityFactAttribute : FactAttribute
 {
-    public ExternalFrontendQualityFactAttribute()
+    public ExternalFrontendQualityFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (!ExternalFrontendQualityTestGate.IsEnabled)
             Skip = $"External tool test (container runtime + pinned ZAP image): set {ExternalFrontendQualityTestGate.EnvironmentVariableName}=true to execute it.";

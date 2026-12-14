@@ -57,6 +57,8 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
     {
         NpgsqlConnection.ClearAllPools();
         await Execute($"DROP DATABASE IF EXISTS \"{_database}\" WITH (FORCE)");
+        // xUnit v3 calls only DisposeAsync on a class that has both; v2 called Dispose after it, so the folder is removed here.
+        Dispose();
     }
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }

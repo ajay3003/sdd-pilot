@@ -12,7 +12,7 @@ namespace BirkNext.Api.Tests.Unit.HeadlessAuthDiagnostic;
 
 public sealed class HeadlessEdgeTheoryAttribute : TheoryAttribute
 {
-    public HeadlessEdgeTheoryAttribute()
+    public HeadlessEdgeTheoryAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (Environment.GetEnvironmentVariable("RUN_HEADLESS_EDGE_DIAGNOSTIC_TESTS") != "true")
             Skip = "Set RUN_HEADLESS_EDGE_DIAGNOSTIC_TESTS=true to run real headless Edge against local synthetic pages.";

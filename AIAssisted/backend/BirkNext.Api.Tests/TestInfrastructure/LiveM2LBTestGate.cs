@@ -39,7 +39,7 @@ public static class LiveM2LBTestGate
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class LiveM2LBFactAttribute : FactAttribute
 {
-    public LiveM2LBFactAttribute()
+    public LiveM2LBFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (!LiveM2LBTestGate.IsEnabled) Skip = LiveM2LBTestGate.SkipReason;
     }

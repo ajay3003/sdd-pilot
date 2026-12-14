@@ -1355,7 +1355,7 @@ public sealed class PerformanceTestReviewTests
 /// <summary>Runs only when Podman is reachable and the pinned k6 and busybox images are present locally; otherwise skipped with the reason.</summary>
 public sealed class PodmanK6LiveFactAttribute : FactAttribute
 {
-    public PodmanK6LiveFactAttribute()
+    public PodmanK6LiveFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         static bool Ok(params string[] args)
         {

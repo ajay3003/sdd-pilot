@@ -403,7 +403,7 @@ public sealed class IsolatedBrowserCollection : ICollectionFixture<IsolatedBrows
 /// SKIPPED (= not verified) otherwise — never reported as passed without having run.</summary>
 public sealed class IsolatedBrowserExecutionFactAttribute : FactAttribute
 {
-    public IsolatedBrowserExecutionFactAttribute()
+    public IsolatedBrowserExecutionFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason;
         else if (!IsolatedBrowserHost.ManualExecutionRequested)
@@ -413,5 +413,5 @@ public sealed class IsolatedBrowserExecutionFactAttribute : FactAttribute
 
 public sealed class IsolatedBrowserFactAttribute : FactAttribute
 {
-    public IsolatedBrowserFactAttribute() { if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason; }
+    public IsolatedBrowserFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber) { if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason; }
 }

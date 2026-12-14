@@ -94,7 +94,7 @@ public sealed class GeneratedDocumentationAcceptanceTests(ITestOutputHelper outp
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class AcceptanceArchiveFactAttribute : FactAttribute
 {
-    public AcceptanceArchiveFactAttribute()
+    public AcceptanceArchiveFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         var path = Environment.GetEnvironmentVariable(GeneratedDocumentationAcceptanceTests.Variable);
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) Skip = $"Opt-in acceptance run: set {GeneratedDocumentationAcceptanceTests.Variable} to a local project ZIP.";

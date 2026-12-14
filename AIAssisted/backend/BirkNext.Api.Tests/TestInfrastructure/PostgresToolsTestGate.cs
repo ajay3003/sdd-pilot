@@ -48,7 +48,7 @@ public static class PostgresToolsTestGate
 /// <summary>A fact that needs pg_dump/pg_restore; skipped with the reason when <see cref="PostgresToolsTestGate"/> finds none.</summary>
 public sealed class PostgresToolsFactAttribute : FactAttribute
 {
-    public PostgresToolsFactAttribute()
+    public PostgresToolsFactAttribute([System.Runtime.CompilerServices.CallerFilePath] string? sourceFilePath = null, [System.Runtime.CompilerServices.CallerLineNumber] int sourceLineNumber = -1) : base(sourceFilePath, sourceLineNumber)
     {
         if (PostgresToolsTestGate.SkipReason is { } reason) Skip = reason;
     }
