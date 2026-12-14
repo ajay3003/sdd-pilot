@@ -31,6 +31,11 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         public string? DiscoveryScope { get; init; }
     }
 
+    /// <summary>2026-12-14 (status honesty): a quiet reload after an action whose plans could not be read keeps the list already shown for the same
+    /// project (the page says the reload failed above it). Replacing it showed «0 aktive testplaner» and «Du har ikke tilgang …», neither known.</summary>
+    public static bool KeepsShownPlans(bool quiet, Snapshot? shown, Snapshot loaded) =>
+        quiet && loaded.Plans is null && shown?.Plans is not null && string.Equals(shown.ProjectKey, loaded.ProjectKey, StringComparison.Ordinal);
+
     private T? Get<T>() where T : class => services.GetService(typeof(T)) as T;
 
     /// <param name="known">V4 round 8 (performance): a discovery result the caller has just received from <c>POST discover</c> — the same stored

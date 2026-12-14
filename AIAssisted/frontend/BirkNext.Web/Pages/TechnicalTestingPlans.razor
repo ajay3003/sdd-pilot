@@ -22,9 +22,11 @@
     {
         <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplanene …" Stages="@(_steps?.Stages ?? [])" TestId="ttp-loading" HeadingId="ttp-loading-heading" />
     }
-    else if (_ws?.Error is { } error)
+    else if (((_ws is { Plans: null } ? _ws.Error : null) ?? _loadError) is { } error)
     {
-        <p class="mt-alert" role="alert" data-testid="ttp-error">@error</p>
+        @* 2026-12-14: a load that failed says so and offers «Prøv igjen» — it never falls through to «Velg et prosjekt». *@
+        <Alert Severity="AlertSeverity.Danger" Compact="true" data-testid="ttp-error">@error
+            <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" OnClick="LoadAsync" data-testid="ttp-retry">Prøv igjen</Button></Alert>
     }
     else if (_ws?.ProjectKey is null)
     {
@@ -44,6 +46,14 @@
             }
         </div>
         <div role="tabpanel" id="mt-tabpanel-testplaner" aria-labelledby="mt-tab-testplaner" hidden="@(PlansTab != PlansTabPlans)" data-testid="mt-tabpanel" data-tab="@PlansTabPlans">
+            @* 2026-12-14 (status honesty): a reload after an action that could not read the plans keeps the list shown, under this message. *@
+            @if (_reloadError is { } reloadError)
+            {
+                <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mt-plans-reload-error">
+                    Kunne ikke hente testplanene på nytt. Listen under er slik den var, og kan mangle det du nettopp endret. <span class="mt-muted">(@reloadError)</span>
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_reloading" OnClick="ReloadQuietlyAsync" data-testid="mt-plans-reload-retry">Prøv igjen</Button>
+                </Alert>
+            }
             @* 2026-12-07 (audit): «Overfør testplan» of a technical plan opens here (before, it went to Manual Testing → Testplaner). *@
             @if (_transfer is { } transferPlan)
             {
@@ -149,24 +159,43 @@
     /// <summary>2026-12-12 (D1): a reload after an action on a testplan keeps the list mounted, so its confirmation stays visible.</summary>
     private Task ReloadQuietlyAsync() => LoadAsync(quiet: true);
 
+    /// <summary>2026-12-14: why the last quiet reload could not read the plans (the list shown is the one read before), and why a full load failed.</summary>
+    private string? _reloadError, _loadError;
+    private bool _reloading;
+    private const string NotReadText = "Testplanene kunne ikke hentes.";
+
     private async Task LoadAsync(bool quiet)
     {
         _loading = !(quiet && _ws is not null);
+        _reloading = quiet;
         var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         // The plan list never needs the discovery or the requirements (the same light read as Manual Testing → Testplaner).
-        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps); }
-        catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
-        finally { steps.Done(); _loading = false; }
+        try { Apply(quiet, await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps)); }
+        catch (Exception e) when (e is not OperationCanceledException) { Failed(quiet); }
+        finally { steps.Done(); _loading = false; _reloading = false; }
         _appliedTransfer = null;
         await ApplyTransferQueryAsync();
+    }
+
+    /// <summary>The plans read: shown, or — on a quiet reload that could not read them — the list already shown stays with the reason above it.</summary>
+    private void Apply(bool quiet, ManualTestingWorkspace.Snapshot loaded)
+    {
+        if (ManualTestingWorkspace.KeepsShownPlans(quiet, _ws, loaded)) { _reloadError = loaded.Error ?? NotReadText; return; }
+        _ws = loaded; _reloadError = null; _loadError = null;
+    }
+
+    private void Failed(bool quiet)
+    {
+        if (quiet && _ws?.Plans is not null) { _reloadError = NotReadText; return; }
+        _ws = null; _reloadError = null; _loadError = NotReadText;
     }
 
     /// <summary>2026-12-09: after «Opprett teknisk testplan» the list is read again WITHOUT the loading state, so the form (and its «opprettet»
     /// confirmation with the link) stays on the page.</summary>
     private async Task RefreshQuietlyAsync()
     {
-        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
-        catch (Exception e) when (e is not OperationCanceledException) { }
+        try { Apply(quiet: true, await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false)); }
+        catch (Exception e) when (e is not OperationCanceledException) { Failed(quiet: true); }
         StateHasChanged();
     }
 

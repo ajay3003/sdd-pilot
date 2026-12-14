@@ -459,15 +459,31 @@
                and the saved plans; an action opens ONLY its own form (?create=new|suggested|e2e, so Back, Avbryt and reload behave the same). *@
             <div class="mt-plans-summary" data-testid="mt-plans-summary">
                 <span>Prosjekt: <strong data-testid="mt-plans-project">@(_ws.ProjectName ?? facts.ProjectKey)</strong> <a class="msb-link msb-small" href="project-import" data-testid="mt-plans-switch">Bytt prosjekt</a></span>
-                <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-active="@(_ws.Plans?.Drafts.Count ?? 0)" data-archived="@(_ws.Plans?.ArchivedDrafts.Count ?? 0)">@(_ws.Plans?.Drafts.Count ?? 0) aktive · @(_ws.Plans?.ArchivedDrafts.Count ?? 0) arkiverte testplaner</span>
+                @if (_ws.Plans is { } counted)
+                {
+                    <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-active="@counted.Drafts.Count" data-archived="@counted.ArchivedDrafts.Count">@counted.Drafts.Count aktive · @counted.ArchivedDrafts.Count arkiverte testplaner</span>
+                }
+                else
+                {
+                    <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-unknown="true">Antall testplaner er ukjent</span>
+                }
             </div>
+            @* 2026-12-14 (status honesty): a reload after an action (copy, share, archive, import) that could not read the plans keeps the list that
+               was shown, under this message — before, the list vanished and the page said «0 aktive» and «Du har ikke tilgang …», neither known. *@
+            @if (_reloadError is { } reloadError)
+            {
+                <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="mt-plans-reload-error">
+                    Kunne ikke hente testplanene på nytt. Listen under er slik den var, og kan mangle det du nettopp endret. <span class="mt-muted">(@reloadError)</span>
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Secondary" Disabled="@_reloading" OnClick="ReloadQuietlyAsync" data-testid="mt-plans-reload-retry">Prøv igjen</Button>
+                </Alert>
+            }
 
             @* 2026-12-06: the «Utviklertestgjennomgang» tab moved to Technical Testing → Testplaner (?tab=utviklertester here sends there). *@
             <div data-testid="mt-plans-body">
 
             <section class="mt-create @(_mode != CreateMode.None ? "is-open" : null)" aria-labelledby="mt-create-h" data-testid="mt-plan-actions" data-mode="@_mode">
                 <h2 id="mt-create-h" class="msb-h">Opprett testplan</h2>
-                @if (!CanWrite) { <p class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</p> }
+                @if (!CanWrite) { <p class="mt-muted msb-small" data-testid="mt-new-plan-why" data-reason="@(PlansUnknown ? "unknown" : "no-access")">@(PlansUnknown ? PlansUnknownText : "Du har ikke tilgang til å opprette testplaner.")</p> }
                 <div class="mt-create-actions" role="group" aria-label="Velg hvordan testplanen lages">
                     <div class="mt-create-action @(_mode == CreateMode.New ? "is-open" : null)" data-testid="mt-create-action" data-mode="New">
                         <Button Class="@(((_mode == CreateMode.None ? "btn-primary" : "btn-outline-primary")))" Disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.New ? "true" : "false")" Title="@ActionTitle(NewExplain)" OnClick="() => OpenMode(CreateMode.New)" data-testid="mt-new-plan">+ Ny testplan</Button>
@@ -1230,7 +1246,11 @@
     private const string NewExplain = "Tom testplan eller fra en mal med ferdige testgrupper. Scenarioer legges til etterpå.";
     private const string SuggestExplain = "Velg kilder og prioritet. Du ser nøyaktig hvilke scenarioer som tas med før noe opprettes.";
     private const string E2EExplain = "Sammenhengende forretningsprosesser fra start til forventet resultat: manuell, teknisk eller begge.";
-    private string ActionTitle(string explain) => CanWrite ? explain : "Du har ikke tilgang til å opprette testplaner.";
+    private string ActionTitle(string explain) => CanWrite ? explain : PlansUnknown ? PlansUnknownText : "Du har ikke tilgang til å opprette testplaner.";
+
+    /// <summary>2026-12-14: the testplans could not be read, so neither their number nor the tester's access is known — never «0» or «ingen tilgang».</summary>
+    private bool PlansUnknown => _ws?.Plans is null;
+    private const string PlansUnknownText = "Testplanene kunne ikke hentes, så det er ukjent om du kan opprette testplaner. Prøv igjen.";
 
     /// <summary>MODE A — «Ny testplan»: name, how to start (template or empty) and the template's structure. No scenario sources, no E2E choices.</summary>
     private RenderFragment NewPlanForm(NewPlanDraft draft) => __builder =>
@@ -1954,9 +1974,14 @@
     /// just set («… er arkivert», «… er importert som din egen testplan»). The spinner is shown only when there is nothing to show yet.</summary>
     private Task ReloadQuietlyAsync() => LoadAsync(quiet: true);
 
+    /// <summary>2026-12-14: why the last quiet reload could not read the plans (the list shown is the one read before); null when it could.</summary>
+    private string? _reloadError;
+    private bool _reloading;
+
     private async Task LoadAsync(bool quiet)
     {
         _loading = !(quiet && _ws is not null);
+        _reloading = quiet;
         var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         try
         {
@@ -1964,7 +1989,11 @@
             // Performance (app-wide pass, 2026-11-26, measured): the discovery is 9.2 MB on M2LB and cost Testplaner ~3 s of browser time on every
             // load although the plan list never uses it. Every page reads the light workspace first; Testplaner reads the full one only when a
             // Finn og forstå selection is waiting to become a plan, and «Legg til scenarioer» asks for it when it opens (EnsureDiscoveryAsync).
-            _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps);
+            var shown = _ws;
+            var loaded = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps);
+            if (ManualTestingWorkspace.KeepsShownPlans(quiet, shown, loaded)) { _reloadError = loaded.Error ?? "ukjent feil"; return; }
+            _reloadError = null;
+            _ws = loaded;
             _wsFull = false;
             var selection = _ws.ProjectKey is { } key ? TabDraftStore.ReadAsync<List<string>>(JS, TabDraftStore.SelectionKey(key)) : Task.FromResult<List<string>?>(null);
             var execution = ExecutionEnabledAsync();
@@ -1982,7 +2011,7 @@
             steps.Done("execution");
             await overview;
         }
-        finally { steps.Done(); _loading = false; }
+        finally { steps.Done(); _loading = false; _reloading = false; }
     }
 
     /// <summary>v1.0 acceptance (2026-11-25): with execution in BirkNext switched on, results are not only in Azure DevOps — say where they are.</summary>
