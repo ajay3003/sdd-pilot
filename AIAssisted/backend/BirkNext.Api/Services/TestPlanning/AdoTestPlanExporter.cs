@@ -166,7 +166,8 @@ public static partial class AdoTestPlanExporter
 
         var assigned = p.AssignedTo?.Trim();
         if (string.IsNullOrEmpty(assigned))
-            list.Add(new("Assigned To", null, AdoFieldCheck.Missing, "Left empty: the test cases are created unassigned."));
+            // Optional (2026-12-14): an empty Assigned To is not a missing value but «not required»; as Missing it opened «Endre felter» on every export.
+            list.Add(new("Assigned To", null, AdoFieldCheck.NotRequired, "Left empty: the test cases are created unassigned."));
         else if (assigned.Length > 256 || assigned.Any(char.IsControl))
         {
             list.Add(new("Assigned To", assigned, AdoFieldCheck.Invalid, "Use a user's email or display name."));

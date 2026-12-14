@@ -1,6 +1,6 @@
 @* A non-interactive label for a category, status or progress (Designsystemet Tag): short text, optional decorative icon. Not a button, link or
    filter (use Chip). The text carries the meaning; colour only supports it (WCAG 1.4.1). *@
-<span class="@UiClass.Join("ui-tag", $"ui-color-{UiClass.Color(Color)}", Variant == TagVariant.Outline ? "ui-tag-outline" : null, $"ui-size-{UiClass.Size(Size)}", Class)"
+<span class="@UiClass.Join("ui-tag", $"ui-color-{UiClass.Color(Color)}", Variant == TagVariant.Outline ? "ui-tag-outline" : null, Wrap ? "ui-tag-wrap" : null, $"ui-size-{UiClass.Size(Size)}", Class)"
       title="@Title" data-color="@Color" @attributes="AdditionalAttributes">@if (Icon is { } icon) {<Icon Name="icon" />}<span class="ui-tag-text">@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Text)))</span></span>
 
 @code {
@@ -10,6 +10,8 @@
     [Parameter] public TagVariant Variant { get; set; } = TagVariant.Default;
     [Parameter] public UiSize Size { get; set; } = UiSize.Sm;
     [Parameter] public IconName? Icon { get; set; }
+    /// <summary>Long content (a name with a note, or with an action inside) wraps onto more lines instead of running past a narrow container (2026-12-14).</summary>
+    [Parameter] public bool Wrap { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }

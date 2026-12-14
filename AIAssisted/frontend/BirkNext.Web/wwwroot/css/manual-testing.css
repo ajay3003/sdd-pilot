@@ -983,6 +983,9 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mt-new-plan-preview { margin: .3rem 0 .6rem; }
 .mtpt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 .mtpt-item.is-archived { opacity: .75; }
+/* 2026-12-14: opacity makes each archived row its own stacking layer, so an open ⋯ menu was painted under the next archived row and its items
+   could not be clicked. The row with the open menu is lifted above its siblings. */
+.mtpt-item.is-archived:has(.ui-menu.is-open) { opacity: 1; position: relative; z-index: 2; }
 .mtpt-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
 .mtpt-editor { display: grid; gap: .4rem; margin-top: .6rem; }
 .mtpt-suite-edit { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }

@@ -69,7 +69,7 @@
                         var r = rel;
                         var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
                         var note = defaultNotes.GetValueOrDefault(r.Key);
-                        <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")" data-default="@(note is null ? "false" : "true")"
+                        <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" Wrap="true" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")" data-default="@(note is null ? "false" : "true")"
                               title="@((note is null ? "" : $"{note}. Remove it with × if this review should leave it out. ") + (pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below."))">
                             @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
                             @if (note is not null) { <small class="dr-muted" data-testid="dr-landing-default-note">· @FirstLower(note)</small> }

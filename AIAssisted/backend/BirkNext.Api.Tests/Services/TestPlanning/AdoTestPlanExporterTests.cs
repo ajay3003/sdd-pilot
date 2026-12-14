@@ -214,7 +214,7 @@ public sealed class AdoTestPlanExporterTests
 
         var good = With(new AdoExportProfile { AreaPath = "Library\\Loans", State = "Ready" });
         good.Fields.Single(f => f.Field == "Area Path").Check.Should().Be(AdoFieldCheck.NeedsConfirmationInAzureDevOps, "BirkNext cannot prove the path exists offline");
-        good.Fields.Single(f => f.Field == "Assigned To").Check.Should().Be(AdoFieldCheck.Missing);
+        good.Fields.Single(f => f.Field == "Assigned To").Check.Should().Be(AdoFieldCheck.NotRequired, "an empty Assigned To is optional, never a field to fix");
         good.Issues.Should().Contain(i => i.Message.Contains("\"Ready\" needs confirmation for your Azure DevOps process"));
         good.CanDownload.Should().BeTrue("an empty Assigned To creates unassigned test cases");
 

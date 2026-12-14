@@ -58,6 +58,9 @@
     background: var(--ui-c-surface); color: var(--ui-c-text); border: 1px solid var(--ui-c-border-subtle);
 }
 .ui-tag-text { overflow: hidden; text-overflow: ellipsis; }
+/* Wrap (2026-12-14): a long tag wraps inside its container at 390 px instead of widening the page. */
+.ui-tag-wrap { white-space: normal; flex-wrap: wrap; }
+.ui-tag-wrap .ui-tag-text { min-width: 0; overflow: visible; overflow-wrap: anywhere; }
 .ui-tag-outline { background: transparent; border-color: var(--ui-c-border); }
 .ui-tag.ui-size-md { font-size: var(--ui-font-size-md); padding: 0.2rem var(--ui-space-3); }
 .ui-tag.ui-size-lg { font-size: var(--ui-font-size-lg); padding: 0.25rem var(--ui-space-3); }
@@ -231,7 +234,9 @@
 .ui-field-error { display: flex; align-items: center; gap: var(--ui-space-1); margin: 0; font-size: var(--ui-font-size-sm); font-weight: 600; color: var(--ui-color-danger-text-default); }
 
 /* ── Table ────────────────────────────────────────────────────────────────── */
-.ui-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-lg); background: var(--ui-color-neutral-surface-default); margin: 0 0 var(--ui-space-4); }
+/* position: relative (2026-12-14): the wrap is the containing block of absolutely placed content in the table (a visually hidden header
+   label), so it scrolls inside the wrap; before, it sat at the table's right end outside the scroll box and widened the page at 390 px. */
+.ui-table-wrap { position: relative; width: 100%; overflow-x: auto; border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-lg); background: var(--ui-color-neutral-surface-default); margin: 0 0 var(--ui-space-4); }
 .ui-table { width: 100%; border-collapse: collapse; font-size: var(--ui-font-size-md); color: var(--ui-color-neutral-text-default); }
 .ui-table-caption { caption-side: top; text-align: left; padding: var(--ui-space-3) var(--ui-space-4) 0; font-weight: 650; }
 .ui-table th { text-align: left; font-weight: 650; font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle); background: var(--ui-color-neutral-background-tinted); }
@@ -247,8 +252,11 @@
 .ui-tooltip-trigger:focus-visible { outline: none; box-shadow: var(--ui-focus-ring); border-radius: var(--ui-radius-sm); }
 .ui-tooltip-bubble { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: 18rem;
     padding: var(--ui-space-1) var(--ui-space-2); border-radius: var(--ui-radius-sm); background: var(--ui-color-neutral-base-active); color: var(--ui-color-neutral-base-contrast-default);
-    font-size: var(--ui-font-size-sm); font-weight: 500; line-height: 1.35; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 100ms ease; }
-.ui-tooltip:hover .ui-tooltip-bubble, .ui-tooltip:focus-within .ui-tooltip-bubble { opacity: 1; visibility: visible; }
+    font-size: var(--ui-font-size-sm); font-weight: 500; line-height: 1.35; white-space: normal; pointer-events: none; display: none; }
+/* 2026-12-14: hidden bubbles take no room (display: none, not visibility: hidden): an info icon near the right edge of a 390 px phone had its
+   hidden 18rem bubble past the edge, so the page scrolled sideways (System Settings › Test Planning › Manual dashboard). Shown, it never gets
+   wider than the screen. aria-describedby still reads the text. */
+.ui-tooltip:hover .ui-tooltip-bubble, .ui-tooltip:focus-within .ui-tooltip-bubble { display: block; max-width: min(18rem, calc(100vw - 2rem)); }
 
 /* ── Dialog ───────────────────────────────────────────────────────────────── */
 .ui-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--ui-space-4); background: rgba(15, 23, 42, 0.45); }
