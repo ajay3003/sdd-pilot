@@ -424,11 +424,16 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var templates = await AttrsAsync(proposals, "data-template");
                 var titles = (await page.Locator("[data-testid=ip-pack-proposal] .ip-proposal-title").AllInnerTextsAsync()).Select(Flat).ToArray();
                 // The card is identified by its template (the integration names in the reason); its title describes the flow («… BiRK CDC → SkoleAdapter»).
-                // A tester takes the one that is ready to add (data-ready); otherwise Education CDC and fills what it asks for.
-                string[] roleTemplates = ["skolenaervaer-education-cdc", "skolenaervaer-period-closed"];
+                // A tester takes the one that is ready to add (data-ready); otherwise Period Closed, then Education CDC, and fills what it asks for.
+                // 2026-12-14 (full run): in a shared database several stored snapshots match the M2LB application (other journeys' M2LB-derived
+                // ZIPs), so both proposals «Need decision» (which evidence). Education CDC was taken then, with a synthetic topic: the pack identifies
+                // Education CDC only by its CDC source table (dbo.<table> or a CDC topic naming it), which the Test Pack cannot know for an
+                // environment, so the integration was saved but rightly not recognized as Education CDC and the rules stayed «Not assessed».
+                // Period Closed carries its own identity from the Test Pack (channel skole.perioder), so it is the one a tester can add as proposed.
+                string[] roleTemplates = ["skolenaervaer-period-closed", "skolenaervaer-education-cdc"];
                 var ready = await AttrsAsync(proposals, "data-ready");
                 var index = Array.FindIndex(templates, t => roleTemplates.Contains(t) && ready[Array.IndexOf(templates, t)] == "true");
-                if (index < 0) index = Array.FindIndex(templates, t => roleTemplates.Contains(t));
+                if (index < 0) index = roleTemplates.Select(t => Array.IndexOf(templates, t)).FirstOrDefault(i => i >= 0, -1);
                 index.Should().BeGreaterThanOrEqualTo(0, $"the Integrations tab proposes Education CDC or Period Closed (proposals: [{string.Join(", ", templates.Zip(titles, (k, t) => $"{k}={t}"))}])");
                 var proposal = proposals.Nth(index);
                 var template = templates[index];
