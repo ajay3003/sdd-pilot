@@ -328,6 +328,7 @@
         <Button Href="/user-guide#tt-trouble" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">16 Når noe er galt</Button>
         <Button Href="/user-guide#tt-stories" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">17 Brukerhistorier</Button>
         <Button Href="/user-guide#tt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">18 Etter ny import</Button>
+        <Button Href="/user-guide#finn-qa-adresser" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">19 QA-adresser fra Terraform</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -686,6 +687,31 @@
             </Step>
             <Step Title="Vis bare det som er endret" Where="«Bare endret siden forrige import»" Result="Bare radene som er endret siden forrige import."></Step>
             <Step Title="Test det som er fullført" Where="«→ Klargjør» eller «Test nå»" Result="Etter Bestått og Feilet viser raden tallene; en fullført brukerhistorie med et feilet testtilfelle blir rød."></Step>
+        </StepList>
+    </Card>
+
+    <Card id="finn-qa-adresser" Title="19 · Finn QA-adressene fra Terraform" HeadingLevel="3" Icon="IconName.Globe" Color="UiColor.Accent" Class="ug-howto-card" data-testid="ug-howto-infra-qa">
+        <StepList Color="UiColor.Accent" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Importer Terraform-ZIP-en" Where="Prosjektkilder → «Infrastruktur (valgfritt)»" WhereHref="/project-import">
+                Importer infrastrukturen sammen med prosjektet. Har du importert den før denne versjonen, importerer du den på nytt for å få adresser per miljø.
+            </Step>
+            <Step Title="Åpne infrastrukturen" Where="Source Analysis → Quality Evidence → Infrastructure" WhereHref="/source-analysis?area=quality-evidence&amp;view=infrastructure"
+                  Result="Fanen «Per environment» med QA øverst og åpen.">
+                Øverst står én linje med hvor mange ressurser og miljøer Terraform deklarerer, og «Production is not shown.» Produksjon vises aldri.
+            </Step>
+            <Step Title="Les adressene for QA" Where="QA → «Addresses»" Result="Vertsnavn og URL-er med fil og linje.">
+                «Declared in Terraform» står i kilden. «Computed» regnes ut av Terraform — åpne ressursen i Azure-portalen for å se verdien. «Derived» er standardnavnet
+                (for eksempel …azurewebsites.net) for et deklarert navn; et eget domene eller en IP-begrensning kan gjelde.
+            </Step>
+            <Step Title="Sjekk om du når miljøet" Where="QA → «Reachability»" Result="For eksempel «QA may only answer from the office network or VPN».">
+                Står det at miljøet bare svarer fra kontornettet eller VPN, kobler du til VPN før du tester.
+            </Step>
+            <Step Title="Sammenlign med testmiljøet ditt" Where="QA → sammenligningen øverst" Result="«Matches», «Differs» (begge verdiene vises) eller «Not configured».">
+                Ved «Differs» sjekker du hvilken adresse som er riktig før du tester. Ingenting endres av seg selv.
+            </Step>
+            <Step Title="Bruk adressen (valgfritt)" Where="«Use as QA URL…» på en adresse" Result="«Saved: … is now the Frontend URL of …»">
+                BirkNext spør først. Svarer du ja, lagres adressen i Target Environment for QA; svarer du nei, endres ingenting.
+            </Step>
         </StepList>
     </Card>
 </section>
