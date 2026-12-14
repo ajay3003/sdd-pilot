@@ -309,7 +309,10 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
         steps.Pass("authentication", $"Microsoft Entra ID returned to {UnattendedLoginRunner.SafeOrigin(page.Url)}{(login != page ? " (sign-in window)" : "")}.");
 
         // 6. Test identity: the application must show it (page text, or the signed-in account the application's MSAL keeps in web storage —
-        //    account metadata only, never a token). A different account is a mismatch; none found is "not verified". Never URL alone.
+        //    account metadata and the ID token's preferred_username/upn only, never a token). A different account is a mismatch; none found is
+        //    "not verified". Never URL alone.
+        //    2026-12-14 (Windows SSO in the AVD): any account Entra signed in that is not the test identity fails at once — even when the page also
+        //    shows the test identity — with «Entra signed in a different account», and the session is never used.
         var identityDeadline = Stopwatch.StartNew();
         string? seen = null;
         while (identityDeadline.ElapsedMilliseconds < timeouts.FieldWaitMs * 2L)
@@ -317,13 +320,17 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
             ct.ThrowIfCancellationRequested();
             if (IsEntraHost(page.Url)) break;
             var (inPage, accounts) = await IdentityEvidenceAsync(page, credential.LoginName, settings.SuccessSelector);
-            if (inPage || accounts.Any(a => Same(a, credential.LoginName))) { seen = credential.LoginName; break; }
-            if (accounts.Count > 0 && identityDeadline.ElapsedMilliseconds > 1_500)
+            if (accounts.FirstOrDefault(a => !Same(a, credential.LoginName)) is { } other)
             {
-                const string message = "The application is signed in with another account than the configured test identity.";
+                var domain = other.Contains('@') ? other[(other.LastIndexOf('@') + 1)..].ToLowerInvariant() : null;
+                UnattendedRunRecorder.Current?.Update(f => f with { EntraAccount = UnattendedEntraAccount.OtherAccount, EntraAccountDomain = domain, StoppedBefore = UnattendedStoppedBefore.AfterPassword });
+                UnattendedLoginTrace.Current?.Note($"identity check: Entra signed in a different account than the test account{(domain is null ? "" : $" (@{domain})")}; the session is not used");
+                var message = "Entra signed in a different account: the account the application holds after sign-in (ID token / MSAL account) is not the configured test identity"
+                    + (domain is null ? "" : $" ({BrowserAuthenticationText.OtherAccountText(domain)})") + ". BirkNext did not use the session.";
                 steps.Fail("identity", message);
-                return new(UnattendedLoginOutcome.IdentityMismatch, message);
+                return new(UnattendedLoginOutcome.EntraSignedInOtherAccount, message);
             }
+            if (inPage || accounts.Any(a => Same(a, credential.LoginName))) { seen = credential.LoginName; break; }
             await Task.Delay(250, ct);
         }
         if (seen is null)
@@ -532,7 +539,19 @@ internal sealed class EntraIdLoginFlow(IReadOnlySet<string> entraHosts, Unattend
                       for (let i = 0; i < store.length; i++) {
                         const v = store.getItem(store.key(i));
                         if (!v || v.length > 20000 || v[0] !== '{') continue;
-                        try { const o = JSON.parse(v); if (o && typeof o.username === 'string' && (o.homeAccountId || o.localAccountId) && !o.secret) accounts.push(o.username); } catch {}
+                        try {
+                          const o = JSON.parse(v);
+                          if (o && typeof o.username === 'string' && (o.homeAccountId || o.localAccountId) && !o.secret) accounts.push(o.username);
+                          // MSAL's ID token entry: only its preferred_username/upn claim leaves the page, never the token.
+                          else if (o && String(o.credentialType || '').toLowerCase() === 'idtoken' && typeof o.secret === 'string') {
+                            const part = o.secret.split('.')[1];
+                            if (part) {
+                              const c = JSON.parse(decodeURIComponent(Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
+                              const name = c.preferred_username || c.upn;
+                              if (typeof name === 'string' && name) accounts.push(name);
+                            }
+                          }
+                        } catch {}
                       }
                     } catch {}
                   }

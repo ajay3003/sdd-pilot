@@ -278,6 +278,9 @@ public sealed class UnattendedLoginRunner(IUnattendedLoginBrowserLauncher launch
             }
             // A new context is empty: nothing from an attended session, profile or earlier run is visible to it.
             context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = false, AcceptDownloads = false });
+            // 2026-12-14 (AVD: Edge's Windows single sign-on made Entra ask about the Windows account): this context's Entra ID authorize requests
+            // ask for a fresh sign-in as the test identity (prompt=login, login_hint). This context only — never an attended sign-in.
+            await EntraFreshSignIn.InstallAsync(context, _entra.IsEntraHost, credential.LoginName);
             var page = await context.NewPageAsync();
             string? userAgent = null;
             try { userAgent = await page.EvaluateAsync<string>("() => navigator.userAgent"); } catch (PlaywrightException) { }

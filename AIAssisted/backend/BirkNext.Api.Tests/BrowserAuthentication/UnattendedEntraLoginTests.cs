@@ -28,6 +28,12 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
     private LoopbackHttpTestServer _server = null!, _entra = null!;
     private readonly ConcurrentQueue<string> _passwordPosts = new();
     private readonly ConcurrentQueue<string> _firstAppCookies = new();
+    /// <summary>2026-12-14: the raw path and query of every request to the fake Entra authorize endpoint, as it arrived.</summary>
+    private readonly ConcurrentQueue<string> _authorizeRequests = new();
+    /// <summary>2026-12-14: what the application's authorize request carries before any rewrite — client id, redirect URI, state, nonce, PKCE, and a
+    /// prompt and login_hint of its own that the fresh-sign-in request must replace (never duplicate).</summary>
+    private const string AuthorizeParameters = "client_id=11111111-2222-4333-8444-555555555555&redirect_uri=http%3A%2F%2Flocalhost%2Fcallback&response_type=code"
+        + "&scope=openid%20profile&state=st-Abc_123.x&nonce=n-456&code_challenge=cc_789-xYz&code_challenge_method=S256&prompt=select_account&login_hint=someone%40else.no";
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-entra-fake-" + Guid.NewGuid().ToString("N"));
     private readonly ListLogger<UnattendedLoginRunner> _runnerLog = new();
 
@@ -185,8 +191,10 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         _passwordPosts.Should().BeEmpty("nothing was typed");
         var plain = BrowserAuthenticationText.Explain(result.Outcome, result.Message, result.Run);
         plain.Headline.Should().Be("Entra stopped before the test account was used");
-        plain.What.Should().Contain("stopped before BirkNext entered the test account").And.Contain("may have been signed in automatically with the Windows account")
-            .And.NotContain("must register");
+        // 2026-12-14: the fresh-sign-in request (prompt=login, login_hint) was sent and Entra still chose another account — rare, an Entra policy.
+        result.Run.FreshSignInRequested.Should().BeTrue();
+        plain.What.Should().Contain("stopped before BirkNext entered the test account").And.Contain("had sent the fresh-sign-in request (prompt=login, login_hint = the test account)")
+            .And.Contain("Entra still chose another account").And.Contain("points to a policy in Microsoft Entra ID").And.NotContain("must register");
         if (account == UnattendedEntraAccount.OtherAccount)
         {
             plain.What.Should().Contain("and showed a different account");
@@ -396,14 +404,107 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         Step(result, "entra-redirect").Should().Be(UnattendedLoginStepStatus.Failed);
     }
 
+    /// <summary>2026-12-14: another account signed in after the password is «Entra signed in a different account» (its own cause), not connected.</summary>
     [Fact]
-    public async Task OtherAccountSignedIn_IsIdentityMismatch_NotConnected()
+    public async Task OtherAccountSignedIn_IsEntraSignedInOtherAccount_NotConnected()
     {
         if (!ExternalFrontendQualityTestGate.IsEnabled) return;
         var result = await Service("otheruser").ValidateAsync(default);
-        result.Outcome.Should().Be(UnattendedLoginOutcome.IdentityMismatch, result.Message);
+        result.Outcome.Should().Be(UnattendedLoginOutcome.EntraSignedInOtherAccount, result.Message);
         result.View.ConnectionStatus.Should().Be(UnattendedConnectionStatus.Failed);
         Step(result, "authentication").Should().Be(UnattendedLoginStepStatus.Passed, "the URL is back on the application — which alone is not success");
+        Step(result, "identity").Should().Be(UnattendedLoginStepStatus.Failed);
+        Step(result, "protected-resource").Should().Be(UnattendedLoginStepStatus.NotReached, "the session is not used");
+        BrowserAuthenticationText.Outcome(result.Outcome).Should().Be("Entra signed in a different account");
+        result.Message.Should().StartWith("Entra signed in a different account").And.NotContain("annen.bruker");
+    }
+
+    // ── 2026-12-14: Windows single sign-on is ignored — a fresh sign-in as the test identity (prompt=login, login_hint) ────────────────────
+
+    /// <summary>The fake Entra uses the Windows sign-in unless the authorize request says prompt=login («sso-auto» signs the other account in at
+    /// once; «sso-prompt» shows proof-up for it). With the rewrite, the request arrives with prompt=login and login_hint = the test identity, once each,
+    /// every other parameter byte-identical; the username/password flow runs and the test identity is signed in.</summary>
+    [Theory]
+    [InlineData("sso-auto")]
+    [InlineData("sso-prompt")]
+    public async Task WindowsSso_IsIgnored_TheAuthorizeRequestAsksForAFreshSignInAsTheTestIdentity_AndItSucceeds(string scenario)
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var trace = Path.Combine(_dir, "diag-" + scenario);
+        var result = await Service(scenario, diagnostics: trace).ValidateAsync(default);
+
+        result.Outcome.Should().Be(UnattendedLoginOutcome.Succeeded, string.Join("; ", result.Steps.Select(s => $"{s.Key}={s.Status}:{s.Detail}")));
+        _passwordPosts.Should().ContainSingle("the username/password flow ran once");
+        Step(result, "identity").Should().Be(UnattendedLoginStepStatus.Passed);
+        result.Run!.FreshSignInRequested.Should().BeTrue();
+
+        _authorizeRequests.Should().NotBeEmpty();
+        foreach (var raw in _authorizeRequests)
+        {
+            var pairs = raw[(raw.IndexOf('?') + 1)..].Split('&');
+            pairs.Where(p => p.StartsWith("prompt=", StringComparison.Ordinal)).Should().Equal(new[] { "prompt=login" }, "prompt is replaced, never duplicated");
+            pairs.Where(p => p.StartsWith("login_hint=", StringComparison.Ordinal)).Should().Equal(new[] { "login_hint=" + Uri.EscapeDataString(TestUser) });
+            // Everything else exactly as the application sent it (state, nonce, PKCE, client id, redirect URI), in the same order.
+            pairs.Where(p => !p.StartsWith("prompt=", StringComparison.Ordinal) && !p.StartsWith("login_hint=", StringComparison.Ordinal))
+                .Should().Equal(new[] { $"s={scenario}" }.Concat(AuthorizeParameters.Split('&').Where(p => !p.StartsWith("prompt=", StringComparison.Ordinal) && !p.StartsWith("login_hint=", StringComparison.Ordinal))).ToArray());
+        }
+
+        // Diagnostics: the trace and the Live log say it, with parameter names only — no URL, state, nonce, PKCE value, code or token.
+        var lastRun = BirkNext.Api.Controllers.LoggingController.ReadTrace(trace);
+        lastRun.Lines.Should().Contain(l => l.Contains("Entra authorize request (v2.0) rewritten for a fresh sign-in: prompt=login, login_hint set to the test account"));
+        lastRun.Lines.Should().Contain(l => l.Contains("Windows sign-in (SSO): " + BrowserAuthenticationText.SsoIgnoredText));
+        var written = string.Join("\n", lastRun.Lines) + "\n" + string.Join("\n", _runnerLog.Messages);
+        written.Should().NotContain("st-Abc_123").And.NotContain("n-456").And.NotContain("cc_789").And.NotContain("login_hint=").And.NotContain("oauth2/v2.0/authorize?")
+            .And.NotContain(Password).And.NotContain("code=");
+        _runnerLog.Messages.Should().Contain(m => m.StartsWith("Unattended browser login finished.", StringComparison.Ordinal)
+            && m.Contains("Windows sign-in (SSO) ignored: fresh sign-in as the test account requested (prompt=login, login_hint)"));
+    }
+
+    /// <summary>Attended paths are not affected: a browser context BirkNext's unattended runner did not create sends the application's authorize
+    /// request unchanged (its own prompt and login_hint), and the fake then signs the Windows account in.</summary>
+    [Fact]
+    public async Task OutsideTheUnattendedContext_TheAuthorizeRequestIsNotRewritten()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        using var playwright = await Playwright.CreateAsync();
+        await using var attendedBrowser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+        var attended = await attendedBrowser.NewContextAsync();
+        var page = await attended.NewPageAsync();
+        await page.GotoAsync(App("sso-auto"));
+        await page.WaitForSelectorAsync($"#user-menu:has-text('{OtherUser}')", new PageWaitForSelectorOptions { Timeout = 10_000 });
+
+        var raw = _authorizeRequests.Single();
+        raw.Should().Contain("prompt=select_account").And.Contain("login_hint=someone%40else.no").And.NotContain("prompt=login");
+    }
+
+    /// <summary>The ID token MSAL holds names another account (the page text even shows the test identity): «Entra signed in a different account»,
+    /// and the consumer — whatever would use the session — never runs.</summary>
+    [Fact]
+    public async Task IdTokenOfAnotherAccount_FailsTheIdentityCheck_AndTheSessionIsNeverUsed()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var runner = new UnattendedLoginRunner(new PlaywrightUnattendedLoginBrowserLauncher(), _runnerLog,
+            new UnattendedLoginTimeouts(LoginTimeoutMs: 40_000, NavigationTimeoutMs: 10_000, FieldWaitMs: 3_000, RedirectWaitMs: 10_000),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { $"localhost:{_entra.Port}" });
+        var settings = new UnattendedLoginSettings { Enabled = true, Provider = UnattendedLoginProvider.MicrosoftEntraId, LoginUrl = App("idtoken-other"), TestIdentity = TestUser };
+        var used = false;
+        var (attempt, result) = await runner.RunAsync<bool>(settings, new UnattendedLoginCredential(TestUser, Password), (_, _) => { used = true; return Task.FromResult(true); }, default);
+
+        attempt.Outcome.Should().Be(UnattendedLoginOutcome.EntraSignedInOtherAccount, attempt.Message);
+        attempt.Steps.Single(s => s.Key == "identity").Status.Should().Be(UnattendedLoginStepStatus.Failed);
+        attempt.Message.Should().StartWith("Entra signed in a different account").And.Contain("a different account (@bufdir.no)").And.NotContain(OtherUser);
+        attempt.Run!.EntraAccount.Should().Be(UnattendedEntraAccount.OtherAccount);
+        used.Should().BeFalse("a session signed in as another account is never used");
+        result.Should().BeFalse();
+    }
+
+    /// <summary>An ID token for the test identity (any letter case) is accepted by the identity check.</summary>
+    [Fact]
+    public async Task IdTokenOfTheTestIdentity_IsVerified()
+    {
+        if (!ExternalFrontendQualityTestGate.IsEnabled) return;
+        var result = await Service("idtoken-test").ValidateAsync(default);
+        result.Outcome.Should().Be(UnattendedLoginOutcome.Succeeded, string.Join("; ", result.Steps.Select(s => $"{s.Key}={s.Status}:{s.Detail}")));
     }
 
     [Fact]
@@ -464,13 +565,17 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             var rest = parts.Length > 2 ? parts[2] : "";
             var signedIn = cookies.Contains($"app_{s}=ok");
             if (rest == "" && !_firstAppCookies.Any(_ => true)) _firstAppCookies.Enqueue(cookies);
-            var authorize = Entra($"oauth2/v2.0/authorize?s={s}");
+            var authorize = Entra($"oauth2/v2.0/authorize?s={s}&{AuthorizeParameters}");
             switch (rest)
             {
                 case "callback" when s == "popup":
                     // MSAL loginPopup: the sign-in window lands on the application, hands over and closes; the application page reloads signed in.
                     c.Response.Headers.Add("Set-Cookie", $"app_{s}=ok; Path=/; HttpOnly");
                     await Html(c, "<html><body><script>window.opener.location.reload(); window.close();</script></body></html>"); return;
+                case "callback-other":
+                    // 2026-12-14: Entra's single sign-on signed in the Windows account (no credential typed).
+                    c.Response.Headers.Add("Set-Cookie", $"app_{s}=other; Path=/; HttpOnly");
+                    c.Response.Redirect(App(s)); c.Response.Close(); return;
                 case "callback":
                     c.Response.Headers.Add("Set-Cookie", $"app_{s}=ok; Path=/; HttpOnly");
                     c.Response.Redirect(App(s)); c.Response.Close(); return;
@@ -482,6 +587,11 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             }
             if (s == "frame") { await Html(c, $"<html><body><p>Pålogget som {OtherUser}</p></body></html>"); return; }
             if (s == "noredirect") { await Html(c, "<html><body><h1>M2LB</h1><p>Velkommen</p></body></html>"); return; }
+            if (cookies.Contains($"app_{s}=other"))
+            {
+                await Html(c, $"<html><body><header id=\"user-menu\">{OtherUser}</header><main>Dashboard</main><script>localStorage.setItem('o.login.windows.net-acc', JSON.stringify({{ homeAccountId: 'o1', username: '{OtherUser}' }}));</script></body></html>");
+                return;
+            }
             if (!signedIn)
             {
                 var html = s == "popup"
@@ -491,11 +601,14 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
                     : $"<html><body><div id=\"app\">Loading…</div><script>setTimeout(() => location.href = '{authorize}', {(s == "slowboot" ? 6000 : 600)});</script></body></html>";
                 await Html(c, html); return;
             }
-            var shown = s switch { "otheruser" => "annen.bruker@bufdir.no", "msal" or "anonymoushome" => "", _ => TestUser };
+            var shown = s switch { "otheruser" => "annen.bruker@bufdir.no", "msal" or "anonymoushome" or "idtoken-test" => "", _ => TestUser };
             var storage = s switch
             {
                 "otheruser" => "localStorage.setItem('x.login.windows.net-acc', JSON.stringify({ homeAccountId: 'h1', username: 'annen.bruker@bufdir.no' }));",
                 "msal" => $"sessionStorage.setItem('h2.login.windows.net-acc', JSON.stringify({{ homeAccountId: 'h2', localAccountId: 'l2', username: '{TestUser}' }}));",
+                // 2026-12-14: the page shows the test identity, but the ID token MSAL holds was issued for another account.
+                "idtoken-other" => $"sessionStorage.setItem('h3-login.windows.net-idtoken-c-t---', JSON.stringify({{ credentialType: 'IdToken', homeAccountId: 'h3', secret: '{Jwt($"{{\"preferred_username\":\"{OtherUser}\",\"oid\":\"o3\"}}")}' }}));",
+                "idtoken-test" => $"sessionStorage.setItem('h4-login.windows.net-idtoken-c-t---', JSON.stringify({{ credentialType: 'IdToken', homeAccountId: 'h4', secret: '{Jwt($"{{\"preferred_username\":\"{TestUser.ToUpperInvariant()}\",\"oid\":\"o4\"}}")}' }}));",
                 _ => "",
             };
             await Html(c, $"<html><body><header id=\"user-menu\">{shown}</header><main>Dashboard</main><script>{storage}</script></body></html>");
@@ -507,6 +620,12 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
             var step = parts.Length > 1 ? parts[^1] : "";
             if (step == "authorize")
             {
+                if (c.Request.Url!.AbsolutePath.Contains("/oauth2/", StringComparison.Ordinal)) _authorizeRequests.Enqueue(c.Request.RawUrl ?? "");
+                // 2026-12-14 (AVD intern sone): Entra uses the Windows sign-in (single sign-on) unless the request asks for a fresh sign-in
+                // (prompt=login): «sso-auto» signs the Windows account in at once, «sso-prompt» shows proof-up for it.
+                var freshSignIn = c.Request.QueryString["prompt"] == "login";
+                if (s == "sso-auto" && !freshSignIn) { c.Response.Redirect(App(s, "callback-other")); c.Response.Close(); return; }
+                if (s == "sso-prompt" && !freshSignIn) { await Html(c, $"<html><body><div id='displayName'>{OtherUser}</div><div role='heading'>Trenger mer informasjon</div><p>Organisasjonen din trenger mer informasjon for å holde kontoen din sikker.</p></body></html>"); return; }
                 if (s == "passwordonly") { await Html(c, PasswordScreen(s, "")); return; }
                 // 2026-12-14 (AVD intern sone): Entra shows «Trenger mer informasjon» at once, before any username, for the account single sign-on
                 // used (the Windows user), or without naming one.
@@ -593,6 +712,9 @@ public sealed class UnattendedEntraLoginTests : IAsyncLifetime
         <input type="password" name="passwd" id="i0118" placeholder="Passord"><a id="idA_PWD_ForgotPassword" href="#">Glemt passordet?</a>
         <input type="submit" id="idSIButton9" value="Logg på"></form></body></html>
         """;
+
+    private static string Jwt(string json) =>
+        "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".sig";
 
     private static async Task Html(HttpListenerContext context, string html)
     {

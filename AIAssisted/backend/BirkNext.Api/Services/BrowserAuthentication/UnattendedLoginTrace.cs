@@ -109,6 +109,7 @@ internal sealed class UnattendedLoginTrace
         if (facts is not null)
             Note($"how BirkNext signed in: {BirkNext.BrowserAuthentication.BrowserAuthenticationText.BrowserText(facts)}; window {BirkNext.BrowserAuthentication.BrowserAuthenticationText.WindowText(facts).ToLowerInvariant()}; "
                  + $"{(facts.FreshProfile ? "separate empty profile (not signed in to Windows or a work account)" : "own profile")}"
+                 + $"; Windows sign-in (SSO): {BirkNext.BrowserAuthentication.BrowserAuthenticationText.SsoText(facts)}"
                  + (facts.EntraRequestId is { } request ? $"; Entra request id {request}" : "") + (facts.EntraCorrelationId is { } correlation ? $"; correlation id {correlation}" : ""));
         Note($"outcome {outcome}: {message}");
         try

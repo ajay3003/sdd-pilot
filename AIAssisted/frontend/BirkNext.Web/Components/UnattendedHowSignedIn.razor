@@ -25,7 +25,7 @@
         if (Run is not { } run)
             return
             [
-                new("Browser", none), new("Window", none), new("Profile", none), new("User agent", none), new("Time", none),
+                new("Browser", none), new("Window", none), new("Profile", none), new("Windows sign-in (SSO)", none), new("User agent", none), new("Time", none),
                 new("Entra asked about", none), new("Stopped", none),
                 new("Entra request id", none), new("Entra correlation id", none), new("Entra timestamp", none), new("Run by", none), new("Trace", none),
             ];
@@ -38,6 +38,9 @@
                 Tooltip: run.Hidden ? "The browser window was not shown (headless)." : "The browser window was shown («Validate with a visible window»); nothing waited for a person."),
             new("Profile", run.FreshProfile ? BrowserAuthenticationText.ProfileText : "The browser's own profile",
                 Tooltip: "A new, empty browser context: no cookies or storage from your own browser, and no Windows or work-account sign-in."),
+            // 2026-12-14 (AVD: Edge used the Windows account's single sign-on): BirkNext asks Entra for a fresh sign-in as the test account.
+            new("Windows sign-in (SSO)", BrowserAuthenticationText.SsoText(run),
+                Tooltip: run.FreshSignInRequested == true ? "BirkNext adds prompt=login and login_hint (the test account) to the Microsoft Entra ID sign-in request, so Entra asks for the test account instead of using the Windows sign-in on this machine." : null),
             new("User agent", run.UserAgent ?? none, Mono: true),
             new("Time", run.StartedAt is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture) : none),
             // 2026-12-14 (AVD: Entra asked before any credential was typed): which account the blocking screen named (another address only as

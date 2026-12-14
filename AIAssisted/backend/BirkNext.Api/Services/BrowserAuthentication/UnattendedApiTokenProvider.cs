@@ -62,9 +62,15 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
             var run = await service.RunAuthenticatedAsync((page, token) => ObserveBearersAsync(page, targetUrl, api, token), ct);
             if (run.Outcome != UnattendedLoginOutcome.Succeeded)
                 return (null, $"Unattended login: {BrowserAuthenticationText.Outcome(run.Outcome)}. {run.Message}".Trim());
-            var seen = run.Result ?? [];
-            if (seen.Count == 0)
+            var observed = run.Result ?? [];
+            if (observed.Count == 0)
                 return (null, $"Unattended login signed in, but the application sent no API call with a sign-in to {api.IdnHost} within {ObserveFor.TotalSeconds:0} seconds.");
+            // 2026-12-14 (Windows SSO in the AVD): an API sign-in for another account than the test identity is discarded — never cached or used.
+            var (seen, discarded) = KeepTestIdentityTokens(observed, view.TestIdentity);
+            if (discarded.Count > 0)
+                logger?.LogWarning("Unattended login: Entra signed in a different account for {Areas}; those API sign-ins were discarded (not used).", string.Join(", ", discarded));
+            if (discarded.Contains(area) || seen.Count == 0)
+                return (null, $"Unattended login: Entra signed in a different account — the API sign-in for {(discarded.Contains(area) ? area : string.Join(", ", discarded))} was not for the test account, so it was discarded and not used.");
             foreach (var (seenArea, bearer) in seen)
             {
                 var expires = Expiry(bearer) ?? _clock.GetUtcNow().Add(DefaultLifetime);
@@ -220,6 +226,40 @@ public sealed class UnattendedApiTokenProvider(IServiceScopeFactory scopes, Time
         var name = segments.Length >= 2 && string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? segments[1]
             : segments.Length >= 1 && !string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase) ? segments[0] : null;
         return name is null ? null : $"{app.Scheme}://{app.Authority}/{Uri.EscapeDataString(name.ToLowerInvariant())}";
+    }
+
+    /// <summary>
+    /// 2026-12-14: the observed API sign-ins split into those kept and the areas discarded because the token's <c>preferred_username</c>, <c>upn</c>
+    /// or <c>unique_name</c> names another account than <paramref name="testIdentity"/>. A token without such a claim, or no test identity to compare
+    /// with (the generic login form), is kept as before. Claims are read only to compare; nothing is logged but the area.
+    /// </summary>
+    internal static (Dictionary<string, string> Kept, List<string> Discarded) KeepTestIdentityTokens(IReadOnlyDictionary<string, string> seen, string? testIdentity)
+    {
+        var kept = new Dictionary<string, string>(StringComparer.Ordinal);
+        var discarded = new List<string>();
+        foreach (var (area, token) in seen)
+        {
+            if (testIdentity is { Length: > 0 } && TokenAccount(token) is { } account && !BrowserAuthenticationText.IsTestIdentity(account, testIdentity)) discarded.Add(area);
+            else kept[area] = token;
+        }
+        return (kept, discarded);
+    }
+
+    /// <summary>The account a JWT was issued for: <c>preferred_username</c>, else <c>upn</c>, else <c>unique_name</c>; null when none (or not a JWT).</summary>
+    internal static string? TokenAccount(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length < 2) return null;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+            foreach (var claim in new[] { "preferred_username", "upn", "unique_name" })
+                if (doc.RootElement.TryGetProperty(claim, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } name) return name.Trim();
+            return null;
+        }
+        catch (Exception e) when (e is FormatException or JsonException or ArgumentException) { return null; }
     }
 
     /// <summary>The «exp» of a JWT (read only for the cache lifetime; the token is never validated or trusted here).</summary>

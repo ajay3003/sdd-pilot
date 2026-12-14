@@ -78,6 +78,9 @@ public enum UnattendedLoginOutcome
     /// <summary>2026-12-14 (AVD intern sone: «Trenger mer informasjon» before any credential was typed): Entra stopped before BirkNext entered the
     /// test account, or showed a different account — the browser may have been signed in with the Windows account (single sign-on).</summary>
     EntraUsedOtherSignIn,
+    /// <summary>2026-12-14 (Windows SSO in the AVD): back on the application, the account Entra signed in (the ID token's preferred_username/upn
+    /// or the application's MSAL account) is not the test identity. The session is never used.</summary>
+    EntraSignedInOtherAccount,
 }
 
 /// <summary>2026-12-14: which account the blocking Entra screen named, compared with the configured test identity (case-insensitive).
@@ -162,6 +165,10 @@ public sealed record UnattendedRunFacts
     /// <summary>2026-12-14 (screenshots could show another person's address): the screenshots not saved because other accounts could not be hidden
     /// on the page («step-03.png», «last-failure-1.png»); null or empty = none withheld.</summary>
     public IReadOnlyList<string>? WithheldScreenshots { get; init; }
+    /// <summary>2026-12-14 (AVD: Edge used the Windows account's single sign-on): true = BirkNext asked Microsoft Entra ID for a fresh sign-in as the
+    /// test account (the authorize request carried prompt=login and login_hint); false = no Entra authorize request was seen in this run;
+    /// null = not recorded (an older run).</summary>
+    public bool? FreshSignInRequested { get; init; }
 }
 
 public sealed record UnattendedLoginRequirement(string Key, string Label, bool Met, string Detail);
@@ -376,6 +383,17 @@ public static class BrowserAuthenticationText
     // ── How BirkNext signed in (2026-12-14) ──────────────────────────────────────────────────────────────────────────────────────────────────
     public const string NotRecorded = "not recorded in this run";
     public const string ProfileText = "Separate empty BirkNext profile: not signed in to Windows or a work account";
+    /// <summary>2026-12-14: the «Windows sign-in (SSO)» row when BirkNext asked Entra for a fresh sign-in as the test account.</summary>
+    public const string SsoIgnoredText = "ignored — BirkNext asks Entra for a fresh sign-in as the test account (prompt=login, login_hint)";
+    public const string NoEntraRequestText = "no Microsoft Entra ID sign-in request in this run";
+
+    /// <summary>The «Windows sign-in (SSO)» row: ignored (fresh sign-in requested), no Entra request seen, or not recorded (an older run).</summary>
+    public static string SsoText(UnattendedRunFacts? run) => run?.FreshSignInRequested switch
+    {
+        true => SsoIgnoredText,
+        false => NoEntraRequestText,
+        _ => NotRecorded,
+    };
 
     public static string BrowserText(UnattendedRunFacts run) => run.Browser switch
     {
@@ -392,6 +410,7 @@ public static class BrowserAuthenticationText
     public static string LogSummary(UnattendedRunFacts? run) => run is null ? "browser not recorded"
         : $"browser {run.Browser switch { UnattendedLoginBrowser.Edge => "Edge", UnattendedLoginBrowser.Chromium => "Chromium", UnattendedLoginBrowser.Chrome => "Chrome", _ => "none started" }}"
           + (run.EdgeBlockedByPolicy ? " (Edge blocked by policy)" : "") + $"; {(run.Hidden ? "hidden" : "visible")}; {(run.FreshProfile ? "empty profile" : "own profile")}"
+          + (run.FreshSignInRequested == true ? "; Windows sign-in (SSO) ignored: fresh sign-in as the test account requested (prompt=login, login_hint)" : "")
           + (run.EntraAccount is null ? "" : $"; Entra asked about: {EntraAccountText(run)}")
           + (run.StoppedBefore is null ? "" : $"; stopped {StoppedText(run)}");
 
@@ -515,6 +534,7 @@ public static class BrowserAuthenticationText
         UnattendedLoginOutcome.MfaRegistrationRequired => "Blocked by Entra: test account must register MFA",
         UnattendedLoginOutcome.MfaPromptRequired => "Blocked by Entra: MFA prompt",
         UnattendedLoginOutcome.EntraUsedOtherSignIn => "Entra stopped before the test account was used",
+        UnattendedLoginOutcome.EntraSignedInOtherAccount => "Entra signed in a different account",
         _ => outcome.ToString(),
     };
 
@@ -578,9 +598,10 @@ public static class BrowserAuthenticationText
                 "that a person has to answer.", code,
                 "Run attended for now (sign in yourself in the dedicated browser). For unattended runs, ask whoever manages Microsoft Entra ID to exclude the test account from MFA for this application."),
             UnattendedBlockCause.OtherSignIn => new("Entra stopped before the test account was used",
-                OtherSignInText(run?.EntraAccount == UnattendedEntraAccount.OtherAccount || (message?.Contains("showed a different account", StringComparison.Ordinal) ?? false)), code,
+                OtherSignInText(run?.EntraAccount == UnattendedEntraAccount.OtherAccount || (message?.Contains("showed a different account", StringComparison.Ordinal) ?? false),
+                    run?.FreshSignInRequested == true), code,
                 "Check which account the Entra screen names (the screenshots in «Last run» below); " +
-                $"ask whoever manages Microsoft Entra ID which user the sign-in log shows {(run?.EntraRequestId is { Length: > 0 } ? "for the request id below" : "for the time of this sign-in")}; " +
+                $"ask whoever manages Microsoft Entra ID which user {(run?.FreshSignInRequested == true ? "and which policy " : "")}the sign-in log shows {(run?.EntraRequestId is { Length: > 0 } ? "for the request id below" : "for the time of this sign-in")}; " +
                 "or run attended for now (sign in yourself in the dedicated browser)."),
             UnattendedBlockCause.InteractiveStep => new("Microsoft Entra ID asks for MFA or another interactive step",
                 "The username and password were accepted, but Microsoft Entra ID then asked for a second step (an authenticator app, a code or similar) " +
@@ -591,10 +612,15 @@ public static class BrowserAuthenticationText
     }
 
     /// <summary>2026-12-14: the plain words when Entra stopped before the test account was used. «may», never «is»: it is not proven.</summary>
-    public static string OtherSignInText(bool otherAccountShown) =>
-        $"Microsoft Entra ID stopped before BirkNext entered the test account{(otherAccountShown ? " and showed a different account" : "")}. " +
-        "The browser may have been signed in automatically with the Windows account on this machine (single sign-on), so Entra asked about that account, not the test account. " +
-        "Your own InPrivate window does not do this, which is why the manual sign-in works.";
+    /// <param name="freshSignInRequested">2026-12-14: BirkNext asked Entra for a fresh sign-in as the test account (prompt=login, login_hint), which
+    /// ignores the Windows sign-in; then this stop is rare, and Entra still choosing another account points to a policy in Microsoft Entra ID.</param>
+    public static string OtherSignInText(bool otherAccountShown, bool freshSignInRequested = false) => freshSignInRequested
+        ? $"Microsoft Entra ID stopped before BirkNext entered the test account{(otherAccountShown ? " and showed a different account" : "")}. " +
+          "BirkNext had sent the fresh-sign-in request (prompt=login, login_hint = the test account), which normally makes Entra ignore the Windows sign-in on this machine (single sign-on), " +
+          "and Entra still chose another account. This is rare and points to a policy in Microsoft Entra ID, for whoever manages it."
+        : $"Microsoft Entra ID stopped before BirkNext entered the test account{(otherAccountShown ? " and showed a different account" : "")}. " +
+          "The browser may have been signed in automatically with the Windows account on this machine (single sign-on), so Entra asked about that account, not the test account. " +
+          "Your own InPrivate window does not do this, which is why the manual sign-in works.";
 
     private static PlainExplanation ExplainOther(UnattendedLoginOutcome outcome, string? message, string? code) =>
         outcome switch
@@ -609,6 +635,9 @@ public static class BrowserAuthenticationText
             UnattendedLoginOutcome.Timeout => new("The sign-in took too long", "The login page did not finish within the time limit.", code, "Try again; if it repeats, check that the application is up."),
             UnattendedLoginOutcome.TargetUnavailable => new("The application could not be reached", "BirkNext could not open the application's address.", code, "Check the address and your network or VPN, then validate again."),
             UnattendedLoginOutcome.BrowserUnavailable => new("The automation browser could not start", "BirkNext's built-in browser did not start on this PC.", code, "Restart BirkNext and try again."),
+            UnattendedLoginOutcome.EntraSignedInOtherAccount => new("Entra signed in a different account",
+                "Back in the application, the account Microsoft Entra ID signed in is not the test account. BirkNext did not use that session or its tokens.", code,
+                Recommendation(outcome)),
             _ => new(Outcome(outcome), message ?? Outcome(outcome), code, Recommendation(outcome)),
         };
 
@@ -662,6 +691,7 @@ public static class BrowserAuthenticationText
         UnattendedLoginOutcome.EntraRedirectNotDetected => "Check the application URL: opened in a fresh browser it must redirect to Microsoft Entra ID sign-in. An existing session is never accepted as proof.",
         UnattendedLoginOutcome.UnsupportedAuthenticationFlow => "This sign-in needs a method BirkNext does not automate (passkey, security key, certificate or another identity provider). Use attended login.",
         UnattendedLoginOutcome.IdentityMismatch => "Another account than the configured test identity was offered or signed in. Check the test identity.",
+        UnattendedLoginOutcome.EntraSignedInOtherAccount => "Validate again. If it repeats, ask whoever manages Microsoft Entra ID which user the sign-in log shows for this application, or run attended for now.",
         UnattendedLoginOutcome.IdentityNotVerified => "Sign-in finished, but the application did not show the configured test identity. Set an authenticated page marker that shows the signed-in user.",
         UnattendedLoginOutcome.ProtectedResourceDenied => "Check the protected resource URL and that the test identity has access to it.",
         _ => null,

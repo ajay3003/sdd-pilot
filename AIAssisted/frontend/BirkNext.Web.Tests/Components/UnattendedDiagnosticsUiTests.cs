@@ -205,6 +205,31 @@ public sealed class UnattendedDiagnosticsUiTests : BunitContext
         Term(page.Find("[data-testid=ba-how]"), "Stopped").Should().Be("not recorded in this run");
     }
 
+    /// <summary>2026-12-14 (AVD: Edge used the Windows account's single sign-on): «How BirkNext signed in» has the row «Windows sign-in (SSO)» —
+    /// ignored, because BirkNext asks Entra for a fresh sign-in as the test account (prompt=login, login_hint) — with a tooltip; an older run says
+    /// «not recorded in this run»; when Entra still stopped before the test account, the Alert says the request was sent and points to an Entra policy.</summary>
+    [Fact]
+    public void The_Windows_sign_in_row_says_SSO_was_ignored_and_an_older_run_says_not_recorded()
+    {
+        var run = Facts with { Browser = UnattendedLoginBrowser.Edge, EdgeBlockedByPolicy = false, FreshSignInRequested = true, EntraAccount = UnattendedEntraAccount.OtherAccount, EntraAccountDomain = "bufdir.no", StoppedBefore = UnattendedStoppedBefore.Username };
+        var message = "Unattended login stopped: " + BrowserAuthenticationText.OtherSignInText(true, freshSignInRequested: true);
+        _api.View = Blocked(UnattendedLoginOutcome.EntraUsedOtherSignIn, message, run) with { ConnectionStatusLabel = "Blocked: Entra used another sign-in" };
+        var page = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true));
+
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-how]"));
+        var how = page.Find("[data-testid=ba-how]");
+        Term(how, "Windows sign-in (SSO)").Should().Be("ignored — BirkNext asks Entra for a fresh sign-in as the test account (prompt=login, login_hint)");
+        how.QuerySelector("[data-term='Windows sign-in (SSO)']")!.OuterHtml.Should().Contain("instead of using the Windows sign-in on this machine", "the row has a tooltip");
+        var box = page.Find("[data-testid=ba-result-box]");
+        box.TextContent.Should().Contain("had sent the fresh-sign-in request (prompt=login, login_hint = the test account)").And.Contain("points to a policy in Microsoft Entra ID");
+        page.Markup.Should().NotContain("windows.bruker@");
+
+        _api.View = Blocked(UnattendedLoginOutcome.MfaRegistrationRequired, RegistrationMessage, Facts);
+        var older = Render<BrowserAuthenticationSettings>(p => p.Add(x => x.Embedded, true));
+        older.WaitForAssertion(() => older.Find("[data-testid=ba-how]"));
+        Term(older.Find("[data-testid=ba-how]"), "Windows sign-in (SSO)").Should().Be("not recorded in this run");
+    }
+
     // ── The cause everywhere: header pill and a tool page ───────────────────────────────────────────────────────────────────────────
 
     [Theory]
