@@ -27,6 +27,8 @@ public static class FeatureVisibilityFixture
         ("ImplementationTraceability", "Change Traceability", false), ("SourceAnalysis", "Source Analysis", true),
         ("AzureEnvironmentAnalysis", "Azure Environment Analysis", true), ("GeneratedDocumentationHealth", "Generated Documentation Health", true),
         ("GeneratedDocumentationExplorer", "Generated Documentation Explorer", true),
+        // 2026-12-14: Change Traceability › Story closure check, on by default.
+        ("StoryClosureCheck", "Story Closure Check", true),
         // 2026-12-11: System Settings → Logging, on by default (2026-12-13: a settings switch, no sidebar row any more).
         ("Logging", "Logging", true),
     ];
@@ -69,12 +71,12 @@ public sealed class FeatureVisibilityInventoryTests
         var inv = Real();
 
         inv.Issues.Should().BeEmpty("every entry opens a page, every switch with an effect gates an entry, every page is in the sidebar or classified");
-        inv.SwitchCount.Should().Be(30, "23 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience added 2026-12-14)");
+        inv.SwitchCount.Should().Be(31, "24 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; Privacy Impact Explorer and Change Review added 2026-12-06; Resilience and Story Closure Check added 2026-12-14)");
         inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)).Should().OnlyContain(s => s.HasEffect,
             "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
         inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");
         inv.PlatformCount.Should().Be(4);
-        inv.Entries.Should().HaveCount(61, "sidebar rows (+1 Resilience 2026-12-14; −1 Logging, now a System Settings section 2026-12-13; −1 Skolenærvær Testing, now an Integration Quality Review tab 2026-12-11; −1 M01 – Gradert tilgang (Kode 6/7), now a testplan in API Quality Review 2026-12-11; −1 Contract Testing, now an API Quality Review tab 2026-12-11; +1 Logging 2026-12-11; −1 Integrasjonstesting, retired 2026-12-06; Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 Privacy Impact Explorer 2026-12-06)");
+        inv.Entries.Should().HaveCount(62, "sidebar rows (+1 Resilience 2026-12-14; +1 Story Closure Check 2026-12-14; −1 Logging, now a System Settings section 2026-12-13; −1 Skolenærvær Testing, now an Integration Quality Review tab 2026-12-11; −1 M01 – Gradert tilgang (Kode 6/7), now a testplan in API Quality Review 2026-12-11; −1 Contract Testing, now an API Quality Review tab 2026-12-11; +1 Logging 2026-12-11; −1 Integrasjonstesting, retired 2026-12-06; Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 Privacy Impact Explorer 2026-12-06)");
         inv.Entries.Select(e => e.Route).Should().Contain(["manual-testing", "manual-testing/discover", "all-modules", "integration-journeys",
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans"]);
         inv.HiddenEntries.Should().Be(6);

@@ -190,6 +190,9 @@ builder.Services.AddScoped<TaskAlignmentSessionService>();
 
 builder.Services.AddHttpClient<ImplementationTraceabilityApiService>(client =>
     client.BaseAddress = backendBase);
+// 2026-12-14: Change Traceability › Story closure check.
+builder.Services.AddHttpClient<IStoryClosureApiService, StoryClosureApiService>(client =>
+    client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<SourceChangeImpactApiService>(client =>
     client.BaseAddress = backendBase);
 builder.Services.AddHttpClient<SourceContextApiService>(client =>

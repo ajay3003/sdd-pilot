@@ -1,0 +1,22 @@
+@inject FeatureVisibilityService Features
+@* Change Traceability's two views (2026-12-14): the work item → pull request → commit → file provenance, and the Story closure check. Links, so
+   each view keeps its own address (/implementation-traceability, /implementation-traceability/story-closure). Each view has its own Feature
+   Visibility switch (ImplementationTraceability, StoryClosureCheck): a view that is switched off gets no tab, and with only one view left there
+   are no tabs at all (each page then says itself when it is switched off). *@
+@if (Features.ImplementationTraceability && Features.StoryClosureCheck)
+{
+    <Tabs Items="Items" Selected="@Selected" Label="Change Traceability views" TestIdPrefix="ct-view-" Class="ct-views" />
+}
+
+@code {
+    /// <summary>«provenance» or «closure».</summary>
+    [Parameter] public string Selected { get; set; } = "provenance";
+
+    private static readonly IReadOnlyList<Tabs.TabItem> Items =
+    [
+        new("provenance", "Work items and changes", IconName.Branching, Href: "implementation-traceability",
+            Tip: "Work item → pull request → commit → changed files, from Azure DevOps."),
+        new("closure", BirkNext.Web.Services.StoryClosurePresentation.Title, IconName.ClipboardCheckmark, Href: BirkNext.Web.Services.StoryClosurePresentation.Route,
+            Tip: "One verdict: can this user story be closed? Implementation, pull requests, pipelines after merge, tests and dependencies."),
+    ];
+}

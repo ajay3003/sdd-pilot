@@ -1,0 +1,18 @@
+/* Story closure check: one column, wraps everywhere (no horizontal scroll at 390 px). Kit tokens only. */
+.scc { display: flex; flex-direction: column; gap: var(--ui-space-4); min-width: 0; max-width: 72rem; }
+.scc-intro, .scc-context { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.scc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--ui-space-3); }
+.scc-result { display: flex; flex-direction: column; gap: var(--ui-space-3); min-width: 0; }
+.scc-story { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); overflow-wrap: anywhere; }
+.scc-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ui-space-2); min-width: 0; }
+.scc-group-title { font-weight: 600; }
+.scc-group-line { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.scc-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-font-size-sm); }
+.scc-claims { margin: 0 0 var(--ui-space-2); padding-left: var(--ui-space-4); display: flex; flex-direction: column; gap: var(--ui-space-1); overflow-wrap: anywhere; }
+.scc-case-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.scc-case { display: flex; flex-direction: column; gap: var(--ui-space-1); min-width: 0; }
+.scc-case-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.scc-case-title { font-weight: 600; overflow-wrap: anywhere; }
+.scc-case-basis { color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); overflow-wrap: anywhere; }
+.scc-steps { margin: 0; padding-left: var(--ui-space-5); overflow-wrap: anywhere; }
+.scc-expected { margin: var(--ui-space-2) 0 0; overflow-wrap: anywhere; }

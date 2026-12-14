@@ -935,7 +935,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     {
         static string? Cut(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
         if (!TestCaseOrigin.Reviews.Contains(origin.Review))
-            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review, Integration Review or developer-test review finding.");
+            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review, Integration Review or developer-test review finding, or a Story closure check proposal.");
         if (Cut(origin.RunId, 100) is not { } run || Cut(origin.FindingKey, 600) is not { } finding)
             throw new TestPlanException(400, "origin-incomplete", "The finding's review run and key are required to prepare a test from it.");
         return new TestCaseOrigin

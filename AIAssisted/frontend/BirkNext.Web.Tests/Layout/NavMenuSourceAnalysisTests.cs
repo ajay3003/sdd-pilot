@@ -31,7 +31,7 @@ public sealed class NavMenuSourceAnalysisTests : BunitContext
         cut.FindAll("a").Count(a => a.TextContent.Trim() == "Source Analysis").Should().Be(1);
         entries[0].Should().Be("§Workspace", "Source Analysis is no longer a special item above the groups");
         entries.Should().ContainInConsecutiveOrder("Prosjektkilder", "Source Management", "Demo Projects", "Target Environments", "§Delivery Management");
-        entries.Should().ContainInConsecutiveOrder("§Traceability & Impact", "Requirements Traceability", "Relationship Review", "Snapshots", "§Source & Architecture");
+        entries.Should().ContainInConsecutiveOrder("§Traceability & Impact", "Requirements Traceability", "Story Closure Check", "Relationship Review", "Snapshots", "§Source & Architecture"); // Story Closure Check: on by default (2026-12-14)
         entries.Should().NotContain("Change Traceability", "optional Azure DevOps provenance is off by default");
         entries.Should().ContainInConsecutiveOrder("§Source & Architecture", "Source Analysis", "Schema Studio", "Generated Documentation Explorer", "Generated Documentation Health", "Technology Coverage", "Environment Analysis");
         cut.FindAll("a[href='azure-environment']").Should().ContainSingle();

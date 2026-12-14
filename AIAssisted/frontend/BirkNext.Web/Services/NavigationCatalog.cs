@@ -159,6 +159,10 @@ public static class NavigationCatalog
             // Stable route and visibility key (ImplementationTraceability); also reachable at /change-traceability.
             new("implementation-traceability", "Change Traceability", "nav-icon-task-alignment", f => f.ImplementationTraceability,
                 Hint: "Azure DevOps work items → pull requests → commits → changed files (optional)", Aliases: ["Implementation Traceability"]),
+            // 2026-12-14: one verdict for «can this user story be closed?» — Change Traceability's second view (its own switch, on by default).
+            new(StoryClosurePresentation.Route, "Story Closure Check", "nav-icon-task-alignment", f => f.StoryClosureCheck,
+                Hint: "can this user story be closed? implementation in source, pull requests, pipeline runs after merge, tests, vulnerabilities; suggested technical test cases and an Azure DevOps comment",
+                Aliases: ["Close user story", "Lukkesjekk", "Closure readiness", "Story closure"], FeatureId: "story-closure"),
             // Cross-cutting impact of requirement and source changes (off by default).
             new("impact-analysis", "Impact Analysis", "nav-icon-impact-analysis", f => f.ImpactAnalysis, Aliases: ["Unified Impact Analysis"]),
             // Shared canonical correlation: one review registry for aliases, capability candidates, contract versions and test VERIFIES links.
@@ -310,7 +314,7 @@ public static class NavigationCatalog
         new("data-models-schemas", "Data Models & Schemas", ["data-model-explorer", "schema-studio"]),
         new("api-integration-quality", "API & Integration Quality", ["api-quality-review", "integration-topology", "integration-quality-review"]),
         new("generated-documentation", "Generated Documentation", [GeneratedDocumentationExplorerRoute, GeneratedDocumentationHealthRoute]),
-        new("traceability-impact", "Traceability & Impact", ["artifact-traceability", "implementation-traceability", "impact-analysis", "correlation-review", "snapshots"]),
+        new("traceability-impact", "Traceability & Impact", ["artifact-traceability", "implementation-traceability", StoryClosurePresentation.Route, "impact-analysis", "correlation-review", "snapshots"]),
     ];
 
     /// <summary>The visible rows of a shared workspace, in its order (rows hidden by Feature Visibility are left out).</summary>
@@ -515,7 +519,7 @@ public static class WorkspaceViews
         Groups(WorkspaceView.ScrumMaster, "Scrum Master", "Track delivery progress, impediments and follow-up.", "delivery-reporting",
         [
             new("sm-progress", "Delivery progress", "nav-icon-workflow", [NavigationCatalog.DeliverySnapshotsRoute, "delivery-reporting", NavigationCatalog.DeliveryOverviewRoute]),
-            new("sm-work", "Plans & tasks", "nav-icon-task-explorer", ["specification-explorer", "plan-explorer", "task-explorer", "task-alignment", "implementation-traceability"]),
+            new("sm-work", "Plans & tasks", "nav-icon-task-explorer", ["specification-explorer", "plan-explorer", "task-explorer", "task-alignment", "implementation-traceability", StoryClosurePresentation.Route]),
             new("sm-follow-up", "Impediments & follow-up", "nav-icon-dashboard", ["dashboard"]),
             new("sm-help", "Help", "nav-icon-user-guide", ["user-guide"]),
         ]),
@@ -565,7 +569,7 @@ public static class WorkspaceViews
         Groups(WorkspaceView.Developer, "Developer", "Review implementation, source changes and code quality.", "source-analysis",
         [
             new("dev-source", "Source", "nav-icon-source-analysis", ["sources", "source-analysis", "project-import", "demo-projects"]),
-            new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability"]),
+            new("dev-work", "Specifications & tasks", "nav-icon-task-explorer", ["specification-explorer", "task-explorer", "task-alignment", "implementation-traceability", StoryClosurePresentation.Route]),
             new("dev-quality", "Code quality", "nav-icon-constitution-compliance", ["code-risk-review", "technology-coverage", "schema-studio", NavigationCatalog.GeneratedDocumentationHealthRoute]),
             // 2026-12-11: the tools a developer uses, as a «Verktøy» group in the Technical Testing sidebar's order.
             new("dev-tools", "Verktøy", "nav-icon-task-alignment", ["api-quality-review", "pipeline-review", NavigationCatalog.ResilienceRoute, "dependency-review"]),

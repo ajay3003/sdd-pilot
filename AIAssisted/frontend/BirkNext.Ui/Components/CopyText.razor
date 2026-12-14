@@ -1,0 +1,59 @@
+@inject IJSRuntime JS
+@* CopyText (kit, 2026-12-14, Story closure check): a ready-to-copy text — a comment to paste in Azure DevOps, a command — shown whole and
+   read-only (wraps, never scrolls the page sideways) with one «Copy» button. The button says what happened in its status line («Copied», or
+   why it could not, e.g. a browser that refuses clipboard access; the text can then be selected by hand). Copy only: the kit never sends it
+   anywhere. Labels are the caller's, in the page's language. Test ids: TestId on the wrapper, TestId-copy on the button, TestId-text on the
+   text, TestId-status on the status line. *@
+<div class="@UiClass.Join("ui-copy-text", Class)" data-testid="@TestId" @attributes="AdditionalAttributes">
+    <div class="ui-copy-text-head">
+        @if (Label is { Length: > 0 } label) { <span class="ui-copy-text-label" id="@LabelId">@label</span> }
+        <Button Size="UiSize.Sm" Icon="IconName.Files" OnClick="CopyAsync" Disabled="@(string.IsNullOrEmpty(Text))" Title="@CopyTooltip"
+                data-testid="@(TestId is null ? null : TestId + "-copy")">@CopyLabel</Button>
+    </div>
+    <pre class="ui-copy-text-body" tabindex="0" aria-labelledby="@(Label is { Length: > 0 } ? LabelId : null)" data-testid="@(TestId is null ? null : TestId + "-text")">@Text</pre>
+    <p class="ui-copy-text-status" role="status" data-testid="@(TestId is null ? null : TestId + "-status")" data-copied="@(_copied == true ? "true" : "false")">@StatusText</p>
+</div>
+
+@code {
+    /// <summary>The text to copy, shown as is (line breaks kept).</summary>
+    [Parameter] public string? Text { get; set; }
+    /// <summary>What the text is («Comment for Azure DevOps»), also the text's accessible name.</summary>
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string CopyLabel { get; set; } = "Copy";
+    /// <summary>The button's one-line tooltip («Copies the comment to the clipboard; nothing is posted»).</summary>
+    [Parameter] public string? CopyTooltip { get; set; }
+    [Parameter] public string CopiedText { get; set; } = "Copied to the clipboard.";
+    [Parameter] public string NotCopiedText { get; set; } = "The browser did not allow copying. Select the text and copy it by hand.";
+    /// <summary>A quiet line shown before anything is copied («Copy only: never posted»).</summary>
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Called after a successful copy.</summary>
+    [Parameter] public EventCallback OnCopied { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string LabelId = "ui-copy-text-" + Guid.NewGuid().ToString("N")[..8];
+    private bool? _copied;
+    private string? _copiedText;
+
+    /// <summary>A new text forgets an earlier «Copied» (it was about the old text).</summary>
+    protected override void OnParametersSet()
+    {
+        if (_copiedText is not null && _copiedText != Text) { _copied = null; _copiedText = null; }
+    }
+
+    private string? StatusText => _copied switch { true => CopiedText, false => NotCopiedText, _ => Note };
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Text ?? "");
+            _copied = true;
+            _copiedText = Text;
+            await OnCopied.InvokeAsync();
+        }
+        catch (JSException) { _copied = false; _copiedText = Text; }
+        catch (InvalidOperationException) { _copied = false; _copiedText = Text; }
+    }
+}

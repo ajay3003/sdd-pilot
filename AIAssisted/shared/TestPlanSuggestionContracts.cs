@@ -1306,7 +1306,9 @@ public sealed record TestCaseOrigin
     public const string IntegrationReview = "integration-review";
     /// <summary>2026-12-02: a reviewed group of a developer-test review plan (RunId = the review plan, FindingKey = the group id).</summary>
     public const string DeveloperTestReview = "developer-test-review";
-    public static readonly IReadOnlyList<string> Reviews = [ApiQualityReview, FrontendQualityReview, IntegrationReview, DeveloperTestReview];
+    /// <summary>2026-12-14: a suggested technical case of a Story closure check (RunId = the work item id, FindingKey = the proposal key).</summary>
+    public const string StoryClosure = "story-closure";
+    public static readonly IReadOnlyList<string> Reviews = [ApiQualityReview, FrontendQualityReview, IntegrationReview, DeveloperTestReview, StoryClosure];
 
     public string Review { get; init; } = "";
     /// <summary>The stored run the finding was read from (AQR / FQR stored run id, IQR run id).</summary>
@@ -1328,6 +1330,7 @@ public sealed record TestCaseOrigin
         FrontendQualityReview => "Frontend Quality Review",
         IntegrationReview => "Integration Review",
         DeveloperTestReview => "Utviklertestgjennomgang",
+        StoryClosure => "Lukkesjekk",
         _ => review,
     };
 }

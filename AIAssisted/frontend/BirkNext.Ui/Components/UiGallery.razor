@@ -116,6 +116,11 @@
         <Alert Severity="AlertSeverity.Danger" Live="false">The import failed: the file is not a ZIP.</Alert>
     </Card>
 
+    <Card Title="CopyText" Icon="IconName.Files" Description="A ready-to-copy text (a comment for Azure DevOps, a command): shown whole and read-only, wraps instead of scrolling sideways, one Copy button and a status line that says whether it was copied. Copy only — never sent anywhere." data-ui-component="CopyText">
+        <CopyText Label="Comment for Azure DevOps" Text="@("Vurdering: Klar for teknisk verifisering.\n- PR 101 er merget og godkjent.\n- Pipeline A: ikke kjørt etter merge.")"
+                  CopyLabel="Copy comment" CopyTooltip="Copies the comment to the clipboard; nothing is posted" Note="Copy only: BirkNext never posts it." TestId="gallery-copy-text" />
+    </Card>
+
     <Card Title="StatusSummary, CheckList and CheckRow" Icon="IconName.Tasklist" Description="A list of checks: one plain summary line computed from the counts, then one row per check — plain label, technical name in monospace, value on one line (whole in its tooltip), status in sentence case. Rows stack on narrow screens; nothing overlaps." data-ui-component="StatusSummary">
         <StatusSummary Headline="3 unavailable — nothing failed" Status="CheckState.Unavailable" CountsLabel="Counts"
                        Counts="@_checkCounts">

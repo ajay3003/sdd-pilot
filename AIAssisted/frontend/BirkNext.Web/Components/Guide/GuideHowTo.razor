@@ -329,6 +329,7 @@
         <Button Href="/user-guide#tt-stories" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">17 Brukerhistorier</Button>
         <Button Href="/user-guide#tt-after-import" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">18 Etter ny import</Button>
         <Button Href="/user-guide#finn-qa-adresser" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">19 QA-adresser fra Terraform</Button>
+        <Button Href="/user-guide#tt-story-closure" Variant="ButtonVariant.Secondary" Size="UiSize.Sm">20 Lukke brukerhistorie</Button>
     </p>
 
     <Card id="tt-import" Title="1 · Importer prosjektet og bytt arbeidsområde" HeadingLevel="3" Icon="IconName.FileImport" Color="UiColor.Brand1" Class="ug-howto-card">
@@ -726,6 +727,31 @@
             <Step Title="Bruk adressen (valgfritt)" Where="«Use as QA URL…» på en adresse" Result="«Saved: … is now the Frontend URL of …»">
                 BirkNext spør først. Svarer du ja, lagres adressen i Target Environment for QA; svarer du nei, endres ingenting.
             </Step>
+    @* 2026-12-14: Change Traceability › Story closure check. Keep in step with Pages/StoryClosureCheck.razor. *@
+    <Card id="tt-story-closure" Title="20 · Sjekk om en brukerhistorie kan lukkes" HeadingLevel="3" Icon="IconName.ClipboardCheckmark" Color="UiColor.Brand1" Class="ug-howto-card">
+        <StepList Color="UiColor.Brand1" WhereLabel="Hvor" ResultLabel="Du ser">
+            <Step Title="Koble til Azure DevOps" Where="System Settings → Azure DevOps – Test Plans" WhereHref="/admin/system-settings?section=azure-devops-test-plans" Result="En tilkobling med organisasjon og prosjekt.">
+                Sjekken leser arbeidselementet, pull-forespørslene og pipeline-kjøringene derfra (bare lesing). Uten tilkobling står det «Not verified: Azure DevOps not connected» med en lenke hit.
+            </Step>
+            <Step Title="Importer kildekoden etter merge" Where="Prosjektkilder" WhereHref="/project-import" Result="Sjekken sammenligner de endrede filene i pull-forespørslene med den nyeste importen.">
+                Er importen eldre enn merge, blir implementasjonen en begrensning. Importer TRX-filene fra pipeline-kjøringen i Execution Results hvis du har dem.
+            </Step>
+            <Step Title="Sjekk brukerhistorien" Where="Traceability &amp; Impact → Story Closure Check" WhereHref="/implementation-traceability/story-closure" Result="Én vurdering øverst: «Ready to close», «Ready with limits» eller «Not ready», med tidspunktet den ble sjekket.">
+                Skriv ID-en til brukerhistorien (for eksempel 16843) og trykk «Check story». Vurderingen er aldri grønnere enn radene under: det BirkNext ikke kunne sjekke, står som «Not verified» eller «Limit» med navn.
+            </Step>
+            <Step Title="Les faktaene" Where="Gruppene «Implementation in source», «Pull requests», «Pipeline runs after merge», «Automated tests», «Vulnerabilities and dependencies», «Manual testing needed?»" Result="Grupper med noe som må sjekkes er åpne; hver rad viser kilden, tidspunktet og hva du gjør med den.">
+                Det utvikleren skrev i pull-forespørselen (for eksempel «43/43 tester grønne») står som «Reported», ikke som verifisert. En pipeline som ikke har kjørt etter merge, eller som ikke kan leses, er aldri grønn.
+            </Step>
+            <Step Title="Andre moduler på eldre versjon" Where="«Vulnerabilities and dependencies» → «Scope limited to these pipelines…»" Result="En bekreftelse først; etterpå teller de andre modulene som utenfor brukerhistorien.">
+                Bruker for eksempel PersonService og MeldingsutvekslerReceiver fortsatt M2LB.Common 6.3.0/6.2.0, er det en begrensning: «check separately». Begrens omfanget bare når akseptansekriteriene sier det. «Undo» angrer.
+            </Step>
+            <Step Title="Lag tekniske testtilfeller" Where="«Suggested technical test cases» → «Create in Teknisk testing…»" WhereHref="/technical-testing/plans" Result="Testplanen «Lukkesjekk US 16843 – …» i Teknisk testing, med TC01, TC02 osv.">
+                BirkNext spør først. Et testtilfelle som allerede er laget, lages aldri på nytt; det står «In Teknisk testing».
+            </Step>
+            <Step Title="Kopier kommentaren" Where="«Comment for Azure DevOps» → «Copy comment»" Result="En norsk kommentar med vurderingen, det som er bekreftet, det utvikleren rapporterte og de åpne punktene.">
+                Lim den inn i diskusjonen på arbeidselementet selv. BirkNext legger aldri inn noe i Azure DevOps.
+            </Step>
+            <Step Title="Slå sjekken av eller på" Where="System Settings → Feature Visibility → «Story Closure Check»" WhereHref="/admin/system-settings?section=feature-visibility" Result="På som standard. Slått av forsvinner den fra menyen, og en lenke til siden sier at den er slått av og hvor du slår den på."></Step>
         </StepList>
     </Card>
 </section>

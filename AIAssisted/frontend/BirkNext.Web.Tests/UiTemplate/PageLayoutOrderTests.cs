@@ -41,6 +41,8 @@ public sealed class PageLayoutOrderTests
         // 2026-12-13 (Diagnostics overhaul): Runtime Diagnostics also renders its content after the status, so the Maintenance marker is the
         // one that closes its DiagnosticPageRenderer tag («ContentAfterStatus="true">»).
         { "Pages/Admin/SystemSettings.razor", ["Sections=\"@MaintenanceDiagnosticSections\"", "ContentAfterStatus=\"true\">", "<DataResetPanel"] },
+        // 2026-12-14: Story closure check — setup (work item), then «Check story», then the result.
+        { "Pages/StoryClosureCheck.razor", ["data-testid=\"scc-setup\"", "data-testid=\"scc-check\"", "data-testid=\"scc-result\""] },
         // Second round (2026-12-13, the rows the first round left open).
         { "Pages/ManualTestingDiscover.razor", ["data-testid=\"mtd-expected\"", "data-testid=\"mtd-detail-cases\"", "data-testid=\"mtd-detail-actions\"", "data-testid=\"mtd-detail-secondary\""] },
         { "Pages/CorrelationReview.razor", ["@SourcesSection()\n                @OverviewSection()", "<RelationshipReviewIdentityPanel"] },

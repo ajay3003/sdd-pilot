@@ -271,7 +271,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("getting-started", new[] { "dashboard", "all-modules", "system-understanding", "project-import", "sources", "demo-projects", NavigationCatalog.TargetEnvironmentsRoute })]
     [InlineData("delivery-reporting", new[] { NavigationCatalog.DeliverySnapshotsRoute, NavigationCatalog.DeliveryOverviewRoute, "delivery-reporting" })]
     [InlineData("document-review", new[] { "specification-explorer", "constitution-explorer", "dpia-explorer", "change-review", "data-model-explorer", "plan-explorer", "task-explorer", "quality/document", "task-alignment", "documentation-drift" })]
-    [InlineData("traceability", new[] { "artifact-traceability", "correlation-review", "snapshots" })] // Impact Analysis is optional and off by default
+    [InlineData("traceability", new[] { "artifact-traceability", "implementation-traceability/story-closure", "correlation-review", "snapshots" })] // Impact Analysis is optional and off by default; Story Closure Check is on by default (2026-12-14)
     [InlineData("source-review", new[] { "source-analysis", "schema-studio", "generated-documentation-explorer", "generated-documentation-health", "technology-coverage", "azure-environment" })]
     // The Manual Testing workspace: home, then its three stages in the tester's order (Plan & prepare is Test Plan Suggestions, moved here).
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
@@ -298,7 +298,7 @@ public sealed class NavMenuLayoutTests : BunitContext
         cut.Find("a[href='implementation-traceability']").GetAttribute("title").Should().StartWith("Change Traceability: Azure DevOps work items");
 
         cut.FindAll("#nav-section-traceability a.nav-link").Select(a => a.GetAttribute("href")).Should()
-            .Equal("artifact-traceability", "implementation-traceability", "impact-analysis", "correlation-review", "snapshots");
+            .Equal("artifact-traceability", "implementation-traceability", "implementation-traceability/story-closure", "impact-analysis", "correlation-review", "snapshots");
     }
 
     [Fact]

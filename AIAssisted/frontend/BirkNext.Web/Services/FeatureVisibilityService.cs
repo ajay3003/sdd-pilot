@@ -46,6 +46,8 @@ public class FeatureVisibilityService
     public bool SpecDrift            => _flags.SpecDrift;
     public bool ImplementationReview => _flags.ImplementationReview;
     public bool ImplementationTraceability  => _flags.ImplementationTraceability;
+    /// <summary>2026-12-14: Change Traceability › Story closure check (sidebar row, the Change Traceability tab and the page itself).</summary>
+    public bool StoryClosureCheck           => _flags.StoryClosureCheck;
     // Hides the menu entry only; source snapshots, architecture and database analyses are untouched.
     public bool SourceAnalysis              => _flags.SourceAnalysis;
     public bool AzureEnvironmentAnalysis    => _flags.AzureEnvironmentAnalysis;

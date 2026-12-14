@@ -2,6 +2,7 @@
 @page "/change-traceability"
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
+@using BirkNext.Web.Components
 @using System.Text
 @inject ImplementationTraceabilityApiService EvidenceApi
 @inject IJSRuntime JS
@@ -14,6 +15,8 @@
     <PageHeader Title="Change Traceability"
                 Description="Trace Azure DevOps work items through pull requests, commits and changed files.">
     </PageHeader>
+    @* 2026-12-14: the second view, Story closure check (a link tab; shown only when both views are switched on in Feature Visibility). *@
+    <ChangeTraceabilityTabs Selected="provenance" />
     @* 2026-12-13 layout rule: no actions in the header above the setup. the header «reanalyse» button repeated «Refresh» beside «Load from Azure DevOps»;
        «Export HTML» exports the report, so it sits at the top of the report (it-report-actions). *@
 

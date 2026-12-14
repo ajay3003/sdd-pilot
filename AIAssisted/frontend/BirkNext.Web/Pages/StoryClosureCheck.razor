@@ -1,0 +1,310 @@
+@page "/implementation-traceability/story-closure"
+@using BirkNext.StoryClosure
+@using BirkNext.Web.Components
+@using BirkNext.Readiness
+@using P = BirkNext.Web.Services.StoryClosurePresentation
+@inject IServiceProvider ServiceProvider
+@inject IJSRuntime JS
+@inject FeatureVisibilityService Features
+
+@* Change Traceability › Story closure check (2026-12-14): «can this user story be closed?». A test lead's manual closure review (pipeline fixes and
+   a NuGet vulnerability fix in M2LB) gathered by hand: implementation in source, pull requests (merged, approved, what the developer reported),
+   pipeline runs after the merge, automated tests, vulnerabilities and dependencies, whether manual testing is needed, suggested technical test
+   cases and a Norwegian comment for Azure DevOps. ONE verdict from the shared readiness engine over the listed checks (never greener than its rows;
+   unknown is never green). English like Change Traceability; the comment and the Teknisk testing cases are Norwegian. Layout: setup, then the
+   action, then the result (StatusSummary, one folding group per fact area with problems open, kit CheckRows with source, time and fix).
+   Design: AIAssisted/docs/testing/story-closure-check-2026-12-14.md. *@
+
+<PageTitle>@P.Title · Change Traceability</PageTitle>
+
+<div class="scc" data-testid="scc" aria-busy="@(_checking ? "true" : "false")">
+    <PageTitleRow Title="@(Features.ImplementationTraceability && Features.StoryClosureCheck ? "Change Traceability" : P.Title)" />
+    <ChangeTraceabilityTabs Selected="closure" />
+    @if (!Features.StoryClosureCheck)
+    {
+        @* Feature Visibility switched it off: a deep link shows nothing of the check, only why and where to switch it on. *@
+        <EmptyState Icon="IconName.EyeSlash" Title="Story closure check is turned off" data-testid="scc-hidden"
+                    Message="It is hidden in System Settings › Feature Visibility (Story Closure Check). Switch it on there to check user stories.">
+            <Actions>
+                <Button Variant="ButtonVariant.Secondary" Href="admin/system-settings?section=feature-visibility" IconAfter="IconName.ArrowRight" data-testid="scc-hidden-settings"
+                        Title="Opens System Settings › Feature Visibility">Open Feature Visibility</Button>
+            </Actions>
+        </EmptyState>
+    }
+    else
+    {
+    <p class="scc-intro" data-testid="scc-intro">@P.Intro</p>
+
+    @* ── Setup ── *@
+    <Card Title="Which user story?" Icon="IconName.Tasklist" Class="scc-setup" data-testid="scc-setup">
+        <div class="scc-fields">
+            <Field For="scc-work-item" Label="User story (work item id)" Description="The Azure DevOps id of the user story, e.g. 16843.">
+                <TextInput Value="@_workItem" ValueChanged="v => _workItem = v" Immediate="true" Placeholder="e.g. 16843" TestId="scc-work-item"
+                           AriaLabel="User story work item id" id="scc-work-item" />
+            </Field>
+            <Field For="scc-project" Label="Azure DevOps project" Optional="true"
+                   Description="Leave empty to use the project of the Azure DevOps settings (Change Traceability or Azure DevOps – Test Plans).">
+                <TextInput Value="@_project" ValueChanged="v => _project = v" Placeholder="e.g. M2LB" TestId="scc-project" AriaLabel="Azure DevOps project" id="scc-project" />
+            </Field>
+        </div>
+        <p class="scc-context" data-testid="scc-context">
+            BirkNext project: <strong>@(_context?.ProjectName ?? "none chosen")</strong>
+            @if (_context?.SnapshotBasis is { Length: > 0 } basis) { <span> · source: @basis</span> }
+            else { <span> · source: the newest imported source</span> }
+        </p>
+    </Card>
+
+    <ActionBar Label="Check the story" Summary="Reads the work item, its pull requests and the pipeline runs after the merge (read-only), and compares them with the imported source."
+               DisabledReason="@P.CheckDisabledReason(_workItem)" WhyTestId="scc-check-why">
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.ClipboardCheckmark" OnClick="CheckAsync" Busy="@_checking" Disabled="@(P.CheckDisabledReason(_workItem) is not null)"
+                Title="@(P.CheckDisabledReason(_workItem) ?? "Checks the story now. Nothing is sent to Azure DevOps.")" data-testid="scc-check">Check story</Button>
+    </ActionBar>
+
+    @if (_error is { Length: > 0 } error)
+    {
+        <Alert Severity="AlertSeverity.Danger" Title="The story could not be checked" data-testid="scc-error">@error</Alert>
+    }
+
+    @if (_checking && _result is null)
+    {
+        <Spinner Label="Checking the story…" ShowLabel="true" data-testid="scc-checking" />
+    }
+
+    @* ── Result ── *@
+    @if (_result is { } r)
+    {
+        var (headline, overall, evaluation) = P.Headline(r);
+        <section class="scc-result" aria-label="Story closure result" data-testid="scc-result" data-verdict="@evaluation.State">
+            <StatusSummary Headline="@headline" Status="@overall" Counts="@P.Counts(r.Checks)" CountsLabel="Counts" HeadlineTestId="scc-headline"
+                           Note="@($"{evaluation.Summary} Checked {r.CheckedAt.ToLocalTime():yyyy-MM-dd HH:mm}.")" ActionsBelow="true" data-testid="scc-summary">
+                <Actions>
+                    <Button Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" OnClick="CheckAsync" Busy="@_checking" data-testid="scc-recheck"
+                            Title="Checks the story again with the newest evidence">Check again</Button>
+                    @if (r.WorkItemUrl is { Length: > 0 } url)
+                    {
+                        <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ExternalLink" Href="@url" Target="_blank" data-testid="scc-open-work-item"
+                                Title="Opens the work item in Azure DevOps">Open in Azure DevOps</Button>
+                    }
+                </Actions>
+            </StatusSummary>
+
+            <p class="scc-story" data-testid="scc-story">
+                <strong>@r.WorkItemId · @r.Title</strong>
+                @if (r.WorkItemState is { Length: > 0 } state) { <Tag Text="@state" Title="State in Azure DevOps" /> }
+                @if (r.ScopeLimited) { <Tag Text="Scope limited" Color="UiColor.Info" Title="@ScopeTooltip(r)" data-testid="scc-scope-tag" /> }
+            </p>
+
+            @if (r.AcceptanceCriteria is { Length: > 0 } ac)
+            {
+                <Details Summary="Acceptance criteria" Icon="IconName.Tasklist" Class="scc-more" data-testid="scc-acceptance" SummaryTitle="The story's acceptance criteria, as Azure DevOps has them">
+                    <p class="scc-pre">@ac</p>
+                </Details>
+            }
+
+            @foreach (var group in ClosureGroups.All)
+            {
+                var items = r.Checks.Where(c => c.Group == group).ToList();
+                if (items.Count == 0) continue;
+                var (line, status) = P.Group(items);
+                <Details @key="group" Open="@IsOpen(group, status)" OpenChanged="v => _open[group] = v" Class="scc-group" SummaryTestId="scc-group-summary"
+                         data-testid="scc-group" data-group="@group" data-status="@status">
+                    <SummaryContent>
+                        <span class="scc-group-head">
+                            <span class="scc-group-title">@ClosureGroups.Title(group)</span>
+                            <span class="scc-group-line" data-testid="scc-group-line">@line</span>
+                        </span>
+                    </SummaryContent>
+                    <ChildContent>
+                        <CheckList Label="@($"{ClosureGroups.Title(group)} checks")">
+                            @foreach (var c in items)
+                            {
+                                <CheckRow @key="c.Id" Label="@c.Label" Value="@c.Value" MoreLabel="more" Detail="@P.Detail(c)" Tags="@c.Tags" TagsLabel="@(c.Tags.Count > 0 ? "Notes" : null)"
+                                          Status="@P.State(c.Status)" StatusText="@StoryClosureStatus.Text(c.Status)" StatusTooltip="@StoryClosureStatus.Tooltip(c.Status)"
+                                          Actions="@Fix(c)" data-testid="scc-check-row" data-check="@c.Id" data-closure-status="@c.Status" />
+                            }
+                        </CheckList>
+                        @if (group == ClosureGroups.PullRequests)
+                        {
+                            @foreach (var pr in r.PullRequests.Where(p => p.Description is { Length: > 0 } && p.Status != "not-readable"))
+                            {
+                                <Details @key="pr.Id" Quiet="true" Summary="@($"Description of pull request {pr.Id} (reported by the developer)")" data-testid="scc-pr-description"
+                                         SummaryTitle="What the developer wrote. BirkNext shows it; it does not verify it.">
+                                    @if (pr.Claims.Count > 0)
+                                    {
+                                        <ul class="scc-claims" data-testid="scc-pr-claims" aria-label="Claims reported by the developer">
+                                            @foreach (var claim in pr.Claims) { <li><Tag Text="Reported" Title="Reported by the developer, not verified" /> @claim.Text</li> }
+                                        </ul>
+                                    }
+                                    <p class="scc-pre">@pr.Description</p>
+                                </Details>
+                            }
+                        }
+                    </ChildContent>
+                </Details>
+            }
+
+            @if (r.ScopeLimited && r.ScopeLimitedBy == "user")
+            {
+                <Alert Severity="AlertSeverity.Info" Title="Scope limited to these pipelines" data-testid="scc-scope-limited">
+                    Confirmed @(r.ScopeLimitedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")). Other modules on other package versions are context, not limits.
+                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" OnClick="() => SetScopeAsync(false)" Busy="@_scopeBusy" data-testid="scc-scope-undo"
+                            Title="Counts the other modules as open points again">Undo</Button>
+                </Alert>
+            }
+
+            @* ── Suggested Teknisk testing cases ── *@
+            <Card Title="Suggested technical test cases" Icon="IconName.Wrench" Class="scc-cases" data-testid="scc-cases"
+                  Description="Generated from the facts above, in Norwegian like Teknisk testing. Created only when you confirm; a case already created is never created again.">
+                @if (r.Proposals.Count == 0)
+                {
+                    <EmptyState Icon="IconName.Tasklist" Compact="true" Title="No cases suggested" Message="No pipelines, test projects or package changes were found to suggest cases from." />
+                }
+                else
+                {
+                    <ol class="scc-case-list" data-testid="scc-case-list">
+                        @foreach (var p in r.Proposals)
+                        {
+                            <li @key="p.Key" class="scc-case" data-testid="scc-case" data-key="@p.Key" data-created="@(p.AlreadyCreated ? "true" : "false")">
+                                <span class="scc-case-head">
+                                    <Tag Text="@p.Number" Title="Suggested case number" />
+                                    <span class="scc-case-title">@p.Title</span>
+                                    @if (p.AlreadyCreated) { <Tag Text="In Teknisk testing" Color="UiColor.Success" Icon="IconName.CheckmarkCircle" Title="Already created from this check" data-testid="scc-case-created" /> }
+                                </span>
+                                <span class="scc-case-basis">From: @p.Basis</span>
+                                <Details Quiet="true" Summary="Steps and expected result" SummaryTitle="The case's steps and expected result (Norwegian)">
+                                    <ol class="scc-steps">@foreach (var s in p.Steps) { <li>@s</li> }</ol>
+                                    <p class="scc-expected"><strong>Forventet resultat:</strong> @p.Expected</p>
+                                </Details>
+                            </li>
+                        }
+                    </ol>
+                }
+                @if (_casesNotice is { Length: > 0 } notice)
+                {
+                    <Alert Severity="@(_casesFailed ? AlertSeverity.Danger : AlertSeverity.Success)" Compact="true" data-testid="scc-cases-notice">@notice</Alert>
+                }
+                <ActionBar Label="Create the cases" DisabledReason="@P.CreateDisabledReason(r, _context?.ProjectKey)" WhyTestId="scc-create-why"
+                           Summary="@($"Adds the cases not yet created to one technical testplan «Lukkesjekk US {r.WorkItemId}» in Teknisk testing.")">
+                    <Button Icon="IconName.PlusCircle" OnClick="CreateCasesAsync" Busy="@_creating" Disabled="@(P.CreateDisabledReason(r, _context?.ProjectKey) is not null)"
+                            Title="@(P.CreateDisabledReason(r, _context?.ProjectKey) ?? "Asks first, then creates the cases in Teknisk testing")" data-testid="scc-create-cases">Create in Teknisk testing…</Button>
+                </ActionBar>
+            </Card>
+
+            @* ── Comment for Azure DevOps (Norwegian, copy only) ── *@
+            <Card Title="Comment for Azure DevOps" Icon="IconName.Chat" Class="scc-comment" data-testid="scc-comment-card"
+                  Description="A ready-to-copy Norwegian comment with the verdict and the open points. BirkNext never posts it.">
+                <CopyText Text="@r.AdoComment" Label="Foreslått kommentar" CopyLabel="Copy comment" CopyTooltip="Copies the comment to the clipboard. Nothing is posted to Azure DevOps."
+                          Note="Copy only: paste it in the work item's discussion yourself." TestId="scc-comment" />
+            </Card>
+        </section>
+    }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "workItem")] public string? WorkItemQuery { get; set; }
+
+    private string? _workItem;
+    private string? _project;
+    private bool _checking, _creating, _scopeBusy, _casesFailed;
+    private string? _error, _casesNotice;
+    private StoryClosureResult? _result;
+    private BirkNext.Web.Services.ManualTestingWorkspace.Snapshot? _context;
+    /// <summary>The groups a person opened or closed; the rest follow the default (open when a fact needs attention).</summary>
+    private readonly Dictionary<string, bool> _open = new();
+
+    private IStoryClosureApiService? Api => ServiceProvider.GetService(typeof(IStoryClosureApiService)) as IStoryClosureApiService;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _workItem = WorkItemQuery;
+        if (!Features.StoryClosureCheck) return;
+        try { _context = await new BirkNext.Web.Services.ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        catch (Exception e) when (e is not OperationCanceledException) { _context = null; }
+        if (P.WorkItemId(_workItem) is not null) await CheckAsync();
+    }
+
+    private bool IsOpen(string group, CheckState status) => _open.TryGetValue(group, out var open) ? open : CheckStateStyle.IsProblem(status);
+
+    private static string ScopeTooltip(StoryClosureResult r) => r.ScopeLimitedBy == "user"
+        ? "Scope limited to these pipelines: confirmed in BirkNext." : "The acceptance criteria limit the story to these pipelines.";
+
+    private async Task CheckAsync()
+    {
+        if (P.WorkItemId(_workItem) is not { } id || Api is not { } api || _checking) return;
+        _checking = true;
+        _error = null;
+        var sdd = (ServiceProvider.GetService(typeof(IWorkspaceSessionService)) as IWorkspaceSessionService)?.SddLifecycle;
+        var (result, error) = await api.CheckAsync(new StoryClosureRequest
+        {
+            WorkItemId = id, Project = string.IsNullOrWhiteSpace(_project) ? null : _project.Trim(), EnvironmentId = _context?.EnvironmentId,
+            ProjectKey = _context?.ProjectKey, SnapshotId = _context?.SnapshotId, TestResults = P.TestResults(sdd),
+        });
+        // The earlier result stays on screen while checking again (no flicker); a failed re-check keeps it and says why above.
+        if (result is not null) { _result = result; _casesNotice = null; }
+        _error = error;
+        _checking = false;
+    }
+
+    /// <summary>At most one fix per row: a link when it leads elsewhere, otherwise the action on this page.</summary>
+    private RenderFragment? Fix(ClosureCheck c)
+    {
+        if (c.FixLabel is not { Length: > 0 } label) return null;
+        if (c.FixHref is { Length: > 0 } href)
+        {
+            var external = href.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+            return @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Href="@href" Target="@(external ? "_blank" : null)" IconAfter="@(external ? IconName.ExternalLink : IconName.ArrowRight)"
+                            data-testid="scc-fix" Title="@(external ? "Opens Azure DevOps in a new tab" : "Opens the place where this is fixed")">@label</Button>;
+        }
+        return c.FixAction switch
+        {
+            "scope-limit" => @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Checkmark" OnClick="() => SetScopeAsync(true)" Busy="@_scopeBusy" data-testid="scc-scope-limit"
+                                      Title="Asks first, then counts other modules as outside this story">@label</Button>,
+            "create-test-cases" => @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.PlusCircle" OnClick="CreateCasesAsync" Busy="@_creating" data-testid="scc-fix-create"
+                                            Disabled="@(P.CreateDisabledReason(_result, _context?.ProjectKey) is not null)"
+                                            Title="@(P.CreateDisabledReason(_result, _context?.ProjectKey) ?? "Asks first, then creates the suggested cases in Teknisk testing")">@label</Button>,
+            "recheck" => @<Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.ArrowsCirclepath" OnClick="CheckAsync" Busy="@_checking" data-testid="scc-fix-recheck"
+                                  Title="Checks the story again">@label</Button>,
+            _ => null,
+        };
+    }
+
+    private async Task SetScopeAsync(bool limited)
+    {
+        if (_result is not { } r || Api is not { } api) return;
+        var yes = await ServiceProvider.ConfirmAsync(JS, limited
+            ? new ConfirmOptions("Limit the story to these pipelines?",
+                "Other modules on other package versions then count as outside this story: they no longer limit the verdict and get no test case. Do this only when the story's scope says so.",
+                "Limit the scope", "Cancel")
+            : new ConfirmOptions("Count the other modules again?", "Other modules on other package versions become open points again.", "Count them", "Cancel"));
+        if (!yes) return;
+        _scopeBusy = true;
+        var error = await api.SetScopeAsync(r.WorkItemId, limited);
+        _scopeBusy = false;
+        if (error is not null) { _error = error; return; }
+        await CheckAsync();
+    }
+
+    private async Task CreateCasesAsync()
+    {
+        if (_result is not { } r || Api is not { } api || _context?.ProjectKey is not { Length: > 0 } projectKey || P.CreateDisabledReason(r, projectKey) is not null) return;
+        var todo = r.Proposals.Where(p => !p.AlreadyCreated).ToList();
+        var yes = await ServiceProvider.ConfirmAsync(JS, new ConfirmOptions($"Create {todo.Count} case{(todo.Count == 1 ? "" : "s")} in Teknisk testing?",
+            $"They are added to the technical testplan «Lukkesjekk US {r.WorkItemId}» of {_context.ProjectName ?? projectKey} ({string.Join(", ", todo.Select(p => p.Number))}). Cases already created are skipped. Nothing is sent to Azure DevOps.",
+            "Create cases", "Cancel"));
+        if (!yes) return;
+        _creating = true;
+        var (result, error) = await api.CreateCasesAsync(new StoryClosureCreateCasesRequest
+        {
+            WorkItemId = r.WorkItemId, WorkItemTitle = r.Title, ProjectKey = projectKey, ProjectName = _context.ProjectName, Proposals = todo,
+        });
+        _creating = false;
+        _casesFailed = result is null;
+        _casesNotice = result?.Message ?? error;
+        if (result is { Created: > 0 } || result is { Skipped: > 0 })
+        {
+            var created = result.CreatedKeys.ToHashSet(StringComparer.Ordinal);
+            _result = r with { Proposals = [.. r.Proposals.Select(p => created.Contains(p.Key) || (result.Created == 0 && result.Skipped > 0) ? p with { AlreadyCreated = true } : p)] };
+        }
+    }
+}

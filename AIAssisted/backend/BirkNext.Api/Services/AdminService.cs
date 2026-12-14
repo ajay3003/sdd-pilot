@@ -67,6 +67,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("AzureEnvironmentAnalysis",   "Azure Environment Analysis"),
         ("GeneratedDocumentationHealth", "Generated Documentation Health"),
         ("GeneratedDocumentationExplorer", "Generated Documentation Explorer"),
+        // 2026-12-14: Change Traceability › Story closure check — on by default (it says «Not verified» without Azure DevOps).
+        ("StoryClosureCheck",          "Story Closure Check"),
         // 2026-12-11: System Settings → Logging — on by default (a person may hide it).
         ("Logging",                    "Logging")
     ];
@@ -337,6 +339,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             ImplementationReview        = s.GetValue("ImplementationReview",        true),
             // Optional Azure DevOps provenance: off unless explicitly enabled (an explicit true or false always wins).
             ImplementationTraceability  = s.GetValue("ImplementationTraceability",  CoreDefault("ImplementationTraceability")),
+            // 2026-12-14: a configuration without the key shows the Story closure check (enabled).
+            StoryClosureCheck           = s.GetValue("StoryClosureCheck",           CoreDefault("StoryClosureCheck")),
             // Missing key (older configuration) resolves to enabled, like every Core feature.
             SourceAnalysis              = s.GetValue("SourceAnalysis",              true),
             AzureEnvironmentAnalysis    = s.GetValue("AzureEnvironmentAnalysis",    true),

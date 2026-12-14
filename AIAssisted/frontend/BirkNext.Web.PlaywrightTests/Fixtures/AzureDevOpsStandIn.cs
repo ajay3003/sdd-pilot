@@ -12,7 +12,7 @@ namespace BirkNext.Web.PlaywrightTests.Fixtures;
 /// the last result per test case in memory, counts every write, and can refuse the next write to a path — so a walkthrough can prove what was
 /// (and was not) written without touching a real organization.
 /// </summary>
-public sealed class AzureDevOpsStandIn : IAsyncDisposable
+public sealed partial class AzureDevOpsStandIn : IAsyncDisposable
 {
     public const string PortVariable = "BIRKNEXT_PLAYWRIGHT_ADO_PORT";
     public const string Organization = "verifyorg";
@@ -76,6 +76,8 @@ public sealed class AzureDevOpsStandIn : IAsyncDisposable
             }
         }
         if (refused is { } refusal) { await Send(c, new { message = "refused" }, refusal); return; }
+        // 2026-12-14: the Story closure check's read-only endpoints (AzureDevOpsStandIn.Story.cs) answer first when a story is set up.
+        if (method == "GET" && HandleStory(path, c.Request.Url!.Query) is { } story) { await Send(c, story.Body, story.Status); return; }
         var (answer, status) = Handle(method, path, body);
         await Send(c, answer, status);
     }

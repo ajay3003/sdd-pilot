@@ -846,6 +846,17 @@ builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNex
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.GatewayResilienceFactSourceStub>();
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.MessagingResilienceFactSourceStub>();
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();
+// 2026-12-14 Story closure check (Change Traceability › Story closure check): read-only Azure DevOps (work item, pull requests, builds after the merge)
+// through Change Traceability's AzureDevOps settings or the System Settings connection; Pipeline Review and Dependency Review facts through their
+// extension points (IClosurePipelineTestFacts, IClosureDependencyFacts) — replace those registrations to add newer facts.
+builder.Services.AddHttpClient(BirkNext.Api.Services.StoryClosure.AzureDevOpsStoryClosureSource.ClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IStoryClosureAdoSource, BirkNext.Api.Services.StoryClosure.AzureDevOpsStoryClosureSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosurePipelineTestFacts, BirkNext.Api.Services.StoryClosure.PipelineReviewClosureTestFacts>();
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.IClosureDependencyFacts, BirkNext.Api.Services.StoryClosure.DependencyReviewClosureFacts>();
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
+    BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();
 // Code Risk Review (formerly AI-Generated Code Review): deterministic rules over Source Analysis snapshots (shared source-evidence provider; no upload, no model).
 builder.Services.AddScoped<BirkNext.Api.Services.SourceAnalysis.SourceRepositoryAssociationService>();
 builder.Services.AddScoped<BirkNext.Api.Services.AiCodeReview.IAiCodeReviewService, BirkNext.Api.Services.AiCodeReview.AiCodeReviewService>();

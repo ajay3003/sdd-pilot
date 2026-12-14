@@ -148,6 +148,8 @@ public class FeatureVisibilityInfo
     public bool SpecDrift { get; set; } = true;
     public bool ImplementationReview { get; set; } = true;
     public bool ImplementationTraceability { get; set; } = false;
+    /// <summary>2026-12-14: Change Traceability › Story closure check (on by default).</summary>
+    public bool StoryClosureCheck { get; set; } = true;
     public bool SourceAnalysis { get; set; } = true;
     public bool AzureEnvironmentAnalysis { get; set; } = true;
     public bool GeneratedDocumentationHealth { get; set; } = true;

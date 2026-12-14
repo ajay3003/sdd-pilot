@@ -564,3 +564,14 @@
 .ui-description-list-dense { gap: var(--ui-space-1); }
 .ui-description-list-dense .ui-description-list-entry { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 0 var(--ui-space-2); }
 @media (max-width: 560px) { .ui-description-list-entry, .ui-description-list-dense .ui-description-list-entry { grid-template-columns: minmax(0, 1fr); } }
+
+/* CopyText (2026-12-14): a ready-to-copy text, shown whole and read-only; it wraps, so it never scrolls the page sideways. */
+.ui-copy-text { display: flex; flex-direction: column; gap: var(--ui-space-2); min-width: 0; }
+.ui-copy-text-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
+.ui-copy-text-label { font-weight: 600; }
+.ui-copy-text-body { margin: 0; padding: var(--ui-space-3); max-height: 24rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    font-family: inherit; font-size: var(--ui-font-size-sm); line-height: 1.5; background: var(--ui-color-neutral-background-tinted);
+    border: 1px solid var(--ui-color-neutral-border-subtle); border-radius: var(--ui-radius-md); }
+.ui-copy-text-body:focus-visible { outline: 2px solid var(--ui-color-accent-border-strong); outline-offset: 2px; }
+.ui-copy-text-status { margin: 0; min-height: 1.2em; color: var(--ui-color-neutral-text-subtle); font-size: var(--ui-font-size-sm); }
+.ui-copy-text-status[data-copied="true"] { color: var(--ui-color-success-text-default); }
