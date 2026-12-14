@@ -41,7 +41,7 @@ public static class HeadlessE2ePresentation
     public static IReadOnlyList<Tabs.TabItem> Views() =>
     [
         new(OverviewView, "Oversikt", IconName.House, Href: "/" + Route, Tip: "Hva som er klart, hva som mangler og siste resultater"),
-        new(FlowsView, "Flyter", IconName.Branching, Href: "/" + FlowsRoute, Tip: "Flytene BirkNext genererer tester for: steg, inndata og sjekker"),
+        new(FlowsView, "Flyter", IconName.Branching, Href: "/" + FlowsRoute, Tip: "Flytene BirkNext genererer tester for: steg eller stadier, inndata og sjekker"),
         new(ReviewView, "Generer og gjennomgå", IconName.FileCode, Href: "/" + ReviewRoute, Tip: "Lag testene, se endringene og send dem som en gren til M2lbE2eTests"),
         new(ResultsView, "Resultater", IconName.TestFlask, Href: "/" + ResultsRoute, Tip: "Importer TRX-filen fra pipelinen og se resultatet per flyt og steg"),
         new(SetupView, "Oppsett", IconName.Cog, Href: "/" + SetupRoute, Tip: "Repo, målgren, variabelgruppe, testkonto og QA-miljø"),
@@ -87,6 +87,8 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.Feilet => "Feilet",
         HeadlessE2eStatus.Blokkert => "Blokkert",
         HeadlessE2eStatus.IkkeDekket => "Ikke dekket",
+        HeadlessE2eStatus.IkkeObserverbar => "Ikke observerbar",
+        HeadlessE2eStatus.IkkeNadd => "Ikke nådd",
         _ => "Ikke kjørt",
     };
 
@@ -95,7 +97,7 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.Bestatt => TestStatus.Passed,
         HeadlessE2eStatus.Feilet => TestStatus.Failed,
         HeadlessE2eStatus.Blokkert => TestStatus.Blocked,
-        HeadlessE2eStatus.IkkeDekket => TestStatus.NoTestCase,
+        HeadlessE2eStatus.IkkeDekket or HeadlessE2eStatus.IkkeObserverbar => TestStatus.NoTestCase,
         _ => TestStatus.NotRun,
     };
 
@@ -107,8 +109,28 @@ public static class HeadlessE2ePresentation
         HeadlessE2eStatus.Feilet => "En sjekk holdt ikke, eller kjøringen ble ikke fullført",
         HeadlessE2eStatus.Blokkert => "Kunne ikke prøves (innlogging, rolle, QA nede eller miljø). Ikke en feil i M2LB",
         HeadlessE2eStatus.IkkeDekket => "Delen av forretningsflyten har ikke noe API ennå, så den testes ikke",
+        HeadlessE2eStatus.IkkeObserverbar => "Stadiet har ikke noe API BirkNext kan lese, så det er ikke vurdert. Aldri grønt",
+        HeadlessE2eStatus.IkkeNadd => "Et tidligere stadium stoppet kjeden, så dette stadiet ble ikke nådd",
         _ => "Ble ikke kjørt i denne kjøringen",
     };
+
+    /// <summary>A stage of an integration run in the kit's stage chain: Blokkert is orange (not a failure), «Ikke observerbar» a dash, «Ikke nådd» empty.</summary>
+    public static StageState StageOf(HeadlessE2eStatus status) => status switch
+    {
+        HeadlessE2eStatus.Bestatt => StageState.Done,
+        HeadlessE2eStatus.Feilet => StageState.Missing,
+        HeadlessE2eStatus.Blokkert => StageState.Blocked,
+        HeadlessE2eStatus.IkkeObserverbar or HeadlessE2eStatus.IkkeDekket => StageState.NotApplicable,
+        _ => StageState.NotChecked,
+    };
+
+    public static IReadOnlyList<StageChain.Stage> Chain(HeadlessE2eFlowResultView flow) =>
+        [.. flow.Steps.Select(s => new StageChain.Stage($"stadium-{s.Number}", s.Name, StageOf(s.Status), StatusText(s.Status),
+            $"{s.Number}. {s.Name}: {StatusText(s.Status)}{(s.Elapsed is { } t ? $" · {t}" : "")}"))];
+
+    /// <summary>A flow tag: «Integrasjon» for integration flows (they change data and run nightly only).</summary>
+    public const string IntegrationTag = "Integrasjon";
+    public const string IntegrationTagTooltip = "Integrasjonsflyt: sender inn i Altinn TT02 og endrer data i TT02/QA. Kjøres bare om natten, én kjøring om gangen per barn og periode";
 
     /// <summary>Green only for facts BirkNext saw (a push, an imported run, something found here); the user's word is blue, never green.</summary>
     public static UiColor Color(HeadlessE2ePrerequisiteState state) => state switch

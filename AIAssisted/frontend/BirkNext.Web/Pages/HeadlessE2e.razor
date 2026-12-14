@@ -20,6 +20,9 @@
     calls no environment: «Godkjenn og send» pushes a branch with this machine's own git (Git Credential Manager signs in — BirkNext never sees a
     credential), the pull request is opened from Azure DevOps' prefilled page, and results come from the TRX file the tester chooses.
     Norwegian page. BirkNext.Ui only. Setup above the actions, results below. Hidden when Feature Visibility says so.
+    Integration flows (2026-12-14): «Generer og gjennomgå» marks them (nightly only, changes data), «Resultater» shows each run as a chain (stage,
+    state, followed reference, time used) and «Oppsett» chooses the synthetic child (marked for integration flows) and reporter, lists the
+    variables the nightly run needs and shows their prerequisites — never ready before an imported run proves them.
 *@
 <PageTitle>Headless E2E</PageTitle>
 
@@ -72,6 +75,8 @@
     // Oppsett form
     private string _repoUrl = "", _branch = "", _group = "", _account = "", _targetId = "";
     private bool _roleConfirmed;
+    private string _integrationChild = "", _integrationReporter = "";
+    private bool _integrationChildMarked;
     private IReadOnlyList<string> _settingsErrors = [];
     private bool _settingsSaved;
     private string _view = H.OverviewView;
@@ -107,7 +112,7 @@
     private async Task LoadAsync()
     {
         string? error = null;
-        if (View is H.OverviewView or H.ReviewView)
+        if (View is H.OverviewView or H.ReviewView or H.SetupView)
         {
             var (overview, e) = await Api.OverviewAsync();
             if (overview is not null) _overview = overview; else error = e;
@@ -144,6 +149,7 @@
     {
         _repoUrl = s.RepositoryUrl; _branch = s.TargetBranch; _group = s.VariableGroup; _account = s.TestAccount;
         _targetId = s.Target?.Id ?? ""; _roleConfirmed = s.RoleConfirmedByUser;
+        _integrationChild = s.IntegrationChild; _integrationChildMarked = s.IntegrationChildMarked; _integrationReporter = s.IntegrationReporter;
     }
 
     // ── Oversikt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -208,15 +214,20 @@
                 <div class="hle-row">
                     <strong>@flow.Name</strong>
                     <Tag Text="@(H.StatusText(flow.Status) + (flow.Cause is { } c ? $" · {c}" : ""))" Color="@H.Color(flow.Status)" Title="@H.StatusTooltip(flow.Status)" data-testid="he-flow-status" />
+                    @if (flow.IsIntegration) { <Tag Text="@H.IntegrationTag" Color="UiColor.Warning" Title="@H.IntegrationTagTooltip" /> }
                 </div>
             </Header>
             <ChildContent>
                 <p class="hle-message" data-testid="he-flow-message">@flow.Message</p>
-                @if (segments.Count > 0)
+                @if (flow.IsIntegration && flow.Steps.Count > 0)
+                {
+                    @IntegrationChain(flow, open)
+                }
+                else if (segments.Count > 0)
                 {
                     <StatusBar Segments="@segments" Legend="true" Heading="Steg" />
                 }
-                @if (flow.Steps.Count > 0)
+                @if (flow.Steps.Count > 0 && !flow.IsIntegration)
                 {
                     <Details Summary="@($"Steg ({flow.Steps.Count})")" Quiet="true" Open="@open" data-testid="he-flow-steps">
                         <CheckList Label="@($"Steg i {flow.Name}")">
@@ -230,6 +241,35 @@
                 }
             </ChildContent>
         </Card>
+    };
+
+    /// <summary>An integration run as a chain: the kit's stage chain, then per stage its state, the reference it followed and the time it used.</summary>
+    private RenderFragment IntegrationChain(HeadlessE2eFlowResultView flow, bool open) => __builder =>
+    {
+        @if (flow.Coverage is { } coverage)
+        {
+            <p class="hle-muted" data-testid="he-flow-coverage">@coverage. Stadier uten API BirkNext kan lese, er «Ikke observerbar» og teller ikke som bestått.</p>
+        }
+        <StageChain Label="@($"Kjeden i {flow.Name}")" Stages="@H.Chain(flow)" ShowNames="true" data-testid="he-chain" />
+        <Details Summary="@($"Stadier ({flow.Steps.Count})")" Quiet="true" Open="@open" data-testid="he-flow-stages">
+            <Table Caption="@($"Stadier i {flow.Name}")" Compact="true" Stacked="true" data-testid="he-chain-table">
+                <thead><tr><th scope="col">Stadium</th><th scope="col">Tilstand</th><th scope="col">Fulgt referanse</th><th scope="col">Tid brukt</th></tr></thead>
+                <tbody>
+                    @foreach (var stage in flow.Steps)
+                    {
+                        <tr data-testid="he-stage" data-status="@stage.Status" data-stage="@stage.Number">
+                            <th scope="row">@stage.Number. @stage.Name</th>
+                            <td>
+                                <Tag Text="@H.StatusText(stage.Status)" Color="@H.Color(stage.Status)" Title="@H.StatusTooltip(stage.Status)" />
+                                <p class="hle-muted">@stage.Detail</p>
+                            </td>
+                            <td>@if (stage.Reference is { } reference) { <code>@reference</code> } else { <span class="hle-muted" title="Stadiet skrev ingen referanse">–</span> }</td>
+                            <td>@(stage.Elapsed ?? "–")</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+        </Details>
     };
 
     private static CheckState StepCheck(HeadlessE2eStatus s) => s switch
@@ -318,7 +358,10 @@
         var library = prepared.Files.Where(f => f.InLibrary).ToList();
         <h3 class="hle-h3">Flyter</h3>
         <ul class="hle-list" data-testid="he-changed-flows">
-            @foreach (var f in prepared.Flows) { <li>@f.Name: @f.Change</li> }
+            @foreach (var f in prepared.Flows)
+            {
+                <li data-flow="@f.FlowId">@f.Name: @f.Change @if (f.IsIntegration) { <Tag Text="Integrasjon · kjøres bare om natten" Color="UiColor.Warning" Title="@H.IntegrationTagTooltip" data-testid="he-review-integration" /> }</li>
+            }
         </ul>
         @if (prepared.NotGenerated.Count > 0)
         {
@@ -356,6 +399,13 @@
                               CountsTooltip="Linjer lagt til og fjernet" data-testid="he-library-file" />
                 }
             </Details>
+        }
+
+        @if (prepared.Flows.Any(f => f.IsIntegration))
+        {
+            <Alert Severity="AlertSeverity.Warning" Live="false" Title="Integrasjonsflyter endrer data" data-testid="he-review-integration-note">
+                Pull requests og kjøringer startet for hånd hopper over kategorien «Integrasjon» (<code>--filter "Category!=Integrasjon"</code>). Bare den nattlige kjøringen kjører dem, med ID-porten TEST-klienten, innsenderen og barnet fra variabelgruppen.
+            </Alert>
         }
 
         <h3 class="hle-h3">Pull request</h3>
@@ -483,9 +533,11 @@
                 }
                 <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
                         Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
-                <Switch Label="Bare lesende flyter" Checked="true" Disabled="true" Description="Låst i første versjon: flyter som endrer data genereres ikke." data-testid="he-read-only" />
+                <Switch Label="Flyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Låst: en flyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne flyten oppretter data»." data-testid="he-read-only" />
                 <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
             </Card>
+
+            @IntegrationSetup(s)
 
             <ActionBar Label="Lagre oppsett" DisabledReason="@(_busy ? "Lagrer …" : null)">
                 <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="Lagrer oppsettet på denne maskinen" data-testid="he-save">Lagre</Button>
@@ -501,6 +553,42 @@
         </section>
     };
 
+    /// <summary>Integration flows: the synthetic child and reporter (by alias), the variables the nightly run reads and their prerequisites.</summary>
+    private RenderFragment IntegrationSetup(HeadlessE2eSettingsView s) => __builder =>
+    {
+        var rows = (_overview?.Prerequisites ?? []).Where(p => p.Key.StartsWith("integration-", StringComparison.Ordinal)).ToList();
+        <Card Title="Integrasjonsflyter (Altinn TT02)" Icon="IconName.ArrowRightLeft" data-testid="he-integration-setup">
+            <p class="hle-muted">Integrasjonsflyter sender inn i Altinn TT02 som en syntetisk innsender og endrer data i TT02/QA. De kjøres bare om natten, med et eget syntetisk barn som ingen annen test bruker. Identifikatorene og ID-porten TEST-klienten ligger bare i variabelgruppen; her velges alias.</p>
+            <Select Label="Syntetisk barn" Help="Fra Test Data › Altinn. Et vanlig QA-barn som B022-0059 kan aldri brukes"
+                    Items="@([new Select.Item("", "Velg barn"), .. s.IntegrationChildOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
+                    Value="@_integrationChild" ValueChanged="@(v => { if (v != _integrationChild) _integrationChildMarked = false; _integrationChild = v; })" TestId="he-integration-child" />
+            <Checkbox Label="Barnet er merket for integrasjonsflyter" Checked="@_integrationChildMarked" CheckedChanged="on => _integrationChildMarked = on"
+                      Disabled="@(_integrationChild.Length == 0)" title="@(_integrationChild.Length == 0 ? "Velg barnet først" : "Ditt ord for at barnet er syntetisk og bare brukes av nattlige kjøringer")"
+                      Description="Bekreft at barnet er et syntetisk Test-Norge-barn som bare de nattlige kjøringene bruker. Et nytt barn må merkes på nytt." TestId="he-integration-child-marked" />
+            <Select Label="Syntetisk innsender (ID-porten TEST)" Help="TestID-personen med PRIV i Altinn TT02, fra Test Data › Altinn"
+                    Items="@([.. s.IntegrationReporterOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
+                    Value="@_integrationReporter" ValueChanged="@(v => _integrationReporter = v)" TestId="he-integration-reporter" />
+            <DescriptionList Dense="true" data-testid="he-integration-apps"
+                             Entries="@([new("Godkjente Altinn-apper", s.ApprovedAltinnApps.Count > 0 ? string.Join(", ", s.ApprovedAltinnApps) : "Ingen (backend AltinnTesting:ApprovedApps)", true, "Bare TT02; produksjon er alltid stengt")])" />
+            <p class="hle-label">Variabler i @s.VariableGroup for den nattlige kjøringen</p>
+            <Table Caption="Variabler for integrasjonsflyter" Compact="true" Stacked="true" data-testid="he-integration-variables">
+                <thead><tr><th scope="col">Variabel</th><th scope="col">Hemmelig</th></tr></thead>
+                <tbody>
+                    @foreach (var (name, secret) in HeadlessE2eIntegrationNames.Variables)
+                    {
+                        <tr><th scope="row"><code>@name</code></th><td>@(secret ? "Ja – merk den som hemmelig" : "Nei")</td></tr>
+                    }
+                </tbody>
+            </Table>
+            <p class="hle-muted">Bruk den samme ID-porten TEST-klienten som Integration Quality Review › Altinn-testkonfigurasjon. Verdiene legges bare i variabelgruppen, aldri i BirkNext, i koden eller i testdata/qa.json.</p>
+            @if (rows.Count > 0)
+            {
+                <p class="hle-label">Forutsetninger</p>
+                @Prerequisites(rows)
+            }
+        </Card>
+    };
+
     private async Task SaveAsync()
     {
         _busy = true; _settingsSaved = false;
@@ -508,9 +596,15 @@
         {
             var target = _targets.FirstOrDefault(t => t.Id == _targetId) ?? (_targetId == _settings?.Target?.Id ? _settings?.Target : null);
             var (saved, errors) = await Api.SaveSettingsAsync(new HeadlessE2eSettingsUpdate(_repoUrl.Trim(), _branch.Trim(), _group.Trim(),
-                string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(), target, _roleConfirmed));
+                string.IsNullOrWhiteSpace(_account) ? null : _account.Trim(), target, _roleConfirmed,
+                _integrationChild, _integrationChild.Length > 0 && _integrationChildMarked, string.IsNullOrWhiteSpace(_integrationReporter) ? null : _integrationReporter));
             _settingsErrors = errors;
-            if (saved is not null) { _settings = saved; FillForm(saved); _settingsSaved = true; }
+            if (saved is not null)
+            {
+                _settings = saved; FillForm(saved); _settingsSaved = true;
+                var (overview, _) = await Api.OverviewAsync();
+                if (overview is not null) _overview = overview;
+            }
         }
         finally { _busy = false; }
     }

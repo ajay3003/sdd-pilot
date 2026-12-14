@@ -53,6 +53,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
     private HeadlessE2eProposeRequest? _proposed;
     private HeadlessE2eFlowEdit? _edited;
     private (string Id, string By)? _approved;
+    private HeadlessE2eApproveRequest? _approveRequest;
     private string? _deleted;
 
     private static HeadlessE2eOverview Overview(params HeadlessE2eFlowResultView[] flows) => new()
@@ -120,10 +121,16 @@ public sealed class HeadlessE2ePageTests : BunitContext
             .Callback<string, HeadlessE2eFlowEdit, CancellationToken>((_, e, _) => _edited = e)
             .ReturnsAsync(() => new HeadlessE2eFlowActionResult(true, "Lagret. Godkjenn flyten for å generere den.", SavedCallsFlow() with { Name = _edited!.Name }, []));
         _api.Setup(a => a.ApproveFlowAsync(It.IsAny<string>(), It.IsAny<HeadlessE2eApproveRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<string, HeadlessE2eApproveRequest, CancellationToken>((id, r, _) => _approved = (id, r.ApprovedBy))
+            .Callback<string, HeadlessE2eApproveRequest, CancellationToken>((id, r, _) => { _approved = (id, r.ApprovedBy); _approveRequest = r; })
             .ReturnsAsync(() => new HeadlessE2eFlowActionResult(true, "«Barn og tjenester» er godkjent.", SavedCallsFlow() with { State = HeadlessE2eFlowState.Godkjent, ApprovedBy = "Ajay", StateReason = "Godkjent av Ajay" }, []));
         _api.Setup(a => a.DeleteFlowAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback<string, CancellationToken>((id, _) => _deleted = id).ReturnsAsync((string?)null);
-        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { TestAccountFromUnattendedLogin = "testbruker01@example.test", WorkingFolder = @"C:\App_Data\headless-e2e\repository", GitVersion = "2.47.0", CredentialManagerFound = true, RoleConfirmedByUser = true }, (string?)null));
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView
+        {
+            TestAccountFromUnattendedLogin = "testbruker01@example.test", WorkingFolder = @"C:\App_Data\headless-e2e\repository", GitVersion = "2.47.0", CredentialManagerFound = true, RoleConfirmedByUser = true,
+            IntegrationReporter = "skolenaervaer-reporter-default", ApprovedAltinnApps = ["buf/skolenaervaer"],
+            IntegrationChildOptions = [new("skolenaervaer-child-default", "Skolenærvær default child"), new("nattlig-barn", "Nattlig integrasjonsbarn")],
+            IntegrationReporterOptions = [new("skolenaervaer-reporter-default", "Skolenærvær default reporter")],
+        }, (string?)null));
         _api.Setup(a => a.SaveSettingsAsync(It.IsAny<HeadlessE2eSettingsUpdate>(), It.IsAny<CancellationToken>()))
             .Callback<HeadlessE2eSettingsUpdate, CancellationToken>((u, _) => _savedUpdate = u).ReturnsAsync(() => (new HeadlessE2eSettingsView(), (IReadOnlyList<string>)[]));
         _api.Setup(a => a.PrepareAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _prepare);
@@ -436,5 +443,148 @@ public sealed class HeadlessE2ePageTests : BunitContext
         cut.Find("[data-testid=he-prepare]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=he-not-generated]").TextContent.Should().Contain("Barn og tjenester: Utkast"));
+    }
+
+    // ── Integration flows (2026-12-14) ───────────────────────────────────────────────────────────────────────────────────────
+
+    private static HeadlessE2eFlowView IntegrationFlow() => new("hl-e2e:skolenaervaer-rapport", "Skolenærvær rapport", "Beviser kjeden så langt den kan leses.",
+        "PRIV i Altinn TT02 (syntetisk innsender)", "Endrer data", "Ikke godkjent",
+        [new("integration.child", "Syntetisk barn merket for integrasjonsflyter", "{oppsett:integrasjonsbarn}", "nattlig-barn", null),
+         new("integration.reporter", "Syntetisk innsender (ID-porten TEST)", "{oppsett:innsender}", "skolenaervaer-reporter-default", null)], [], [], [])
+    {
+        IsIntegration = true, Seeded = true, State = HeadlessE2eFlowState.Utkast, StateReason = "Utkast: genereres ikke før flyten er godkjent.",
+        ChangesDataText = "Endrer data i TT02/QA: sender inn buf/skolenaervaer som den syntetiske innsenderen for det syntetiske barnet. Kjøres bare om natten.",
+        RunReference = "Kjøringen følges på Altinn-instansen (inst-…).", Coverage = "2 av 7 stadier kan observeres",
+        Stages =
+        [
+            new(1, "Send inn rapporten i Altinn TT02", "Start", "Altinn TT02 (buf/skolenaervaer)", "Syntetisk innsender «skolenaervaer-reporter-default» (ID-porten TEST)", true, "Sendt inn") { ChangesData = true },
+            new(2, "Altinn-instansen er avsluttet", "Vent til", "Altinn TT02 instans-API", "Syntetisk innsender «skolenaervaer-reporter-default» (ID-porten TEST)", true, "Avsluttet")
+            { WaitLimit = "10 min", WaitAssumed = true, WaitSource = "Ingen målte tider; standardgrense" },
+            new(3, "MU har mottatt og lagret meldingen", "Vent til", "MU", "Ingen – kan ikke leses", false, "Lagret") { WaitLimit = "10 min", WaitAssumed = true, NotObservableReason = "MU har ikke noe lese-API." },
+        ],
+    };
+
+    private static HeadlessE2eFlowResultView IntegrationResult() => new("hl-e2e:skolenaervaer-rapport", "Skolenærvær rapport", HeadlessE2eStatus.Blokkert, "Tidsavbrudd",
+        "Tidsavbrudd i «Altinn-instansen er avsluttet, 10 min». Siste tilstand: prosessen står på Task_1.",
+        [
+            new(1, "Send inn rapporten i Altinn TT02", HeadlessE2eStatus.Bestatt, "Sendt inn") { Reference = "inst-6a1b2c3d", Elapsed = "4 s" },
+            new(2, "Altinn-instansen er avsluttet", HeadlessE2eStatus.Blokkert, "Tidsavbrudd etter 10 min.") { Reference = "inst-6a1b2c3d", Elapsed = "600 s" },
+            new(3, "MU har mottatt og lagret meldingen", HeadlessE2eStatus.IkkeObserverbar, "Ikke observerbar (Ikke vurdert): MU har ikke noe lese-API."),
+            new(4, "MM har validert", HeadlessE2eStatus.IkkeNadd, "Ikke nådd: stadium 2 stoppet kjeden."),
+        ])
+    { IsIntegration = true, Coverage = "2 av 7 stadier kan observeres" };
+
+    [Fact]
+    public void An_integration_flow_shows_its_chain_with_identities_wait_limits_and_what_cannot_be_observed()
+    {
+        _flowList = [Flow(), IntegrationFlow()];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+
+        cut.Find("[data-testid=he-flow-row][data-flow='hl-e2e:skolenaervaer-rapport'] [data-testid=he-flow-integration]").TextContent.Should().Be("Integrasjon");
+        cut.FindAll("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil'] [data-testid=he-flow-integration]").Should().BeEmpty();
+        var flow = cut.Find("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
+        flow.QuerySelector("[data-testid=he-flow-changes-data]")!.TextContent.Should().Contain("Endrer data i TT02/QA").And.Contain("inst-…");
+        flow.QuerySelector("[data-testid=he-flow-coverage]")!.TextContent.Should().StartWith("2 av 7 stadier kan observeres");
+        var stages = flow.QuerySelectorAll("[data-testid=he-flow-stage]");
+        stages.Select(s => s.GetAttribute("data-observable")).Should().Equal("true", "true", "false");
+        stages[0].QuerySelector("[data-testid=he-stage-identity]")!.TextContent.Should().Contain("ID-porten TEST");
+        stages[1].QuerySelector("[data-testid=he-stage-wait]")!.TextContent.Should().Be("Tidsgrense 10 min");
+        stages[1].QuerySelector("[data-testid=he-stage-wait-assumed]")!.TextContent.Should().Be("antatt");
+        stages[2].QuerySelector("[data-testid=he-stage-not-observable]")!.TextContent.Should().Be("Ikke observerbar");
+        stages[2].TextContent.Should().Contain("MU har ikke noe lese-API.");
+        flow.QuerySelector("[data-testid=he-flow-step-list]").Should().BeNull("an integration flow has stages, not steps");
+    }
+
+    [Fact]
+    public void An_integration_flow_is_approved_only_with_the_confirmation_that_it_creates_data()
+    {
+        _flowList = [IntegrationFlow()];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid^=he-approve-by]").Input("Ajay");
+        cut.Find("[data-testid=he-approve]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-approve-why]").TextContent.Should().Contain("Denne flyten oppretter data");
+
+        cut.Find("input[data-testid=he-confirm-creates-data]").Change(true);
+        cut.Find("[data-testid=he-approve]").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid=he-approve]").Click();
+
+        cut.WaitForAssertion(() => _approveRequest.Should().Be(new HeadlessE2eApproveRequest("Ajay", true)));
+    }
+
+    [Fact]
+    public void Generate_marks_integration_flows_as_nightly_only()
+    {
+        _prepare = Prepared() with { Flows = [new("hl-e2e:barneprofil", "Barneprofil", "uendret"), new("hl-e2e:skolenaervaer-rapport", "Skolenærvær rapport", "lagt til") { IsIntegration = true }] };
+        var cut = Page(HeadlessE2ePresentation.ReviewRoute);
+        cut.Find("[data-testid=he-prepare]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-review-integration]").TextContent.Should().Be("Integrasjon · kjøres bare om natten"));
+        cut.FindAll("[data-testid=he-review-integration]").Should().ContainSingle();
+        cut.Find("[data-testid=he-review-integration-note]").TextContent.Should().Contain("Category!=Integrasjon");
+    }
+
+    [Fact]
+    public void Results_show_an_integration_run_as_a_chain_with_reference_and_time_and_never_greener()
+    {
+        _runs = [Run() with { Flows = [IntegrationResult()] }];
+        var cut = Page(HeadlessE2ePresentation.ResultsRoute);
+
+        var flow = cut.Find("[data-testid=he-flow-result][data-flow='hl-e2e:skolenaervaer-rapport']");
+        flow.QuerySelector("[data-testid=he-flow-status]")!.TextContent.Should().Be("Blokkert · Tidsavbrudd");
+        flow.QuerySelectorAll("[data-testid=he-chain] [data-stage]").Select(s => s.GetAttribute("data-state"))
+            .Should().Equal(nameof(StageState.Done), nameof(StageState.Blocked), nameof(StageState.NotApplicable), nameof(StageState.NotChecked));
+        var rows = flow.QuerySelectorAll("[data-testid=he-stage]");
+        rows[0].TextContent.Should().Contain("inst-6a1b2c3d").And.Contain("4 s");
+        rows[1].TextContent.Should().Contain("600 s");
+        rows[2].GetAttribute("data-status").Should().Be(nameof(HeadlessE2eStatus.IkkeObserverbar));
+        rows[2].TextContent.Should().Contain("Ikke observerbar");
+        rows[3].TextContent.Should().Contain("Ikke nådd");
+        flow.QuerySelector("[data-testid=he-flow-coverage]")!.TextContent.Should().StartWith("2 av 7 stadier kan observeres");
+    }
+
+    [Fact]
+    public void Setup_chooses_the_child_marked_for_integration_flows_and_the_reporter_and_lists_the_variables_never_values()
+    {
+        _overview = Overview() with
+        {
+            Prerequisites =
+            [
+                .. Overview().Prerequisites,
+                new("integration-client", "ID-porten TEST-klienten i M2lbE2eTests", HeadlessE2ePrerequisiteState.NotConfirmed, "Ikke bekreftet", "Bekreftes av første nattlige kjøring."),
+                new("integration-child", "Syntetisk barn merket for integrasjonsflyter", HeadlessE2ePrerequisiteState.Missing, "Mangler", "Velg barnet."),
+            ],
+        };
+        var cut = Page(HeadlessE2ePresentation.SetupRoute);
+        var setup = cut.Find("[data-testid=he-integration-setup]");
+        setup.QuerySelectorAll("[data-testid=he-prereq]").Select(p => p.GetAttribute("data-key")).Should().Equal("integration-client", "integration-child");
+        setup.QuerySelectorAll("[data-testid=he-prereq]").Should().OnlyContain(p => p.GetAttribute("data-status") != nameof(CheckState.Passed), "nothing is ready before a run proves it");
+        cut.Find("[data-testid=he-integration-variables]").TextContent.Should().Contain("IDPORTEN_TEST_CLIENT_SECRET").And.Contain("E2E_INTEGRATION_CHILD_PID");
+        cut.Find("input[data-testid=he-integration-child-marked]").HasAttribute("disabled").Should().BeTrue("choose the child first");
+        cut.FindAll("input[type=password]").Should().BeEmpty();
+
+        cut.Find("[data-testid=he-integration-child]").Change("nattlig-barn");
+        cut.Find("input[data-testid=he-integration-child-marked]").Change(true);
+        cut.Find("[data-testid=he-save]").Click();
+
+        cut.WaitForAssertion(() => _savedUpdate.Should().NotBeNull());
+        _savedUpdate!.Should().BeEquivalentTo(new { IntegrationChild = "nattlig-barn", IntegrationChildMarked = (bool?)true, IntegrationReporter = "skolenaervaer-reporter-default" });
+    }
+
+    [Theory]
+    [InlineData("headless-e2e/flows")]
+    [InlineData("headless-e2e/results")]
+    [InlineData("headless-e2e/setup")]
+    public void Integration_views_use_kit_components_only(string route)
+    {
+        _flowList = [IntegrationFlow()];
+        _runs = [Run() with { Flows = [IntegrationResult()] }];
+        var cut = Page(route);
+        cut.FindAll("select").Should().OnlyContain(s => s.ClassList.Contains("ui-select"));
+        cut.FindAll("button").Should().OnlyContain(b => b.ClassList.Any(c => c.StartsWith("ui-")));
+        cut.FindAll("table").Should().OnlyContain(t => t.ClassList.Contains("ui-table"));
+        cut.FindAll("ol").Should().OnlyContain(o => o.ClassList.Any(c => c.StartsWith("ui-") || c.StartsWith("hlf-")));
+        cut.FindAll("svg").Should().OnlyContain(s => s.ClassList.Contains("ui-icon"));
+        cut.Markup.EnumerateRunes().Where(r => r.Value is (>= 0x2190 and <= 0x21FF) or (>= 0x25A0 and <= 0x25FF) or (>= 0x2600 and <= 0x27BF) or (>= 0x1F300 and <= 0x1FAFF))
+            .Should().BeEmpty("no Unicode arrows, triangles or emoji");
     }
 }

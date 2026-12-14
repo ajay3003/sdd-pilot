@@ -1,7 +1,8 @@
 @* StageChain (kit, 2026-12-14, Explorer Text Coverage overhaul; «if the kit lacks a stage chain component, create it»): the stages one item
    passes through, in order, as small icons joined by a line — e.g. source → parsed → extracted → page model → shown in browser. Each stage is
    an Icon whose accessible name and hover text say the stage and its state («Shown in browser: not checked — no browser evidence»); the list
-   has its own name (Label). Done is green, Missing red, Not checked an empty neutral circle and Not applicable a neutral dash, so a chain is
+   has its own name (Label). Done is green, Missing red, Blocked an orange triangle (could not be tried), Not checked an empty neutral circle
+   and Not applicable a neutral dash, so a chain is
    readable without colour. ShowNames writes the stage names under the icons (a legend). Not for progress of a running job (ProgressBar) or for
    steps a person follows (StepList). Test ids: data-stage and data-state on each stage. *@
 <ol class="@UiClass.Join("ui-stage-chain", ShowNames ? "ui-stage-chain-named" : null, Class)" aria-label="@Label" @attributes="AdditionalAttributes">

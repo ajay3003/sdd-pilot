@@ -154,11 +154,12 @@
         </CheckList>
     </Card>
 
-    <Card Title="StageChain" Icon="IconName.Branching" Description="The stages one item passes through, in order, as small icons joined by a line: done (green tick), missing (red), not checked (empty circle) and not applicable (dash). Each icon's hover text and accessible name say the stage and its state. With ShowNames it doubles as the legend." data-ui-component="StageChain">
+    <Card Title="StageChain" Icon="IconName.Branching" Description="The stages one item passes through, in order, as small icons joined by a line: done (green tick), missing (red), blocked (orange triangle — could not be tried, not a failure), not checked (empty circle) and not applicable (dash). Each icon's hover text and accessible name say the stage and its state. With ShowNames it doubles as the legend." data-ui-component="StageChain">
         <StageChain Label="Stages (legend)" Stages="@_galleryStages" ShowNames="true" />
         <div class="ui-gallery-row">
             <StageChain Label="Stages of lines 4–6" Stages="@_galleryStages" />
             <StageChain Label="Stages of line 9" Stages="@_galleryStagesMissing" />
+            <StageChain Label="Stages of a chain that timed out" Stages="@_galleryStagesBlocked" ShowNames="true" />
         </div>
     </Card>
 
@@ -441,6 +442,14 @@
         new("source", "Source", StageState.Done, "found"), new("parsed", "Parsed", StageState.Done, "found"),
         new("extracted", "Extracted", StageState.Missing, "missing"), new("model", "Page model", StageState.Missing, "missing"),
         new("shown", "Shown in browser", StageState.NotApplicable, "does not apply"),
+    ];
+    // 2026-12-14: Blocked (Headless E2E integration flows: a stage that timed out is not a failure; later stages were not reached).
+    private static readonly IReadOnlyList<StageChain.Stage> _galleryStagesBlocked =
+    [
+        new("submit", "Submitted", StageState.Done, "passed"),
+        new("ended", "Instance ended", StageState.Blocked, "blocked", "Instance ended: blocked — time-out after 10 min"),
+        new("received", "Received", StageState.NotChecked, "not reached"),
+        new("bufdata", "Delivered", StageState.NotApplicable, "not observable"),
     ];
 
     // 2026-12-14: DescriptionList (Content Integrity).

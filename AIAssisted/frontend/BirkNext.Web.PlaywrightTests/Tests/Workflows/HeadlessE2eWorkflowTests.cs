@@ -24,6 +24,10 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// Phase 2 (Flyter, second test): saved real calls are a stand-in answer (the AQR store of this PC is not touched and no proxy session is
 /// needed); a call that changes data cannot be chosen; «Foreslå flyt» adds a draft; the seeded «Barneprofil» is edited (a check off) on the real
 /// backend, becomes «Utkast», is approved again («Godkjent») and BirkNext's flow is put back with «Reset to default» at the end.
+/// Integration flows (third test, 2026-12-14): the seeded «Skolenærvær rapport» on the real backend — an «Utkast» marked «Integrasjon», its chain
+/// with identities, wait limits («antatt») and the stages BirkNext cannot observe; «Godkjenn flyt» stays disabled with its reason (no child is
+/// marked for integration flows). Oppsett shows the integration card (variables by name, never values). Resultater shows a stand-in nightly run
+/// (a time-out) as a chain: Altinn, ID-porten and the pipeline are never contacted, and nothing is approved or saved.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
@@ -326,6 +330,118 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             // BirkNext's flow as shipped again (the seeding rule's «Reset to default» keeps flows a person made).
             try { await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}{seeds}/reset-to-default", new() { Headers = ApiHeaders }); }
             catch (PlaywrightException) { }
+            await page.CloseAsync();
+        }
+    }
+
+    /// <summary>A stand-in nightly run of «Skolenærvær rapport» that timed out on stage 2 (no pipeline, no TRX from Azure DevOps).</summary>
+    private static async Task StubIntegrationRunAsync(IPage page)
+    {
+        var run = new HeadlessE2eRunView
+        {
+            Id = "pw-nightly", FileName = "headless-e2e.trx (stand-in)", ImportedAt = DateTimeOffset.Parse("2026-12-15T06:00:00Z"), RunStartedAt = DateTimeOffset.Parse("2026-12-15T03:00:00Z"),
+            Flows =
+            [
+                new("hl-e2e:skolenaervaer-rapport", "Skolenærvær rapport", HeadlessE2eStatus.Blokkert, "Tidsavbrudd",
+                    "Tidsavbrudd i «Altinn-instansen er avsluttet, 10 min». Siste tilstand: prosessen står på Task_1.",
+                    [
+                        new(1, "Send inn rapporten i Altinn TT02", HeadlessE2eStatus.Bestatt, "Rapporten er sendt inn") { Reference = "inst-6a1b2c3d", Elapsed = "4 s" },
+                        new(2, "Altinn-instansen er avsluttet", HeadlessE2eStatus.Blokkert, "Tidsavbrudd etter 10 min.") { Reference = "inst-6a1b2c3d", Elapsed = "600 s" },
+                        new(3, "Følg instansen til MU-meldingen", HeadlessE2eStatus.IkkeObserverbar, "Ikke observerbar (Ikke vurdert): MU har ikke noe lese-API."),
+                        new(4, "MU har mottatt og lagret meldingen", HeadlessE2eStatus.IkkeNadd, "Ikke nådd: stadium 2 stoppet kjeden."),
+                    ])
+                { IsIntegration = true, Coverage = "2 av 7 stadier kan observeres" },
+            ],
+        };
+        await page.RouteAsync("**/api/headless-e2e/runs", r => r.Request.Method == "GET"
+            ? r.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = JsonSerializer.Serialize(new[] { run }, Web) })
+            : r.AbortAsync());
+    }
+
+    [BrowserFact]
+    public async Task The_seeded_integration_flow_shows_its_chain_cannot_be_approved_without_a_marked_child_and_a_nightly_run_reads_as_a_chain()
+    {
+        var page = await _fixture.Context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 900);
+        var steps = new JourneySteps(page, output, "he-integration").Attach();
+        var pageErrors = new List<string>();
+        page.PageError += (_, error) => pageErrors.Add(error);
+        try
+        {
+            await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/headless-e2e-flows/flows/reset-to-default", new() { Headers = ApiHeaders });
+            await StubIntegrationRunAsync(page);
+
+            await steps.RunAsync("Flyter: «Skolenærvær rapport» is an Utkast marked «Integrasjon» with its chain, identities and «antatt» wait limits", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:skolenaervaer-rapport']");
+                await Assertions.Expect(row.GetByTestId("he-flow-integration")).ToHaveTextAsync("Integrasjon", new() { Timeout = 120000 });
+                await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
+                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
+                await Assertions.Expect(card.GetByTestId("he-flow-stage")).ToHaveCountAsync(7);
+                await Assertions.Expect(card.Locator("[data-testid=he-flow-stage][data-observable=true]")).ToHaveCountAsync(2);
+                await Assertions.Expect(card.GetByTestId("he-stage-not-observable")).ToHaveCountAsync(5);
+                await Assertions.Expect(card.GetByTestId("he-flow-changes-data")).ToContainTextAsync("Endrer data i TT02/QA");
+                (await card.GetByTestId("he-stage-wait-assumed").CountAsync()).Should().BeGreaterThan(0, "no measured time gives a wait limit yet");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-flow-1440.png"), FullPage = true });
+                return await card.GetByTestId("he-flow-coverage").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Headless E2E integration flow")).ToString());
+
+            await steps.RunAsync("«Godkjenn flyt» stays disabled with its reason until a child is marked for integration flows", async () =>
+            {
+                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:skolenaervaer-rapport']");
+                await Assertions.Expect(card.GetByTestId("he-flow-problems")).ToContainTextAsync("integrasjonsflyter");
+                await card.Locator("[data-testid^='he-approve-by-']").FillAsync("Playwright");
+                await card.GetByTestId("he-confirm-creates-data").CheckAsync();
+                await Assertions.Expect(card.GetByTestId("he-approve")).ToBeDisabledAsync();
+                return await card.GetByTestId("he-approve-why").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Oppsett: the integration card lists the variables by name and the child cannot be marked before it is chosen", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var card = page.GetByTestId("he-integration-setup");
+                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("IDPORTEN_TEST_CLIENT_SECRET", new() { Timeout = 120000 });
+                await Assertions.Expect(card.GetByTestId("he-integration-variables")).ToContainTextAsync("E2E_INTEGRATION_CHILD_PID");
+                (await page.Locator("input[type=password]").CountAsync()).Should().Be(0);
+                await Assertions.Expect(card.Locator("[data-testid=he-prereq][data-key=integration-client]")).Not.ToHaveAttributeAsync("data-status", "Passed");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-setup-1440.png"), FullPage = true });
+                return await card.GetByTestId("he-integration-apps").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Resultater (stand-in run): the chain with the followed reference, the time used, Blokkert as orange and later stages «Ikke nådd»", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/results", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var flow = page.Locator("[data-testid=he-flow-result][data-flow='hl-e2e:skolenaervaer-rapport']");
+                await Assertions.Expect(flow.GetByTestId("he-flow-status")).ToHaveTextAsync("Blokkert · Tidsavbrudd", new() { Timeout = 120000 });
+                await Assertions.Expect(flow.Locator("[data-testid=he-chain] [data-stage]")).ToHaveCountAsync(4);
+                await Assertions.Expect(flow.Locator("[data-testid=he-chain] [data-stage='stadium-2']")).ToHaveAttributeAsync("data-state", "Blocked");
+                await Assertions.Expect(flow.Locator("[data-testid=he-stage][data-stage='1']")).ToContainTextAsync("inst-6a1b2c3d");
+                await Assertions.Expect(flow.Locator("[data-testid=he-stage][data-stage='4']")).ToContainTextAsync("Ikke nådd");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-integration-results-1440.png"), FullPage = true });
+                return await flow.InnerTextAsync();
+            });
+
+            await steps.RunAsync("No horizontal scroll on Resultater at 1440 and 390 px", async () =>
+            {
+                var wide = await steps.NoHorizontalScrollAsync();
+                await page.SetViewportSizeAsync(390, 844);
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/results", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-chain")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var narrow = await steps.NoHorizontalScrollAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-390-integration-results.png"), FullPage = true });
+                wide.Should().BeTrue("no horizontal scroll at 1440 px");
+                narrow.Should().BeTrue("no horizontal scroll at 390 px");
+                return "ok";
+            });
+
+            steps.AssertAllPassed();
+            pageErrors.Should().BeEmpty();
+        }
+        finally
+        {
             await page.CloseAsync();
         }
     }
