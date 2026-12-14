@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 2026-12-14 Headless E2E (design: docs/birknext-headless-e2e-design-2026-12-14.md, section 7): the runtime library the generated tests in
+       M2lbE2eTests reference as a pinned NuGet package. Hidden sign-in, production block, HTTP and GraphQL client, checks, masking, TRX markers.
+       No xUnit dependency: the generated test turns a blocked result into a dynamic skip itself. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <PackageId>BirkNext.E2E.Runtime</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>BirkNext</Authors>
+    <Description>Runtime for BirkNext-generated headless end-to-end API tests: hidden Entra sign-in, production block, read-only rule, checks, Blokkert markers.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BirkNext.E2E.Runtime.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" Version="1.48.0" />
+  </ItemGroup>
+
+</Project>
