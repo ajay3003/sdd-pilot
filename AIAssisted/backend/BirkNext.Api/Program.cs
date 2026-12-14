@@ -422,6 +422,8 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.BrowserAuthenticat
     diagnosticsDirectory: System.IO.Path.Combine(sp.GetRequiredService<IConfiguration>()["BrowserAuthentication:StorageDirectory"] is { Length: > 0 } diagDir ? diagDir
         : BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()), "unattended-login-diagnostics")));
 builder.Services.AddScoped<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>();
+// Known gaps 2026-12-14: the sign-in engine's browser-session part (FQR's unattended browser session goes through it).
+builder.Services.AddScoped<BirkNext.Api.Services.SignIn.RuntimeBrowserSessions>(sp => new(sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>()));
 // 2026-12-10: the API sign-in the application sends after the unattended login (AQR cases, Contract Testing); memory only.
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>();
 builder.Services.AddSingleton<BirkNext.Api.Services.SignIn.IUnattendedApiTokens>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedApiTokenProvider>());

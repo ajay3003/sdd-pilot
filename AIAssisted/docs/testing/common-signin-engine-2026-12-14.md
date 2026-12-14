@@ -41,7 +41,9 @@ Outdated rules removed: AQR «Unattended … produces a browser session, not API
 - AQR cases (`ApiCaseDirectRunService`), Contract Testing, execution runs, Gateway Review: engine methods only.
 - PTR k6: the Readiness tab has the sign-in choice; Unattended / Service credential tokens are leased per run, memory only,
   never in the script, the run record or the report; Readiness runs the same check.
-- FQR: unchanged (browser session through `UnattendedLoginService`); its capability text is derived.
+- FQR (known gaps, 2026-12-14): Browser Runtime and Accessibility get their unattended browser session from the engine's
+  browser-session part `RuntimeBrowserSessions` (`UnattendedRefusal`, `RunUnattendedAsync`, shared reasons); behaviour unchanged (fresh
+  isolated login, only for the configured application, no fallback). Its capability text is derived.
 
 ## UI
 
@@ -79,6 +81,8 @@ for a GraphQL API, its GraphQL endpoint (allowed endpoint added) — the same fi
 header, except tools' own integration credentials (Azure DevOps PAT, Azure Resource Manager, Altinn test tokens, IQR packs,
 a tester-pasted classification probe token, the loopback Skolenærvær stand-in), each allow-listed with its reason; no
 hand-written «not supported» unattended texts remain; the capability matrix is derived.
+Known gaps: outside `Services/SignIn/` only `Services/BrowserAuthentication/`, the settings controller
+(`BrowserAuthenticationController`) and DI registration use `UnattendedLoginService`.
 
 ## Not done
 

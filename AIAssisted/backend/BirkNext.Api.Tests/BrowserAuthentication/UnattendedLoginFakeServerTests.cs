@@ -206,7 +206,7 @@ public sealed class UnattendedLoginFakeServerTests : IAsyncLifetime
         var resources = new BrowserResourceClassifier();
         return new FrontendBrowserRuntimeReviewService(NullLogger<FrontendBrowserRuntimeReviewService>.Instance, new BrowserTargetValidator(allowLoopback: true),
             new BrowserRuntimeFindingClassifier(resources), resources, new BrowserEvidenceSanitizer(),
-            Microsoft.Extensions.Options.Options.Create(new FrontendBrowserRuntimeOptions { Enabled = true, }) , attended, unattended);
+            Microsoft.Extensions.Options.Options.Create(new FrontendBrowserRuntimeOptions { Enabled = true, }) , attended, new BirkNext.Api.Services.SignIn.RuntimeBrowserSessions(unattended));
     }
 
     // ── Fake login server ─────────────────────────────────────────────────────────────────────────────────────────────

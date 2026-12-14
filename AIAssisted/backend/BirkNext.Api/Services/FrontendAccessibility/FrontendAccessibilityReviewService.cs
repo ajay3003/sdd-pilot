@@ -23,7 +23,7 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
     private readonly IAuthenticatedBrowserSessionManager? _authenticatedSessions;
     private readonly IAccessibilityAnalysisObserver _analysisObserver;
     private readonly Func<bool> _isEnabled;
-    private readonly UnattendedLoginService? _unattended;
+    private readonly BirkNext.Api.Services.SignIn.RuntimeBrowserSessions? _browserSessions;
 
     public FrontendAccessibilityReviewService(
         ILogger<FrontendAccessibilityReviewService> logger,
@@ -54,12 +54,12 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
         IOptions<FrontendAccessibilityOptions> options,
         IConfiguration configuration,
         IAuthenticatedBrowserSessionManager authenticatedSessions,
-        UnattendedLoginService unattended)
+        BirkNext.Api.Services.SignIn.RuntimeBrowserSessions browserSessions)
         : this(logger, targetValidator, normalizer, new BundledAxeScriptProvider(), new AccessibilityEvidenceSanitizer(), authenticatedSessions,
             () => FrontendQualityEngineEnablement.Resolve(
                 configuration,
                 FrontendQualityEngineId.Accessibility,
-                configuration.GetValue<bool>($"{FrontendAccessibilityOptions.SectionName}:Enabled")), null, unattended) { }
+                configuration.GetValue<bool>($"{FrontendAccessibilityOptions.SectionName}:Enabled")), null, browserSessions) { }
 
     internal FrontendAccessibilityReviewService(
         ILogger<FrontendAccessibilityReviewService> logger,
@@ -70,8 +70,8 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
         IAuthenticatedBrowserSessionManager? authenticatedSessions = null,
         bool enabled = true,
         IAccessibilityAnalysisObserver? analysisObserver = null,
-        UnattendedLoginService? unattended = null)
-        : this(logger, targetValidator, normalizer, axeScriptProvider, sanitizer, authenticatedSessions, () => enabled, analysisObserver, unattended) { }
+        BirkNext.Api.Services.SignIn.RuntimeBrowserSessions? browserSessions = null)
+        : this(logger, targetValidator, normalizer, axeScriptProvider, sanitizer, authenticatedSessions, () => enabled, analysisObserver, browserSessions) { }
 
     private FrontendAccessibilityReviewService(
         ILogger<FrontendAccessibilityReviewService> logger,
@@ -82,7 +82,7 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
         IAuthenticatedBrowserSessionManager? authenticatedSessions,
         Func<bool> isEnabled,
         IAccessibilityAnalysisObserver? analysisObserver = null,
-        UnattendedLoginService? unattended = null)
+        BirkNext.Api.Services.SignIn.RuntimeBrowserSessions? browserSessions = null)
     {
         _logger = logger;
         _targetValidator = targetValidator;
@@ -92,7 +92,7 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
         _authenticatedSessions = authenticatedSessions;
         _analysisObserver = analysisObserver ?? NoOpAccessibilityAnalysisObserver.Instance;
         _isEnabled = isEnabled;
-        _unattended = unattended;
+        _browserSessions = browserSessions;
     }
 
     public async Task<AccessibilityReviewResult> ReviewAsync(
@@ -142,15 +142,16 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
     private async Task<AccessibilityReviewResult> ReviewUnattendedAsync(AccessibilityExecutionRequest request, DateTime startedAt, AccessibilityReviewOptions options, CancellationToken cancellationToken)
     {
         const AccessibilityExecutionMode mode = AccessibilityExecutionMode.UnattendedLoginPage;
-        if (_unattended is null)
-            return Failure(AccessibilityExecutionStatus.AuthenticationRequired, request.TargetUrl, startedAt, "Unattended browser login is not available.", mode, AccessibilityOutcomeReason.AuthenticationRequired);
-        if (_unattended.NotApplicableReason(request.TargetUrl) is { } notApplicable)
-            return Failure(AccessibilityExecutionStatus.Skipped, request.TargetUrl, startedAt, notApplicable, mode, AccessibilityOutcomeReason.UnexpectedOrigin);
+        // Known gaps 2026-12-14: the session comes from the sign-in engine's browser-session part, with its shared reasons; behaviour unchanged.
+        if (_browserSessions is null || _browserSessions.UnattendedRefusal(request.TargetUrl) is { Problem: BirkNext.Api.Services.SignIn.BrowserSessionProblem.NotAvailable })
+            return Failure(AccessibilityExecutionStatus.AuthenticationRequired, request.TargetUrl, startedAt, BirkNext.Api.Services.SignIn.RuntimeBrowserSessions.NotAvailableReason, mode, AccessibilityOutcomeReason.AuthenticationRequired);
+        if (_browserSessions.UnattendedRefusal(request.TargetUrl) is { } refusal)
+            return Failure(AccessibilityExecutionStatus.Skipped, request.TargetUrl, startedAt, refusal.Reason, mode, AccessibilityOutcomeReason.UnexpectedOrigin);
         var validation = _targetValidator.ValidateTarget(request.TargetUrl, options.EnvironmentType);
         if (!validation.IsValid)
             return Failure(AccessibilityExecutionStatus.Skipped, request.TargetUrl, startedAt, validation.BlockReason ?? "Target blocked by safety policy.", mode);
 
-        var run = await _unattended.RunAuthenticatedAsync(async (page, ct) =>
+        var run = await _browserSessions.RunUnattendedAsync(async (page, ct) =>
         {
             await page.GotoAsync(request.TargetUrl, new PageGotoOptions { WaitUntil = WaitUntilState.Load, Timeout = options.NavigationTimeoutMs });
             if (!Uri.TryCreate(page.Url, UriKind.Absolute, out var final) || !Uri.TryCreate(request.TargetUrl, UriKind.Absolute, out var target)
@@ -159,10 +160,10 @@ public sealed class FrontendAccessibilityReviewService : IFrontendAccessibilityR
                     "After the unattended login the target page redirected to another origin; nothing was analysed.", mode, AccessibilityOutcomeReason.UnexpectedOrigin);
             return await AnalyzePageAsync(page, page.Context.Browser?.Version, request, options, true, ct);
         }, cancellationToken);
-        if (run.Outcome == UnattendedLoginOutcome.Succeeded && run.Result is { } result)
-            return result with { ExecutionMode = mode };
+        if (run.Succeeded)
+            return run.Result! with { ExecutionMode = mode };
         return Failure(AccessibilityExecutionStatus.AuthenticationRequired, request.TargetUrl, startedAt,
-            $"Unattended login: {BrowserAuthenticationText.Outcome(run.Outcome)}. {run.Message}", mode, AccessibilityOutcomeReason.AuthenticationRequired);
+            run.Reason ?? BirkNext.Api.Services.SignIn.RuntimeBrowserSessions.NotAvailableReason, mode, AccessibilityOutcomeReason.AuthenticationRequired);
     }
 
     private async Task<AccessibilityReviewResult> ReviewAnonymousAsync(

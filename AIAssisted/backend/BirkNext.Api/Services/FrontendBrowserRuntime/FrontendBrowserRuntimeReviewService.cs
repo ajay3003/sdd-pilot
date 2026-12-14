@@ -15,17 +15,17 @@ public sealed class FrontendBrowserRuntimeReviewService : IFrontendBrowserRuntim
     private readonly BrowserRuntimeFindingClassifier _findingClassifier;
     private readonly BrowserEvidenceSanitizer _sanitizer;
     private readonly IAuthenticatedBrowserSessionManager? _authenticatedSessions;
-    private readonly UnattendedLoginService? _unattended;
+    private readonly BirkNext.Api.Services.SignIn.RuntimeBrowserSessions? _browserSessions;
     private readonly bool _enabled;
 
     public FrontendBrowserRuntimeReviewService(ILogger<FrontendBrowserRuntimeReviewService> logger,
         BrowserTargetValidator targetValidator, BrowserRuntimeFindingClassifier findingClassifier,
         BrowserResourceClassifier resourceClassifier, BrowserEvidenceSanitizer sanitizer,
         IOptions<FrontendBrowserRuntimeOptions> options,
-        IAuthenticatedBrowserSessionManager? authenticatedSessions = null, UnattendedLoginService? unattended = null)
+        IAuthenticatedBrowserSessionManager? authenticatedSessions = null, BirkNext.Api.Services.SignIn.RuntimeBrowserSessions? browserSessions = null)
     {
         _logger = logger; _targetValidator = targetValidator; _findingClassifier = findingClassifier;
-        _sanitizer = sanitizer; _authenticatedSessions = authenticatedSessions; _unattended = unattended;
+        _sanitizer = sanitizer; _authenticatedSessions = authenticatedSessions; _browserSessions = browserSessions;
         _enabled = options.Value.Enabled;
     }
 
@@ -43,18 +43,24 @@ public sealed class FrontendBrowserRuntimeReviewService : IFrontendBrowserRuntim
     }
 
     /// <summary>Unattended mode: a fresh isolated login with the automation identity, then the same observation in that context. The attended
-    /// session manager is never used, and a failed login is reported as such — there is no fallback to attended login.</summary>
+    /// session manager is never used, and a failed login is reported as such — there is no fallback to attended login.
+    /// Known gaps 2026-12-14: the session comes from the sign-in engine's browser-session part (<see cref="BirkNext.Api.Services.SignIn.RuntimeBrowserSessions"/>),
+    /// with its shared reasons; the outcome mapping is unchanged.</summary>
     private async Task<BrowserRuntimeResult> ReviewUnattendedAsync(BrowserRuntimeExecutionRequest request, CancellationToken cancellationToken)
     {
         if (!_enabled) return Rejected(request, BrowserRuntimeOutcomeReason.DisabledInSystemSettings, "Browser Runtime engine is disabled.");
-        if (_unattended is null) return Rejected(request, BrowserRuntimeOutcomeReason.AuthenticationRequired, "Unattended browser login is not available.");
-        if (_unattended.NotApplicableReason(request.TargetUrl) is { } notApplicable) return Rejected(request, BrowserRuntimeOutcomeReason.TargetPolicyRejected, notApplicable);
-        var run = await _unattended.RunAuthenticatedAsync((page, ct) => ObserveAsync(page, page.Context.Browser?.Version, request, navigate: true, "UnattendedLogin", ct), cancellationToken);
-        if (run.Outcome == UnattendedLoginOutcome.Succeeded && run.Result is { } result) return result;
-        var reason = run.Outcome is UnattendedLoginOutcome.BrowserUnavailable ? BrowserRuntimeOutcomeReason.EngineUnavailable
-            : run.Outcome is UnattendedLoginOutcome.TargetUnavailable ? BrowserRuntimeOutcomeReason.ResourceUnavailable
-            : BrowserRuntimeOutcomeReason.AuthenticationRequired;
-        return Rejected(request, reason, $"Unattended login: {BrowserAuthenticationText.Outcome(run.Outcome)}. {run.Message}");
+        if (_browserSessions is null) return Rejected(request, BrowserRuntimeOutcomeReason.AuthenticationRequired, BirkNext.Api.Services.SignIn.RuntimeBrowserSessions.NotAvailableReason);
+        if (_browserSessions.UnattendedRefusal(request.TargetUrl) is { } refusal)
+            return Rejected(request, refusal.Problem == BirkNext.Api.Services.SignIn.BrowserSessionProblem.NotAvailable ? BrowserRuntimeOutcomeReason.AuthenticationRequired : BrowserRuntimeOutcomeReason.TargetPolicyRejected, refusal.Reason);
+        var run = await _browserSessions.RunUnattendedAsync((page, ct) => ObserveAsync(page, page.Context.Browser?.Version, request, navigate: true, "UnattendedLogin", ct), cancellationToken);
+        if (run.Succeeded) return run.Result!;
+        var reason = run.Problem switch
+        {
+            BirkNext.Api.Services.SignIn.BrowserSessionProblem.BrowserUnavailable => BrowserRuntimeOutcomeReason.EngineUnavailable,
+            BirkNext.Api.Services.SignIn.BrowserSessionProblem.TargetUnavailable => BrowserRuntimeOutcomeReason.ResourceUnavailable,
+            _ => BrowserRuntimeOutcomeReason.AuthenticationRequired,
+        };
+        return Rejected(request, reason, run.Reason ?? BirkNext.Api.Services.SignIn.RuntimeBrowserSessions.NotAvailableReason);
     }
 
     private async Task<BrowserRuntimeResult> ReviewAnonymousAsync(BrowserRuntimeExecutionRequest request, CancellationToken cancellationToken)

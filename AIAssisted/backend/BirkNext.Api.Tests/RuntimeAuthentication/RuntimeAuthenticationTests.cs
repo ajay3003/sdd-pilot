@@ -201,8 +201,8 @@ public sealed class RuntimeAuthenticationTests : IDisposable
         var service = scope.ServiceProvider.GetRequiredService<IFrontendAccessibilityReviewService>();
         typeof(FrontendAccessibilityReviewService).GetField("_authenticatedSessions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .GetValue(service).Should().NotBeNull("without it every attended accessibility run fails as 'identifiers required'");
-        typeof(FrontendAccessibilityReviewService).GetField("_unattended", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .GetValue(service).Should().NotBeNull();
+        typeof(FrontendAccessibilityReviewService).GetField("_browserSessions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(service).Should().NotBeNull("known gaps 2026-12-14: the unattended session comes from the sign-in engine's browser-session part");
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class RuntimeAuthenticationTests : IDisposable
     {
         ConfigureUnattended(loginUrl: "https://other-app.example.test/sign-in");
         var service = new FrontendAccessibilityReviewService(NullLogger<FrontendAccessibilityReviewService>.Instance, new BirkNext.Api.Services.FrontendBrowserRuntime.BrowserTargetValidator(),
-            new AccessibilityNormalizer(new AccessibilityEvidenceSanitizer()), new BundledAxeScriptProvider(), new AccessibilityEvidenceSanitizer(), unattended: _unattended);
+            new AccessibilityNormalizer(new AccessibilityEvidenceSanitizer()), new BundledAxeScriptProvider(), new AccessibilityEvidenceSanitizer(), browserSessions: new BirkNext.Api.Services.SignIn.RuntimeBrowserSessions(_unattended));
         var result = await service.ReviewAsync(new AccessibilityExecutionRequest("https://app.example.test/", AccessibilityExecutionMode.UnattendedLoginPage));
         result.ExecutionStatus.Should().Be(AccessibilityExecutionStatus.Skipped);
         result.ExecutionMode.Should().Be(AccessibilityExecutionMode.UnattendedLoginPage);
@@ -223,7 +223,7 @@ public sealed class RuntimeAuthenticationTests : IDisposable
     {
         ConfigureUnattended(outcome: null);
         var service = new FrontendAccessibilityReviewService(NullLogger<FrontendAccessibilityReviewService>.Instance, new BirkNext.Api.Services.FrontendBrowserRuntime.BrowserTargetValidator(),
-            new AccessibilityNormalizer(new AccessibilityEvidenceSanitizer()), new BundledAxeScriptProvider(), new AccessibilityEvidenceSanitizer(), unattended: _unattended);
+            new AccessibilityNormalizer(new AccessibilityEvidenceSanitizer()), new BundledAxeScriptProvider(), new AccessibilityEvidenceSanitizer(), browserSessions: new BirkNext.Api.Services.SignIn.RuntimeBrowserSessions(_unattended));
         var result = await service.ReviewAsync(new AccessibilityExecutionRequest("https://app.example.test/", AccessibilityExecutionMode.UnattendedLoginPage));
         result.ExecutionStatus.Should().NotBe(AccessibilityExecutionStatus.Assessed);
         result.ExecutionMode.Should().Be(AccessibilityExecutionMode.UnattendedLoginPage);

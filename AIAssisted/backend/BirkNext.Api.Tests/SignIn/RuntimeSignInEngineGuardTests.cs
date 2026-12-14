@@ -46,6 +46,26 @@ public sealed class RuntimeSignInEngineGuardTests
         offenders.Should().BeEmpty("services sign in through RuntimeSignInEngine (Services/SignIn/) only");
     }
 
+    /// <summary>Known gaps 2026-12-14 (FQR onto the engine): who may use the unattended browser login directly, with why.</summary>
+    private static readonly Dictionary<string, string> UnattendedLoginOwners = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Services/BrowserAuthentication/"] = "the unattended login itself (store, runner, validation)",
+        ["Controllers/BrowserAuthenticationController.cs"] = "the settings controller: save, validate, switch the unattended login",
+        ["Program.cs"] = "DI registration only",
+    };
+
+    [Fact]
+    public void Only_the_engine_takes_unattended_browser_sessions_from_the_unattended_login()
+    {
+        // Frontend Quality Review (Browser Runtime, Accessibility) gets its session from RuntimeBrowserSessions (Services/SignIn/), like every tool.
+        var direct = new Regex(@"\bUnattendedLoginService\b");
+        var offenders = Sources()
+            .Where(f => !UnattendedLoginOwners.Keys.Any(k => f.Rel.StartsWith(k, StringComparison.OrdinalIgnoreCase)))
+            .Where(f => direct.IsMatch(File.ReadAllText(f.Full)))
+            .Select(f => f.Rel).ToList();
+        offenders.Should().BeEmpty("browser sessions for a tool come from the sign-in engine's browser-session part (RuntimeBrowserSessions)");
+    }
+
     [Fact]
     public void No_service_builds_an_authorization_header_outside_the_engine_unless_it_is_its_own_integration_credential()
     {
