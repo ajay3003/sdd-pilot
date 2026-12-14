@@ -248,7 +248,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var proceed = page.GetByTestId("snt-setup-continue");
                 await Assertions.Expect(proceed).ToBeVisibleAsync(new() { Timeout = 60000 });
                 await proceed.ClickAsync();
-                await page.WaitForURLAsync(new Regex("setup=continue"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("setup=continue"), new() { Timeout = 60000 });
                 var journey = Regex.Match(page.Url, "tab=([a-z-]+)").Groups[1].Value;
                 journey.Should().BeOneOf("utdanningsdata", "rapportmottak", "periodeavslutning");
                 await Assertions.Expect(page.GetByTestId("snt-journey-view")).ToHaveAttributeAsync("data-journey", journey, new() { Timeout = 120000 });
@@ -276,7 +276,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                     await page.GetByTestId("snt-area-Journeys").ClickAsync();
                     await Assertions.Expect(page.GetByTestId("snt-subnav")).ToBeVisibleAsync(new() { Timeout = 60000 });
                     await page.GetByTestId($"snt-subtab-{journey}").ClickAsync();
-                    await page.WaitForURLAsync(new Regex($"tab={journey}"), new() { Timeout = 60000 });
+                    await Assertions.Expect(page).ToHaveURLAsync(new Regex($"tab={journey}"), new() { Timeout = 60000 });
                     await Assertions.Expect(page.GetByTestId($"snt-subtab-{journey}")).ToHaveAttributeAsync("aria-current", "page");
                     var view = page.GetByTestId("snt-journey-view");
                     await Assertions.Expect(view).ToHaveAttributeAsync("data-journey", journey, new() { Timeout = 120000 });
@@ -332,7 +332,9 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 href.Should().Contain("section=target-environments").And.Contain("tab=integrations");
                 var label = (await action.InnerTextAsync()).Trim();
                 await action.ClickAsync();
-                await page.WaitForURLAsync(new Regex("tab=integrations"), new() { Timeout = 60000 });
+                // Client-side navigation: the URL is asserted (polled), never WaitForURL's navigation «load» wait, which timed out on this
+                // click on 2026-12-14 although the Integrations tab had opened (same fix as the other journeys in b15cfecc; every in-app link here).
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("tab=integrations"), new() { Timeout = 60000 });
                 var proposals = page.GetByTestId("ip-pack-proposal");
                 await Assertions.Expect(proposals.First).ToBeVisibleAsync(new() { Timeout = 120000 });
                 var cards = new List<string>();
@@ -351,7 +353,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             {
                 await OpenIqrAsync(page, "?view=skolenaervaer");
                 await page.GetByTestId("snt-area-Security").ClickAsync(new() { Timeout = 120000 });
-                await page.WaitForURLAsync(new Regex("tab=security"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("tab=security"), new() { Timeout = 60000 });
                 var security = page.GetByTestId("snt-security");
                 await Assertions.Expect(security.Locator("h2")).ToContainTextAsync("Gradert tilgang", new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("snt-security-purpose")).ToContainTextAsync("graded-access");
@@ -364,7 +366,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var summary = (await page.GetByTestId("sc-consumer-summary").First.InnerTextAsync()).Trim();
                 // Follow it: the Kode 6/7 testplan opens selected in API Quality Review › Automated testplans (not run: its cases call QA).
                 await page.GetByTestId("sc-open-full-review").ClickAsync();
-                await page.WaitForURLAsync(new Regex("api-quality-review\\?view=testplaner&plan=m2lb-kode67-api-ende-til-ende"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("api-quality-review\\?view=testplaner&plan=m2lb-kode67-api-ende-til-ende"), new() { Timeout = 60000 });
                 var plan = page.Locator("[data-testid=atp-plan][data-seed=m2lb-kode67-api-ende-til-ende]");
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 120000 });
                 await Assertions.Expect(plan.GetByTestId("atp-plan-toggle")).ToBeCheckedAsync();
@@ -377,7 +379,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             {
                 await OpenIqrAsync(page, "?view=skolenaervaer");
                 await page.GetByTestId("snt-area-Verify").ClickAsync(new() { Timeout = 120000 });
-                await page.WaitForURLAsync(new Regex("tab=message-verification"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("tab=message-verification"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("snt-subtab-message-verification")).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.GetByTestId("snt-pack").Locator("h2", new() { HasText = "Runtime Message Verification" })).ToBeVisibleAsync();
                 await Assertions.Expect(page.GetByTestId("snt-verification-scope")).ToContainTextAsync("Én verifisert melding er bevis bare for den meldingen");
@@ -390,7 +392,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Skolenærvær › Verifisering › Source / Architecture Checks: rule results with their evidence source", async () =>
             {
                 await page.GetByTestId("snt-subtab-architecture-rules").ClickAsync();
-                await page.WaitForURLAsync(new Regex("tab=architecture-rules"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("tab=architecture-rules"), new() { Timeout = 60000 });
                 await Assertions.Expect(page.GetByTestId("snt-pack").Locator("h2", new() { HasText = "Kilde- og arkitektursjekker" })).ToBeVisibleAsync();
                 await Assertions.Expect(page.GetByTestId("snt-rules-provenance")).ToContainTextAsync("Evidence source", new() { Timeout = 120000 });
                 var rules = page.GetByTestId("snt-rule");
@@ -414,7 +416,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var reason = Flat(await page.GetByTestId("snt-rules-summary-reason").InnerTextAsync());
                 reason.Should().Match(r => r.Contains("Education CDC") || r.Contains("Period Closed"), "the reason names the integrations the M2LB source is bound through");
                 await action.ClickAsync();
-                await page.WaitForURLAsync(new Regex("section=target-environments.*tab=integrations|tab=integrations.*section=target-environments"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("section=target-environments.*tab=integrations|tab=integrations.*section=target-environments"), new() { Timeout = 60000 });
 
                 // Target Environment › Integrations: the Test Pack's proposal for Education CDC (or Period Closed) → «Review & add».
                 var proposals = page.GetByTestId("ip-pack-proposal");
@@ -647,7 +649,7 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Pipeline Review › Testplans: «Record in testplans» records the security checks' results on the seeded M2LB testplan", async () =>
             {
                 await page.GetByTestId("pr-page-views").GetByText("Testplans").ClickAsync();
-                await page.WaitForURLAsync(new Regex("pipeline-review\\?view=testplans"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("pipeline-review\\?view=testplans"), new() { Timeout = 60000 });
                 var plan = page.Locator("[data-testid=prt-plan]", new() { HasText = "Sikkerhetsskanning i pipelines" }).First;
                 await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });
                 planId = await plan.GetAttributeAsync("data-plan");
