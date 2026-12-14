@@ -31,7 +31,7 @@ public sealed class SystemSettingsSectionsWorkflowTests(ITestOutputHelper output
     private static string HeadingOf(string id, string label) => id switch
     {
         "logging" => "Log levels",                                // Logging holds the «Log levels» card (2026-12-13: no tabs)
-        "manual-testing" => "Testoversikt default layout",        // Test Planning opens on «Manual Testing — Testoversikt default layout»
+        "manual-testing" => "Manual Testing · Testoversikt",      // 2026-12-14: Test Planning opens on its «Manual dashboard» tab, headed «Manual Testing · Testoversikt»
         "platform" => "Azure DevOps",
         _ => label,
     };

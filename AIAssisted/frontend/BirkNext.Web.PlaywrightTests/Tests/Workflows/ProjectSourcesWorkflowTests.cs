@@ -158,7 +158,12 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
             var states = await page.GetByTestId("psi-queue-item").EvaluateAllAsync<string[]>("is => is.map(i => i.dataset.file + '=' + i.dataset.state)");
             output.WriteLine(string.Join(" | ", states));
             output.WriteLine(await page.GetByTestId("psi-queue").InnerTextAsync());
-            states.Should().Equal($"{projectZip}=Imported", $"{componentZip}=Imported", $"{infraZip}=Imported");
+            // 2026-12-14 (status honesty, 230afddb): the component (a .cs file without a project file) and the Terraform ZIP have no production
+            // project Source Analysis supports, so their queue rows are «Importert med merknader» and say exactly that; the project stays «Importert».
+            states.Should().Equal($"{projectZip}=Imported", $"{componentZip}=ImportedWithNotes", $"{infraZip}=ImportedWithNotes");
+            foreach (var file in new[] { componentZip, infraZip })
+                await Assertions.Expect(page.Locator($"[data-testid=psi-queue-item][data-file='{file}']").GetByTestId("psi-queue-detail"))
+                    .ToContainTextAsync("Source Analysis fant ikke noe produksjonsprosjekt den støtter");
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-done.png"), FullPage = true });
             await page.GetByTestId("psi-close").ClickAsync();
             await Assertions.Expect(dialog).ToHaveCountAsync(0);

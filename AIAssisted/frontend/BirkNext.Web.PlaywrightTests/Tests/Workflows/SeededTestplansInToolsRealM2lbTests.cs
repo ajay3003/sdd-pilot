@@ -428,6 +428,10 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                 {
                     await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/integration-quality-review?view=skolenaervaer", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     await Assertions.Expect(page.GetByTestId("snt-quickrun")).ToBeVisibleAsync(new() { Timeout = 240000 });
+                    // 2026-12-14 (full run): the plans are shared by the run, and IntegrationQualityReviewRecordRealM2lbTests records a real (not dry)
+                    // run's «Feilet» for an unreachable target on them first. «Nothing is recorded from a dry run» is therefore checked for results
+                    // stored from this dry run on, not for the plans' whole history.
+                    var dryRunStarted = DateTimeOffset.UtcNow;
                     await page.GetByTestId("snt-run-all").ClickAsync();
                     var dry = page.GetByTestId("snt-dry-run");
                     await Assertions.Expect(dry).ToBeVisibleAsync(new() { Timeout = 240000 });
@@ -441,7 +445,7 @@ public sealed class SeededTestplansInToolsRealM2lbTests(ITestOutputHelper output
                     var title = await record.GetAttributeAsync("title");
                     (title ?? "").Should().Contain("tørrkjøring", "the disabled record button says a dry run is not a test result");
                     foreach (var p in iqrPlans)
-                        (await RecordedAsync(p.Id)).Should().NotContain(r => r.By == "Integration Quality Review", "nothing is recorded from a dry run");
+                        (await RecordedAsync(p.Id, dryRunStarted)).Should().NotContain(r => r.By == "Integration Quality Review", "nothing is recorded from a dry run");
                     string recordOutcome;
                     if (await record.IsEnabledAsync())
                     {

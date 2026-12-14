@@ -1275,6 +1275,13 @@ public sealed class ToolTabsStandInTests(ITestOutputHelper output) : IAsyncLifet
             {
                 planId = await SkolePlanAsync(page, "PwFqr");
                 caseId = await MakeToolCaseAsync(planId, "Frontend Quality Review", caseTitle, 1);
+                // 2026-12-14 (full run): the seeded US 52881 plan is one per installation; an earlier class (SeededTestplansInToolsRealM2lbTests'
+                // API Quality Review run) left a result on this case. As in the PTR journey, a new test round starts this run empty.
+                if (await LatestAsync(planId, caseId) is not null)
+                {
+                    var execution = await ApiAsync("GET", $"/api/test-plan-suggestions/drafts/{planId}/execution");
+                    await ApiAsync("POST", $"/api/test-plan-suggestions/drafts/{planId}/execution/rounds", new { expectedRound = execution["currentRound"]!.GetValue<int>(), name = $"FQR {_suffix}" });
+                }
                 return $"plan {planId} · case {caseId}";
             });
 

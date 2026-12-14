@@ -555,7 +555,7 @@ public sealed class Kode67StandInTests(ITestOutputHelper output) : IAsyncLifetim
                 await Assertions.Expect(light).ToHaveAttributeAsync("data-state", "expired");
 
                 await light.ClickAsync();
-                await page.WaitForURLAsync(u => u.Contains("section=target-environments") && u.Contains("tab=auth"), new() { Timeout = 60000 });
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("^(?=.*section=target-environments)(?=.*tab=auth)"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
                 return $"ahead «{ahead}» → «{Flat(await light.InnerTextAsync())}» · toast once, not repeated after 2 polls · click → {page.Url.Replace(BrowserTestServers.FrontendUrl, "")}";
             });
 

@@ -149,7 +149,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             var figureValue = int.Parse((await figure.InnerTextAsync()).Trim());
             var work = Uri.UnescapeDataString(Regex.Match(figureHref, "work=([^&#]+)").Groups[1].Value);
             await figure.ClickAsync();
-            await page.WaitForURLAsync(new Regex("/technical-testing/discover\\?work="), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing/discover\\?work="), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             var workList = page.Locator($"[data-testid=twl][data-work='{work}']");
             await Assertions.Expect(workList).ToHaveCountAsync(1, new() { Timeout = 120000 });
             await Assertions.Expect(workList.GetByTestId("twl-total")).ToHaveAttributeAsync("data-total", figureValue.ToString(), new() { Timeout = 240000 });
@@ -192,7 +192,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
                 real.Should().Contain(o => o[1].Contains(service), $"{service} is one of M2LB's modules");
             await StepDoneAsync(page, "tt-a-3-discover.png");
             await page.Locator("[data-testid=tt-filter-area][data-area=api]").ClickAsync();
-            await page.WaitForURLAsync("**/technical-testing/discover?area=api", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/technical-testing/discover\\?area=api$"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await StageReadyAsync(page, "assess");
             (await AreasAsync(page)).Should().Equal(["api"]);
             await StepDoneAsync(page, "tt-a-3-discover-area-api.png");
@@ -258,7 +258,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await Assertions.Expect(specialist).ToHaveCountAsync(1);
             await StepDoneAsync(page, "tt-a-4-readiness-api.png");
             await specialist.ClickAsync();
-            await page.WaitForURLAsync("**/api-quality-review", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/api-quality-review$"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await page.GoBackAsync();
             await StageReadyAsync(page, "configure");
             page.Url.Should().EndWith("technical-testing/plan?area=api");
@@ -288,7 +288,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
 
             // 5a. The seeded plan: open it, then run its first case.
             await seeded.GetByTestId("mt-plan-open").ClickAsync();
-            await page.WaitForURLAsync(new Regex($"technical-testing/plan\\?draft={seededId}"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex($"technical-testing/plan\\?draft={seededId}"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await page.Locator("[data-testid=mtp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
             await StepDoneAsync(page, "tt-a-5a-seeded-plan.png");
             await BindActiveEnvironmentAsync(page, seededId);
@@ -314,7 +314,7 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
             await page.Locator($"[data-testid=mt-plan][data-plan='{planId}'] [data-testid=mt-plan-execute]").ClickAsync();
-            await page.WaitForURLAsync(new Regex($"plan-execution\\?plan={planId}"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex($"plan-execution\\?plan={planId}"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await page.Locator("[data-testid=mtx-summary]").WaitForAsync(new() { Timeout = 240000 });
             var row = page.GetByTestId("mtx-row").First;
             await row.GetByTestId("mtx-row-open").ClickAsync();

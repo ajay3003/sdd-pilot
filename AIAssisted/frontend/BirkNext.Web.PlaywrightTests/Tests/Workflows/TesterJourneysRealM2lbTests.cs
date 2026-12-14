@@ -832,7 +832,9 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
                 // Import it as a new version of the same M2LB project (Project Sources, as RealM2lbImport).
                 var states = await ImportArchiveAsync(page, Path.Combine(changedFolder, "source"), changedZip);
                 Log("Changed version import: " + string.Join(" | ", states));
-                states.Should().Contain("M2LB.zip=Imported", "the changed archive is a new version");
+                // 2026-12-14 (status honesty): a real M2LB ZIP may be imported «med merknader»; what matters is that it IS imported as a new version,
+                // never «AlreadyImported».
+                states.Should().Contain(s => s == "M2LB.zip=Imported" || s == "M2LB.zip=ImportedWithNotes", "the changed archive is a new version");
 
                 // The plan says a new source version is imported; the tester reads it in Finn og forstå (as the chip's text says).
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plan?draft={planId}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -1647,7 +1649,9 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
     private async Task ChooseTargetApplicationAsync(IPage page, string name)
     {
         await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Target Application");
-        await page.Locator("[data-testid=tai-empty], [data-testid=tai-current]").First.WaitForAsync(new() { Timeout = 60000 });
+        // 2026-12-14: with no application chosen yet the panel shows either «Application not chosen» or, when BirkNext detects candidates, the
+        // detected ones — both above the same search, which the tester uses to choose exactly this project.
+        await page.Locator("[data-testid=tai-empty], [data-testid=tai-current], [data-testid=tai-detected]").First.WaitForAsync(new() { Timeout = 60000 });
         if (await page.GetByTestId("tai-current").IsVisibleAsync() && (await page.GetByTestId("tai-name").InnerTextAsync()).Trim() == name) return;
         if (await page.GetByTestId("tai-change").IsVisibleAsync()) await page.GetByTestId("tai-change").ClickAsync();
         await page.GetByTestId("tai-search").FillAsync(name);

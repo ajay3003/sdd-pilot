@@ -82,8 +82,10 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             // The project ZIP is preselected only while the project is not imported yet; in the full run an earlier class (real-m2lb) has
             // imported M2LB, so the tester chooses it (the queue then says AlreadyImported or Imported).
             var projectChip = page.Locator("[data-testid=psi-chip][data-file='M2LB.zip']");
-            var current = page.GetByTestId("pi-current-application");
-            var m2lbImported = await current.CountAsync() > 0 && (await current.InnerTextAsync()).Contains("M2LB", StringComparison.Ordinal);
+            // 2026-12-14 (full run): «imported» is read the way the dialog reads it — an import bound to application M2LB in the saved workspace;
+            // the current project line said another class's project while M2LB was imported, so the journey expected a preselection that is
+            // (rightly) not made.
+            var m2lbImported = await RealM2lbImport.ApplicationImportedAsync(page);
             await Assertions.Expect(projectChip).ToHaveAttributeAsync("aria-pressed", m2lbImported ? "false" : "true", new() { Timeout = 30000 });
             if (m2lbImported) await projectChip.ClickAsync();
             await Assertions.Expect(projectChip).ToHaveAttributeAsync("aria-pressed", "true");
@@ -102,7 +104,11 @@ public sealed class RealM2lbProjectSourcesTests(ITestOutputHelper output) : IAsy
             states[0].Should().StartWith("M2LB.zip=", "the project is imported first");
             states.Should().OnlyContain(s => s.EndsWith("=Imported") || s.EndsWith("=ImportedWithNotes") || s.EndsWith("=AlreadyImported"), "imported (a real ZIP may carry notes, 2026-12-13 status honesty) or already imported");
             await page.GetByTestId("psi-close").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync("M2LB", new() { Timeout = 120000 });
+            // 2026-12-14 (rerun in a shared database): with every ZIP «Allerede importert» and the earlier import not recorded in this workspace,
+            // the queue rightly leaves the current project as it was (ProjectSourcesQueue.ImportToShowAfter) — here PwPipe…, a synthetic import
+            // that also belongs to application M2LB, so «pi-current-application» said M2LB while Finn og forstå showed PwPipe's scenarios. The
+            // tester opens M2LB under «Tidligere importerte pakker og kilder» when it is not current; the import's own name must be M2LB.
+            await RealM2lbImport.MakeCurrentAsync(page);
 
             // 2. Finn og forstå: «Modul» lists M2LB's modules (and every component that has a specification).
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded });

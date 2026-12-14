@@ -36,8 +36,13 @@ public sealed class ContractStandIn : IAsyncDisposable
         _listener.Prefixes.Add(Url + "/");
     }
 
-    private static string Contract(bool v2) => $$"""
-        { "openapi": "3.0.3", "info": { "title": "Children REST stand-in", "version": "{{(v2 ? "2.0" : "1.0")}}" },
+    /// <summary>2026-12-14: one per stand-in. BirkNext opens the existing contract when the same document is imported again (by design); in a
+    /// shared workflow database another class's stand-in served the identical document, so a journey landed on that class's contract (its
+    /// name, its approved chains). The id makes each stand-in's document its own; v1 and v2 of one stand-in share it.</summary>
+    private readonly string _instance = Guid.NewGuid().ToString("N")[..12];
+
+    private string Contract(bool v2) => $$"""
+        { "openapi": "3.0.3", "info": { "title": "Children REST stand-in", "version": "{{(v2 ? "2.0" : "1.0")}}", "x-birknext-stand-in": "{{_instance}}" },
           "paths": {
             "/api/children": { "get": { "operationId": "listChildren", "responses": {
               "200": { "description": "ok", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Child" } } } } } } } },

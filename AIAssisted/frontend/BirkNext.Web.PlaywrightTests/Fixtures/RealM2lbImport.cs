@@ -74,6 +74,31 @@ public static class RealM2lbImport
     }
 
     /// <summary>
+    /// 2026-12-14: whether the saved workspace has an import bound to the application named M2LB — the same rule Project Sources uses to leave
+    /// the project ZIP unselected (ProjectSourcesQueue.ImportedProject). The current project alone cannot tell: after other classes in the same
+    /// database it is their own project while M2LB is still imported.
+    /// </summary>
+    public static async Task<bool> ApplicationImportedAsync(IPage page, string applicationName = "M2LB")
+    {
+        var headers = new Dictionary<string, string> { ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" };
+        var state = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/workspace-persistence/current-state", new() { Headers = headers });
+        state.Ok.Should().BeTrue(await state.TextAsync());
+        using var current = JsonDocument.Parse(await state.TextAsync());
+        if (!current.RootElement.TryGetProperty("currentWorkspaceId", out var id) || id.ValueKind != JsonValueKind.String) return false;
+        var load = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/workspace-persistence/load/{id.GetString()}", new() { Headers = headers });
+        load.Ok.Should().BeTrue(await load.TextAsync());
+        using var workspace = JsonDocument.Parse(await load.TextAsync());
+        if (!workspace.RootElement.TryGetProperty("sddLifecycleJson", out var json) || json.ValueKind != JsonValueKind.String) return false;
+        using var lifecycle = JsonDocument.Parse(json.GetString()!);
+        static JsonElement? Prop(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object ? e.EnumerateObject().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => (JsonElement?)p.Value).FirstOrDefault() : null;
+        var ids = (Prop(lifecycle.RootElement, "Applications") is { ValueKind: JsonValueKind.Array } apps ? apps.EnumerateArray().ToList() : [])
+            .Where(a => string.Equals(Prop(a, "Name")?.GetString(), applicationName, StringComparison.OrdinalIgnoreCase)).Select(a => Prop(a, "Id")?.GetString()).ToHashSet();
+        return Prop(lifecycle.RootElement, "ProjectImports") is { ValueKind: JsonValueKind.Array } imports
+            && imports.EnumerateArray().Any(i => ids.Contains(Prop(i, "ApplicationId")?.GetString()));
+    }
+
+    /// <summary>
     /// M2LB as the current project. An archive that was already imported (queue state AlreadyImported) does not become current by importing it
     /// again (observed 2026-12-12, after other classes had imported their own projects into the same database): the tester then opens it with
     /// «Vis denne pakken» on its row under «Tidligere importerte pakker og kilder». Since 2026-12-13 the queue itself shows the earlier import of a

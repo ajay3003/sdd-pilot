@@ -86,7 +86,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
 
             // 2. All Modules from the sidebar: its Verktøy section is the same six tools in the same order.
             await page.Locator("#nav-section-tt-common a.nav-link[href='all-modules']").ClickAsync();
-            await page.WaitForURLAsync("**/all-modules", new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/all-modules$"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await page.GetByTestId("am").WaitForAsync(new() { Timeout = 120000 });
             await ExpectTechnicalTestingAsync(page, "all-modules");
             await Assertions.Expect(page.GetByTestId("am-workspace")).ToContainTextAsync("Technical Testing");
@@ -98,7 +98,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
 
             // 3. System Settings from the sidebar.
             await page.Locator("#nav-section-tt-common a.nav-link[href='admin/system-settings']").ClickAsync();
-            await page.WaitForURLAsync(new Regex("admin/system-settings"), new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("admin/system-settings"), new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await Assertions.Expect(page.Locator("main h1").First).ToBeVisibleAsync(new() { Timeout = 120000 });
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await ExpectTechnicalTestingAsync(page, "admin/system-settings");
@@ -108,7 +108,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
 
             // 4. System Settings → Logging from the System Settings menu (2026-12-13: no sidebar row any more): the log levels, no tabs.
             await page.Locator(".ss-nav-item", new() { HasTextRegex = new Regex("^\\s*Logging\\s*$") }).ClickAsync();
-            await page.WaitForURLAsync(LevelsAddress, new() { Timeout = 60000 });
+            await Assertions.Expect(page).ToHaveURLAsync(LevelsAddress, new() { Timeout = 60000 }); // client-side navigation: the URL is asserted (polled), never a navigation «load» wait (2026-12-14: WaitForURL's navigation wait timed out on such clicks in the full run although the page had loaded)
             await Assertions.Expect(page.GetByTestId("ss-logging")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.GetByTestId("logging-workspace")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await Assertions.Expect(page.Locator(".ss-nav-item[aria-current=page]")).ToContainTextAsync("Logging");
@@ -185,7 +185,7 @@ public sealed class LoggingAndCommonPagesWorkflowTests(ITestOutputHelper output)
             })
             {
                 await page.GotoAsync(Url(old), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                await page.WaitForURLAsync(address, new() { Timeout = 120000 });
+                await Assertions.Expect(page).ToHaveURLAsync(address, new() { Timeout = 120000 }); // the old address is redirected inside the app
                 await check();
                 output.WriteLine($"[{++step}] old /{old} redirects to {page.Url}");
             }

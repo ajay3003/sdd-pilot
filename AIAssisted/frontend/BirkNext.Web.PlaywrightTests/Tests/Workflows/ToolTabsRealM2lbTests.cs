@@ -502,7 +502,11 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var primaryOptions = (await primary.Locator("option").AllTextContentsAsync()).Select(Flat).ToArray();
                 var primaryText = primaryOptions.FirstOrDefault(o => o.Contains(archive));
                 primaryText.Should().NotBeNull($"the M2LB snapshot «{archive}» is offered as the source (options: [{string.Join(" | ", primaryOptions)}])");
-                await SelectContainingAsync(primary, primaryText!);
+                // 2026-12-14 (full run): the choice is saved by a PUT; opening the next view before it answered cancelled it in the browser
+                // («Failed to fetch»), so the rules stayed «Not assessed». Wait for the save to be answered, as the page does, before moving on.
+                var bound = await page.RunAndWaitForResponseAsync(() => SelectContainingAsync(primary, primaryText!),
+                    r => r.Request.Method == "PUT" && r.Url.Contains("/api/integration-review/evidence-bindings"), new() { Timeout = 120000 });
+                bound.Ok.Should().BeTrue($"the binding is saved (HTTP {bound.Status})");
                 await Assertions.Expect(page.GetByTestId("iqr-bound-empty")).ToHaveCountAsync(0, new() { Timeout = 120000 });
 
                 await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
