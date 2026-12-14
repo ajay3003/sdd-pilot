@@ -404,7 +404,7 @@
                 og linjen sier «Signed in by searching on /person and opening the first hit (also …)». En side med en parameter i adressen (/person/{id}) nås ved å søke etter
                 testbarnet (Test Data, standard «Anand») og åpne første treff. Treffet trenger ikke være en lenke: er det en rad i en tabell (med en knapp i raden, som
                 M2LB sin barneliste), åpner BirkNext det bare når søket viser nøyaktig ett treff, og sjekker at profilsiden kom opp. Viser søket flere treff, står det
-                «open the first hit by hand», og du åpner det selv. «Sign in to all remaining» åpner hver side bare én gang. Et API som ingen side i applikasjonen kaller,
+                hvorfor (for eksempel «3 hits were shown and BirkNext does not guess which one») og «open the hit for «Anand» by hand», og du åpner treffet for testbarnet selv. «Sign in to all remaining» åpner hver side bare én gang. Et API som ingen side i applikasjonen kaller,
                 har ingen knapp: bruk Unattended eller en API-legitimasjon. «Refresh status» leser bare hvilke API-er den dedikerte nettleseren har brukt; den logger ikke inn.
                 BirkNext skriver aldri inn passord og trykker aldri på noe som endrer data: ber applikasjonen deg logge inn, gjør du det selv.
             </Step>

@@ -151,7 +151,7 @@ public sealed class ApiSignInOpenerTests
         var result = await HitOpener(companion).OpenAsync(ProfileRequest(), CancellationToken.None);
 
         result.Done.Should().BeTrue();
-        result.Message.Should().Be("Searched for «Anand» on /person; open the first hit by hand in that tab.");
+        result.Message.Should().Be("Searched for «Anand» on /person, but 3 hits were shown and BirkNext does not guess which one; open the hit for «Anand» by hand in that tab.");
         result.Steps.Last().Should().Be("Did not open a hit: 3 hits were shown and BirkNext does not guess which one.");
         result.HitOpened.Should().BeFalse("the progress line must not say the hit was opened");
         companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.Click);
@@ -166,7 +166,7 @@ public sealed class ApiSignInOpenerTests
 
         var result = await opener.OpenAsync(ProfileRequest(), CancellationToken.None);
 
-        result.Message.Should().Be("Searched for «Anand» on /person; open the first hit by hand in that tab.");
+        result.Message.Should().Be("Searched for «Anand» on /person, but the click opened no /person/… page; open the hit for «Anand» by hand in that tab.");
         result.Steps.Last().Should().Be("Clicked the only hit, but no /person/… page opened.");
     }
 
@@ -179,7 +179,7 @@ public sealed class ApiSignInOpenerTests
 
         var result = await HitOpener(companion).OpenAsync(ProfileRequest(), CancellationToken.None);
 
-        result.Message.Should().Contain("open the first hit by hand");
+        result.Message.Should().Contain("2 hits were shown").And.Contain("open the hit for «Anand» by hand");
         companion.Sent.Should().NotContain(c => c.Action == CompanionActionKind.Click);
     }
 

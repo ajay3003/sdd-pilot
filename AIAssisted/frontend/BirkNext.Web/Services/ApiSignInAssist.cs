@@ -153,7 +153,7 @@ public sealed class ApiSignInAssistant(
                 catch (Exception) { result = new ApiSignInOpenResult(false, "BirkNext could not reach the dedicated browser. Open the page by hand (Copy); the sign-in is checked automatically."); }
                 foreach (var (a, _) in group)
                     _progress[a.Path] = result.Done
-                        ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»{(recipe.OpenResult is null ? "" : result.HitOpened ? " and opened the first hit" : "; open the first hit by hand")}")}{(result.NewTab ? " in a new tab" : "")} — waiting for {a.Path}…")
+                        ? new(ApiSignInStepState.Waiting, $"{(term is null ? $"Opened {recipe.Route}" : $"Searched for «{term}»{(recipe.OpenResult is null ? "" : result.HitOpened ? " and opened the first hit" : $"; open the hit for «{term}» by hand")}")}{(result.NewTab ? " in a new tab" : "")} — waiting for {a.Path}…")
                         : new(ApiSignInStepState.Failed, result.Message);
                 await changed();
             }

@@ -101,7 +101,10 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
             {
                 // 2026-12-14: the page that signs in has a route parameter (a profile page): open the first hit of the search. Without one, the
                 // tester opens it by hand.
-                var byHand = new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route}; open the first hit by hand in that tab.") { Steps = steps, NewTab = newTab };
+                // Missing things 3.9: the message says why no hit was opened, and asks for the hit of the searched child, not «the first».
+                ApiSignInOpenResult ByHand(string? why) => new(true, why is null
+                    ? $"Searched for «{term}» on {request.Route}; open the hit for «{term}» by hand in that tab."
+                    : $"Searched for «{term}» on {request.Route}, but {why}; open the hit for «{term}» by hand in that tab.") { Steps = steps, NewTab = newTab };
                 if (companion.Status(request.ProfileId).Live.SupportsSelectorVerify)
                 {
                     // Known gaps 2026-12-14: the hit need not be a link (M2LB: a table row with a click handler and a button inside). The
@@ -110,16 +113,16 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
                     if (hitChoice.Selector is not { } chosen)
                     {
                         steps.Add($"Did not open a hit: {hitChoice.Why}.");
-                        return byHand;
+                        return ByHand(hitChoice.Why);
                     }
                     var clicked = await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Click, chosen, null, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-                    if (clicked.Status != CriticalE2EStatus.Passed) return byHand;
+                    if (clicked.Status != CriticalE2EStatus.Passed) return ByHand("the click on the hit did not go through");
                     var profile = await LoadedPageAsync(request.ProfileId, p => p.TabKey == loaded.TabKey && p.Route.StartsWith(prefix, StringComparison.OrdinalIgnoreCase),
                         origin!, null, cancellationToken, HitOpenWait).ConfigureAwait(false);
                     if (profile is null)
                     {
                         steps.Add($"Clicked the only hit, but no {prefix}… page opened.");
-                        return byHand;
+                        return ByHand($"the click opened no {prefix}… page");
                     }
                     steps.Add($"Opened the first hit ({profile.Route}).");
                     return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab, HitOpened = true };
@@ -130,7 +133,7 @@ public sealed class ApiSignInOpener(ILocalHttpsProxyStatusQuery proxy, IBrowserC
                 var opened = shown.Status == CriticalE2EStatus.Passed
                     ? await SendAsync(request, origin!, loaded.PageId, CompanionActionKind.Click, hit, null, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false)
                     : shown;
-                if (opened.Status != CriticalE2EStatus.Passed) return byHand;
+                if (opened.Status != CriticalE2EStatus.Passed) return ByHand(null);
                 steps.Add($"Opened the first hit ({prefix}…).");
                 return new ApiSignInOpenResult(true, $"Searched for «{term}» on {request.Route} and opened the first hit in {where}.") { Steps = steps, NewTab = newTab, HitOpened = true };
             }
