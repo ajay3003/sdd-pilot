@@ -17,6 +17,14 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
 
     public void Dispose() => _f.Dispose();
 
+    /// <summary>«Godkjenn og send» after «Sjekk før sending» passed for the preview (sending is refused without it; see the send-check tests).</summary>
+    private async Task<HeadlessE2eSendResult> Send(string previewId, bool confirmOverwrite)
+    {
+        var check = await _f.Service.SendCheckAsync(previewId, default);
+        check.Passed.Should().BeTrue(string.Join(" ", check.Items.Where(i => i.State != HeadlessE2eCheckState.Ok).Select(i => $"{i.Title}: {i.Text}")));
+        return await _f.Service.SendAsync(new HeadlessE2eSendRequest(previewId, "Ajay", confirmOverwrite), default);
+    }
+
     [Fact]
     public async Task Prepare_shows_every_generated_file_as_new_with_the_library_as_its_own_group_and_pushes_nothing()
     {
@@ -38,7 +46,7 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
     public async Task Send_commits_and_pushes_the_branch_only_and_gives_a_prefilled_pull_request_link()
     {
         var prepared = await _f.Service.PrepareAsync(default);
-        var sent = await _f.Service.SendAsync(new HeadlessE2eSendRequest(prepared.PreviewId!, "Ajay", false), default);
+        var sent = await Send(prepared.PreviewId!, false);
 
         sent.Sent.Should().BeTrue(sent.Message);
         sent.Branch.Should().Be("birknext/headless-e2e/20261214-0930");
@@ -70,7 +78,7 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
     public async Task Nothing_changed_means_nothing_to_send()
     {
         var first = await _f.Service.PrepareAsync(default);
-        (await _f.Service.SendAsync(new(first.PreviewId!, "Ajay", false), default)).Sent.Should().BeTrue();
+        (await Send(first.PreviewId!, false)).Sent.Should().BeTrue();
         // The earlier branch is merged into main (as after an approved pull request).
         var other = _f.Clone("merger");
         _f.Run(other, "fetch", "-q", "origin");
@@ -88,7 +96,7 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
     public async Task An_unmerged_earlier_branch_is_updated_instead_of_opening_a_second_pull_request()
     {
         var first = await _f.Service.PrepareAsync(default);
-        (await _f.Service.SendAsync(new(first.PreviewId!, "Ajay", false), default)).Sent.Should().BeTrue();
+        (await Send(first.PreviewId!, false)).Sent.Should().BeTrue();
 
         _f.Clock.Now = _f.Clock.Now.AddHours(3);
         _f.Store.Update(s => s with { TestAccount = "testbruker02@example.no" });
@@ -98,7 +106,7 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
         second.UpdatesOpenBranch.Should().BeTrue();
         second.Branch.Should().Be("birknext/headless-e2e/20261214-0930");
         second.Files.Should().Contain(f => f.Path == "testdata/qa.json" && f.Kind == HeadlessE2eFileChangeKind.Changed);
-        var sent = await _f.Service.SendAsync(new(second.PreviewId!, "Ajay", false), default);
+        var sent = await Send(second.PreviewId!, false);
         sent.Sent.Should().BeTrue(sent.Message);
         _f.Run(_f.Remote, "rev-list", "--count", "main..birknext/headless-e2e/20261214-0930").Trim().Should().Be("2", "fast-forward on top of the first commit, never forced");
     }
@@ -107,7 +115,7 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
     public async Task A_hand_edit_in_tests_or_lib_is_reported_and_must_be_confirmed_before_it_is_overwritten()
     {
         var first = await _f.Service.PrepareAsync(default);
-        (await _f.Service.SendAsync(new(first.PreviewId!, "Ajay", false), default)).Sent.Should().BeTrue();
+        (await Send(first.PreviewId!, false)).Sent.Should().BeTrue();
         var person = _f.Clone("person");
         _f.Run(person, "checkout", "-q", "birknext/headless-e2e/20261214-0930");
         File.AppendAllText(Path.Combine(person, "lib", "BirkNext.E2E.Runtime", "E2eRunner.cs"), "// hand edit\n");
@@ -119,10 +127,10 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
         second.Drift.Should().Contain(d => d.Path == "lib/BirkNext.E2E.Runtime/E2eRunner.cs" && d.InLibrary && d.Text == "Endret utenfor BirkNext");
         second.Drift.Should().Contain(d => d.Path == "tests/Flows/BarneprofilTests.cs" && !d.InLibrary);
 
-        var refused = await _f.Service.SendAsync(new(second.PreviewId!, "Ajay", false), default);
+        var refused = await Send(second.PreviewId!, false);
         refused.Sent.Should().BeFalse();
         refused.Message.Should().Contain("endret utenfor BirkNext");
-        var sent = await _f.Service.SendAsync(new(second.PreviewId!, "Ajay", true), default);
+        var sent = await Send(second.PreviewId!, true);
         sent.Sent.Should().BeTrue(sent.Message);
         _f.Run(_f.Remote, "show", "birknext/headless-e2e/20261214-0930:lib/BirkNext.E2E.Runtime/E2eRunner.cs").Should().NotContain("// hand edit");
         sent.PullRequestDescription.Should().Contain("lib/BirkNext.E2E.Runtime/E2eRunner.cs");
@@ -133,9 +141,14 @@ public sealed class HeadlessE2eGitWritingTests : IDisposable
     {
         var first = await _f.Service.PrepareAsync(default);
         await _f.Service.PrepareAsync(default);
-        var sent = await _f.Service.SendAsync(new(first.PreviewId!, "Ajay", false), default);
+        // The check before sending already refuses a stale preview, so sending stays closed for it.
+        var check = await _f.Service.SendCheckAsync(first.PreviewId!, default);
+        check.Passed.Should().BeFalse();
+        check.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(new { Key = "preview", State = HeadlessE2eCheckState.Problem, FixText = "Generer på nytt." });
+        var sent = await _f.Service.SendAsync(new HeadlessE2eSendRequest(first.PreviewId!, "Ajay", false), default);
         sent.Sent.Should().BeFalse();
-        sent.Message.Should().Contain("Generer på nytt");
+        sent.Message.Should().Contain("Sjekk før sending");
+        _f.Run(_f.Remote, "branch", "--list").Should().NotContain("birknext/");
     }
 
     [Fact]

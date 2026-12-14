@@ -24,7 +24,13 @@ public static class HeadlessE2eFlowSeeds
     public static IReadOnlyList<(string SeedId, HeadlessE2eDraftFlow Draft)> All { get; } =
         [.. HeadlessE2eSeedFlows.All.Select(f => (f.FlowId, HeadlessE2eDraftFlow.From(f)))];
 
-    public static HeadlessE2eFlowRecord Record(string seedId, HeadlessE2eDraftFlow draft, DateTimeOffset now) => draft.Integration is null
+    /// <summary>
+    /// «Barneprofil» (B022-0059 from the built-in Test Data) is approved on delivery. The other shipped flows start as an Utkast: «Skolenærvær lesing»
+    /// reads Test Data us51990 (approval checks that it is there), «Kode 6 og 7 synlighet» needs a second identity, and integration flows create data.
+    /// An approved flow whose Test Data is missing would stop generation for every flow, so only the flow whose data always ships is pre-approved.
+    /// </summary>
+    public static HeadlessE2eFlowRecord Record(string seedId, HeadlessE2eDraftFlow draft, DateTimeOffset now) =>
+        draft.Integration is null && seedId == HeadlessE2eSeedFlows.BarneprofilId
         ? new()
         {
             Draft = draft, Origin = HeadlessE2eFlowOrigin.SourceCode, SeedId = seedId, SeedHash = draft.ContentHash(), CreatedAt = now, UpdatedAt = now,
@@ -131,7 +137,7 @@ public static class HeadlessE2eFlowRules
     public static string SourceText(HeadlessE2eFlowOrigin origin) => origin switch
     {
         HeadlessE2eFlowOrigin.SavedCalls => "Lagrede kall",
-        HeadlessE2eFlowOrigin.SourceCode => "Kildekode",
+        HeadlessE2eFlowOrigin.SourceCode => HeadlessE2eCodeProposer.ProposalText,
         _ => "Manuell",
     };
 
@@ -153,6 +159,11 @@ public static class HeadlessE2eFlowRules
         }
         return reasons.Count == 0 ? null : string.Join(" ", reasons);
     }
+
+    /// <summary>The newest saved call of the step's request saved after the step was made, or null.</summary>
+    public static SavedCall? Newest(HeadlessE2eDraftStep step, IReadOnlyList<SavedCall> calls) =>
+        step.SourceKey is null || step.SourceSavedAt is null ? null
+        : calls.Where(c => c.SavedAt > step.SourceSavedAt && RealCallGrouping.SameRequestKey(c.Call) == step.SourceKey).OrderByDescending(c => c.SavedAt).FirstOrDefault();
 
     /// <summary>Approving an «Utdatert» flow: the tester has checked it against the changed operation, so the newest calls become its source.</summary>
     public static HeadlessE2eDraftFlow AcceptNewest(HeadlessE2eDraftFlow draft, IReadOnlyList<SavedCall> calls) => draft with

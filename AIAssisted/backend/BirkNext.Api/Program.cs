@@ -900,7 +900,11 @@ builder.Services.AddScoped(sp => new BirkNext.Api.Services.HeadlessE2E.HeadlessE
     () => sp.GetRequiredService<BirkNext.Api.Services.BrowserAuthentication.UnattendedLoginService>().View().TestIdentity,
     () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGitInstallation.Of(sp.GetRequiredService<BirkNext.Api.Services.GitSources.IGitCli>().Detect()),
     sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetService<BirkNext.Api.Services.LocalHttpsProxy.SavedCallStore>(),
-    () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eAltinnFacts.Of(sp.GetRequiredService<BirkNext.Api.Services.AltinnTesting.AltinnTestingOptions>())));
+    () => BirkNext.Api.Services.HeadlessE2E.HeadlessE2eAltinnFacts.Of(sp.GetRequiredService<BirkNext.Api.Services.AltinnTesting.AltinnTestingOptions>()),
+    // Phase 3: the newest Source Analysis snapshot that holds a GraphQL schema or OpenAPI (the imported M2LB source).
+    async ct => (await sp.GetRequiredService<BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore>().ListSourceAnalysisAsync(20, ct))
+        .FirstOrDefault(s => s.EvidenceDomains?.Contracts.Contracts.Any(c => c.Type is BirkNext.SourceDomains.SourceContractType.GraphQlSchema or BirkNext.SourceDomains.SourceContractType.OpenApi) == true),
+    new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eDotnetCompiler(System.IO.Path.Combine(sp.GetRequiredService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore>().Folder, "compile"))));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore(
     BirkNext.Api.Services.StoryClosure.StoryClosureDecisionStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddScoped<BirkNext.Api.Services.StoryClosure.StoryClosureService>();

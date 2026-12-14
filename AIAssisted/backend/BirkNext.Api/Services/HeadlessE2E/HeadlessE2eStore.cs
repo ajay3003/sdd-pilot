@@ -29,6 +29,14 @@ public sealed record HeadlessE2eState
     public string IntegrationChild { get; init; } = "";
     public bool IntegrationChildMarked { get; init; }
     public string IntegrationReporter { get; init; } = "";
+    /// <summary>The integration child's barnRegistreringId in M2LB QA (the report read needs it); empty until set on Oppsett.</summary>
+    public string IntegrationChildRegistrering { get; init; } = "";
+    /// <summary>Named identities besides the test account (name + sign-in account; never a password).</summary>
+    public List<HeadlessE2eIdentityInput> Identities { get; init; } = [];
+    /// <summary>Each flow's history: made, approved, sent, result imported (newest first, at most <see cref="HeadlessE2eStore.MaxHistory"/>).</summary>
+    public List<HeadlessE2eHistoryEvent> History { get; init; } = [];
+    /// <summary>The user said the pipeline exists in Azure DevOps («Pipelinen er opprettet»).</summary>
+    public DateTimeOffset? PipelineCreatedAt { get; init; }
 }
 
 /// <summary>
@@ -55,6 +63,7 @@ public sealed record HeadlessE2eFlowRecord
 public sealed class HeadlessE2eStore
 {
     public const int MaxRuns = 50;
+    public const int MaxHistory = 500;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _path;
     private readonly object _gate = new();
@@ -87,7 +96,7 @@ public sealed class HeadlessE2eStore
         lock (_gate)
         {
             var next = change(Read());
-            next = next with { Runs = [.. next.Runs.OrderByDescending(r => r.ImportedAt).Take(MaxRuns)] };
+            next = next with { Runs = [.. next.Runs.OrderByDescending(r => r.ImportedAt).Take(MaxRuns)], History = [.. next.History.OrderByDescending(h => h.At).Take(MaxHistory)] };
             var temp = _path + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(next, Json));
             File.Move(temp, _path, true);

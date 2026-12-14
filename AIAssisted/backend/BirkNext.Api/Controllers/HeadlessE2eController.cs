@@ -59,6 +59,30 @@ public sealed class HeadlessE2eController(HeadlessE2eService service) : Controll
     [HttpPost("send")]
     public async Task<ActionResult<HeadlessE2eSendResult>> Send([FromBody] HeadlessE2eSendRequest request, CancellationToken ct) => Ok(await service.SendAsync(request, ct));
 
+    // ── Proof of concept (2026-12-14): flows from code, refresh, checks, pipeline confirmation ─────────────────────────────────
+
+    /// <summary>The operations and pages of the imported source (Source Analysis) a flow can be made from.</summary>
+    [HttpGet("source")]
+    public async Task<ActionResult<HeadlessE2eSourceView>> Source(CancellationToken ct) => Ok(await service.SourceAsync(ct));
+
+    [HttpPost("flows/from-code")]
+    public async Task<ActionResult<HeadlessE2eProposeResult>> FromCode([FromBody] HeadlessE2eCodeProposeRequest request, CancellationToken ct) => Ok(await service.ProposeFromCodeAsync(request, ct));
+
+    [HttpGet("flows/{flowId}/refresh")]
+    public ActionResult<HeadlessE2eRefreshPreview> RefreshPreview(string flowId) => Ok(service.RefreshPreview(flowId));
+
+    [HttpPost("flows/{flowId}/refresh")]
+    public ActionResult<HeadlessE2eFlowActionResult> Refresh(string flowId) => Ok(service.Refresh(flowId));
+
+    [HttpPost("setup-check")]
+    public ActionResult<HeadlessE2eSetupCheck> SetupCheck() => Ok(service.SetupCheck());
+
+    [HttpPost("send-check/{previewId}")]
+    public async Task<ActionResult<HeadlessE2eSendCheck>> SendCheck(string previewId, CancellationToken ct) => Ok(await service.SendCheckAsync(previewId, ct));
+
+    [HttpPut("pipeline-created")]
+    public IActionResult PipelineCreated([FromQuery] bool created = true) { service.ConfirmPipeline(created); return NoContent(); }
+
     [HttpGet("runs")]
     public ActionResult<IReadOnlyList<HeadlessE2eRunView>> Runs() => Ok(service.Runs());
 

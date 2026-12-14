@@ -24,6 +24,9 @@ public sealed class HeadlessE2eRepositoryWriter(IHeadlessE2eGit git, HeadlessE2e
 
     public HeadlessE2ePrepared? Prepared => _prepared;
 
+    /// <summary>The preview whose check before «Godkjenn og send» passed (all items Ok); null after a new preview or a send.</summary>
+    public string? CheckedPreviewId { get; set; }
+
     public async Task<(HeadlessE2ePrepared? Prepared, IReadOnlyList<HeadlessE2eFileDiff> Diffs, string? Problem)> PrepareAsync(
         string repositoryUrl, string targetBranch, HeadlessE2eGeneratorInput input, CancellationToken ct)
     {
@@ -80,6 +83,7 @@ public sealed class HeadlessE2eRepositoryWriter(IHeadlessE2eGit git, HeadlessE2e
                     text.Length > MaxDiffChars ? text[..MaxDiffChars] : text, text.Length > MaxDiffChars));
             }
             var branch = reuse ? last!.Branch : HeadlessE2eNames.BranchPrefix + clock.GetLocalNow().ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
+            CheckedPreviewId = null;
             _prepared = new HeadlessE2ePrepared(Guid.NewGuid().ToString("N"), repositoryUrl, targetBranch, branch, reuse, generated, drift, flows, files, input.Settings.BirkNextVersion);
             return (_prepared, diffs, null);
         }

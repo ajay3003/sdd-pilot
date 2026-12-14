@@ -32,7 +32,9 @@ public enum HeadlessE2eStatus { Bestatt, Feilet, Blokkert, IkkeKjort, IkkeDekket
     /// <summary>Integration flows: a stage with no API BirkNext can read («Ikke observerbar», Ikke vurdert) — never green, never red.</summary>
     IkkeObserverbar,
     /// <summary>Integration flows: a stage after the one that stopped the chain («Ikke nådd»).</summary>
-    IkkeNadd }
+    IkkeNadd,
+    /// <summary>Integration flows: the stage is not implemented in the system yet («Ikke implementert») — never green, never a failure, outside the verdict.</summary>
+    IkkeImplementert }
 
 public static class HeadlessE2eIntegrationNames
 {
@@ -78,6 +80,12 @@ public sealed record HeadlessE2eSettingsView
     public IReadOnlyList<HeadlessE2eIdentityOption> IntegrationReporterOptions { get; init; } = [];
     /// <summary>Altinn apps approved for this BirkNext (backend AltinnTesting:ApprovedApps); an integration flow is generated only for these.</summary>
     public IReadOnlyList<string> ApprovedAltinnApps { get; init; } = [];
+    /// <summary>The integration child's barnRegistreringId in M2LB QA (the report read needs it). A synthetic Test-Norge child's id, not a QA child's.</summary>
+    public string IntegrationChildRegistrering { get; init; } = "";
+    /// <summary>Where the integration child and the reporter come from («Test Data › Altinn › syntetiske barn (AltinnTestDataProvider)»).</summary>
+    public string IntegrationDataset { get; init; } = "";
+    /// <summary>The named identities: the test account first (primary), then the others with their own password variable.</summary>
+    public IReadOnlyList<HeadlessE2eIdentityView> Identities { get; init; } = [];
     public bool RoleConfirmedByUser { get; init; }
     public string WorkingFolder { get; init; } = "";
     public string? GitVersion { get; init; }
@@ -86,7 +94,14 @@ public sealed record HeadlessE2eSettingsView
 
 /// <summary>Null integration values keep what is saved.</summary>
 public sealed record HeadlessE2eSettingsUpdate(string RepositoryUrl, string TargetBranch, string VariableGroup, string? TestAccount, HeadlessE2eTargetInput? Target, bool RoleConfirmedByUser,
-    string? IntegrationChild = null, bool? IntegrationChildMarked = null, string? IntegrationReporter = null);
+    string? IntegrationChild = null, bool? IntegrationChildMarked = null, string? IntegrationReporter = null,
+    string? IntegrationChildRegistrering = null, IReadOnlyList<HeadlessE2eIdentityInput>? Identities = null);
+
+/// <summary>A named identity besides the test account: its name (testbruker-begrenset) and sign-in account. Never a password.</summary>
+public sealed record HeadlessE2eIdentityInput(string Name, string Account);
+
+/// <summary>A named identity as Oppsett shows it: «mangler» until it is set up, «bekreftet» once a run has signed in as it.</summary>
+public sealed record HeadlessE2eIdentityView(string Name, string Account, string PasswordVariable, bool Primary, HeadlessE2ePrerequisiteState State, string StateText, string Detail);
 
 /// <summary>A synthetic Altinn identity BirkNext knows (Test Data › Altinn): alias and label, never the identifier.</summary>
 public sealed record HeadlessE2eIdentityOption(string Alias, string Label);
@@ -102,6 +117,12 @@ public sealed record HeadlessE2eStageView(int Number, string Name, string Kind, 
     public string? WaitSource { get; init; }
     public string? Follows { get; init; }
     public string? NotObservableReason { get; init; }
+    /// <summary>False for a stage that is not implemented yet («Ikke implementert»).</summary>
+    public bool Implemented { get; init; } = true;
+    /// <summary>The testplan case the stage covers («SN-API-02 steg 1»), or null.</summary>
+    public string? Covers { get; init; }
+    /// <summary>A stage without its own read that a later stage confirms indirectly (its number), or null.</summary>
+    public int? ConfirmedBy { get; init; }
 }
 
 public sealed record HeadlessE2eInputView(string Key, string Description, string Reference, string? Value, string? Problem);
@@ -114,6 +135,13 @@ public sealed record HeadlessE2eStepView(int Number, string Name, string ApiArea
     public IReadOnlyList<HeadlessE2eCheckView> CheckItems { get; init; } = [];
     /// <summary>The saved real call the step was made from («SearchBarn», 14.12.2026), or null.</summary>
     public string? SourceCall { get; init; }
+    /// <summary>What the step expects instead of an ordinary success («Forventer nektet (403 eller 404)»), or null.</summary>
+    public string? Expect { get; init; }
+    /// <summary>«Denied», «NotFoundOrEmpty», «HiddenOrDenied» or null.</summary>
+    public string? ExpectKind { get; init; }
+    public int? ExpectStatus { get; init; }
+    /// <summary>The named identity the step signs in as; null = the test account.</summary>
+    public string? Identity { get; init; }
 }
 
 /// <summary>One check of a step: its text, whether it is on, and why BirkNext proposed it.</summary>
@@ -172,7 +200,10 @@ public sealed record HeadlessE2eProposeResult(bool Created, string Message, Head
 
 /// <summary>An edit of a flow: the steps to keep in their new order (a step left out is removed) with each check on or off, and the Test Data each input reads.</summary>
 public sealed record HeadlessE2eFlowEdit(string Name, string Description, string RequiredRole, IReadOnlyList<HeadlessE2eStepEdit> Steps, IReadOnlyList<HeadlessE2eInputBinding> Inputs);
-public sealed record HeadlessE2eStepEdit(string Key, string Name, IReadOnlyList<bool> Checks);
+public sealed record HeadlessE2eStepEdit(string Key, string Name, IReadOnlyList<bool> Checks, string? Expect = null, int? ExpectStatus = null, string? Identity = null,
+    IReadOnlyList<HeadlessE2eNewCheck>? AddChecks = null);
+/// <summary>A check the tester adds to a step: its kind (Present, NotEmpty, IsArray, CountEquals, EqualsValue, AbsentOrMasked, Readable), path and expected value.</summary>
+public sealed record HeadlessE2eNewCheck(string Kind, string? Path, string? Expected, string? Label);
 public sealed record HeadlessE2eInputBinding(string Key, string Reference);
 /// <summary><see cref="ConfirmCreatesData"/>: the approver ticked «Denne flyten oppretter data» (required for an integration flow).</summary>
 public sealed record HeadlessE2eApproveRequest(string ApprovedBy, bool ConfirmCreatesData = false);
@@ -211,9 +242,50 @@ public sealed record HeadlessE2ePrepareResult
     public DateTimeOffset? PreparedAt { get; init; }
     /// <summary>Phase 2: flows that are not generated and why («Barn og tjenester: Utkast – godkjenn flyten først»).</summary>
     public IReadOnlyList<string> NotGenerated { get; init; } = [];
+    public string? FixText { get; init; }
+    public string? FixHref { get; init; }
 }
 
 public sealed record HeadlessE2eSendRequest(string PreviewId, string ApprovedBy, bool ConfirmOverwrite);
+
+// ── Proof of concept, scope 1–7 (2026-12-14) ──────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>One operation in the imported source (Source Analysis) a flow can be made from. <see cref="Refusal"/>: why it cannot (it changes data).</summary>
+public sealed record HeadlessE2eSourceOperationView(string Id, string Title, string Source, string ApiArea, string Kind, string? Refusal, IReadOnlyList<string> Arguments, string Origin);
+/// <summary>A frontend page and the operations it calls, in order.</summary>
+public sealed record HeadlessE2eSourcePageView(string Name, string File, IReadOnlyList<string> OperationIds, int Reads, int Refused);
+/// <summary>The imported source's operations; <see cref="Problem"/> says what to do when there are none (import M2LB under Prosjektkilder).</summary>
+public sealed record HeadlessE2eSourceView(string? Problem, string? SnapshotText, IReadOnlyList<HeadlessE2eSourceOperationView> Operations, IReadOnlyList<HeadlessE2eSourcePageView> Pages);
+/// <summary>A flow from code: a page's chain (<see cref="PageName"/>) or chosen operations; <see cref="Manual"/> = made by hand («Manuell»).</summary>
+public sealed record HeadlessE2eCodeProposeRequest(string Name, string? PageName, IReadOnlyList<string>? OperationIds, bool Manual = false, bool AddNegative = false);
+
+/// <summary>«Oppdater fra nyeste kall»: per step the old and the new call, so the tester sees what changed before the flow goes back to Utkast.</summary>
+public sealed record HeadlessE2eRefreshStepDiff(string Key, string Name, string OldText, string NewText, bool Changed);
+public sealed record HeadlessE2eRefreshPreview(bool CanRefresh, string Message, IReadOnlyList<HeadlessE2eRefreshStepDiff> Steps);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum HeadlessE2eCheckState { Ok, Problem, Unknown }
+/// <summary>One line of «Sjekk oppsettet» or the check before «Godkjenn og send»: what was checked, the result and where to fix it.</summary>
+public sealed record HeadlessE2eCheckItem(string Key, string Title, HeadlessE2eCheckState State, string Text, string? FixText = null, string? FixHref = null);
+/// <summary>The check before «Godkjenn og send», bound to one preview: sending is refused until it passed for exactly that preview.</summary>
+public sealed record HeadlessE2eSendCheck(string PreviewId, bool Passed, IReadOnlyList<HeadlessE2eCheckItem> Items, DateTimeOffset CheckedAt);
+public sealed record HeadlessE2eSetupCheck(IReadOnlyList<HeadlessE2eCheckItem> Items, DateTimeOffset CheckedAt);
+
+/// <summary>The one next action on Oversikt (step <see cref="Number"/> of <see cref="Of"/>: setup → flow → approve → send → pipeline → results).</summary>
+public sealed record HeadlessE2eNextStep(string Key, string Title, string Text, string ActionText, string Href, int Number, int Of)
+{
+    /// <summary>A link in Azure DevOps for this step (create the pipeline, the variable group), or null.</summary>
+    public string? ExternalHref { get; init; }
+    public string? ExternalText { get; init; }
+}
+
+/// <summary>One event in a flow's history: made, approved, sent (branch, pull request), a result imported.</summary>
+public sealed record HeadlessE2eHistoryEvent(string FlowId, DateTimeOffset At, string Kind, string Text, string? Href = null);
+public sealed record HeadlessE2eFlowSummary(string FlowId, string Name, HeadlessE2eFlowState State, HeadlessE2eStatus? LastResult, IReadOnlyList<HeadlessE2eHistoryEvent> History);
+/// <summary>Flows per source on Oversikt: «Lagrede kall», «Forslag fra kode», «Manuell», «Levert med BirkNext».</summary>
+public sealed record HeadlessE2eSourceGroup(string Source, string SourceText, IReadOnlyList<HeadlessE2eFlowSummary> Flows);
+/// <summary>Links into the Azure DevOps project of the repository URL (variable groups, pipelines, repository settings).</summary>
+public sealed record HeadlessE2eAzureLinks(string? VariableGroups, string? Pipelines, string? RepositorySettings, string? Repository, string? NewPipeline);
 
 public sealed record HeadlessE2eSendResult
 {
@@ -225,6 +297,9 @@ public sealed record HeadlessE2eSendResult
     public string PullRequestTitle { get; init; } = "";
     public string PullRequestDescription { get; init; } = "";
     public DateTimeOffset? SentAt { get; init; }
+    /// <summary>What the tester does about a refusal, and where (Azure DevOps, Oppsett).</summary>
+    public string? FixText { get; init; }
+    public string? FixHref { get; init; }
 }
 
 public sealed record HeadlessE2eImportRequest(string FileName, string ContentBase64);
@@ -240,6 +315,9 @@ public sealed record HeadlessE2eFlowResultView(string FlowId, string Name, Headl
     public bool IsIntegration { get; init; }
     /// <summary>Integration flows: «2 av 7 stadier observert» — the rest are «Ikke observerbar» and not part of Bestått.</summary>
     public string? Coverage { get; init; }
+    /// <summary>What the tester does about a block, and where (the variable group in Azure DevOps, Oppsett).</summary>
+    public string? FixText { get; init; }
+    public string? FixHref { get; init; }
 }
 
 public sealed record HeadlessE2eRunView
@@ -267,4 +345,9 @@ public sealed record HeadlessE2eOverview
     public bool PreviewWaiting { get; init; }
     public IReadOnlyList<string> GenerationProblems { get; init; } = [];
     public string BirkNextVersion { get; init; } = "";
+    public HeadlessE2eNextStep? NextStep { get; init; }
+    public IReadOnlyList<HeadlessE2eSourceGroup> SourceGroups { get; init; } = [];
+    public HeadlessE2eAzureLinks Links { get; init; } = new(null, null, null, null, null);
+    /// <summary>The user said the pipeline exists in Azure DevOps («Pipelinen er opprettet»), or a result was imported.</summary>
+    public bool PipelineCreated { get; init; }
 }

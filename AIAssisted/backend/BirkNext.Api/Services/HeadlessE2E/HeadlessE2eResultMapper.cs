@@ -43,7 +43,8 @@ public static class HeadlessE2eResultMapper
 
     /// <summary>«2 av 7 stadier kan observeres» — the others are «Ikke observerbar» and not part of Bestått.</summary>
     public static string CoverageText(E2eIntegration integration) =>
-        $"{integration.Stages.Count(s => s.Observable)} av {integration.Stages.Count} stadier kan observeres";
+        $"{integration.Stages.Count(s => s.Observable)} av {integration.Stages.Count} stadier kan observeres"
+        + (integration.Stages.Count(s => !s.Implemented) is var missing and > 0 ? $"; {missing} er ikke implementert ennå og er utenfor dommen" : "");
 
     /// <param name="messages">Extra output per TRX test name (<see cref="TrxTextMessages"/>): the lines a runner wrote as <c>TextMessages</c>
     /// instead of <c>StdOut</c> (xUnit v3's own TRX writer does so for the test output helper). Read only for the step lines.</param>
@@ -119,7 +120,9 @@ public static class HeadlessE2eResultMapper
         {
             status = HeadlessE2eStatus.Bestatt;
             message = flow.Integration is { } passed && passed.Stages.Count(s => !s.Observable) is var unobserved and > 0
-                ? $"Bestått for de {passed.Stages.Count(s => s.Observable)} stadiene som kan observeres. {unobserved} stadier er ikke observerbare (Ikke vurdert)."
+                ? $"Bestått for de {passed.Stages.Count(s => s.Observable)} stadiene som kan observeres. {passed.Stages.Count(s => !s.Observable && s.Implemented)} stadier er ikke observerbare (Ikke vurdert)."
+                  + (passed.Stages.Count(s => !s.Implemented) is var notImplemented and > 0
+                      ? (notImplemented == 1 ? " 1 stadium er" : $" {notImplemented} stadier er") + " ikke implementert ennå; dommen gjelder bare de implementerte stadiene." : "")
                 : "Bestått.";
         }
         else if (execution.ExecutionState == "Completed" && execution.Result == "Failed") { status = HeadlessE2eStatus.Feilet; message = FirstLine(execution.ErrorMessage) ?? "Feilet."; }
@@ -155,11 +158,13 @@ public static class HeadlessE2eResultMapper
         if (lines.LastOrDefault(l => l.Number == stage.Number) is { FlowId: not null } line)
         {
             var status = Status(line.Outcome);
-            // A stage BirkNext cannot read is never green, whatever the line says.
-            if (!stage.Observable && status == HeadlessE2eStatus.Bestatt) status = HeadlessE2eStatus.IkkeObserverbar;
+            // A stage BirkNext cannot read is never green, whatever the line says; a stage not implemented yet is never green and never a failure.
+            if (!stage.Implemented) status = HeadlessE2eStatus.IkkeImplementert;
+            else if (!stage.Observable && status == HeadlessE2eStatus.Bestatt) status = HeadlessE2eStatus.IkkeObserverbar;
             var (text, reference, elapsed) = E2eMarkers.ParseStageDetail(line.Detail.Replace('∕', '/').Replace('¦', '|'));
             return new(stage.Number, stage.Name, status, text) { Reference = reference, Elapsed = elapsed };
         }
+        if (!stage.Implemented) return new(stage.Number, stage.Name, HeadlessE2eStatus.IkkeImplementert, $"Ikke implementert (utenfor dommen): {stage.NotObservableReason}");
         if (!stage.Observable) return new(stage.Number, stage.Name, HeadlessE2eStatus.IkkeObserverbar, $"Ikke observerbar (Ikke vurdert): {stage.NotObservableReason}");
         return flowStatus == HeadlessE2eStatus.Bestatt
             ? new(stage.Number, stage.Name, HeadlessE2eStatus.Bestatt, "Bestått (testen bestod; ingen stadielinje i filen).")
@@ -173,6 +178,7 @@ public static class HeadlessE2eResultMapper
         E2eOutcome.Blocked => HeadlessE2eStatus.Blokkert,
         E2eOutcome.NotReached => HeadlessE2eStatus.IkkeNadd,
         E2eOutcome.NotObservable => HeadlessE2eStatus.IkkeObserverbar,
+        E2eOutcome.NotImplemented => HeadlessE2eStatus.IkkeImplementert,
         _ => HeadlessE2eStatus.IkkeKjort,
     };
 

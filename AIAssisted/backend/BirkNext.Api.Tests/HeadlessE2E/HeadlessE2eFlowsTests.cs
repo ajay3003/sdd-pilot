@@ -95,17 +95,17 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
     public async Task Barneprofil_is_a_seeded_approved_flow_that_can_be_edited_deleted_and_restored()
     {
         var flow = _f.Service.FlowViews().Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId);
-        flow.Should().BeEquivalentTo(new { FlowId = HeadlessE2eSeedFlows.BarneprofilId, Seeded = true, State = HeadlessE2eFlowState.Godkjent, Source = "SourceCode", SourceText = "Kildekode" });
+        flow.Should().BeEquivalentTo(new { FlowId = HeadlessE2eSeedFlows.BarneprofilId, Seeded = true, State = HeadlessE2eFlowState.Godkjent, Source = "SourceCode", SourceText = "Forslag fra kode" });
         flow.ApprovedBy.Should().Be(HeadlessE2eFlowSeeds.ApprovedBy);
 
         var edit = EditOf(flow) with { Name = "Barneprofil (lest)" };
         _f.Service.Edit(flow.FlowId, edit).Flow!.State.Should().Be(HeadlessE2eFlowState.Utkast, "an edit makes the approved flow a draft again");
         var source = new HeadlessE2eFlowSeedSource(_f.Store, _f.Clock);
         var set = (await source.SetsAsync(new SeedScope(), default)).Single();
-        set.Should().BeEquivalentTo(new { Source = SeedSources.HeadlessE2eFlows, Items = 2, Missing = 0, Edited = 1 }, "Barneprofil and Skolenærvær rapport are shipped");
+        set.Should().BeEquivalentTo(new { Source = SeedSources.HeadlessE2eFlows, Items = 4, Missing = 0, Edited = 1 }, "Barneprofil, Skolenærvær lesing, Kode 6 og 7 synlighet and Skolenærvær rapport are shipped");
 
         _f.Service.Delete(flow.FlowId).Should().BeTrue();
-        _f.Service.FlowViews().Select(f => f.FlowId).Should().Equal([HeadlessE2eSeedFlows.SkolenaervaerId], "a deleted seed stays deleted");
+        _f.Service.FlowViews().Select(f => f.FlowId).Should().Equal([HeadlessE2eSeedFlows.SkolenaervaerReadId, HeadlessE2eSeedFlows.Kode67Id, HeadlessE2eSeedFlows.SkolenaervaerId], "a deleted seed stays deleted");
         (await source.EnsureAsync(new SeedScope(), default)).Should().Be(0);
         (await source.SetsAsync(new SeedScope(), default)).Single().Missing.Should().Be(1);
 
@@ -124,7 +124,7 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         await new HeadlessE2eFlowSeedSource(_f.Store, _f.Clock).RunAsync(HeadlessE2eFlowSeedSource.Key, SeedAction.ResetToDefault, new SeedScope(), "tester", default);
 
         var flows = service.FlowViews();
-        flows.Select(f => f.Name).Should().BeEquivalentTo(["Barneprofil", "Skolenærvær rapport", "Barn og tjenester"]);
+        flows.Select(f => f.Name).Should().BeEquivalentTo(["Barneprofil", "Skolenærvær lesing", "Kode 6 og 7 synlighet", "Skolenærvær rapport", "Barn og tjenester"]);
         flows.Single(f => f.FlowId == HeadlessE2eSeedFlows.BarneprofilId).Should().BeEquivalentTo(new { RequiredRole = "Hovedsaksbehandler", State = HeadlessE2eFlowState.Godkjent });
     }
 
@@ -179,7 +179,7 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         result.Created.Should().BeFalse();
         result.Message.Should().Contain("Ingen av kallene");
         result.Refused.Single().Reason.Should().Contain("Bare spørringer (query)");
-        _f.Service.FlowViews().Select(f => f.FlowId).Should().BeEquivalentTo([HeadlessE2eSeedFlows.BarneprofilId, HeadlessE2eSeedFlows.SkolenaervaerId], "only the seeded flows");
+        _f.Service.FlowViews().Select(f => f.FlowId).Should().BeEquivalentTo([HeadlessE2eSeedFlows.BarneprofilId, HeadlessE2eSeedFlows.SkolenaervaerReadId, HeadlessE2eSeedFlows.Kode67Id, HeadlessE2eSeedFlows.SkolenaervaerId], "only the seeded flows");
     }
 
     [Fact]
@@ -254,12 +254,12 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
 
         var draftOnly = await service.PrepareAsync(default);
         draftOnly.Files.Select(f => f.Path).Should().Contain("tests/Flows/BarneprofilTests.cs").And.NotContain("tests/Flows/BarnOgTjenesterTests.cs");
-        draftOnly.NotGenerated.Should().Equal("Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utkast – godkjenn flyten under Flyter for å generere den.");
+        draftOnly.NotGenerated.Should().Equal("Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utkast – godkjenn flyten under Flyter for å generere den.");
 
         service.Approve(flow.FlowId, new("Ajay")).Ok.Should().BeTrue();
         var approved = await service.PrepareAsync(default);
         approved.State.Should().Be(HeadlessE2ePrepareState.Ready, approved.Message);
-        approved.NotGenerated.Should().Equal(["Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den."], "the integration flow ships as an Utkast");
+        approved.NotGenerated.Should().Equal(["Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den."], "only Barneprofil is approved on delivery");
         var test = approved.Files.Single(f => f.Path == "tests/Flows/BarnOgTjenesterTests.cs");
         test.Diff.Should().Contain("[Trait(\"BirkNextFlowId\", \"hl-e2e:barn-og-tjenester\")]").And.Contain("{var:barnRegistreringId}").And.NotContain(BarnId);
         approved.Files.Single(f => f.Path == "testdata/qa.json").Diff.Should().Contain("child.birkId").And.Contain(BirkId);
@@ -282,9 +282,18 @@ public sealed class HeadlessE2eFlowsTests : IDisposable
         var outdated = later.FlowView(flow.FlowId)!;
         outdated.State.Should().Be(HeadlessE2eFlowState.Utdatert);
         outdated.StateReason.Should().Contain("Steg 2 «GetBarn»: operasjonen er endret i et nyere lagret kall");
-        later.NotGenerated().Should().Equal("Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utdatert – godkjenn flyten under Flyter for å generere den.");
+        later.NotGenerated().Should().Equal("Skolenærvær lesing: Utkast – godkjenn flyten under Flyter for å generere den.", "Kode 6 og 7 synlighet: Utkast – godkjenn flyten under Flyter for å generere den.", "Skolenærvær rapport: Utkast – godkjenn flyten under Flyter for å generere den.", "Barn og tjenester: Utdatert – godkjenn flyten under Flyter for å generere den.");
 
-        later.Approve(flow.FlowId, new("Ajay")).Flow!.State.Should().Be(HeadlessE2eFlowState.Godkjent, "approving accepts the newest call as the source");
+        // Never approved silently over a changed operation: refused until «Oppdater fra nyeste kall» has shown the difference.
+        later.Approve(flow.FlowId, new("Ajay")).Message.Should().Be("Oppdater fra nyeste kall først.");
+        var diff = later.RefreshPreview(flow.FlowId);
+        diff.CanRefresh.Should().BeTrue();
+        diff.Steps.Should().ContainSingle(st => st.Changed).Which.NewText.Should().Contain("kjonn");
+        diff.Steps.Single(st => st.Changed).OldText.Should().NotContain("kjonn");
+        var refreshed = later.Refresh(flow.FlowId);
+        refreshed.Flow!.State.Should().Be(HeadlessE2eFlowState.Utkast, "a refreshed flow is a draft until it is approved again");
+        refreshed.Flow.Notes.Should().Contain(n => n.StartsWith("Oppdatert fra nyeste kall", StringComparison.Ordinal) && n.Contains("«GetBarn»"));
+        later.Approve(flow.FlowId, new("Ajay")).Flow!.State.Should().Be(HeadlessE2eFlowState.Godkjent);
     }
 
     // ── Resultater for every flow ─────────────────────────────────────────────────────────────────────────────────────────────

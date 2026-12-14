@@ -124,6 +124,8 @@ public sealed class HeadlessE2eIntegrationContractTests
 public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
 {
     private const string Child = "nattlig-barn";
+    /// <summary>A placeholder barnRegistreringId (version-4 shape, not a real registration).</summary>
+    private const string Registrering = "00000000-0000-4000-8000-000000000001";
     private readonly HeadlessE2eFixture _f = new();
     private readonly TestExecutionImportService _import = new([new TrxTestExecutionEvidenceProvider(TestEvidenceOptions.Default)], null!);
     private readonly HeadlessE2eService _service;
@@ -142,7 +144,7 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
     private HeadlessE2eFlowView Flow() => _service.FlowView(HeadlessE2eSeedFlows.SkolenaervaerId)!;
 
     private void ChooseChild(bool marked = true) =>
-        _service.SaveSettings(new(_f.Remote, "main", "M2lbE2eTests", null, _f.Store.Read().Target, true, Child, marked)).Errors.Should().BeEmpty();
+        _service.SaveSettings(new(_f.Remote, "main", "M2lbE2eTests", null, _f.Store.Read().Target, true, Child, marked, IntegrationChildRegistrering: Registrering)).Errors.Should().BeEmpty();
 
     [Fact]
     public void The_seeded_integration_flow_is_an_Utkast_with_its_stages_identities_wait_limits_and_what_it_changes()
@@ -151,17 +153,24 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
         flow.Should().BeEquivalentTo(new
         {
             IsIntegration = true, Seeded = true, State = HeadlessE2eFlowState.Utkast, ApprovedBy = "Ikke godkjent", Classification = "Endrer data",
-            Coverage = "2 av 7 stadier kan observeres",
+            Coverage = "4 av 7 stadier kan observeres; 1 er ikke implementert ennå og er utenfor dommen",
         });
         flow.Steps.Should().BeEmpty();
         flow.ChangesDataText.Should().StartWith("Endrer data i TT02/QA:").And.Contain("bare om natten");
         flow.RunReference.Should().Contain("Altinn-instansen");
-        flow.Stages.Select(s => (s.Number, s.Kind, s.Observable)).Should().Equal(
-            (1, "Start", true), (2, "Vent til", true), (3, "Følg", false), (4, "Vent til", false), (5, "Vent til", false), (6, "Vent til", false), (7, "Vent til", false));
-        flow.Stages[0].Should().BeEquivalentTo(new { ChangesData = true, Identity = "Syntetisk innsender «skolenaervaer-reporter-default» (ID-porten TEST)" });
+        // 2026-12-14 (evidence from Terraform and the M2LB/MU source): MU is seen as Altinn's download confirmation, the receiver only indirectly
+        // (by stage 6), the Service Bus event is not observable, the report is read through reportMonth, Bufdata is not implemented yet.
+        flow.Stages.Select(s => (s.Number, s.Kind, s.Observable, s.Implemented)).Should().Equal(
+            (1, "Start", true, true), (2, "Vent til", true, true), (3, "Vent til", true, true), (4, "Vent til", false, true), (5, "Vent til", false, true),
+            (6, "Vent til", true, true), (7, "Vent til", false, false));
+        flow.Stages[0].Should().BeEquivalentTo(new { ChangesData = true, Identity = "Syntetisk innsender «skolenaervaer-reporter-default» (ID-porten TEST)", Covers = "SN-API-01 steg 1" });
         flow.Stages[1].Should().BeEquivalentTo(new { WaitLimit = "10 min", WaitAssumed = true });
+        flow.Stages[2].Should().BeEquivalentTo(new { WaitLimit = "15 min", WaitAssumed = false, WaitSource = HeadlessE2eSeedFlows.MuPollEvidence, Covers = "SN-API-02 steg 1" });
+        flow.Stages[2].WaitSource.Should().StartWith("Fra Terraform");
+        flow.Stages[3].ConfirmedBy.Should().Be(6, "the receiver has no read API and is confirmed only indirectly by the report read");
         flow.Stages[5].Identity.Should().Be("Testkontoen testbruker01");
-        flow.Stages.Skip(2).Should().OnlyContain(s => !string.IsNullOrWhiteSpace(s.NotObservableReason));
+        flow.Stages[6].NotObservableReason.Should().StartWith("Ikke implementert ennå (bekreftet av produkteier 2026-12-14)");
+        flow.Stages.Where(s => !s.Observable).Should().OnlyContain(s => !string.IsNullOrWhiteSpace(s.NotObservableReason) && !s.NotObservableReason!.Contains("finnes ikke"));
     }
 
     [Fact]
@@ -241,7 +250,8 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
     {
         ChooseChild();
         var rows = _service.Overview().Prerequisites.Where(p => p.Key.StartsWith("integration-", StringComparison.Ordinal)).ToDictionary(p => p.Key);
-        rows.Keys.Should().BeEquivalentTo(["integration-client", "integration-reporter", "integration-child", "integration-app"]);
+        rows.Keys.Should().BeEquivalentTo(["integration-client", "integration-reporter", "integration-child", "integration-app", "integration-viewreport"]);
+        rows["integration-viewreport"].State.Should().Be(HeadlessE2ePrerequisiteState.NotConfirmed, "SkoleService evaluates ViewReport per child; only a run proves it");
         rows["integration-client"].State.Should().Be(HeadlessE2ePrerequisiteState.NotConfirmed);
         rows["integration-reporter"].State.Should().Be(HeadlessE2ePrerequisiteState.NotConfirmed);
         rows["integration-child"].State.Should().Be(HeadlessE2ePrerequisiteState.UserConfirmed, "marking the child is the user's word");
@@ -287,15 +297,20 @@ public sealed class HeadlessE2eIntegrationFlowTests : IDisposable
         var flow = await Import(Trx("Passed", null,
             Line(1, E2eOutcome.Passed, E2eMarkers.StageDetail("Rapporten er sendt inn", "inst-6a1b2c3d", TimeSpan.FromSeconds(4))),
             Line(2, E2eOutcome.Passed, E2eMarkers.StageDetail("Instansen er avsluttet", "inst-6a1b2c3d", TimeSpan.FromSeconds(31))),
-            Line(3, E2eOutcome.NotObservable, "Ikke observerbar (Ikke vurdert): MU har ikke noe lese-API.")));
+            Line(3, E2eOutcome.Passed, E2eMarkers.StageDetail("buf har bekreftet nedlastingen", "inst-6a1b2c3d", TimeSpan.FromMinutes(7))),
+            Line(4, E2eOutcome.NotObservable, "Bekreftet indirekte av stadium 6 (Ikke vurdert alene): mottaket har ikke noe lese-API."),
+            Line(5, E2eOutcome.NotObservable, "Ikke observerbar (Ikke vurdert): hendelsen går på Service Bus."),
+            Line(6, E2eOutcome.Passed, E2eMarkers.StageDetail("Rapporten finnes for barnet", null, TimeSpan.FromSeconds(2))),
+            Line(7, E2eOutcome.NotImplemented, "Ikke implementert ennå (bekreftet av produkteier 2026-12-14).")));
 
-        flow.Should().BeEquivalentTo(new { Status = HeadlessE2eStatus.Bestatt, IsIntegration = true, Coverage = "2 av 7 stadier kan observeres" });
-        flow.Message.Should().Be("Bestått for de 2 stadiene som kan observeres. 5 stadier er ikke observerbare (Ikke vurdert).");
-        flow.Steps.Select(s => s.Status).Should().Equal(HeadlessE2eStatus.Bestatt, HeadlessE2eStatus.Bestatt,
-            HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.IkkeObserverbar);
+        flow.Should().BeEquivalentTo(new { Status = HeadlessE2eStatus.Bestatt, IsIntegration = true, Coverage = "4 av 7 stadier kan observeres; 1 er ikke implementert ennå og er utenfor dommen" });
+        flow.Message.Should().Be("Bestått for de 4 stadiene som kan observeres. 2 stadier er ikke observerbare (Ikke vurdert). 1 stadium er ikke implementert ennå; dommen gjelder bare de implementerte stadiene.");
+        flow.Steps.Select(s => s.Status).Should().Equal(HeadlessE2eStatus.Bestatt, HeadlessE2eStatus.Bestatt, HeadlessE2eStatus.Bestatt,
+            HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.IkkeObserverbar, HeadlessE2eStatus.Bestatt, HeadlessE2eStatus.IkkeImplementert);
         flow.Steps[0].Should().BeEquivalentTo(new { Detail = "Rapporten er sendt inn", Reference = "inst-6a1b2c3d", Elapsed = "4 s" });
         flow.Steps[1].Elapsed.Should().Be("31 s");
-        flow.Steps[4].Detail.Should().StartWith("Ikke observerbar (Ikke vurdert): MMs utfall");
+        flow.Steps[3].Detail.Should().StartWith("Bekreftet indirekte av stadium 6", "the receiver is never green on its own");
+        flow.Steps[6].Status.Should().NotBe(HeadlessE2eStatus.Bestatt).And.NotBe(HeadlessE2eStatus.Feilet);
 
         _service.Overview().Prerequisites.Where(p => p.Key is "integration-client" or "integration-reporter").Should().OnlyContain(p => p.State == HeadlessE2ePrerequisiteState.Verified);
     }

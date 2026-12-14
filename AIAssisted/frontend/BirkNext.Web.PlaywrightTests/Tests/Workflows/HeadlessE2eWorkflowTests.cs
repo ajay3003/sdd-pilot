@@ -257,7 +257,7 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
             {
                 await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil']");
-                await Assertions.Expect(row).ToContainTextAsync("Kildekode", new() { Timeout = 120000 });
+                await Assertions.Expect(row).ToContainTextAsync("Forslag fra kode", new() { Timeout = 120000 });
                 await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Godkjent");
                 await Assertions.Expect(row.Locator(".ui-seed-tag")).ToBeVisibleAsync();
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-table-1440.png"), FullPage = true });

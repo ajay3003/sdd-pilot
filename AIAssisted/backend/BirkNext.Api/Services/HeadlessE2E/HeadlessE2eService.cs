@@ -28,9 +28,10 @@ namespace BirkNext.Api.Services.HeadlessE2E;
 /// oppretter data», generated with the Altinn TT02 target (approved apps from <paramref name="altinnFacts"/>) and the synthetic child and reporter
 /// chosen on Oppsett — by alias only; their identifiers live in the variable group.
 /// </remarks>
-public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eRepositoryWriter writer, AuthoredTestDataStore testData,
+public sealed partial class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eRepositoryWriter writer, AuthoredTestDataStore testData,
     Func<string?> unattendedTestIdentity, Func<HeadlessE2eGitInstallation> gitInstallation, TimeProvider clock, SavedCallStore? savedCalls = null,
-    Func<HeadlessE2eAltinnFacts>? altinnFacts = null)
+    Func<HeadlessE2eAltinnFacts>? altinnFacts = null, Func<CancellationToken, Task<BirkNext.Integrations.IqrSourceSnapshot?>>? latestSource = null,
+    IHeadlessE2eCompiler? compiler = null)
 {
     private HeadlessE2eAltinnFacts Altinn() => altinnFacts?.Invoke() ?? HeadlessE2eAltinnFacts.BuiltIn;
 
@@ -68,6 +69,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             RoleConfirmedByUser = s.RoleConfirmedByUser, WorkingFolder = store.WorkingFolder, GitVersion = git.Version, CredentialManagerFound = git.CredentialManager,
             IntegrationChild = s.IntegrationChild, IntegrationChildMarked = s.IntegrationChildMarked && s.IntegrationChild.Length > 0, IntegrationReporter = Reporter(s),
             IntegrationChildOptions = Altinn().Children, IntegrationReporterOptions = Altinn().Reporters, ApprovedAltinnApps = Altinn().ApprovedApps,
+            IntegrationChildRegistrering = s.IntegrationChildRegistrering, IntegrationDataset = IntegrationDataset, Identities = IdentityViews(s),
         };
     }
 
@@ -98,6 +100,23 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         var reporter = update.IntegrationReporter?.Trim();
         if (reporter is { Length: > 0 } && facts.Reporters.All(r => r.Alias != reporter))
             errors.Add($"Innsenderen «{reporter}» finnes ikke blant de syntetiske innsenderne i Test Data › Altinn.");
+        var registrering = update.IntegrationChildRegistrering?.Trim();
+        if (registrering is { Length: > 0 } && (!Guid.TryParse(registrering, out var parsedRegistrering) || parsedRegistrering == Guid.Empty))
+            errors.Add("barnRegistreringId for integrasjonsbarnet må være en GUID (fra M2LB QA, for det syntetiske barnet).");
+        var identities = new List<HeadlessE2eIdentityInput>();
+        var primaryAccount = account.Length > 0 ? account : unattendedTestIdentity() ?? "";
+        var primary = primaryAccount.Contains('@') ? primaryAccount[..primaryAccount.IndexOf('@')] : primaryAccount;
+        foreach (var identity in update.Identities ?? [])
+        {
+            var identityName = (identity.Name ?? "").Trim();
+            var identityAccount = (identity.Account ?? "").Trim();
+            if (!E2eIdentities.IsValidName(identityName)) { errors.Add($"Navnet «{identityName}» kan bare ha små bokstaver, tall og bindestrek (3–40 tegn, for eksempel testbruker-begrenset)."); continue; }
+            if (string.Equals(identityName, primary, StringComparison.OrdinalIgnoreCase)) { errors.Add($"«{identityName}» er testkontoen. Velg et annet navn."); continue; }
+            if (identities.Any(i => i.Name == identityName)) { errors.Add($"Identiteten «{identityName}» står to ganger."); continue; }
+            if (identityAccount.Length > 0 && !Regex.IsMatch(identityAccount, E2eMasking.EmailPatternText + "$"))
+            { errors.Add($"Kontoen til «{identityName}» må være en adresse. Passordet legges aldri inn her."); continue; }
+            identities.Add(new(identityName, identityAccount));
+        }
         if (errors.Count > 0) return (null, errors);
         store.Update(s =>
         {
@@ -108,6 +127,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             {
                 RepositoryUrl = url, TargetBranch = branch, VariableGroup = group, TestAccount = account, Target = update.Target, RoleConfirmedByUser = update.RoleConfirmedByUser,
                 IntegrationChild = newChild, IntegrationChildMarked = marked, IntegrationReporter = reporter ?? s.IntegrationReporter,
+                IntegrationChildRegistrering = registrering ?? s.IntegrationChildRegistrering, Identities = update.Identities is null ? s.Identities : identities,
             };
         });
         return (Settings(), []);
@@ -189,7 +209,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         }, s.Observable, s.Expectation)
         {
             ChangesData = s.ChangesData, WaitLimit = s.Wait?.Describe(), WaitAssumed = s.Wait?.Assumed == true, WaitSource = s.Wait?.Source, Follows = s.Follows,
-            NotObservableReason = s.NotObservableReason,
+            NotObservableReason = s.NotObservableReason, Implemented = s.Implemented, Covers = s.Covers, ConfirmedBy = s.ConfirmedBy,
         };
 
     /// <summary>Altinn TT02 with the apps approved for this BirkNext (backend AltinnTesting:ApprovedApps).</summary>
@@ -204,6 +224,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             SourceCall = d.SourceCallId is null ? null
                 : calls.FirstOrDefault(c => c.Id == d.SourceCallId) is { } call ? $"{call.Name} (lagret {call.SavedAt.ToLocalTime():dd.MM.yyyy HH:mm})"
                 : "Det lagrede kallet er slettet; flyten har sin egen kopi av kallet",
+            Expect = s.Expect?.Describe(), ExpectKind = s.Expect?.Kind.ToString(), ExpectStatus = s.Expect?.Status, Identity = s.Identity,
         };
 
     /// <summary>What stops approval (and generation): the generator's own validation, an input without Test Data, and a missing role.</summary>
@@ -235,6 +256,13 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
                 else if (facts.Children.All(c => c.Alias != child)) problems[input.Key] = $"Barnet «{child}» finnes ikke lenger blant de syntetiske barna i Test Data › Altinn. Velg et annet under Oppsett.";
                 else if (!s.IntegrationChildMarked) problems[input.Key] = $"Barnet «{child}» er ikke merket for integrasjonsflyter. Merk det under Oppsett.";
                 else values[input.Key] = new E2eInputValue(child, $"Oppsett › integrasjonsbarn «{child}» (Test Data › Altinn)", true, HeadlessE2eIntegrationNames.ChildVariable);
+                continue;
+            }
+            if (input.TestDataReference == HeadlessE2eSeedFlows.ChildRegistrationReference)
+            {
+                if (s.IntegrationChildRegistrering is not { Length: > 0 } registrering)
+                    problems[input.Key] = "Skriv barnRegistreringId for integrasjonsbarnet under Oppsett (rapportlesingen i M2LB trenger den).";
+                else values[input.Key] = new E2eInputValue(registrering, "Oppsett › integrasjonsbarnets barnRegistreringId i M2LB QA");
                 continue;
             }
             if (input.TestDataReference == HeadlessE2eIntegrationNames.ReporterReference)
@@ -285,7 +313,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         var flowId = HeadlessE2eFlowRules.FlowId(name, records.Select(r => r.Draft.FlowId));
         if (records.Any(r => HeadlessE2eGenerator.ClassName(r.Draft.Name) == HeadlessE2eGenerator.ClassName(name)))
             return new(false, $"En flyt med navnet «{name}» (eller et som gir samme testnavn) finnes allerede. Velg et annet navn.", null, [], []);
-        var proposal = HeadlessE2eFlowProposer.Propose(flowId, name, [.. chosen.Select(c => HeadlessE2eSavedCalls.Map(c!))], HeadlessE2eSavedCalls.Candidates(testData));
+        var proposal = HeadlessE2eFlowProposer.Propose(flowId, name, [.. chosen.Select(c => HeadlessE2eSavedCalls.Map(c!))], [.. HeadlessE2eSavedCalls.Candidates(testData).Where(c => !c.Reference.StartsWith(NegativeValuesPrefix, StringComparison.Ordinal))]);
         var refused = proposal.Refused.Select(r => new HeadlessE2eRefusedCallView(r.CallId, r.Name, r.Reason)).ToList();
         if (proposal.Flow is null) return new(false, "Ingen av kallene kan være med i en flyt som bare leser. Se årsakene under.", null, refused, proposal.Notes);
 
@@ -315,10 +343,44 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             if (step is null || steps.Any(s => s.Key == e.Key)) { errors.Add("Stegene stemmer ikke med flyten. Last siden på nytt."); break; }
             if ((e.Checks ?? []).Count != step.Checks.Count) { errors.Add($"Sjekkene i steget «{step.Step.Name}» stemmer ikke med flyten. Last siden på nytt."); break; }
             var stepName = (e.Name ?? "").Trim();
+            var expect = step.Step.Expect;
+            if (e.Expect is not null)
+            {
+                if (e.Expect.Length == 0) expect = null;
+                else if (!Enum.TryParse<E2eExpectKind>(e.Expect, out var kind)) { errors.Add($"Ukjent forventning «{e.Expect}» i steget «{step.Step.Name}»."); break; }
+                else if (e.ExpectStatus is { } code && code is not (403 or 404)) { errors.Add($"Forventet status i steget «{step.Step.Name}» må være 403 eller 404."); break; }
+                else expect = new E2eExpect(kind, kind == E2eExpectKind.Denied ? e.ExpectStatus : null);
+            }
+            var identity = step.Step.Identity;
+            if (e.Identity is not null)
+            {
+                var chosen = e.Identity.Trim();
+                var primaryName = TestAccount(store.Read()) is { } ta && ta.Contains('@') ? ta[..ta.IndexOf('@')] : TestAccount(store.Read());
+                if (chosen.Length == 0 || string.Equals(chosen, primaryName, StringComparison.OrdinalIgnoreCase)) identity = null;
+                else if (store.Read().Identities.All(i => i.Name != chosen)) { errors.Add($"Identiteten «{chosen}» finnes ikke. Legg den til under Oppsett › Identiteter."); break; }
+                else identity = chosen;
+            }
+            var checks = step.Checks.Select((c, i) => c with { Enabled = e.Checks![i] }).ToList();
+            foreach (var add in e.AddChecks ?? [])
+            {
+                if (!Enum.TryParse<E2eCheckKind>(add.Kind, out var kind) || kind is E2eCheckKind.Status or E2eCheckKind.NoGraphQlErrors && checks.Any(c => c.Check.Kind == kind))
+                { errors.Add($"Sjekken «{add.Kind}» kan ikke legges til i steget «{step.Step.Name}»."); continue; }
+                var path = (add.Path ?? "").Trim();
+                if (kind is not (E2eCheckKind.Status or E2eCheckKind.NoGraphQlErrors) && !Regex.IsMatch(path, @"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\d+\])*$"))
+                { errors.Add($"Skriv en JSON-sti for sjekken (for eksempel data.barn.birkId) i steget «{step.Step.Name}»."); continue; }
+                var expected = (add.Expected ?? "").Trim();
+                if (kind is E2eCheckKind.EqualsValue or E2eCheckKind.CountEquals && expected.Length == 0)
+                { errors.Add($"Sjekken «{path}» trenger en forventet verdi (for eksempel {{input:child.birkId}})."); continue; }
+                if (kind is E2eCheckKind.EqualsValue && !expected.StartsWith('{'))
+                { errors.Add($"Forventet verdi for «{path}» må komme fra Test Data eller et tidligere steg ({{input:…}} eller {{var:…}}), aldri en verdi skrevet inn."); continue; }
+                if (kind is E2eCheckKind.CountEquals && !int.TryParse(expected, out _)) { errors.Add($"Antallet for «{path}» må være et tall."); continue; }
+                var label = add.Label is { Length: > 0 } l ? l.Trim() : null;
+                checks.Add(new HeadlessE2eDraftCheck(new E2eCheck(kind, path.Length > 0 ? path : null, expected.Length > 0 ? expected : null, label), true, "Lagt til av testeren"));
+            }
             steps.Add(step with
             {
-                Step = step.Step with { Name = stepName.Length > 0 ? stepName : step.Step.Name },
-                Checks = [.. step.Checks.Select((c, i) => c with { Enabled = e.Checks![i] })],
+                Step = step.Step with { Name = stepName.Length > 0 ? stepName : step.Step.Name, Expect = expect, Identity = identity },
+                Checks = checks,
             });
         }
         if (steps.Count == 0 && errors.Count == 0 && record.Draft.Integration is null) errors.Add("En flyt må ha minst ett steg. Slett flyten i stedet.");
@@ -350,12 +412,16 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         if (view.Problems.Count > 0) return new(false, "Flyten kan ikke godkjennes ennå.", view, view.Problems);
         if (view.IsIntegration && !request.ConfirmCreatesData)
             return new(false, "Bekreft at flyten oppretter data.", view, ["Kryss av for «Denne flyten oppretter data» for å godkjenne en integrasjonsflyt."]);
-        var draft = view.State == HeadlessE2eFlowState.Utdatert ? HeadlessE2eFlowRules.AcceptNewest(record.Draft, CallsOf(record.ProfileId)) : record.Draft;
+        // Never approved silently over a changed operation: «Oppdater fra nyeste kall» shows the difference and makes the flow an Utkast first.
+        if (view.State == HeadlessE2eFlowState.Utdatert)
+            return new(false, "Oppdater fra nyeste kall først.", view, ["Flyten er utdatert. Bruk «Oppdater fra nyeste kall», se forskjellen og godkjenn deretter."]);
+        var draft = record.Draft;
         var now = clock.GetUtcNow();
         store.Update(s => s with
         {
             Flows = [.. s.Flows.Select(f => f.Draft.FlowId == flowId ? f with { Draft = draft, ApprovedBy = by, ApprovedAt = now, ApprovedHash = draft.ContentHash(), UpdatedAt = now } : f)],
         });
+        AddHistory([new(flowId, now, "Godkjent", $"Godkjent av {by}")]);
         return new(true, $"«{view.Name}» er godkjent og genereres neste gang du bruker «Generer og gjennomgå».", FlowView(flowId), []);
     }
 
@@ -391,7 +457,8 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         if (problems.Count > 0) return null;
         var data = new E2eTestDataFile
         {
-            Environments = new(StringComparer.Ordinal) { [EnvironmentKey(s.Target!)] = new(s.Target!.Name, s.Target.Type, s.Target.FrontendUrl.Trim(), s.Target.ApiBaseUrl.Trim(), account) },
+            Environments = new(StringComparer.Ordinal) { [EnvironmentKey(s.Target!)] = new(s.Target!.Name, s.Target.Type, s.Target.FrontendUrl.Trim(), s.Target.ApiBaseUrl.Trim(), account,
+                Identities(s, approved)) },
             Inputs = values,
             Altinn = approved.Any(f => f.Integration is not null) ? AltinnTarget() : null,
         };
@@ -438,7 +505,8 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
             .Where(x => x.state != HeadlessE2eFlowState.Godkjent)
             .Select(x => $"{x.r.Draft.Name}: {(x.state == HeadlessE2eFlowState.Utdatert ? "Utdatert" : "Utkast")} – godkjenn flyten under Flyter for å generere den.")];
 
-    public Task<HeadlessE2eSendResult> SendAsync(HeadlessE2eSendRequest request, CancellationToken ct) => writer.SendAsync(request, ct);
+    /// <summary>«Godkjenn og send»: only after «Sjekk før sending» passed for this preview (<see cref="SendCheckedAsync"/>).</summary>
+    public Task<HeadlessE2eSendResult> SendAsync(HeadlessE2eSendRequest request, CancellationToken ct) => SendCheckedAsync(request, ct);
 
     // ── Resultater ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -452,10 +520,17 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         if (preview.Status != TestResultImportStatus.Valid) return new(false, $"Filen ble ikke importert: {preview.Error}", null);
         var run = HeadlessE2eResultMapper.Map(preview, Flows, RepositoryName(store.Read().RepositoryUrl), clock.GetUtcNow(), HeadlessE2eResultMapper.TrxTextMessages(bytes));
         store.Update(s => s with { Runs = [run, .. s.Runs] });
+        AddHistory(run.Flows.Where(f => f.Message != HeadlessE2eResultMapper.NotInFile).Select(f => new HeadlessE2eHistoryEvent(f.FlowId, run.ImportedAt, "Resultat",
+            $"Resultat importert ({run.FileName}): {StatusText(f.Status)}")));
         return new(true, $"Importert: {run.Flows.Count(f => f.Status != HeadlessE2eStatus.IkkeKjort || f.Message != HeadlessE2eResultMapper.NotInFile)} flyt(er) fra {run.FileName}.", run);
     }
 
-    public IReadOnlyList<HeadlessE2eRunView> Runs() => store.Read().Runs;
+    public IReadOnlyList<HeadlessE2eRunView> Runs()
+    {
+        var s = store.Read();
+        var links = Links(s.RepositoryUrl);
+        return [.. s.Runs.Select(r => r with { Flows = [.. r.Flows.Select(f => WithFix(f, links))] })];
+    }
 
     // ── Oversikt ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -463,14 +538,19 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
     {
         var s = store.Read();
         var latest = s.Runs.FirstOrDefault();
+        var links = Links(s.RepositoryUrl);
+        var prerequisites = HeadlessE2ePrerequisites.Build(s, gitInstallation(), TestAccount(s), Records().Any(r => r.Draft.Integration is not null) ? Integration(s) : null)
+            .Concat(MorePrerequisites(s)).ToList();
         return new HeadlessE2eOverview
         {
-            Prerequisites = HeadlessE2ePrerequisites.Build(s, gitInstallation(), TestAccount(s), Records().Any(r => r.Draft.Integration is not null) ? Integration(s) : null),
-            Flows = latest?.Flows ?? [.. Flows.Select(f => new HeadlessE2eFlowResultView(f.FlowId, f.Name, HeadlessE2eStatus.IkkeKjort, null, "Ingen resultater importert ennå.", [])
+            Prerequisites = prerequisites,
+            Flows = latest?.Flows.Select(f => WithFix(f, links)).ToList() ?? [.. Flows.Select(f => new HeadlessE2eFlowResultView(f.FlowId, f.Name, HeadlessE2eStatus.IkkeKjort, null, "Ingen resultater importert ennå.", [])
             {
                 IsIntegration = f.Integration is not null, Coverage = f.Integration is { } i ? HeadlessE2eResultMapper.CoverageText(i) : null,
             })],
-            LatestRun = latest, LastSend = s.LastSend, PreviewWaiting = writer.Prepared is not null, GenerationProblems = GenerationProblems(), BirkNextVersion = BirkNextVersion,
+            LatestRun = latest is null ? null : latest with { Flows = [.. latest.Flows.Select(f => WithFix(f, links))] },
+            LastSend = s.LastSend, PreviewWaiting = writer.Prepared is not null, GenerationProblems = GenerationProblems(), BirkNextVersion = BirkNextVersion,
+            NextStep = NextStep(s, prerequisites, links), SourceGroups = SourceGroups(s), Links = links, PipelineCreated = s.PipelineCreatedAt is not null || s.Runs.Count > 0,
         };
     }
 
