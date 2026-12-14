@@ -14,6 +14,7 @@ public sealed class GeneratedDocumentationController(GeneratedDocumentationDiagn
     private const int MaxAuthoredCharacters = 2 * 1024 * 1024;
 
     [HttpPost("run")]
+    [BirkNext.Api.Filters.ProductionNotShown] // a read-only diagnostic of a stored snapshot: nothing in it is sent back
     [RequestSizeLimit(12 * 1024 * 1024)]
     public async Task<ActionResult<GeneratedDocumentationDiagnosticRun>> Run([FromBody] GeneratedDocumentationDiagnosticRequest? request, CancellationToken cancellationToken)
     {

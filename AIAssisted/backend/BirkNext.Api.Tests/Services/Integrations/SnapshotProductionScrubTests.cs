@@ -82,12 +82,22 @@ public sealed class SnapshotProductionScrubTests
     /// <summary>The full analysis an upload stores (every section: architecture, domains, technology coverage, documentation …).</summary>
     private static IqrSourceSnapshot Stored()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var bytes = IqrSourceEvidenceTests.Zip(Files);
+        using var db = NewDb();
+        return StoreAsync(new IqrSourceStore(db)).GetAwaiter().GetResult();
+    }
+
+    internal static AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+    /// <summary>Analyzes and stores the synthetic «shop» project (qa + production) in <paramref name="store"/>, as an upload does.</summary>
+    internal static Task<IqrSourceSnapshot> StoreAsync(IqrSourceStore store, params (string Path, string Content)[] extra)
+    {
+        var bytes = IqrSourceEvidenceTests.Zip([.. Files, .. extra]);
         var validation = IqrSourceArchiveReader.ReadDetailed("shop.zip", bytes);
         validation.IsValid.Should().BeTrue();
-        return new IqrSourceStore(db).AnalyzeValidatedAsync(null, IqrSourceStore.SourceAnalysisOwner, "shop.zip", bytes, validation.Workspace!).GetAwaiter().GetResult();
+        return store.AnalyzeValidatedAsync(null, IqrSourceStore.SourceAnalysisOwner, "shop.zip", bytes, validation.Workspace!);
     }
+
+    internal static IReadOnlyList<string> LeaksIn(string json) => Leaks(json);
 
     private static readonly Lazy<IqrSourceSnapshot> Snapshot = new(Stored);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);

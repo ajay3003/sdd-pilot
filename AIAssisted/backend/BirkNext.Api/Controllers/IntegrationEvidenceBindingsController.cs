@@ -18,6 +18,7 @@ public sealed class IntegrationEvidenceBindingsController(IIntegrationEvidenceBi
     /// <summary>The configuration values the integration's bound snapshot declares (semantic key, value, provenance, agreement/conflict), for
     /// consumers that offer them as suggestions. Unbound: no values — the newest snapshot never stands in. Read-only; nothing is applied.</summary>
     [HttpGet("{integrationId}/configuration-values")]
+    [BirkNext.Api.Filters.ProductionNotShown] // values become suggestions: production is never offered (2026-12-14)
     public async Task<ActionResult<IntegrationSourceConfiguration>> ConfigurationValues(string integrationId, [FromQuery] string environmentId,
         [FromServices] IqrSourceStore store, CancellationToken ct)
     {
@@ -26,7 +27,8 @@ public sealed class IntegrationEvidenceBindingsController(IIntegrationEvidenceBi
         if (binding is null) return Ok(new IntegrationSourceConfiguration(integrationId, null, []));
         var snapshot = await store.FindSourceAnalysisAsync(binding.SnapshotId, ct);
         return Ok(new IntegrationSourceConfiguration(integrationId, binding,
-            BirkNext.SourceDomains.SourceConfigurationResolver.Resolve(BirkNext.Api.Services.SourceAnalysis.Evidence.SourceConfigurationValueCollector.Values(snapshot?.EvidenceDomains))));
+            BirkNext.SourceDomains.SourceConfigurationResolver.Resolve(BirkNext.Api.Services.SourceAnalysis.Evidence.SourceConfigurationValueCollector.Values(snapshot?.EvidenceDomains)
+                .Where(v => v.Environment != BirkNext.SourceDomains.SourceEnvironmentRole.Production))));
     }
 
     [HttpGet]
