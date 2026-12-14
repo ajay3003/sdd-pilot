@@ -71,6 +71,39 @@ public sealed class ScenarioDiscoveryScopeTests
         _cache.Latest("m2lb")!.DiscoveryId.Should().Be("old", "unscoped readers keep working");
     }
 
+    private static ScenarioDiscoveryResult Stored(string id, string scope, int minutes, params string[] sources) => new()
+    {
+        DiscoveryId = id, ProjectKey = "m2lb", SelectionScope = scope, ModuleScopeRule = DiscoveryModuleScope.Rule,
+        DiscoveredAt = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero).AddMinutes(minutes),
+        Basis = new DiscoverySourceBasis
+        {
+            Kind = DiscoveryBasisKind.Current, ApplicationKey = "m2lb",
+            Members = [.. sources.Select(s => new DiscoverySourceMember { RepositoryKey = s, SnapshotId = Guid.NewGuid(), ContentFingerprint = "content-" + s })],
+        },
+    };
+
+    [Fact]
+    public async Task A_selections_result_over_an_older_source_basis_is_not_returned_as_current()
+    {
+        // 2026-12-14 full Playwright run: SkoleService spec 001 was discovered before M2LB.Common was imported; after the import the project's
+        // discoveries read M2LB + M2LB.Common, but choosing spec 001 again showed the old result, and the case added from it was flagged changed.
+        const string spec = "skoleservice|skoleservice/specs/001/spec.md";
+        _cache.Store(Stored("old-spec", spec, 0, "m2lb"));
+        _cache.Store(Stored("newer-module", "skoleservice|*", 10, "m2lb", "m2lb.common"));
+        (await Service().LastAsync("m2lb", null, default, spec)).Should().BeNull("the selection is discovered again over the current sources");
+        _cache.Store(Stored("new-spec", spec, 11, "m2lb", "m2lb.common"));
+        (await Service().LastAsync("m2lb", null, default, spec))!.DiscoveryId.Should().Be("new-spec");
+    }
+
+    [Fact]
+    public async Task A_selections_result_over_the_same_sources_is_kept_when_another_selection_is_newer()
+    {
+        const string spec = "skoleservice|skoleservice/specs/001/spec.md";
+        _cache.Store(Stored("spec", spec, 0, "m2lb", "m2lb.common"));
+        _cache.Store(Stored("other-module", "hendelseadapter|*", 10, "m2lb", "m2lb.common"));
+        (await Service().LastAsync("m2lb", null, default, spec))!.DiscoveryId.Should().Be("spec", "same sources: switching back never rediscovers");
+    }
+
     [Fact]
     public async Task Repeating_a_discovery_for_the_same_selection_adds_no_second_result()
     {

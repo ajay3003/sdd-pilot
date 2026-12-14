@@ -268,7 +268,7 @@ public sealed class ScenarioDiscoveryCache
         return latest is null || latest.DiscoveryId == complete.DiscoveryId || SameSource(latest, complete) ? complete : latest;
     }
 
-    private static bool SameSource(ScenarioDiscoveryResult a, ScenarioDiscoveryResult b) =>
+    internal static bool SameSource(ScenarioDiscoveryResult a, ScenarioDiscoveryResult b) =>
         a.SnapshotKey == b.SnapshotKey && (a.Basis is null || b.Basis is null || ScenarioDiscoveryStore.Content(a.Basis).SetEquals(ScenarioDiscoveryStore.Content(b.Basis)));
 
     /// <summary>The newest current result of an application (over every import of it).</summary>
@@ -412,7 +412,13 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
         {
             // Only a result computed for this exact module + specification (2026-11-25): another selection's scenarios are never returned as current.
             var scoped = cache.LatestForScope(key, scope) ?? (store is not null ? await store.FindScopedAsync(key, scope, ct) : null);
-            return scoped;
+            if (scoped is null) return null;
+            // 2026-12-14: never a selection's result over an OLDER source basis. When the project's newest current discovery read other sources
+            // (a component imported since, another version made the baseline), the selection's old result is not current: its scenario ids
+            // belong to the old basis, so a case prepared from it was flagged «Kildegrunnlaget er endret» at once and could not be approved.
+            // Null makes the page discover the selection again (the same rule as the plan's own comparison, TestPlanSuggestionService.CurrentFor).
+            if (store is not null) await store.RestoreAsync(key, null, ct);
+            return cache.Latest(key) is { } newest && newest.DiscoveredAt > scoped.DiscoveredAt && !ScenarioDiscoveryCache.SameSource(newest, scoped) ? null : scoped;
         }
         if (store is not null) await store.RestoreAsync(key, snapshotId?.ToString(), ct);
         return cache.Latest(key, snapshotId?.ToString());
