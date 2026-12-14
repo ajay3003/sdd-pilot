@@ -178,6 +178,31 @@ public sealed class ResilienceReviewPageTests : BunitContext
         messaging.QuerySelector("[data-testid=rs-layer-why]")!.TextContent.Should().Be(ResiliencePresentation.MessagingReviewHidden);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_Gateway_Review_link_works_only_while_Gateway_Review_is_visible(bool visible)
+    {
+        // 2026-12-14: the gateway layer comes from Gateway Review (GatewayResilienceFactSource); its link follows Feature Visibility.
+        var gateway = new ResilienceFactSet(ResilienceLayer.Gateway, ResilienceSourceState.Reviewed, null, [], new("Gateway Review", "gateway-review", true));
+        _result = Result() with { Layers = [gateway, .. Result().Layers.Where(l => l.Layer != ResilienceLayer.Gateway)] };
+        _features.ApplyLocalFlags(new FeatureVisibilityDto { GatewayReview = visible });
+        var page = Page();
+        page.WaitForAssertion(() => page.Find("[data-testid=rs-page]").GetAttribute("data-state").Should().Be("ready"));
+        var layer = page.Find("[data-testid=rs-layer][data-layer=Gateway]");
+        var link = layer.QuerySelector("[data-testid=rs-layer-link]")!;
+        if (visible)
+        {
+            link.HasAttribute("data-available").Should().BeFalse("Gateway Review is visible, so its link works");
+            link.GetAttribute("href").Should().Be("gateway-review");
+        }
+        else
+        {
+            link.GetAttribute("data-available").Should().Be("false");
+            layer.QuerySelector("[data-testid=rs-layer-why]")!.TextContent.Should().Be(ResiliencePresentation.GatewayReviewHidden);
+        }
+    }
+
     [Fact]
     public void Without_a_snapshot_it_asks_for_source_and_is_not_ready()
     {

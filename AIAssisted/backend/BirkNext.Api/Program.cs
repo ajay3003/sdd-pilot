@@ -853,7 +853,9 @@ builder.Services.AddScoped<BirkNext.Api.Services.PipelineReview.DeliveryEvidence
 // 2026-12-14 Resilience overview: one adapter per layer. Messaging comes from Messaging Review (the same review builder and cache entry);
 // Gateway is a stub («Not reviewed yet») until Gateway Review is wired: replace the stub registration with the real source then.
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.HttpResilienceFactSource>();
-builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource, BirkNext.Resilience.GatewayResilienceFactSourceStub>();
+// 2026-12-14: the Gateway layer comes from Gateway Review (routes, timeouts and health checks from source; the stub is gone).
+builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
+    new BirkNext.Api.Services.Resilience.GatewayResilienceFactSource(sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 builder.Services.AddSingleton<BirkNext.Resilience.IResilienceFactSource>(sp =>
     new BirkNext.Api.Services.Resilience.MessagingResilienceFactSource(sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()));
 builder.Services.AddScoped<BirkNext.Api.Services.Resilience.IResilienceReviewService, BirkNext.Api.Services.Resilience.ResilienceReviewService>();

@@ -13,7 +13,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// StockService → BankService, with a custom pipeline, the standard handler, Polly v7, a client without resilience and a production
 /// appsettings; example.test hosts; zipped in memory, never into testdata) through the Source Analysis upload, then: the table per service
 /// with QA values first, the paths with their worst-case wait or «can't compute», the findings (stacked retries, timeout order, no timeout,
-/// retried POST), Gateway «not reviewed» with the reason, Messaging read from Messaging Review, production never on the page, no horizontal scroll at 1440 and
+/// retried POST), the Gateway layer read from Gateway Review (2026-12-14: the Proxy's routes, so whole paths are computed), Messaging read from Messaging Review, production never on the page, no horizontal scroll at 1440 and
 /// 390 px, no flicker, screenshots. No environment is contacted: only BirkNext's own API is called.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
@@ -102,7 +102,9 @@ public sealed class ResilienceOverviewWorkflowTests(ITestOutputHelper output) : 
                 await Assertions.Expect(stock.Locator("[data-testid=rs-timeout]")).ToContainTextAsync("not configured here");
                 var bank = page.Locator("[data-testid=rs-service][data-service=PaymentService] [data-testid=rs-dependency][data-dependency=BankService]");
                 await Assertions.Expect(bank.Locator("[data-testid=rs-breaker]")).ToContainTextAsync("standard handler, defaults not shown");
-                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Gateway]")).ToContainTextAsync("Not reviewed yet: Gateway Review not available.");
+                // 2026-12-14: the gateway layer comes from Gateway Review (the Proxy's two routes); its link works while Gateway Review is visible.
+                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Gateway]")).ToHaveAttributeAsync("data-state", "Reviewed");
+                await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Gateway] [data-testid=rs-layer-link]")).Not.ToHaveAttributeAsync("data-available", "false");
                 // Messaging comes from Messaging Review: this shop has no messaging, so the layer is read and says so; its link works.
                 await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Messaging]")).ToContainTextAsync("No messaging framework was found");
                 await Assertions.Expect(page.Locator("[data-testid=rs-layer][data-layer=Messaging] [data-testid=rs-layer-link]")).Not.ToHaveAttributeAsync("data-available", "false");
@@ -130,12 +132,13 @@ public sealed class ResilienceOverviewWorkflowTests(ITestOutputHelper output) : 
                 await page.Locator("[data-testid=rs-tab-paths]").ClickAsync();
                 var chains = page.Locator("[data-testid=rs-chain]");
                 await Assertions.Expect(chains.First).ToBeVisibleAsync(new() { Timeout = 10000 });
-                await Assertions.Expect(page.Locator("[data-testid=rs-chain][data-computed=false]").First).ToContainTextAsync("can't compute");
-                await Assertions.Expect(page.Locator("[data-testid=rs-paths-assumed]")).ToContainTextAsync("Gateway Review");
-                // Without Gateway Review the whole wait stays unknown, but the part from the first service on is computed where it can be.
-                (await page.Locator("[data-testid=rs-chain][data-computed=true]").CountAsync()).Should().Be(0, "the Proxy is not reviewed");
-                await Assertions.Expect(page.Locator("[data-testid=rs-chain][data-service-computed=true]", new() { HasText = "StockService" }).First)
-                    .ToContainTextAsync("From StockService on, the wait is at most");
+                // 2026-12-14: with Gateway Review the paths start at the Proxy's routes and the whole wait is computed: the orders route's 30 s
+                // timeout bounds every path through OrderService; the stock route has none, so YARP's 100 s activity default bounds it.
+                await Assertions.Expect(page.Locator("[data-testid=rs-paths-assumed]")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.Locator("[data-testid=rs-chain][data-computed=true]", new() { HasText = "OrderService" }).First)
+                    .ToContainTextAsync("Worst case the user waits");
+                await Assertions.Expect(page.Locator("[data-testid=rs-chain][data-computed=true]", new() { HasText = "StockService" }).First)
+                    .ToContainTextAsync("Worst case the user waits");
                 await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "resilience-paths-1440.png"), FullPage = true });
                 return $"{await chains.CountAsync()} paths; {(await StableRender.AssertStableAsync(page, "Resilience paths"))}";
             });

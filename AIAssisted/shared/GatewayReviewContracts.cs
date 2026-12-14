@@ -74,6 +74,12 @@ public sealed record GatewayRoute
     public string? RateLimiterPolicy { get; init; }
     /// <summary>A route timeout (Timeout) or timeout policy (TimeoutPolicy), or the cluster's ActivityTimeout; null = none configured.</summary>
     public string? Timeout { get; init; }
+    /// <summary>2026-12-14 (Resilience): the route's own Timeout as written («00:00:30»), apart from <see cref="Timeout"/>'s fallbacks.</summary>
+    public string? RouteTimeout { get; init; }
+    /// <summary>2026-12-14 (Resilience): a named request-timeout policy (TimeoutPolicy); its value is set in code.</summary>
+    public string? TimeoutPolicy { get; init; }
+    /// <summary>2026-12-14 (Resilience): the cluster's HttpRequest:ActivityTimeout («00:01:00»); null = YARP's default (100 s).</summary>
+    public string? ActivityTimeout { get; init; }
     public string? Retries { get; init; }
     public int? Order { get; init; }
     public long? MaxRequestBodySize { get; init; }

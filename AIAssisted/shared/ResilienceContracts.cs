@@ -10,7 +10,8 @@ namespace BirkNext.Resilience;
 //   Gateway   — the reverse proxy's route timeouts, retries and health checks: Gateway Review's facts.
 //   Messaging — per-endpoint retry, dead-letter and outbox: Messaging Review's facts (shared/MessagingResilienceFacts.cs).
 // Each layer reaches the overview through one small adapter, IResilienceFactSource. Messaging comes from Messaging Review
-// (MessagingResilienceFactSource in the backend); Gateway is a stub here that says «Not reviewed yet» until Gateway Review is wired. Every
+// (MessagingResilienceFactSource in the backend), Gateway from Gateway Review (GatewayResilienceFactSource, 2026-12-14); the stub below is
+// what a BirkNext without Gateway Review would say, and what the overview falls back to when no gateway set is given. Every
 // fact keeps file:line; values nobody configured are null («not configured here»), values BirkNext cannot see are a gap with the reason
 // (standard handler defaults, configuration it cannot resolve). Production is never part of a fact set.
 // Pure contracts: no I/O.
@@ -164,7 +165,7 @@ public sealed class HttpResilienceFactSource : IResilienceFactSource
     }
 }
 
-/// <summary>The gateway layer until Gateway Review is wired: nothing, and why.</summary>
+/// <summary>The gateway layer without Gateway Review: nothing, and why (the overview's fallback note; tests use it for «not reviewed»).</summary>
 public sealed class GatewayResilienceFactSourceStub : IResilienceFactSource
 {
     public const string Note = "Not reviewed yet: Gateway Review not available.";

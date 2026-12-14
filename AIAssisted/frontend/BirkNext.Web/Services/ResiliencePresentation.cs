@@ -55,10 +55,15 @@ public static class ResiliencePresentation
     };
 
     public const string MessagingReviewHidden = "Messaging Review is turned off in System Settings › Feature Visibility.";
+    public const string GatewayReviewHidden = "Gateway Review is turned off in System Settings › Feature Visibility.";
 
-    /// <summary>A layer's review link as the page shows it: Messaging Review's link works only while Messaging Review is visible.</summary>
-    public static ResilienceToolLink? ToolLink(ResilienceToolLink? tool, FeatureVisibilityService features) =>
-        tool is { Available: true, Route: "messaging-review" } && !features.MessagingReview ? tool with { Available = false, UnavailableReason = MessagingReviewHidden } : tool;
+    /// <summary>A layer's review link as the page shows it: Messaging Review's and Gateway Review's links work only while that page is visible.</summary>
+    public static ResilienceToolLink? ToolLink(ResilienceToolLink? tool, FeatureVisibilityService features) => tool switch
+    {
+        { Available: true, Route: "messaging-review" } when !features.MessagingReview => tool with { Available = false, UnavailableReason = MessagingReviewHidden },
+        { Available: true, Route: "gateway-review" } when !features.GatewayReview => tool with { Available = false, UnavailableReason = GatewayReviewHidden },
+        _ => tool,
+    };
 
     public static CheckState LayerState(ResilienceFactSet? set) => set?.State switch
     {

@@ -88,6 +88,18 @@ chosen environment, or the latest run has failures. One pill + one card, never g
   `POST api/gateway-review/story-impact`. Example: a story that changes `M2LB.Common` → «Run Proxy røyktest in QA (Gateway Review › Checks)
   before closing the story. Latest check: …».
 
+## Resilience (Gateway layer)
+
+`GatewayResilienceFactSource : IResilienceFactSource` (backend, replaces the stub) builds the snapshot's review with `GatewayReviewBuilder`
+(cached per snapshot) and gives Verktøy › Resilience one fact per environment, cluster and timeout setting (routes that share both are one
+fact): the service the cluster reaches (by cluster, route or API-area name, then the destination host, as the HTTP layer maps clients), the
+route's `Timeout` or the code's default request timeout as the total, the cluster's `HttpRequest:ActivityTimeout` per try (YARP's 100 s default
+when unset, said in a note), no retries (YARP does not retry), 504 on a timeout, the health check as a note, file:line evidence. A named
+`TimeoutPolicy` or a timeout written in code that is not a fixed duration is a gap. A gateway configured only in its base file applies in every
+environment («*»). With routes read, the Paths tab starts at the routes and computes the whole Frontend › Proxy › service wait when every hop
+is known; a gateway whose routes are built in code stays «not available», and the paths stay assumed. The «Open Gateway Review» link follows
+Feature Visibility.
+
 ## Feature Visibility
 
 Key `GatewayReview` (default on) in System Settings › Feature Visibility, like the other Verktøy tools. Off: no menu entry, not in All

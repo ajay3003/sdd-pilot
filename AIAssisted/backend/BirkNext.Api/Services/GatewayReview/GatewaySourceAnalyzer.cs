@@ -105,8 +105,12 @@ public static class GatewaySourceAnalyzer
             Entry? C(string name) => clusterId is null ? null : values.TryGetValue(c + name, out var e) ? e : null;
             var destinations = clusterId is null ? [] : values.Where(kv => kv.Key.StartsWith(c + "Destinations:", StringComparison.OrdinalIgnoreCase) && kv.Key.EndsWith(":Address", StringComparison.OrdinalIgnoreCase) && kv.Value.Value is { Length: > 0 })
                 .Select(kv => new GatewayDestination(kv.Key[(c.Length + "Destinations:".Length)..^":Address".Length], kv.Value.Value!, new(kv.Value.File, kv.Value.Line, $"Destination {kv.Value.Value}"))).ToList();
-            var timeout = Get("Timeout") ?? Get("TimeoutPolicy") ?? C("HttpRequest:ActivityTimeout");
+            var routeTimeout = Get("Timeout");
+            var timeoutPolicy = Get("TimeoutPolicy");
+            var activity = C("HttpRequest:ActivityTimeout");
+            var timeout = routeTimeout ?? timeoutPolicy ?? activity;
             Ev(timeout, $"Timeout {timeout?.Value}");
+            if (activity is not null && !ReferenceEquals(activity, timeout)) Ev(activity, $"ActivityTimeout {activity.Value}");
             var active = True(C("HealthCheck:Active:Enabled"));
             var passive = True(C("HealthCheck:Passive:Enabled"));
             Ev(C("HealthCheck:Active:Enabled"), "Active health check");
@@ -123,7 +127,8 @@ public static class GatewaySourceAnalyzer
                 Methods = [.. Items("Match:Methods").Select(e => e.Value!.ToUpperInvariant())],
                 Hosts = [.. Items("Match:Hosts").Select(e => e.Value!)],
                 Destinations = destinations, AuthorizationPolicy = Blank(policy?.Value), CorsPolicy = Blank(cors?.Value), RateLimiterPolicy = Blank(rate?.Value),
-                Timeout = Blank(timeout?.Value), Order = int.TryParse(Get("Order")?.Value, out var order) ? order : null,
+                Timeout = Blank(timeout?.Value), RouteTimeout = Blank(routeTimeout?.Value), TimeoutPolicy = Blank(timeoutPolicy?.Value),
+                ActivityTimeout = Blank(activity?.Value), Order = int.TryParse(Get("Order")?.Value, out var order) ? order : null,
                 MaxRequestBodySize = long.TryParse(size?.Value, out var max) ? max : null, Transforms = transforms, Health = health,
                 SessionAffinity = True(C("SessionAffinity:Enabled")) ? C("SessionAffinity:Policy")?.Value ?? "Enabled" : null,
                 LoadBalancing = Blank(C("LoadBalancingPolicy")?.Value), Evidence = evidence,
