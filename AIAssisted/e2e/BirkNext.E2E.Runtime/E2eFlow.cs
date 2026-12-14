@@ -41,6 +41,11 @@ public enum E2eCheckKind
     /// SkoleService's <c>readable: false</c>): Blokkert (rolle, <see cref="E2eCheck.Label"/> names the access), never Feilet and never Bestått.
     /// </summary>
     Readable,
+    /// <summary>
+    /// 2026-12-14 (Testflyt, «felt fraværende: &lt;sti&gt;»): the field is NOT in the answer at all (absent or JSON null). Stricter than
+    /// <see cref="AbsentOrMasked"/>: a masked value is still there and fails. The value is never written: a failure says only «feltet finnes».
+    /// </summary>
+    Absent,
 }
 
 /// <summary>
@@ -51,7 +56,10 @@ public enum E2eCheckKind
 /// (<see cref="E2eCheckKind.AbsentOrMasked"/>). 401 and gateway errors (502/503/504) stay Blokkert in every kind.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum E2eExpectKind { Denied, NotFoundOrEmpty, HiddenOrDenied }
+public enum E2eExpectKind { Denied, NotFoundOrEmpty, HiddenOrDenied,
+    /// <summary>2026-12-14 (Testflyt, «ikke 5xx»): any answer below 500 is Bestått (a refusal or an empty answer included, and the step's checks
+    /// are run on a 2xx); a 5xx is Feilet. 401 and gateway errors (502/503/504) stay Blokkert, as in every kind.</summary>
+    NotServerError }
 
 public sealed record E2eExpect(E2eExpectKind Kind, int? Status = null)
 {
@@ -60,6 +68,7 @@ public sealed record E2eExpect(E2eExpectKind Kind, int? Status = null)
     {
         E2eExpectKind.Denied => Status is { } s ? $"Forventer nektet ({s})" : "Forventer nektet (403 eller 404)",
         E2eExpectKind.NotFoundOrEmpty => "Forventer 404 eller tomt svar, aldri 5xx",
+        E2eExpectKind.NotServerError => "Forventer ikke 5xx (alt under 500 er bestått)",
         _ => "Forventer skjult eller nektet (403/404, eller feltene mangler)",
     };
 }
@@ -85,6 +94,7 @@ public sealed record E2eCheck(E2eCheckKind Kind, string? Path = null, string? Ex
         E2eCheckKind.EqualsValue => $"{Path} er {Expected}",
         E2eCheckKind.AbsentOrMasked => $"{Path} mangler eller er skjermet",
         E2eCheckKind.Readable => $"{Path} er true (tilgang til posten)",
+        E2eCheckKind.Absent => $"{Path} er fraværende",
         _ => Kind.ToString(),
     };
 }

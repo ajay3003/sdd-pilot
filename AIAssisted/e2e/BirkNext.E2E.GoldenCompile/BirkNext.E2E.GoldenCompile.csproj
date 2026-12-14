@@ -27,6 +27,8 @@
     <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\FromSavedCalls\tests\Flows\*.cs" Link="FromSavedCalls\%(Filename)%(Extension)" />
     <!-- Integration flows (2026-12-14): the shipped Skolenærvær flow (the golden Barneprofil copy in Integration/ is the same class, so only the integration test). -->
     <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\Integration\tests\Flows\SkolenaervaerRapportTests.cs" Link="Integration\%(Filename)%(Extension)" />
+    <!-- Testflyt (2026-12-14): a testflyt whose steps refer to Technical Testing cases (Denied 403, «ikke 5xx», «felt fraværende»). -->
+    <Compile Include="..\BirkNext.E2E.Generator.Tests\Golden\FromTestplanCases\tests\Flows\*.cs" Link="FromTestplanCases\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

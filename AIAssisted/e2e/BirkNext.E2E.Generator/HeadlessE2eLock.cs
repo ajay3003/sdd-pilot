@@ -69,6 +69,23 @@ public sealed record HeadlessE2eLockFlow
     /// <summary>«Integrasjon» for an integration flow (run nightly only); not written for read flows.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Category { get; init; }
+    /// <summary>2026-12-14 (Testflyt): the Technical Testing cases the flow's steps refer to, with the content hash each step was made from.
+    /// Not written for a flow without references, so such flows keep their lock bytes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<HeadlessE2eCaseReference>? Cases { get; init; }
+}
+
+/// <summary>
+/// 2026-12-14 (Testflyt): a step that refers to a Technical Testing case («steg 2 = US51990-01»): the step number, the case's stable id (or its
+/// id when it has none), the testplan, and the SHA-256 of the case content the step was made from. A later change to the case makes the flow
+/// «Utdatert» in BirkNext; the lock shows which case version the generated test holds.
+/// </summary>
+public sealed record HeadlessE2eCaseReference
+{
+    public int Step { get; init; }
+    public string CaseId { get; init; } = "";
+    public string Plan { get; init; } = "";
+    public string ContentHash { get; init; } = "";
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -89,7 +106,8 @@ public sealed record HeadlessE2eFlowChange(string FlowId, string Name, HeadlessE
     {
         HeadlessE2eChangeKind.Added => "lagt til",
         HeadlessE2eChangeKind.Changed => "endret",
-        HeadlessE2eChangeKind.Removed => "fjernet",
+        // 2026-12-14 (Testflyt): a flow leaves M2lbE2eTests only through a generation, and the review says so in these words.
+        HeadlessE2eChangeKind.Removed => "flyt fjernet",
         _ => "uendret",
     };
 }

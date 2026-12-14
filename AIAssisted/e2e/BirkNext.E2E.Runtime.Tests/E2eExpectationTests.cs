@@ -67,6 +67,42 @@ public sealed class E2eExpectationTests
         crash.Steps[0].Detail.Should().Contain("fikk 500").And.Contain("aldri gi serverfeil");
     }
 
+    /// <summary>2026-12-14 (Testflyt, «ikke 5xx»): every answer below 500 passes, a server error fails; 401 and gateway errors stay Blokkert.</summary>
+    [Fact]
+    public async Task Not_a_server_error_passes_below_500_and_fails_on_500_with_401_and_gateway_errors_still_Blokkert()
+    {
+        var expect = new E2eExpect(E2eExpectKind.NotServerError);
+        var none = new List<E2eCheck>();
+        (await RunAsync(One(expect, none), HttpStatusCode.Forbidden)).Outcome.Should().Be(E2eOutcome.Passed);
+        (await RunAsync(One(expect, none), HttpStatusCode.NotFound)).Outcome.Should().Be(E2eOutcome.Passed);
+        (await RunAsync(One(expect, none), HttpStatusCode.BadRequest)).Outcome.Should().Be(E2eOutcome.Passed);
+        var crash = await RunAsync(One(expect, none), HttpStatusCode.InternalServerError);
+        crash.Outcome.Should().Be(E2eOutcome.Failed);
+        crash.Steps[0].Detail.Should().StartWith("Forventet ikke 5xx, fikk 500");
+        (await RunAsync(One(expect, none), HttpStatusCode.Unauthorized)).Cause.Should().Be(E2eBlockCause.SignIn);
+        (await RunAsync(One(expect, none), HttpStatusCode.GatewayTimeout)).Cause.Should().Be(E2eBlockCause.QaUnreachable);
+        // On a 2xx the step's checks still decide.
+        var absent = new List<E2eCheck> { new(E2eCheckKind.Absent, "data.barn.kommuneNr") };
+        (await RunAsync(One(expect, absent), HttpStatusCode.OK, """{"data":{"barn":{"birkId":"x"}}}""")).Outcome.Should().Be(E2eOutcome.Passed);
+        (await RunAsync(One(expect, absent), HttpStatusCode.OK, """{"data":{"barn":{"kommuneNr":"0301"}}}""")).Outcome.Should().Be(E2eOutcome.Failed);
+    }
+
+    /// <summary>2026-12-14 (Testflyt, «felt fraværende»): absent or null passes; a masked value is still there and fails; the value is never printed.</summary>
+    [Fact]
+    public async Task An_absent_field_check_passes_only_when_the_field_is_not_there_and_never_prints_the_value()
+    {
+        var absent = new List<E2eCheck> { new(E2eCheckKind.NoGraphQlErrors), new(E2eCheckKind.Absent, "data.barn.kommuneNr") };
+        (await RunAsync(One(null, absent), HttpStatusCode.OK, """{"data":{"barn":{"birkId":"x"}}}""")).Outcome.Should().Be(E2eOutcome.Passed);
+        (await RunAsync(One(null, absent), HttpStatusCode.OK, """{"data":{"barn":{"birkId":"x","kommuneNr":null}}}""")).Outcome.Should().Be(E2eOutcome.Passed);
+        (await RunAsync(One(null, absent), HttpStatusCode.OK, """{"data":{"barn":{"birkId":"x","kommuneNr":"****"}}}""")).Outcome.Should().Be(E2eOutcome.Failed);
+        var output = new List<string>();
+        var shown = await RunAsync(One(null, absent), HttpStatusCode.OK, "{\"data\":{\"barn\":{\"kommuneNr\":\"" + Protected + "\"}}}", output: output);
+        shown.Outcome.Should().Be(E2eOutcome.Failed);
+        shown.Steps[0].Detail.Should().Contain("feltet finnes").And.NotContain(Protected);
+        string.Join("\n", output).Should().NotContain(Protected);
+        new E2eCheck(E2eCheckKind.Absent, "data.barn.kommuneNr").Describe().Should().Be("data.barn.kommuneNr er fraværende");
+    }
+
     [Fact]
     public async Task A_Kode_6_7_read_passes_when_denied_or_the_field_is_absent_or_masked_and_never_prints_the_value()
     {

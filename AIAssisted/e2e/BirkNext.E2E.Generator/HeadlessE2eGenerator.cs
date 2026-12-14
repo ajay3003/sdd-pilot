@@ -16,7 +16,13 @@ public sealed record HeadlessE2eGeneratorSettings(string Repository, string Targ
     public static HeadlessE2eGeneratorSettings Default(string birkNextVersion) => new(DefaultRepository, "main", birkNextVersion);
 }
 
-public sealed record HeadlessE2eGeneratorInput(IReadOnlyList<E2eFlow> Flows, E2eTestDataFile TestData, HeadlessE2eGeneratorSettings Settings);
+/// <param name="Cases">2026-12-14 (Testflyt): per flow id, the Technical Testing cases its steps refer to (recorded in the lock and named in the
+/// generated test); null or a missing flow id = no references.</param>
+public sealed record HeadlessE2eGeneratorInput(IReadOnlyList<E2eFlow> Flows, E2eTestDataFile TestData, HeadlessE2eGeneratorSettings Settings,
+    IReadOnlyDictionary<string, IReadOnlyList<HeadlessE2eCaseReference>>? Cases = null)
+{
+    public IReadOnlyList<HeadlessE2eCaseReference> CasesOf(string flowId) => Cases?.GetValueOrDefault(flowId) ?? [];
+}
 
 /// <summary>The repository content: path (forward slashes) → text (LF line endings), plus the lock it ends with.</summary>
 public sealed record HeadlessE2eGeneratedRepository(SortedDictionary<string, string> Files, HeadlessE2eLock Lock);
@@ -110,7 +116,8 @@ public static class HeadlessE2eGenerator
                     if (kind == "var" && !captured.Contains(name)) problems.Add($"Steg {step.Number} bruker variabelen «{name}» før et steg har hentet den.");
                 }
             }
-            if (step.Checks.Count == 0) problems.Add($"Steg {step.Number} har ingen sjekker.");
+            // 2026-12-14 (Testflyt): an expected refusal or «ikke 5xx» is the step's own assertion; any other step needs a check.
+            if (step.Checks.Count == 0 && step.Expect is not { Kind: E2eExpectKind.Denied or E2eExpectKind.NotServerError }) problems.Add($"Steg {step.Number} har ingen sjekker.");
             if (step.Identity is { Length: > 0 } identity && data is not null && data.Environments.Count > 0)
             {
                 var primary = data.Environments.Values.Any(e => E2eIdentities.IsPrimary(identity, new E2eTarget(e.Name, e.Type, e.FrontendUrl, e.ApiBaseUrl, e.TestAccount)));
@@ -158,13 +165,15 @@ public static class HeadlessE2eGenerator
         {
             var cls = ClassName(flow.Name);
             var path = $"tests/Flows/{cls}Tests.cs";
-            var content = FlowTest(flow, repo);
+            var cases = input.CasesOf(flow.FlowId).OrderBy(c => c.Step).ThenBy(c => c.CaseId, StringComparer.Ordinal).ToList();
+            var content = FlowTest(flow, repo, cases);
             files[path] = content;
             flows.Add(new HeadlessE2eLockFlow
             {
                 FlowId = flow.FlowId, Name = flow.Name, File = path, Test = $"{repo}.Flows.{cls}Tests.{cls}", ContentHash = HeadlessE2eLock.Hash(content),
                 Steps = [.. flow.Units().Select(u => $"{u.Number} {u.Name}")],
                 Category = flow.Integration?.Category,
+                Cases = cases.Count == 0 ? null : cases,
             });
         }
         files[TestDataFile] = TestData(input.TestData);
@@ -291,13 +300,17 @@ public static class HeadlessE2eGenerator
         return extras;
     }
 
-    private static string FlowTest(E2eFlow flow, string repo)
+    private static string FlowTest(E2eFlow flow, string repo, IReadOnlyList<HeadlessE2eCaseReference> cases)
     {
         var cls = ClassName(flow.Name);
         var b = new StringBuilder();
         b.Append("// ").Append(Header).Append('\n');
         b.Append("// Flow ").Append(flow.FlowId).Append(" «").Append(flow.Name).Append("» · generator ").Append(GeneratorVersion)
             .Append(" · BirkNext.E2E.Runtime ").Append(LibraryVersion).Append('\n');
+        // 2026-12-14 (Testflyt): the source of each step that refers to a Technical Testing case, so the test names the case it proves.
+        foreach (var c in cases)
+            b.Append("// Steg ").Append(c.Step.ToString(CultureInfo.InvariantCulture)).Append(" = testtilfelle ").Append(c.CaseId).Append(" (testplan «").Append(c.Plan)
+                .Append("», innhold ").Append(c.ContentHash.Length > 12 ? c.ContentHash[..12] : c.ContentHash).Append(")\n");
         b.Append("using BirkNext.E2E.Runtime;\nusing Xunit;\n\n");
         b.Append("namespace ").Append(repo).Append(".Flows;\n\n");
         b.Append("/// <summary>").Append(Xml(flow.Name)).Append(": ").Append(Xml(flow.Description)).Append("</summary>\n");

@@ -133,6 +133,13 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
                     if (expect.Status is { } wanted ? code == wanted : code is 403 or 404 || deniedInGraphQl)
                         return (Result(E2eOutcome.Passed, $"Nektet som forventet ({(deniedInGraphQl ? "GraphQL «ikke tilgang»" : code.ToString(System.Globalization.CultureInfo.InvariantCulture))}) · {watch.ElapsedMilliseconds} ms"), E2eBlockCause.None);
                     return (Result(E2eOutcome.Failed, $"Forventet {(expect.Status is { } w ? w.ToString(System.Globalization.CultureInfo.InvariantCulture) : "403 eller 404")}, fikk {code} ({took})."), E2eBlockCause.None);
+                case E2eExpectKind.NotServerError:
+                    if (code >= 500) return (Result(E2eOutcome.Failed, $"Forventet ikke 5xx, fikk {code}: en serverfeil er aldri bestått ({took})."), E2eBlockCause.None);
+                    if (code is >= 200 and < 300)
+                        foreach (var check in step.Checks)
+                            if (Check(check, response.StatusCode, body0, values) is { } notServerProblem)
+                                return (Result(E2eOutcome.Failed, $"Sjekken «{check.Describe()}» feilet: {notServerProblem} ({took})."), E2eBlockCause.None);
+                    return (Result(E2eOutcome.Passed, $"Ikke 5xx som forventet ({took})"), E2eBlockCause.None);
                 case E2eExpectKind.NotFoundOrEmpty:
                     if (code == 404) return (Result(E2eOutcome.Passed, $"Ikke funnet som forventet (404) · {watch.ElapsedMilliseconds} ms"), E2eBlockCause.None);
                     if (code >= 500) return (Result(E2eOutcome.Failed, $"Forventet 404 eller tomt svar, fikk {code}: et ukjent oppslag skal aldri gi serverfeil ({took})."), E2eBlockCause.None);
@@ -262,6 +269,8 @@ public sealed class E2eRunner(HttpClient http, IE2eTokenSource tokens, E2eTarget
                 };
             case E2eCheckKind.Readable:
                 return E2eJsonPath.Scalar(At()) is "true" or "True" ? null : "tilgangsflagget mangler";
+            case E2eCheckKind.Absent:
+                return At() is null ? null : "feltet finnes";
             default:
                 return $"ukjent sjekk {check.Kind}";
         }

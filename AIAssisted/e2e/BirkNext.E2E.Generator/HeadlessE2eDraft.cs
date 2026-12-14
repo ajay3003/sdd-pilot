@@ -18,6 +18,8 @@ public sealed record HeadlessE2eDraftCheck(E2eCheck Check, bool Enabled, string 
 /// <see cref="SourceCallId"/>/<see cref="SourceKey"/>/<see cref="SourceFingerprint"/>/<see cref="SourceSavedAt"/> name the saved real call the step
 /// was made from and its operation (method, path template, query names, GraphQL document shape); null for steps from source code or by hand.
 /// </summary>
+/// <remarks>2026-12-14 (Testflyt): <see cref="Case"/> — the step REFERS to a Technical Testing case («steg 2 = US51990-01»): the call, the
+/// Test Data and the checks come from the case; the flow adds the order, captures, the identity and extra checks.</remarks>
 public sealed record HeadlessE2eDraftStep(
     string Key,
     E2eStep Step,
@@ -25,7 +27,27 @@ public sealed record HeadlessE2eDraftStep(
     string? SourceCallId = null,
     string? SourceKey = null,
     string? SourceFingerprint = null,
-    DateTimeOffset? SourceSavedAt = null);
+    DateTimeOffset? SourceSavedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HeadlessE2eDraftCase? Case = null);
+
+/// <summary>
+/// 2026-12-14 (Testflyt): the Technical Testing case a step refers to. <see cref="PlanId"/>/<see cref="CaseId"/> find it in the project's
+/// testplans; <see cref="StableId"/> («US51990-01») finds it again when the plan was made again (a seeded plan has a new id per installation).
+/// <see cref="ContentHash"/> is the case content the step was made from (TestflowCases.ContentHash): another hash now makes the flow «Utdatert».
+/// <see cref="Bindings"/>: an input of the case the flow feeds from an earlier step instead («barnRegistreringId» → variable «barnId»).
+/// </summary>
+public sealed record HeadlessE2eDraftCase(
+    string PlanId,
+    string PlanName,
+    string CaseId,
+    string? StableId,
+    string Title,
+    string ContentHash,
+    IReadOnlyDictionary<string, string>? Bindings = null)
+{
+    /// <summary>«US51990-01», else the case's title.</summary>
+    [JsonIgnore] public string Display => StableId is { Length: > 0 } id ? id : Title;
+}
 
 /// <summary>A flow as BirkNext stores and edits it. <see cref="ToFlow"/> is what the generator writes and the runtime runs.</summary>
 public sealed record HeadlessE2eDraftFlow(
@@ -65,4 +87,6 @@ public sealed record HeadlessE2eDraftFlow(
 
 /// <summary>Where a flow came from (the «Kilde» column).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum HeadlessE2eFlowOrigin { SavedCalls, SourceCode, Manual }
+public enum HeadlessE2eFlowOrigin { SavedCalls, SourceCode, Manual,
+    /// <summary>2026-12-14 (Testflyt): made from a testplan's Technical Testing cases, in order; the steps refer to the cases.</summary>
+    TestplanCases }
