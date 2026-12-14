@@ -6,7 +6,8 @@ namespace BirkNext.Web.Services;
 
 /// <summary>
 /// 2026-12-14 Headless E2E (phase 1). The backend calls no environment: «Godkjenn og send» pushes a branch with the machine's own git (the
-/// tester's Git Credential Manager), and results come only from a TRX file the tester chooses here.
+/// tester's Git Credential Manager), and results come only from a TRX file the tester chooses here. Phase 2 adds flows from saved real calls
+/// (propose, edit, approve, delete); the saved calls are read from this PC's AQR store, nothing is sent to QA.
 /// </summary>
 public interface IHeadlessE2eApiService
 {
@@ -18,6 +19,13 @@ public interface IHeadlessE2eApiService
     Task<HeadlessE2eSendResult> SendAsync(HeadlessE2eSendRequest request, CancellationToken ct = default);
     Task<(IReadOnlyList<HeadlessE2eRunView>? Runs, string? Error)> RunsAsync(CancellationToken ct = default);
     Task<HeadlessE2eImportResult> ImportAsync(string fileName, byte[] content, CancellationToken ct = default);
+    // Phase 2: flows from saved real calls.
+    Task<(HeadlessE2eSavedCallsView? View, string? Error)> SavedCallsAsync(CancellationToken ct = default);
+    Task<(IReadOnlyList<HeadlessE2eTestDataOption>? Options, string? Error)> TestDataOptionsAsync(CancellationToken ct = default);
+    Task<HeadlessE2eProposeResult> ProposeAsync(HeadlessE2eProposeRequest request, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> EditFlowAsync(string flowId, HeadlessE2eFlowEdit edit, CancellationToken ct = default);
+    Task<HeadlessE2eFlowActionResult> ApproveFlowAsync(string flowId, HeadlessE2eApproveRequest request, CancellationToken ct = default);
+    Task<string?> DeleteFlowAsync(string flowId, CancellationToken ct = default);
 }
 
 public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiService
@@ -85,6 +93,50 @@ public sealed class HeadlessE2eApiService(HttpClient http) : IHeadlessE2eApiServ
             return new(false, $"Filen ble ikke importert (HTTP {(int)response.StatusCode}).", null);
         }
         catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/runs", ct).UserMessage, null); }
+    }
+
+    public Task<(HeadlessE2eSavedCallsView? View, string? Error)> SavedCallsAsync(CancellationToken ct = default) => GetAsync<HeadlessE2eSavedCallsView>("saved-calls", ct);
+    public async Task<(IReadOnlyList<HeadlessE2eTestDataOption>? Options, string? Error)> TestDataOptionsAsync(CancellationToken ct = default) =>
+        await GetAsync<List<HeadlessE2eTestDataOption>>("test-data-options", ct);
+
+    public async Task<HeadlessE2eProposeResult> ProposeAsync(HeadlessE2eProposeRequest request, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"{Base}/flows/propose", request, Json, ct);
+            if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eProposeResult>(Json, ct) ?? new(false, "Tomt svar.", null, [], []);
+            return new(false, $"BirkNext kunne ikke foreslå en flyt (HTTP {(int)response.StatusCode}).", null, [], []);
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, "POST " + Base + "/flows/propose", ct).UserMessage, null, [], []); }
+    }
+
+    public Task<HeadlessE2eFlowActionResult> EditFlowAsync(string flowId, HeadlessE2eFlowEdit edit, CancellationToken ct = default) =>
+        FlowActionAsync(HttpMethod.Put, $"{Base}/flows/{Uri.EscapeDataString(flowId)}", edit, "Endringene ble ikke lagret", ct);
+
+    public Task<HeadlessE2eFlowActionResult> ApproveFlowAsync(string flowId, HeadlessE2eApproveRequest request, CancellationToken ct = default) =>
+        FlowActionAsync(HttpMethod.Post, $"{Base}/flows/{Uri.EscapeDataString(flowId)}/approve", request, "Flyten ble ikke godkjent", ct);
+
+    public async Task<string?> DeleteFlowAsync(string flowId, CancellationToken ct = default)
+    {
+        var path = $"{Base}/flows/{Uri.EscapeDataString(flowId)}";
+        try
+        {
+            using var response = await http.DeleteAsync(path, ct);
+            return response.IsSuccessStatusCode ? null : $"Flyten ble ikke slettet (HTTP {(int)response.StatusCode}).";
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return BackendRequestClassifier.FromException(Area, e, "DELETE " + path, ct).UserMessage; }
+    }
+
+    private async Task<HeadlessE2eFlowActionResult> FlowActionAsync<T>(HttpMethod method, string path, T body, string failed, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body, options: Json) };
+            using var response = await http.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode) return await response.Content.ReadFromJsonAsync<HeadlessE2eFlowActionResult>(Json, ct) ?? new(false, "Tomt svar.", null, []);
+            return new(false, $"{failed} (HTTP {(int)response.StatusCode}).", null, []);
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { return new(false, BackendRequestClassifier.FromException(Area, e, method + " " + path, ct).UserMessage, null, []); }
     }
 
     private async Task<(T? Value, string? Error)> GetAsync<T>(string path, CancellationToken ct) where T : class

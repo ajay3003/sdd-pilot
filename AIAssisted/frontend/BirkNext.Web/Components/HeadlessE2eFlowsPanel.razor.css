@@ -1,0 +1,12 @@
+/* 2026-12-14: Headless E2E › Flyter (phase 2). Layout only; colours and controls come from the BirkNext.Ui kit. Nothing is wider than a 390px phone. */
+.hlf { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.hlf h2 { margin: 0; font-size: 1.15rem; }
+.hlf-h3 { margin: var(--ui-space-2, .5rem) 0 0; font-size: 1rem; }
+.hlf-muted { margin: 0; color: var(--ui-color-neutral-text-subtle); overflow-wrap: anywhere; }
+.hlf-label { margin: var(--ui-space-2, .5rem) 0 0; font-weight: 600; }
+.hlf-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; overflow-wrap: anywhere; }
+.hlf-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.hlf-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; }
+.hlf-calls, .hlf-checks { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.hlf-edit { display: flex; flex-direction: column; gap: var(--ui-space-3, .75rem); min-width: 0; }
+.hlf-edit-step { display: grid; gap: .5rem; min-width: 0; }

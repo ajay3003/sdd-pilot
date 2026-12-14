@@ -47,6 +47,40 @@ public static class HeadlessE2ePresentation
         new(SetupView, "Oppsett", IconName.Cog, Href: "/" + SetupRoute, Tip: "Repo, målgren, variabelgruppe, testkonto og QA-miljø"),
     ];
 
+    // ── Phase 2: flow state (an approval state, not a test result) ──
+
+    public static string StateText(HeadlessE2eFlowState state) => state switch
+    {
+        HeadlessE2eFlowState.Godkjent => "Godkjent",
+        HeadlessE2eFlowState.Utdatert => "Utdatert",
+        _ => "Utkast",
+    };
+
+    /// <summary>Never greener than the details: an approved flow that cannot be generated now (Test Data missing …) is shown as a warning.</summary>
+    public static UiColor StateColor(HeadlessE2eFlowView flow) => flow.State switch
+    {
+        HeadlessE2eFlowState.Godkjent when flow.Problems.Count == 0 => UiColor.Success,
+        HeadlessE2eFlowState.Godkjent or HeadlessE2eFlowState.Utdatert => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
+
+    public static string StateTooltip(HeadlessE2eFlowView flow) => flow.State switch
+    {
+        HeadlessE2eFlowState.Godkjent when flow.Problems.Count > 0 => $"{flow.StateReason}. Kan likevel ikke genereres nå: {flow.Problems[0]}",
+        HeadlessE2eFlowState.Godkjent => $"{flow.StateReason}. Genereres med «Generer og gjennomgå».",
+        HeadlessE2eFlowState.Utdatert => $"{flow.StateReason} Se over flyten og godkjenn den på nytt; den genereres ikke før det.",
+        _ => "Ikke godkjent ennå, så den genereres ikke. Se over steg, sjekker og Test Data, og godkjenn den.",
+    };
+
+    public static string LastResultText(HeadlessE2eFlowView flow) =>
+        flow.LastResult is { } r ? StatusText(r) + (flow.LastResultCause is { Length: > 0 } c ? $" · {c}" : "") : "Ikke kjørt";
+
+    public static string LastResultTooltip(HeadlessE2eFlowView flow) =>
+        flow.LastResult is { } r ? $"{StatusTooltip(r)}{(flow.LastResultAt is { } at ? $" (kjøring {at.ToLocalTime():dd.MM.yyyy HH:mm})" : "")}" : "Flyten finnes ikke i noen importert TRX-fil ennå";
+
+    public static string SavedCallText(HeadlessE2eSavedCallView call) =>
+        $"{call.Name} · {call.SubGroup} · {call.StatusCode} · lagret {call.SavedAt.ToLocalTime():dd.MM.yyyy HH:mm}";
+
     public static string StatusText(HeadlessE2eStatus status) => status switch
     {
         HeadlessE2eStatus.Bestatt => "Bestått",

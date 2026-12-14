@@ -36,6 +36,24 @@ public sealed class HeadlessE2ePageTests : BunitContext
     private HeadlessE2eSettingsUpdate? _savedUpdate;
     private (string Name, byte[] Content)? _importedFile;
     private List<HeadlessE2eRunView> _runs = [];
+    // Phase 2 (Flyter)
+    private List<HeadlessE2eFlowView> _flowList = [Flow()];
+    private HeadlessE2eSavedCallsView? _savedCalls = new("M2LB QA", null,
+    [
+        new("s-search", "SearchBarn", "GraphQL", "Person", "POST", "/api/person/graphql", "SearchBarn", "Query", 200, DateTimeOffset.Parse("2026-12-14T08:00:00Z"), true, null),
+        new("s-tjenester", "GetTjenesterForBarn", "GraphQL", "Tjeneste", "POST", "/api/tjeneste/graphql", "GetTjenesterForBarn", "Query", 200, DateTimeOffset.Parse("2026-12-14T08:01:00Z"), true, null),
+        new("s-mutation", "LagreNotat", "GraphQL", "Person", "POST", "/api/person/graphql", "LagreNotat", "Mutation", 200, DateTimeOffset.Parse("2026-12-14T08:02:00Z"), true,
+            "Bare spørringer (query) kan være med; en GraphQL-mutation endrer data."),
+    ]);
+    private static readonly IReadOnlyList<HeadlessE2eTestDataOption> Options =
+    [
+        new("{testdata:qa-testbarn/anand-ordinaert/birkId}", "qa-testbarn › anand-ordinaert › birkId", "B022-0059"),
+        new("{testdata:qa-testbarn/anand-k1/birkId}", "qa-testbarn › anand-k1 › birkId", "B022-0098"),
+    ];
+    private HeadlessE2eProposeRequest? _proposed;
+    private HeadlessE2eFlowEdit? _edited;
+    private (string Id, string By)? _approved;
+    private string? _deleted;
 
     private static HeadlessE2eOverview Overview(params HeadlessE2eFlowResultView[] flows) => new()
     {
@@ -68,10 +86,43 @@ public sealed class HeadlessE2ePageTests : BunitContext
         [new(1, "Søk etter barnet", "/api/person", "GraphQL", "POST", "/api/person/graphql", "SearchBarn", "query SearchBarn { x }", "{\"birkId\":\"{input:child.birkId}\"}", ["barnId fra $.data.x"], ["Ett treff"], "Source:M2LB")],
         [new(5, "Henvisning og handlingsplan", "Ingen API ennå (stub i M2LB-frontenden).")], []);
 
+    /// <summary>A flow proposed from saved calls (stand-in values; B022-0059 comes from Test Data).</summary>
+    private static HeadlessE2eFlowView SavedCallsFlow() => new("hl-e2e:barn-og-tjenester", "Barn og tjenester", "Saksbehandler søker opp barnet og ser tjenestene.", "Hovedsaksbehandler", "Leser bare", "Ikke godkjent",
+        [new("child.birkId", "Testbarnets BirkId", "{testdata:qa-testbarn/anand-ordinaert/birkId}", "B022-0059", null)],
+        [
+            new(1, "SearchBarn", "/api/person", "GraphQL", "POST", "/api/person/graphql", "SearchBarn", "query SearchBarn { x }", "{\"criteria\":{\"birkId\":\"{input:child.birkId}\"}}", ["barnRegistreringId fra data.searchBarn.results[0].barnRegistreringId"], ["HTTP-status er 2xx"], "Lagret kall")
+            {
+                Key = "s1", SourceCall = "SearchBarn (lagret 14.12.2026 09:00)",
+                CheckItems = [new(0, "HTTP-status er 2xx", "Status", true, "Kallet svarte 200"), new(1, "data.searchBarn.totalCount finnes", "Present", false, "Feltet var med i svaret")],
+            },
+            new(2, "GetTjenesterForBarn", "/api/tjeneste", "GraphQL", "POST", "/api/tjeneste/graphql", "GetTjenesterForBarn", "query T { x }", "{\"barnId\":\"{var:barnRegistreringId}\"}", [], ["HTTP-status er 2xx"], "Lagret kall")
+            {
+                Key = "s2", CheckItems = [new(0, "HTTP-status er 2xx", "Status", true, "Kallet svarte 200")],
+            },
+        ], [], [])
+    {
+        Source = "SavedCalls", SourceText = "Lagrede kall", State = HeadlessE2eFlowState.Utkast, StateReason = "Ikke godkjent ennå.",
+        Variables = [new("barnRegistreringId", 1, "SearchBarn", "data.searchBarn.results[0].barnRegistreringId", ["Steg 2 «GetTjenesterForBarn»: variables.barnId"])],
+        Notes = ["Spørringsparameteren «token» er tatt ut."],
+    };
+
     public HeadlessE2ePageTests()
     {
         _api.Setup(a => a.OverviewAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (_overview, (string?)null));
-        _api.Setup(a => a.FlowsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((IReadOnlyList<HeadlessE2eFlowView>?)[Flow()], (string?)null));
+        _api.Setup(a => a.FlowsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((IReadOnlyList<HeadlessE2eFlowView>?)_flowList, (string?)null));
+        _api.Setup(a => a.SavedCallsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (_savedCalls, (string?)null));
+        _api.Setup(a => a.TestDataOptionsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ((IReadOnlyList<HeadlessE2eTestDataOption>?)Options, (string?)null));
+        _api.Setup(a => a.ProposeAsync(It.IsAny<HeadlessE2eProposeRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<HeadlessE2eProposeRequest, CancellationToken>((r, _) => _proposed = r)
+            .ReturnsAsync(() => new HeadlessE2eProposeResult(true, "Foreslått flyt «Barn og tjenester» med 2 steg; 1 kall er ikke tatt med. Se over og godkjenn den.", SavedCallsFlow(),
+                [new("s-mutation", "LagreNotat", "Bare spørringer (query) kan være med; en GraphQL-mutation endrer data.")], []));
+        _api.Setup(a => a.EditFlowAsync(It.IsAny<string>(), It.IsAny<HeadlessE2eFlowEdit>(), It.IsAny<CancellationToken>()))
+            .Callback<string, HeadlessE2eFlowEdit, CancellationToken>((_, e, _) => _edited = e)
+            .ReturnsAsync(() => new HeadlessE2eFlowActionResult(true, "Lagret. Godkjenn flyten for å generere den.", SavedCallsFlow() with { Name = _edited!.Name }, []));
+        _api.Setup(a => a.ApproveFlowAsync(It.IsAny<string>(), It.IsAny<HeadlessE2eApproveRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<string, HeadlessE2eApproveRequest, CancellationToken>((id, r, _) => _approved = (id, r.ApprovedBy))
+            .ReturnsAsync(() => new HeadlessE2eFlowActionResult(true, "«Barn og tjenester» er godkjent.", SavedCallsFlow() with { State = HeadlessE2eFlowState.Godkjent, ApprovedBy = "Ajay", StateReason = "Godkjent av Ajay" }, []));
+        _api.Setup(a => a.DeleteFlowAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback<string, CancellationToken>((id, _) => _deleted = id).ReturnsAsync((string?)null);
         _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => (new HeadlessE2eSettingsView { TestAccountFromUnattendedLogin = "testbruker01@example.test", WorkingFolder = @"C:\App_Data\headless-e2e\repository", GitVersion = "2.47.0", CredentialManagerFound = true, RoleConfirmedByUser = true }, (string?)null));
         _api.Setup(a => a.SaveSettingsAsync(It.IsAny<HeadlessE2eSettingsUpdate>(), It.IsAny<CancellationToken>()))
             .Callback<HeadlessE2eSettingsUpdate, CancellationToken>((u, _) => _savedUpdate = u).ReturnsAsync(() => (new HeadlessE2eSettingsView(), (IReadOnlyList<string>)[]));
@@ -249,7 +300,7 @@ public sealed class HeadlessE2ePageTests : BunitContext
         if (route.EndsWith("review")) { cut.Find("[data-testid=he-prepare]").Click(); cut.WaitForAssertion(() => cut.Find("[data-testid=he-library-group]")); }
         cut.FindAll("select").Should().OnlyContain(s => s.ClassList.Contains("ui-select"));
         cut.FindAll("button").Should().OnlyContain(b => b.ClassList.Any(c => c.StartsWith("ui-")));
-        cut.FindAll("table").Should().BeEmpty();
+        cut.FindAll("table").Should().OnlyContain(t => t.ClassList.Contains("ui-table"), "tables come from the kit (Flyter lists flows and variables)");
         cut.FindAll("details").Should().OnlyContain(d => d.ClassList.Contains("ui-details"));
         cut.FindAll("svg").Should().OnlyContain(s => s.ClassList.Contains("ui-icon"));
         cut.Markup.EnumerateRunes().Where(r => r.Value is (>= 0x2190 and <= 0x21FF) or (>= 0x25A0 and <= 0x25FF) or (>= 0x2600 and <= 0x27BF) or (>= 0x1F300 and <= 0x1FAFF))
@@ -262,5 +313,128 @@ public sealed class HeadlessE2ePageTests : BunitContext
         HeadlessE2ePresentation.Targets(_settings.Profiles).Select(t => t.Id).Should().Equal("m2lb-qa");
         HeadlessE2ePresentation.ViewOf("headless-e2e/results?x=1").Should().Be(HeadlessE2ePresentation.ResultsView);
         HeadlessE2ePresentation.ViewOf("headless-e2e").Should().Be(HeadlessE2ePresentation.OverviewView);
+    }
+
+    // ── Phase 2: Flyter ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void A_flow_is_proposed_from_chosen_saved_calls_and_a_call_that_changes_data_cannot_be_chosen()
+    {
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-saved-calls-env]").TextContent.Should().Contain("M2LB QA");
+        var mutation = cut.Find("[data-testid=he-call-s-mutation]");
+        mutation.HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-saved-call][data-call=s-mutation]").TextContent.Should().Contain("GraphQL-mutation endrer data");
+        cut.Find("[data-testid=he-propose]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-propose-why]").TextContent.Should().Contain("Velg minst ett lagret kall.");
+
+        cut.Find("[data-testid=he-call-s-tjenester]").Change(true);
+        cut.Find("[data-testid=he-call-s-search]").Change(true);
+        cut.Find("[data-testid=he-propose-why]").TextContent.Should().Contain("Gi flyten et navn.");
+        cut.FindAll("[data-testid=he-chosen-order] .ui-reorder-content").Select(c => c.TextContent.Trim()).Should().Equal("GetTjenesterForBarn", "SearchBarn");
+        cut.Find("[data-testid=he-new-flow-name]").Input("Barn og tjenester");
+        cut.Find("[data-testid=he-propose]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-flow-message]").TextContent.Should().Contain("Foreslått flyt"));
+        _proposed.Should().BeEquivalentTo(new HeadlessE2eProposeRequest("Barn og tjenester", ["s-tjenester", "s-search"]), "the order is the order the calls were chosen (and moved) in");
+        cut.Find("[data-testid=he-propose-refused]").TextContent.Should().Contain("LagreNotat");
+        var row = cut.Find("[data-testid=he-flow-row][data-flow='hl-e2e:barn-og-tjenester']");
+        row.TextContent.Should().Contain("Lagrede kall").And.Contain("Utkast").And.Contain("Ikke kjørt");
+    }
+
+    [Fact]
+    public void A_flow_shows_where_each_variable_comes_from_and_is_used_and_the_checks_that_are_off()
+    {
+        _flowList = [Flow() with { Seeded = true, State = HeadlessE2eFlowState.Godkjent, StateReason = "Godkjent av BirkNext (levert med)" }, SavedCallsFlow()];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+
+        cut.FindAll("[data-testid=he-flow-row]").Should().HaveCount(2);
+        var seeded = cut.Find("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil']");
+        seeded.QuerySelector(".ui-seed-tag").Should().NotBeNull("a shipped flow carries the seed mark");
+        seeded.QuerySelector("[data-testid=he-flow-state]")!.ClassList.Should().Contain(c => c.Contains("success"), "approved and nothing missing");
+
+        var card = cut.Find("[data-testid=he-flow][data-flow='hl-e2e:barn-og-tjenester']");
+        var variable = card.QuerySelector("[data-testid=he-flow-variable]")!;
+        variable.TextContent.Should().Contain("barnRegistreringId").And.Contain("Steg 1 «SearchBarn»").And.Contain("data.searchBarn.results[0].barnRegistreringId").And.Contain("Steg 2 «GetTjenesterForBarn»");
+        card.QuerySelectorAll("[data-testid=he-flow-checks] li[data-enabled=false]").Should().ContainSingle().Which.TextContent.Should().Contain("Av");
+        card.QuerySelector("[data-testid=he-flow-inputs]")!.TextContent.Should().Contain("B022-0059").And.Contain("child.birkId");
+        card.TextContent.Should().Contain("SearchBarn (lagret 14.12.2026 09:00)");
+    }
+
+    [Fact]
+    public void An_approved_flow_that_cannot_be_generated_is_never_shown_green()
+    {
+        _flowList = [Flow() with { State = HeadlessE2eFlowState.Godkjent, StateReason = "Godkjent av Ajay", Problems = ["Test Data «qa-testbarn» finnes ikke."] }];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+
+        var state = cut.Find("[data-testid=he-flow-state]");
+        state.ClassList.Should().NotContain(c => c.Contains("success"));
+        state.GetAttribute("title").Should().Contain("Kan likevel ikke genereres nå").And.Contain("qa-testbarn");
+    }
+
+    [Fact]
+    public void Godkjenn_flyt_says_why_it_is_disabled_and_approves_with_the_name()
+    {
+        _flowList = [SavedCallsFlow() with { Problems = ["Velg Test Data for «verdi.1»."], ApproveBlockedReason = "Rett det som står under «Kan ikke godkjennes ennå» først." }];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-approve]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=he-approve-why]").TextContent.Should().Contain("Rett det som står under");
+        cut.Find("[data-testid=he-flow-problems]").TextContent.Should().Contain("verdi.1");
+
+        _flowList = [SavedCallsFlow()];
+        cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-approve-why]").TextContent.Should().Contain("Skriv hvem som godkjenner.");
+        cut.Find("[data-testid^=he-approve-by]").Input("Ajay");
+        cut.Find("[data-testid=he-approve]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-flow-state]").TextContent.Should().Be("Godkjent"));
+        _approved.Should().Be(("hl-e2e:barn-og-tjenester", "Ajay"));
+    }
+
+    [Fact]
+    public void Editing_removes_a_step_turns_a_check_on_and_rebinds_the_input_to_other_Test_Data()
+    {
+        _flowList = [SavedCallsFlow()];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+        cut.Find("[data-testid=he-edit]").Click();
+
+        cut.Find("[data-testid=he-edit-name]").Input("Barn og tjenester (kort)");
+        cut.Find("[data-testid=he-edit-check-s1-1]").Change(true);
+        cut.FindAll("[data-testid=he-edit-remove-step]")[1].Click();
+        cut.Find("[data-testid='he-edit-input-child.birkId']").Change("{testdata:qa-testbarn/anand-k1/birkId}");
+        cut.FindAll("[data-testid=he-approve]").Should().BeEmpty("approval waits until the edit is saved or cancelled");
+        cut.Find("[data-testid=he-edit-save]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-flow-message]").TextContent.Should().Contain("Lagret"));
+        _edited!.Name.Should().Be("Barn og tjenester (kort)");
+        _edited.Steps.Should().ContainSingle().Which.Should().BeEquivalentTo(new HeadlessE2eStepEdit("s1", "SearchBarn", [true, true]));
+        _edited.Inputs.Should().ContainSingle().Which.Should().Be(new HeadlessE2eInputBinding("child.birkId", "{testdata:qa-testbarn/anand-k1/birkId}"));
+        cut.FindAll("[data-testid=he-flow-edit]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Deleting_a_flow_asks_first()
+    {
+        var confirm = new Mock<IConfirmService>();
+        confirm.Setup(c => c.AskAsync(It.IsAny<ConfirmOptions>())).ReturnsAsync(true);
+        Services.AddSingleton(confirm.Object);
+        _flowList = [Flow() with { Seeded = true }];
+        var cut = Page(HeadlessE2ePresentation.FlowsRoute);
+
+        cut.Find("[data-testid=he-delete]").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=he-flow]").Should().BeEmpty());
+        _deleted.Should().Be("hl-e2e:barneprofil");
+        confirm.Verify(c => c.AskAsync(It.Is<ConfirmOptions>(o => o.Message!.Contains("Gjenopprett manglende") && o.Danger)));
+    }
+
+    [Fact]
+    public void Generate_names_the_flows_that_are_not_approved()
+    {
+        _prepare = Prepared() with { NotGenerated = ["Barn og tjenester: Utkast – godkjenn flyten under Flyter for å generere den."] };
+        var cut = Page(HeadlessE2ePresentation.ReviewRoute);
+        cut.Find("[data-testid=he-prepare]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=he-not-generated]").TextContent.Should().Contain("Barn og tjenester: Utkast"));
     }
 }

@@ -1,0 +1,423 @@
+@using BirkNext.HeadlessE2E
+@using BirkNext.Web.Services
+@using H = BirkNext.Web.Services.HeadlessE2ePresentation
+@inject IHeadlessE2eApiService Api
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@*
+    2026-12-14 Headless E2E phase 2 «Flyter» (Norwegian, kit only). Setup above the action: the tester picks saved real calls (AQR › Real calls of
+    the QA environment on Oppsett), orders them and names the flow; «Foreslå flyt» stores a draft. Below: the flows with source, status (Utkast /
+    Godkjent / Utdatert — never greener than the details) and last result; each flow shows its steps, variables (from step + JSON path, used where),
+    checks, Test Data inputs and role, and can be edited (rename, reorder or remove steps, checks on/off, Test Data per input), approved («Godkjenn
+    flyt», only approved flows are generated) and deleted. Nothing is sent to QA from here.
+*@
+<section class="hlf" aria-labelledby="he-flows-h" data-testid="he-flows">
+    <h2 id="he-flows-h">Flyter</h2>
+    <p class="hlf-muted">Flytene BirkNext lager tester for. De leser bare (ingen data endres). Inndata hentes fra Test Data, aldri skrevet inn i testen. Bare godkjente flyter genereres.</p>
+
+    @NewFlowSection()
+
+    @if (_message is { } message)
+    {
+        <Alert Severity="@(_messageOk ? AlertSeverity.Success : AlertSeverity.Warning)" data-testid="he-flow-message">@message</Alert>
+    }
+    @if (_refused.Count > 0)
+    {
+        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Ikke tatt med (flyten skal bare lese)" data-testid="he-propose-refused">
+            <ul class="hlf-list">@foreach (var r in _refused) { <li data-call="@r.CallId"><strong>@r.Name</strong>: @r.Reason</li> }</ul>
+        </Alert>
+    }
+
+    <h3 class="hlf-h3">Alle flyter (@Flows.Count)</h3>
+    @if (Flows.Count == 0)
+    {
+        <EmptyState Icon="IconName.Branching" Title="Ingen flyter" Message="Lag en flyt fra lagrede kall over, eller gjenopprett «Barneprofil» i Systeminnstillinger › Seeded content." Compact="true" />
+    }
+    else
+    {
+        <Table Caption="Flyter" Zebra="true" Compact="true" Stacked="true" data-testid="he-flow-table">
+            <thead><tr><th scope="col">Flyt</th><th scope="col">Kilde</th><th scope="col">Status</th><th scope="col">Siste resultat</th></tr></thead>
+            <tbody>
+                @foreach (var flow in Flows)
+                {
+                    <tr data-testid="he-flow-row" data-flow="@flow.FlowId" data-state="@flow.State">
+                        <th scope="row"><Button Variant="ButtonVariant.Link" Href="@($"#{Anchor(flow)}")" Title="Gå til flyten under">@flow.Name</Button></th>
+                        <td><span class="hlf-row">@flow.SourceText @if (flow.Seeded) { <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes; en slettet flyt kommer bare tilbake med «Gjenopprett manglende»" /> }</span></td>
+                        <td><Tag Text="@H.StateText(flow.State)" Color="@H.StateColor(flow)" Title="@H.StateTooltip(flow)" data-testid="he-flow-state" /></td>
+                        <td><Tag Text="@H.LastResultText(flow)" Color="@(flow.LastResult is { } r ? H.Color(r) : UiColor.Neutral)" Title="@H.LastResultTooltip(flow)" data-testid="he-flow-last-result" /></td>
+                    </tr>
+                }
+            </tbody>
+        </Table>
+    }
+
+    @foreach (var flow in Flows)
+    {
+        <Card Title="@flow.Name" Icon="IconName.Branching" Id="@Anchor(flow)" data-testid="he-flow" data-flow="@flow.FlowId" data-state="@flow.State">
+            @if (_editing == flow.FlowId && _edit is not null) { @EditView(flow) }
+            else { @FlowDetail(flow) }
+        </Card>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<HeadlessE2eFlowView> Flows { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<HeadlessE2eFlowView>> FlowsChanged { get; set; }
+
+    private HeadlessE2eSavedCallsView? _calls;
+    private string? _callsError;
+    private IReadOnlyList<HeadlessE2eTestDataOption> _options = [];
+    private readonly List<string> _chosen = [];
+    private string _newName = "";
+    private bool _busy;
+    private string? _message;
+    private bool _messageOk;
+    private IReadOnlyList<HeadlessE2eRefusedCallView> _refused = [];
+    private string? _editing;
+    private FlowDraft? _edit;
+    private string _approvedBy = "";
+
+    private sealed class FlowDraft
+    {
+        public string Name = "", Description = "", Role = "";
+        public List<StepDraft> Steps = [];
+        public Dictionary<string, string> Inputs = [];
+    }
+
+    private sealed class StepDraft
+    {
+        public required HeadlessE2eStepView View;
+        public string Name = "";
+        public List<bool> Checks = [];
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var (calls, error) = await Api.SavedCallsAsync();
+        _calls = calls;
+        _callsError = error;
+        var (options, _) = await Api.TestDataOptionsAsync();
+        _options = options ?? [];
+    }
+
+    private static string Anchor(HeadlessE2eFlowView flow) => "flyt-" + flow.FlowId.Replace(':', '-');
+
+    // ── Ny flyt fra lagrede kall ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private IReadOnlyList<HeadlessE2eSavedCallView> Chosen =>
+        [.. _chosen.Select(id => _calls?.Calls.FirstOrDefault(c => c.Id == id)).OfType<HeadlessE2eSavedCallView>()];
+
+    private string? ProposeDisabledReason => _busy ? "Venter på BirkNext …"
+        : _calls is null ? "De lagrede kallene kunne ikke leses."
+        : _calls.Problem is { } p ? p
+        : _chosen.Count == 0 ? "Velg minst ett lagret kall."
+        : string.IsNullOrWhiteSpace(_newName) ? "Gi flyten et navn."
+        : null;
+
+    private void Toggle(string id, bool on)
+    {
+        if (on && !_chosen.Contains(id)) _chosen.Add(id);
+        if (!on) _chosen.Remove(id);
+    }
+
+    private RenderFragment NewFlowSection() => __builder =>
+    {
+        <Details Summary="Ny flyt fra lagrede kall" Quiet="true" Open="@(Flows.Count <= 1)" data-testid="he-new-flow"
+                 SummaryTitle="Velg kall du har lagret i API Quality Review › Real calls; BirkNext foreslår steg, variabler, sjekker og Test Data">
+            <p class="hlf-muted">Lagre kallene i <a href="/api-quality-review">API Quality Review › Review real calls</a> mens du går gjennom flyten i QA (med verdier på). Bare lesende kall kan være med: GET og GraphQL query. Innlogging og informasjonskapsler tas aldri med, og verdier fra svarene blir aldri fasit; testbarnet hentes fra Test Data.</p>
+            @if (_callsError is { } error)
+            {
+                <Alert Severity="AlertSeverity.Warning" Live="false" data-testid="he-saved-calls-error">@error</Alert>
+            }
+            else if (_calls is { Problem: { } problem })
+            {
+                <Alert Severity="AlertSeverity.Info" Live="false" data-testid="he-saved-calls-problem">@problem</Alert>
+            }
+            else if (_calls is { } calls)
+            {
+                <p class="hlf-muted" data-testid="he-saved-calls-env">Lagrede kall for <strong>@calls.EnvironmentName</strong> (@calls.Calls.Count)</p>
+                <ul class="hlf-calls" data-testid="he-saved-calls">
+                    @foreach (var call in calls.Calls)
+                    {
+                        <li data-testid="he-saved-call" data-call="@call.Id" data-refused="@(call.Refusal is null ? "false" : "true")">
+                            <Checkbox Label="@H.SavedCallText(call)" Checked="@_chosen.Contains(call.Id)" CheckedChanged="on => Toggle(call.Id, on)"
+                                      Disabled="@(call.Refusal is not null || _busy)" Description="@(call.Refusal ?? (call.ValuesShown ? null : "Lagret uten verdier: BirkNext ser ikke hva svaret inneholdt, så færre sjekker foreslås."))"
+                                      title="@(call.Refusal ?? $"{call.Method} {call.Path}")" TestId="@($"he-call-{call.Id}")" />
+                        </li>
+                    }
+                </ul>
+                @if (_chosen.Count > 1)
+                {
+                    <p class="hlf-label">Rekkefølge i flyten</p>
+                    <ReorderList TItem="HeadlessE2eSavedCallView" Items="@Chosen" ItemsChanged="list => { _chosen.Clear(); _chosen.AddRange(list.Select(c => c.Id)); }"
+                                 ItemKey="c => c.Id" ItemName="c => c.Name" Label="Rekkefølgen på kallene i flyten" Norwegian="true" data-testid="he-chosen-order">
+                        <ItemTemplate Context="call"><span>@call.Name</span></ItemTemplate>
+                    </ReorderList>
+                }
+                <TextInput Label="Navn på flyten" Help="Blir navnet på testen i M2lbE2eTests, f.eks. «Barn og tjenester»" @bind-Value="_newName" TestId="he-new-flow-name" />
+                <ActionBar Label="Foreslå flyt" DisabledReason="@ProposeDisabledReason" WhyTestId="he-propose-why">
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="ProposeAsync" Busy="@_busy" Disabled="@(ProposeDisabledReason is not null)"
+                            Title="@(ProposeDisabledReason ?? "Lager et utkast med steg, variabler, sjekker og Test Data. Ingenting sendes til QA.")" data-testid="he-propose">Foreslå flyt</Button>
+                </ActionBar>
+            }
+        </Details>
+    };
+
+    private async Task ProposeAsync()
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.ProposeAsync(new HeadlessE2eProposeRequest(_newName.Trim(), [.. _chosen]));
+            (_message, _messageOk, _refused) = (result.Message, result.Created, result.Refused);
+            if (result.Created && result.Flow is { } flow)
+            {
+                _chosen.Clear();
+                _newName = "";
+                await FlowsChanged.InvokeAsync([.. Flows, flow]);
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    // ── Flytdetaljer ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment FlowDetail(HeadlessE2eFlowView flow) => __builder =>
+    {
+        @if (flow.Description is { Length: > 0 }) { <p>@flow.Description</p> }
+        <div class="hlf-row">
+            <Tag Text="@H.StateText(flow.State)" Color="@H.StateColor(flow)" Title="@H.StateTooltip(flow)" data-testid="he-flow-detail-state" />
+            <Tag Text="@flow.Classification" Color="UiColor.Info" Title="Flyten bruker bare lesende kall (GET og GraphQL query)" data-testid="he-flow-classification" />
+            <Tag Text="@($"Rolle: {(flow.RequiredRole is { Length: > 0 } role ? role : "ikke valgt")}")" Title="Rollen testkontoen trenger i QA" data-testid="he-flow-role" />
+            <Tag Text="@($"Kilde: {flow.SourceText}")" Title="Hvor flyten kommer fra" />
+            @if (flow.Seeded) { <SeedTag Text="Fra BirkNext" Title="Levert med BirkNext: kan endres og slettes" /> }
+        </div>
+        <p class="hlf-muted" data-testid="he-flow-state-reason">@flow.StateReason</p>
+        @if (flow.Problems.Count > 0)
+        {
+            <Alert Severity="AlertSeverity.Warning" Live="false" Title="Kan ikke godkjennes eller genereres ennå" data-testid="he-flow-problems">
+                <ul class="hlf-list">@foreach (var problem in flow.Problems) { <li>@problem</li> }</ul>
+            </Alert>
+        }
+        @if (flow.Notes.Count > 0)
+        {
+            <Details Summary="@($"Merknader fra forslaget ({flow.Notes.Count})")" Quiet="true" data-testid="he-flow-notes">
+                <ul class="hlf-list">@foreach (var note in flow.Notes) { <li>@note</li> }</ul>
+            </Details>
+        }
+        <h3 class="hlf-h3">Inndata (fra Test Data)</h3>
+        <DescriptionList Dense="true" data-testid="he-flow-inputs"
+                         Entries="@([.. flow.Inputs.Select(i => new DescriptionList.Entry($"{i.Key} – {i.Description}", i.Value ?? i.Problem ?? "Ikke valgt", true, i.Reference is { Length: > 0 } r ? r : "Velg Test Data under «Endre flyt»"))])" />
+        <p class="hlf-muted"><a href="@H.TestDataHref">Åpne Test Data</a> for å se eller endre testbarnet.</p>
+        @if (flow.Variables.Count > 0)
+        {
+            <h3 class="hlf-h3">Variabler</h3>
+            <Table Caption="Variabler i flyten" Compact="true" Stacked="true" data-testid="he-flow-variables">
+                <thead><tr><th scope="col">Variabel</th><th scope="col">Hentes fra</th><th scope="col">Brukes i</th></tr></thead>
+                <tbody>
+                    @foreach (var v in flow.Variables)
+                    {
+                        <tr data-testid="he-flow-variable" data-variable="@v.Name">
+                            <th scope="row"><code>@v.Name</code></th>
+                            <td>Steg @v.FromStep «@v.FromStepName»: <code>@v.Path</code></td>
+                            <td>@if (v.UsedIn.Count == 0) { <span class="hlf-muted">Ikke brukt</span> } else { <ul class="hlf-list">@foreach (var u in v.UsedIn) { <li>@u</li> }</ul> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+        }
+        <h3 class="hlf-h3">Steg</h3>
+        <ol class="hlf-steps" data-testid="he-flow-step-list">
+            @foreach (var step in flow.Steps)
+            {
+                <li data-testid="he-flow-step" data-step="@step.Number">
+                    <Details Summary="@($"{step.Number}. {step.Name}")" Quiet="true">
+                        <DescriptionList Dense="true" Entries="@StepEntries(step)" />
+                        <p class="hlf-label">Sjekker</p>
+                        <ul class="hlf-list" data-testid="he-flow-checks">
+                            @foreach (var check in CheckItems(step))
+                            {
+                                <li data-enabled="@(check.Enabled ? "true" : "false")">@check.Text @if (!check.Enabled) { <Tag Text="Av" Title="Sjekken er slått av og blir ikke med i testen" /> }</li>
+                            }
+                        </ul>
+                        @if (step.Document is { Length: > 0 } document)
+                        {
+                            <CopyText Label="GraphQL" Text="@document" CopyLabel="Kopier" CopyTooltip="Kopierer spørringen; ingenting sendes" CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." />
+                        }
+                    </Details>
+                </li>
+            }
+            @foreach (var missing in flow.NotCovered)
+            {
+                <li data-testid="he-flow-not-covered" data-step="@missing.Number">
+                    <div class="hlf-row"><span>@missing.Number. @missing.Name</span> <Tag Text="Ikke dekket" Title="@H.StatusTooltip(HeadlessE2eStatus.IkkeDekket)" /></div>
+                    <p class="hlf-muted">@missing.Reason</p>
+                </li>
+            }
+        </ol>
+
+        <h3 class="hlf-h3">Godkjenn</h3>
+        <TextInput Label="Godkjent av" Help="Navnet ditt; står ved flyten og i pull requesten" @bind-Value="_approvedBy" TestId="@($"he-approve-by-{Anchor(flow)}")" />
+        <ActionBar Label="Flyt" DisabledReason="@ApproveDisabledReason(flow)" WhyTestId="he-approve-why">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.CheckmarkCircle" OnClick="() => ApproveAsync(flow)" Busy="@_busy" Disabled="@(ApproveDisabledReason(flow) is not null)"
+                    Title="@(ApproveDisabledReason(flow) ?? "Godkjenner flyten slik den er nå; den genereres neste gang du bruker «Generer og gjennomgå».")" data-testid="he-approve">Godkjenn flyt</Button>
+            <Button Icon="IconName.Pencil" OnClick="() => StartEdit(flow)" Disabled="@(_busy || _editing is not null)"
+                    Title="@(_editing is not null ? "Lagre eller avbryt den andre endringen først." : "Endre navn, steg, sjekker og Test Data. En endring gjør flyten til utkast igjen.")" data-testid="he-edit">Endre flyt</Button>
+            <Button Icon="IconName.Trash" Color="UiColor.Danger" OnClick="() => DeleteAsync(flow)" Disabled="@_busy"
+                    Title="@(flow.Seeded ? "Sletter flyten. En flyt fra BirkNext kommer bare tilbake med «Gjenopprett manglende»." : "Sletter flyten. Testen fjernes neste gang du genererer.")" data-testid="he-delete">Slett</Button>
+        </ActionBar>
+    };
+
+    private static IReadOnlyList<HeadlessE2eCheckView> CheckItems(HeadlessE2eStepView step) =>
+        step.CheckItems.Count > 0 ? step.CheckItems : [.. step.Checks.Select((c, i) => new HeadlessE2eCheckView(i, c, "", true, ""))];
+
+    private static IReadOnlyList<DescriptionList.Entry> StepEntries(HeadlessE2eStepView step) =>
+    [
+        new("Kall", $"{step.Kind} {step.Method} {step.Path}", true),
+        .. step.OperationName is { } op ? [new DescriptionList.Entry("Operasjon", op, true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.Variables is { } vars ? [new DescriptionList.Entry("Variabler", vars, true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.Captures.Count > 0 ? [new DescriptionList.Entry("Tar vare på", string.Join(", ", step.Captures), true)] : Array.Empty<DescriptionList.Entry>(),
+        .. step.SourceCall is { } call ? [new DescriptionList.Entry("Lagret kall", call, false, "Det lagrede kallet steget er laget fra")] : Array.Empty<DescriptionList.Entry>(),
+        new("Kilde", step.Origin, true, "Hvor kallet er hentet fra"),
+    ];
+
+    private string? ApproveDisabledReason(HeadlessE2eFlowView flow) => _busy ? "Venter på BirkNext …"
+        : _editing == flow.FlowId ? "Lagre eller avbryt endringene først."
+        : flow.ApproveBlockedReason is { } reason ? reason
+        : string.IsNullOrWhiteSpace(_approvedBy) ? "Skriv hvem som godkjenner."
+        : null;
+
+    private async Task ApproveAsync(HeadlessE2eFlowView flow)
+    {
+        _busy = true;
+        try
+        {
+            var result = await Api.ApproveFlowAsync(flow.FlowId, new HeadlessE2eApproveRequest(_approvedBy.Trim()));
+            await Done(result);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteAsync(HeadlessE2eFlowView flow)
+    {
+        var yes = await Services.ConfirmAsync(JS, new ConfirmOptions($"Slette flyten «{flow.Name}»?",
+            flow.Seeded ? "Den kommer bare tilbake med «Gjenopprett manglende» i Systeminnstillinger › Seeded content." : "Den kan ikke hentes tilbake; lag den på nytt fra lagrede kall.",
+            "Slett", "Avbryt", Danger: true));
+        if (!yes) return;
+        _busy = true;
+        try
+        {
+            var error = await Api.DeleteFlowAsync(flow.FlowId);
+            (_message, _messageOk, _refused) = (error ?? $"«{flow.Name}» er slettet.", error is null, []);
+            if (error is null) await FlowsChanged.InvokeAsync([.. Flows.Where(f => f.FlowId != flow.FlowId)]);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Done(HeadlessE2eFlowActionResult result)
+    {
+        _message = result.Problems.Count > 0 ? $"{result.Message} {string.Join(" ", result.Problems)}" : result.Message;
+        _messageOk = result.Ok;
+        _refused = [];
+        if (result.Flow is { } updated) await FlowsChanged.InvokeAsync([.. Flows.Select(f => f.FlowId == updated.FlowId ? updated : f)]);
+    }
+
+    // ── Endre flyt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void StartEdit(HeadlessE2eFlowView flow)
+    {
+        _editing = flow.FlowId;
+        _edit = new FlowDraft
+        {
+            Name = flow.Name, Description = flow.Description, Role = flow.RequiredRole,
+            Steps = [.. flow.Steps.Select(s => new StepDraft { View = s, Name = s.Name, Checks = [.. CheckItems(s).Select(c => c.Enabled)] })],
+            Inputs = flow.Inputs.ToDictionary(i => i.Key, i => i.Reference),
+        };
+    }
+
+    private void CancelEdit() => (_editing, _edit) = (null, null);
+
+    private string? SaveDisabledReason => _busy ? "Venter på BirkNext …"
+        : _edit is null ? "Ingenting å lagre."
+        : string.IsNullOrWhiteSpace(_edit.Name) ? "Gi flyten et navn."
+        : _edit.Steps.Count == 0 ? "En flyt må ha minst ett steg. Slett flyten i stedet."
+        : null;
+
+    private IReadOnlyList<Select.Item> OptionItems(string current) =>
+    [
+        .. string.IsNullOrEmpty(current) || _options.Any(o => o.Reference == current) ? [] : new[] { new Select.Item(current, current) },
+        .. _options.Select(o => new Select.Item(o.Reference, $"{o.Label} ({o.Value})")),
+    ];
+
+    private RenderFragment EditView(HeadlessE2eFlowView flow) => __builder =>
+    {
+        var edit = _edit!;
+        <div class="hlf-edit" data-testid="he-flow-edit">
+            <TextInput Label="Navn" @bind-Value="edit.Name" TestId="he-edit-name" />
+            <TextInput Label="Beskrivelse" @bind-Value="edit.Description" TestId="he-edit-description" />
+            <TextInput Label="Rolle i QA" Help="Rollen testkontoen trenger for å lese dette, f.eks. «Hovedsaksbehandler»" @bind-Value="edit.Role" TestId="he-edit-role" />
+
+            <h3 class="hlf-h3">Steg</h3>
+            <ReorderList TItem="StepDraft" Items="@edit.Steps" ItemsChanged="list => edit.Steps = [.. list]" ItemKey="s => s.View.Key" ItemName="s => s.Name"
+                         Label="Rekkefølgen på stegene" Norwegian="true" data-testid="he-edit-steps">
+                <ItemTemplate Context="step">
+                    <div class="hlf-edit-step" data-testid="he-edit-step" data-key="@step.View.Key">
+                        <div class="hlf-row">
+                            <TextInput Label="Steg" @bind-Value="step.Name" TestId="@($"he-edit-step-name-{step.View.Key}")" />
+                            <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => edit.Steps.Remove(step)" Title="Tar steget ut av flyten. «Avbryt» angrer." data-testid="he-edit-remove-step">Fjern steg</Button>
+                        </div>
+                        @{ var checks = CheckItems(step.View); }
+                        <ul class="hlf-checks">
+                            @for (var i = 0; i < checks.Count; i++)
+                            {
+                                var index = i;
+                                <li>
+                                    <Checkbox Label="@checks[index].Text" Description="@(checks[index].Reason is { Length: > 0 } why ? why : null)" Checked="@step.Checks[index]"
+                                              CheckedChanged="on => step.Checks[index] = on" TestId="@($"he-edit-check-{step.View.Key}-{index}")" />
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </ItemTemplate>
+            </ReorderList>
+
+            @if (flow.Inputs.Count > 0)
+            {
+                <h3 class="hlf-h3">Test Data</h3>
+                @foreach (var input in flow.Inputs)
+                {
+                    var key = input.Key;
+                    <Select Label="@($"{key} – {input.Description}")" Items="@OptionItems(edit.Inputs.GetValueOrDefault(key) ?? "")" EmptyText="Velg en verdi fra Test Data"
+                            Value="@(edit.Inputs.GetValueOrDefault(key) ?? "")" ValueChanged="v => edit.Inputs[key] = v" TestId="@($"he-edit-input-{key}")" />
+                }
+                @if (_options.Count == 0)
+                {
+                    <p class="hlf-muted">Ingen testbarn i Test Data. Importer M2LB under Prosjektkilder, eller gjenopprett innebygde testdata.</p>
+                }
+            }
+
+            <ActionBar Label="Endringer" DisabledReason="@SaveDisabledReason" WhyTestId="he-save-why">
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="() => SaveAsync(flow)" Busy="@_busy" Disabled="@(SaveDisabledReason is not null)"
+                        Title="@(SaveDisabledReason ?? "Lagrer endringene. En godkjent flyt blir utkast igjen hvis noe er endret.")" data-testid="he-edit-save">Lagre</Button>
+                <Button OnClick="CancelEdit" Disabled="@_busy" Title="Forkaster endringene" data-testid="he-cancel">Avbryt</Button>
+            </ActionBar>
+        </div>
+    };
+
+    private async Task SaveAsync(HeadlessE2eFlowView flow)
+    {
+        if (_edit is not { } edit) return;
+        _busy = true;
+        try
+        {
+            var request = new HeadlessE2eFlowEdit(edit.Name.Trim(), edit.Description.Trim(), edit.Role.Trim(),
+                [.. edit.Steps.Select(s => new HeadlessE2eStepEdit(s.View.Key, s.Name.Trim(), [.. s.Checks]))],
+                [.. edit.Inputs.Select(kv => new HeadlessE2eInputBinding(kv.Key, kv.Value))]);
+            var result = await Api.EditFlowAsync(flow.FlowId, request);
+            if (result.Ok) CancelEdit();
+            await Done(result);
+        }
+        finally { _busy = false; }
+    }
+}

@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using BirkNext.HeadlessE2E;
 using BirkNext.Web.PlaywrightTests.Fixtures;
 using FluentAssertions;
 using Microsoft.Playwright;
@@ -19,6 +21,9 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// branch birknext/headless-e2e/… reaches the local repository and main is unchanged; no pull request link for a non-Azure DevOps repository.</item>
 /// <item>Resultater: the plain empty state. Stable on open; no horizontal scroll at 1440 and 390 px; screenshots of every step.</item>
 /// </list>
+/// Phase 2 (Flyter, second test): saved real calls are a stand-in answer (the AQR store of this PC is not touched and no proxy session is
+/// needed); a call that changes data cannot be chosen; «Foreslå flyt» adds a draft; the seeded «Barneprofil» is edited (a check off) on the real
+/// backend, becomes «Utkast», is approved again («Godkjent») and BirkNext's flow is put back with «Reset to default» at the end.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
@@ -199,6 +204,128 @@ public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncL
                 }
                 catch (PlaywrightException) { }
             }
+            await page.CloseAsync();
+        }
+    }
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Stand-in saved calls (AQR › Real calls) and a stand-in proposal: nothing is read from or sent to QA.</summary>
+    private static async Task StubSavedCallsAsync(IPage page)
+    {
+        var at = DateTimeOffset.Parse("2026-12-14T08:00:00Z");
+        var calls = new HeadlessE2eSavedCallsView("M2LB QA (stand-in)", null,
+        [
+            new("pw-search", "SearchBarn", "GraphQL", "Person", "POST", "/api/person/graphql", "SearchBarn", "Query", 200, at, true, null),
+            new("pw-tjenester", "GetTjenesterForBarn", "GraphQL", "Tjeneste", "POST", "/api/tjeneste/graphql", "GetTjenesterForBarn", "Query", 200, at.AddMinutes(1), true, null),
+            new("pw-mutation", "LagreNotat", "GraphQL", "Person", "POST", "/api/person/graphql", "LagreNotat", "Mutation", 200, at.AddMinutes(2), true,
+                "Bare spørringer (query) kan være med i en flyt som bare leser; en GraphQL-mutation endrer data."),
+        ]);
+        var flow = new HeadlessE2eFlowView("hl-e2e:pw-barn-og-tjenester", "PW Barn og tjenester", "Stand-in.", "Hovedsaksbehandler", "Leser bare", "Ikke godkjent",
+            [new("child.birkId", "Testbarnets BirkId", "{testdata:qa-testbarn/anand-ordinaert/birkId}", "B022-0059", null)],
+            [new(1, "SearchBarn", "/api/person", "GraphQL", "POST", "/api/person/graphql", "SearchBarn", "query SearchBarn { x }", null, [], ["HTTP-status er 2xx"], "Lagret kall") { Key = "s1" }],
+            [], [])
+        { Source = "SavedCalls", SourceText = "Lagrede kall", StateReason = "Ikke godkjent ennå." };
+        await page.RouteAsync("**/api/headless-e2e/saved-calls", r => r.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = JsonSerializer.Serialize(calls, Web) }));
+        await page.RouteAsync("**/api/headless-e2e/flows/propose", r => r.FulfillAsync(new()
+        {
+            Status = 200, ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new HeadlessE2eProposeResult(true, "Foreslått flyt «PW Barn og tjenester» med 1 steg. Se over og godkjenn den.", flow, [], []), Web),
+        }));
+    }
+
+    [BrowserFact]
+    public async Task A_flow_is_proposed_from_saved_calls_and_the_seeded_flow_is_edited_and_approved_again()
+    {
+        var page = await _fixture.Context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 900);
+        var steps = new JourneySteps(page, output, "he-flows").Attach();
+        var pageErrors = new List<string>();
+        page.PageError += (_, error) => pageErrors.Add(error);
+        const string seeds = "/api/seeds/headless-e2e-flows/flows";
+        try
+        {
+            await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/test-data/qa-testbarn/restore-missing", new() { Headers = ApiHeaders });
+            await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}{seeds}/reset-to-default", new() { Headers = ApiHeaders });
+            await StubSavedCallsAsync(page);
+
+            await steps.RunAsync("Flyter: the flows table with source, status and last result; Barneprofil is «Fra BirkNext» and Godkjent", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil']");
+                await Assertions.Expect(row).ToContainTextAsync("Kildekode", new() { Timeout = 120000 });
+                await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Godkjent");
+                await Assertions.Expect(row.Locator(".ui-seed-tag")).ToBeVisibleAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-table-1440.png"), FullPage = true });
+                return await row.InnerTextAsync();
+            });
+
+            await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Headless E2E flows")).ToString());
+
+            await steps.RunAsync("Ny flyt fra lagrede kall: a mutation cannot be chosen; «Foreslå flyt» says why until calls and a name are given; the draft is listed", async () =>
+            {
+                await Assertions.Expect(page.GetByTestId("he-call-pw-mutation")).ToBeDisabledAsync(new() { Timeout = 60000 });
+                await Assertions.Expect(page.Locator("[data-testid=he-saved-call][data-call=pw-mutation]")).ToContainTextAsync("mutation endrer data");
+                await Assertions.Expect(page.GetByTestId("he-propose")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-propose-why")).ToContainTextAsync("Velg minst ett lagret kall.");
+                await page.GetByTestId("he-call-pw-search").CheckAsync();
+                await page.GetByTestId("he-call-pw-tjenester").CheckAsync();
+                await page.GetByTestId("he-new-flow-name").FillAsync("PW Barn og tjenester");
+                await Assertions.Expect(page.GetByTestId("he-propose")).ToBeEnabledAsync();
+                await page.GetByTestId("he-propose").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-flow-message")).ToContainTextAsync("Foreslått flyt", new() { Timeout = 60000 });
+                var row = page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:pw-barn-og-tjenester']");
+                await Assertions.Expect(row.GetByTestId("he-flow-state")).ToHaveTextAsync("Utkast");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-proposed-1440.png"), FullPage = true });
+                return await row.InnerTextAsync();
+            });
+
+            await steps.RunAsync("Endre flyt (real backend): a check turned off makes Barneprofil «Utkast»; «Godkjenn flyt» says why until a name is given", async () =>
+            {
+                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:barneprofil']");
+                await card.GetByTestId("he-edit").ClickAsync();
+                var check = card.Locator("[data-testid^='he-edit-check-s1-']").First;
+                await check.UncheckAsync();
+                await card.GetByTestId("he-edit-save").ClickAsync();
+                await Assertions.Expect(card).ToHaveAttributeAsync("data-state", "Utkast", new() { Timeout = 60000 });
+                await Assertions.Expect(card.GetByTestId("he-approve")).ToBeDisabledAsync();
+                await Assertions.Expect(card.GetByTestId("he-approve-why")).ToContainTextAsync("Skriv hvem som godkjenner.");
+                (await card.Locator("[data-testid=he-flow-checks] li[data-enabled=false]").CountAsync()).Should().BeGreaterThan(0, "the check that is off is still listed");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-edited-1440.png"), FullPage = true });
+                return await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Godkjenn flyt: Barneprofil is «Godkjent» again", async () =>
+            {
+                var card = page.Locator("[data-testid=he-flow][data-flow='hl-e2e:barneprofil']");
+                await card.Locator("[data-testid^='he-approve-by-']").FillAsync("Playwright");
+                await card.GetByTestId("he-approve").ClickAsync();
+                await Assertions.Expect(card).ToHaveAttributeAsync("data-state", "Godkjent", new() { Timeout = 60000 });
+                await Assertions.Expect(page.Locator("[data-testid=he-flow-row][data-flow='hl-e2e:barneprofil'] [data-testid=he-flow-state]")).ToHaveTextAsync("Godkjent");
+                return await card.GetByTestId("he-flow-state-reason").InnerTextAsync();
+            });
+
+            await steps.RunAsync("No horizontal scroll on Flyter at 1440 and 390 px", async () =>
+            {
+                var wide = await steps.NoHorizontalScrollAsync();
+                await page.SetViewportSizeAsync(390, 844);
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-flow-table")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var narrow = await steps.NoHorizontalScrollAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-390-flows.png"), FullPage = true });
+                wide.Should().BeTrue("no horizontal scroll at 1440 px");
+                narrow.Should().BeTrue("no horizontal scroll at 390 px");
+                return "ok";
+            });
+
+            steps.AssertAllPassed();
+            pageErrors.Should().BeEmpty();
+        }
+        finally
+        {
+            // BirkNext's flow as shipped again (the seeding rule's «Reset to default» keeps flows a person made).
+            try { await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}{seeds}/reset-to-default", new() { Headers = ApiHeaders }); }
+            catch (PlaywrightException) { }
             await page.CloseAsync();
         }
     }
