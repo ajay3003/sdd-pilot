@@ -1,0 +1,205 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using BirkNext.Web.PlaywrightTests.Fixtures;
+using FluentAssertions;
+using Microsoft.Playwright;
+using Xunit.Abstractions;
+
+namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
+
+/// <summary>
+/// 2026-12-14: Headless E2E end to end in the browser, with stand-ins only. Nothing outside this machine is contacted: the repository is a LOCAL
+/// bare git repository made by the test (main refuses direct pushes, like Azure DevOps' branch policy), the QA Target Environment is a stand-in
+/// on example.test, and no TRX from a real pipeline is used. The settings are put back at the end.
+/// <list type="number">
+/// <item>The menu has its own section «Headless E2E»; Oversikt lists the prerequisites and none of them is green before a push or a run.</item>
+/// <item>Flyter: «Barneprofil» with the test child from Test Data (B022-0059) and the part with no API as «Ikke dekket».</item>
+/// <item>Oppsett: no password/token field; the stand-in QA environment and the local repository are saved.</item>
+/// <item>Generer og gjennomgå: the files and the library as its own group; «Godkjenn og send» says why it is disabled until a name is given; the
+/// branch birknext/headless-e2e/… reaches the local repository and main is unchanged; no pull request link for a non-Azure DevOps repository.</item>
+/// <item>Resultater: the plain empty state. Stable on open; no horizontal scroll at 1440 and 390 px; screenshots of every step.</item>
+/// </list>
+/// </summary>
+[Collection(BrowserServersCollection.Name)]
+public sealed class HeadlessE2eWorkflowTests(ITestOutputHelper output) : IAsyncLifetime
+{
+    private const string SettingsKey = "birknext:frontend-analysis-settings";
+    private static readonly Dictionary<string, string> ApiHeaders = new() { ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" };
+    private BirkNextWebApplicationFixture _fixture = null!;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "birknext-pw-headless-e2e-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public async Task InitializeAsync()
+    {
+        _fixture = new BirkNextWebApplicationFixture();
+        await _fixture.InitializeAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _fixture.DisposeAsync();
+        try { if (Directory.Exists(_root)) { foreach (var f in Directory.GetFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(_root, true); } }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static string Git(string workingDirectory, params string[] args)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        using var process = Process.Start(start)!;
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0) throw new InvalidOperationException($"git {string.Join(' ', args)}: {stderr}");
+        return stdout.Trim();
+    }
+
+    /// <summary>A local bare «M2lbE2eTests» with one commit on main, and a pre-receive hook refusing pushes to main (TF402455, like Azure DevOps).</summary>
+    private string CreateLocalRepository()
+    {
+        var remote = Path.Combine(_root, "M2lbE2eTests.git");
+        Directory.CreateDirectory(_root);
+        Git(_root, "init", "--bare", "-q", "-b", "main", remote);
+        var seed = Path.Combine(_root, "seed");
+        Git(_root, "clone", "-q", remote, seed);
+        File.WriteAllText(Path.Combine(seed, "README.md"), "# M2lbE2eTests\n");
+        Git(seed, "add", "-A");
+        Git(seed, "-c", "user.name=Owner", "-c", "user.email=owner@example.no", "commit", "-q", "-m", "Initial");
+        Git(seed, "push", "-q", "origin", "HEAD:refs/heads/main");
+        File.WriteAllText(Path.Combine(remote, "hooks", "pre-receive"),
+            "#!/bin/sh\nwhile read old new ref; do\n  if [ \"$ref\" = \"refs/heads/main\" ]; then echo \"TF402455: Pushes to this branch are not permitted\" >&2; exit 1; fi\ndone\nexit 0\n");
+        return remote;
+    }
+
+    [BrowserFact]
+    public async Task A_flow_is_generated_reviewed_and_sent_as_a_branch_to_a_local_repository_without_touching_main()
+    {
+        var remote = CreateLocalRepository();
+        var mainBefore = Git(_root, "--git-dir", remote, "rev-parse", "main");
+        await _fixture.Context.AddInitScriptAsync($$"""
+            if (!sessionStorage.getItem('he-journey-seeded')) {
+              localStorage.setItem('{{SettingsKey}}', JSON.stringify({ activeProfileId: 'he-m2lb-qa', profiles: [
+                { id: 'he-m2lb-qa', name: 'M2LB QA (stand-in)', environmentType: 'QA', targetUrl: 'https://m2lb-qa.example.test/', restBaseUrl: 'https://m2lb-qa-api.example.test/',
+                  authentication: { requiresAuthentication: false, authenticationType: 'None' }, integrations: [] }] }));
+              sessionStorage.setItem('he-journey-seeded', '1');
+            }
+            """);
+        var page = await _fixture.Context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 900);
+        var steps = new JourneySteps(page, output, "he").Attach();
+        var pageErrors = new List<string>();
+        page.PageError += (_, error) => pageErrors.Add(error);
+        var settingsBefore = "";
+        try
+        {
+            // The test child comes from Test Data (the seeded «qa-testbarn»); put it back if an earlier run removed it.
+            await page.Context.APIRequest.PostAsync($"{BrowserTestServers.BackendUrl}/api/seeds/test-data/qa-testbarn/restore-missing", new() { Headers = ApiHeaders });
+            settingsBefore = await (await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings", new() { Headers = ApiHeaders })).TextAsync();
+
+            await steps.RunAsync("The menu has its own Headless E2E section; Oversikt shows the prerequisites, none green before a push or a run", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.Locator("nav a[href$='headless-e2e/review']").First).ToBeAttachedAsync(new() { Timeout = 120000 });
+                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var states = await page.GetByTestId("he-prereq").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-key') + '=' + e.getAttribute('data-state'))");
+                foreach (var key in new[] { "repository", "secret", "sign-in", "pipeline" })
+                    states.Should().NotContain($"{key}=Verified", $"{key} is never green before BirkNext saw it");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-overview-1440.png"), FullPage = true });
+                return string.Join(", ", states);
+            });
+
+            await steps.RunAsync("Stable on open (no flicker)", async () => (await StableRender.AssertStableAsync(page, "Headless E2E overview")).ToString());
+
+            await steps.RunAsync("Flyter: Barneprofil with B022-0059 from Test Data and the part with no API as «Ikke dekket»", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/flows", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                var flow = page.GetByTestId("he-flow").First;
+                await Assertions.Expect(flow).ToContainTextAsync("Barneprofil", new() { Timeout = 120000 });
+                await Assertions.Expect(flow.GetByTestId("he-flow-inputs")).ToContainTextAsync("B022-0059");
+                await Assertions.Expect(flow.GetByTestId("he-flow-not-covered")).ToContainTextAsync("Ikke dekket");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-flows-1440.png"), FullPage = true });
+                return await flow.GetByTestId("he-flow-step").CountAsync() + " steps";
+            });
+
+            await steps.RunAsync("Oppsett: no password field; the stand-in QA and the local repository are saved", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/setup", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-repo-url")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                (await page.Locator("[data-testid=he-page] input[type=password]").CountAsync()).Should().Be(0, "BirkNext never asks for a password, token or PAT");
+                await page.GetByTestId("he-repo-url").FillAsync(remote);
+                await page.GetByTestId("he-target").SelectOptionAsync("he-m2lb-qa");
+                await page.GetByTestId("he-save").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-settings-saved")).ToBeVisibleAsync(new() { Timeout = 60000 });
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-setup-1440.png"), FullPage = true });
+                return remote;
+            });
+
+            await steps.RunAsync("Generer og gjennomgå: files, the library as its own group, send disabled with its reason until a name is given", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-prepare")).ToBeEnabledAsync(new() { Timeout = 120000 });
+                await page.GetByTestId("he-prepare").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-prepare-result")).ToBeVisibleAsync(new() { Timeout = 180000 });
+                await Assertions.Expect(page.GetByTestId("he-branch")).ToContainTextAsync("birknext/headless-e2e/");
+                (await page.GetByTestId("he-file").CountAsync()).Should().BeGreaterThan(0);
+                await Assertions.Expect(page.GetByTestId("he-library-group")).ToBeAttachedAsync();
+                await Assertions.Expect(page.GetByTestId("he-send")).ToBeDisabledAsync();
+                await Assertions.Expect(page.GetByTestId("he-send-why")).Not.ToBeEmptyAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-review-1440.png"), FullPage = true });
+                return await page.GetByTestId("he-branch").InnerTextAsync();
+            });
+
+            await steps.RunAsync("Godkjenn og send: the branch is in the local repository, main is unchanged, no pull request link", async () =>
+            {
+                await page.GetByTestId("he-approved-by").FillAsync("Playwright");
+                await Assertions.Expect(page.GetByTestId("he-send")).ToBeEnabledAsync(new() { Timeout = 30000 });
+                await page.GetByTestId("he-send").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("he-send-result")).ToHaveAttributeAsync("data-sent", "true", new() { Timeout = 180000 });
+                await Assertions.Expect(page.GetByTestId("he-no-pr-link")).ToBeVisibleAsync();
+                var branches = Git(_root, "--git-dir", remote, "for-each-ref", "--format=%(refname:short)", "refs/heads");
+                branches.Should().MatchRegex(new Regex("birknext/headless-e2e/\\d{8}-\\d{4}").ToString());
+                Git(_root, "--git-dir", remote, "rev-parse", "main").Should().Be(mainBefore, "BirkNext never pushes to main");
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-sent-1440.png"), FullPage = true });
+                return branches.Replace('\n', ' ');
+            });
+
+            await steps.RunAsync("Resultater: the plain empty state before a TRX is imported", async () =>
+            {
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e/results", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-trx-input")).ToBeAttachedAsync(new() { Timeout = 120000 });
+                return await page.GetByTestId("he-results").InnerTextAsync();
+            });
+
+            await steps.RunAsync("No horizontal scroll at 1440 and 390 px", async () =>
+            {
+                var wide = await steps.NoHorizontalScrollAsync();
+                await page.SetViewportSizeAsync(390, 844);
+                await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/headless-e2e", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                await Assertions.Expect(page.GetByTestId("he-prereqs")).ToBeVisibleAsync(new() { Timeout = 120000 });
+                var narrow = await steps.NoHorizontalScrollAsync();
+                await page.ScreenshotAsync(new() { Path = Path.Combine(JourneySteps.ShotDirectory, "he-390-overview.png"), FullPage = true });
+                wide.Should().BeTrue("no horizontal scroll at 1440 px");
+                narrow.Should().BeTrue("no horizontal scroll at 390 px");
+                return "ok";
+            });
+
+            steps.AssertAllPassed();
+            pageErrors.Should().BeEmpty();
+        }
+        finally
+        {
+            // Put the settings back, so the next run (and the person's own setup) starts from what was there.
+            if (settingsBefore.Length > 0)
+            {
+                try
+                {
+                    await page.Context.APIRequest.PutAsync($"{BrowserTestServers.BackendUrl}/api/headless-e2e/settings",
+                        new() { Headers = new Dictionary<string, string>(ApiHeaders) { ["Content-Type"] = "application/json" }, DataString = settingsBefore });
+                }
+                catch (PlaywrightException) { }
+            }
+            await page.CloseAsync();
+        }
+    }
+}
