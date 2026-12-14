@@ -468,10 +468,28 @@ public sealed partial class TestPlanSuggestionService
         var definitionIds = d.Cases.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         static bool Active(TestCaseDraft c) => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded);
         static string? Filled(TestCaseDraft c) => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey);
+        var definitions = d.Cases.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var incomplete = plan.Cases.Where(Active).Where(c => StableId(c) is { } id && definitions.ContainsKey(id)
+            && c.EffectiveSteps.Count == 0 && c.EditHistory.Count > 0 && c.EditHistory.All(e => e.Editor == PermanentActor)
+            && c.ReviewHistory.All(r => r.Reviewer == PermanentActor) && string.IsNullOrWhiteSpace(c.VerifiedAzureDevOpsTestCaseId))
+            .ToList();
         var groups = plan.Cases.Where(Active).Select(c => (Case: c, Id: StableId(c))).Where(x => x.Id is not null && definitionIds.Contains(x.Id))
             .GroupBy(x => x.Id!, StringComparer.Ordinal).Where(g => g.Count() > 1).ToList();
-        if (groups.Count == 0) return plan;
+        if (groups.Count == 0 && incomplete.Count == 0) return plan;
         var events = await EventsAsync(plan.Id, ct);
+        var repairable = incomplete.Where(c => !TestCaseRemoval.HasResults(c, events)).ToList();
+        if (repairable.Count > 0)
+        {
+            plan = await SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+            {
+                BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+                ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+                Cases = [.. repairable.Select(c => new TestCaseHumanPart
+                {
+                    ScenarioId = c.Source.ScenarioId, SuiteId = c.SuiteId, Edits = definitions[StableId(c)!].Edits(d.BlockedBy, d.Kind),
+                })],
+            }, PermanentActor, ct);
+        }
         var protectedPlan = plan.PermanentKey is not null;
         var remove = new List<TestCaseDraft>();
         var keep = new List<string>();

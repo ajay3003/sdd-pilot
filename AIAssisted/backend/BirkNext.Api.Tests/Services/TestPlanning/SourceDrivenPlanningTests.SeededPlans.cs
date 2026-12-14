@@ -287,6 +287,15 @@ public sealed partial class SourceDrivenPlanningTests
             plan = await x.Plans.DraftAsync(plan.Id, default);
         }
 
+        // Simulate a process interrupted after it added the case title but before it saved the definition's steps.
+        var interrupted = plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-03");
+        await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+            ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+            Cases = [new TestCaseHumanPart { ScenarioId = interrupted.Source.ScenarioId, SuiteId = interrupted.SuiteId, Edits = interrupted.Edits with { Steps = [], StepExpected = [] } }],
+        }, TestPlanSuggestionService.PermanentActor, default);
+
         workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
         plan = await x.Plans.DraftAsync(workspace.Drafts.Single(d => d.SeedKey == "m2lb-pipeline-sikkerhetsskanning").Id, default);
         var expected = definition.Cases.Single(c => c.Id == "SEC-01").Technical!["pipeline-review-checks"];
@@ -294,6 +303,9 @@ public sealed partial class SourceDrivenPlanningTests
             .Edits.TemplateValues!.GetValueOrDefault(TechnicalCaseTemplates.Prefix + "pipeline-review-checks").Should().Be(expected);
         plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-02")
             .Edits.TemplateValues!.Should().NotContainKey(TechnicalCaseTemplates.Prefix + "pipeline-review-checks", "a tester's edit is respected");
+        var expectedSteps = definition.Cases.Single(c => c.Id == "SEC-03").Steps.Count;
+        plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-03")
+            .EffectiveSteps.Should().HaveCount(expectedSteps, "BirkNext's interrupted seed content is restored");
     }
 
     /// <summary>

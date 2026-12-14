@@ -116,6 +116,10 @@ public sealed class TesterJourneysRealM2lbTests(ITestOutputHelper output) : IAsy
     /// <summary>«Søk i testplaner»: only the plans whose name holds <paramref name="text"/> are listed.</summary>
     private static async Task SearchPlansAsync(IPage page, string text)
     {
+        // Workspace filters are saved in local storage and shared across journeys in this browser context.
+        // Clear a previous journey's filters so this search tests the named plan, not unrelated filter state.
+        var clear = page.GetByTestId("mt-plans-filters-clear");
+        if (await clear.CountAsync() > 0) await clear.ClickAsync();
         var search = page.GetByTestId("mt-plans-search");
         await search.FillAsync(text);
         await Assertions.Expect(page.GetByTestId("mt-plans-filter-count")).ToContainTextAsync("(filtrert)", new() { Timeout = 30000 });

@@ -211,6 +211,9 @@ public sealed class TechnicalTestingRealM2lbJourneyTests(ITestOutputHelper outpu
             await page.GetByTestId("ssp-module").SelectOptionAsync(skole[0]);
             await SyntheticProjects.ChooseSpecificationAsync(page);
             await page.Locator("[data-testid=mtd][aria-busy=false]").WaitForAsync(new() { Timeout = 300000 });
+            // A parameter change can start discovery just after the page briefly reports idle; the visible
+            // count is rendered only when the selected module/specification's scenario fetch has completed.
+            await Assertions.Expect(page.GetByTestId("mtd-visible")).ToBeVisibleAsync(new() { Timeout = 300000 });
             Log($"Technical scenarios ({skole[1]}): " + await page.GetByTestId("mtd-visible").InnerTextAsync());
             await page.Locator("[data-testid=mtd-kind-view-option][data-view=All]").ClickAsync();
             Log("All scenarios: " + await page.GetByTestId("mtd-visible").InnerTextAsync());
