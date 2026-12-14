@@ -112,6 +112,27 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             .ToBeVisibleAsync(new() { Timeout = 60000 });
     }
 
+    private static async Task<Guid> CurrentM2lbAnalysisSnapshotAsync(IPage page)
+    {
+        var response = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/source-context", new() { Headers = new Dictionary<string, string>
+        {
+            ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests",
+        } });
+        response.Ok.Should().BeTrue(await response.TextAsync());
+        using var document = JsonDocument.Parse(await response.TextAsync());
+        static JsonElement? Prop(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object
+            ? value.EnumerateObject().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => (JsonElement?)p.Value).FirstOrDefault()
+            : null;
+        var snapshots = Prop(document.RootElement, "Sources") is { ValueKind: JsonValueKind.Array } sources
+            ? sources.EnumerateArray().Where(s => string.Equals(Prop(s, "RepositoryKey")?.GetString(), "m2lb", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(s => Prop(s, "Snapshots") is { ValueKind: JsonValueKind.Array } versions ? versions.EnumerateArray().ToList() : [])
+                .Where(v => Prop(v, "UsedForAnalysis")?.GetBoolean() == true)
+                .Select(v => Prop(v, "SnapshotId")?.GetString()).OfType<string>().ToList()
+            : [];
+        snapshots.Should().ContainSingle("the real M2LB archive was selected as the analysis baseline");
+        return Guid.Parse(snapshots[0]);
+    }
+
     // The domain notes of IntegrationQualityReview.razor DomainNote(): each domain tab states its own boundary.
     private static readonly (string Tab, string Slug, string Label, string Note)[] IqrDomainTabs =
     [
@@ -437,6 +458,17 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var action = page.GetByTestId("snt-rules-summary-action");
                 await Assertions.Expect(action).ToBeVisibleAsync(new() { Timeout = 30000 });
                 var label = Flat(await action.InnerTextAsync());
+                if (label.StartsWith("Choose M2LB application evidence", StringComparison.Ordinal))
+                {
+                    before.Should().OnlyContain(outcome => outcome == "NotAssessed", "ambiguous M2LB evidence must leave these checks unassessed");
+                    await action.ClickAsync();
+                    await Assertions.Expect(page).ToHaveURLAsync(new Regex("target-environments"), new() { Timeout = 60000 });
+                    await ChooseCanonicalM2lbProjectEvidenceAsync(page, await CurrentM2lbAnalysisSnapshotAsync(page));
+                    await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
+                    action = page.GetByTestId("snt-rules-summary-action");
+                    await Assertions.Expect(action).ToBeVisibleAsync(new() { Timeout = 60000 });
+                    label = Flat(await action.InnerTextAsync());
+                }
                 // D3: the M2LB application source binds through ITS integrations (SkoleNaervaerJourneyPack: Education CDC, Period Closed); while none of
                 // them is configured in the Target Environment the next step is to add one, never a binding page with nothing to bind to.
                 var reason = Flat(await page.GetByTestId("snt-rules-summary-reason").InnerTextAsync());
