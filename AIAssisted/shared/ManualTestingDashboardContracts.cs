@@ -446,6 +446,11 @@ public sealed record OverviewCase
     public DateTimeOffset? ExecutedAt { get; init; }
     /// <summary>2026-12-08: the environment of the latest result (a name), when the run recorded one.</summary>
     public string? ExecutedIn { get; init; }
+    /// <summary>2026-12-14 (missing things 3.3): how the latest result was registered (<see cref="ScenarioResultOrigin"/>; null for results stored
+    /// before origins existed) and what it was based on — for a result «fra testflyt» the testflyt, the step and the run. Testoversikt and the story
+    /// status label the source with the same words as the report's «Registrering»; the counts never change because of it.</summary>
+    public string? ExecutedOrigin { get; init; }
+    public string? ExecutedBasis { get; init; }
     public TranslationState Translation { get; init; }
     public TranslationOrigin? TranslationOrigin { get; init; }
 }

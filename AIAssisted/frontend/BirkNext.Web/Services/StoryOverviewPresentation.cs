@@ -58,6 +58,9 @@ public static class StoryOverviewPresentation
         public bool WithoutStory { get; init; }
         public NextKind Next { get; init; }
         public string NextText { get; init; } = "—";
+        /// <summary>2026-12-14 (missing things 3.3): the cases whose latest result came «fra testflyt», each as «case: fra testflyt · testflyt, steg,
+        /// kjøring» (<see cref="PlanReportBuilder.TestflowRegistration"/>). Already counted in <see cref="Results"/>; this only says where they came from.</summary>
+        public IReadOnlyList<string> FromTestflow { get; init; } = [];
         public bool Changed => Change is StoryChangeKind.CompletedNow or StoryChangeKind.New or StoryChangeKind.Regressed or StoryChangeKind.Progressing or StoryChangeKind.Removed;
     }
 
@@ -367,8 +370,22 @@ public static class StoryOverviewPresentation
         return new Row(key, storyId, title, path, module, status, scenarios, withCase, results, change, tone)
         {
             Cases = [.. cases.Select(c => new PlanPreparePresentation.CaseRef(c.PlanId, c.CaseId))], Uncovered = uncovered, Next = next, NextText = text,
+            FromTestflow = TestflowResults(cases),
         };
     }
+
+    /// <summary>2026-12-14 (missing things 3.3): the cases whose latest recorded result (bestått, feilet, blokkert) came «fra testflyt», labelled as
+    /// the report's «Registrering» labels them.</summary>
+    public static IReadOnlyList<string> TestflowResults(IEnumerable<OverviewCase> cases) =>
+        [.. cases.Where(c => c.ExecutedOrigin == ScenarioResultOrigin.Testflow && c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked)
+            .Select(c => $"{(c.StableId is { Length: > 0 } id ? id + " " : "")}{c.Title}: {PlanReportBuilder.TestflowRegistration(c.ExecutedBasis)}")];
+
+    /// <summary>The short text of the «fra testflyt» tag: «2 fra testflyt».</summary>
+    public static string TestflowTag(int count) => $"{count} {PlanReportBuilder.TestflowLabel}";
+
+    /// <summary>The tag's tooltip: which results came from a testflyt (testflyt, step, run), and that they are already in the counts.</summary>
+    public static string TestflowTooltip(IReadOnlyList<string> results) =>
+        $"Siste resultat kom fra en generert test i Headless E2E (testflyt), importert fra en TRX-fil. Tallene i stolpen er de samme: {string.Join(" | ", results)}";
 
     /// <summary>The verdict: red = tasks completed and a case failed; amber = tested while still in progress (or completed, partly tested, or with
     /// scenarios without a test case); green = tasks completed, every case passed and every scenario has a test case; neutral = status unknown or

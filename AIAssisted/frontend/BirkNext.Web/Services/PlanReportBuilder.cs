@@ -80,6 +80,12 @@ public static class PlanReportBuilder
     /// </summary>
     public static string Registration(ScenarioExecutionEvent e) => Registration(Of("", "", null, e.Status, e, 0));
 
+    /// <summary>2026-12-14 (missing things 3.3): the label of a result «fra testflyt» with its testflyt, step and run — the one wording the report's
+    /// «Registrering», Testoversikt and the story status share.</summary>
+    public const string TestflowLabel = "fra testflyt";
+
+    public static string TestflowRegistration(string? basis) => basis is { Length: > 0 } b ? $"{TestflowLabel} · {b}" : TestflowLabel;
+
     public static string Registration(Item i)
     {
         if (i.At is null) return "Ikke registrert";
@@ -93,8 +99,7 @@ public static class PlanReportBuilder
                 break;
             // 2026-12-14 (Testflyt): a result a generated Headless E2E test gave the case through a testflyt step (imported from a TRX file).
             case ScenarioResultOrigin.Testflow:
-                parts.Add("fra testflyt");
-                if (i.Basis is { Length: > 0 } flowBasis) parts.Add(flowBasis);
+                parts.Add(TestflowRegistration(i.Basis));
                 break;
             case ScenarioResultOrigin.Tool:
                 parts.Add($"kjørt av {i.By ?? "verktøy"}");

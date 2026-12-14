@@ -214,6 +214,7 @@ public sealed partial class TestPlanSuggestionService
                         : uncompared && c.Source.Kind == ScenarioSourceKind.ProjectDiscovery && c.SourceState is null or CaseSourceState.Current ? CaseSourceState.NotCompared : c.SourceState,
                     TestKind = c.Edits.TestKind,
                     Execution = LatestFor(c.Source.ScenarioId)?.Status, ExecutedAt = LatestFor(c.Source.ScenarioId)?.At, ExecutedIn = LatestFor(c.Source.ScenarioId)?.Environment,
+                    ExecutedOrigin = LatestFor(c.Source.ScenarioId)?.Origin, ExecutedBasis = LatestFor(c.Source.ScenarioId)?.Basis,
                     Translation = ScenarioPlanning.StateOf(c), TranslationOrigin = c.Translation(ScenarioPlanning.Norwegian)?.Origin,
                 });
             }

@@ -45,6 +45,25 @@ public sealed partial class SourceDrivenPlanningTests
         (next.Failed, next.NotRun).Should().Be((0, next.Scenarios), "a result from an earlier round is not counted");
     }
 
+    /// <summary>2026-12-14 (missing things 3.3): Testoversikt and the story status read the latest result's origin and basis from the overview, so a
+    /// result «fra testflyt» is labelled there with the testflyt, step and run, as in the report.</summary>
+    [Fact]
+    public async Task The_overview_carries_the_origin_and_basis_of_a_result_from_a_testflyt()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-origin", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var plan = (await SeededPlansAsync(db)).Single(p => p.SeedKey == "m2lb-common-renovate");
+        var (_, caseId) = await FirstCaseAsync(x, plan.Id);
+        const string basis = "Fra testflyt «Barneprofil», steg 1, kjøring headless-e2e.trx (15.12.2026 03:00)";
+
+        (await x.Plans.RecordTestflowResultAsync(plan.Id, caseId, ScenarioExecutionStatus.Passed, basis, "testflyt-run:r1", "Headless E2E (testflyt)", default)).Should().BeTrue();
+
+        var overviewCase = (await x.Plans.OverviewAsync(project, default)).Cases.Single(c => c.PlanId == plan.Id && c.CaseId == caseId);
+        (overviewCase.Execution, overviewCase.ExecutedOrigin, overviewCase.ExecutedBasis).Should().Be((ScenarioExecutionStatus.Passed, ScenarioResultOrigin.Testflow, basis));
+    }
+
     [Fact]
     public async Task A_manual_result_stores_the_checked_testmiljo_binding_and_keeps_the_testers_free_text()
     {

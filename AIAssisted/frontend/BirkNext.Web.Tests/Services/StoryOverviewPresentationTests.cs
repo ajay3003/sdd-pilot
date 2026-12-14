@@ -72,6 +72,51 @@ public sealed class StoryOverviewPresentationTests : BunitContext
             : new OverviewStoryComparison { Available = false, Reason = "Første import av M2LB: ingenting å sammenligne med ennå." },
     };
 
+    /// <summary>2026-12-14 (missing things 3.3): results «fra testflyt» are labelled with the source (testflyt, step, run) in the report's words, and the
+    /// counts stay exactly the same — the label never makes a row greener than its cases.</summary>
+    [Fact]
+    public void Results_from_a_testflyt_are_labelled_with_the_flow_and_run_in_the_reports_words_and_the_counts_do_not_change()
+    {
+        const string basis = "Fra testflyt «Barneprofil», steg 2, kjøring headless-e2e.trx (15.12.2026 03:00)";
+        var plain = Full();
+        var flowed = plain with
+        {
+            Cases = [.. plain.Cases.Select(c => c.CaseId switch
+            {
+                "c1" => c with { ExecutedOrigin = ScenarioResultOrigin.Testflow, ExecutedBasis = basis },
+                "c2" => c with { ExecutedOrigin = ScenarioResultOrigin.Testflow, ExecutedBasis = basis.Replace("steg 2", "steg 3") },
+                "c3" => c with { ExecutedOrigin = ScenarioResultOrigin.Manual },
+                _ => c,
+            })],
+        };
+
+        var before = ManualRows(plain).Single(r => r.StoryId == "US1");
+        var us1 = ManualRows(flowed).Single(r => r.StoryId == "US1");
+        us1.Results.Should().Be(before.Results, "the label only says where a result came from");
+        us1.Tone.Should().Be(before.Tone);
+        us1.FromTestflow.Should().Equal($"c1: fra testflyt · {basis}", $"c2: fra testflyt · {basis.Replace("steg 2", "steg 3")}");
+        ManualRows(flowed).Single(r => r.StoryId == "US2").FromTestflow.Should().BeEmpty("a manual result is not «fra testflyt»");
+        before.FromTestflow.Should().BeEmpty();
+
+        var registration = PlanReportBuilder.Registration(new ScenarioExecutionEvent(Guid.NewGuid(), ScenarioExecutionStatus.Passed, null, null, "Headless E2E (testflyt)",
+            DateTimeOffset.UtcNow, Origin: ScenarioResultOrigin.Testflow, Basis: basis));
+        us1.FromTestflow[0].Should().EndWith(registration, "the same words as the report's «Registrering»");
+
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var cut = Render<StoryStatusSection>(p => p.Add(x => x.Rows, ManualRows(flowed)).Add(x => x.Board, S.Board.Manual).Add(x => x.ProjectKey, "p"));
+        var tag = cut.FindAll("[data-testid=sto-row]").Single(r => r.GetAttribute("data-story") == "US1").QuerySelector("[data-testid=sto-testflow]")!;
+        tag.TextContent.Trim().Should().Be("2 fra testflyt");
+        tag.GetAttribute("title").Should().Contain("Barneprofil").And.Contain("kjøring headless-e2e.trx");
+        cut.FindAll("[data-testid=sto-row]").Single(r => r.GetAttribute("data-story") == "US2").QuerySelector("[data-testid=sto-testflow]").Should().BeNull();
+    }
+
+    [Fact]
+    public void A_testflyt_result_that_is_not_run_is_not_labelled()
+    {
+        S.TestflowResults([new OverviewCase { CaseId = "x", Title = "X", ExecutedOrigin = ScenarioResultOrigin.Testflow, Execution = ScenarioExecutionStatus.NotRun }])
+            .Should().BeEmpty();
+    }
+
     private static IReadOnlyList<S.Row> ManualRows(ManualTestingOverview full) => S.Rows(full, O.ForManual(full), O.Scope.Project, S.Board.Manual);
     private static IReadOnlyList<S.Row> TechnicalRows(ManualTestingOverview full) => S.Rows(full, TechnicalTestingDashboard.ForTechnical(full), O.Scope.Project, S.Board.Technical);
 

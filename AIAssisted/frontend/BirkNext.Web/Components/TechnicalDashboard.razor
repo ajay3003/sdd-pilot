@@ -207,6 +207,11 @@
             }
             <span class="mto-kpi-k ttd-label">@f.Label</span>
             <span class="mto-kpi-e">@f.Detail</span>
+            @* 2026-12-14 (missing things 3.3): results «fra testflyt» are labelled with the report's words; they are already in the figure. *@
+            @if (f.Key is D.Executed or D.Passed or D.Failed or D.Blocked && StoryOverviewPresentation.TestflowResults(f.Cases) is { Count: > 0 } flows)
+            {
+                <Tag Variant="TagVariant.Outline" Title="@StoryOverviewPresentation.TestflowTooltip(flows)" data-testid="ttd-testflow">@StoryOverviewPresentation.TestflowTag(flows.Count)</Tag>
+            }
         </div>
     };
 

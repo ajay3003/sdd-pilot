@@ -132,6 +132,11 @@
                                 {
                                     <StatusBar Segments="S.Segments(r)" Suffix="@S.ResultsSuffix(r)" Caption="@S.ResultsCaption(r)" EmptyText="@S.ResultsEmpty" data-testid="sto-bar" />
                                 }
+                                @if (r.FromTestflow.Count > 0)
+                                {
+                                    @* 2026-12-14 (missing things 3.3): where the results came from, in the report's words; the counts are the bar's own. *@
+                                    <Tag Variant="TagVariant.Outline" Class="sto-chip" Title="@S.TestflowTooltip(r.FromTestflow)" data-testid="sto-testflow">@S.TestflowTag(r.FromTestflow.Count)</Tag>
+                                }
                             </td>
                             <td class="sto-nowrap" data-testid="sto-change">
                                 @if (r.Change is { } change)
