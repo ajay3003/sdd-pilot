@@ -39,6 +39,18 @@ public static class HeadlessE2eGenerator
     public const string LibraryFolder = "lib/BirkNext.E2E.Runtime";
     public const string TestDataFile = "testdata/qa.json";
 
+    /// <summary>
+    /// The test packages of the generated project (latest stable on nuget.org, 2026-12-14), recorded in <c>birknext.lock.json</c>.
+    /// xunit.v3 4.x keeps <c>Assert.Skip</c> (dynamic skip with a reason → «Not executed» in TRX), <c>TestContext.Current</c> and its
+    /// <c>TestOutputHelper</c>, which the generated tests use. BirkNext.E2E.GoldenCompile pins the same versions.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> TestPackages = new SortedDictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Microsoft.NET.Test.Sdk"] = "18.13.0",
+        ["xunit.runner.visualstudio"] = "4.0.2",
+        ["xunit.v3"] = "4.0.4",
+    };
+
     public static string LibraryVersion { get; } =
         typeof(E2eFlow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
 
@@ -128,6 +140,8 @@ public static class HeadlessE2eGenerator
         {
             ["HEADER"] = Header, ["REPO"] = repo, ["TARGET_BRANCH"] = input.Settings.TargetBranch, ["LIBRARY_VERSION"] = libraryVersion,
             ["ENVIRONMENT_KEYS"] = string.Join(", ", input.TestData.Environments.Keys), ["VARIABLE_GROUP"] = input.Settings.VariableGroup,
+            ["TEST_SDK_VERSION"] = TestPackages["Microsoft.NET.Test.Sdk"], ["XUNIT_V3_VERSION"] = TestPackages["xunit.v3"],
+            ["XUNIT_RUNNER_VERSION"] = TestPackages["xunit.runner.visualstudio"],
         };
         files[$"tests/{repo}.csproj"] = Template("TestProject.csproj.tmpl", values);
         files["azure-pipelines.yml"] = Template("azure-pipelines.yml.tmpl", values);
@@ -140,6 +154,7 @@ public static class HeadlessE2eGenerator
         {
             Repository = repo, GeneratorVersion = GeneratorVersion, BirkNextVersion = input.Settings.BirkNextVersion,
             Library = new HeadlessE2eLockLibrary { Version = libraryVersion, Files = library },
+            TestPackages = new SortedDictionary<string, string>(TestPackages.ToDictionary(p => p.Key, p => p.Value), StringComparer.Ordinal),
             Flows = flows,
             Files = new SortedDictionary<string, string>(files.Where(f => !library.ContainsKey(f.Key)).ToDictionary(f => f.Key, f => HeadlessE2eLock.Hash(f.Value)), StringComparer.Ordinal),
         };

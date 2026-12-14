@@ -20,6 +20,8 @@ public sealed record HeadlessE2eLock
     public string GeneratorVersion { get; init; } = "";
     public string BirkNextVersion { get; init; } = "";
     public HeadlessE2eLockLibrary Library { get; init; } = new();
+    /// <summary>The test packages the generated project references (package → version): xunit.v3, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk.</summary>
+    public SortedDictionary<string, string> TestPackages { get; init; } = new(StringComparer.Ordinal);
     public List<HeadlessE2eLockFlow> Flows { get; init; } = [];
     /// <summary>Every generated file outside <c>lib/</c> except this lock file: path → SHA-256 (lowercase hex of the UTF-8 bytes).</summary>
     public SortedDictionary<string, string> Files { get; init; } = new(StringComparer.Ordinal);

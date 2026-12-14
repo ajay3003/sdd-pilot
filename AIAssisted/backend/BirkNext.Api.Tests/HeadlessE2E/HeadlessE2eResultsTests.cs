@@ -63,6 +63,32 @@ public sealed class HeadlessE2eResultsTests : IDisposable
         _f.Service.Runs().Should().ContainSingle();
     }
 
+    /// <summary>
+    /// A TRX written by the real xunit.v3 4.0.4 runner (its own TRX writer, <c>dotnet M2lbE2eTests.dll -result-trx</c>) for the golden Barneprofil
+    /// test with no E2E_TEST_PASSWORD: no network call was made. Machine name, user and paths are replaced; the rest is as the runner wrote it.
+    /// The skip reason is in StdOut and the step lines are in TextMessages.
+    /// </summary>
+    [Fact]
+    public async Task A_TRX_from_the_xunit_v3_4_runner_maps_the_blocked_flow_and_reads_the_step_lines_from_TextMessages()
+    {
+        var trx = File.ReadAllText(Path.Combine(Folder(), "Trx", "xunit-v3-4.0.4-blocked-sign-in.trx"));
+        trx.Should().Contain("executor://").And.Contain("/xunit.v3/4.0.4\"", "the file was written by xunit.v3 4.0.4");
+
+        var result = await Import(trx);
+
+        result.Imported.Should().BeTrue(result.Message);
+        result.Run!.OtherResults.Should().Be(0);
+        var flow = result.Run.Flows.Single();
+        flow.Status.Should().Be(HeadlessE2eStatus.Blokkert, "a skipped test with BLOKKERT[sign-in] is Blokkert, never Feilet");
+        flow.Cause.Should().Be("Innlogging");
+        flow.Message.Should().Contain("E2E_TEST_PASSWORD er ikke satt");
+        flow.Steps.Where(s => s.Number <= 4).Should().OnlyContain(s => s.Status == HeadlessE2eStatus.IkkeKjort && s.Detail == "Ikke kjørt: flyten ble blokkert før første steg.",
+            "the step lines come from TextMessages, not «Ingen steglinje i filen»");
+        flow.Steps.Single(s => s.Number == 5).Status.Should().Be(HeadlessE2eStatus.IkkeDekket);
+    }
+
+    private static string Folder([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetDirectoryName(here)!;
+
     [Fact]
     public async Task A_failed_check_is_Feilet_on_its_step_and_later_steps_are_not_run()
     {

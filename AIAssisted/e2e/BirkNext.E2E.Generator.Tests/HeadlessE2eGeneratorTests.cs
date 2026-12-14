@@ -118,6 +118,26 @@ public sealed class HeadlessE2eGeneratorGoldenTests
     }
 
     [Fact]
+    public void The_test_project_uses_the_latest_xunit_v3_and_the_lock_records_the_versions()
+    {
+        var repo = HeadlessE2eGenerator.Generate(GoldenInput.Input());
+        var project = repo.Files["tests/M2lbE2eTests.csproj"];
+        project.Should().Contain("<PackageReference Include=\"xunit.v3\" Version=\"4.0.4\" />")
+            .And.Contain("<PackageReference Include=\"xunit.runner.visualstudio\" Version=\"4.0.2\" />")
+            .And.Contain("<PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"18.13.0\" />")
+            .And.NotContain("{{", "every template value is filled in");
+        repo.Lock.TestPackages.Should().Equal(new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Microsoft.NET.Test.Sdk"] = "18.13.0", ["xunit.runner.visualstudio"] = "4.0.2", ["xunit.v3"] = "4.0.4",
+        });
+
+        // GoldenCompile builds the golden tests with the same packages the generated project uses.
+        var golden = File.ReadAllText(Path.Combine(GoldenInput.RuntimeFolder(), "..", "BirkNext.E2E.GoldenCompile", "BirkNext.E2E.GoldenCompile.csproj"));
+        foreach (var (package, version) in HeadlessE2eGenerator.TestPackages)
+            golden.Should().Contain($"<PackageReference Include=\"{package}\" Version=\"{version}\" />", $"GoldenCompile pins {package} like the generated project");
+    }
+
+    [Fact]
     public void The_lock_maps_the_flow_to_its_file_and_its_TRX_test_name()
     {
         var repo = HeadlessE2eGenerator.Generate(GoldenInput.Input());

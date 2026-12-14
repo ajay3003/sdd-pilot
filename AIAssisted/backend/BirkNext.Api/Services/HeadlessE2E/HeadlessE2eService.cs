@@ -183,7 +183,7 @@ public sealed class HeadlessE2eService(HeadlessE2eStore store, HeadlessE2eReposi
         if (!(request.FileName ?? "").EndsWith(".trx", StringComparison.OrdinalIgnoreCase)) return new(false, "Velg en .trx-fil (artefaktet headless-e2e-trx fra pipelinen).", null);
         var preview = await import.PreviewAsync(request.FileName!, bytes, new TestResultImportContext(null, null, false, null, null, null), ct);
         if (preview.Status != TestResultImportStatus.Valid) return new(false, $"Filen ble ikke importert: {preview.Error}", null);
-        var run = HeadlessE2eResultMapper.Map(preview, Flows, RepositoryName(store.Read().RepositoryUrl), clock.GetUtcNow());
+        var run = HeadlessE2eResultMapper.Map(preview, Flows, RepositoryName(store.Read().RepositoryUrl), clock.GetUtcNow(), HeadlessE2eResultMapper.TrxTextMessages(bytes));
         store.Update(s => s with { Runs = [run, .. s.Runs] });
         return new(true, $"Importert: {run.Flows.Count(f => f.Status != HeadlessE2eStatus.IkkeKjort || f.Message != "Flyten er ikke med i filen.")} flyt(er) fra {run.FileName}.", run);
     }

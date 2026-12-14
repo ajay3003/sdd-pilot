@@ -1,6 +1,7 @@
 using BirkNext.E2E.Generator;
 using BirkNext.E2E.Runtime;
 using BirkNext.HeadlessE2E;
+using System.Xml.Linq;
 using BirkNext.TestEvidence;
 
 namespace BirkNext.Api.Services.HeadlessE2E;
@@ -24,7 +25,10 @@ public static class HeadlessE2eResultMapper
         _ => "Ukjent",
     };
 
-    public static HeadlessE2eRunView Map(TestResultArtifactPreview preview, IReadOnlyList<E2eFlow> flows, string repository, DateTimeOffset importedAt)
+    /// <param name="messages">Extra output per TRX test name (<see cref="TrxTextMessages"/>): the lines a runner wrote as <c>TextMessages</c>
+    /// instead of <c>StdOut</c> (xUnit v3's own TRX writer does so for the test output helper). Read only for the step lines.</param>
+    public static HeadlessE2eRunView Map(TestResultArtifactPreview preview, IReadOnlyList<E2eFlow> flows, string repository, DateTimeOffset importedAt,
+        IReadOnlyDictionary<string, string>? messages = null)
     {
         var byTest = flows.ToDictionary(f => TestName(repository, f), StringComparer.Ordinal);
         var byId = flows.ToDictionary(f => f.FlowId, StringComparer.Ordinal);
@@ -32,7 +36,8 @@ public static class HeadlessE2eResultMapper
         var other = 0;
         foreach (var execution in preview.Executions)
         {
-            var lines = (execution.Output ?? "").Split('\n').Select(E2eMarkers.ParseStepLine).OfType<(string FlowId, int Number, E2eOutcome Outcome, string Detail)>().ToList();
+            var extra = messages is not null && messages.TryGetValue(execution.TestName, out var m) ? m : "";
+            var lines = ((execution.Output ?? "") + "\n" + extra).Split('\n').Select(E2eMarkers.ParseStepLine).OfType<(string FlowId, int Number, E2eOutcome Outcome, string Detail)>().ToList();
             var flow = execution.FullyQualifiedName is { } fqn && byTest.TryGetValue(fqn, out var f) ? f
                 : lines.Select(l => byId.GetValueOrDefault(l.FlowId)).FirstOrDefault(x => x is not null);
             if (flow is null) { other++; continue; }
@@ -48,6 +53,33 @@ public static class HeadlessE2eResultMapper
             Id = Guid.NewGuid().ToString("N"), ImportedAt = importedAt, FileName = preview.FileName, RunStartedAt = preview.Run?.StartedAt,
             Flows = [.. results.OrderBy(r => r.FlowId, StringComparer.Ordinal)], OtherResults = other, Warnings = warnings,
         };
+    }
+
+    /// <summary>
+    /// TRX <c>Output/TextMessages/Message</c> per test name. VSTest's TRX logger (the pipeline's <c>dotnet test --logger trx</c>) puts the test
+    /// output in <c>StdOut</c>; xUnit v3's own TRX writer (<c>-result-trx</c>, verified with xunit.v3 4.0.4) puts it in <c>TextMessages</c> and only
+    /// the skip reason in <c>StdOut</c>. Reading both keeps the step lines whichever runner wrote the file. Empty when the file cannot be read.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> TrxTextMessages(byte[] trx)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new MemoryStream(trx), new System.Xml.XmlReaderSettings
+            {
+                DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersFromEntities = 0, IgnoreComments = true, IgnoreProcessingInstructions = true,
+            });
+            var doc = System.Xml.Linq.XDocument.Load(reader);
+            foreach (var result in doc.Descendants().Where(e => e.Name.LocalName == "UnitTestResult"))
+            {
+                var name = result.Attribute("testName")?.Value;
+                var lines = result.Elements().Where(e => e.Name.LocalName == "Output").Elements().Where(e => e.Name.LocalName == "TextMessages")
+                    .Elements().Where(e => e.Name.LocalName == "Message").Select(e => e.Value).ToList();
+                if (name is { Length: > 0 } && lines.Count > 0) map[name] = string.Join('\n', lines);
+            }
+        }
+        catch (Exception e) when (e is System.Xml.XmlException or InvalidOperationException) { map.Clear(); }
+        return map;
     }
 
     public static string TestName(string repository, E2eFlow flow)

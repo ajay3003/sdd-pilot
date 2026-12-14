@@ -21,6 +21,11 @@
       "lib/BirkNext.E2E.Runtime/SignIn/PlaywrightSignInPage.cs": "393dc0758d30ea5a5a3bdc8e9a00ea8a5ed21143f242fbd5fe8f970d6ca54f6d"
     }
   },
+  "testPackages": {
+    "Microsoft.NET.Test.Sdk": "18.13.0",
+    "xunit.runner.visualstudio": "4.0.2",
+    "xunit.v3": "4.0.4"
+  },
   "flows": [
     {
       "flowId": "hl-e2e:barneprofil",
@@ -37,10 +42,10 @@
     }
   ],
   "files": {
-    "README.md": "5f3f2f1210eac94b025a198116fa3ed5eb499dd15163882f991b96d4e1686474",
+    "README.md": "e80c4174969212e70d5583d22dfacfb89672831be464366f0d4934f58629bd53",
     "azure-pipelines.yml": "7e21426fd0ebb0fa28f973227f816af5d3b94021747efbeab798ce5722b05758",
     "testdata/qa.json": "be16c366245c540e9e99875d9a312dcb2f315346baef8a58f8d4a9d85e29d891",
     "tests/Flows/BarneprofilTests.cs": "1e776dc35d33d32a97f20a01f22febcf388c9bff8000ec435c66893e4d745f04",
-    "tests/M2lbE2eTests.csproj": "b836e70ed3aad2f279ab09decc8f484c2440dc898955ba2bbb107ab36cc7e2e3"
+    "tests/M2lbE2eTests.csproj": "4a13b91cd48daeae50ae548822600ebb321f0e513e0846f0191d1369a0e9d130"
   }
 }
