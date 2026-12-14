@@ -136,7 +136,12 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
     /// <summary>One Source Analysis snapshot with its full evidence — fetched when a person opens it; readiness only carries its summary.</summary>
     [HttpGet("{snapshotId:guid}")]
     public async Task<ActionResult<IqrSourceSnapshot>> Get(Guid snapshotId, CancellationToken ct) =>
-        await store.FindSourceAnalysisAsync(snapshotId, ct) is { } snapshot ? Ok(snapshot) : NotFound();
+        await store.FindSourceAnalysisAsync(snapshotId, ct) is { } snapshot ? Ok(WithoutProduction(snapshot)) : NotFound();
+
+    /// <summary>2026-12-14 (user: «Don't show production infrastructure»): production never leaves the API. The stored analysis stays complete;
+    /// the one shared rule removes production from the Infrastructure evidence of every snapshot this controller sends.</summary>
+    internal static IqrSourceSnapshot WithoutProduction(IqrSourceSnapshot snapshot) =>
+        snapshot.EvidenceDomains is null ? snapshot : snapshot with { EvidenceDomains = BirkNext.SourceDomains.InfrastructureProduction.Hide(snapshot.EvidenceDomains) };
 
     /// <summary>
     /// 2026-12-07 (perf: API Quality Review froze ~2 s parsing a whole 561 KB snapshot in the browser to read its endpoint authorization
@@ -183,7 +188,7 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
 
         logger.LogInformation("Source snapshot created. Archive size {ArchiveBytes}; entries {EntryCount}; stage {Stage}; trace {TraceId}",
             bytes.Length, validation.EntryCount, "complete", HttpContext.TraceIdentifier);
-        return Ok(snapshot);
+        return Ok(WithoutProduction(snapshot));
     }
 
     private IActionResult Failure(int status, SourceArchiveValidationFailure failure, long? archiveBytes = null, long? entryCount = null)

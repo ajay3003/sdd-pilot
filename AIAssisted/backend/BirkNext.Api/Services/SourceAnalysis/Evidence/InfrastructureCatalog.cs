@@ -161,6 +161,7 @@ internal static class InfrastructureCatalog
         ["private_service_connection.subresource_names"] = "Networking", ["private_service_connection.private_connection_resource_id"] = "Networking", ["vnet_route_all_enabled"] = "Networking",
         ["infrastructure_subnet_id"] = "Networking", ["internal_load_balancer_enabled"] = "Networking", ["cidr_blocks"] = "Networking", ["ingress.cidr_blocks"] = "Networking",
         ["egress.cidr_blocks"] = "Networking", ["map_public_ip_on_launch"] = "Networking", ["virtual_network_id"] = "Networking", ["site_config.ip_restriction.action"] = "Networking",
+        ["site_config.ip_restriction_default_action"] = "Networking", ["ip_restriction_default_action"] = "Networking",
         // Identity
         ["identity.type"] = "Identity", ["identity.identity_ids"] = "Identity", ["principal_id"] = "Identity", ["role_definition_name"] = "Identity", ["role_definition_id"] = "Identity",
         ["scope"] = "Identity", ["issuer"] = "Identity", ["subject"] = "Identity", ["audience"] = "Identity", ["object_id"] = "Identity", ["tenant_id"] = "Identity",

@@ -75,6 +75,33 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
         }
     }
 
+    /// <summary>v5: an attribute that states an address a tester would open or call (host name, URL, FQDN, custom domain, endpoint). Matched on
+    /// the attribute's own name (its last segment), so «site_config.cors.allowed_origins» or «endpoint_env_var_name» are not addresses.</summary>
+    private static readonly Regex AddressLeaf = new(@"^(host_?name|fqdn|custom_domain|custom_hostname|domain_name|dns_name|default_hostname|gateway_url|url|uri|endpoint|[a-z0-9_]+_(url|uri|fqdn|hostname|host_name|endpoint))$",
+        RegexOptions.CultureInvariant);
+
+    internal static bool IsAddressKey(string key)
+    {
+        var leaf = key[(key.LastIndexOf('.') + 1)..];
+        return AddressLeaf.IsMatch(leaf) && !SourceEvidenceRedaction.SensitiveKey(key) && !key.Contains("ip_restriction", StringComparison.Ordinal);
+    }
+
+    /// <summary>An expression as written, for «Computed: …»: quotes removed, whitespace collapsed, at most 160 characters, redacted by the path
+    /// rule (secret-shaped words become [redacted]). Never evaluated.</summary>
+    internal static string ExpressionText(string expression)
+    {
+        var e = Regex.Replace(expression.Trim().Replace("\"", ""), @"\s+", " ");
+        if (e.Length > 160) e = e[..160] + "…";
+        return SourceEvidenceRedaction.SafePath(e);
+    }
+
+    /// <summary>The nested IP restriction rules of a resource (App Service ip_restriction/scm_ip_restriction, Container App
+    /// ip_security_restriction), at any depth. Only the count is kept — addresses are never stored.</summary>
+    private static int IpRules(HclBlock block) =>
+        block.Blocks.Count(b => b.Type is "ip_restriction" or "scm_ip_restriction" or "ip_security_restriction") + block.Blocks.Sum(IpRules);
+
+    private static readonly Regex WorkspaceComparison = new(@"terraform\.workspace\s*[=!]=\s*""([A-Za-z0-9_\-]{2,20})""", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex EndpointKey = new(@"(?i)(base_?url|baseaddress|url|uri|endpoint|host|fqdn|address)$", RegexOptions.CultureInvariant);
     private static readonly Regex AddressMember = new(@"(?i)(fqdn|url|uri|host|endpoint|address|hostname)", RegexOptions.CultureInvariant);
 
@@ -92,6 +119,10 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
             var dir = Dir(file.Path);
             if (!scopes.TryGetValue(dir, out var scope)) scopes[dir] = scope = new TfModuleScope(dir, []);
             scope.Blocks.AddRange(root.Blocks.Select(block => (file, block)));
+            // v5: environments a configuration names through its workspace (terraform.workspace == "qa"); a name, never a selected workspace.
+            foreach (Match m in WorkspaceComparison.Matches(file.Content))
+                if (SourceEnvironments.Normalize(m.Groups[1].Value) is { Kind: not SourceEnvironmentKind.Default } workspace)
+                    b.Environment(workspace, file.Path, "terraform.workspace comparison");
         }
 
         // Local module directories (by module blocks with a relative source); their resources carry the module path.
@@ -119,6 +150,7 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
         // Per-environment resolution: while set, variable values from one tfvars file take precedence over defaults (literals only).
         Dictionary<string, string>? overrides = null;
         var names = new List<(TfModuleScope Scope, int Index, string Expression)>();
+        var addresses = new List<(TfModuleScope Scope, int Index, string Key, string Expression)>();
         string? Resolve(TfModuleScope scope, string expression, int depth = 0)
         {
             if (depth > 3) return null;
@@ -171,6 +203,11 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
                         // Only names built from variables/locals vary per environment; a literal name is environment-independent.
                         if (nameAttribute is not null && modulePath is null && block.Type == "resource" && HclReader.References(nameAttribute.Expression).Any(r => r.StartsWith("var.", StringComparison.Ordinal) || r.StartsWith("local.", StringComparison.Ordinal)))
                             names.Add((scope, b.Resources.Count, nameAttribute.Expression));
+                        // v5: addresses built from variables/locals are resolved per environment like names (root modules only).
+                        if (modulePath is null && block.Type == "resource")
+                            foreach (var (key, attribute) in block.AllAttributes().Where(x => IsAddressKey(x.Key)))
+                                if (HclReader.References(attribute.Expression).Any(r => r.StartsWith("var.", StringComparison.Ordinal) || r.StartsWith("local.", StringComparison.Ordinal)))
+                                    addresses.Add((scope, b.Resources.Count, SourceEvidenceRedaction.Safe(key), attribute.Expression));
                         var safeName = declared is null ? null : SourceEvidenceRedaction.SafeLiteral("name", declared);
                         var instancing = block.Attribute("count") ?? block.Attribute("for_each");
                         b.Resources.Add(new InfrastructureResource
@@ -317,6 +354,15 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
                     {
                         EnvironmentNames = [.. b.Resources[index].EnvironmentNames.Where(e => e.Environment != env), new InfrastructureEnvironmentName(env, safeName, $"tfvars {SourceEvidenceRedaction.Safe(file.Path)}")],
                     };
+            // v5: addresses in this environment, by the same rule (a literal only; a computed part keeps the address «computed»).
+            var dirAddresses = addresses.Where(a => a.Scope.Directory == file.Directory).ToList();
+            foreach (var (scope, index, key, expression) in dirAddresses.Count > 0 ? dirAddresses : addresses)
+                if (Resolve(scope, expression) is { } address && SourceEvidenceRedaction.SafeLiteral(key, address) is { } safeAddress)
+                    b.Resources[index] = b.Resources[index] with
+                    {
+                        EnvironmentSettings = [.. b.Resources[index].EnvironmentSettings.Where(s => !(s.Environment == env && s.Key == key)),
+                            new InfrastructureEnvironmentSetting(env, key, safeAddress, $"tfvars {SourceEvidenceRedaction.Safe(file.Path)}")],
+                    };
             overrides = null;
         }
     }
@@ -340,6 +386,15 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
                     settings.Add(new($"app_settings.{SourceEvidenceRedaction.Safe(appKey)}", SourceEvidenceRedaction.SensitiveKey(appKey) ? "[sensitive — value not shown]" : "(declared)", "Configuration", false));
                 continue;
             }
+            if (IsAddressKey(key))
+            {
+                // v5: an address is shown as declared, or as the expression it is computed from — never a made-up URL.
+                var literal = HclReader.IsHeredoc(attribute.Expression) ? null : resolve(scope, attribute.Expression, 0);
+                var safe = literal is null ? null : SourceEvidenceRedaction.SafeLiteral(key, literal);
+                settings.Add(new(SourceEvidenceRedaction.Safe(key),
+                    safe ?? (literal is not null ? "[sensitive — value not shown]" : $"computed: {ExpressionText(attribute.Expression)}"), "Address", safe is not null));
+                continue;
+            }
             if (InfrastructureCatalog.SettingArea(key) is not { } area) continue;
             settings.Add(new(SourceEvidenceRedaction.Safe(key), SettingValue(scope, key, attribute.Expression, resolve, target, out var resolved), area, resolved));
         }
@@ -347,6 +402,8 @@ internal sealed partial class TerraformEvidenceProvider : IInfrastructureSourceE
         foreach (var nested in block.Blocks.Where(n => n.Type is "identity" or "cors" or "private_service_connection" or "network_rules" or "ip_restriction" or "auth_settings" or "auth_settings_v2" or "ingress" or "egress" or "enabled_log" or "log" or "metric"))
             if (!settings.Any(s => s.Key.StartsWith(nested.Type + ".", StringComparison.Ordinal)))
                 settings.Add(new($"{nested.Type} block", "declared", InfrastructureCatalog.SettingArea(nested.Type + ".enabled") ?? (nested.Type is "identity" ? "Identity" : nested.Type is "enabled_log" or "log" or "metric" ? "Observability" : "Networking"), true));
+        // v5: how many IP restriction rules limit who may call it (the addresses themselves are never stored).
+        if (IpRules(block) is > 0 and var rules) settings.Add(new("ip_restriction.rules", rules.ToString(System.Globalization.CultureInfo.InvariantCulture), "Networking", true));
         return settings.DistinctBy(s => (s.Key, s.Value)).Take(80).ToList();
     }
 

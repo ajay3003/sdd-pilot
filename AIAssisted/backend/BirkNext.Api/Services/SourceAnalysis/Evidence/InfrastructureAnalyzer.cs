@@ -14,8 +14,9 @@ internal sealed class InfrastructureAnalyzer : ISourceEvidenceDomainAnalyzer
 {
     /// <summary>v2: per-environment declared names (tfvars). v3: module deployment names and endpoint injections. v4: the provider family —
     /// required_version, lock files, remote state, count/for_each as written, excluded state files and infrastructure automation scripts (static;
-    /// reads the CI/CD domain's script references). Snapshots analysed earlier keep their evidence; nothing is reinterpreted.</summary>
-    public const int Version = InfrastructureAutomationText.AutomationAnalyzerVersion;
+    /// reads the CI/CD domain's script references). v5: address settings (declared or computed), per-environment addresses from tfvars, IP
+    /// restriction rule counts and terraform.workspace environments. Snapshots analysed earlier keep their evidence; nothing is reinterpreted.</summary>
+    public const int Version = InfrastructureAutomationText.AddressAnalyzerVersion;
 
     internal static IReadOnlyList<IInfrastructureSourceEvidenceProvider> Providers { get; } =
         [new TerraformEvidenceProvider(), new DeclarativeManifestEvidenceProvider(), new InfrastructureScriptEvidenceProvider()];
@@ -25,7 +26,8 @@ internal sealed class InfrastructureAnalyzer : ISourceEvidenceDomainAnalyzer
         // Scripts are classified with the pipelines that run them: the CI/CD domain is read (never re-parsed) for script references.
         [SourceEvidenceDomain.CiCd],
         ["Resources", "Data sources", "Modules", "Static dependencies", "Variables", "Outputs", "Providers", "Backends", "Access assignments", "Environments", "Endpoint injections",
-         "Required versions", "Lock files", "Remote state", "Infrastructure scripts", "Validation checks", "Generated artifact definitions", "Script relationships", "Script invocations"]);
+         "Required versions", "Lock files", "Remote state", "Infrastructure scripts", "Validation checks", "Generated artifact definitions", "Script relationships", "Script invocations",
+         "Address settings", "Environment addresses"]);
 
     public void Failed(SourceEvidenceContext context, string reason) => context.Infrastructure = context.Envelope(new InfrastructureEvidence
     { Status = SourceDomainStatus.FailedAnalysis, StatusReason = reason, Limitations = [SourceDomainText.SourceBoundary] }, SourceEvidenceDomain.Infrastructure, Version);

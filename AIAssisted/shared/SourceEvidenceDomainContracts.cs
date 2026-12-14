@@ -113,10 +113,17 @@ public sealed record InfrastructureResource
     public string? InstanceExpression { get; init; }
     /// <summary>True when count/for_each makes the declaration conditional ("Conditional declaration", not definite existence).</summary>
     public bool Conditional { get; init; }
+    /// <summary>Address settings (host name, URL, FQDN, custom domain) per environment when an environment file (tfvars) changes the variables
+    /// they are built from (analyzer v5+). Literal values only; anything else stays "computed" on the resource's own setting.</summary>
+    public List<InfrastructureEnvironmentSetting> EnvironmentSettings { get; init; } = [];
 }
 
 /// <summary>A resource's name in one environment, statically resolved from that environment's variable file. Basis names the file.</summary>
 public sealed record InfrastructureEnvironmentName(SourceEnvironmentLabel Environment, string Name, string Basis);
+
+/// <summary>One address setting of a resource in one environment, statically resolved from that environment's variable file (analyzer v5+).
+/// Value is a safe literal (a host or URL); Basis names the file. Declared in source — not proof that the address answers.</summary>
+public sealed record InfrastructureEnvironmentSetting(SourceEnvironmentLabel Environment, string Key, string Value, string Basis);
 
 /// <summary>A static relationship between declarations (depends_on, attribute reference, module wiring) — never runtime connectivity.</summary>
 public sealed record InfrastructureDependency(string FromId, string ToId, string Kind, ArchitectureEvidenceState State, string File, int Line);
@@ -214,6 +221,12 @@ public sealed record InfrastructureEvidence : SourceDomainResult
     public List<InfrastructureScriptInvocation> ScriptInvocations { get; init; } = [];
     /// <summary>False on snapshots analyzed before the script provider existed (their scripts were never read — not "none found").</summary>
     [JsonIgnore] public bool AutomationAnalyzed => AnalyzerVersion >= InfrastructureAutomationText.AutomationAnalyzerVersion;
+
+    /// <summary>2026-12-14 (user: «Don't show production infrastructure»): true once <see cref="InfrastructureProduction.Hide"/> removed every
+    /// production fact. Set at read time, never stored, so the stored analysis stays complete and nothing is re-analysed.</summary>
+    public bool ProductionFiltered { get; init; }
+    /// <summary>Declarations removed because they belong, or may belong, to production (set with <see cref="ProductionFiltered"/>).</summary>
+    public int ProductionHidden { get; init; }
 }
 
 // ── Configuration ───────────────────────────────────────────────────────────────────────────────────────────────────────

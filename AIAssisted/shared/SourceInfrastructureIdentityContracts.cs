@@ -139,6 +139,8 @@ public static class SourceEnvironments
             "qa" or "uat" or "acceptance" => SourceEnvironmentKind.QA,
             "stage" or "staging" or "stg" or "preprod" or "pre-prod" or "preproduction" => SourceEnvironmentKind.Staging,
             "prod" or "production" or "prd" or "live" => SourceEnvironmentKind.Production,
+            // 2026-12-14: Altinn's numbered test environments (TT02, AT22 …) are test environments.
+            var t when Regex.IsMatch(t, @"^(tt|at)\d{2}$") => SourceEnvironmentKind.Test,
             _ => SourceEnvironmentKind.Custom,
         };
         return kind == SourceEnvironmentKind.Default ? SourceEnvironmentLabel.Default : new(kind, r);

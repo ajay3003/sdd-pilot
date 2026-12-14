@@ -198,6 +198,10 @@ public sealed record InfrastructureScriptInvocation
 public static class InfrastructureAutomationText
 {
     public const int AutomationAnalyzerVersion = 4;
+    /// <summary>v5 (2026-12-14, Infrastructure overhaul): address settings (host names, URLs, FQDNs, custom domains) as declared or as the
+    /// expression they are computed from, per-environment addresses from tfvars, IP restriction rule counts and environments named in
+    /// terraform.workspace comparisons. Earlier analyses do not have them until the archive is imported again.</summary>
+    public const int AddressAnalyzerVersion = 5;
     public const string NotExecuted = "Not executed by analysis";
     public const string CheckImplemented = "Check implemented in source";
     public const string ConfiguredNotAssessed = "Configured; execution not assessed";
