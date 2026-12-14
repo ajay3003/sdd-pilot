@@ -130,12 +130,13 @@ public static class PipelineReviewBuilder
         var matrix = Matrix(ctx, tests, environments);
         var path = DeliveryPath(ctx, pipelines, progression, environments);
         var (nodes, edges) = Graph(ctx, dependencies);
+        var (testRuns, testRunsNote) = PipelineTestRuns.Build(ctx, cicd);
         result = result with
         {
             Pipelines = pipelines, Deployments = ctx.Deployments, Tests = tests, TestMatrix = matrix, Environments = environments, Progression = progression,
             Dependencies = dependencies, PathCoverage = coverage, Findings = findings, UnresolvedTemplates = unresolved, DeliveryPath = path, Nodes = nodes, Edges = edges,
             Limitations = Limitations(ctx, cicd, unresolved), DependencyAutomation = DependencyAutomation(ctx),
-            SecurityChecks = PipelineSecurityRules.Evaluate(ctx),
+            SecurityChecks = PipelineSecurityRules.Evaluate(ctx), TestRuns = testRuns, TestRunsNote = testRunsNote,
         };
         return result with { Story = PipelineStoryWriter.Write(ctx, result) };
     }

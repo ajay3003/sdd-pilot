@@ -83,6 +83,16 @@ internal static class PipelineStoryWriter
             if (e.Stages.Count == 0 && e.Steps.Count > 0 && ctx.Deployments.All(d => d.Pipeline != e.Id))
                 Say(FlowSection.Build, $"It {Describe(e, e.Steps)}.", ArchitectureEvidenceState.Confirmed, [file]);
 
+            // 2026-12-14 (test-lead audit): which tests it really runs — «builds the `Aspire` solution and runs `Aspire.Tests`; `Aspire.E2ETests` is
+            // built but not run (opt-in `M2LB_RUN_E2E=1`)» — and a likely failure the files show.
+            if (result.TestRuns.FirstOrDefault(t => t.Pipeline == e.Id) is { } testRun && (testRun.Steps.Count > 0 || testRun.BuiltNotRun.Count > 0))
+            {
+                var risk = testRun.Observations.FirstOrDefault(o => o.Id == PipelineTestObservationIds.ReporterMissing);
+                Say(FlowSection.Validation, $"{name} {PipelineTestRuns.Sentence(testRun, story: true)}.{(risk is null ? "" : $" {risk.Title}.")}",
+                    testRun.Resolved ? ArchitectureEvidenceState.Confirmed : ArchitectureEvidenceState.Inferred,
+                    testRun.Steps.Count > 0 ? testRun.Steps.Select(s => s.Evidence) : [file], testRun.Summary);
+            }
+
             foreach (var d in ctx.Deployments.Where(d => d.Pipeline == e.Id))
             {
                 var section = d.EnvironmentKind == SourceEnvironmentKind.Production ? FlowSection.Production : FlowSection.Deployment;

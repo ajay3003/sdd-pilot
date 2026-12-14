@@ -53,3 +53,8 @@ No built files: `DependencyReviewGapsSource.cs` is linked into both test project
 memory at test time (nothing from M2LB.zip, nothing written to disk). See `dependency-review-gaps/README.md`.
 
 Run: `scripts\run-workflow-tests.ps1 -Classes DependencyReviewGapsWorkflowTests` (no M2LB archive needed).
+
+## pipeline-test-runs/
+
+README only: the journey's synthetic Aspire module is built in memory at test time by `PipelineTestRunsArchive` (Playwright Fixtures), never
+written to disk. See `pipeline-test-runs/README.md`.

@@ -413,7 +413,67 @@ public sealed record PipelineStep
     public int Order { get; init; }
     /// <summary>Analyzer v3: the repository script a LocalScript step runs.</summary>
     public PipelineScriptReference? Script { get; init; }
+    /// <summary>Analyzer v5: what a .NET build or test step selects (project, solution, pattern, filter, result format), as written.</summary>
+    public PipelineProjectSelection? Selection { get; init; }
+    /// <summary>Analyzer v5: a PublishTestResults step (or a test-report action): the format and the result files it publishes.</summary>
+    public PipelineTestResultsPublish? ResultsPublish { get; init; }
 }
+
+/// <summary>
+/// Analyzer v5 (2026-12-14, test-lead audit: «which tests does each pipeline really run?»): what a .NET build or test step selects, as written
+/// in the step — never resolved here and never the script text. Pipeline variables and template parameters stay as written («$(solution)»);
+/// Pipeline Review substitutes the literal ones it knows and resolves the targets against the snapshot's projects and solutions.
+/// </summary>
+public sealed record PipelineProjectSelection
+{
+    /// <summary>«dotnet test», «dotnet build», «DotNetCoreCLI test», «DotNetCoreCLI build», «VSTest».</summary>
+    public string Command { get; init; } = "";
+    /// <summary>Project, solution, folder or assembly paths and patterns as written («Aspire.Tests/Aspire.Tests.csproj», «**/*Tests.csproj»,
+    /// «**\*Tests*.dll»); a leading «!» excludes (VSTest). Empty: the project or solution in the working directory.</summary>
+    public List<string> Targets { get; init; } = [];
+    /// <summary>The step's working directory as written (may hold «$(variable)»); null = the repository root.</summary>
+    public string? WorkingDirectory { get; init; }
+    /// <summary>The «--filter» / VSTest «testFiltercriteria» expression (display-safe).</summary>
+    public string? Filter { get; init; }
+    /// <summary>Result formats the step produces: «trx», «junit», «html» …</summary>
+    public List<string> ResultFormats { get; init; } = [];
+    /// <summary>What asks for them: «--report-trx», «--logger trx», «VSTest task», «DotNetCoreCLI publishTestResults».</summary>
+    public string? ResultsOption { get; init; }
+    /// <summary>The task publishes its own results to the run (VSTest; DotNetCoreCLI test unless publishTestResults is false).</summary>
+    public bool PublishesResults { get; init; }
+    /// <summary>«--no-build»: the step runs what an earlier step built.</summary>
+    public bool NoBuild { get; init; }
+}
+
+/// <summary>Analyzer v5: a step that publishes test results to the run (PublishTestResults; a GitHub test-report action): the format and file patterns.</summary>
+public sealed record PipelineTestResultsPublish(string Format, List<string> Files);
+
+/// <summary>Analyzer v5: an environment variable that test code checks before it runs a test («Assert.SkipUnless(Environment.GetEnvironmentVariable(
+/// "M2LB_RUN_E2E") == "1", …)»): the variable, the value it compares with (null when not a literal) and where.</summary>
+public sealed record TestOptInSwitch(string Variable, string? Value, string File, int Line);
+
+/// <summary>Analyzer v5: a .NET project of the snapshot as the test-run reading needs it — test or not, why, framework, whether it has the
+/// TRX report extension, which runner «dotnet test» uses for it and the opt-in switches in its test code.</summary>
+public sealed record DotNetProjectInfo
+{
+    public string Path { get; init; } = "";
+    public string Name { get; init; } = "";
+    public bool IsTest { get; init; }
+    /// <summary>Why it is a test project: «IsTestProject», «Microsoft.NET.Test.Sdk», «xunit.v3», «name ends in .Tests» …</summary>
+    public string? TestBasis { get; init; }
+    /// <summary>«xUnit v3», «xUnit», «NUnit», «MSTest», «TUnit».</summary>
+    public string? Framework { get; init; }
+    /// <summary>References Microsoft.Testing.Extensions.TrxReport (in the project or a Directory.Build.props above it), or uses MSTest.Sdk.</summary>
+    public bool TrxReport { get; init; }
+    /// <summary>«Microsoft.Testing.Platform» or «VSTest» when the files say which runner «dotnet test» uses; null when they do not.</summary>
+    public string? Runner { get; init; }
+    /// <summary>Where the runner is set: «global.json», «TestingPlatformDotnetTestSupport in the project» …</summary>
+    public string? RunnerBasis { get; init; }
+    public List<TestOptInSwitch> OptIns { get; init; } = [];
+}
+
+/// <summary>Analyzer v5: a solution file (.sln or .slnx) and the project paths it lists, normalized to snapshot paths (a path outside the snapshot is kept as written).</summary>
+public sealed record DotNetSolutionInfo(string Path, List<string> Projects);
 
 public sealed record PipelineDefinition
 {
@@ -443,6 +503,11 @@ public sealed record PipelineDefinition
     public List<string> Parameters { get; init; } = [];
     /// <summary>Literal (safe) default values of declared template parameters.</summary>
     public Dictionary<string, string> ParameterDefaults { get; init; } = [];
+    /// <summary>Analyzer v5: pipeline variables whose value is a plain path or name («solution: Aspire.slnx», «moduleDir: Aspire») — so a step's
+    /// «$(solution)» can be resolved. Nothing that looks like a secret or an expression.</summary>
+    public Dictionary<string, string> PathVariables { get; init; } = [];
+    /// <summary>Analyzer v5: test opt-in variables (<see cref="DotNetProjectInfo.OptIns"/>) this file sets («M2LB_RUN_E2E: 1» under env/variables).</summary>
+    public List<string> OptInsSet { get; init; } = [];
 }
 
 public sealed record PipelineEvidence : SourceDomainResult
@@ -450,6 +515,10 @@ public sealed record PipelineEvidence : SourceDomainResult
     public List<PipelineDefinition> Pipelines { get; init; } = [];
     /// <summary>Dependency-update automation configuration found beside the pipelines (Renovate, Dependabot) — file names only.</summary>
     public List<string> DependencyAutomation { get; init; } = [];
+    /// <summary>Analyzer v5: every .NET project of the snapshot (test projects with framework, TRX extension, runner and opt-ins).</summary>
+    public List<DotNetProjectInfo> Projects { get; init; } = [];
+    /// <summary>Analyzer v5: every .sln/.slnx of the snapshot and the projects it lists.</summary>
+    public List<DotNetSolutionInfo> Solutions { get; init; } = [];
 }
 
 // ── Contracts / schemas ─────────────────────────────────────────────────────────────────────────────────────────────────

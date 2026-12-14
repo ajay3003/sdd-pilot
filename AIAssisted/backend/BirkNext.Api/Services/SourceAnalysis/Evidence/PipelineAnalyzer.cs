@@ -18,12 +18,17 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
     /// v4 (2026-12-13, audit of Pipeline Review on a real project archive): whole-line script comments are not commands; list-valued template parameters
     /// («dependsOn: [Migrate]», a «dependsOn» default list) are kept, so stage dependencies passed through templates resolve; steps inside
     /// template-time «${{ if … }}» / «${{ each … }}» insertions are read (they may run); a Container App revision state poll is a health check; a
-    /// status-function parameter («runCondition: succeeded()») is kept, so «condition: ${{ parameters.runCondition }}» resolves.</summary>
-    public const int Version = 4;
+    /// status-function parameter («runCondition: succeeded()») is kept, so «condition: ${{ parameters.runCondition }}» resolves.
+    /// v5 (2026-12-14, test-lead audit: «which tests does each pipeline really run?»): .NET build/test steps record what they select (targets,
+    /// filter, result format, --no-build; DotNetCoreCLI, VSTest and scripts), PublishTestResults steps their format and files, pipelines their
+    /// path-valued variables and the test opt-ins they set; the evidence lists the snapshot's .NET projects (test project, framework, TRX
+    /// extension, runner, opt-ins) and solutions (.sln/.slnx with their projects).</summary>
+    public const int Version = 5;
     public DomainAnalyzerInfo Info { get; } = SourceEvidenceAnalyzer.Info(SourceEvidenceDomain.CiCd, "CI/CD pipeline analyzer", Version, 1,
         ["Azure Pipelines", "GitHub Actions", "GitLab CI", "Jenkins"], [],
         ["Pipelines", "Triggers", "Stages", "Jobs", "Job and stage dependencies", "Conditions", "Steps by kind", "Artifacts published/consumed", "Pipeline and repository resources",
-         "Deployment environments", "Template uses", "Secret references (names)", "Dependency automation", "Repository scripts run by steps"]);
+         "Deployment environments", "Template uses", "Secret references (names)", "Dependency automation", "Repository scripts run by steps",
+         "Test step targets, filters and result reporting", ".NET test projects and solutions"]);
 
     public void Failed(SourceEvidenceContext context, string reason) => context.CiCd = context.Envelope(new PipelineEvidence
     { Status = SourceDomainStatus.FailedAnalysis, StatusReason = reason, Limitations = [SourceDomainText.SourceBoundary] }, SourceEvidenceDomain.CiCd, Version);
@@ -125,6 +130,7 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         public List<PipelineTemplateUse> TemplateUses { get; } = [];
         public List<string> Parameters { get; } = [];
         public Dictionary<string, string> ParameterDefaults { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> PathVariables { get; } = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Per-step metadata of the YAML step node being read (applies to every step derived from it).</summary>
         public StepMeta Meta { get; set; } = StepMeta.None;
 
@@ -158,7 +164,8 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         }
         public SourceEnvironmentLabel FileEnvironment { get; set; } = SourceEnvironmentLabel.Default;
 
-        public void Step(string name, PipelineStepKind kind, string tool, string? stage, string? job, string? workingDirectory, string? environment, IEnumerable<string> targets, int line, PipelineScriptReference? script = null) =>
+        public void Step(string name, PipelineStepKind kind, string tool, string? stage, string? job, string? workingDirectory, string? environment, IEnumerable<string> targets, int line, PipelineScriptReference? script = null,
+            PipelineProjectSelection? selection = null, PipelineTestResultsPublish? resultsPublish = null) =>
             Steps.Add(new PipelineStep
             {
                 Id = $"{SourceEvidenceRedaction.SafePath(File.Path)}#{Steps.Count + 1}", Name = SourceEvidenceRedaction.SafePath(name.Length > 120 ? name[..120] : name), Kind = kind,
@@ -166,7 +173,7 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 WorkingDirectory = workingDirectory is null ? null : SourceEvidenceRedaction.SafePath(workingDirectory), Environment = environment is null ? null : SourceEvidenceRedaction.SafePath(environment),
                 Targets = targets.Select(SourceEvidenceRedaction.SafePath).Where(t => t.Length > 0).Distinct().Take(8).ToList(), Line = line,
                 Condition = Meta.Condition, ContinueOnError = Meta.ContinueOnError, StrategyPhase = Meta.Phase, Order = Meta.Order,
-                ArtifactsPublished = [.. Meta.Published], ArtifactsConsumed = [.. Meta.Consumed], Script = script,
+                ArtifactsPublished = [.. Meta.Published], ArtifactsConsumed = [.. Meta.Consumed], Script = script, Selection = selection, ResultsPublish = resultsPublish,
             });
 
         private HashSet<string>? _paths;
@@ -185,6 +192,9 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         {
             if (string.IsNullOrWhiteSpace(name)) return;
             Variables.Add(SourceEvidenceRedaction.SafePath(name));
+            // v5: a plain path or name value («solution: Aspire.slnx») so «$(solution)» in a build/test step resolves; never a secret-like key.
+            if (raw is not null && !SourceEvidenceRedaction.SensitiveKey(name) && Regex.IsMatch(raw.Trim().Trim('\'', '"'), @"^[\w.\-/\\]{1,200}$") && !SourceEvidenceRedaction.SecretShaped(raw.Trim()))
+                PathVariables.TryAdd(SourceEvidenceRedaction.SafePath(name), DotNetTestInventory.Clean(raw));
             Context.PendingConfiguration.Add(new(File.Path, line, name, raw ?? "", $"{SourceDomainText.Label(Platform)} variables", FileEnvironment, SourceEvidenceRedaction.SensitiveKey(name)));
         }
     }
@@ -228,6 +238,9 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
         ]);
         var pipelines = new List<PipelineDefinition>();
         var diagnostics = new List<SourceDomainDiagnostic>();
+        // v5: the snapshot's .NET projects and solutions, so Pipeline Review can tell which tests each pipeline runs.
+        var (projects, solutions) = DotNetTestInventory.Read(context);
+        var optInVariables = projects.SelectMany(p => p.OptIns).Select(o => o.Variable).Distinct(StringComparer.Ordinal).ToList();
         foreach (var file in context.Role(SourceFileRole.Pipeline))
         {
             ct.ThrowIfCancellationRequested();
@@ -258,6 +271,7 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 Artifacts = [.. b.Artifacts.Order(StringComparer.Ordinal)], Templates = [.. b.Templates.Order(StringComparer.Ordinal)], SecretReferences = [.. b.Secrets.Order(StringComparer.Ordinal)],
                 VariableNames = [.. b.Variables.Order(StringComparer.Ordinal)], UsesFederatedCredentials = b.Federated, ApprovalsDeclared = b.Approvals,
                 JobDetails = b.JobDetails, Resources = b.Resources, TemplateUses = b.TemplateUses, Parameters = [.. b.Parameters.Distinct()], ParameterDefaults = b.ParameterDefaults,
+                PathVariables = new(b.PathVariables, StringComparer.OrdinalIgnoreCase), OptInsSet = DotNetTestInventory.OptInsSet(file.Content, optInVariables),
             });
         }
         var automation = context.Files.Where(f => Regex.IsMatch(f.Path, @"(^|/)(\.github/)?(renovate\.json5?|\.renovaterc(\.json)?|dependabot\.ya?ml)$", RegexOptions.IgnoreCase))
@@ -268,7 +282,7 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
             StatusReason = pipelines.Count == 0 ? "No pipeline definition detected in the selected source. CI/CD may be defined elsewhere (another repository or the CI system's UI)."
                 : "Pipeline definitions are read statically by a subset reader; templates, expressions and conditions are not evaluated.",
             Technologies = [.. pipelines.Select(p => SourceDomainText.Label(p.Platform)).Distinct().Order(StringComparer.Ordinal)],
-            Pipelines = pipelines, DependencyAutomation = automation, Diagnostics = diagnostics,
+            Pipelines = pipelines, DependencyAutomation = automation, Diagnostics = diagnostics, Projects = projects, Solutions = solutions,
             Limitations = [SourceDomainText.SourceBoundary, "A step in a pipeline definition means the pipeline intends to run it — not that it ran or passed. Execution history is not read."],
         }, SourceEvidenceDomain.CiCd, Version);
     }
@@ -456,7 +470,8 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 else if (taskName.Equals("DotNetCoreCLI", StringComparison.OrdinalIgnoreCase) && command is not null)
                 {
                     var kind = command switch { "test" => TestKind($"{inputs?.Str("projects")} {display}"), "build" => PipelineStepKind.Build, "restore" => PipelineStepKind.Restore, "publish" or "pack" or "push" => PipelineStepKind.Publish, _ => PipelineStepKind.Other };
-                    b.Step(display ?? task, kind, $"dotnet {command}", stage, job, wd, environment, inputs?.Str("projects") is { } p ? [p] : [], step.Line);
+                    b.Step(display ?? task, kind, $"dotnet {command}", stage, job, wd, environment, inputs?.Str("projects") is { } p ? [p] : [], step.Line,
+                        selection: command is "test" or "build" ? DotNetCoreCliSelection(command, inputs, wd) : null);
                     if (kind is PipelineStepKind.Test or PipelineStepKind.UnitTest or PipelineStepKind.IntegrationTest or PipelineStepKind.E2ETest && (inputs?.Str("arguments") ?? "").Contains("Code Coverage", StringComparison.OrdinalIgnoreCase))
                         b.Step(display ?? task, PipelineStepKind.Coverage, "code coverage", stage, job, wd, environment, [], step.Line);
                 }
@@ -467,6 +482,12 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 }
                 else if (taskName.Equals("Npm", StringComparison.OrdinalIgnoreCase))
                     b.Step(display ?? task, command is "ci" or "install" ? PipelineStepKind.Restore : (inputs?.Str("customCommand") ?? "").Contains("test", StringComparison.OrdinalIgnoreCase) ? PipelineStepKind.FrontendTest : PipelineStepKind.Build, "npm task", stage, job, wd, environment, [], step.Line);
+                else if (taskName.Equals("VSTest", StringComparison.OrdinalIgnoreCase))
+                    b.Step(display ?? task, PipelineStepKind.Test, "VSTest", stage, job, wd, environment, [], step.Line, selection: VsTestSelection(inputs));
+                else if (taskName.Equals("PublishTestResults", StringComparison.OrdinalIgnoreCase))
+                    b.Step(display ?? task, PipelineStepKind.Test, "PublishTestResults", stage, job, wd, environment, [], step.Line,
+                        resultsPublish: new PipelineTestResultsPublish(SourceEvidenceRedaction.SafePath(inputs?.Str("testResultsFormat") ?? inputs?.Str("testRunner") ?? "JUnit"),
+                            Lines(inputs?.Str("testResultsFiles") ?? "**/TEST-*.xml").Select(DotNetTestInventory.Clean).Take(8).ToList()));
                 else if (Tasks.TryGetValue(taskName, out var known))
                     b.Step(display ?? task, known.Kind, known.Tool, stage, job, wd, environment, inputs?.Str("csmFile") is { } f ? [f] : inputs?.Str("templateLocation") is { } l ? [l] : [], step.Line);
                 if ((inputs?.Str("filePath") ?? inputs?.Str("scriptPath") ?? inputs?.Str("ScriptPath")) is { } scriptFile && ScriptPathResolver.IsScript(scriptFile))
@@ -486,6 +507,40 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
             finally { b.Meta = StepMeta.None; }
         }
         return order;
+    }
+
+    /// <summary>v5: the lines (or «;»-separated items) of a multi-line task input, trimmed, without comments and blanks.</summary>
+    private static IEnumerable<string> Lines(string value) =>
+        value.Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => l.Length > 0 && !l.StartsWith('#'));
+
+    /// <summary>v5: DotNetCoreCLI@2 test/build — «projects» (paths or globs; empty = the working directory), «arguments» (--filter, --logger,
+    /// --no-build) and «publishTestResults» (default true: the task adds a TRX logger and publishes the results itself).</summary>
+    private static PipelineProjectSelection DotNetCoreCliSelection(string command, YamlNode? inputs, string? workingDirectory)
+    {
+        var parsed = DotNetTestInventory.Parse($"DotNetCoreCLI {command}", inputs?.Str("arguments") ?? "", workingDirectory);
+        var publishes = command == "test" && !(inputs?.Str("publishTestResults") is { } p && p.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
+        return parsed with
+        {
+            Targets = [.. Lines(inputs?.Str("projects") ?? "").Select(DotNetTestInventory.Clean).Concat(parsed.Targets).Distinct(StringComparer.Ordinal).Take(8)],
+            ResultFormats = publishes ? [.. parsed.ResultFormats.Append("trx").Distinct(StringComparer.Ordinal)] : parsed.ResultFormats,
+            ResultsOption = parsed.ResultsOption ?? (publishes ? "DotNetCoreCLI publishTestResults" : null), PublishesResults = publishes,
+        };
+    }
+
+    /// <summary>v5: VSTest@2/3 — assembly patterns («testAssemblyVer2», «!» excludes; the task's default when absent), «searchFolder», the
+    /// filter; the task writes and publishes TRX itself. A test plan or test run selector is kept as «(test plan)» — not resolvable from source.</summary>
+    private static PipelineProjectSelection VsTestSelection(YamlNode? inputs)
+    {
+        var selector = inputs?.Str("testSelector") ?? "testAssemblies";
+        List<string> targets = selector.Equals("testAssemblies", StringComparison.OrdinalIgnoreCase)
+            ? [.. Lines(inputs?.Str("testAssemblyVer2") ?? "**\\*test*.dll\n!**\\*TestAdapter.dll\n!**\\obj\\**").Select(DotNetTestInventory.Clean).Take(8)]
+            : [$"({SourceEvidenceRedaction.SafePath(selector)})"];
+        return new PipelineProjectSelection
+        {
+            Command = "VSTest", Targets = targets, WorkingDirectory = inputs?.Str("searchFolder") is { } folder ? DotNetTestInventory.Clean(folder) : null,
+            Filter = inputs?.Str("testFiltercriteria") is { } f ? SourceEvidenceRedaction.SafeText(f) : null,
+            ResultFormats = ["trx"], ResultsOption = "VSTest task", PublishesResults = true,
+        };
     }
 
     internal static PipelineStepKind TestKind(string hint) => hint switch
@@ -556,7 +611,15 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                 }
                 if (kind == PipelineStepKind.ApplicationDeploy && Regex.Match(statement, @"helm\s+(?:upgrade|install)\s+(?:--install\s+)?\S+\s+(\S+)") is { Success: true } chart) targets.Add(chart.Groups[1].Value);
                 if (kind == PipelineStepKind.ApplicationDeploy && Regex.Match(statement, @"kubectl\s+apply\s+(?:-k|-f)\s+(\S+)") is { Success: true } manifests) targets.Add(manifests.Groups[1].Value);
-                b.Step(name, stepKind, tool, stage, job, workingDirectory, environment, targets.Where(t => !t.Contains("$(") && !t.Contains("${")), line);
+                // v5: what «dotnet test» / «dotnet build» selects (targets as written, filter, result format, --no-build).
+                PipelineProjectSelection? selection = null;
+                if (tool is "dotnet test" or "dotnet build")
+                {
+                    var lineStart = script.LastIndexOf('\n', Math.Max(0, m.Index - 1)) + 1;
+                    var offset = Math.Clamp(m.Index - lineStart + m.Length, 0, statement.Length);
+                    selection = DotNetTestInventory.Parse(tool, statement[offset..], workingDirectory);
+                }
+                b.Step(name, stepKind, tool, stage, job, workingDirectory, environment, targets.Where(t => !t.Contains("$(") && !t.Contains("${")), line, selection: selection);
             }
         }
         // v3: repository scripts the statement runs (the script text itself is never stored).
@@ -691,7 +754,9 @@ internal sealed class PipelineAnalyzer : ISourceEvidenceDomainAnalyzer
                     var action = uses.Split('@')[0];
                     if (Actions.FirstOrDefault(a => a.Pattern.IsMatch(action)) is { Pattern: not null } known)
                     {
-                        b.Step(display ?? action, known.Kind, known.Tool, null, jobName, wd, env, [], step.Line);
+                        b.Step(display ?? action, known.Kind, known.Tool, null, jobName, wd, env, [], step.Line,
+                            resultsPublish: known.Tool == "test report" ? new PipelineTestResultsPublish(SourceEvidenceRedaction.SafePath(step["with"]?.Str("reporter") ?? "test report"),
+                                step["with"]?.Str("path") is { } resultPath ? [.. Lines(resultPath).Select(DotNetTestInventory.Clean).Take(8)] : step["with"]?.Str("files") is { } resultFiles ? [.. Lines(resultFiles).Select(DotNetTestInventory.Clean).Take(8)] : []) : null);
                         if (action.StartsWith("docker/build-push-action", StringComparison.OrdinalIgnoreCase) && step["with"]?.Str("push") == "true")
                             b.Step(display ?? action, PipelineStepKind.ContainerPush, known.Tool, null, jobName, wd, env, [], step.Line);
                         if (action.StartsWith("azure/login", StringComparison.OrdinalIgnoreCase) && step["with"]?.Has("client-id") == true && step["with"]?.Has("creds") != true) b.Federated = true;

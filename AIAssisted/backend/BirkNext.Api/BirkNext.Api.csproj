@@ -245,6 +245,7 @@
     <Compile Include="../../shared/DeveloperTestReviewPlainLanguage.cs" Link="Models/DeveloperTestReviewPlainLanguage.cs" />
     <Compile Include="../../shared/RequirementReferenceParser.cs" Link="Models/RequirementReferenceParser.cs" />
     <Compile Include="../../shared/PipelineReviewContracts.cs" Link="Models/PipelineReviewContracts.cs" />
+    <Compile Include="../../shared/PipelineTestRunContracts.cs" Link="Models/PipelineTestRunContracts.cs" />
     <Compile Include="../../shared/FindingDecisionContracts.cs" Link="Models/FindingDecisionContracts.cs" />
     <Compile Include="../../shared/AiCodeReviewContracts.cs" Link="Models/AiCodeReviewContracts.cs" />
     <Compile Include="../../shared/TestCoverageContracts.cs" Link="Models/TestCoverageContracts.cs" />

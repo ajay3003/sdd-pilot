@@ -64,7 +64,7 @@ public sealed class PipelineReviewTests
     public void Source_Analysis_CI_CD_evidence_v2_carries_the_structure_the_review_needs()
     {
         var cicd = Snapshot(Shop()).EvidenceDomains!.CiCd;
-        cicd.AnalyzerVersion.Should().Be(4, "v3 adds repository script steps on top of the v2 structure; v4 (2026-12-13) reads comments, list parameters and template-time insertions correctly");
+        cicd.AnalyzerVersion.Should().Be(5, "v3 adds repository script steps on top of the v2 structure; v4 (2026-12-13) reads comments, list parameters and template-time insertions correctly; v5 (2026-12-14) what build/test steps select and the snapshot's test projects");
         var build = cicd.Pipelines.Single(p => p.Name == "shop-build");
         build.Stages.Single(s => s.Name == "DeployQA").Should().Match<PipelineStage>(s => s.DependsOnDeclared && s.DependsOn.SequenceEqual(new[] { "DeployDev", "InfraQA" }) && s.Order == 4);
         build.JobDetails.Single(j => j.Name == "DependencyScan").Condition.Should().Be("eq(variables['Build.Reason'], 'Schedule')");
@@ -110,10 +110,13 @@ public sealed class PipelineReviewTests
         first.Story.Select(s => s.Text).Should().Equal(
             "Pull requests to `main` (only changes under `src/Shop.Api`, `tests`) run pr-validation (`shop/pipelines/pr-validation.yml`).",
             "Stage `Validate` builds (`dotnet build`) and runs unit tests (`dotnet test`, from `shop/pipelines/templates/dotnet-tests.yml`).",
+            // 2026-12-14: which tests each pipeline runs (the fixture's Contoso.Shop.sln is empty, so it builds no project).
+            "pr-validation builds the `Contoso.Shop` solution and runs `Shop.Api.UnitTests`; `Shop.IntegrationTests` and `Shop.Worker.UnitTests` are neither built nor run.",
             "Pushes to `main` (only changes under `src`, `infra`) start shop-build (`shop/pipelines/shop-build.yml`).",
             "Stage `Build` builds (`dotnet build`), scans dependencies (`dependency scan`) only when `eq(variables['Build.Reason'], 'Schedule')` (continueOnError), runs unit tests (`dotnet test`, from `shop/pipelines/templates/dotnet-tests.yml`) and packages the application (`dotnet publish/pack`); it publishes artifact `app`.",
             "Stage `IntegrationTests` (after `DeployDev`) runs integration tests (`dotnet test`) (continueOnError).",
             "Stage `Compliance` (after `Build`) runs steps from template `compliance/checks.yml@platform`, which is not analyzed.",
+            "shop-build builds the `Contoso.Shop` solution and runs `Shop.IntegrationTests` and `Shop.Api.UnitTests`; `Shop.Worker.UnitTests` is neither built nor run.",
             "Stage `Deploy DEV` deploys application to DEV (`shop-dev`) after `Build`. Gated by: Unit tests.",
             "It deploys artifact `app` from the current run of `shop-build` (stage `Build`).",
             "After deploying to DEV: Integration tests.",
@@ -123,6 +126,7 @@ public sealed class PipelineReviewTests
             "No post-deployment validation was detected after the QA deployment.",
             "Pushes to `main` (only changes under `src/Shop.Worker`) start worker-build (`shop/pipelines/worker-build.yml`).",
             "It builds (`dotnet build`) and runs unit tests (`dotnet test`).",
+            "worker-build runs `Shop.Worker.UnitTests`.",
             "shop-release has no automatic trigger; it appears to require manual start.",
             "Stage `BuildProd` packages the application (`dotnet publish/pack`); it publishes artifact `app`.",
             "Stage `Production` deploys application to PROD (`shop-prod`) after `BuildProd`. No test was detected on its dependency path.",

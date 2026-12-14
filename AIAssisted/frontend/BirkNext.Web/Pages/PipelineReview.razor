@@ -963,6 +963,8 @@
                 }
             </ul>
         </section>
+        @* 2026-12-14 (test-lead audit): which tests each pipeline really runs, builds but does not run, opt-ins and result reporting. *@
+        <div class="sd-panel"><BirkNext.Web.Components.PipelineTestRunsPanel Runs="r.TestRuns" Note="r.TestRunsNote" /></div>
         <section class="sd-panel" aria-labelledby="pr-matrix-h" data-testid="pr-tests">
             <h2 id="pr-matrix-h">Test gating matrix</h2>
             <p class="sd-muted">Validation by environment. Each cell states its gate in words.</p>

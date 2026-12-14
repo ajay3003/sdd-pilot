@@ -164,6 +164,87 @@ public sealed class PipelineReviewSecurityWorkflowTests(ITestOutputHelper output
         }
     }
 
+    /// <summary>
+    /// 2026-12-14 (test-lead audit): Pipeline Review → Tests → «Which tests each pipeline runs», on the synthetic Aspire module of
+    /// <see cref="PipelineTestRunsArchive"/> (built in memory; journey-data/pipeline-test-runs/README.md). The fixed pipeline runs Aspire.Tests,
+    /// builds Aspire.E2ETests without running it, shows the opt-in and publishes its TRX; the old form runs the whole solution with
+    /// --report-trx (likely exit code 5) and publishes nothing. The story says the same sentence; the section fits a 390 px screen.
+    /// </summary>
+    [BrowserFact]
+    public async Task Tests_tab_shows_which_tests_each_pipeline_runs_what_is_built_but_not_run_the_opt_in_and_result_publishing()
+    {
+        Directory.CreateDirectory(Shots);
+        var page = await _fixture.Context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 900);
+        var pageErrors = new List<string>();
+        page.PageError += (_, error) => pageErrors.Add(error);
+        var project = SyntheticProjects.NewName("PwPrTests");
+        try
+        {
+            await SyntheticProjects.ImportAndUseAsync(page, project, PipelineTestRunsArchive.Build(project));
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/pipeline-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            var tab = page.Locator("[data-testid=pr-tabs] [data-key=tests]");
+            await Assertions.Expect(tab).ToBeVisibleAsync(new() { Timeout = 240000 });
+            await tab.ClickAsync();
+            var section = page.GetByTestId("pr-test-runs");
+            await Assertions.Expect(section).ToBeVisibleAsync(new() { Timeout = 120000 });
+
+            // The fixed form: runs Aspire.Tests; Aspire.E2ETests is built but not run; the opt-in; results published.
+            var validation = section.Locator($"[data-testid=pr-test-run][data-pipeline='{PipelineTestRunsArchive.Validation}']");
+            await Assertions.Expect(validation).ToHaveAttributeAsync("open", "", new() { Timeout = 60000 });
+            await Assertions.Expect(validation.GetByTestId("pr-test-run-summary")).ToHaveTextAsync(
+                "Builds the Aspire solution and runs Aspire.Tests; Aspire.E2ETests is built but not run (opt-in M2LB_RUN_E2E=1).");
+            await Assertions.Expect(validation.GetByTestId("pr-test-run-runs")).ToContainTextAsync("Aspire.Tests");
+            await Assertions.Expect(validation.GetByTestId("pr-test-run-built-not-run")).ToContainTextAsync("Aspire.E2ETests");
+            await Assertions.Expect(validation.Locator("[data-testid=pr-test-run-opt-in][data-variable=M2LB_RUN_E2E]")).ToContainTextAsync("set M2LB_RUN_E2E=1");
+            await Assertions.Expect(validation.GetByTestId("pr-test-run-results-row")).ToHaveAttributeAsync("data-status", "Passed");
+
+            // The old form: the whole solution with --report-trx: likely exit code 5; nothing publishes the results.
+            var nightly = section.Locator($"[data-testid=pr-test-run][data-pipeline='{PipelineTestRunsArchive.Nightly}']");
+            await Assertions.Expect(nightly.Locator("[data-testid=pr-test-run-observation][data-observation=reporter-missing]")).ToContainTextAsync("exit code 5");
+            await Assertions.Expect(nightly.Locator("[data-testid=pr-test-run-observation][data-observation=results-not-published]")).ToHaveCountAsync(1);
+            await Assertions.Expect(nightly.GetByTestId("pr-test-run-runs")).ToContainTextAsync("Aspire.E2ETests");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "pipe-test-runs.png"), FullPage = true });
+
+            // No flicker: the user's choice holds across a re-render (another tab and back).
+            await validation.GetByTestId("pr-test-run-toggle").ClickAsync();
+            await Assertions.Expect(validation).Not.ToHaveAttributeAsync("open", "");
+            await page.Locator("[data-testid=pr-tabs] [data-key=overview]").ClickAsync();
+            await tab.ClickAsync();
+            await Assertions.Expect(section).ToBeVisibleAsync(new() { Timeout = 60000 });
+            await page.WaitForTimeoutAsync(1500);
+            await Assertions.Expect(section.Locator($"[data-testid=pr-test-run][data-pipeline='{PipelineTestRunsArchive.Nightly}']")).ToHaveAttributeAsync("open", "");
+
+            // The story carries the plain sentence.
+            await page.Locator("[data-testid=pr-tabs] [data-key=flow]").ClickAsync();
+            var story = page.GetByTestId("pr-story-details");
+            await Assertions.Expect(story).ToBeVisibleAsync(new() { Timeout = 60000 });
+            if (await story.GetAttributeAsync("open") is null) await story.Locator("summary").First.ClickAsync();
+            await Assertions.Expect(page.Locator("[data-testid=pr-story-step]", new() { HasText = "aspire-validation builds the Aspire solution and runs Aspire.Tests; Aspire.E2ETests is built but not run (opt-in M2LB_RUN_E2E=1)." }))
+                .ToHaveCountAsync(1, new() { Timeout = 60000 });
+
+            // 390 px: no horizontal scroll.
+            await page.SetViewportSizeAsync(390, 844);
+            await tab.ClickAsync();
+            await Assertions.Expect(section).ToBeVisibleAsync(new() { Timeout = 60000 });
+            var overflow = await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
+            overflow.Should().BeFalse("the Tests section fits a 390 px screen");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "pipe-test-runs-390.png"), FullPage = true });
+
+            pageErrors.Should().BeEmpty();
+        }
+        catch
+        {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "pipe-test-runs-failure.png"), FullPage = true });
+            output.WriteLine("Failed at " + page.Url);
+            throw;
+        }
+        finally
+        {
+            await page.CloseAsync();
+        }
+    }
+
     private static readonly string[] Services = ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"];
 
     /// <summary>M2LB's folders with pipelines like M2LB's (a disabled MSDO step, Trivy before the push, QA deploy, nightly QA re-scan).</summary>

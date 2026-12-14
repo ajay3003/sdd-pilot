@@ -67,6 +67,10 @@ internal sealed class EffectivePipeline
 
     private string? SubN(string? value, Dictionary<string, string> parameters) => value is null ? null : Sub(value, parameters);
 
+    /// <summary>Template parameters substituted without marking the pipeline as holding unresolved expressions (pipeline variables are resolved later).</summary>
+    private static string Literal(string value, Dictionary<string, string> parameters) =>
+        ParameterReference.Replace(value, m => parameters.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value);
+
     /// <summary>2026-12-13: a list parameter («dependsOn: ${{ parameters.dependsOn }}» with «[Build, MigrationScript]») becomes its items; «[]» none.</summary>
     private IEnumerable<string> SubList(string value, Dictionary<string, string> parameters)
     {
@@ -98,6 +102,12 @@ internal sealed class EffectivePipeline
                 Name = Sub(step.Name, parameters), Environment = SubN(step.Environment, parameters), Condition = SubN(step.Condition, parameters),
                 Targets = step.Targets.Select(t => Sub(t, parameters)).ToList(), ArtifactsPublished = step.ArtifactsPublished.Select(a => Sub(a, parameters)).ToList(),
                 ArtifactsConsumed = step.ArtifactsConsumed.Select(a => a with { Artifact = Sub(a.Artifact, parameters), Source = Sub(a.Source, parameters) }).ToList(),
+                // 2026-12-14: what a build/test step selects, with the template's literal parameters (pipeline variables stay for the test-run reading).
+                Selection = step.Selection is { } sel ? sel with
+                {
+                    Targets = sel.Targets.Select(t => Literal(t, parameters)).ToList(), WorkingDirectory = sel.WorkingDirectory is null ? null : Literal(sel.WorkingDirectory, parameters),
+                    Filter = sel.Filter is null ? null : Literal(sel.Filter, parameters),
+                } : null,
             };
             // Steps of a steps-template are placed at the template's position in the including job.
             var order = step.Job is null && outerJob is not null ? O(step.Order) : depth == 0 ? step.Order : O(step.Order);

@@ -1,0 +1,123 @@
+@using BirkNext.PipelineReview
+@using BirkNext.Ui
+
+@*
+    2026-12-14 (test-lead audit of Pipeline Review: it only said «runs unit tests (dotnet test)»; the Aspire validation pipeline failed with exit
+    code 5 because «dotnet test --report-trx» over the .slnx also ran the E2E project). Pipeline Review → Tests → «Which tests each pipeline
+    runs»: per pipeline the test projects it runs, builds but does not run, and neither builds nor runs; opt-in switches; whether results are
+    written and published; risks the files show; and its test steps. Kit only (Details, CheckList/CheckRow with Tags, Table, Tag, Alert).
+    No flicker: a pipeline's open state is decided once from its findings and then only changes when the user opens or closes it. English.
+*@
+<section class="ptr" aria-labelledby="ptr-heading" data-testid="pr-test-runs">
+    <h2 id="ptr-heading">Which tests each pipeline runs <Tag Text="@Shown.Count.ToString()" Title="Pipelines with a test step or with test projects they build" /></h2>
+    <p class="ptr-muted" data-testid="pr-test-runs-boundary">@PipelineTestRunText.Boundary Test projects are resolved from the solutions and projects in the snapshot; pipeline variables with a literal value are substituted.</p>
+    @if (Note is { Length: > 0 } note)
+    {
+        <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="pr-test-runs-note">@note</Alert>
+    }
+    else if (Shown.Count == 0)
+    {
+        <EmptyState Compact="true" Icon="IconName.Tasklist" Title="No test step in any pipeline" Message="No pipeline in this snapshot runs a .NET test step or builds a test project." data-testid="pr-test-runs-none" />
+    }
+    @foreach (var run in Shown)
+    {
+        var attention = run.Observations.Count(o => o.Level == PipelineTestObservationLevel.Attention);
+        <Details Open="@IsOpen(run)" OpenChanged="open => _open[run.Pipeline] = open" Class="ptr-pipeline" SummaryTestId="pr-test-run-toggle"
+                 SummaryTitle="@($"Which tests {run.PipelineName} runs, and how it reports them")" data-testid="pr-test-run" data-pipeline="@run.PipelineName">
+            <SummaryContent>
+                <span class="ptr-name">@run.PipelineName</span>
+                <Tag Color="@ResultsColor(run.ResultsReporting)" Text="@($"Results: {run.ResultsReporting.ToLowerInvariant()}")" Title="@ResultsTip(run.ResultsReporting)" data-testid="pr-test-run-results" />
+                @if (attention > 0)
+                {
+                    <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Text="@($"{attention} to check")" Title="Observations about these test steps that need attention (listed inside)." data-testid="pr-test-run-attention" />
+                }
+            </SummaryContent>
+            <ChildContent>
+                <p class="ptr-summary" data-testid="pr-test-run-summary">@run.Summary</p>
+                <CheckList Label="@($"Tests in {run.PipelineName}")" Class="ptr-checks" data-testid="pr-test-run-checks">
+                    <CheckRow Label="Runs" LabelTooltip="Test projects a test step of this pipeline runs." Tags="@(run.Runs.Count > 0 ? run.Runs : null)" TagsLabel="Test projects" TagsTooltip="A test project this pipeline's test steps run (defined in source; not a run result)."
+                              Value="@(run.Runs.Count > 0 ? null : run.Steps.Count == 0 ? "No test step" : "No test project could be traced")" Status="@(run.Runs.Count > 0 ? CheckState.Passed : CheckState.Warning)"
+                              StatusText="@(run.Runs.Count > 0 ? $"{run.Runs.Count} run" : "None")" StatusTooltip="Defined in the pipeline: the step intends to run them. Whether they ran or passed needs run results." data-testid="pr-test-run-runs" />
+                    <CheckRow Label="Built but not run" LabelTooltip="Test projects a build step builds (for example in the solution) that no test step runs." Tags="@(run.BuiltNotRun.Count > 0 ? run.BuiltNotRun : null)" TagsLabel="Test projects"
+                              TagsTooltip="Built by this pipeline, never run by it." Value="@(run.BuiltNotRun.Count > 0 ? null : "None")" Status="@(run.BuiltNotRun.Count > 0 ? CheckState.Warning : CheckState.Info)"
+                              StatusText="@(run.BuiltNotRun.Count > 0 ? $"{run.BuiltNotRun.Count} not run" : "None")" StatusTooltip="A built test project that never runs proves nothing in this pipeline." data-testid="pr-test-run-built-not-run" />
+                    <CheckRow Label="Not built or run" LabelTooltip="Test projects in the folders this pipeline builds, tests or triggers on that it neither builds nor runs." Tags="@(run.NotBuiltOrRun.Count > 0 ? run.NotBuiltOrRun : null)" TagsLabel="Test projects"
+                              TagsTooltip="In this pipeline's folders, but not built or run by it." Value="@(run.NotBuiltOrRun.Count > 0 ? null : "None")" Status="@(run.NotBuiltOrRun.Count > 0 ? CheckState.Warning : CheckState.Info)"
+                              StatusText="@(run.NotBuiltOrRun.Count > 0 ? $"{run.NotBuiltOrRun.Count} not run" : "None")" StatusTooltip="Another pipeline may run them; this one does not." data-testid="pr-test-run-not-built" />
+                    @foreach (var o in run.OptIns)
+                    {
+                        <CheckRow Label="Opt-in" LabelTooltip="Test code runs some tests only when this environment variable is set." Value="@($"set {o.Setting}")" TechnicalId="@($"{o.File}:{o.Line}")" TechnicalIdTooltip="Where the test code reads the variable"
+                                  Detail="@($"In {o.TestProject}. {(o.SetByPipeline ? "This pipeline sets it, so these tests run." : "This pipeline does not set it, so these tests are skipped when it runs them.")}")"
+                                  Status="CheckState.Info" StatusText="@(o.SetByPipeline ? "Set here" : "Not set here")" StatusTooltip="@o.Text" data-testid="pr-test-run-opt-in" data-variable="@o.Variable" />
+                    }
+                    <CheckRow Label="Results" LabelTooltip="Whether the test steps write a result file (TRX …) and a step publishes it to the run." Value="@run.ResultsReporting" Status="@ResultsState(run.ResultsReporting)"
+                              StatusText="@run.ResultsReporting" StatusTooltip="@ResultsTip(run.ResultsReporting)" data-testid="pr-test-run-results-row" />
+                    @foreach (var o in run.Observations)
+                    {
+                        <CheckRow Label="@o.Title" LabelTooltip="Read from the pipeline definitions, solutions and test projects in the snapshot — not from a run." Detail="@o.Detail" TechnicalId="@(o.Evidence is { } ev ? $"{ev.TemplateOrigin ?? ev.File}:{ev.Line}" : null)" TechnicalIdTooltip="Where the pipeline source says it"
+                                  Status="@(o.Level == PipelineTestObservationLevel.Attention ? CheckState.Warning : CheckState.Info)" StatusText="@(o.Level == PipelineTestObservationLevel.Attention ? "Attention" : "Note")"
+                                  StatusTooltip="@(o.Level == PipelineTestObservationLevel.Attention ? "Read from the files: likely to break or hide test results." : "Context worth knowing.")" data-testid="pr-test-run-observation" data-observation="@o.Id" />
+                    }
+                </CheckList>
+                @if (run.Steps.Count > 0)
+                {
+                    <Table Compact="true" Caption="@($"Test steps in {run.PipelineName}")" Class="ptr-steps" data-testid="pr-test-run-steps">
+                        <thead><tr><th scope="col">Test step</th><th scope="col">Runs</th><th scope="col">Results</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in run.Steps)
+                            {
+                                <tr data-testid="pr-test-run-step">
+                                    <td><strong>@s.Step</strong><span class="ptr-context"><code>@s.Command</code>@(s.Targets.Count > 0 ? $" {string.Join(" ", s.Targets)}" : " (working directory)")</span>
+                                        <span class="ptr-context">@s.TargetKind@(s.Solutions.Count > 0 ? $": {string.Join(", ", s.Solutions)}" : "")@(s.Filter is { } f ? $" · filter {f}" : "")@(s.Stage is { } st ? $" · stage {st}" : "")</span></td>
+                                    <td>@if (s.TestProjects.Count > 0) { foreach (var p in s.TestProjects) { <Tag Text="@p" Wrap="true" Title="Test project this step runs" /> } } else { <span class="ptr-muted">@(s.Unresolved is null ? "No test project" : "Not known")</span> }</td>
+                                    <td><Tag Color="@(s.ResultsPublished ? UiColor.Success : UiColor.Warning)" Text="@s.Results" Wrap="true" Title="@(s.ResultsOption is { } opt ? $"Asked for by {opt}" : "The step asks for no result format.")" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                }
+            </ChildContent>
+        </Details>
+    }
+    @if (Without.Count > 0)
+    {
+        <CheckList Label="Pipelines without tests" data-testid="pr-test-runs-without">
+            <CheckRow Label="No test step" LabelTooltip="Pipelines that neither run a .NET test step nor build a test project (deployments, infrastructure, scans)." Tags="@Without" TagsLabel="Pipelines"
+                      TagsTooltip="This pipeline runs no .NET test step." Status="CheckState.Info" StatusText="@($"{Without.Count}")" StatusTooltip="Not a gap by itself: tests may run in another pipeline." />
+        </CheckList>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PipelineTestRunSummary> Runs { get; set; } = [];
+    /// <summary>Why the reading is missing (evidence older than CI/CD v5).</summary>
+    [Parameter] public string? Note { get; set; }
+
+    private readonly Dictionary<string, bool> _open = new(StringComparer.Ordinal);
+
+    private List<PipelineTestRunSummary> Shown => [.. Runs.Where(r => r.Steps.Count > 0 || r.BuiltNotRun.Count > 0).OrderByDescending(Weight).ThenBy(r => r.PipelineName, StringComparer.Ordinal)];
+    private List<string> Without => [.. Runs.Where(r => r.Steps.Count == 0 && r.BuiltNotRun.Count == 0).Select(r => r.PipelineName).Order(StringComparer.Ordinal)];
+
+    private static int Weight(PipelineTestRunSummary r) => r.Observations.Count(o => o.Level == PipelineTestObservationLevel.Attention) + r.BuiltNotRun.Count + r.NotBuiltOrRun.Count;
+
+    /// <summary>Open by default when something needs attention; then whatever the user chose. Decided per pipeline, never flipped by a render.</summary>
+    private bool IsOpen(PipelineTestRunSummary r) => _open.TryGetValue(r.Pipeline, out var open) ? open : Weight(r) > 0;
+
+    internal static CheckState ResultsState(string reporting) => reporting switch
+    {
+        "Published" => CheckState.Passed,
+        "No test step" => CheckState.Info,
+        _ => CheckState.Warning,
+    };
+
+    private static UiColor ResultsColor(string reporting) => CheckStateStyle.Color(ResultsState(reporting));
+
+    internal static string ResultsTip(string reporting) => reporting switch
+    {
+        "Published" => "Every test step writes a result file that is published to the run (configured in source; not a run result).",
+        "Partly published" => "Some test steps' results are not published to the run.",
+        "Not published" => "The test steps write result files, but no step publishes them, so the run shows no test results.",
+        "No result file" => "The test steps write no result file (no --report-trx or --logger trx), so the run shows no test results.",
+        _ => "This pipeline has no test step.",
+    };
+}

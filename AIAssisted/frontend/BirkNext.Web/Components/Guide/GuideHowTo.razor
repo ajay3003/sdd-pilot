@@ -580,6 +580,9 @@
                 Kortet rett over Kjør-knappen sjekker kildeøyeblikksbildet, pipeline-definisjonene og om CI/CD-analysen er ny nok. Gjennomgangen leses fra den lagrede analysen; ingenting lagres. Sjekken bare leser. «Check again» sjekker på nytt.
             </Step>
             <Step Title="Les pipelinene" Where="Verktøy → Pipeline Review" WhereHref="/pipeline-review">Oversikt, flyt, funn, tester, sikkerhet, miljøer, avhengigheter og endringer.</Step>
+            <Step Title="Se hvilke tester hver pipeline kjører" Where="«Tests» → «Which tests each pipeline runs»" Result="Per pipeline: «Runs», «Built but not run», «Not built or run», «Opt-in: set …», om resultatene publiseres, og risikoer som «Likely failure (exit code 5)».">
+                Åpne pipelinen for å se teststegene: mål (prosjekt, løsning eller mønster), filter og hvem som publiserer resultatene. Pipelines med noe å sjekke er åpne fra start.
+            </Step>
             <Step Title="Sikkerhet per pipeline" Where="«Security»">Hver sjekk (kodeskanning, skanning av image før push, nattlig ny skanning …) er Pass eller Fail per pipeline.</Step>
             <Step Title="Godta eller avvis et funn" Where="«Findings» → funnet → «Accept» / «Dismiss»" Result="Et avvist funn telles ikke lenger som åpent (antall, oversikt), men står under filteret «Dismissed» med grunn, kommentar, hvem og når. «Undo» åpner det igjen.">
                 «Accept» betyr at funnet er ekte og skal følges opp – det er fortsatt åpent. «Dismiss» krever en grunn («Accepted risk», «Not relevant» eller «False positive») og en valgfri kommentar. Avgjørelsen gjelder også neste gjennomgang så lenge funnet er det samme; endrer funnet seg, er det åpent igjen, og siden sier «Changed since it was dismissed on … by …».

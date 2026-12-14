@@ -254,6 +254,11 @@ public sealed record PipelineReviewResult
     /// <summary>2026-12-11: security scanning as configured — placeholder scans, code scan, every pipeline scans, image scan before push and
     /// blocking per environment, nightly rescan (<see cref="PipelineSecurityCheckIds"/>). Configuration only, never a run.</summary>
     public List<PipelineSecurityCheck> SecurityChecks { get; init; } = [];
+    /// <summary>2026-12-14: which tests each runnable pipeline runs, builds but does not run, and neither builds nor runs; opt-ins, result reporting
+    /// and failure risks (<see cref="PipelineTestRunSummary"/>). Empty with <see cref="TestRunsNote"/> when the evidence predates CI/CD v5.</summary>
+    public List<PipelineTestRunSummary> TestRuns { get; init; } = [];
+    /// <summary>Why <see cref="TestRuns"/> is empty or partial (older evidence); null when it was read.</summary>
+    public string? TestRunsNote { get; init; }
     public List<UnresolvedTemplate> UnresolvedTemplates { get; init; } = [];
     public List<string> Limitations { get; init; } = [];
     public PipelineMetadataSummary Metadata { get; init; } = new();
@@ -281,8 +286,9 @@ public static class PipelineFindingIds
 
 public static class PipelineReviewText
 {
-    /// <summary>2: 2026-12-13 security checks scoped per pipeline area (frontend/backend), Why texts name what does run.</summary>
-    public const int RulesVersion = 2;
+    /// <summary>2: 2026-12-13 security checks scoped per pipeline area (frontend/backend), Why texts name what does run. 3: 2026-12-14 which tests
+    /// each pipeline runs (<see cref="PipelineReviewResult.TestRuns"/>) and the story sentence about them.</summary>
+    public const int RulesVersion = 3;
     /// <summary>CI/CD evidence version Pipeline Review needs (job dependencies, conditions, artifacts, resources, template uses). 4 (2026-12-13):
     /// v3 evidence counted script comments as commands (a «docker push» in a comment was a push) and lost list-valued template parameters
     /// (stage «dependsOn» passed through templates), so its pushes, builds and test gating were wrong — analyze the source again.</summary>

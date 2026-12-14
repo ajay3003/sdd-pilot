@@ -1,0 +1,11 @@
+/* Pipeline Review → Tests → «Which tests each pipeline runs». Fits 390 px: everything wraps, the steps table breaks long paths. */
+.ptr { display: grid; gap: .7rem; min-width: 0; }
+.ptr h2 { margin: 0; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.ptr-muted { color: var(--ui-color-text-muted, var(--clr-text-muted)); margin: 0; }
+.ptr-name { font-weight: 600; margin-right: .4rem; overflow-wrap: anywhere; }
+.ptr-summary { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.ptr-context { display: block; font-size: .85rem; color: var(--ui-color-text-muted, var(--clr-text-muted)); overflow-wrap: anywhere; }
+::deep .ptr-pipeline .ui-details-summary > span { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: center; min-width: 0; }
+::deep .ptr-steps table { table-layout: fixed; width: 100%; }
+::deep .ptr-steps td, ::deep .ptr-steps th { overflow-wrap: anywhere; vertical-align: top; }
+::deep .ptr-steps td code { white-space: normal; overflow-wrap: anywhere; }
