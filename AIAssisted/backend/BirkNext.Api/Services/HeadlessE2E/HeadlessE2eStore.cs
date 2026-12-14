@@ -96,6 +96,12 @@ public sealed class HeadlessE2eStore
         }
     }
 
+    /// <summary>2026-12-14 (missing things 3.2): the state after a local data reset. Keeping settings keeps Oppsett and the facts about the remote
+    /// repository; the project content (testflyter, seeds applied, history, imported results, the project read) always goes. Without settings
+    /// the state starts over as on a new installation.</summary>
+    public HeadlessE2eState ClearForLocalDataReset(bool keepSettings) =>
+        Update(s => keepSettings ? s with { Flows = [], AppliedSeeds = [], History = [], Runs = [], TestflowProject = null } : new HeadlessE2eState());
+
     public HeadlessE2eState Update(Func<HeadlessE2eState, HeadlessE2eState> change)
     {
         lock (_gate)

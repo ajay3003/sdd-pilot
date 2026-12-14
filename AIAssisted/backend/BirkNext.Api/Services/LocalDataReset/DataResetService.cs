@@ -86,7 +86,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
             {
                 Mode = mode, Title = "Reset project data, keep settings",
                 Summary = "Removes all project and workspace data and review history, like Reset everything except protected data, but keeps system settings: Target Environments, integrations, Altinn settings, Git Sources and other configuration.",
-                Removed = [.. LocalDataResetCoordinator.Cleared.Where(c => !c.StartsWith("Target-environment integration catalogs", StringComparison.Ordinal)),
+                Removed = [.. LocalDataResetCoordinator.Cleared.Where(c => !c.StartsWith("Target-environment integration catalogs", StringComparison.Ordinal) && c != LocalDataResetCoordinator.HeadlessE2eSettingsRemovedLine),
                     "Target-environment results: contracts, GraphQL schemas, message flows and applied-template evidence (the integrations themselves are kept)",
                     "Each Target Environment's link to the deleted project (Project evidence and its archived links)"],
                 Preserved = [.. LocalDataResetCoordinator.SettingsKept,
@@ -94,7 +94,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
                     LocalDataResetCoordinator.SharedTestAreasKept, LocalDataResetCoordinator.TestPlansKept,
                     LocalDataResetCoordinator.AzureDevOpsTestPlansKept, LocalDataResetCoordinator.AzureDevOpsConnectionsKept, installation,
                     "The highest synthetic CDC key and reserved identities", "Data in external systems"],
-                Notes = ["Performance test definitions, UI automation flows and Integration Journeys are project content and are removed."],
+                Notes = ["Performance test definitions, UI automation flows, Headless E2E testflyter and Integration Journeys are project content and are removed."],
                 Counts = counts, Allowed = refusal is null, NotAllowedReason = refusal, TestPlanCount = testPlans,
             },
             DataResetMode.FullPreserveProtected => new DataResetPlan

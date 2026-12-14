@@ -160,8 +160,18 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         "Delivery Management: reporting projects, delivery snapshots, comparisons and saved Delivery Reports (report history)",
         "Canonical interpretation: canonical entities, aliases, relations, interpretation snapshots and the shared review decisions made on them",
         "Snapshot Registry metadata: lineage, current/approved pointers and retention classes (rebuilt from the remaining stores on next use)",
+        HeadlessE2eContentRemovedLine,
+        HeadlessE2eSettingsRemovedLine,
         .. ResettableSchemas.All.Where(s => !s.OnlyWhenResettingEverything).Select(s => s.Description),
     ];
+
+    /// <summary>2026-12-14 (missing things 3.2): Headless E2E project content, removed by every reset like the UI automation flows.</summary>
+    public const string HeadlessE2eContentRemovedLine =
+        "Headless E2E: testflyter with their history, imported results (Resultater) and the waiting preview (App_Data/headless-e2e); BirkNext's own testflyter come back the next time Testflyter opens, the protected «Barneprofil» as shipped";
+
+    /// <summary>Headless E2E setup: removed with the other settings, kept by "Reset project data, keep settings" (<see cref="SettingsKept"/>).</summary>
+    public const string HeadlessE2eSettingsRemovedLine =
+        "Headless E2E Oppsett (repository, branch, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder (App_Data/headless-e2e/repository); nothing in the remote repository or Azure DevOps is touched";
 
     /// <summary>Removed only by the explicitly typed "Reset everything" scope (user-authored, reviewed data such as shared test areas).</summary>
     public static readonly IReadOnlyList<string> ClearedOnlyWhenResettingEverything =
@@ -188,6 +198,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         "Integrations per Target Environment (platforms, integrations, external systems) and Altinn settings",
         "The execution evidence retention setting, the Setup Library and approved Parquet rule sets",
         "Remembered \"same repository\" decisions; Git Sources and their cloned copies",
+        "Headless E2E Oppsett (repository, branch, variable group, test account, QA environment, integration child and reporter, identities, the last send) and its git working folder",
     ];
 
     /// <summary>
@@ -356,6 +367,11 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             // 2026-12-11: only by the seed engine (never when Integration Quality Review → Skolenærvær opens); its Altinn values go to Connected Systems.
             if (!keepSettings)
                 await Step(warnings, "Skolenærvær default setup", () => { services.GetService<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDefaultSetup>()?.ForgetAll(); return Task.CompletedTask; });
+            // 2026-12-14 (missing things 3.2): Headless E2E testflyter, history and results; Oppsett and the git working folder only without keep settings.
+            await Step(warnings, "Headless E2E state", async () =>
+            {
+                if (services.GetService<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter>() is { } headless) await headless.ClearForLocalDataResetAsync(keepSettings, ct);
+            }, domains, "Headless E2E");
             await Step(warnings, "staged project imports", () => { services.GetService<BirkNext.Api.Services.ProjectImport.ProjectImportStagingStore>()?.Clear(); return Task.CompletedTask; });
             await Step(warnings, "browser diagnostic results", () => { services.GetService<BrowserAutomationEvidenceStore>()?.Clear(); return Task.CompletedTask; });
             await Step(warnings, "data quality diagnostics", () => { services.GetService<BirkNext.Api.Services.DataQuality.DataQualityRunStore>()?.ClearAll(); return Task.CompletedTask; });
@@ -421,7 +437,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                         : $" Manual test plans: {testPlans} kept."),
                 TestPlansPreserved = removeTestPlans ? permanentKept : testPlans, TestPlansRemoved = removeTestPlans ? plansRemoved : 0, TestPlanBackup = backup,
                 ResetAt = at, ResetEpoch = epoch, DatabaseCleared = true, DeletedRows = deleted, BackendStateCleared = warnings.Count == 0,
-                ClearedDomains = [.. Cleared, .. (includeProtected ? ClearedOnlyWhenResettingEverything : []), .. (removeTestPlans ? new[] { TestPlansRemovedLine } : [])],
+                ClearedDomains = [.. Cleared.Where(c => !keepSettings || c != HeadlessE2eSettingsRemovedLine), .. (includeProtected ? ClearedOnlyWhenResettingEverything : []), .. (removeTestPlans ? new[] { TestPlansRemovedLine } : [])],
                 PreservedDomains = [.. (includeProtected ? Preserved.Where(p => !p.StartsWith("Protected Test Data", StringComparison.Ordinal) && p != SharedTestAreasKept && p != AzureDevOpsTestPlansKept) : Preserved)
                         .Where(p => !removeTestPlans || p != TestPlansKept),
                     .. (removeTestPlans && permanentKept > 0 ? new[] { $"Manual test plans you did not tick ({string.Join(", ", new[] { plans.Normal ? null : "ordinary", plans.Shared ? null : "shared", plans.Protected ? null : "protected" }.OfType<string>())}): kept with their runs and history" } : []),

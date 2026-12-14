@@ -112,6 +112,79 @@ public sealed class LocalDataResetTests : IDisposable
         Assert.Contains(result.ClearedDomains, d => d.Contains("domain extensions", StringComparison.OrdinalIgnoreCase));
     }
 
+    private sealed class NoGit : BirkNext.Api.Services.HeadlessE2E.IHeadlessE2eGit
+    {
+        public string? GitPath => null;
+        public Task<BirkNext.Api.Services.HeadlessE2E.HeadlessE2eGitResult> RunAsync(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct, TimeSpan? timeout = null) =>
+            throw new InvalidOperationException("A reset never runs git.");
+    }
+
+    private (BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore Store, LocalDataResetCoordinator Coordinator) HeadlessE2e()
+    {
+        var store = new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eStore(Path.Combine(_dir, "headless-e2e"));
+        BirkNext.Api.Services.HeadlessE2E.HeadlessE2eFlowSeeds.Ensure(store, DateTimeOffset.UtcNow);
+        store.Update(s => s with
+        {
+            TargetBranch = "develop", VariableGroup = "Min gruppe", IntegrationChild = "barn-1",
+            Flows = [.. s.Flows, new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eFlowRecord { Draft = s.Flows[0].Draft with { FlowId = "hl-e2e:min", Name = "Min testflyt" } }],
+            History = [new("hl-e2e:min", DateTimeOffset.UtcNow, "Laget", "Laget")],
+            Runs = [new BirkNext.HeadlessE2E.HeadlessE2eRunView { Id = "run-1", FileName = "a.trx", ImportedAt = DateTimeOffset.UtcNow }],
+            TestflowProject = "m2lb",
+        });
+        Directory.CreateDirectory(Path.Combine(store.WorkingFolder, ".git"));
+        File.WriteAllText(Path.Combine(store.WorkingFolder, ".git", "HEAD"), "ref: refs/heads/birknext-work\n");
+        File.SetAttributes(Path.Combine(store.WorkingFolder, ".git", "HEAD"), FileAttributes.ReadOnly);
+        var services = new ServiceCollection().AddSingleton(store)
+            .AddSingleton(new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eRepositoryWriter(new NoGit(), store, TimeProvider.System)).BuildServiceProvider();
+        return (store, new LocalDataResetCoordinator(new FakeDatabaseReset(), _db, new LocalDataResetState(StatePath), services, NullLogger<LocalDataResetCoordinator>.Instance));
+    }
+
+    /// <summary>2026-12-14 (missing things 3.2): Headless E2E state is in the reset registry; BirkNext's own testflyter come back as missing seeds.</summary>
+    [Fact]
+    public async Task Reset_removes_Headless_E2E_testflyter_history_results_setup_and_working_folder_and_the_seeded_flows_come_back()
+    {
+        var (store, coordinator) = HeadlessE2e();
+
+        var result = await coordinator.ResetAsync();
+
+        Assert.Equal("Completed", result.Status);
+        var state = store.Read();
+        Assert.Empty(state.Flows);
+        Assert.Empty(state.AppliedSeeds);
+        Assert.Empty(state.History);
+        Assert.Empty(state.Runs);
+        Assert.Null(state.TestflowProject);
+        Assert.Equal(new BirkNext.Api.Services.HeadlessE2E.HeadlessE2eState().TargetBranch, state.TargetBranch);
+        Assert.Equal("", state.IntegrationChild);
+        Assert.False(Directory.Exists(store.WorkingFolder), "the git working folder goes with the settings (cloned again on the next generation)");
+        Assert.Contains(result.Domains, d => d.Domain == "Headless E2E" && d.Status == "Removed");
+        Assert.Contains(LocalDataResetCoordinator.HeadlessE2eContentRemovedLine, result.ClearedDomains);
+        Assert.Contains(LocalDataResetCoordinator.HeadlessE2eSettingsRemovedLine, result.ClearedDomains);
+
+        BirkNext.Api.Services.HeadlessE2E.HeadlessE2eFlowSeeds.Ensure(store, DateTimeOffset.UtcNow);
+        Assert.Equal(BirkNext.Api.Services.HeadlessE2E.HeadlessE2eFlowSeeds.All.Select(s => s.SeedId).Order(), store.Read().Flows.Select(f => f.SeedId!).Order());
+        Assert.True(store.Read().Flows.Single(f => f.SeedId == BirkNext.E2E.Generator.HeadlessE2eSeedFlows.BarneprofilId).Protected);
+    }
+
+    [Fact]
+    public async Task Reset_keeping_settings_keeps_Headless_E2E_setup_and_working_folder_but_removes_the_testflyter_history_and_results()
+    {
+        var (store, coordinator) = HeadlessE2e();
+
+        var result = await coordinator.ResetAsync(includeProtected: false, keepSettings: true);
+
+        Assert.Equal("Completed", result.Status);
+        var state = store.Read();
+        Assert.Empty(state.Flows);
+        Assert.Empty(state.History);
+        Assert.Empty(state.Runs);
+        Assert.Equal(("develop", "Min gruppe", "barn-1"), (state.TargetBranch, state.VariableGroup, state.IntegrationChild));
+        Assert.True(Directory.Exists(store.WorkingFolder));
+        Assert.DoesNotContain(LocalDataResetCoordinator.HeadlessE2eSettingsRemovedLine, result.ClearedDomains);
+        Assert.Contains(result.PreservedDomains, p => p.StartsWith("Headless E2E Oppsett", StringComparison.Ordinal));
+        File.SetAttributes(Path.Combine(store.WorkingFolder, ".git", "HEAD"), FileAttributes.Normal);
+    }
+
     /// <summary>2026-12-13: Sign-in per API remembers the APIs earlier proxy sessions called; a local data reset forgets them for every environment.</summary>
     [Fact]
     public async Task Reset_ForgetsTheApisRememberedFromEarlierProxySessions()

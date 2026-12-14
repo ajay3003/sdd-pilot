@@ -189,6 +189,29 @@ public sealed class HeadlessE2eRepositoryWriter(IHeadlessE2eGit git, HeadlessE2e
         return full;
     }
 
+    /// <summary>
+    /// 2026-12-14 (missing things 3.2): the Headless E2E part of a local data reset, by the same rules as the other areas. Every reset removes the
+    /// project content: the testflyter (BirkNext's own come back as missing seeds the next time they are read), their history, the imported
+    /// results, the project the testflyter read and the waiting preview. «Reset project data, keep settings» keeps Oppsett (repository, branch,
+    /// variable group, test account, QA environment, integration child and reporter, identities, pipeline and first push, the last send) and the
+    /// git working folder, like Git Sources and their clones; the other scopes remove them too (the next «Generer og gjennomgå» clones again).
+    /// Nothing in the remote repository or Azure DevOps is touched. Waits for a generation or send in progress.
+    /// </summary>
+    public async Task ClearForLocalDataResetAsync(bool keepSettings, CancellationToken ct = default)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            _prepared = null;
+            CheckedPreviewId = null;
+            store.ClearForLocalDataReset(keepSettings);
+            if (keepSettings) return;
+            foreach (var folder in new[] { store.WorkingFolder, Path.Combine(store.Folder, "compile") })
+                if (Directory.Exists(folder)) DeleteFolder(folder);
+        }
+        finally { Gate.Release(); }
+    }
+
     private static void DeleteFolder(string folder)
     {
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
