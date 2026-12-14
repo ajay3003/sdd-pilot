@@ -1,6 +1,6 @@
 # Headless E2E — integration flows (calls that cannot be recorded) — design (2026-12-14)
 
-**Status:** decided (2026-12-14). The product owner accepted all six suggestions in section 10. Nothing is built yet. It extends `birknext-headless-e2e-design-2026-12-14.md` (phases 1–3).
+**Status:** decided (2026-12-14) and built as part of the proof of concept (see section 12; stand-ins only, not run against TT02 or QA). The product owner accepted all six suggestions in section 10. It extends `birknext-headless-e2e-design-2026-12-14.md` (phases 1–3).
 
 ## 1. The problem
 
@@ -129,7 +129,7 @@ A Start step creates a real report or case in TT02/QA, so the phase-1 read-only 
 
 ## 12. Implementation note (2026-12-14, branch feature/headless-e2e-integration)
 
-Phases 2 and 3 are built. Nothing in the code or tests calls Altinn, ID-porten, M2LB QA, Entra or Azure DevOps: tests use stand-ins and local bare repositories.
+Phases 2 and 3 are built. Nothing in the code or tests calls Altinn, ID-porten, M2LB QA, Entra or Azure DevOps: tests use stand-ins and local bare repositories. The stage table was rebuilt from source and Terraform evidence on 2026-12-14 (branch `feature/headless-e2e-poc`).
 
 **Library (BirkNext.E2E.Runtime/Integration).**
 - `E2eIntegration` holds the stages (Start, Wait until, Follow, Read). Each stage has an identity, an observer, an optional wait limit and a reason when it is «Ikke observerbar».
@@ -149,17 +149,27 @@ Phases 2 and 3 are built. Nothing in the code or tests calls Altinn, ID-porten, 
 
 **Skolenærvær rapport.** Seeded flow `hl-e2e:skolenaervaer-rapport`, shipped as an Utkast. It is approved only with «Denne flyten oppretter data».
 
-| # | Stage | Observable | Why |
-|---|---|---|---|
-| 1 | Send inn rapporten i Altinn TT02 (Start, as the synthetic reporter) | Yes | Altinn app API: create, put the form, validate, one process/next |
-| 2 | Altinn-instansen er avsluttet (Wait until, 10 min, antatt) | Yes | Altinn instance API |
-| 3 | Følg instansen til MU-meldingen | No | Meldingshode/Id cannot be read; MU has no read API |
-| 4 | MU har mottatt og lagret meldingen | No | MU has no read API; queues are not read (decision 4) |
-| 5 | MM har validert og sendt rapporten videre | No | MM's outcome is only in telemetry |
-| 6 | M2LB viser rapporten for barnet | No | Skolenærvær has no read contract for report state yet (owner: the Skole team). The only GraphQL read lists missing reports, and the Proxy route refuses every token until Skoletjenesten's app registration exists |
-| 7 | Bufdata har fått perioden | No | Delivery to Bufdata does not exist yet (ADR-028) |
+The stages follow the BirkNext testplan «Skolenærvær – API-kall ende til ende» (`m2lb-skolenaervaer-api-ende-til-ende.json`, SN-API-01..11); each stage names the case it covers. The flow's description names the overlap with that plan, with M03 and with US 51990, quoting the plan's «Ikke overlapp» text. Evidence was read from the M2LB, Meldingsutveksler (MU) and Terraform sources (`iac-m2lb`, `iac-meldingsutveksler`); a reason cites file:line and says «ikke funnet» rather than «finnes ikke».
 
-The library already runs an M2LB read stage (observer `M2lbApi`, polled with its checks as the test account). Stage 6 becomes observable as soon as a read contract exists.
+| # | Stage | Observer | State | Evidence and why | Plan case |
+|---|---|---|---|---|---|
+| 1 | Send inn rapporten i Altinn TT02 (Start, as the synthetic reporter) | Altinn submit | Observable | Altinn app API: create, put the form, validate, one process/next | SN-API-01 steg 1 |
+| 2 | Altinn-instansen er avsluttet (Wait until, 10 min, antatt) | Altinn instance ended | Observable | Altinn instance API; no measured times, so the default limit | SN-API-01 steg 2 |
+| 3 | MU har hentet rapporten (Wait until, 15 min, «fra Terraform») | Altinn download confirmation (`completeConfirmations` by buf) | Observable | MU acknowledges with AckMode AfterConfirmation (`AltinnService.cs` :274-282, `ConfirmInstanceDownloaded`). The limit is the QA poll interval `altinn_polling_schedule = "00:10:00"` (`vars_samhandling_qa.tfvars`:52; webhook :48) plus 5 min margin. MU has only health endpoints and the webhook (`ServiceEndpoints.cs`:7, `InfrastructureHealthEndpoints.cs`:15-17, `IntegrationHealthEndpoints.cs`:13-14, `AltinnHooksEndpoints.cs`:21, `FiksIoEndpoints.cs`:9) | SN-API-02 steg 1 |
+| 4 | M2LB-mottaket har levert rapporten til SkoleService | None | «Bekreftet indirekte» by stage 6, never green alone | MeldingsutvekslerReceiver has health checks only (`Program.cs`:99); it posts to `POST /api/skole/v1/skolenaervaer/reports` (`ReportIntakeEndpoint.cs`:17). No read API was found | SN-API-02 steg 2 |
+| 5 | SkolenaervaerReportChanged er publisert | None | Ikke observerbar | Published to Service Bus `skole.rapporter` (`WolverineSetup.cs`:51, `service_bus_topology.tf`:76); queues are not read (decision 4). The ende-til-ende plan covers it in BirkNext (attended) | SN-API-05 |
+| 6 | SkoleService viser rapporten for barnet | M2LB API (GraphQL `reportMonth`, testbruker01) | Observable | `ReportReadQuery.cs` (ViewReport evaluated per child, `readable:false` otherwise, :9-11); `GetReportMonth` (`Queries.graphql`:45). Checks: no GraphQL errors, readable, the same `barnRegistreringId`, the period, `periodState` present, reports not empty. `readable:false` → Blokkert (rolle «SkoleService:ViewReport for barnet»). The Proxy route `/api/skole/graphql` exists (`appsettings.json`:51-55, `appsettings.Qa.json`:70) and skole-api's app registration is declared in Terraform (`app_reg_skole_api.tf`:9, :17, :21) | SN-API-06 steg 2 |
+| 7 | Bufdata har fått perioden | Not implemented | **Ikke implementert** | Ikke implementert ennå (bekreftet av produkteier 2026-12-14). Background: the skolelev storage (`storage_skolelev.tf`:66) and its role are declared, but `bufdata_principal_object_id = ""` in QA (`qa.tfvars`:264) and the role is created only when the id is set (`bufdata_storage_rbac.tf`:9); ADR-028 is approved (`adr-028-godkjenning.md`:6). Never green, never a failure, outside the verdict | SN-API-08 steg 3 |
+
+The verdict covers only the implemented stages: a passed run says «Bestått for de 4 stadiene som kan observeres … 1 stadium er ikke implementert ennå; dommen gjelder bare de implementerte stadiene». The flow never locks a period; a 409 because the period is already locked is not a failure (SN-API-08).
+
+The library observers are `AltinnSubmit`, `AltinnInstanceEnded`, `AltinnDownloadConfirmed` (waits for the confirmation from the app's org, as the reporter), `M2lbApi` (polled with its checks as the test account), `NotObservable` and `NotImplemented`. A stage without its own read may name a later observable stage in `ConfirmedBy`; it is then «Bekreftet indirekte av stadium N (Ikke vurdert alene)» when that stage passes, and «Ikke bekreftet» otherwise.
+
+**Test data reused.** The reporter is the Skolenærvær default (`SkoleNaervaerTestIdentityDefaults`) and the child comes from `AltinnTestDataProvider`/`SyntheticChildren` (a synthetic Test-Norge person; Oppsett shows the dataset). The report read needs the child's `barnRegistreringId` in M2LB QA, entered on Oppsett. A prerequisite «testbruker01 har SkoleService:ViewReport for integrasjonsbarnet» stays «Ikke bekreftet» until a run reads the report.
+
+**Read flow on pull requests.** «Skolenærvær lesing» (`hl-e2e:skolenaervaer-lesing`) reads `reportMonth` for the us51990 children in Test Data (a child with reports and one expected to report without any). It changes nothing, so it runs as an ordinary read flow on pull requests. It ships as an Utkast because its Test Data (us51990) must exist before approval.
+
+**Gap.** The integration form XML is built by the library from the same fields as the pack's `SkoleNaervaerAltinnForm` (a contract test keeps them in step); the pack's XSD-based generator is not used at runtime.
 
 **Pipeline.** Generated tests get `[Trait("Category","Integrasjon")]` and one collection.
 - Pull requests and runs started by hand use `--filter "Category!=Integrasjon"`; they still build the tests.
