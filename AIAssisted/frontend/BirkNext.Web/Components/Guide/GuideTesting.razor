@@ -305,6 +305,10 @@
         <li><span class="ug-hop-path">Utdanningsdata: BiRK → Debezium → Event Hub → SkoleAdapter → Utdanning</span><span class="ug-hop-kind">CDC flow; runs through Active tests.</span></li>
     </ol>
     <p>The Overview matrix shows each journey’s Integration, Contract, Test Data, Execution and Verification state with the earliest owner action. <em>Ready</em>, <em>Partial</em>, <em>Not ready</em>, <em>Not configured</em> and <em>Not assessed</em> keep distinct meanings; architecture rules are checked against Source Analysis evidence.</p>
+    <p data-testid="guide-snt-unidentified">Kilde- og arkitektursjekker trenger M2LB-kilden bundet gjennom en av integrasjonene Education CDC eller Period Closed. Er en slik integrasjon
+        lagt til fra forslaget, men Test Pack kjenner den ikke igjen, sier sammendraget hvilken og hva den mangler, for eksempel «1 integration added but not identified:
+        Education CDC needs the CDC source table dbo.Utdanning or dbo.ManglendeSkoletilbud (Source, or a CDC topic that names it)». Knappen «Complete … in Integrations»
+        åpner Target Environment → Integrations, der du fyller inn verdien.</p>
     <h3 class="ug-subtitle">Test Data example</h3>
     <div class="ug-chip-row" role="list" aria-label="Skolenærvær Test Data">
         <span class="ug-chip" role="listitem">Reporter asset · <code>skolenaervaer-reporter-default</code></span>

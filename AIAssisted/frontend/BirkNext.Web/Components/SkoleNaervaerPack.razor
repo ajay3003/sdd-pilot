@@ -1161,7 +1161,9 @@
         // D3 (2026-12-12): when the source is bound through integrations that are not configured yet, the action adds one of them first
         // (IQR Evidence would have nothing to bind the source to).
         if (status is { NextActionTarget: "target-environment-integrations" } setup && SourceGuidancePresentation.ActionHref(setup.NextActionTarget) is { } setupHref)
-            return new(blocked.Count, setup.Detail, setup.AvailableArchives, $"Add the integration for {name}", setupHref);
+            // Known gaps 2026-12-14: an integration was added but the pack does not recognize it: the action completes that one, never «add».
+            return new(blocked.Count, setup.Detail, setup.AvailableArchives,
+                setup.Unidentified is [var first, ..] ? $"Complete {first.DisplayName} in Integrations" : $"Add the integration for {name}", setupHref);
         return state switch
         {
             TestPackSourceState.Missing => new(blocked.Count, $"No {name} source has been imported.", [], $"Import {name} source", "/project-import"),

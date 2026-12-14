@@ -412,9 +412,19 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var label = Flat(await action.InnerTextAsync());
                 // D3: the M2LB application source binds through ITS integrations (SkoleNaervaerJourneyPack: Education CDC, Period Closed); while none of
                 // them is configured in the Target Environment the next step is to add one, never a binding page with nothing to bind to.
-                label.Should().StartWith("Add the integration for").And.Contain("M2LB", $"the summary «{summaryBefore}» sends the tester to add the M2LB integration first");
                 var reason = Flat(await page.GetByTestId("snt-rules-summary-reason").InnerTextAsync());
-                reason.Should().Match(r => r.Contains("Education CDC") || r.Contains("Period Closed"), "the reason names the integrations the M2LB source is bound through");
+                // Known gaps 2026-12-14 (intended change): an integration an earlier run added from the proposal but the pack does not recognize
+                // (Education CDC with a synthetic topic) is named with what it needs, and the action completes it instead of adding another.
+                if (label.StartsWith("Complete ", StringComparison.Ordinal))
+                {
+                    reason.Should().MatchRegex(@"^\d+ integrations? added but not identified: .+ needs ", $"the summary «{summaryBefore}» names the integration that is not recognized and what it needs");
+                    label.Should().EndWith("in Integrations");
+                }
+                else
+                {
+                    label.Should().StartWith("Add the integration for").And.Contain("M2LB", $"the summary «{summaryBefore}» sends the tester to add the M2LB integration first");
+                    reason.Should().Match(r => r.Contains("Education CDC") || r.Contains("Period Closed"), "the reason names the integrations the M2LB source is bound through");
+                }
                 await action.ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("section=target-environments.*tab=integrations|tab=integrations.*section=target-environments"), new() { Timeout = 60000 });
 

@@ -712,6 +712,40 @@ public sealed class SkoleNaervaerPackTests : BunitContext
         page.Find("[data-testid=snt-rules-summary-reason]").TextContent.Should().Contain("Education CDC or Period Closed").And.Contain("none of them is configured");
     }
 
+    /// <summary>Known gaps 2026-12-14: an integration added from the proposal but not recognized is named with what it needs, and the action
+    /// completes that integration instead of adding another.</summary>
+    [Fact]
+    public void ArchitectureRules_whose_integration_was_added_but_not_identified_say_what_it_needs_and_lead_to_completing_it()
+    {
+        WithTarget();
+        _journeys.Rules = new ArchitectureRuleReport("skolenaervaer", null, null,
+            [new ArchitectureRuleFinding("mm-no-person", "mm-no-person", "A", "B", ArchitectureRuleExpectation.MustDependOn, ArchitectureRuleOutcome.NotAssessed,
+                "Not assessed — this rule requires M2LB source evidence.", [], "")], [])
+        {
+            RuleSources = [new ArchitectureRuleSource("mm-no-person", "m2lb", "M2LB", null, "M2LB.zip", TestPackSourceState.AvailableNotBound)],
+        };
+        const string needs = "the CDC source table dbo.Utdanning or dbo.ManglendeSkoletilbud (Source, or a CDC topic that names it)";
+        _journeys.Guidance = new TestPackSourceGuidance("skolenaervaer", [])
+        {
+            Sources =
+            [
+                new(new TestPackSourceRole("m2lb", "M2LB", "downstream") { Journeys = ["utdanningsdata"], ComponentTokens = ["Skoletjenesten"] }, TestPackSourceState.AvailableNotBound)
+                {
+                    AvailableArchives = ["M2LB.zip"],
+                    Unidentified = [new("dev:eventhub:education-cdc", "Education CDC (synthetic test)", "Skolenærvær – Education CDC", needs)],
+                    Detail = $"1 integration added but not identified: Education CDC (synthetic test) needs {needs}.",
+                    NextAction = $"Open Education CDC (synthetic test) in Target Environment → Integrations and set {needs}, then bind the source in IQR Evidence",
+                    NextActionTarget = "target-environment-integrations",
+                },
+            ],
+        };
+        var page = Open("architecture-rules");
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-rules-summary-action]").TextContent.Should().Be("Complete Education CDC (synthetic test) in Integrations"));
+        page.Find("[data-testid=snt-rules-summary-action]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments&tab=integrations");
+        page.Find("[data-testid=snt-rules-summary-reason]").TextContent.Should().Be($"Reason: 1 integration added but not identified: Education CDC (synthetic test) needs {needs}.");
+    }
+
     /// <summary>D2 (2026-12-12, ToolTabsRealM2lbTests): leaving the pack while it still loads crashed the next page — the rest of the load read the
     /// token of a disposed CancellationTokenSource (ObjectDisposedException). The load now ends quietly.</summary>
     [Fact]

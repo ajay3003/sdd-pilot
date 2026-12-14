@@ -261,6 +261,31 @@ public sealed class TestPackSourceRoleTests
         m2lb.Candidates.Should().HaveCount(2, "every matching snapshot is still listed");
     }
 
+    /// <summary>Known gaps 2026-12-14 (ToolTabsRealM2lbTests, 2026-12-14 full run): Education CDC added from the proposal with a synthetic topic is
+    /// saved but not recognized (the pack identifies it only by its CDC source table). The summary names it and what it needs, never «none of
+    /// them is configured».</summary>
+    [Fact]
+    public async Task AnIntegrationAddedFromTheProposalButNotRecognized_IsNamedWithWhatItNeeds()
+    {
+        await using var harness = new IntegrationJourneyHarness();
+        harness.Active.Catalog.Extra.AddRange([Intake, new IntegrationDefinition
+        {
+            Id = "dev:eventhub:education-cdc", EnvironmentId = ActiveEventTestHarness.Env, DisplayName = "Education CDC (synthetic test)", Kind = IntegrationKind.EventHub,
+            Enabled = true, EndpointOrTopic = "synthetic-test-topic-not-real", Producer = "Debezium", Consumer = new IntegrationConsumer { DisplayName = "SkoleAdapter" },
+            TemplateKey = "skolenaervaer-education-cdc",
+        }]);
+        harness.Sources.Snapshots.Add(M2lb("M2LB.zip"));
+        var (guidance, _) = await ReadAsync(harness);
+        var m2lb = Source(guidance, "m2lb");
+
+        m2lb.Integrations.Should().BeEmpty("the integration is not recognized as Education CDC, so it supplies nothing");
+        m2lb.Unidentified.Should().ContainSingle().Which.DisplayName.Should().Be("Education CDC (synthetic test)");
+        m2lb.Detail.Should().StartWith("1 integration added but not identified: Education CDC (synthetic test) needs the CDC source table dbo.")
+            .And.Contain("(Source, or a CDC topic that names it)").And.NotContain("none of them is configured");
+        m2lb.NextAction.Should().StartWith("Open Education CDC (synthetic test) in Target Environment → Integrations and set the CDC source table");
+        m2lb.NextActionTarget.Should().Be("target-environment-integrations");
+    }
+
     [Fact]
     public async Task SeveralMatchingM2lbSnapshots_AreReviewRequired_UntilOneIsBound_AndTheNewestIsNeverChosen()
     {

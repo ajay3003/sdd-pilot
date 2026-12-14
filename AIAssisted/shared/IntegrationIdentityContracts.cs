@@ -143,6 +143,24 @@ public static class IntegrationIdentityResolver
         return new(unresolved.Count == 0 ? IntegrationMatchState.Matched : IntegrationMatchState.MappingIncomplete, matched, unresolved);
     }
 
+    /// <summary>
+    /// Known gaps 2026-12-14: what an integration must state to be recognized as this requirement — the anchors of <see cref="Match"/>, in words
+    /// («the CDC source table dbo.Utdanning or dbo.ManglendeSkoletilbud (Source, or a CDC topic that names it)»). Alternatives are joined with «, or ».
+    /// </summary>
+    public static string Needs(IntegrationRequirementIdentity requirement)
+    {
+        var needs = new List<string>();
+        if (requirement.SourceResources.Count > 0)
+            needs.Add($"the CDC source table {string.Join(" or ", requirement.SourceResources.Select(r => r.Full))} (Source, or a CDC topic that names it)");
+        if (requirement.Channels.Count > 0) needs.Add($"the channel {string.Join(" or ", requirement.Channels)}");
+        if (requirement.ContractIdentities.Count > 0) needs.Add($"the contract {string.Join(" or ", requirement.ContractIdentities)}");
+        if (requirement.ProducerNames.Count > 0 && requirement.ConsumerNames.Count > 0)
+            needs.Add($"producer {requirement.ProducerNames[0]} and consumer {requirement.ConsumerNames[0]}");
+        else if (requirement.ProducerNames.Count > 0 && requirement.Channels.Count == 0 && requirement.SourceResources.Count == 0)
+            needs.Add($"producer {requirement.ProducerNames[0]}");
+        return needs.Count == 0 ? "a value the Test Pack recognizes" : string.Join(", or ", needs);
+    }
+
     /// <summary>The names a dimension answers to: its own names plus the technical side of every alias whose logical side is one of them.</summary>
     public static IEnumerable<string> Names(IReadOnlyList<string> names, IReadOnlyList<IntegrationAlias> aliases) =>
         names.Concat(aliases.Where(alias => names.Any(name => SameName(name, alias.Logical))).Select(alias => alias.Technical)).Distinct(StringComparer.OrdinalIgnoreCase);

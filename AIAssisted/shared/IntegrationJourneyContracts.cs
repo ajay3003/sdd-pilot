@@ -475,6 +475,10 @@ public sealed record TestPackSourceCandidate(Guid SnapshotId, string ArchiveFile
     public string? AnalysisStatus { get; init; }
 }
 
+/// <summary>Known gaps 2026-12-14: an integration added for a source role that is not recognized as the requirement (<see cref="Needs"/> says what
+/// would identify it).</summary>
+public sealed record TestPackUnidentifiedIntegration(string IntegrationId, string DisplayName, string Requirement, string Needs);
+
 /// <summary>A stored snapshot whose name or repository suggests the role (a hint only) but whose content is not recognized as it — shown so
 /// "Missing" can say the package was seen and why it does not count. Never counted as the source.</summary>
 public sealed record TestPackSourceNearMiss(Guid SnapshotId, string ArchiveFileName, string Reason);
@@ -485,6 +489,9 @@ public sealed record TestPackSourceStatus(TestPackSourceRole Role, TestPackSourc
     public IReadOnlyList<string> AvailableArchives { get; init; } = [];
     /// <summary>Configured integrations whose binding supplies (or would supply) this source.</summary>
     public IReadOnlyList<string> Integrations { get; init; } = [];
+    /// <summary>Known gaps 2026-12-14: integrations added from this pack's proposal for the role that its identity rules do not recognize (for
+    /// example Education CDC without its CDC source table), each with what it needs. They supply nothing until they are recognized.</summary>
+    public IReadOnlyList<TestPackUnidentifiedIntegration> Unidentified { get; init; } = [];
     public string Detail { get; init; } = "";
     public string NextAction { get; init; } = "";
     /// <summary>Where the next action is done: "source-analysis", "iqr-evidence", "target-environment-integrations", "target-environment" or "import-project".</summary>

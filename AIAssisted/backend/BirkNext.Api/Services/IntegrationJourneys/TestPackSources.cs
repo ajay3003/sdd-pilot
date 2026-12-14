@@ -20,6 +20,34 @@ public static class TestPackSources
             .SelectMany(requirement => context.Catalog.Integrations.Where(integration => pack.Matches(requirement, integration)))
             .DistinctBy(integration => integration.Id).ToArray();
 
+    /// <summary>
+    /// Known gaps 2026-12-14: integrations of this environment created from one of the pack's templates for the role's requirements (TemplateKey)
+    /// that the pack does not recognize as that requirement, with what its identity rules need (<see cref="IntegrationIdentityResolver.Needs"/>).
+    /// </summary>
+    public static IReadOnlyList<TestPackUnidentifiedIntegration> Unidentified(IIntegrationJourneyPack pack, JourneyPackContext context, TestPackSourceRole role)
+    {
+        var requirements = pack.Journeys.SelectMany(journey => journey.Integrations)
+            .Where(requirement => role.IntegrationRequirementKeys.Contains(requirement.Key, StringComparer.Ordinal))
+            .DistinctBy(requirement => requirement.Key).ToDictionary(requirement => requirement.Key, StringComparer.Ordinal);
+        var templates = pack.IntegrationTemplates.Where(template => template.RequirementKey is { } key && requirements.ContainsKey(key))
+            .ToDictionary(template => template.Key, template => requirements[template.RequirementKey!], StringComparer.Ordinal);
+        return context.Catalog.Integrations
+            .Where(integration => integration.TemplateKey is { } key && templates.ContainsKey(key))
+            .Where(integration => !pack.Matches(templates[integration.TemplateKey!], integration))
+            .Select(integration =>
+            {
+                var requirement = templates[integration.TemplateKey!];
+                return new TestPackUnidentifiedIntegration(integration.Id, integration.DisplayName, requirement.Label,
+                    requirement.Identity is { } identity ? IntegrationIdentityResolver.Needs(identity) : "a value the Test Pack recognizes");
+            })
+            .ToArray();
+    }
+
+    /// <summary>«1 integration added but not identified: Education CDC (synthetic test) needs the CDC source table dbo.Utdanning … .»</summary>
+    public static string UnidentifiedText(IReadOnlyList<TestPackUnidentifiedIntegration> unidentified) =>
+        $"{unidentified.Count} integration{(unidentified.Count == 1 ? "" : "s")} added but not identified: "
+        + string.Join("; ", unidentified.Select(item => $"{item.DisplayName} needs {item.Needs}")) + ".";
+
     /// <summary>The bound snapshots of the role's integrations (recognized or not).</summary>
     public static IReadOnlyList<IqrSourceSnapshot> BoundToRole(IIntegrationJourneyPack pack, JourneyPackContext context, TestPackSourceRole role) =>
         Integrations(pack, context, role).Select(integration => context.BoundSnapshot(integration.Id)).OfType<IqrSourceSnapshot>().DistinctBy(snapshot => snapshot.Id).ToArray();
@@ -168,6 +196,16 @@ public static class TestPackSources
             var neededText = needed.Length > 0 ? string.Join(" or ", needed) : "the integration that uses it";
             // Several different snapshots still need the tester's choice (ReviewRequired); only the next step changes.
             var several = candidates.Select(candidate => candidate.Fingerprint).Distinct(StringComparer.Ordinal).Count() > 1;
+            // Known gaps 2026-12-14: an integration added from the pack's proposal that its identity rules do not recognize (Education CDC
+            // without its CDC source table) is named with what it needs — never «none of them is configured».
+            if (Unidentified(pack, context, role) is { Count: > 0 } unidentified)
+                return new(role, several ? TestPackSourceState.ReviewRequired : TestPackSourceState.AvailableNotBound)
+                {
+                    AvailableArchives = available, Integrations = names, Candidates = candidates, Unidentified = unidentified,
+                    Detail = UnidentifiedText(unidentified),
+                    NextAction = $"Open {unidentified[0].DisplayName} in Target Environment → Integrations and set {unidentified[0].Needs}, then bind {(several ? "one snapshot" : "the source")} in IQR Evidence",
+                    NextActionTarget = "target-environment-integrations",
+                };
             return new(role, several ? TestPackSourceState.ReviewRequired : TestPackSourceState.AvailableNotBound)
             {
                 AvailableArchives = available, Integrations = names, Candidates = candidates,
