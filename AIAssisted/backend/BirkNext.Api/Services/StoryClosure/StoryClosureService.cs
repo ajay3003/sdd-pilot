@@ -50,7 +50,7 @@ public sealed class StoryClosureDecisionStore(string directory)
 /// </summary>
 public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourceEvidenceProvider sources, IPipelineReviewService pipelineReview,
     IClosurePipelineTestFacts testFacts, IClosureDependencyFacts dependencyFacts, StoryClosureDecisionStore decisions, IServiceProvider services, TimeProvider clock,
-    IClosureMessagingFacts? messagingFacts = null)
+    IClosureMessagingFacts? messagingFacts = null, IClosureGatewayFacts? gatewayFacts = null)
 {
     public async Task<StoryClosureResult> CheckAsync(StoryClosureRequest request, CancellationToken ct)
     {
@@ -81,6 +81,10 @@ public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourc
         var messaging = messagingFacts is null ? []
             : await messagingFacts.ForAsync(new ClosureMessagingQuery(snapshot, paths, [.. dependencies.Packages.Select(p => p.Package)],
                 merged.Select(p => p.MergedAt).Where(d => d is not null).Max(), request.ProjectKey, now), ct);
+        // Gateway Review's closure hook: the gateway's project among the changed files, or a package it uses among the touched packages.
+        var gateway = gatewayFacts is null ? []
+            : await gatewayFacts.ForAsync(new ClosureGatewayQuery(snapshot, paths, [.. dependencies.Packages.Select(p => p.Package)],
+                merged.Select(p => p.MergedAt).Where(d => d is not null).Max(), request.ProjectKey, now), ct);
         var decision = decisions.Get(request.WorkItemId);
         var created = request.ProjectKey is { Length: > 0 } key ? await CreatedCasesAsync(key, ct) : new Dictionary<string, string>();
 
@@ -88,7 +92,7 @@ public sealed class StoryClosureService(IStoryClosureAdoSource ado, IReviewSourc
         {
             WorkItemId = request.WorkItemId, WorkItem = story.WorkItem, AdoSource = connection.Source, AdoConnected = connection.Connected,
             AdoError = connection.Connected ? story.Error : null, CheckedAt = now, PullRequests = story.PullRequests, Source = sourceFacts, Pipelines = runs,
-            PipelineMappingLimit = limit, TestProjects = projects, TestProjectsSource = testSource, TestExtra = testExtra, MessagingExtra = messaging, TestResults = request.TestResults, Dependencies = dependencies,
+            PipelineMappingLimit = limit, TestProjects = projects, TestProjectsSource = testSource, TestExtra = testExtra, MessagingExtra = messaging, GatewayExtra = gateway, TestResults = request.TestResults, Dependencies = dependencies,
             ScopeLimitedByUser = decision?.Limited == true, ScopeLimitedAt = decision?.Limited == true ? decision.At : null, CreatedCases = created,
         });
     }

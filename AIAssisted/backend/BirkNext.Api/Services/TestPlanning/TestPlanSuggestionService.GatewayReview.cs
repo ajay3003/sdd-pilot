@@ -74,6 +74,22 @@ public sealed partial class TestPlanSuggestionService
         catch (Exception e) when (e is not OperationCanceledException) { /* never fails the reader */ }
     }
 
+    /// <summary>2026-12-14 (Story closure check): every recorded result of the project's gateway smoke plan (seeded key, or the plan's name) —
+    /// case, status, when and in which testmiljø.</summary>
+    public async Task<List<BirkNext.Api.Services.StoryClosure.ClosureSmokeResult>> GatewaySmokeResultsAsync(string projectKey, string planName, CancellationToken ct)
+    {
+        var list = new List<BirkNext.Api.Services.StoryClosure.ClosureSmokeResult>();
+        foreach (var (_, plan) in await ProjectPlanRowsAsync(projectKey, includeArchived: false, ct))
+        {
+            var seeded = plan.SeedKey is { } k && k.StartsWith(GatewayNames.SmokePlanSeedKey + "-", StringComparison.Ordinal);
+            if (!seeded && !string.Equals(plan.PlanName, planName, StringComparison.OrdinalIgnoreCase)) continue;
+            var titles = plan.Cases.ToDictionary(c => c.Source.ScenarioId, c => c.EffectiveTitle, StringComparer.Ordinal);
+            foreach (var e in (await EventsAsync(plan.Id, ct)).Values.SelectMany(x => x))
+                list.Add(new(e.CaseId is { } id && titles.TryGetValue(id, out var t) ? t : plan.PlanName, e.Status, e.At, e.EnvironmentName ?? e.Environment));
+        }
+        return list;
+    }
+
     /// <summary>Gateway Review → Testplans: the project's plans with cases naming Gateway Review checks (archived flagged, deleted left out), each case
     /// with its latest result and what <paramref name="run"/> says for it.</summary>
     public async Task<List<GatewayCheckedPlanView>> GatewayCheckedPlansAsync(string? projectKey, GatewayCheckRun? run, CancellationToken ct)

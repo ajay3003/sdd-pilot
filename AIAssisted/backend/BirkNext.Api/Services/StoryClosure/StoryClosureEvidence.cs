@@ -55,6 +55,9 @@ public sealed record StoryClosureEvidence
     /// <summary>Messaging Review's closure hook (2026-12-14): «Run Meldinger røyktest in QA» and the latest stand-in checks, when the story changes
     /// a message handler, the messaging configuration, WolverineFx or the library the services register Wolverine through. Already as checks.</summary>
     public List<ClosureCheck> MessagingExtra { get; init; } = [];
+    /// <summary>Gateway Review's closure hook (2026-12-14): «Run Proxy røyktest in QA» and the latest check run, when the story changes the gateway's
+    /// project or a package it uses. Already as checks.</summary>
+    public List<ClosureCheck> GatewayExtra { get; init; } = [];
     public List<ClosureTestResult> TestResults { get; init; } = [];
     public ClosureDependencyFacts Dependencies { get; init; } = new();
     public bool ScopeLimitedByUser { get; init; }

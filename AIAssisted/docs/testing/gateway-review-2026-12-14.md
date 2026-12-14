@@ -88,6 +88,12 @@ chosen environment, or the latest run has failures. One pill + one card, never g
   `POST api/gateway-review/story-impact`. Example: a story that changes `M2LB.Common` → «Run Proxy røyktest in QA (Gateway Review › Checks)
   before closing the story. Latest check: …».
 
+In the Story closure check (`IClosureGatewayFacts` › `GatewayReviewClosureFacts`, registered next to Messaging Review's hook): when
+`GatewayStoryImpact.For` says the story touches the gateway (its project among the changed files, or a package it uses among the packages
+Dependency Review found in them), «Automated tests» gets «Run Proxy røyktest in QA» (`tests-gateway-smoke`): Verified by a passed result
+recorded in a QA testmiljø after the merge, Failed when the latest such result failed, otherwise a Limit. The latest check run is Info
+(`tests-gateway-latest-check`). Results are read with `GatewaySmokeResultsAsync` (the seeded plan, or a plan of that name).
+
 ## Resilience (Gateway layer)
 
 `GatewayResilienceFactSource : IResilienceFactSource` (backend, replaces the stub) builds the snapshot's review with `GatewayReviewBuilder`

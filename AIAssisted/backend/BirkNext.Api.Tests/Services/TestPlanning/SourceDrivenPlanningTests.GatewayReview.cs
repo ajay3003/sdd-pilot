@@ -90,6 +90,11 @@ public sealed partial class SourceDrivenPlanningTests
         var writes = await x.Plans.RecordGatewayReviewAsync(project, run, default);
         writes.Where(w => w.Recorded).Select(w => w.Verdict).Should().BeEquivalentTo([ReviewCaseVerdictKind.Passed, ReviewCaseVerdictKind.Failed]);
         (await x.Plans.RecordGatewayReviewAsync(project, run, default)).Should().NotContain(w => w.Recorded, "once per case and run");
+
+        // The Story closure check reads these results (2026-12-14): case, status, when and in which testmiljø.
+        var results = await x.Plans.GatewaySmokeResultsAsync(project, "Proxy røyktest", default);
+        results.Select(r => r.Status).Should().BeEquivalentTo([ScenarioExecutionStatus.Passed, ScenarioExecutionStatus.Failed]);
+        results.Should().OnlyContain(r => BirkNext.Api.Services.StoryClosure.MessagingReviewClosureFacts.IsQa(r.Environment));
     }
 
     [Fact]

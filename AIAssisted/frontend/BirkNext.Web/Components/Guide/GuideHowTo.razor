@@ -777,6 +777,9 @@
             <Step Title="Meldinger røyktest i QA" Where="«Automated tests» → «Run Meldinger røyktest in QA»" WhereHref="/messaging-review?view=testplans" Result="En rad som er en begrensning til et bestått QA-resultat etter merge er ført i «Meldinger røyktest».">
                 Endrer historien en meldingshåndterer, WolverineFx eller biblioteket tjenestene registrerer Wolverine gjennom (for eksempel M2LB.Common), må røyktesten kjøres i QA. Et resultat før merge eller i et annet miljø teller ikke; feilet det siste QA-resultatet, er historien ikke klar. Raden under viser den siste stand-in-sjekken fra Messaging Review, bare som informasjon: den er ikke en kjøring i QA.
             </Step>
+            <Step Title="Proxy røyktest i QA" Where="«Automated tests» › «Run Proxy røyktest in QA»" WhereHref="/gateway-review?view=testplans" Result="En begrensning til et bestått QA-resultat etter merge er registrert; «Failed» hvis det siste feilet.">
+                Endrer historien proxyen (for M2LB: M2LB.Proxy.Api) eller en pakke den bruker (for eksempel M2LB.Common), må røyktesten kjøres i QA: Gateway Review › «Checks», så «Record in testplans». Et resultat før merge eller i et annet miljø teller ikke. Den siste kjøringen av sjekkene vises som info.
+            </Step>
             <Step Title="Andre moduler på eldre versjon" Where="«Vulnerabilities and dependencies» → «Scope limited to these pipelines…»" Result="En bekreftelse først; etterpå teller de andre modulene som utenfor brukerhistorien.">
                 Bruker for eksempel PersonService og MeldingsutvekslerReceiver fortsatt M2LB.Common 6.3.0/6.2.0, er det en begrensning: «check separately». Begrens omfanget bare når akseptansekriteriene sier det. «Undo» angrer.
             </Step>
