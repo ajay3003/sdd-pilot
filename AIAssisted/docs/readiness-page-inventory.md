@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | | Pages and tabs |
 |---|---|
-| On the template (`yes`) | 2 (Headless E2E Oversikt, «Generer og gjennomgå») |
+| On the template (`yes`) | 21 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A) |
 | Needs it, engine today (tool pages) | 10 tool pages: Gateway, Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job); Dependency Review (ReviewPage job) |
-| Needs it, own list or none today | 33 pages and tabs (in 28 files) → the new job «ReadinessPage migration — remaining pages» (brief below) |
+| Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 80 rows; 38 files on the G6c baseline (10 tool pages + 28) |
+| In all | 80 rows; 21 files on the G6c baseline (10 tool pages + 11 of part B; was 38 before part A) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -33,17 +33,17 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | Headless E2E › Testflyter | `Pages/HeadlessE2e.razor` | Lag, godkjenn testflyt | none | not needed: a list and an editor; approving one flow needs nothing else; the pill leads to Oversikt | — |
 | Headless E2E › Resultater | `Pages/HeadlessE2e.razor` | Importer TRX | none | not needed: reads the file the tester picks; nothing to prepare | — |
 | Manual Testing › Testoversikt | `Pages/ManualTesting.razor` | none (links to the stages) | none | other: DashboardPage; the overview, its figures and next steps are links | done (DashboardPage job; dashboard-inventory.md) |
-| Manual Testing › Testplaner | `Pages/ManualTesting.razor` | Ny testplan, Importer, Overfør til Azure DevOps | own list (transfer readiness) | needed | ReadinessPage migration — remaining pages |
-| Manual Testing › Planlegg og klargjør | `Pages/ManualTestingPlan.razor` | Godkjenn for kjøring | own list (forutsetninger, PlanReadinessBadge) | needed | ReadinessPage migration — remaining pages |
-| Manual Testing › Finn og forstå | `Pages/ManualTestingDiscover.razor` | Finn testtilfeller, Forbered testtilfeller | own list (forutsetning, checkpoints) | needed | ReadinessPage migration — remaining pages |
-| Manual Testing › Gjennomfør og dokumenter | `Pages/ManualTestingRun.razor` | Start kjøring | own list (forutsetninger per case) | needed | ReadinessPage migration — remaining pages |
-| Manual/Technical Testing › Testgjennomføring | `Pages/ManualTestingPlanExecution.razor` | Registrer resultat | own list (run state) | needed | ReadinessPage migration — remaining pages |
+| Manual Testing › Testplaner | `Pages/ManualTesting.razor` | Ny testplan, Importer, Overfør til Azure DevOps | own list (transfer readiness) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Manual Testing › Planlegg og klargjør | `Pages/ManualTestingPlan.razor` | Godkjenn for kjøring | own list (forutsetninger, PlanReadinessBadge) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Manual Testing › Finn og forstå | `Pages/ManualTestingDiscover.razor` | Finn testtilfeller, Forbered testtilfeller | own list (forutsetning, checkpoints) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Manual Testing › Gjennomfør og dokumenter | `Pages/ManualTestingRun.razor` | Start kjøring | own list (forutsetninger per case) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Manual/Technical Testing › Testgjennomføring | `Pages/ManualTestingPlanExecution.razor` | Registrer resultat | own list (run state) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
 | Technical Testing › Teknisk testoversikt | `Pages/TechnicalTesting.razor` | none (the next step is a link) | none | other: DashboardPage; the overview, its next step is a link in «Trenger oppmerksomhet» | done (DashboardPage job; dashboard-inventory.md) |
-| Technical Testing › Testplaner | `Pages/TechnicalTestingPlans.razor` | Overfør til Azure DevOps | own list (transfer panel) | needed | ReadinessPage migration — remaining pages |
-| Technical Testing › Utviklertestgjennomgang | `Pages/ManualTestingDeveloperReview.razor` | Opprett gjennomgang | none | needed | ReadinessPage migration — remaining pages |
-| Plan & prepare / Avanserte verktøy (ADO export) | `Pages/TestPlanSuggestions.razor` | Finn forslag, Sjekk, Eksporter (AdoExportWizard) | own list (prerequisites, export readiness) | needed | ReadinessPage migration — remaining pages |
-| Test Data | `Pages/TestDataPage.razor` | Godkjenn data | own list (Next step, readiness per row) | needed | ReadinessPage migration — remaining pages |
-| UI Test Automation | `Pages/CriticalE2ERegression.razor` | Kjør flyter | own list (run readiness) | needed | ReadinessPage migration — remaining pages |
+| Technical Testing › Testplaner | `Pages/TechnicalTestingPlans.razor` | Overfør til Azure DevOps | own list (transfer panel) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Technical Testing › Utviklertestgjennomgang | `Pages/ManualTestingDeveloperReview.razor` | Opprett gjennomgang | none | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Plan & prepare / Avanserte verktøy (ADO export) | `Pages/TestPlanSuggestions.razor` | Finn forslag, Sjekk, Eksporter (AdoExportWizard) | own list (prerequisites, export readiness) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Test Data | `Pages/TestDataPage.razor` | Godkjenn data | own list (Next step, readiness per row) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| UI Test Automation | `Pages/CriticalE2ERegression.razor` | Kjør flyter | own list (run readiness) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
 
 ## Verktøy (tool and review pages)
 
@@ -83,12 +83,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | Page / tab | Source | Action | Readiness today | Template | Migrated by |
 |---|---|---|---|---|---|
-| Prosjektkilder (Project Sources import) | `Pages/ProjectImport.razor` | Importer | own list (required fields, Neste steg) | needed | ReadinessPage migration — remaining pages |
-| Source Management | `Pages/SourceManagement.razor` | Import, Check all | own list (origin help, check state) | needed | ReadinessPage migration — remaining pages |
-| Snapshots | `Pages/SnapshotBrowser.razor` | Import, Approve | own list (checks) | needed | ReadinessPage migration — remaining pages |
-| Delivery Reporting (reports, Azure DevOps import) | `Pages/DeliveryReporting.razor` | Generate report, Import from Azure DevOps | own list (preview, suggestion) | needed | ReadinessPage migration — remaining pages |
-| Story closure check | `Pages/StoryClosureCheck.razor` | Check story, Create cases | own list (check rows) | needed | ReadinessPage migration — remaining pages |
-| Backup & Transfer | `Pages/WorkspaceTransfer.razor` | Create package, Apply import | own list (transfer readiness) | needed | ReadinessPage migration — remaining pages |
+| Prosjektkilder (Project Sources import) | `Pages/ProjectImport.razor` | Importer | own list (required fields, Neste steg) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Source Management | `Pages/SourceManagement.razor` | Import, Check all | own list (origin help, check state) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Snapshots | `Pages/SnapshotBrowser.razor` | Import, Approve | own list (checks) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Delivery Reporting (reports, Azure DevOps import) | `Pages/DeliveryReporting.razor` | Generate report, Import from Azure DevOps | own list (preview, suggestion) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Story closure check | `Pages/StoryClosureCheck.razor` | Check story, Create cases | own list (check rows) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| Backup & Transfer | `Pages/WorkspaceTransfer.razor` | Create package, Apply import | own list (transfer readiness) | yes | migrated (ReadinessPage migration — remaining pages, part A) |
 | Demo projects | `Pages/SampleProjects.razor` | Import a demo | none | not needed: one-click import of a bundled demo; nothing to prepare | — |
 | Source Analysis | `Pages/SourceAnalysis.razor` | Upload, import | none | other: ExplorerPage; import and browse | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
 | Application messaging | `Pages/SourceAnalysisApplicationMessaging.razor` | none | none | other: ExplorerPage; browse only | ExplorerPage migration — remaining explorers (explorer-inventory.md) |
@@ -123,9 +123,9 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | Page / tab | Source | Action | Readiness today | Template | Migrated by |
 |---|---|---|---|---|---|
-| System Settings › connection checks (Git Sources, Azure DevOps, Target Environments) | `Pages/Admin/SystemSettings.razor` | Test connection, Check | own list (prerequisites, Next step) | needed | ReadinessPage migration — remaining pages |
-| System Settings › Configuration Health | `Pages/Admin/SystemSettings.razor` | Retry check | own list | needed | ReadinessPage migration — remaining pages |
-| System Settings › Translation test, Data reset | `Pages/Admin/SystemSettings.razor` | Test translation, Reset | own list | needed | ReadinessPage migration — remaining pages |
+| System Settings › connection checks (Git Sources, Azure DevOps, Target Environments) | `Pages/Admin/SystemSettings.razor` | Test connection, Check | own list (prerequisites, Next step) | yes | migrated (part A): Git Sources on the card; Azure DevOps and Target Environments keep the checks of their own cards (the page reads no state of them) |
+| System Settings › Configuration Health | `Pages/Admin/SystemSettings.razor` | Retry check | own list | yes | migrated (ReadinessPage migration — remaining pages, part A) |
+| System Settings › Translation test, Data reset | `Pages/Admin/SystemSettings.razor` | Test translation, Reset | own list | yes | migrated (part A): the data reset on the card (Maintenance); the translation test stays in its own card (the page reads no state of it) |
 | UI kit | `Pages/UiKit.razor` | none | none | not needed: the kit catalogue | — |
 | Help Center (user guide) | `Pages/UserGuide.razor` | none | none | not needed: documentation | — |
 
