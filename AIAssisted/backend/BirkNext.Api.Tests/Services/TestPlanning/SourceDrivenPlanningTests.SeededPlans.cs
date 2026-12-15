@@ -263,6 +263,51 @@ public sealed partial class SourceDrivenPlanningTests
         again.Drafts.Single(d => d.SeedKey == "m2lb-common-renovate").Automation!.Automated.Should().BeFalse("seeding again keeps the tester's choice");
     }
 
+    [Fact]
+    public async Task Existing_seeded_plans_backfill_missing_technical_values_but_keep_tester_edits()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-seed-technical-backfill", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var plan = await x.Plans.DraftAsync(workspace.Drafts.Single(d => d.SeedKey == "m2lb-pipeline-sikkerhetsskanning").Id, default);
+        var definition = PermanentTestPlans.All.Single(d => d.Key == plan.SeedKey);
+        var targets = new[] { (Id: "SEC-01", Actor: TestPlanSuggestionService.PermanentActor), (Id: "SEC-02", Actor: "tester") };
+        foreach (var target in targets)
+        {
+            var testCase = plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == target.Id);
+            var values = new Dictionary<string, string>(testCase.Edits.TemplateValues ?? [], StringComparer.Ordinal);
+            values.Remove(TechnicalCaseTemplates.Prefix + "pipeline-review-checks");
+            await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+            {
+                BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+                ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+                Cases = [new TestCaseHumanPart { ScenarioId = testCase.Source.ScenarioId, SuiteId = testCase.SuiteId, Edits = testCase.Edits with { TemplateValues = values } }],
+            }, target.Actor, default);
+            plan = await x.Plans.DraftAsync(plan.Id, default);
+        }
+
+        // Simulate a process interrupted after it added the case title but before it saved the definition's steps.
+        var interrupted = plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-03");
+        await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+            ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+            Cases = [new TestCaseHumanPart { ScenarioId = interrupted.Source.ScenarioId, SuiteId = interrupted.SuiteId, Edits = interrupted.Edits with { Steps = [], StepExpected = [] } }],
+        }, TestPlanSuggestionService.PermanentActor, default);
+
+        workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        plan = await x.Plans.DraftAsync(workspace.Drafts.Single(d => d.SeedKey == "m2lb-pipeline-sikkerhetsskanning").Id, default);
+        var expected = definition.Cases.Single(c => c.Id == "SEC-01").Technical!["pipeline-review-checks"];
+        plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-01")
+            .Edits.TemplateValues!.GetValueOrDefault(TechnicalCaseTemplates.Prefix + "pipeline-review-checks").Should().Be(expected);
+        plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-02")
+            .Edits.TemplateValues!.Should().NotContainKey(TechnicalCaseTemplates.Prefix + "pipeline-review-checks", "a tester's edit is respected");
+        var expectedSteps = definition.Cases.Single(c => c.Id == "SEC-03").Steps.Count;
+        plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "SEC-03")
+            .EffectiveSteps.Should().HaveCount(expectedSteps, "BirkNext's interrupted seed content is restored");
+    }
+
     /// <summary>
     /// «Hent på nytt fra BirkNext» (2026-12-04): a deleted seeded plan comes back as a fresh copy on request; the deleted one stays deleted and no
     /// longer counts as the definition's plan. Refused while the plan is active or archived, and for a protected definition.

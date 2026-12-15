@@ -84,6 +84,57 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
         await Assertions.Expect(page.GetByTestId("iqr-integrations-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
     }
 
+    /// <summary>Choose the exact M2LB snapshot as the target application's primary source after IQR binds that same snapshot to its integration.</summary>
+    private static async Task ChooseCanonicalM2lbProjectEvidenceAsync(IPage page, Guid snapshotId)
+    {
+        await TargetEnvironmentSettingsPage.OpenAsync(page);
+        // IQR's local analysis profile is not a saved Target Environment; keep the isolated QA environment
+        // already selected by the test stack while choosing Project Evidence.
+        await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Project");
+        var details = page.GetByTestId("tep-details-toggle");
+        var role = page.Locator("[data-testid=tep-role][data-role='application-source']");
+        if (!await role.IsVisibleAsync()) await details.ClickAsync();
+        var action = role.GetByTestId("tep-role-action");
+        if (await action.GetAttributeAsync("aria-expanded") != "true") await action.ClickAsync();
+        var candidate = page.Locator($"[data-testid=tep-picker-candidate][data-snapshot='{snapshotId:D}']");
+        await Assertions.Expect(candidate).ToBeVisibleAsync(new() { Timeout = 60000 });
+        var importId = (await candidate.GetAttributeAsync("data-import"))!;
+        if (await candidate.GetAttributeAsync("data-bound") != "true") await candidate.GetByTestId("tep-bind").ClickAsync();
+        var row = page.Locator($"[data-testid=tep-associated-row][data-import='{importId}']");
+        await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 60000 });
+        await row.GetByTestId("tep-edit-roles").ClickAsync();
+        var editor = page.Locator($"[data-testid=tep-role-editor][data-import='{importId}']");
+        var appRole = editor.Locator("[data-testid=tep-role-option][data-role='application-source']");
+        var roleCheck = appRole.GetByTestId("tep-role-check");
+        if (!await roleCheck.IsCheckedAsync()) await roleCheck.CheckAsync();
+        var primary = appRole.GetByTestId("tep-role-primary");
+        if (!await primary.IsCheckedAsync()) await primary.CheckAsync();
+        await editor.GetByTestId("tep-role-save").ClickAsync();
+        await Assertions.Expect(page.Locator($"[data-testid=tep-associated-row][data-import='{importId}'] [data-testid=tep-row-role][data-role='application-source']"))
+            .ToBeVisibleAsync(new() { Timeout = 60000 });
+    }
+
+    private static async Task<Guid> CurrentM2lbAnalysisSnapshotAsync(IPage page)
+    {
+        var response = await page.Context.APIRequest.GetAsync($"{BrowserTestServers.BackendUrl}/api/source-context", new() { Headers = new Dictionary<string, string>
+        {
+            ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests",
+        } });
+        response.Ok.Should().BeTrue(await response.TextAsync());
+        using var document = JsonDocument.Parse(await response.TextAsync());
+        static JsonElement? Prop(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object
+            ? value.EnumerateObject().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => (JsonElement?)p.Value).FirstOrDefault()
+            : null;
+        var snapshots = Prop(document.RootElement, "Sources") is { ValueKind: JsonValueKind.Array } sources
+            ? sources.EnumerateArray().Where(s => string.Equals(Prop(s, "RepositoryKey")?.GetString(), "m2lb", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(s => Prop(s, "Snapshots") is { ValueKind: JsonValueKind.Array } versions ? versions.EnumerateArray().ToList() : [])
+                .Where(v => Prop(v, "UsedForAnalysis")?.GetBoolean() == true)
+                .Select(v => Prop(v, "SnapshotId")?.GetString()).OfType<string>().ToList()
+            : [];
+        snapshots.Should().ContainSingle("the real M2LB archive was selected as the analysis baseline");
+        return Guid.Parse(snapshots[0]);
+    }
+
     // The domain notes of IntegrationQualityReview.razor DomainNote(): each domain tab states its own boundary.
     private static readonly (string Tab, string Slug, string Label, string Note)[] IqrDomainTabs =
     [
@@ -409,6 +460,17 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                 var action = page.GetByTestId("snt-rules-summary-action");
                 await Assertions.Expect(action).ToBeVisibleAsync(new() { Timeout = 30000 });
                 var label = Flat(await action.InnerTextAsync());
+                if (label.StartsWith("Choose M2LB application evidence", StringComparison.Ordinal))
+                {
+                    before.Should().OnlyContain(outcome => outcome == "NotAssessed", "ambiguous M2LB evidence must leave these checks unassessed");
+                    await action.ClickAsync();
+                    await Assertions.Expect(page).ToHaveURLAsync(new Regex("target-environments"), new() { Timeout = 60000 });
+                    await ChooseCanonicalM2lbProjectEvidenceAsync(page, await CurrentM2lbAnalysisSnapshotAsync(page));
+                    await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
+                    action = page.GetByTestId("snt-rules-summary-action");
+                    await Assertions.Expect(action).ToBeVisibleAsync(new() { Timeout = 60000 });
+                    label = Flat(await action.InnerTextAsync());
+                }
                 // D3: the M2LB application source binds through ITS integrations (SkoleNaervaerJourneyPack: Education CDC, Period Closed); while none of
                 // them is configured in the Target Environment the next step is to add one, never a binding page with nothing to bind to.
                 var reason = Flat(await page.GetByTestId("snt-rules-summary-reason").InnerTextAsync());
@@ -524,6 +586,9 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
                     r => r.Request.Method == "PUT" && r.Url.Contains("/api/integration-review/evidence-bindings"), new() { Timeout = 120000 });
                 bound.Ok.Should().BeTrue($"the binding is saved (HTTP {bound.Status})");
                 await Assertions.Expect(page.GetByTestId("iqr-bound-empty")).ToHaveCountAsync(0, new() { Timeout = 120000 });
+                // Project Evidence must name the same exact M2LB snapshot as primary; multiple imported M2LB versions
+                // deliberately remain ambiguous until the tester makes this separate evidence decision.
+                await ChooseCanonicalM2lbProjectEvidenceAsync(page, Guid.Parse(await primary.InputValueAsync()));
 
                 await OpenIqrAsync(page, "?view=skolenaervaer&tab=architecture-rules");
                 await Assertions.Expect(page.GetByTestId("snt-rule").First).ToBeAttachedAsync(new() { Timeout = 120000 });
@@ -988,6 +1053,8 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
             await steps.RunAsync("Contract checks › Import › From Source Analysis: one of M2LB's contracts is imported with its tests generated", async () =>
             {
                 await ReadyAsync("api-quality-review?view=contracts&mode=import");
+                await SelectContainingAsync(page.GetByTestId("ct-project"), "M2LB");
+                await page.Locator("[data-testid=ct-page][aria-busy=false]").WaitForAsync(new() { Timeout = 120000 });
                 await page.GetByTestId("ct-import-source-mode").CheckAsync(new() { Timeout = 120000 });
                 var rows = page.Locator("[data-testid=ct-source-contract]:has([data-testid=ct-source-import-generate]:enabled)");
                 await Assertions.Expect(rows.First).ToBeVisibleAsync(new() { Timeout = 120000 });

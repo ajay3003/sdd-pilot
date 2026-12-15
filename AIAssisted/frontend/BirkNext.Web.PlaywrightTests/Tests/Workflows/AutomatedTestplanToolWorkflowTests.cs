@@ -126,6 +126,7 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(run).ToBeVisibleAsync(new() { Timeout = 240000 });
             await run.ClickAsync();
+            // This is Blazor client-side navigation; assert the committed route instead of waiting for a document Load event.
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("api-quality-review"), new() { Timeout = 60000 });
             var plan = page.Locator("[data-testid=atp-plan]", new() { HasText = "US 52881" }).First;
             await Assertions.Expect(plan).ToBeVisibleAsync(new() { Timeout = 240000 });

@@ -80,9 +80,14 @@ public sealed partial class ContractRegistryService
             .Join(db.ApiContracts.AsNoTracking(), v => v.ContractId, c => c.Id, (v, c) => new { v.SourceSnapshotId, v.SourcePath, c.Key, v.Version }).ToListAsync(ct);
         // At most one snapshot per logical source (the analysis baseline, else the only content; none while BASELINE_NOT_SELECTED): contracts of alternative branch snapshots are never
         // combined, and a contract that only an unselected alternative holds is not offered.
-        var listed = (await sources.ListAsync(string.Empty, ct)).OrderByDescending(s => s.AnalyzedAt).Take(100).ToList();
+        var allListed = (await sources.ListAsync(string.Empty, ct)).OrderByDescending(s => s.AnalyzedAt);
+        // A project-filtered contract picker must not lose its project to a global recent-snapshot cap. Large test workspaces commonly
+        // contain more than 20 unrelated imports; scope first, then retain the selected project's baseline and recent history.
+        var listed = (filter is null ? allListed : allListed.Where(s => filter.Contains(ProjectKeyOf(s))))
+            .Take(filter is null ? 100 : 500).ToList();
         var snapshots = BirkNext.Api.Services.SourceAnalysis.SourceBaselineService.Resolve(listed,
-            await BirkNext.Api.Services.SourceAnalysis.SourceBaselineService.CurrentBaselinesAsync(db, ct)).OrderByDescending(s => s.AnalyzedAt).Take(20).ToList();
+            await BirkNext.Api.Services.SourceAnalysis.SourceBaselineService.CurrentBaselinesAsync(db, ct)).OrderByDescending(s => s.AnalyzedAt)
+            .Take(filter is null ? 20 : 500).ToList();
         // "Seen in N snapshots" is history: every analysed snapshot of the project that holds the contract counts, while the contract itself
         // is only ever taken from the authoritative snapshot above.
         int SeenIn(IReadOnlySet<string> projectKeys, string contractId) => listed.Count(s => projectKeys.Contains(ProjectKeyOf(s))
