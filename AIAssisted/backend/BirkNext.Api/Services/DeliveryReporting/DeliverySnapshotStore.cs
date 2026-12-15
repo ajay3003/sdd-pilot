@@ -204,10 +204,10 @@ public sealed class DeliverySnapshotStore(DeliveryReportingDbContext db, TimePro
         catch (JsonException) { return []; }
     }
 
-    /// <summary>Azure DevOps provenance stored with the source row (null for uploads and for rows written before it existed).</summary>
+    /// <summary>Azure DevOps or GitHub (2026-12-15) provenance stored with the source row (null for uploads and for rows written before it existed).</summary>
     internal static DeliveryAzureDevOpsSource? AzureDevOps(DeliveryReportSourceRecord src)
     {
-        if (src.SourceType != nameof(DeliverySourceType.AzureDevOps)) return null;
+        if (src.SourceType != nameof(DeliverySourceType.AzureDevOps) && src.SourceType != nameof(DeliverySourceType.GitHub)) return null;
         try { return JsonSerializer.Deserialize<SourceMetadata>(src.MetadataJson, Json)?.AzureDevOps; }
         catch (JsonException) { return null; }
     }

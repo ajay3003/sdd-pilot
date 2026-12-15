@@ -1,0 +1,187 @@
+@using BirkNext.DeliveryReporting
+@using BirkNext.SourceControl
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.DeliveryReportingPresentation
+@inject IGitHubApiService Api
+@inject BirkNext.Web.Services.Operations.BackgroundOperationService Operations
+@inject DeliveryReportingSession Session
+@implements IDisposable
+
+@* Import snapshot → Import from GitHub (2026-12-15): owner → repository → branch → date/time → resolved commit → the same import preview as a ZIP
+   (the same provider-neutral import model as Azure DevOps). The connection lives in System Settings › Source control & work items › GitHub;
+   nothing is entered here. Read-only against GitHub; only the resolved commit (never a moving branch) is downloaded. Kit only. *@
+<section class="dgh" data-testid="dlr-gh" aria-label="Import from GitHub">
+    @if (_loading) { <Spinner Label="Reading the GitHub connection…" data-testid="dlr-gh-loading" /> }
+    else if (_connection is null)
+    {
+        <EmptyState Compact="true" Icon="IconName.Link" Title="GitHub is not connected" data-testid="dlr-gh-not-configured"
+                    Message="Add the GitHub owner in System Settings › Source control & work items › GitHub. Sign-in uses Git Credential Manager or a read-only token.">
+            <Actions>
+                <Button Size="UiSize.Sm" Icon="IconName.Link" Href="@BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.GitHubTab)"
+                        Title="Opens the GitHub connection settings" data-testid="dlr-gh-settings">Open GitHub settings</Button>
+            </Actions>
+        </EmptyState>
+    }
+    else
+    {
+        <FormStack Row="true">
+            <Select Label="Owner" Items="OwnerItems" EmptyText="@(_owners.Count == 0 ? "No owners" : "Choose an owner")" Value="@(_owner ?? "")" ValueChanged="SelectOwnerAsync"
+                    Disabled="@(_busy || _owners.Count == 0)" Help="The user or organization that owns the repository" TestId="dlr-gh-owner" />
+            <Select Label="Repository" Items="@([.. _repositories.Select(r => new Select.Item(r.Name, r.Private ? $"{r.Name} (private)" : r.Name))])"
+                    EmptyText="@(_owner is null ? "Choose an owner first" : _repositories.Count == 0 ? "No repositories" : "Choose a repository")" Value="@(_repository ?? "")"
+                    ValueChanged="SelectRepositoryAsync" Disabled="@(_busy || _repositories.Count == 0)" TestId="dlr-gh-repository" />
+            <Select Label="Branch" Items="@([.. _branches.Select(b => new Select.Item(b.Name, b.Name))])"
+                    EmptyText="@(_repository is null ? "Choose a repository first" : _branches.Count == 0 ? "No branches" : "Choose a branch")" Value="@(_branch ?? "")"
+                    ValueChanged="v => { _branch = Empty(v); ResetResolved(); }" Disabled="@(_busy || _branches.Count == 0)" TestId="dlr-gh-branch" />
+        </FormStack>
+        @if (_listError is { } listError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="dlr-gh-list-error">@listError</Alert> }
+        @if (_listing is { } listing) { <Spinner Label="@listing" data-testid="dlr-gh-listing" /> }
+
+        <ToggleGroup Label="Repository state" Items="StateItems" Value="@(_latest ? "latest" : "at")" ValueChanged="SetState" data-testid="dlr-gh-state" />
+        @if (!_latest)
+        {
+            <TextInput Label="Date and time (local)" Type="datetime-local" Value="@_at" ValueChanged="v => { _at = v ?? string.Empty; ResetResolved(); }" Immediate="false" TestId="dlr-gh-time" />
+        }
+
+        <Button Size="UiSize.Sm" Icon="IconName.MagnifyingGlass" Disabled="@(!CanResolve)" Busy="@(_busy && _commit is null)" OnClick="ResolveAsync"
+                Title="@(CanResolve ? "Finds the latest commit on the branch at or before the chosen time (read-only)" : "Choose an owner, repository and branch first")"
+                data-testid="dlr-gh-resolve">Resolve commit</Button>
+        @if (_resolveError is { } resolveError) { <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="dlr-gh-resolve-error">@resolveError</Alert> }
+        @if (_commit is { } commit)
+        {
+            <Card Compact="true" data-testid="dlr-gh-commit">
+                <Actions><ProviderBadge Provider="GitHub" Title="The commit was resolved on GitHub (read-only)" /></Actions>
+                <ChildContent>
+                    <DescriptionList Entries="@([
+                        new("Requested", commit.RequestedAt is { } r ? P.DayTime(r) : "Now"),
+                        new("Commit", $"{commit.ShortCommit} · {P.DayTime(commit.CommitAt)}{(commit.CommitAuthor is { } a ? $" · {a}" : "")}", Mono: false, TestId: "dlr-gh-commit-id"),
+                        .. commit.CommitMessage is { Length: > 0 } m ? new DescriptionList.Entry[] { new("Message", m) } : []])" />
+                    @if (_note is { } note) { <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="dlr-gh-gap">@note</Alert> }
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Download" Disabled="@(_busy || Disabled || ProjectId is null)" Busy="@(_busy && _commit is not null)"
+                            OnClick="PreviewAsync" Title="@(ProjectId is null ? "Choose a reporting project first" : "Downloads this commit's tree and previews it like a ZIP")"
+                            data-testid="dlr-gh-preview">Preview snapshot</Button>
+                </ChildContent>
+            </Card>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter] public string? ProjectName { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>The import preview of the resolved commit (same preview as a ZIP) plus the resolution note.</summary>
+    [Parameter] public EventCallback<(DeliveryImportPreview Preview, string? Note)> OnPreview { get; set; }
+
+    private static readonly IReadOnlyList<ToggleGroup.ToggleItem> StateItems = [new("latest", "Current / latest"), new("at", "At date and time")];
+
+    private GitHubConnectionView? _connection;
+    private List<GitHubOwnerItem> _owners = [];
+    private List<GitHubRepositoryItem> _repositories = [];
+    private List<GitHubBranchItem> _branches = [];
+    private string? _owner, _repository, _branch, _listError, _listing, _resolveError, _note;
+    private string _at = P.LocalInput(DateTimeOffset.Now);
+    private bool _loading = true, _busy, _latest = true, _disposed;
+    private DeliveryAzureDevOpsSource? _commit;
+
+    public void Dispose() => _disposed = true;
+
+    private IReadOnlyList<Select.Item> OwnerItems => [.. _owners.Select(o => new Select.Item(o.Login, o.Kind == "User" ? $"{o.Login} (you)" : o.Login))];
+    private bool CanResolve => !_busy && _owner is not null && _repository is not null && _branch is not null && (_latest || P.ParseLocalInput(_at) is not null);
+    private static string? Empty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    protected override async Task OnInitializedAsync()
+    {
+        (_connection, _listError) = await Api.ConnectionAsync();
+        _loading = false;
+        if (_connection is null) return;
+        // The saved owner is offered at once; the full owner list (GitHub) loads beside it.
+        _owners = [new(_connection.Owner, "Organization")];
+        _listing = "Reading owners from GitHub…";
+        var owners = await Api.OwnersAsync();
+        _listing = null;
+        if (owners.Error is { } error) _listError = error;
+        else if (owners.Items.Count > 0) _owners = [.. owners.Items, .. _owners.Where(o => owners.Items.All(i => !string.Equals(i.Login, o.Login, StringComparison.OrdinalIgnoreCase)))];
+        await SelectOwnerAsync(_connection.Owner);
+    }
+
+    private async Task SelectOwnerAsync(string? value)
+    {
+        _owner = Empty(value); _repositories = []; _branches = []; _repository = _branch = null;
+        ResetResolved();
+        if (_owner is null) return;
+        _listing = "Reading repositories from GitHub…"; _listError = null;
+        var list = await Api.RepositoriesAsync(_owner);
+        (_repositories, _listError, _listing) = (list.Items, list.Error, null);
+        var preferred = _connection?.DefaultRepository;
+        if (_repositories.FirstOrDefault(r => string.Equals(r.Name, preferred, StringComparison.OrdinalIgnoreCase)) is { } d) await SelectRepositoryAsync(d.Name);
+        else if (_repositories.Count == 1) await SelectRepositoryAsync(_repositories[0].Name);
+    }
+
+    private async Task SelectRepositoryAsync(string? value)
+    {
+        _repository = Empty(value); _branches = []; _branch = null;
+        ResetResolved();
+        if (_repository is null || _owner is null) return;
+        _listing = "Reading branches from GitHub…"; _listError = null;
+        var list = await Api.BranchesAsync(_owner, _repository);
+        (_branches, _listError, _listing) = (list.Items, list.Error, null);
+        var preferred = _repositories.FirstOrDefault(r => r.Name == _repository)?.DefaultBranch ?? _connection?.DefaultBranch;
+        _branch = _branches.FirstOrDefault(b => b.Name == preferred)?.Name ?? (_branches.Count == 1 ? _branches[0].Name : null);
+    }
+
+    private void ResetResolved() { _commit = null; _note = null; _resolveError = null; }
+
+    private GitHubResolveRequest Request() => new(_owner!, _repository!, _branch!, _latest ? null : P.ParseLocalInput(_at)) { ProjectId = ProjectId };
+
+    private async Task ResolveAsync()
+    {
+        if (!CanResolve) return;
+        _busy = true; ResetResolved();
+        try
+        {
+            var result = await Api.ResolveAsync(Request());
+            (_commit, _note, _resolveError) = (result.Commit, result.Note, result.Error);
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Downloads and parses the resolved commit as a background operation, like the Azure DevOps import (leaving the page does not stop it).</summary>
+    private async Task PreviewAsync()
+    {
+        if (_commit is not { } commit || ProjectId is not { } projectId || _owner is null || _repository is null || _branch is null) return;
+        _busy = true; _resolveError = null;
+        var request = Request();
+        try
+        {
+            (DeliveryImportPreview Preview, string? Note)? ready = null;
+            var run = Operations.Start(new(BirkNext.Web.Services.Operations.OperationKind.DeliveryGitHubImport, $"GitHub snapshot {commit.ShortCommit}",
+                new(ProjectName ?? "Delivery project", projectId.ToString()) { Repository = $"{commit.Organization}/{commit.Repository}", Branch = commit.Branch, Revision = commit.ShortCommit },
+                P.SnapshotsHref(projectId))
+            {
+                IdempotencyKey = $"delivery-github:{projectId}:{commit.CommitId}", Cancellable = true,
+            }, async (progress, ct) =>
+            {
+                progress.Stage("Downloading and reading the commit tree", $"{commit.Repository}@{commit.ShortCommit}");
+                var (preview, note, error) = await Api.PreviewAsync(request, ct);
+                if (preview is null) return BirkNext.Web.Services.Operations.OperationOutcome.Failure(error ?? "The commit could not be previewed.");
+                ct.ThrowIfCancellationRequested();
+                ready = (preview, note);
+                Session.SetPending(projectId, preview, note);
+                return BirkNext.Web.Services.Operations.OperationOutcome.Success(P.SnapshotsHref(projectId), "Review prepared import");
+            });
+            var done = await run.Completion;
+            if (_disposed) return;
+            if (ready is { } r) await OnPreview.InvokeAsync(r);
+            else if (done.Status == BirkNext.Web.Services.Operations.OperationStatus.Completed && Session.Pending(projectId) is { } pending) await OnPreview.InvokeAsync(pending);
+            else _resolveError = done.Error ?? (done.Status == BirkNext.Web.Services.Operations.OperationStatus.Cancelled ? "Cancelled." : "The commit could not be previewed.");
+        }
+        finally { if (!_disposed) _busy = false; }
+    }
+
+    private void SetState(string value)
+    {
+        _latest = value == "latest";
+        ResetResolved();
+    }
+}

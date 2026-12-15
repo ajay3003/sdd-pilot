@@ -4,7 +4,7 @@ namespace BirkNext.Web.Services.Operations;
 public enum OperationStatus { Queued, Preparing, Running, Cancelling, Completed, Failed, Cancelled }
 
 /// <summary>What runs. New kinds (Source Analysis, Schema Studio, E2E …) are added here when they move onto the operation manager.</summary>
-public enum OperationKind { ProjectImportUpload, ProjectImport, DeliveryReportGeneration, DeliveryReportExport, DeliveryAzureDevOpsImport }
+public enum OperationKind { ProjectImportUpload, ProjectImport, DeliveryReportGeneration, DeliveryReportExport, DeliveryAzureDevOpsImport, DeliveryGitHubImport }
 
 /// <summary>
 /// The context captured when the operation starts — never re-read from the current selection while it runs, so switching project, Workspace

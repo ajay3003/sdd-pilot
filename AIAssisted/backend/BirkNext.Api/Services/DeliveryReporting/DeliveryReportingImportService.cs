@@ -91,7 +91,7 @@ public sealed class DeliveryReportingImportService(DeliveryReportingDbContext db
         if (azureDevOps is not null)
             snapshot = snapshot with
             {
-                SourceType = DeliverySourceType.AzureDevOps, GitCommit = azureDevOps.CommitId, AzureDevOps = azureDevOps,
+                SourceType = azureDevOps.IsGitHub ? DeliverySourceType.GitHub : DeliverySourceType.AzureDevOps, GitCommit = azureDevOps.CommitId, AzureDevOps = azureDevOps,
                 SuggestedEffectiveAt = azureDevOps.RequestedAt ?? azureDevOps.CommitAt,
                 SuggestedEffectiveReason = azureDevOps.RequestedAt is { } requested && requested != azureDevOps.CommitAt
                     ? "Requested state time; the resolved commit is the latest at or before it."
@@ -175,7 +175,7 @@ public sealed class DeliveryReportingImportService(DeliveryReportingDbContext db
             EffectiveAt = request.EffectiveAt.ToUniversalTime(), ImportedAt = now, Role = request.Role.ToString(),
             // Provenance of the effective date: the archive's own date only when the user accepted it unchanged; otherwise what they entered.
             EffectiveAtProvenance = snapshot.SuggestedEffectiveAt is { } suggested && suggested.ToUniversalTime() == request.EffectiveAt.ToUniversalTime()
-                ? snapshot.AzureDevOps is not null ? "Azure DevOps commit" : "Archive timestamps (Git export)" : "Entered at import",
+                ? snapshot.AzureDevOps is { } provenance ? provenance.IsGitHub ? "GitHub commit" : "Azure DevOps commit" : "Archive timestamps (Git export)" : "Entered at import",
             CoverageStatus = snapshot.Coverage.ToString(),
             ParseStatus = snapshot.Warnings.Count == 0 ? "Parsed" : "ParsedWithWarnings",
             WarningsCount = snapshot.Warnings.Count, FeatureCount = snapshot.Features.Count,

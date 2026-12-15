@@ -10,7 +10,8 @@ namespace BirkNext.DeliveryReporting;
 //   Task progress ≠ delivery status · all tasks checked ≠ Done · source changed ≠ progress · effective date ≠ import date.
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum DeliverySourceType { ZipUpload, GitArchive, OtherLocalArchive, AzureDevOps }
+/// <summary>2026-12-15: GitHub — a commit tree read through the read-only GitHub adapter (same provenance record as Azure DevOps).</summary>
+public enum DeliverySourceType { ZipUpload, GitArchive, OtherLocalArchive, AzureDevOps, GitHub }
 
 /// <summary>
 /// Safe provenance of a snapshot imported from Azure DevOps: where the repository state came from and which commit was resolved. Never a credential.
@@ -23,6 +24,14 @@ public sealed record DeliveryAzureDevOpsSource(string Organization, string Proje
     public string? CommitAuthor { get; init; }
     public string? CommitMessage { get; init; }
     public string ShortCommit => CommitId.Length > 7 ? CommitId[..7] : CommitId;
+    /// <summary>2026-12-15: the provider the commit came from — «AzureDevOps» (also for rows stored before) or «GitHub». For GitHub,
+    /// <see cref="Organization"/> and <see cref="Project"/> both hold the owner (GitHub has no project level).</summary>
+    public string Provider { get; init; } = AzureDevOpsProvider;
+    public const string AzureDevOpsProvider = "AzureDevOps";
+    public const string GitHubProvider = "GitHub";
+    [JsonIgnore] public bool IsGitHub => Provider == GitHubProvider;
+    /// <summary>«owner/repo» for GitHub, «project/repo» for Azure DevOps.</summary>
+    [JsonIgnore] public string RepositoryPath => $"{Project}/{Repository}";
 }
 
 // ── Azure DevOps (read-only source for Delivery Reporting snapshots) ──
@@ -128,6 +137,7 @@ public static class DeliveryReportingText
         DeliverySourceType.GitArchive => "Git archive",
         DeliverySourceType.ZipUpload => "ZIP import",
         DeliverySourceType.AzureDevOps => "Azure DevOps",
+        DeliverySourceType.GitHub => "GitHub",
         _ => "Local archive",
     };
 

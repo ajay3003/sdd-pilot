@@ -15,6 +15,9 @@ public sealed partial record DeliverySourceIdentity(string Id, string Name, stri
 {
     public static DeliverySourceIdentity Of(DeliverySourceType type, string fileName, DeliveryAzureDevOpsSource? ado)
     {
+        if (ado is { IsGitHub: true })
+            return new($"repo:github/{Key($"{ado.Organization}/{ado.Repository}")}@{Key(ado.Branch)}", $"{ado.Repository} · {ado.Branch}",
+                $"GitHub {ado.Organization}/{ado.Repository} @ {ado.Branch}");
         if (ado is not null)
             return new($"repo:{Key($"{ado.Organization}/{ado.Project}/{ado.Repository}")}@{Key(ado.Branch)}", $"{ado.Repository} · {ado.Branch}",
                 $"Azure DevOps {ado.Project}/{ado.Repository} @ {ado.Branch}");

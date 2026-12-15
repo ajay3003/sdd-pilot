@@ -867,9 +867,19 @@
                 <fieldset class="dlr-source-choice" data-testid="dlr-import-source">
                     <legend>Source</legend>
                     <label><input type="radio" name="dlr-import-source" data-testid="dlr-source-zip" checked="@(!_fromAzureDevOps)" @onchange="() => ChooseSource(false)" /> Upload ZIP</label>
-                    <label><input type="radio" name="dlr-import-source" data-testid="dlr-source-ado" checked="@_fromAzureDevOps" @onchange="() => ChooseSource(true)" /> Import from Azure DevOps</label>
+                    <label><input type="radio" name="dlr-import-source" data-testid="dlr-source-ado" checked="@(_fromAzureDevOps && !_fromGitHub)" @onchange="() => ChooseSource(true)" /> Import from Azure DevOps</label>
+                    @* 2026-12-15: GitHub, only with Feature Visibility «GitHub» on (the kit's Radio; the same import model as Azure DevOps). *@
+                    @if (GitHubShown)
+                    {
+                        <Radio Name="dlr-import-source" Value="github" Checked="@_fromGitHub" OnChange="() => ChooseSource(true, gitHub: true)" Label="Import from GitHub" TestId="dlr-source-github"
+                               Help="Owner, repository, branch and time; the resolved commit is read from GitHub (read-only)" />
+                    }
                 </fieldset>
-                @if (_fromAzureDevOps)
+                @if (_fromGitHub)
+                {
+                    <BirkNext.Web.Components.GitHub.DeliveryGitHubImport ProjectId="_projectId" ProjectName="@ProjectName" Disabled="_busy" OnPreview="OnAzureDevOpsPreview" />
+                }
+                else if (_fromAzureDevOps)
                 {
                     <BirkNext.Web.Components.DeliveryAzureDevOpsImport ProjectId="_projectId" ProjectName="@ProjectName" Disabled="_busy" OnPreview="OnAzureDevOpsPreview" />
                 }
@@ -902,7 +912,7 @@
                             <div><dt>Project</dt><dd>@ProjectName</dd></div>
                             @if (preview.AzureDevOps is { } ado)
                             {
-                                <div><dt>Source</dt><dd data-testid="dlr-preview-ado">Azure DevOps · @ado.Project / @ado.Repository / @ado.Branch</dd></div>
+                                <div><dt>Source</dt><dd data-testid="dlr-preview-ado"><ProviderBadge Provider="@(ado.IsGitHub ? "GitHub" : "Azure DevOps")" Title="Where the commit was read (read-only)" /> @(ado.IsGitHub ? $"{ado.Organization} / {ado.Repository} / {ado.Branch}" : $"{ado.Project} / {ado.Repository} / {ado.Branch}")</dd></div>
                                 <div><dt>Commit time</dt><dd>@P.DayTime(ado.CommitAt)@(ado.RequestedAt is { } requested && requested != ado.CommitAt ? $" (requested {P.DayTime(requested)})" : "")</dd></div>
                             }
                             else { <div><dt>Source file</dt><dd>@preview.FileName (@DeliveryReportingText.Source(preview.SourceType))</dd></div> }
@@ -1130,6 +1140,9 @@
     private ElementReference _newProjectName;
 
     private bool _importOpen, _confirmDuplicate, _fromAzureDevOps;
+    /// <summary>2026-12-15: the repository source is GitHub (then <see cref="_fromAzureDevOps"/> is true too: «from a provider, not a ZIP»).</summary>
+    private bool _fromGitHub;
+    private bool GitHubShown => Services.GetService(typeof(FeatureVisibilityService)) is FeatureVisibilityService f && f.GitHub;
     private string? _adoNote;
     private string _effectiveInput = "";
     private DeliverySnapshotRole _importRole = DeliverySnapshotRole.Current;
@@ -1388,6 +1401,7 @@
         if (PendingPreview is not { } pending) return;
         OpenImport();
         _fromAzureDevOps = true;
+        _fromGitHub = pending.Preview.AzureDevOps?.IsGitHub == true;
         _preview = pending.Preview;
         _adoNote = pending.Note;
         if (pending.Preview.SuggestedEffectiveAt is { } at) _effectiveInput = P.LocalInput(at);
@@ -1414,10 +1428,11 @@
         _importOpen = false;
     }
 
-    private async Task ChooseSource(bool azureDevOps)
+    private async Task ChooseSource(bool azureDevOps, bool gitHub = false)
     {
-        if (_fromAzureDevOps == azureDevOps) return;
+        if (_fromAzureDevOps == azureDevOps && _fromGitHub == gitHub) return;
         _fromAzureDevOps = azureDevOps;
+        _fromGitHub = gitHub && azureDevOps;
         if (_preview is { } old) await Api.DiscardAsync(old.StagingId);
         _preview = null;
         _adoNote = null;

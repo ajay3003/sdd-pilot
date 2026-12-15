@@ -275,7 +275,9 @@ public sealed class DeliveryReportingPageTests : BunitContext
         page.Find("[data-testid=dlr-ado-resolve]").Click();
         page.Find("[data-testid=dlr-ado-preview]").Click();
 
-        page.Find("[data-testid=dlr-preview-ado]").TextContent.Should().Be("Azure DevOps · M2LB / M2LB / main");
+        // 2026-12-15: the provider is a badge (ProviderBadge), not a «Azure DevOps ·» prefix.
+        page.Find("[data-testid=dlr-preview-ado] .ui-provider-badge").GetAttribute("data-provider").Should().Be("Azure DevOps");
+        page.Find("[data-testid=dlr-preview-ado]").TextContent.Trim().Should().EndWith("M2LB / M2LB / main");
         page.Find("[data-testid=dlr-import-effective]").GetAttribute("value").Should().Be(DeliveryReportingPresentation.LocalInput(Monday), "the requested state time, not the import time");
         page.Find("[data-testid=dlr-import-confirm]").HasAttribute("disabled").Should().BeFalse();
     }
