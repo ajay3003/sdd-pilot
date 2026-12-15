@@ -17,10 +17,8 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | | Pages and tabs |
 |---|---|
-| On the template (`yes`) | 22 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review on ReviewPage) |
-| Needs it, engine today (tool pages) | 8 tool pages: Infrastructure, Messaging (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
-| On the template (`yes`) | 23 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency Review and Messaging Review on ReviewPage) |
-| Needs it, engine today (tool pages) | 8 tool pages: Gateway, Infrastructure (their redesign jobs); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
+| On the template (`yes`) | 24 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway and Messaging Review on ReviewPage) |
+| Needs it, engine today (tool pages) | 7 tool pages: Infrastructure (its redesign job); API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
