@@ -13,356 +13,13 @@
 
 @* What BirkNext can and cannot assess for the active project. Tool coverage is not project quality: an unsupported technology is a
    limitation of BirkNext, shown neutrally, and is never counted as a failure or as 0 in any score. Project findings come first; the
-   product-wide support reference is a separate, collapsed section. *@
-<div class="sd-workspace tc-page" data-testid="tc-page">
-    <h1 class="tc-title">Technology &amp; Analysis Coverage</h1>
-    <p class="sd-muted" data-testid="tc-intro">What this project contains, which reviews apply and can run now, and how much BirkNext can analyze. Project coverage comes first; the general BirkNext capability reference is at the end. A technology BirkNext does not support is a tool limitation — never scored as a project problem.</p>
-
-    @if (!State.Loaded)
-    {
-        <InlineLoading Text="Loading…" Class="sd-muted" />
-    }
-    else
-    {
-        @if (State.Profile is null)
-        {
-            <p class="sd-muted" data-testid="tc-no-target">No Target Environment selected. Source technology comes from the current source snapshot; runtime reviews and configured integrations need a target.</p>
-        }
-        var coverage = State.Coverage;
-        var source = coverage?.Source;
-        @foreach (var notice in coverage?.Notices ?? [])
-        {
-            <p class="sd-reason" role="status" data-testid="tc-notice">@notice</p>
-        }
-        @if (coverage is null && State.LoadError is { } loadError)
-        {
-            <p class="sd-reason" role="alert" data-testid="tc-unavailable">@loadError.UserMessage Applicability below uses the target and workspace only.</p>
-        }
-
-        @* Three questions, three tabs: this project's coverage (default), the technologies detected in it, and BirkNext's general capabilities. *@
-        <div class="tc-tabs" role="tablist" aria-label="Technology and analysis coverage views" data-testid="tc-tabs">
-            @foreach (var (id, label) in Tabs)
-            {
-                <a role="tab" class="tc-tab @(_tab == id ? "is-current" : "")" aria-selected="@(_tab == id ? "true" : "false")" href="@TabHref(id)" data-testid="tc-tab" data-tab="@id">@label</a>
-            }
-        </div>
-
-        <section class="tc-section tc-project" aria-labelledby="tc-project-h" data-testid="tc-project">
-            @if (_tab == "project" && _noProject)
-            {
-            @* Nothing imported (2026-11-22): coverage is worked out from a project's documents and source, so the page says that once and offers
-               Project Sources — no tiles, scope line, attention box or per-row actions about a project that does not exist. Reviews that run against
-               the Target Environment alone are listed, without claiming coverage of a project. Domain-specific rows stay hidden. *@
-            <h2 id="tc-project-h">Project coverage</h2>
-            <section class="tc-empty" data-testid="tc-no-project">
-                <p class="tc-empty-title">No project imported yet</p>
-                <p class="sd-muted">Coverage is worked out from a project's documents and source. Import the project (documents and source in one ZIP, or from Git) to see which reviews apply and how much BirkNext can analyze.</p>
-                <div class="tc-empty-actions">
-                    <a href="project-import" class="btn-primary" data-testid="tc-import-project">Open Prosjektkilder</a>
-                    <a href="demo-projects" class="btn-secondary" data-testid="tc-demo-projects">Open Demo Projects</a>
-                </div>
-            </section>
-            var withoutProject = ReviewCatalog.All.Select(r => (Review: r, A: State.For(r.ReviewId))).ToList();
-            var runnable = withoutProject.Where(x => x.A is { } a && G.Dimensions(a.Status).Readiness == "Ready to run").ToList();
-            var waiting = withoutProject.Where(x => x.A is { } a && a.Status != ApplicabilityStatus.NotApplicable && G.Dimensions(a.Status).Readiness != "Ready to run").ToList();
-            @if (runnable.Count > 0)
-            {
-                <section aria-labelledby="tc-runnable-h" data-testid="tc-runnable">
-                    <h3 id="tc-runnable-h">You can already run these against your Target Environment</h3>
-                    <ul class="tc-runnable-list">
-                        @foreach (var (review, a) in runnable)
-                        {
-                            <li data-testid="tc-runnable-@review.ReviewId">
-                                <a href="@review.Route">@review.DisplayName</a> <span class="sd-pill sd-pill-complete">Ready to run</span>
-                                <span class="sd-context">@a!.Reason Coverage of the project: not assessed (no project).</span>
-                            </li>
-                        }
-                    </ul>
-                </section>
-            }
-            @if (waiting.Count > 0)
-            {
-                <details class="tc-waiting" data-testid="tc-waiting">
-                    <summary>Needs a project or setup (@waiting.Count)</summary>
-                    <ul class="tc-runnable-list">
-                        @foreach (var (review, a) in waiting)
-                        {
-                            <li data-testid="tc-waiting-@review.ReviewId"><strong>@review.DisplayName</strong> <span class="sd-context">@a!.Reason</span></li>
-                        }
-                    </ul>
-                </details>
-            }
-            }
-            else if (_tab == "project")
-            {
-            <h2 id="tc-project-h">Project coverage</h2>
-            <p class="sd-muted">What was found in this project's source snapshot and which BirkNext reviews apply to it.</p>
-
-            <div class="tc-coverage-grid">
-                <section class="tc-source-coverage" aria-labelledby="tc-source-coverage-h" data-testid="tc-source-coverage">
-                    <h3 id="tc-source-coverage-h">Source coverage</h3>
-                    @if (source is not null)
-                    {
-                        <dl class="tc-file-counts" data-testid="tc-summary">
-                            <div class="tc-file-primary"><dt>Analyzed as source</dt><dd data-testid="tc-analyzed">@source.AnalyzedFiles</dd></div>
-                            <div><dt>Recognized source files not analyzed</dt><dd data-testid="tc-unsupported-files">@source.UnsupportedSourceFiles</dd></div>
-                            <div><dt>Other files outside source-analysis scope</dt><dd data-testid="tc-outside-scope">@G.OutsideSourceScope(source)</dd></div>
-                            <div><dt>Files in archive</dt><dd data-testid="tc-total">@source.TotalFiles</dd></div>
-                        </dl>
-                        <p class="sd-muted" data-testid="tc-file-note">Other files are documents, images, binaries and formats Source Analysis does not read; this snapshot does not break them down further. Build output and dependency folders (bin, obj, node_modules, …) are not counted.</p>
-                    }
-                    else { <p class="sd-muted" data-testid="tc-total">No source snapshot analyzed yet.</p> }
-                </section>
-                <dl class="sd-summary tc-summary-secondary" data-testid="tc-project-facts">
-                    <div><dt>Technologies detected</dt><dd data-testid="tc-technologies">@(source?.Technologies.Count.ToString() ?? "—")</dd></div>
-                    <div><dt>Project type</dt><dd class="tc-small" data-testid="tc-project-type">@G.ProjectProfile(coverage?.DomainExtensions, source?.Technologies.Count ?? 0)</dd></div>
-                    <div><dt>Domain extensions</dt><dd class="tc-small" data-testid="tc-extensions">@(coverage?.DomainExtensions is { Count: > 0 } ext ? string.Join(", ", ext) : "None")</dd></div>
-                    <div><dt>Source snapshot</dt><dd class="tc-small" data-testid="tc-snapshot" title="@coverage?.SourceArchive">@(coverage?.SourceArchive ?? "None")</dd></div>
-                </dl>
-            </div>
-            <p class="sd-muted" data-testid="tc-source-principle">Scope: one source snapshot (@(coverage?.SourceArchive ?? "none")) — the Target Application's main package when Project Evidence names one, otherwise the most recently analyzed snapshot. Other imported packages are not added in. Runtime reviews may also depend on the selected Target Environment.</p>
-            @if (coverage?.SourceSnapshotId is { } snapshotId)
-            {
-                <details class="tc-provenance" data-testid="tc-provenance"><summary>Snapshot provenance</summary>
-                    <dl class="tc-facts"><div><dt>Archive</dt><dd>@coverage.SourceArchive</dd></div><div><dt>Snapshot id</dt><dd><code>@snapshotId</code></dd></div>
-                        @if (coverage.AnalyzedAt is { } analyzedAt) { <div><dt>Analyzed</dt><dd>@analyzedAt.ToLocalTime().ToString("g")</dd></div> }
-                        <div><dt>Environment</dt><dd>@coverage.EnvironmentId</dd></div></dl>
-                </details>
-            }
-
-            var evaluated = ReviewCatalog.All.Select(r => State.For(r.ReviewId)).ToList();
-               var groups = G.AttentionGroups(evaluated, source);
-               var counts = G.ReadinessCounts(evaluated);
-               var actions = ReviewCatalog.All.Where(r => State.For(r.ReviewId)?.Status is ApplicabilityStatus.NeedsConfiguration or ApplicabilityStatus.NeedsRefresh or ApplicabilityStatus.NotEnoughEvidence)
-                   .Select(r => G.ReviewAction(r, State.For(r.ReviewId))).OfType<CoverageAction>().DistinctBy(a => a.Href).ToList();
-            <dl class="tc-readiness" data-testid="tc-readiness">
-                <div><dt>Ready to run</dt><dd>@counts.Ready</dd></div>
-                <div><dt>Need setup</dt><dd>@counts.NeedSetup</dd></div>
-                <div><dt>Partial coverage</dt><dd>@counts.Partial</dd></div>
-                <div class="tc-neutral"><dt>Not applicable</dt><dd>@counts.NotApplicable</dd></div>
-            </dl>
-            <section class="tc-attention" aria-labelledby="tc-attention-h" data-testid="tc-attention">
-                <h3 id="tc-attention-h">What needs attention</h3>
-                @if (groups.SetupRequired.Count == 0 && groups.CoverageLimitations.Count == 0)
-                {
-                    <p class="sd-muted" data-testid="tc-attention-none">Nothing needs attention: every applicable review has what it needs.</p>
-                }
-                @if (groups.SetupRequired.Count > 0)
-                {
-                    <h4 class="tc-attention-group" data-testid="tc-attention-setup">Setup required</h4>
-                    <ul class="tc-attention-list">@foreach (var item in groups.SetupRequired) { <li data-testid="tc-attention-@item.Key">@item.Text</li> }</ul>
-                    @if (actions.Count > 0)
-                    {
-                        <div class="tc-actions" data-testid="tc-attention-actions">@foreach (var action in actions) { <a class="tc-action" href="@action.Href">@action.Label</a> }</div>
-                    }
-                }
-                @if (groups.CoverageLimitations.Count > 0)
-                {
-                    <h4 class="tc-attention-group" data-testid="tc-attention-limitations">Coverage limitations</h4>
-                    <ul class="tc-attention-list">
-                        @foreach (var item in groups.CoverageLimitations)
-                        {
-                            <li data-testid="tc-attention-@item.Key" class="@(item.Neutral ? "tc-neutral" : "")">
-                                @item.Text
-                                @if (item.Key == "unanalyzed") { <text> · </text><button type="button" class="tc-link" data-testid="tc-attention-unanalyzed-open" @onclick="() => _showUnanalyzed = true">View files not analyzed</button> }
-                            </li>
-                        }
-                    </ul>
-                }
-            </section>
-            @if (source is not null && (source.UnsupportedSourceFiles > 0 || G.Unanalyzed(source).Count > 0))
-            {
-                var list = G.Unanalyzed(source);
-                <details class="tc-unanalyzed" id="tc-unanalyzed" data-testid="tc-unanalyzed" open="@_showUnanalyzed">
-                <summary>View files not analyzed (@source.UnsupportedSourceFiles)</summary>
-                <p class="sd-muted" data-testid="tc-unanalyzed-note">BirkNext could not analyze these source files with the current analyzers. The files themselves are not invalid: this is a tool limitation, not a project finding.</p>
-                <div class="sd-scroll tc-stack-wrap" tabindex="0" role="region" aria-label="Source files not analyzed">
-                <table class="tc-stack">
-                <thead><tr><th scope="col">Files</th><th scope="col">Detected technology</th><th scope="col">Reason</th><th scope="col">Available BirkNext capability</th></tr></thead>
-                <tbody>
-                @foreach (var u in list)
-            {
-                <tr data-testid="tc-unanalyzed-@u.Technology.TechnologyId">
-                <td data-label="Files"><ul class="tc-files">@foreach (var file in u.Technology.Evidence) { <li><code>@file</code></li> }</ul>@if (u.Technology.Files > u.Technology.Evidence.Count) { <span class="sd-context">+@(u.Technology.Files - u.Technology.Evidence.Count) more file(s) not listed</span> }</td>
-                <td data-label="Detected technology">@u.Technology.DisplayName</td>
-                <td data-label="Reason">Unsupported language: Source Analysis has no @u.Technology.DisplayName analyzer.</td>
-                <td data-label="Available BirkNext capability">@(u.AvailableCapabilities.Count > 0 ? string.Join(", ", u.AvailableCapabilities) : "Detection only")</td>
-                </tr>
-            }
-                </tbody>
-                </table>
-                </div>
-                </details>
-            }
-            @if (groups.NotApplicable.Count > 0)
-            {
-                <p class="sd-muted tc-neutral" data-testid="tc-attention-not-applicable">Not applicable: @groups.NotApplicable[0].Text. This is not a problem — the review simply does not fit this project.</p>
-            }
-
-            <section aria-labelledby="tc-reviews-h">
-                <h3 id="tc-reviews-h">Reviews for this project</h3>
-                <p class="sd-muted">Applicability says whether a review fits this project; readiness says whether it can run now; coverage says how much of the project it can assess. Not applicable, unsupported and not-enough-evidence reviews are coverage gaps, not low quality.</p>
-                <div class="sd-scroll tc-stack-wrap" tabindex="0" role="region" aria-label="Review applicability">
-                    <table class="tc-stack" data-testid="tc-reviews">
-                        <thead><tr><th scope="col">Review</th><th scope="col">Applicability</th><th scope="col">Readiness</th><th scope="col">Capability coverage</th><th scope="col">Why</th><th scope="col">Next action</th></tr></thead>
-                        <tbody>
-                            @foreach (var review in ReviewCatalog.All)
-                            {
-                                var a = State.For(review.ReviewId);
-                                var next = G.ReviewAction(review, a);
-                                <tr data-testid="tc-review-@review.ReviewId" data-status="@a?.Status">
-                                    <th scope="row"><a href="@review.Route">@review.DisplayName</a><span class="sd-context">@review.Purpose</span></th>
-                                    @{ var dims = a is null ? null : G.Dimensions(a.Status); }
-                                    <td data-label="Applicability" data-testid="tc-review-applicability">@if (dims is not null) { <span class="sd-pill sd-pill-@(dims.Applicability == "Applicable" ? "complete" : "muted")">@dims.Applicability</span> }</td>
-                                    <td data-label="Readiness" data-testid="tc-review-readiness">@if (dims is not null) { <span class="sd-pill sd-pill-@(dims.Readiness == "Ready to run" ? "complete" : dims.Readiness == "—" || dims.Readiness.StartsWith("Not supported") ? "muted" : "partial")" title="@ScoreSemantics.Label(a!.Status)">@dims.Readiness</span> }</td>
-                                    <td data-label="Coverage" data-testid="tc-review-coverage">@if (dims is not null) { @(dims.Coverage) }</td>
-                                    <td data-label="Why">@a?.Reason
-                                        @if (review.ReviewId == "source-analysis" && source is not null && G.SourceAnalysisSplit(source) is { } split && (split.Analyzed.Count > 0 || split.DetectionOnly.Count > 0))
-                                        {
-                                            <dl class="tc-split" data-testid="tc-source-split">
-                                                @if (split.Analyzed.Count > 0) { <div><dt>Analyzed</dt><dd>@string.Join(", ", split.Analyzed)</dd></div> }
-                                                @if (split.DetectionOnly.Count > 0) { <div><dt>Detection only</dt><dd>@string.Join(", ", split.DetectionOnly)</dd></div> }
-                                            </dl>
-                                        }
-                                    </td>
-                                    <td data-label="Next action">
-                                        @if (next is not null) { <a class="tc-action" href="@next.Href" data-testid="tc-review-action">@next.Label<span class="visually-hidden"> for @review.DisplayName</span></a> }
-                                        else if (!string.IsNullOrWhiteSpace(a?.Action)) { <span class="sd-muted">@(a!.Status == ApplicabilityStatus.NotApplicable && !a.Action.StartsWith("Optional", StringComparison.Ordinal) ? "Optional: " + a.Action : a.Action)</span> }
-                                        else { <span class="sd-muted">—</span> }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-            }
-
-            @if (_tab == "detected")
-            {
-            <section aria-labelledby="tc-detected-h">
-                <h3 id="tc-detected-h">Detected technologies</h3>
-                @if (source is null || source.Technologies.Count == 0)
-                {
-                    <p class="sd-empty" data-testid="tc-no-technologies">@if (_noProject) { <text>No project imported yet. <a href="project-import">Open Prosjektkilder</a> to see its technologies.</text> } else { @(source is null ? "Analyze the project's source in Source Analysis to see its technologies." : "No technology BirkNext recognises was found in the analyzed archive.") }</p>
-                }
-                else
-                {
-                    <p class="sd-muted">What BirkNext found in this project's source. <strong>Evidence</strong> says how it was found in source (not that it was verified at runtime); <strong>BirkNext support</strong> says how much BirkNext can do with it. Detection only is a BirkNext limitation, not a project problem.</p>
-                    <div class="tc-filters" data-testid="tc-detected-filters">
-                        <label>Search technologies <input type="search" @bind="_techSearch" @bind:event="oninput" data-testid="tc-detected-search" /></label>
-                        <label>Support <select @bind="_techState" data-testid="tc-detected-state"><option value="">All</option><option value="Supported">Supported</option><option value="Partial">Partial</option><option value="None">Detection only</option></select></label>
-                        <label>Category <select @bind="_techArea" data-testid="tc-detected-area"><option value="">All</option>@foreach (var area in source.Technologies.Select(t => t.Area).Distinct().Order()) { <option value="@area">@P.Area(area)</option> }</select></label>
-                    </div>
-                    var shown = source.Technologies.Where(MatchesDetected).OrderBy(t => t.Area).ToList();
-                    <p class="sd-muted" role="status" data-testid="tc-detected-count">Showing @shown.Count of @source.Technologies.Count detected technologies.</p>
-                    <div class="sd-scroll tc-stack-wrap" tabindex="0" role="region" aria-label="Detected technologies">
-                        <table class="tc-stack" data-testid="tc-detected">
-                            <thead><tr><th scope="col">Technology</th><th scope="col">Evidence</th><th scope="col">BirkNext support</th><th scope="col">What works</th><th scope="col">Main limitation</th><th scope="col">Next action</th></tr></thead>
-                            <tbody>
-                                @foreach (var t in shown)
-                                {
-                                    var descriptor = TechnologySupportRegistry.Find(t.TechnologyId);
-                                    var overall = descriptor?.Overall ?? SupportLevel.Unsupported;
-                                    var action = G.TechnologyAction(t, descriptor, coverage?.SourceSnapshotId);
-                                    var open = _openTech.Contains(t.TechnologyId);
-                                    <tr data-testid="tc-tech-@t.TechnologyId" data-overall="@descriptor?.Overall">
-                                        <th scope="row">
-                                            @if (t.TechnologyId == "iac.terraform") { <a href="source-analysis?area=quality-evidence&view=infrastructure" data-testid="tc-terraform-source-analysis">@t.DisplayName</a> }
-                                            else { @t.DisplayName }
-                                            <span class="sd-context">@P.Area(t.Area)</span>
-                                        </th>
-                                        <td data-label="Evidence" data-testid="tc-evidence">@G.Evidence(t.Confidence)<span class="sd-context">@t.Files file(s)</span></td>
-                                        <td data-label="BirkNext support"><span class="sd-pill sd-pill-@P.Tone(overall)" data-testid="tc-overall">@G.ProjectSupport(overall)</span></td>
-                                        <td data-label="What works" class="tc-limit" data-testid="tc-what-works">@G.WhatWorks(descriptor)</td>
-                                        <td data-label="Main limitation" class="tc-limit">@G.MainLimitation(descriptor)</td>
-                                        <td data-label="Next action">
-                                            @if (action is not null) { <a class="tc-action" href="@action.Href">@action.Label<span class="visually-hidden"> for @t.DisplayName</span></a><br /> }
-                                            else { <span class="sd-muted" data-testid="tc-no-action">@G.NoActionText(t, descriptor)</span><br /> }
-                                            <button type="button" class="tc-link" aria-expanded="@(open ? "true" : "false")" aria-controls="tc-details-@Id(t.TechnologyId)" data-testid="tc-details-toggle"
-                                                    @onclick="() => Toggle(t.TechnologyId)">@(open ? "Hide support details" : "View support details")<span class="visually-hidden"> for @t.DisplayName</span></button>
-                                        </td>
-                                    </tr>
-                                    @if (open)
-                                    {
-                                        <tr class="tc-details-row" id="tc-details-@Id(t.TechnologyId)" data-testid="tc-details-@t.TechnologyId">
-                                            <td colspan="6">
-                                                <dl class="tc-dimensions">
-                                                    @foreach (var (dimension, level) in descriptor?.Dimensions ?? [])
-                                                    {
-                                                        <div><dt>@TechnologySupportRegistry.Label(dimension)</dt><dd><span class="sd-pill sd-pill-@P.Tone(level)">@G.CapabilityLabel(level)</span></dd></div>
-                                                    }
-                                                </dl>
-                                                <p class="tc-detail-text"><strong>Limitations:</strong> @(descriptor?.Limitations ?? "Unknown technology.")</p>
-                                                <p class="tc-detail-text"><strong>Evidence (file names):</strong> @string.Join(", ", t.Evidence)@(t.Files > t.Evidence.Count ? $" (+{t.Files - t.Evidence.Count} more)" : "")</p>
-                                                <details class="tc-detail-text" data-testid="tc-implementation-details"><summary>Technical details</summary><p>Providers: @(descriptor is { ProviderIds.Count: > 0 } ? string.Join(", ", descriptor.ProviderIds) : "None") · <span class="sd-context">@t.TechnologyId</span></p></details>
-                                                <p class="sd-muted tc-detail-text">Runtime observation is separate from source analysis: a technology declared in source is not a verified runtime resource.</p>
-                                            </td>
-                                        </tr>
-                                    }
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </section>
-            }
-        </section>
-
-        @if (_tab == "capabilities")
-        {
-        <section class="tc-section tc-reference" aria-labelledby="tc-reference-h">
-            <h2 id="tc-reference-h">BirkNext capability reference</h2>
-            <p class="sd-muted">What BirkNext can do in general, for every technology it knows — product capability, not findings about this project, and not a sign that the project uses a technology. A supported technology can still need setup before a review can run for this project.</p>
-            <details data-testid="tc-registry" open>
-                <summary>Browse capability reference (@TechnologySupportRegistry.Technologies.Count known technologies)</summary>
-                <div class="tc-reference-options">
-                    @if (source is { Technologies.Count: > 0 }) { <label class="tc-check"><input type="checkbox" @bind="_projectOnly" data-testid="tc-reference-project-only" /> Project technologies only</label> }
-                    <label class="tc-check"><input type="checkbox" @bind="_showProviders" data-testid="tc-reference-show-providers" /> Show implementation details (providers)</label>
-                </div>
-                <div class="tc-filters" data-testid="tc-reference-filters">
-                    <label>Search technologies <input type="search" @bind="_refSearch" @bind:event="oninput" data-testid="tc-reference-search" /></label>
-                    <label>Category <select @bind="_refArea" data-testid="tc-reference-area"><option value="">All</option>@foreach (var area in Enum.GetValues<TechnologyArea>()) { <option value="@area">@P.Area(area)</option> }</select></label>
-                    <label>Capability <select @bind="_refCapability" data-testid="tc-reference-capability"><option value="">Any (overall)</option>@foreach (var d in Enum.GetValues<SupportDimension>()) { <option value="@d">@TechnologySupportRegistry.Label(d)</option> }</select></label>
-                    <label>Support state <select @bind="_refState" data-testid="tc-reference-state"><option value="">All</option><option value="Supported">Supported</option><option value="Partial">Partial</option><option value="None">Detection only / not available</option></select></label>
-                </div>
-                @{ var filtering = !string.IsNullOrWhiteSpace(_refSearch) || _refArea.Length > 0 || _refCapability.Length > 0 || _refState.Length > 0; }
-                @foreach (var area in Enum.GetValues<TechnologyArea>())
-                {
-                    var rows = TechnologySupportRegistry.Matrix(area).Where(t => G.MatchesReference(t, _refSearch, AreaFilter, CapabilityFilter, _refState) && InProjectScope(t, source)).ToList();
-                    if (rows.Count == 0) continue;
-                    <details class="tc-category" data-testid="tc-category-@area" open="@filtering" @key="(area, filtering)">
-                        <summary>@P.Area(area) <span class="sd-context">@rows.Count technolog@(rows.Count == 1 ? "y" : "ies")</span></summary>
-                        <div class="sd-scroll" tabindex="0" role="region" aria-label="@P.Area(area) support">
-                            <table class="tc-matrix">
-                                <thead><tr><th scope="col">Technology</th>@foreach (var d in Enum.GetValues<SupportDimension>()) { <th scope="col">@TechnologySupportRegistry.Label(d)</th> }@if (_showProviders) { <th scope="col">Providers</th> }</tr></thead>
-                                <tbody>
-                                    @foreach (var t in rows)
-                                    {
-                                        <tr data-testid="tc-ref-@t.TechnologyId">
-                                            <th scope="row">@t.DisplayName</th>
-                                            @foreach (var d in Enum.GetValues<SupportDimension>())
-                                            {
-                                                var level = t.Level(d);
-                                                <td class="@(level == SupportLevel.NotApplicable ? "tc-cell-na" : "")">@G.CapabilityLabel(level)</td>
-                                            }
-                                            @if (_showProviders) { <td class="tc-limit" data-testid="tc-reference-providers-cell">@(t.ProviderIds.Count == 0 ? "None" : string.Join(", ", t.ProviderIds))</td> }
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    </details>
-                }
-                @if ((filtering || ProjectOnlyActive(source)) && !TechnologySupportRegistry.Technologies.Any(t => G.MatchesReference(t, _refSearch, AreaFilter, CapabilityFilter, _refState) && InProjectScope(t, source)))
-                {
-                    <p class="sd-empty" role="status" data-testid="tc-reference-empty">No technology matches these filters.</p>
-                }
-            </details>
-        </section>
-        }
-    }
-</div>
+   product-wide support reference is a separate tab.
+   2026-12-15 (DashboardPage job): the page renders through the kit DashboardPage: purpose line, notices, the three views as kit Tabs (links,
+   ?tab=), the review readiness counts as tiles (project view), and the rest as kit dashboard sections with kit tables, tags and disclosures. *@
+<DashboardPage Title="@("Technology & Analysis Coverage")" Language="en" TestIdPrefix="tc" LeadTestId="tc-intro" data-testid="tc-page" Class="tc-page"
+               Purpose="What this project contains, which reviews apply and run now, and BirkNext's analysis coverage."
+               GuideHref="/user-guide#technology-coverage" Loading="@(!State.Loaded)" SkeletonTiles="4" KpiLabel="Review readiness"
+               Notices="@NoticesView" Filters="@TabsView" Kpis="@KpisView" Sections="@SectionsView" />
 
 @code {
     private string _techSearch = "", _techState = "", _techArea = "";
@@ -370,9 +27,11 @@
     private bool _showUnanalyzed;
     /// <summary>The capability reference starts on this project's technologies; turning it off shows every known technology.</summary>
     private bool _projectOnly, _showProviders;
+    private bool _registryOpen = true;
+    private readonly HashSet<TechnologyArea> _openAreas = [];
 
     [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
-    private static readonly (string Id, string Label)[] Tabs = [("project", "Project coverage"), ("detected", "Detected technologies"), ("capabilities", "BirkNext capabilities")];
+    private static readonly (string Id, string Label)[] TabList = [("project", "Project coverage"), ("detected", "Detected technologies"), ("capabilities", "BirkNext capabilities")];
     /// <summary>The open tab from the URL; Project coverage when none (or an unknown one) is named.</summary>
     private string _tab => TabQuery is "detected" or "capabilities" ? TabQuery : "project";
     private string TabHref(string id) => Nav.GetUriWithQueryParameter("tab", id == "project" ? null : id);
@@ -384,6 +43,13 @@
     private TechnologyArea? AreaFilter => Enum.TryParse<TechnologyArea>(_refArea, out var a) ? a : null;
     private SupportDimension? CapabilityFilter => Enum.TryParse<SupportDimension>(_refCapability, out var d) ? d : null;
 
+    private ProjectTechnologyCoverage? Coverage => State.Coverage;
+    private SourceTechnologyCoverage? Source => State.Coverage?.Source;
+    private List<ReviewApplicability?> Evaluated => [.. ReviewCatalog.All.Select(r => State.For(r.ReviewId))];
+
+    /// <summary>The page's support tones («complete», «partial», «muted») as kit colours: never red — a BirkNext limitation is not a project failure.</summary>
+    private static UiColor Color(string tone) => tone switch { "complete" => UiColor.Success, "partial" => UiColor.Warning, _ => UiColor.Neutral };
+
     private bool MatchesDetected(DetectedTechnology t)
     {
         if (_techArea.Length > 0 && t.Area.ToString() != _techArea) return false;
@@ -393,6 +59,7 @@
 
     private void Toggle(string technologyId) { if (!_openTech.Remove(technologyId)) _openTech.Add(technologyId); }
     private static string Id(string technologyId) => technologyId.Replace('.', '-');
+    private void SetAreaOpen(TechnologyArea area, bool open) { if (open) _openAreas.Add(area); else _openAreas.Remove(area); }
 
     /// <summary>Nothing imported (no workspace) and no source snapshot either: the empty state replaces the project report. A source analyzed
     /// on its own in Source Analysis is project data, so its report is shown.</summary>
@@ -413,4 +80,387 @@
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose() => State.Changed -= OnChanged;
+
+    // ── DashboardPage slots ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment? NoticesView => !State.Loaded ? null : __builder =>
+    {
+        @if (State.Profile is null)
+        {
+            <Alert Severity="AlertSeverity.Info" Compact="true"><span data-testid="tc-no-target">No Target Environment selected. Source technology comes from the current source snapshot; runtime reviews and configured integrations need a target.</span></Alert>
+        }
+        @foreach (var notice in Coverage?.Notices ?? [])
+        {
+            <Alert Severity="AlertSeverity.Info" Compact="true"><span role="status" data-testid="tc-notice">@notice</span></Alert>
+        }
+        @if (Coverage is null && State.LoadError is { } loadError)
+        {
+            <Alert Severity="AlertSeverity.Warning" Compact="true"><span role="alert" data-testid="tc-unavailable">@loadError.UserMessage Applicability below uses the target and workspace only.</span></Alert>
+        }
+    };
+
+    /// <summary>Three questions, three tabs (links, ?tab=): this project's coverage (default), its detected technologies, BirkNext's general capabilities.</summary>
+    private RenderFragment? TabsView => !State.Loaded ? null : __builder =>
+    {
+        <Tabs Items="@([.. TabList.Select(t => new Tabs.TabItem(t.Id, t.Label, Href: TabHref(t.Id)))])" Selected="@_tab" Label="Technology and analysis coverage views"
+              TestIdPrefix="tc-tab-" data-testid="tc-tabs" />
+    };
+
+    /// <summary>Review readiness for this project (TechnologyCoverageGuidance.ReadinessCounts over the evaluated reviews): the project view only.</summary>
+    private RenderFragment? KpisView => !State.Loaded || _tab != "project" || _noProject ? null : __builder =>
+    {
+        var counts = G.ReadinessCounts(Evaluated);
+        <MetricGroup Label="Review readiness" Class="ui-dashboard-tiles" data-testid="tc-readiness">
+            @Tile("ready", "Ready to run", counts.Ready, UiColor.Success, "Reviews that fit this project and can run now.")
+            @Tile("need-setup", "Need setup", counts.NeedSetup, UiColor.Warning, "Reviews that fit this project but need configuration or fresh evidence first.")
+            @Tile("partial", "Partial coverage", counts.Partial, UiColor.Info, "Reviews that can run but assess only part of this project.")
+            @Tile("not-applicable", "Not applicable", counts.NotApplicable, UiColor.Neutral, "Reviews that do not fit this project: not a problem.")
+        </MetricGroup>
+    };
+
+    private static RenderFragment Tile(string key, string label, int count, UiColor tone, string help) => __builder =>
+    {
+        <Metric Label="@label" Value="@count.ToString()" Help="@help" Class="@($"ui-dashboard-tile ui-color-{tone.ToString().ToLowerInvariant()}")"
+                data-testid="tc-tile" data-key="@key" data-count="@count" />
+    };
+
+    private RenderFragment? SectionsView => !State.Loaded ? null : _tab switch
+    {
+        "detected" => DetectedSection,
+        "capabilities" => ReferenceSection,
+        _ => _noProject ? NoProjectSection : ProjectSections,
+    };
+
+    // ── Project coverage, nothing imported ──────────────────────────────────────────────────────────────────────────────────────
+    // Coverage is worked out from a project's documents and source, so the page says that once and offers Project Sources — no tiles, scope
+    // line, attention box or per-row actions about a project that does not exist. Reviews that run against the Target Environment alone are
+    // listed, without claiming coverage of a project. Domain-specific rows stay hidden.
+
+    private RenderFragment NoProjectSection => __builder =>
+    {
+        var withoutProject = ReviewCatalog.All.Select(r => (Review: r, A: State.For(r.ReviewId))).ToList();
+        var runnable = withoutProject.Where(x => x.A is { } a && G.Dimensions(a.Status).Readiness == "Ready to run").ToList();
+        var waiting = withoutProject.Where(x => x.A is { } a && a.Status != ApplicabilityStatus.NotApplicable && G.Dimensions(a.Status).Readiness != "Ready to run").ToList();
+        <DashboardSection Title="Project coverage" Id="tc-project" Wide="true" TestId="tc-project">
+            <EmptyState Inline="true" Icon="IconName.FileImport" Title="No project imported yet"
+                        Message="Coverage is worked out from a project's documents and source. Import the project to see which reviews apply." data-testid="tc-no-project">
+                <Actions>
+                    <Button Href="project-import" Variant="ButtonVariant.Primary" data-testid="tc-import-project">Open Prosjektkilder</Button>
+                    <Button Href="demo-projects" Variant="ButtonVariant.Secondary" data-testid="tc-demo-projects">Open Demo Projects</Button>
+                </Actions>
+            </EmptyState>
+            @if (runnable.Count > 0)
+            {
+                <h3 class="tc-subtitle">You can already run these against your Target Environment</h3>
+                <ul class="tc-runnable-list" data-testid="tc-runnable">
+                    @foreach (var (review, a) in runnable)
+                    {
+                        <li data-testid="tc-runnable-@review.ReviewId">
+                            <a href="@review.Route">@review.DisplayName</a> <Tag Color="UiColor.Success" Text="Ready to run" />
+                            <span class="sd-context">@a!.Reason Coverage of the project: not assessed (no project).</span>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (waiting.Count > 0)
+            {
+                <Details Summary="@($"Needs a project or setup ({waiting.Count})")" Class="tc-waiting" data-testid="tc-waiting">
+                    <ul class="tc-runnable-list">
+                        @foreach (var (review, a) in waiting)
+                        {
+                            <li data-testid="tc-waiting-@review.ReviewId"><strong>@review.DisplayName</strong> <span class="sd-context">@a!.Reason</span></li>
+                        }
+                    </ul>
+                </Details>
+            }
+        </DashboardSection>
+    };
+
+    // ── Project coverage ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment ProjectSections => __builder =>
+    {
+        var coverage = Coverage;
+        var source = Source;
+        var evaluated = Evaluated;
+        var groups = G.AttentionGroups(evaluated, source);
+        var actions = ReviewCatalog.All.Where(r => State.For(r.ReviewId)?.Status is ApplicabilityStatus.NeedsConfiguration or ApplicabilityStatus.NeedsRefresh or ApplicabilityStatus.NotEnoughEvidence)
+            .Select(r => G.ReviewAction(r, State.For(r.ReviewId))).OfType<CoverageAction>().DistinctBy(a => a.Href).ToList();
+        var unanalyzed = source is not null && (source.UnsupportedSourceFiles > 0 || G.Unanalyzed(source).Count > 0);
+
+        <DashboardSection Title="Source coverage" TestId="tc-source-coverage">
+            @if (source is not null)
+            {
+                <DescriptionList data-testid="tc-summary" Entries="@([
+                    new("Analyzed as source", source.AnalyzedFiles.ToString(), TestId: "tc-analyzed"),
+                    new("Recognized source files not analyzed", source.UnsupportedSourceFiles.ToString(), TestId: "tc-unsupported-files"),
+                    new("Other files outside source-analysis scope", G.OutsideSourceScope(source).ToString(), TestId: "tc-outside-scope"),
+                    new("Files in archive", source.TotalFiles.ToString(), TestId: "tc-total")])" />
+                <span class="sd-context" data-testid="tc-file-note" title="Build output and dependency folders (bin, obj, node_modules, …) are not counted.">Other files are documents, images and formats Source Analysis does not read; this snapshot does not break them down further.</span>
+            }
+            else { <span class="sd-muted" data-testid="tc-total">No source snapshot analyzed yet.</span> }
+        </DashboardSection>
+
+        <DashboardSection Title="Project coverage" Id="tc-project" TestId="tc-project">
+            <DescriptionList data-testid="tc-project-facts" Entries="@([
+                new("Technologies detected", source?.Technologies.Count.ToString() ?? "—", TestId: "tc-technologies"),
+                new("Project type", G.ProjectProfile(coverage?.DomainExtensions, source?.Technologies.Count ?? 0), TestId: "tc-project-type"),
+                new("Domain extensions", coverage?.DomainExtensions is { Count: > 0 } ext ? string.Join(", ", ext) : "None", TestId: "tc-extensions"),
+                new("Source snapshot", coverage?.SourceArchive ?? "None", Tooltip: coverage?.SourceArchive, TestId: "tc-snapshot")])" />
+            <span class="sd-context" data-testid="tc-source-principle"
+                  title="Other imported packages are not added in. Runtime reviews may also depend on the selected Target Environment.">Scope: one source snapshot — the Target Application's main package when Project Evidence names one, otherwise the newest analyzed snapshot.</span>
+            @if (coverage?.SourceSnapshotId is { } snapshotId)
+            {
+                <Details Summary="Snapshot provenance" Quiet="true" Class="tc-provenance" data-testid="tc-provenance">
+                    <DescriptionList Dense="true" Entries="@ProvenanceEntries(coverage, snapshotId)" />
+                </Details>
+            }
+        </DashboardSection>
+
+        <DashboardSection Title="What needs attention" TestId="tc-attention" Wide="@unanalyzed" Class="tc-attention">
+            @if (groups.SetupRequired.Count == 0 && groups.CoverageLimitations.Count == 0)
+            {
+                <span class="sd-muted" data-testid="tc-attention-none">Nothing needs attention: every applicable review has what it needs.</span>
+            }
+            @if (groups.SetupRequired.Count > 0)
+            {
+                <h3 class="tc-attention-group" data-testid="tc-attention-setup">Setup required</h3>
+                <ul class="tc-attention-list">@foreach (var item in groups.SetupRequired) { <li data-testid="tc-attention-@item.Key">@item.Text</li> }</ul>
+                @if (actions.Count > 0)
+                {
+                    <div class="tc-actions" data-testid="tc-attention-actions">@foreach (var action in actions) { <a class="tc-action" href="@action.Href">@action.Label</a> }</div>
+                }
+            }
+            @if (groups.CoverageLimitations.Count > 0)
+            {
+                <h3 class="tc-attention-group" data-testid="tc-attention-limitations">Coverage limitations</h3>
+                <ul class="tc-attention-list">
+                    @foreach (var item in groups.CoverageLimitations)
+                    {
+                        <li data-testid="tc-attention-@item.Key" class="@(item.Neutral ? "tc-neutral" : "")">
+                            @item.Text
+                            @if (item.Key == "unanalyzed") { <text> · </text><Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _showUnanalyzed = true" data-testid="tc-attention-unanalyzed-open">View files not analyzed</Button> }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (unanalyzed)
+            {
+                <Details Summary="@($"View files not analyzed ({source!.UnsupportedSourceFiles})")" Open="@_showUnanalyzed" OpenChanged="v => _showUnanalyzed = v"
+                         Class="tc-unanalyzed" id="tc-unanalyzed" data-testid="tc-unanalyzed">
+                    <span class="sd-muted" data-testid="tc-unanalyzed-note">BirkNext could not analyze these files. The files themselves are not invalid: this is a tool limitation, not a project finding.</span>
+                    <Table Stacked="true" Caption="Source files not analyzed">
+                        <thead><tr><th scope="col">Files</th><th scope="col">Detected technology</th><th scope="col">Reason</th><th scope="col">Available BirkNext capability</th></tr></thead>
+                        <tbody>
+                            @foreach (var u in G.Unanalyzed(source))
+                            {
+                                <tr data-testid="tc-unanalyzed-@u.Technology.TechnologyId">
+                                    <td data-label="Files"><ul class="tc-files">@foreach (var file in u.Technology.Evidence) { <li><code>@file</code></li> }</ul>@if (u.Technology.Files > u.Technology.Evidence.Count) { <span class="sd-context">+@(u.Technology.Files - u.Technology.Evidence.Count) more file(s) not listed</span> }</td>
+                                    <td data-label="Detected technology">@u.Technology.DisplayName</td>
+                                    <td data-label="Reason">Unsupported language: Source Analysis has no @u.Technology.DisplayName analyzer.</td>
+                                    <td data-label="Available BirkNext capability">@(u.AvailableCapabilities.Count > 0 ? string.Join(", ", u.AvailableCapabilities) : "Detection only")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </Table>
+                </Details>
+            }
+        </DashboardSection>
+
+        <DashboardSection Title="Reviews for this project" Wide="true" TestId="tc-reviews-section">
+            @if (groups.NotApplicable.Count > 0)
+            {
+                <span class="sd-muted tc-neutral" data-testid="tc-attention-not-applicable">Not applicable: @groups.NotApplicable[0].Text. This is not a problem — the review simply does not fit this project.</span>
+            }
+            <span class="sd-context" title="Not applicable, unsupported and not-enough-evidence reviews are coverage gaps, not low quality.">Applicability: does the review fit. Readiness: can it run now. Coverage: how much it can assess.</span>
+            <Table Stacked="true" Caption="Review applicability" data-testid="tc-reviews">
+                <thead><tr><th scope="col">Review</th><th scope="col">Applicability</th><th scope="col">Readiness</th><th scope="col">Capability coverage</th><th scope="col">Why</th><th scope="col">Next action</th></tr></thead>
+                <tbody>
+                    @foreach (var review in ReviewCatalog.All)
+                    {
+                        var a = State.For(review.ReviewId);
+                        var next = G.ReviewAction(review, a);
+                        var dims = a is null ? null : G.Dimensions(a.Status);
+                        <tr data-testid="tc-review-@review.ReviewId" data-status="@a?.Status">
+                            <th scope="row"><a href="@review.Route">@review.DisplayName</a><span class="sd-context">@review.Purpose</span></th>
+                            <td data-label="Applicability" data-testid="tc-review-applicability">@if (dims is not null) { <Tag Color="@(dims.Applicability == "Applicable" ? UiColor.Success : UiColor.Neutral)" Text="@dims.Applicability" /> }</td>
+                            <td data-label="Readiness" data-testid="tc-review-readiness">@if (dims is not null) { <Tag Color="@(dims.Readiness == "Ready to run" ? UiColor.Success : dims.Readiness == "—" || dims.Readiness.StartsWith("Not supported") ? UiColor.Neutral : UiColor.Warning)" Text="@dims.Readiness" Title="@ScoreSemantics.Label(a!.Status)" /> }</td>
+                            <td data-label="Coverage" data-testid="tc-review-coverage">@if (dims is not null) { @(dims.Coverage) }</td>
+                            <td data-label="Why">@a?.Reason
+                                @if (review.ReviewId == "source-analysis" && source is not null && G.SourceAnalysisSplit(source) is { } split && (split.Analyzed.Count > 0 || split.DetectionOnly.Count > 0))
+                                {
+                                    <dl class="tc-split" data-testid="tc-source-split">
+                                        @if (split.Analyzed.Count > 0) { <div><dt>Analyzed</dt><dd>@string.Join(", ", split.Analyzed)</dd></div> }
+                                        @if (split.DetectionOnly.Count > 0) { <div><dt>Detection only</dt><dd>@string.Join(", ", split.DetectionOnly)</dd></div> }
+                                    </dl>
+                                }
+                            </td>
+                            <td data-label="Next action">
+                                @if (next is not null) { <a class="tc-action" href="@next.Href" data-testid="tc-review-action">@next.Label<span class="ui-visually-hidden"> for @review.DisplayName</span></a> }
+                                else if (!string.IsNullOrWhiteSpace(a?.Action)) { <span class="sd-muted">@(a!.Status == ApplicabilityStatus.NotApplicable && !a.Action.StartsWith("Optional", StringComparison.Ordinal) ? "Optional: " + a.Action : a.Action)</span> }
+                                else { <span class="sd-muted">—</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </Table>
+        </DashboardSection>
+    };
+
+    private static IReadOnlyList<DescriptionList.Entry> ProvenanceEntries(ProjectTechnologyCoverage coverage, Guid snapshotId)
+    {
+        var entries = new List<DescriptionList.Entry> { new("Archive", coverage.SourceArchive ?? ""), new("Snapshot id", snapshotId.ToString(), Mono: true) };
+        if (coverage.AnalyzedAt is { } analyzedAt) entries.Add(new("Analyzed", analyzedAt.ToLocalTime().ToString("g")));
+        entries.Add(new("Environment", coverage.EnvironmentId));
+        return entries;
+    }
+
+    // ── Detected technologies ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment DetectedSection => __builder =>
+    {
+        var coverage = Coverage;
+        var source = Source;
+        <DashboardSection Title="Detected technologies" Id="tc-detected-section" Wide="true" TestId="tc-detected-section">
+            @if (source is null || source.Technologies.Count == 0)
+            {
+                <EmptyState Inline="true" Icon="IconName.Funnel" data-testid="tc-no-technologies"
+                            Title="@(_noProject ? "No project imported yet." : source is null ? "Analyze the project's source in Source Analysis to see its technologies." : "No technology BirkNext recognises was found in the analyzed archive.")">
+                    <Actions>
+                        @if (_noProject) { <Button Href="project-import" Variant="ButtonVariant.Secondary">Open Prosjektkilder</Button> }
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <span class="sd-context" title="Evidence is how it was found in source, not that it was verified at runtime. Detection only is a BirkNext limitation, not a project problem.">Evidence: how it was found in source. BirkNext support: how much BirkNext can do with it.</span>
+                <div class="tc-filters" data-testid="tc-detected-filters">
+                    <SearchInput Label="Search technologies" ShowLabel="true" Value="@_techSearch" ValueChanged="v => _techSearch = v" data-testid="tc-detected-search" />
+                    <Select Label="Support (filter)" TestId="tc-detected-state" Value="@_techState" ValueChanged="v => _techState = v">
+                        <option value="">All</option><option value="Supported">Supported</option><option value="Partial">Partial</option><option value="None">Detection only</option>
+                    </Select>
+                    <Select Label="Category (filter)" TestId="tc-detected-area" Value="@_techArea" ValueChanged="v => _techArea = v">
+                        <option value="">All</option>
+                        @foreach (var area in source.Technologies.Select(t => t.Area).Distinct().Order()) { <option value="@area">@P.Area(area)</option> }
+                    </Select>
+                </div>
+                var shown = source.Technologies.Where(MatchesDetected).OrderBy(t => t.Area).ToList();
+                <span class="sd-muted" role="status" data-testid="tc-detected-count">Showing @shown.Count of @source.Technologies.Count detected technologies.</span>
+                <Table Stacked="true" Caption="Detected technologies" data-testid="tc-detected">
+                    <thead><tr><th scope="col">Technology</th><th scope="col">Evidence</th><th scope="col">BirkNext support</th><th scope="col">What works</th><th scope="col">Main limitation</th><th scope="col">Next action</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in shown)
+                        {
+                            var descriptor = TechnologySupportRegistry.Find(t.TechnologyId);
+                            var overall = descriptor?.Overall ?? SupportLevel.Unsupported;
+                            var action = G.TechnologyAction(t, descriptor, coverage?.SourceSnapshotId);
+                            var open = _openTech.Contains(t.TechnologyId);
+                            var technologyId = t.TechnologyId;
+                            <tr data-testid="tc-tech-@t.TechnologyId" data-overall="@descriptor?.Overall">
+                                <th scope="row">
+                                    @if (t.TechnologyId == "iac.terraform") { <a href="source-analysis?area=quality-evidence&view=infrastructure" data-testid="tc-terraform-source-analysis">@t.DisplayName</a> }
+                                    else { @t.DisplayName }
+                                    <span class="sd-context">@P.Area(t.Area)</span>
+                                </th>
+                                <td data-label="Evidence" data-testid="tc-evidence">@G.Evidence(t.Confidence)<span class="sd-context">@t.Files file(s)</span></td>
+                                <td data-label="BirkNext support"><Tag Color="@Color(P.Tone(overall))" Text="@G.ProjectSupport(overall)" data-testid="tc-overall" /></td>
+                                <td data-label="What works" class="tc-limit" data-testid="tc-what-works">@G.WhatWorks(descriptor)</td>
+                                <td data-label="Main limitation" class="tc-limit">@G.MainLimitation(descriptor)</td>
+                                <td data-label="Next action">
+                                    @if (action is not null) { <a class="tc-action" href="@action.Href">@action.Label<span class="ui-visually-hidden"> for @t.DisplayName</span></a><br /> }
+                                    else { <span class="sd-muted" data-testid="tc-no-action">@G.NoActionText(t, descriptor)</span><br /> }
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => Toggle(technologyId)" aria-expanded="@(open ? "true" : "false")"
+                                            aria-controls="@($"tc-details-{Id(technologyId)}")" data-testid="tc-details-toggle">@(open ? "Hide support details" : "View support details")<span class="ui-visually-hidden"> for @t.DisplayName</span></Button>
+                                </td>
+                            </tr>
+                            @if (open)
+                            {
+                                <tr class="tc-details-row" id="tc-details-@Id(t.TechnologyId)" data-testid="tc-details-@t.TechnologyId">
+                                    <td colspan="6">
+                                        <dl class="tc-dimensions">
+                                            @foreach (var (dimension, level) in descriptor?.Dimensions ?? [])
+                                            {
+                                                <div><dt>@TechnologySupportRegistry.Label(dimension)</dt><dd><Tag Color="@Color(P.Tone(level))" Text="@G.CapabilityLabel(level)" /></dd></div>
+                                            }
+                                        </dl>
+                                        <DescriptionList Dense="true" Entries="@([
+                                            new("Limitations", descriptor?.Limitations ?? "Unknown technology."),
+                                            new("Evidence (file names)", string.Join(", ", t.Evidence) + (t.Files > t.Evidence.Count ? $" (+{t.Files - t.Evidence.Count} more)" : ""))])" />
+                                        <Details Summary="Technical details" Quiet="true" data-testid="tc-implementation-details">
+                                            <span>Providers: @(descriptor is { ProviderIds.Count: > 0 } ? string.Join(", ", descriptor.ProviderIds) : "None") · <span class="sd-context">@t.TechnologyId</span></span>
+                                        </Details>
+                                        <span class="sd-muted">Runtime observation is separate from source analysis: a technology declared in source is not a verified runtime resource.</span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </Table>
+            }
+        </DashboardSection>
+    };
+
+    // ── BirkNext capability reference ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment ReferenceSection => __builder =>
+    {
+        var source = Source;
+        var filtering = !string.IsNullOrWhiteSpace(_refSearch) || _refArea.Length > 0 || _refCapability.Length > 0 || _refState.Length > 0;
+        <DashboardSection Title="BirkNext capability reference" Id="tc-reference" Wide="true" TestId="tc-reference" Class="tc-reference">
+            <span class="sd-context" title="A supported technology can still need setup before a review can run for this project.">What BirkNext can do for every technology it knows: product capability, not findings about this project.</span>
+            <Details Summary="@($"Browse capability reference ({TechnologySupportRegistry.Technologies.Count} known technologies)")" Open="@_registryOpen" OpenChanged="v => _registryOpen = v"
+                     data-testid="tc-registry">
+                <div class="tc-reference-options">
+                    @if (source is { Technologies.Count: > 0 }) { <Checkbox Label="Project technologies only" TestId="tc-reference-project-only" Checked="@_projectOnly" CheckedChanged="v => _projectOnly = v" /> }
+                    <Checkbox Label="Show implementation details (providers)" TestId="tc-reference-show-providers" Checked="@_showProviders" CheckedChanged="v => _showProviders = v" />
+                </div>
+                <div class="tc-filters" data-testid="tc-reference-filters">
+                    <SearchInput Label="Search technologies" ShowLabel="true" Value="@_refSearch" ValueChanged="v => _refSearch = v" data-testid="tc-reference-search" />
+                    <Select Label="Category (filter)" TestId="tc-reference-area" Value="@_refArea" ValueChanged="v => _refArea = v">
+                        <option value="">All</option>
+                        @foreach (var area in Enum.GetValues<TechnologyArea>()) { <option value="@area">@P.Area(area)</option> }
+                    </Select>
+                    <Select Label="Capability (filter)" TestId="tc-reference-capability" Value="@_refCapability" ValueChanged="v => _refCapability = v">
+                        <option value="">Any (overall)</option>
+                        @foreach (var d in Enum.GetValues<SupportDimension>()) { <option value="@d">@TechnologySupportRegistry.Label(d)</option> }
+                    </Select>
+                    <Select Label="Support state (filter)" TestId="tc-reference-state" Value="@_refState" ValueChanged="v => _refState = v">
+                        <option value="">All</option><option value="Supported">Supported</option><option value="Partial">Partial</option><option value="None">Detection only / not available</option>
+                    </Select>
+                </div>
+                @foreach (var area in Enum.GetValues<TechnologyArea>())
+                {
+                    var rows = TechnologySupportRegistry.Matrix(area).Where(t => G.MatchesReference(t, _refSearch, AreaFilter, CapabilityFilter, _refState) && InProjectScope(t, source)).ToList();
+                    if (rows.Count == 0) continue;
+                    var category = area;
+                    <Details @key="(area, filtering)" Open="@(filtering || _openAreas.Contains(area))" OpenChanged="v => SetAreaOpen(category, v)" Class="tc-category" data-testid="@($"tc-category-{area}")">
+                        <SummaryContent>@P.Area(area) <span class="sd-context">@rows.Count technolog@(rows.Count == 1 ? "y" : "ies")</span></SummaryContent>
+                        <ChildContent>
+                            <Table Compact="true" Caption="@($"{P.Area(area)} support")" Class="tc-matrix-wrap">
+                                <thead><tr><th scope="col">Technology</th>@foreach (var d in Enum.GetValues<SupportDimension>()) { <th scope="col">@TechnologySupportRegistry.Label(d)</th> }@if (_showProviders) { <th scope="col">Providers</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var t in rows)
+                                    {
+                                        <tr data-testid="tc-ref-@t.TechnologyId">
+                                            <th scope="row">@t.DisplayName</th>
+                                            @foreach (var d in Enum.GetValues<SupportDimension>())
+                                            {
+                                                var level = t.Level(d);
+                                                <td class="@(level == SupportLevel.NotApplicable ? "tc-cell-na" : "")">@G.CapabilityLabel(level)</td>
+                                            }
+                                            @if (_showProviders) { <td class="tc-limit" data-testid="tc-reference-providers-cell">@(t.ProviderIds.Count == 0 ? "None" : string.Join(", ", t.ProviderIds))</td> }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </Table>
+                        </ChildContent>
+                    </Details>
+                }
+                @if ((filtering || ProjectOnlyActive(source)) && !TechnologySupportRegistry.Technologies.Any(t => G.MatchesReference(t, _refSearch, AreaFilter, CapabilityFilter, _refState) && InProjectScope(t, source)))
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Funnel" Title="No technology matches these filters." role="status" data-testid="tc-reference-empty" />
+                }
+            </Details>
+        </DashboardSection>
+    };
 }

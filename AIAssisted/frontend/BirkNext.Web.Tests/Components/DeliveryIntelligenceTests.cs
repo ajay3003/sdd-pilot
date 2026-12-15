@@ -174,7 +174,7 @@ public sealed class DeliveryIntelligenceTests : BunitContext
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo($"delivery-overview?project={ProjectId}&work=All");
         var page = Render<BirkNext.Web.Pages.DeliveryOverview>();
-        page.WaitForAssertion(() => page.Find("[data-testid=dd-attention-required]"));
+        page.WaitForAssertion(() => page.Find("[data-testid=dov-attention]"));
 
         page.FindAll("[data-testid=dlr-workspace]").Should().BeEmpty("tasks are only in Technical details");
         page.FindAll("[data-testid=dws-split], .dws-split").Should().BeEmpty("no permanent narrow split panel");
@@ -229,11 +229,11 @@ public sealed class DeliveryIntelligenceTests : BunitContext
         Services.GetRequiredService<NavigationManager>().NavigateTo($"delivery-overview?project={ProjectId}");
         var page = Render<BirkNext.Web.Pages.DeliveryOverview>();
 
-        page.WaitForAssertion(() => page.Find("[data-testid=do-load-error]").TextContent.Should().Contain("not reachable"));
+        page.WaitForAssertion(() => page.Find("[data-testid=dov-error]").TextContent.Should().Contain("not reachable"));
         page.FindAll("[data-testid=dd-kpi]").Should().BeEmpty();
         page.FindAll("[data-testid=do-no-project]").Should().BeEmpty("a failed read is not an empty project list");
         api.ProjectsError = null;
-        page.Find("[data-testid=do-load-error-retry]").Click();
+        page.Find("[data-testid=dov-retry]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=dd-kpi][data-key=features]"));
     }
 

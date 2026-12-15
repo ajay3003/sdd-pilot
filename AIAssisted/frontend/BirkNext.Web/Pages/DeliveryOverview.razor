@@ -14,199 +14,17 @@
    newest snapshot) states — never current BirkNext workspace state and never a status the evidence does not state. A feature opens in the
    same feature explorer the report uses (?feature=), so project, report and filters are kept when going back. *@
 <PageTitle>Delivery Overview</PageTitle>
-<div class="do-page" data-testid="delivery-overview">
-    <header class="do-head" data-testid="do-header">
-        <div class="do-title-row"><h1>Delivery Overview</h1><DeliveryRolePicker Role="_role" OnChange="SetRoleAsync" TestId="do-role" /></div>
-        <p class="do-lead" data-testid="do-lead">Where delivery stands now: features, verified completion, risks and what needs a decision.</p>
-        <p class="do-clarify do-muted" data-testid="do-checklist-clarification">Task checklist progress reflects source checkboxes, not verified implementation or QA completion.
-            <span class="dd-info" tabindex="0" title="@ChecklistHelp" aria-label="@ChecklistHelp">ⓘ</span></p>
-        @if (_view is { } summaryView)
-        {
-            <p class="do-context" role="status" data-testid="do-context">Current snapshot: <strong>@summaryView.Source.SnapshotLabel</strong> · @summaryView.Items.Count feature@(summaryView.Items.Count == 1 ? "" : "s")@(Scoped ? " in this scope" : "")</p>
-        }
-    </header>
-
-    @if (!_loaded) { <InlineLoading Text="Loading delivery projects…" /> }
-    else if (_error is not null) { <LoadError Title="Delivery projects could not be loaded" Message="@_error" OnRetry="RetryProjectsAsync" TestId="do-load-error" /> }
-    else if (_projects.Count == 0)
-    {
-        <section class="do-card" data-testid="do-no-project">
-            <h2>No delivery project yet</h2>
-            <p>Create a delivery project and import a snapshot (ZIP or Azure DevOps) in <a href="delivery-reporting">Delivery Reports</a>.</p>
-        </section>
-    }
-    else
-    {
-        <div class="do-toolbar">
-            <label class="do-field"><span>Delivery project</span>
-                <select data-testid="do-project" value="@_projectId" @onchange="OnProjectChanged">
-                    @foreach (var p in _projects) { <option value="@p.Id">@p.Name</option> }
-                </select>
-            </label>
-        </div>
-
-        @if (_loadingProject) { <InlineLoading Text="Loading the backlog…" /> }
-        else if (_view is null)
-        {
-            <section class="do-card" data-testid="do-no-snapshot">
-                <h2>No snapshot imported</h2>
-                <p>Import a repository snapshot for this project in <a href="@BirkNext.Web.Services.DeliveryReportingPresentation.SnapshotsHref(_projectId)" data-testid="do-manage-snapshots">Delivery Snapshots</a>.</p>
-            </section>
-        }
-        else if (_report is not null && FeatureQuery is { Length: > 0 } feature && _report.Stories.Any(s => s.FeatureKey == feature))
-        {
-            <BirkNext.Web.Components.DeliveryFeatureExplorer @key="_report.ReportId" Report="_report" ProjectName="@(_projects.FirstOrDefault(p => p.Id == _projectId)?.Name ?? "")"
-                OpenFeatureKey="@feature" OnClose="CloseFeature" />
-        }
-        else
-        {
-            var view = _view;
-            var header = DeliveryDashboard.Header(view, _report, _projects.FirstOrDefault(p => p.Id == _projectId)?.Name ?? "");
-            <section class="dd-header" data-testid="dd-header" aria-label="Comparison context">
-                <h2 class="dd-title">@header.Title</h2>
-                <dl class="dd-context">
-                    <div><dt>Source</dt><dd data-testid="dd-scope-source">@SourceSummary()</dd></div>
-                    <div><dt>Functional scope</dt><dd data-testid="dd-scope-scope">@(SelectedScopeName() ?? "All functional scopes")</dd></div>
-                    @if (_module.Length > 0) { <div><dt>Module</dt><dd data-testid="dd-scope-module">@ModuleLabel(_module)</dd></div> }
-                    <div><dt>Current snapshot</dt><dd data-testid="dd-current-label">@header.CurrentLabel</dd></div>
-                    @if (header.BaselineLabel is { } baseline) { <div><dt>Baseline</dt><dd>@baseline</dd></div> }
-                    <div><dt>Coverage</dt><dd data-testid="dd-coverage">@header.Coverage</dd></div>
-                </dl>
-                <p class="dd-badges">
-                    @if (header.SameDay) { <span class="dd-badge dd-tone-review" data-testid="dd-same-day"><span aria-hidden="true">◷ </span>Same-day comparison</span> }
-                    @if (header.OrderUnconfirmed) { <span class="dd-badge dd-tone-review" data-testid="dd-order" title="Both snapshots have the same effective date; which one is later cannot be confirmed from dates.">Order not confirmable from dates</span> }
-                </p>
-                <p class="do-muted do-source" data-testid="do-source">
-                    @(view.Source.Kind == "report" ? $"From report {view.Source.WeekLabel}" : "From the newest snapshot (no report yet)") ·
-                    current snapshot “@view.Source.SnapshotLabel” of @P.Day(view.Source.EffectiveAt) · <span data-testid="do-provenance">@DeliveryBacklog.Provenance(view.Source)</span>
-                </p>
-            </section>
-
-            @* Sections instead of one long page: the dashboard first; features, risks and the technical work-item explorer on request. *@
-            <nav class="dd-section-nav" aria-label="Delivery Overview sections" data-testid="do-sections">
-                <a href="@Url(section: "overview")" aria-current="@(Section == "overview" ? "page" : null)" data-testid="do-section-overview">Overview</a>
-                <a href="@Url(section: "features")" aria-current="@(Section == "features" ? "page" : null)" data-testid="do-section-features">Features <span class="do-muted">(@view.Items.Count)</span></a>
-                <a href="@Url(section: "risks")" aria-current="@(Section == "risks" ? "page" : null)" data-testid="do-section-risks">Risks &amp; quality@(AttentionEntries(view).Count > 0 ? $" ({AttentionEntries(view).Sum(e => e.Key is "evidence" or "limitations" ? 0 : e.Count)})" : "")</a>
-                <a class="dd-nav-advanced" href="@Url(section: "technical")" aria-current="@(Section == "technical" ? "page" : null)" data-testid="do-section-technical">Technical details</a>
-            </nav>
-
-            <section class="do-filters" aria-label="Scope and filters" data-testid="do-filters">
-                <div class="do-toolbar" role="group" aria-label="Scope the overview">
-                    @if (Section is "features" or "technical")
-                    {
-                        <label class="do-field"><span>Search</span><input type="search" data-testid="do-search" @bind="_search" @bind:event="oninput" @bind:after="WriteUrl" placeholder="Feature or module" /></label>
-                    }
-                    @if (Modules.Count > 1 || _module.Length > 0)
-                    {
-                        <label class="do-field"><span>Module</span>
-                            @* The module is in the address (shareable links): the shared combobox, without following the workspace. *@
-                            <BirkNext.Web.Components.ModuleCombobox TestId="do-module" Modules="@([.. Modules.Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(m, ModuleLabel(m)))])" Value="@_module"
-                                ValueChanged="@(v => OnModuleChanged(new ChangeEventArgs { Value = v }))" /></label>
-                    }
-                    <label class="do-field"><span>Work type <span class="dd-info" tabindex="0" title="@WorkHelp" aria-label="@WorkHelp">ⓘ</span></span>
-                        <select data-testid="do-work" value="@_work" @onchange="OnWorkChanged">
-                            <option value="@nameof(DeliveryWorkType.NonTechnical)">Non-technical</option>
-                            <option value="@nameof(DeliveryWorkType.Technical)">Technical</option>
-                            <option value="@nameof(DeliveryWorkType.All)">All work</option>
-                        </select></label>
-                    @if (Section is "features" or "technical")
-                    {
-                        <label class="do-field"><span>Delivery status</span>
-                            <select data-testid="do-filter" value="@_status" @onchange="OnStateChanged">
-                                <option value="@AllFilter">All statuses</option>
-                                @foreach (var st in Enum.GetValues<BacklogStatus>().Where(x => !DeliveryBacklog.NotFromSnapshots(x))) { <option value="@st">@DeliveryBacklog.Label(st)</option> }
-                            </select></label>
-                        <label class="do-field"><span>Attention</span>
-                            <select data-testid="do-attention" value="@_attention" @onchange="OnAttentionChanged">
-                                <option value="@AllFilter">All features</option>
-                                <option value="attention">Needs attention</option>
-                                <option value="open">Has open tasks</option>
-                            </select></label>
-                    }
-                </div>
-                @* Evidence source, functional scope and quality category are less frequent: one click away, open while any is applied. *@
-                <details class="do-more-filters" data-testid="do-more-filters" open="@(_source is not null || _scope is not null || _quality is not null)">
-                    <summary>Source, functional scope and quality category</summary>
-                    <div class="do-toolbar">
-                        <label class="do-field"><span>Source <span class="dd-info" tabindex="0" title="@CanonicalScopeText.SourceHelp" aria-label="@CanonicalScopeText.SourceHelp">ⓘ</span></span>
-                            <select data-testid="do-source-filter" value="@(_source ?? "")" @onchange="OnSourceChanged">
-                                <option value="">All sources@(SourceOptions.Count > 1 ? $" ({SourceOptions.Count} evidence sources)" : "")</option>
-                                @foreach (var s in SourceOptions) { <option value="@s.Id" title="@s.Provenance">@s.Name (@SourceCount(s))</option> }
-                                @if (_source is { } src && SourceOptions.All(o => o.Id != src)) { <option value="@src">Unavailable source</option> }
-                            </select></label>
-                        <label class="do-field"><span>Functional scope <span class="dd-info" tabindex="0" title="@CanonicalScopeText.FunctionalScopeHelp" aria-label="@CanonicalScopeText.FunctionalScopeHelp">ⓘ</span></span>
-                            <select data-testid="do-scope-filter" value="@(_scope ?? "")" @onchange="OnScopeChanged">
-                                <option value="">All functional scopes</option>
-                                @foreach (var g in ScopeOptions.GroupBy(o => o.Kind))
-                                {
-                                    <optgroup label="@CanonicalScopeText.KindLabel(g.Key)">
-                                        @foreach (var o in g) { <option value="@o.Id" title="@o.Detail">@o.Name (@o.CurrentFeatures)</option> }
-                                    </optgroup>
-                                }
-                                @if (_scope is { } sc && ScopeOptions.All(o => o.Id != sc)) { <option value="@sc">Unavailable scope</option> }
-                            </select></label>
-                        @if (_work != nameof(DeliveryWorkType.Technical))
-                        {
-                            <label class="do-field"><span>Quality category</span>
-                                <select data-testid="do-quality" value="@(_quality ?? "")" @onchange="OnQualityChanged">
-                                    <option value="">All categories</option>
-                                    @foreach (var q in FunctionalQualityClassifier.NonTechnicalCategories) { <option value="@q">@FunctionalQualityClassifier.Label(q)@QualityCount(q)</option> }
-                                </select></label>
-                        }
-                    </div>
-                </details>
-                @if (_scopeView?.WorkSummary is { } ws)
-                {
-                    <p class="do-showing" role="status" data-testid="do-showing">
-                        <strong>Showing: @WorkLabel delivery · @ws.Shown of @ws.Total features</strong>
-                        @if (_work != nameof(DeliveryWorkType.Technical) && ws.ByCategory.Where(c => c.Key != QualityCategory.Technical).OrderByDescending(c => c.Value).ToList() is { Count: > 0 } cats)
-                        {
-                            <span class="do-muted" data-testid="do-categories"> · @string.Join(" · ", cats.Select(c => $"{FunctionalQualityClassifier.Label(c.Key)} {c.Value}"))</span>
-                        }
-                        @if (_work == nameof(DeliveryWorkType.NonTechnical) && ws.Technical > 0) { <span class="do-muted"> · @ws.Technical technical feature@(ws.Technical == 1 ? "" : "s") hidden</span> }
-                    </p>
-                }
-                @if (AnyFilter)
-                {
-                    <p class="do-chips" data-testid="do-chips">
-                        @if (_source is not null) { <button type="button" class="do-chip" data-testid="do-chip-source" aria-label="Clear source" @onclick="ClearSource">Source: @SourceName() <span aria-hidden="true">×</span></button> }
-                        @if (_scope is not null) { <button type="button" class="do-chip" data-testid="do-chip-scope" aria-label="Clear functional scope" @onclick="ClearScope">Scope: @(SelectedScopeName() ?? "unavailable") <span aria-hidden="true">×</span></button> }
-                        @if (_module.Length > 0) { <button type="button" class="do-chip" aria-label="Clear module" @onclick="ClearModule">Module: @ModuleLabel(_module) <span aria-hidden="true">×</span></button> }
-                        <button type="button" class="do-clear" data-testid="do-clear-filters" @onclick="ClearFilters">Clear filters</button>
-                    </p>
-                }
-                @foreach (var invalid in _scopeView?.InvalidFilters ?? []) { <p class="do-notice" role="alert" data-testid="do-invalid-filter">@invalid</p> }
-                @foreach (var notice in _scopeView?.Notices ?? []) { <p class="do-notice" role="status" data-testid="do-scope-notice">@notice</p> }
-                @if (_scopeError is { } scopeError) { <p class="do-notice" role="alert" data-testid="do-scope-error">@scopeError</p> }
-                @if (_scopeView?.InterpretationNote is { } interpretationNote) { <p class="do-muted" data-testid="do-interpretation-note">@interpretationNote</p> }
-            </section>
-
-            @if ((Scoped || Work.IsActive) && view.Items.Count == 0)
-            {
-                <section class="do-card do-empty-scope" data-testid="do-empty-scope" role="status">
-                    <h3 class="dd-card-h">No Delivery features match this Source + Functional scope.</h3>
-                    <p class="do-chips">
-                        @if (_scope is not null) { <button type="button" class="do-clear" data-testid="do-clear-scope" @onclick="ClearScope">Clear functional scope</button> }
-                        @if (_source is not null) { <button type="button" class="do-clear" data-testid="do-clear-source" @onclick="ClearSource">Clear source</button> }
-                        @if (_module.Length > 0) { <button type="button" class="do-clear" @onclick="ClearModule">Clear module</button> }
-                        @if (_work == nameof(DeliveryWorkType.NonTechnical) && _scopeView?.WorkSummary is { Technical: > 0 } hidden)
-                        {
-                            <button type="button" class="do-clear" data-testid="do-show-all-work" @onclick="ShowAllWork">Show all work (@hidden.Technical technical)</button>
-                        }
-                    </p>
-                </section>
-            }
-
-            @switch (Section)
-            {
-                case "features": @FeaturesSection(view) break;
-                case "risks": @RisksSection(view) break;
-                case "technical": @TechnicalSection(view) break;
-                default: @OverviewSection(view) break;
-            }
-        }
-    }
-</div>
+@* 2026-12-15 (DashboardPage job): the page renders through the kit DashboardPage (AIAssisted/docs/dashboard-inventory.md): title row with the
+   «View as» role and refresh; one purpose line; the comparison context and the scope filters; the figures (kit Metric tiles, one data model:
+   DeliveryDashboard.Current); «Needs attention» (DeliveryIntelligence.AttentionRequired, at most five); the sections as kit cards. *@
+<DashboardPage Title="Delivery Overview" Language="en" TestIdPrefix="dov" LeadTestId="do-lead" data-testid="delivery-overview"
+               Purpose="Where delivery stands now: features, verified completion, risks and what needs a decision."
+               GuideHref="/user-guide#delivery-overview" UpdatedAt="@_updatedAt" OnRefresh="RetryProjectsAsync" Refreshing="@(!_loaded || _loadingProject)"
+               Loading="@(!_loaded || _loadingProject)" SkeletonTiles="7" KpiLabel="Current delivery state"
+               Error="@(_error is null ? null : $"Delivery projects could not be loaded: {_error}")"
+               TitleActions="@RoleView" Notices="@NoticesView" Filters="@FiltersView" Empty="@EmptyView"
+               Kpis="@KpisView" Attention="@AttentionItems" AttentionAllHref="@(_projectId is null ? null : Url(section: "risks"))" AttentionTitle="Attention required"
+               Sections="@SectionsView" ChildContent="@ExplorerView" />
 
 @code {
     // ── Sections (NEXT53): Overview dashboard · Features · Risks & quality · Technical details (advanced) ─────────────────────────────
@@ -277,158 +95,400 @@
         return url;
     }
 
-    private RenderFragment OverviewSection(DeliveryBacklogView view) => __builder =>
+    // ── DashboardPage slots (2026-12-15). Each slot is null when it has nothing to show, so the template never renders an empty part. ──
+
+    private DateTimeOffset? _updatedAt;
+    private bool _moreOpen;
+
+    /// <summary>A feature opened from a card (?feature=): the feature explorer replaces the dashboard.</summary>
+    private bool FeatureOpen => _report is not null && FeatureQuery is { Length: > 0 } feature && _report.Stories.Any(s => s.FeatureKey == feature);
+    /// <summary>The dashboard has a backlog to show (a project, its snapshot read, no feature explorer open).</summary>
+    private bool Showing => _loaded && _error is null && !_loadingProject && _view is not null && !FeatureOpen;
+
+    private static UiColor Tone(DeliveryDashboardTone tone) => tone switch
     {
-        <h3 class="dd-h" id="dd-current-h">Current delivery state</h3>
-        <DeliveryKpiGrid Kpis="DeliveryDashboard.Current(view)" Label="Current delivery state" />
+        DeliveryDashboardTone.Ready => UiColor.Success,
+        DeliveryDashboardTone.Progress => UiColor.Info,
+        DeliveryDashboardTone.Change => UiColor.Brand1,
+        DeliveryDashboardTone.Review => UiColor.Warning,
+        DeliveryDashboardTone.Blocker => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
 
-        <div class="dd-grid">
-            <DeliveryAttentionRequired Entries="AttentionEntries(view)" Href="AttentionHref" />
-            <section class="dd-card" aria-labelledby="dd-status-h" data-testid="dd-status">
-                <h3 class="dd-card-h" id="dd-status-h">Feature status</h3>
-                <DeliveryBarChart Bars="DeliveryDashboard.FeatureStatus(view)" TestId="dd-status-bar" Label="Features by delivery status" Empty="No features in this scope." />
-                <p class="do-muted dd-note">From task checkboxes and explicit status lines only — no workflow state is inferred; none of these is verified completion.</p>
-            </section>
-        </div>
+    /// <summary>The delivery bars as kit bar-chart items (kit tones; a net change keeps its «+»).</summary>
+    private static IReadOnlyList<BarChartItem> Bars(IReadOnlyList<DeliveryBar> bars, bool signed = false) =>
+        [.. bars.Select(b => new BarChartItem(b.Key, b.Label, b.Value, Tone(b.Tone), b.Info) { ValueText = b.ValueText ?? (signed && b.Value > 0 ? $"+{b.Value}" : null) })];
 
-        <div class="dd-grid">
-            @{ var total = view.Items.Sum(i => i.TasksTotal); var done = view.Items.Sum(i => i.TasksCompleted); }
-            <section class="dd-card" aria-labelledby="dd-module-h" data-testid="dd-module-progress">
-                <h3 class="dd-card-h" id="dd-module-h">Task checklist by module</h3>
-                <DeliveryBarChart Bars="DeliveryIntelligence.ModuleProgress(view)" TestId="dd-module-bar" Label="Checked tasks by module" Percent="true" Empty="No tasks.md checkboxes in this scope." />
-                <p class="do-muted dd-note" data-testid="dd-checklist-note">@(total == 0 ? "No tasks.md checkboxes in this snapshot." : $"{done} of {total} tasks checked overall ({100 * done / total}%).") @DeliveryDashboard.ChecklistInfo</p>
-            </section>
-            <section class="dd-card" aria-labelledby="dd-quality-h" data-testid="dd-quality">
-                <h3 class="dd-card-h" id="dd-quality-h">Quality &amp; evidence</h3>
-                @QualityRows(view)
-            </section>
-        </div>
+    private RenderFragment RoleView => __builder =>
+    {
+        <DeliveryRolePicker Role="_role" OnChange="SetRoleAsync" TestId="do-role" />
+    };
 
-        @if (DeliveryIntelligence.BlockersByModule(view) is { Count: > 0 } blockers)
+    private RenderFragment NoticesView => __builder =>
+    {
+        <p class="do-clarify" data-testid="do-checklist-clarification">Task checklist progress reflects source checkboxes, not verified implementation or QA completion.
+            <Tooltip Text="@ChecklistHelp" Focusable="true"><Icon Name="IconName.InformationSquare" Label="About the checklist" /></Tooltip></p>
+        @if (_view is { } summaryView && _loaded && !_loadingProject)
         {
-            <section class="dd-card dd-spaced" aria-labelledby="dd-blockers-h" data-testid="dd-blockers">
-                <h3 class="dd-card-h" id="dd-blockers-h">Blockers by module</h3>
-                <DeliveryBarChart Bars="blockers" TestId="dd-blocker-bar" Label="Blocked features by module" />
+            <p class="do-context" role="status" data-testid="do-context">Current snapshot: <strong>@summaryView.Source.SnapshotLabel</strong> · @summaryView.Items.Count feature@(summaryView.Items.Count == 1 ? "" : "s")@(Scoped ? " in this scope" : "")</p>
+        }
+        @if (Showing && _view is { } view)
+        {
+            var header = DeliveryDashboard.Header(view, _report, _projects.FirstOrDefault(p => p.Id == _projectId)?.Name ?? "");
+            <Card Title="@header.Title" Compact="true" Class="do-context-card" data-testid="dd-header">
+                <DescriptionList Dense="true" Entries="@ContextEntries(header)" />
+                @if (header.SameDay || header.OrderUnconfirmed)
+                {
+                    <span class="do-flags">
+                        @if (header.SameDay) { <Tag Color="UiColor.Warning" Icon="IconName.Clock" Text="Same-day comparison" data-testid="dd-same-day" /> }
+                        @if (header.OrderUnconfirmed) { <Tag Color="UiColor.Warning" Text="Order not confirmable from dates" Title="Both snapshots have the same effective date; which one is later cannot be confirmed from dates." data-testid="dd-order" /> }
+                    </span>
+                }
+                <p class="do-muted do-source" data-testid="do-source">
+                    @(view.Source.Kind == "report" ? $"From report {view.Source.WeekLabel}" : "From the newest snapshot (no report yet)") ·
+                    current snapshot “@view.Source.SnapshotLabel” of @P.Day(view.Source.EffectiveAt) · <span data-testid="do-provenance">@DeliveryBacklog.Provenance(view.Source)</span>
+                </p>
+            </Card>
+        }
+    };
+
+    private IReadOnlyList<DescriptionList.Entry> ContextEntries(DeliveryDashboardHeader header)
+    {
+        var entries = new List<DescriptionList.Entry>
+        {
+            new("Source", SourceSummary(), TestId: "dd-scope-source"),
+            new("Functional scope", SelectedScopeName() ?? "All functional scopes", TestId: "dd-scope-scope"),
+        };
+        if (_module.Length > 0) entries.Add(new("Module", ModuleLabel(_module), TestId: "dd-scope-module"));
+        entries.Add(new("Current snapshot", header.CurrentLabel ?? "", TestId: "dd-current-label"));
+        if (header.BaselineLabel is { } baseline) entries.Add(new("Baseline", baseline));
+        entries.Add(new("Coverage", header.Coverage, TestId: "dd-coverage"));
+        return entries;
+    }
+
+    private RenderFragment? FiltersView => !_loaded || _error is not null || _projects.Count == 0 ? null : __builder =>
+    {
+        <div class="do-toolbar">
+            <Select Label="Delivery project" TestId="do-project" Value="@(_projectId?.ToString())" OnChange="OnProjectChanged" Class="do-field">
+                @foreach (var p in _projects) { <option value="@p.Id">@p.Name</option> }
+            </Select>
+        </div>
+        @if (Showing && _view is { } view)
+        {
+            @* Sections instead of one long page: the dashboard first; features, risks and the technical work-item explorer on request. *@
+            <Tabs Items="@SectionTabs(view)" Selected="@Section" Label="Delivery Overview sections" TestIdPrefix="do-section-" data-testid="do-sections" />
+            <section class="do-filters" aria-label="Scope and filters" data-testid="do-filters">
+                <div class="do-toolbar" role="group" aria-label="Scope the overview">
+                    @if (Section is "features" or "technical")
+                    {
+                        <SearchInput Label="Search" ShowLabel="true" Value="@_search" ValueChanged="OnSearchChanged" Placeholder="Feature or module" Class="do-field" data-testid="do-search" />
+                    }
+                    @if (Modules.Count > 1 || _module.Length > 0)
+                    {
+                        <div class="do-field"><span class="do-field-label">Module (filter)</span>
+                            @* The module is in the address (shareable links): the shared combobox, without following the workspace. *@
+                            <BirkNext.Web.Components.ModuleCombobox TestId="do-module" Modules="@([.. Modules.Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(m, ModuleLabel(m)))])" Value="@_module"
+                                ValueChanged="@(v => OnModuleChanged(new ChangeEventArgs { Value = v }))" /></div>
+                    }
+                    <Select Label="Work type (filter)" Help="@WorkHelp" TestId="do-work" Value="@_work" OnChange="OnWorkChanged" Class="do-field">
+                        <option value="@nameof(DeliveryWorkType.NonTechnical)">Non-technical</option>
+                        <option value="@nameof(DeliveryWorkType.Technical)">Technical</option>
+                        <option value="@nameof(DeliveryWorkType.All)">All work</option>
+                    </Select>
+                    @if (Section is "features" or "technical")
+                    {
+                        <Select Label="Delivery status (filter)" TestId="do-filter" Value="@_status" OnChange="OnStateChanged" Class="do-field">
+                            <option value="@AllFilter">All statuses</option>
+                            @foreach (var st in Enum.GetValues<BacklogStatus>().Where(x => !DeliveryBacklog.NotFromSnapshots(x))) { <option value="@st">@DeliveryBacklog.Label(st)</option> }
+                        </Select>
+                        <Select Label="Attention (filter)" TestId="do-attention" Value="@_attention" OnChange="OnAttentionChanged" Class="do-field">
+                            <option value="@AllFilter">All features</option>
+                            <option value="attention">Needs attention</option>
+                            <option value="open">Has open tasks</option>
+                        </Select>
+                    }
+                </div>
+                @* Evidence source, functional scope and quality category are less frequent: one click away, open while any is applied. *@
+                <Details Summary="Source, functional scope and quality category" Open="@_moreOpen" OpenChanged="v => _moreOpen = v" Quiet="true" data-testid="do-more-filters">
+                    <div class="do-toolbar">
+                        <Select Label="Source (filter)" Help="@CanonicalScopeText.SourceHelp" TestId="do-source-filter" Value="@(_source ?? "")" OnChange="OnSourceChanged" Class="do-field">
+                            <option value="">All sources@(SourceOptions.Count > 1 ? $" ({SourceOptions.Count} evidence sources)" : "")</option>
+                            @foreach (var s in SourceOptions) { <option value="@s.Id" title="@s.Provenance">@s.Name (@SourceCount(s))</option> }
+                            @if (_source is { } src && SourceOptions.All(o => o.Id != src)) { <option value="@src">Unavailable source</option> }
+                        </Select>
+                        <Select Label="Functional scope (filter)" Help="@CanonicalScopeText.FunctionalScopeHelp" TestId="do-scope-filter" Value="@(_scope ?? "")" OnChange="OnScopeChanged" Class="do-field">
+                            <option value="">All functional scopes</option>
+                            @foreach (var g in ScopeOptions.GroupBy(o => o.Kind))
+                            {
+                                <optgroup label="@CanonicalScopeText.KindLabel(g.Key)">
+                                    @foreach (var o in g) { <option value="@o.Id" title="@o.Detail">@o.Name (@o.CurrentFeatures)</option> }
+                                </optgroup>
+                            }
+                            @if (_scope is { } sc && ScopeOptions.All(o => o.Id != sc)) { <option value="@sc">Unavailable scope</option> }
+                        </Select>
+                        @if (_work != nameof(DeliveryWorkType.Technical))
+                        {
+                            <Select Label="Quality category (filter)" TestId="do-quality" Value="@(_quality ?? "")" OnChange="OnQualityChanged" Class="do-field">
+                                <option value="">All categories</option>
+                                @foreach (var q in FunctionalQualityClassifier.NonTechnicalCategories) { <option value="@q">@FunctionalQualityClassifier.Label(q)@QualityCount(q)</option> }
+                            </Select>
+                        }
+                    </div>
+                </Details>
+                @if (_scopeView?.WorkSummary is { } ws)
+                {
+                    <p class="do-showing" role="status" data-testid="do-showing">
+                        <strong>Showing: @WorkLabel delivery · @ws.Shown of @ws.Total features</strong>
+                        @if (_work != nameof(DeliveryWorkType.Technical) && ws.ByCategory.Where(c => c.Key != QualityCategory.Technical).OrderByDescending(c => c.Value).ToList() is { Count: > 0 } cats)
+                        {
+                            <span class="do-muted" data-testid="do-categories"> · @string.Join(" · ", cats.Select(c => $"{FunctionalQualityClassifier.Label(c.Key)} {c.Value}"))</span>
+                        }
+                        @if (_work == nameof(DeliveryWorkType.NonTechnical) && ws.Technical > 0) { <span class="do-muted"> · @ws.Technical technical feature@(ws.Technical == 1 ? "" : "s") hidden</span> }
+                    </p>
+                }
+                @if (AnyFilter)
+                {
+                    <div class="do-active-filters" data-testid="do-chips">
+                        @if (_source is not null) { <Chip Kind="ChipKind.Removable" Text="@($"Source: {SourceName()}")" OnRemove="ClearSource" data-testid="do-chip-source" /> }
+                        @if (_scope is not null) { <Chip Kind="ChipKind.Removable" Text="@($"Scope: {SelectedScopeName() ?? "unavailable"}")" OnRemove="ClearScope" data-testid="do-chip-scope" /> }
+                        @if (_module.Length > 0) { <Chip Kind="ChipKind.Removable" Text="@($"Module: {ModuleLabel(_module)}")" OnRemove="ClearModule" /> }
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" OnClick="ClearFilters" data-testid="do-clear-filters">Clear filters</Button>
+                    </div>
+                }
+                @foreach (var invalid in _scopeView?.InvalidFilters ?? []) { <Alert Severity="AlertSeverity.Warning" Compact="true"><span data-testid="do-invalid-filter">@invalid</span></Alert> }
+                @foreach (var notice in _scopeView?.Notices ?? []) { <Alert Severity="AlertSeverity.Info" Compact="true"><span data-testid="do-scope-notice">@notice</span></Alert> }
+                @if (_scopeError is { } scopeError) { <Alert Severity="AlertSeverity.Warning" Compact="true"><span data-testid="do-scope-error">@scopeError</span></Alert> }
+                @if (_scopeView?.InterpretationNote is { } interpretationNote) { <p class="do-muted" data-testid="do-interpretation-note">@interpretationNote</p> }
             </section>
         }
+    };
 
+    private IReadOnlyList<Tabs.TabItem> SectionTabs(DeliveryBacklogView view)
+    {
+        var risks = AttentionEntries(view) is { Count: > 0 } entries ? entries.Sum(e => e.Key is "evidence" or "limitations" ? 0 : e.Count) : (int?)null;
+        return
+        [
+            new("overview", "Overview", Href: Url(section: "overview")),
+            new("features", "Features", Count: view.Items.Count, Href: Url(section: "features")),
+            new("risks", "Risks & quality", Count: risks, Href: Url(section: "risks")),
+            new("technical", "Technical details", Href: Url(section: "technical")),
+        ];
+    }
+
+    private RenderFragment? EmptyView => !_loaded || _error is not null || _loadingProject ? null
+        : _projects.Count == 0 ? __builder =>
+        {
+            <EmptyState Icon="IconName.FileImport" Title="No delivery project yet" Message="Create a delivery project and import a snapshot in Delivery Reports." data-testid="do-no-project">
+                <Actions><Button Href="delivery-reporting" Variant="ButtonVariant.Primary">Open Delivery Reports</Button></Actions>
+            </EmptyState>
+        }
+        : _view is null ? __builder =>
+        {
+            <EmptyState Icon="IconName.FileImport" Title="No snapshot imported" Message="Import a repository snapshot for this project first." data-testid="do-no-snapshot">
+                <Actions><Button Href="@P.SnapshotsHref(_projectId)" Variant="ButtonVariant.Primary" data-testid="do-manage-snapshots">Open Delivery Snapshots</Button></Actions>
+            </EmptyState>
+        }
+        : null;
+
+    /// <summary>The figures of the overview section (DeliveryDashboard.Current: the same backlog view as every section below).</summary>
+    private RenderFragment? KpisView => !Showing || Section != "overview" || _view is not { } view ? null : __builder =>
+    {
+        <MetricGroup Label="Current delivery state" Class="ui-dashboard-tiles" data-testid="dd-current">
+            @foreach (var k in DeliveryDashboard.Current(view))
+            {
+                <Metric Label="@k.Label" Help="@(k.Info ?? k.Detail)" Class="@($"ui-dashboard-tile ui-color-{Tone(k.Tone).ToString().ToLowerInvariant()}")"
+                        data-testid="dd-kpi" data-key="@k.Key" data-count="@(int.TryParse(k.Value, out var n) ? n : (int?)null)">
+                    <span class="dd-kpi-value">@k.Value</span>
+                    <span class="do-tile-detail">@k.Detail</span>
+                </Metric>
+            }
+        </MetricGroup>
+    };
+
+    /// <summary>«Attention required» on the overview and the risks section: what to act on, how many, and where it is handled.</summary>
+    private IReadOnlyList<DashboardAttention>? AttentionItems => !Showing || Section is not ("overview" or "risks") || _view is not { } view ? null
+        : [.. AttentionEntries(view).Select(e => new DashboardAttention(e.Key, e.Label, e.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Tone(e.Tone), "Show", AttentionHref(e))
+            { BadgeHelp = e.Detail, TestId = "dd-att-entry", ActionTestId = "dd-att-go" })];
+
+    private RenderFragment? SectionsView => !Showing || _view is not { } view ? null : __builder =>
+    {
+        if ((Scoped || Work.IsActive) && view.Items.Count == 0)
+        {
+            <EmptyState Inline="true" Icon="IconName.Funnel" Title="No Delivery features match this Source + Functional scope." Class="ui-dashboard-section-wide do-empty-scope" role="status" data-testid="do-empty-scope">
+                <Actions>
+                    @if (_scope is not null) { <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="ClearScope" data-testid="do-clear-scope">Clear functional scope</Button> }
+                    @if (_source is not null) { <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="ClearSource" data-testid="do-clear-source">Clear source</Button> }
+                    @if (_module.Length > 0) { <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="ClearModule">Clear module</Button> }
+                    @if (_work == nameof(DeliveryWorkType.NonTechnical) && _scopeView?.WorkSummary is { Technical: > 0 } hidden)
+                    {
+                        <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="ShowAllWork" data-testid="do-show-all-work">Show all work (@hidden.Technical technical)</Button>
+                    }
+                </Actions>
+            </EmptyState>
+        }
+        __builder.AddContent(0, Section switch
+        {
+            "features" => FeaturesSection(view),
+            "risks" => RisksSection(view),
+            "technical" => TechnicalSection(view),
+            _ => OverviewSection(view),
+        });
+    };
+
+    /// <summary>A feature opened from a card: the same feature explorer the report uses, instead of the dashboard.</summary>
+    private RenderFragment? ExplorerView => !(_loaded && _error is null && !_loadingProject && FeatureOpen) || _report is not { } report ? null : __builder =>
+    {
+        <BirkNext.Web.Components.DeliveryFeatureExplorer @key="report.ReportId" Report="report" ProjectName="@(_projects.FirstOrDefault(p => p.Id == _projectId)?.Name ?? "")"
+            OpenFeatureKey="@FeatureQuery" OnClose="CloseFeature" />
+    };
+
+    private void OnSearchChanged(string value) { _search = value; WriteUrl(); }
+
+    private RenderFragment OverviewSection(DeliveryBacklogView view) => __builder =>
+    {
+        <DashboardSection Title="Feature status" TestId="dd-status">
+            <BarChart Bars="@Bars(DeliveryDashboard.FeatureStatus(view))" TestId="dd-status-bar" Label="Features by delivery status" Empty="No features in this scope." />
+            <span class="do-muted dd-note">From task checkboxes and explicit status lines only; none of these is verified completion.</span>
+        </DashboardSection>
+        var total = view.Items.Sum(i => i.TasksTotal);
+        var done = view.Items.Sum(i => i.TasksCompleted);
+        <DashboardSection Title="Task checklist by module" TestId="dd-module-progress">
+            <BarChart Bars="@Bars(DeliveryIntelligence.ModuleProgress(view))" TestId="dd-module-bar" Label="Checked tasks by module" Percent="true" Empty="No tasks.md checkboxes in this scope." />
+            <span class="do-muted dd-note" data-testid="dd-checklist-note">@(total == 0 ? "No tasks.md checkboxes in this snapshot." : $"{done} of {total} tasks checked overall ({100 * done / total}%).") @DeliveryDashboard.ChecklistInfo</span>
+        </DashboardSection>
+        <DashboardSection Title="Quality & evidence" TestId="dd-quality" AllHref="@Url(section: "risks")" AllText="Risks & quality">
+            @QualityRows(view)
+        </DashboardSection>
+        @if (DeliveryIntelligence.BlockersByModule(view) is { Count: > 0 } blockers)
+        {
+            <DashboardSection Title="Blockers by module" TestId="dd-blockers" Count="@blockers.Sum(b => b.Value)">
+                <BarChart Bars="@Bars(blockers)" TestId="dd-blocker-bar" Label="Blocked features by module" />
+            </DashboardSection>
+        }
         @if (_report is not null)
         {
-            <h3 class="dd-h" id="dd-change-h">Change this period <span class="do-muted">compared with the baseline@(Scoped ? ", same scope on both sides" : "")</span></h3>
             @if (DeliveryDashboard.ChangeNotComparable(_report) is { } notComparable)
             {
-                <p class="do-card do-muted" data-testid="dd-change-not-comparable">@notComparable</p>
+                <DashboardSection Title="Change this period" TestId="dd-change">
+                    <span class="do-muted" data-testid="dd-change-not-comparable">@notComparable</span>
+                </DashboardSection>
             }
             else
             {
-                <div class="dd-grid">
-                    <section class="dd-card" aria-label="Feature changes" data-testid="dd-change-features"><h3 class="dd-card-h">Features</h3><DeliveryBarChart Bars="DeliveryDashboard.FeatureChanges(_report)" TestId="dd-change-bar" /></section>
-                    <section class="dd-card" aria-label="Task changes" data-testid="dd-change-tasks"><h3 class="dd-card-h">Tasks</h3><DeliveryBarChart Bars="DeliveryDashboard.TaskChanges(_report)" TestId="dd-change-bar" Signed="true" /></section>
-                </div>
-                @if (view.Source.ReportId is { } reportLink)
+                var reportHref = view.Source.ReportId is { } reportLink ? $"delivery-reporting?project={_projectId}&report={reportLink}" : null;
+                <DashboardSection Title="Feature changes" TestId="dd-change-features" AllHref="@reportHref" AllText="Full change report" AllTitle="Open the full change report in Delivery Reports">
+                    <BarChart Bars="@Bars(DeliveryDashboard.FeatureChanges(_report))" TestId="dd-change-bar" Label="Feature changes compared with the baseline" />
+                </DashboardSection>
+                <DashboardSection Title="Task changes" TestId="dd-change-tasks" AllHref="@reportHref" AllText="Full change report" AllTitle="Open the full change report in Delivery Reports">
+                    <BarChart Bars="@Bars(DeliveryDashboard.TaskChanges(_report), signed: true)" TestId="dd-change-bar" Label="Task changes compared with the baseline" />
+                </DashboardSection>
+                @if (reportHref is not null)
                 {
-                    <p class="do-links"><a href="@($"delivery-reporting?project={_projectId}&report={reportLink}")" data-testid="do-open-report">Open the full change report in Delivery Reports</a></p>
+                    <span class="do-links ui-dashboard-section-wide"><Button Href="@reportHref" Variant="ButtonVariant.Link" IconAfter="IconName.ArrowRight" data-testid="do-open-report">Open the full change report in Delivery Reports</Button></span>
                 }
             }
         }
         else
         {
-            <p class="do-links"><a href="@($"delivery-reporting?project={_projectId}")" data-testid="do-generate-report">Generate a report to see changes since a baseline, user stories and acceptance criteria</a></p>
+            <DashboardSection Title="Change this period" TestId="dd-change">
+                <Button Href="@($"delivery-reporting?project={_projectId}")" Variant="ButtonVariant.Link" IconAfter="IconName.ArrowRight"
+                        Title="Changes since a baseline, user stories and acceptance criteria need a generated report." data-testid="do-generate-report">Generate a report to see changes</Button>
+            </DashboardSection>
         }
-        <div class="dd-spaced">
-            <DeliveryTimeline Points="DeliveryIntelligenceHistory.Timeline(_reportRows, view.Source.ReportId)" Milestones="DeliveryIntelligenceHistory.Milestones(_report)" Href="TimelineHref" TestId="do-timeline" />
-        </div>
-        <p class="do-muted dd-trend" data-testid="dd-trend">Trend available after more delivery snapshots — a baseline and a current snapshot are two points, not a trend.</p>
+        <DeliveryTimeline Points="DeliveryIntelligenceHistory.Timeline(_reportRows, view.Source.ReportId)" Milestones="DeliveryIntelligenceHistory.Milestones(_report)" Href="TimelineHref" TestId="do-timeline"
+                          Note="Trend available after more delivery snapshots: a baseline and a current snapshot are two points, not a trend." />
     };
 
     private RenderFragment FeaturesSection(DeliveryBacklogView view) => __builder =>
     {
         var shown = ShownCards(view);
-        <div class="dd-list-tools">
-            <p class="do-muted" role="status" data-testid="do-count">@shown.Count of @view.Items.Count features@(Scoped ? " in this scope" : "")</p>
-            <label>Sort
-                <select data-testid="do-sort" value="@Sort" @onchange="OnSortChanged">
+        <DashboardSection Title="Features" Count="@shown.Count" Wide="true" TestId="do-features-section">
+            <Actions>
+                <Select Label="Sort" TestId="do-sort" Value="@Sort.ToString()" OnChange="OnSortChanged" Class="do-sort-field">
                     <option value="@DeliveryFeatureSort.Priority">Needs attention first</option>
                     <option value="@DeliveryFeatureSort.Name">Name</option>
                     <option value="@DeliveryFeatureSort.Module">Module</option>
                     <option value="@DeliveryFeatureSort.Progress">Least checklist progress</option>
-                </select></label>
-        </div>
-        <DeliveryFeatureList Cards="shown" Report="_report" SelectedKey="@OpenFeatureQuery" OnSelect="SelectFeatureCard" OnOpenTechnical="OpenTechnical"
-            ShowChange="_report is not null" Why="Why" TestId="do-features" />
-        @if (view.RemovedFeatures.Count > 0)
-        {
-            <p class="do-muted" data-testid="do-removed">Removed this period (scope change to confirm, not counted as delivered): @string.Join(", ", view.RemovedFeatures)</p>
-        }
+                </Select>
+            </Actions>
+            <ChildContent>
+                <span class="do-muted" role="status" data-testid="do-count">@shown.Count of @view.Items.Count features@(Scoped ? " in this scope" : "")</span>
+                <DeliveryFeatureList Cards="shown" Report="_report" SelectedKey="@OpenFeatureQuery" OnSelect="SelectFeatureCard" OnOpenTechnical="OpenTechnical"
+                    ShowChange="_report is not null" Why="Why" TestId="do-features" />
+                @if (view.RemovedFeatures.Count > 0)
+                {
+                    <span class="do-muted" data-testid="do-removed">Removed this period (scope change to confirm, not counted as delivered): @string.Join(", ", view.RemovedFeatures)</span>
+                }
+            </ChildContent>
+        </DashboardSection>
     };
 
     private RenderFragment RisksSection(DeliveryBacklogView view) => __builder =>
     {
-        <div class="dd-grid">
-            <DeliveryAttentionRequired Entries="AttentionEntries(view)" Href="AttentionHref" />
-            <section class="dd-card" aria-labelledby="dd-quality-h" data-testid="dd-quality">
-                <h3 class="dd-card-h" id="dd-quality-h">Quality &amp; evidence</h3>
-                @QualityRows(view)
-            </section>
-        </div>
-        <section class="dd-card dd-spaced" aria-labelledby="dd-attention-h" data-testid="dd-attention">
-            <h3 class="dd-card-h" id="dd-attention-h">Review items by category</h3>
-            @if (_report is null) { <p class="do-muted">Generate a report to see scope changes and traceability issues.</p> }
-            else if (DeliveryDashboard.Attention(_report) is { Count: 0 }) { <p class="do-muted" data-testid="dd-attention-none">No attention items. Shared &amp; foundational tasks are normal and never listed here.</p> }
+        <DashboardSection Title="Quality & evidence" TestId="dd-quality">
+            @QualityRows(view)
+        </DashboardSection>
+        <DashboardSection Title="Review items by category" TestId="dd-attention" Wide="true">
+            @if (_report is null) { <span class="do-muted">Generate a report to see scope changes and traceability issues.</span> }
+            else if (DeliveryDashboard.Attention(_report) is { Count: 0 }) { <span class="do-muted" data-testid="dd-attention-none">No attention items. Shared and foundational tasks are normal and never listed here.</span> }
             else
             {
                 @foreach (var g in DeliveryDashboard.Attention(_report))
                 {
-                    <details class="dd-att-group" data-testid="dd-attention-group" data-category="@g.Category">
-                        <summary><strong>@g.Label</strong> <span class="dd-badge dd-tone-@(g.Items.Any(i => i.Severity == DeliveryAttentionSeverity.Blocker) ? "blocker" : "review")">@g.Items.Count</span></summary>
-                        <ul class="dd-att-list">@foreach (var a in g.Items.Take(20)) { <li><strong>@a.Title</strong> — @a.Detail</li> }</ul>
-                        @if (g.Items.Count > 20) { <p class="do-muted">+@(g.Items.Count - 20) more in the report</p> }
-                    </details>
+                    var blocker = g.Items.Any(i => i.Severity == DeliveryAttentionSeverity.Blocker);
+                    <Details Class="dd-att-group" data-testid="dd-attention-group" data-category="@g.Category">
+                        <SummaryContent><strong>@g.Label</strong> <Tag Color="@(blocker ? UiColor.Danger : UiColor.Warning)" Text="@g.Items.Count.ToString()" Title="@(blocker ? "Includes a blocker" : "To review")" /></SummaryContent>
+                        <ChildContent>
+                            <ul class="dd-att-list">@foreach (var a in g.Items.Take(20)) { <li><strong>@a.Title</strong> — @a.Detail</li> }</ul>
+                            @if (g.Items.Count > 20) { <span class="do-muted">+@(g.Items.Count - 20) more in the report</span> }
+                        </ChildContent>
+                    </Details>
                 }
             }
-        </section>
-        @if (_scope is not null && _scopeView?.Candidates is { Count: > 0 } candidates)
-        {
-            <details class="do-candidates dd-spaced" data-testid="do-scope-candidates">
-                <summary>@candidates.Count more feature@(candidates.Count == 1 ? "" : "s") may belong to this scope — awaiting review, not counted</summary>
-                <ul>@foreach (var c in candidates) { <li><strong>@c.Title</strong> — @c.Why</li> }</ul>
-                <p><a href="correlation-review">Confirm or reject them in Relationship Review</a></p>
-            </details>
-        }
-        @if (view.RemovedFeatures.Count > 0)
-        {
-            <p class="do-muted" data-testid="do-removed">Removed this period (scope change to confirm, not counted as delivered): @string.Join(", ", view.RemovedFeatures)</p>
-        }
+            @if (_scope is not null && _scopeView?.Candidates is { Count: > 0 } candidates)
+            {
+                <Details Summary="@($"{candidates.Count} more feature{(candidates.Count == 1 ? "" : "s")} may belong to this scope — awaiting review, not counted")" Class="do-candidates" data-testid="do-scope-candidates">
+                    <ul>@foreach (var c in candidates) { <li><strong>@c.Title</strong> — @c.Why</li> }</ul>
+                    <Button Href="correlation-review" Variant="ButtonVariant.Link" IconAfter="IconName.ArrowRight">Confirm or reject them in Relationship Review</Button>
+                </Details>
+            }
+            @if (view.RemovedFeatures.Count > 0)
+            {
+                <span class="do-muted" data-testid="do-removed">Removed this period (scope change to confirm, not counted as delivered): @string.Join(", ", view.RemovedFeatures)</span>
+            }
+        </DashboardSection>
     };
 
     private RenderFragment TechnicalSection(DeliveryBacklogView view) => __builder =>
     {
-        <p class="do-muted" data-testid="do-technical-note">Work items for analysis: features, user stories, phases and tasks with their identifiers and source evidence. Task checkboxes are progress, not verification.</p>
-        @if (_report is not null)
-        {
-            var options = ExplorerOptions(view, _report);
-            <p class="do-muted" role="status" data-testid="do-count">@options.FeatureKeys!.Count of @view.Items.Count features @(Scoped ? "in this scope " : "")· blocked, needs review, new and changed first</p>
-            <BirkNext.Web.Components.DeliveryWorkspace @key="_report.ReportId" Report="_report" Options="options"
-                ProjectId="_projectId" SelectedId="@ItemQuery" OnSelect="SelectItem" OnOpenFeature="OpenFeature" />
-            @if (options.FeatureKeys.Count == 0 && view.Items.Count > 0) { <p class="do-muted" data-testid="do-empty-filter">No feature matches these filters.</p> }
-        }
-        else
-        {
-            <p class="do-card do-muted" data-testid="do-technical-no-report">The work-item explorer needs a generated report (it reads the frozen hierarchy).
-                <a href="@($"delivery-reporting?project={_projectId}")">Generate a report in Delivery Reports</a>.</p>
-        }
+        <DashboardSection Title="Work items" Wide="true" TestId="do-technical">
+            <span class="do-muted" data-testid="do-technical-note" title="Features, user stories, phases and tasks with their identifiers and source evidence.">Work items for analysis. Task checkboxes are progress, not verification.</span>
+            @if (_report is not null)
+            {
+                var options = ExplorerOptions(view, _report);
+                <span class="do-muted" role="status" data-testid="do-count">@options.FeatureKeys!.Count of @view.Items.Count features @(Scoped ? "in this scope " : "")· blocked, needs review, new and changed first</span>
+                <BirkNext.Web.Components.DeliveryWorkspace @key="_report.ReportId" Report="_report" Options="options"
+                    ProjectId="_projectId" SelectedId="@ItemQuery" OnSelect="SelectItem" OnOpenFeature="OpenFeature" />
+                @if (options.FeatureKeys.Count == 0 && view.Items.Count > 0) { <span class="do-muted" data-testid="do-empty-filter">No feature matches these filters.</span> }
+            }
+            else
+            {
+                <EmptyState Inline="true" Icon="IconName.FileText" Title="The work-item explorer needs a generated report." data-testid="do-technical-no-report">
+                    <Actions><Button Href="@($"delivery-reporting?project={_projectId}")" Variant="ButtonVariant.Secondary">Generate a report in Delivery Reports</Button></Actions>
+                </EmptyState>
+            }
+        </DashboardSection>
     };
 
     private static RenderFragment QualityRows(DeliveryBacklogView view) => __builder =>
     {
-        <ul class="dd-quality">
+        <ul class="do-quality-list">
             @foreach (var q in DeliveryDashboard.Quality(view))
             {
-                <li data-testid="dd-quality-row" data-key="@q.Key" title="@q.Detail">
-                    <span class="dd-q-label">@q.Label</span>
-                    <span class="dd-q-track" aria-hidden="true">@if (q.Filled is { } f && q.Of is > 0 and var of) { <span class="dd-q-fill dd-tone-@DeliveryDashboard.ToneClass(q.Tone)" style="width:@(100 * f / of)%"></span> }</span>
-                    <span class="dd-badge dd-tone-@DeliveryDashboard.ToneClass(q.Tone)" data-testid="dd-quality-state">@q.State</span>
-                    <span class="dd-q-detail do-muted">@q.Detail</span>
+                <li class="do-quality-row" data-testid="dd-quality-row" data-key="@q.Key" title="@q.Detail">
+                    <span class="do-quality-head"><span class="do-quality-label">@q.Label</span><Tag Color="@Tone(q.Tone)" Text="@q.State" data-testid="dd-quality-state" /></span>
+                    @if (q.Filled is { } f && q.Of is > 0 and var of) { <ProgressBar Value="@f" Max="@of" Label="@q.Label" Tone="@Tone(q.Tone)" Size="UiSize.Sm" /> }
+                    <span class="do-muted">@q.Detail</span>
                 </li>
             }
         </ul>
@@ -519,6 +579,7 @@
     {
         _loaded = false;
         _projectId = null;
+        _updatedAt = null;
         await OnParametersSetAsync();
     }
 
@@ -543,6 +604,9 @@
         if (requested != _projectId) { _projectId = requested; _module = module; await LoadAsync(); }
         else if (_loadedFilter != (_source, _scope, _work, _quality)) { _module = module; await LoadScopeAsync(); }
         else if (module != _module) { _module = module; ApplyModule(); }
+        // The less frequent filters open while any of them is applied (set once; the tester's own toggle is kept after that).
+        if (_source is not null || _scope is not null || _quality is not null) _moreOpen = true;
+        _updatedAt ??= DateTimeOffset.Now;
     }
 
     /// <summary>The backlog of the chosen delivery project only: its newest report, else its newest snapshot. Never another project's data.</summary>

@@ -135,7 +135,7 @@ public sealed class DeliveryOperationsTests : BunitContext
         page.WaitForAssertion(() => page.Find("[data-testid=dd-header]"));
         // Only statuses the source supports are charted; verification is a quality state ("Not recorded" / "Not assessed"), never a 0 or a tile.
         page.FindAll("[data-testid=dd-status-bar]").Select(t => t.GetAttribute("data-key")).Should().Equal("InProgress");
-        page.Find("[data-testid=dd-status-bar][data-key=InProgress] .dd-bar-value").TextContent.Should().Be("2");
+        page.Find("[data-testid=dd-status-bar][data-key=InProgress] .ui-barchart-value").TextContent.Should().Be("2");
         page.FindAll("[data-testid=dd-quality-row]").Single(q => q.GetAttribute("data-key") == "qa").TextContent.Should().Contain("Not assessed");
         page.FindAll("[data-testid=dd-quality-row]").Single(q => q.GetAttribute("data-key") == "implementation").TextContent.Should().Contain("Not recorded");
         page.Find("[data-testid=do-source]").TextContent.Should().Contain("From report 2026-W44");

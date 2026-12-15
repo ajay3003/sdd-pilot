@@ -98,9 +98,9 @@ public sealed class TechnologyIndependenceUiTests : BunitContext
         kafka.QuerySelector("[data-testid=tc-details-toggle]")!.Click();
         var details = cut.Find("[data-testid=tc-details-integration\\.kafka]");
         details.TextContent.Should().Contain("No broker");
-        details.QuerySelectorAll(".sd-pill").Select(p => p.TextContent).Should().Contain(["Partial", "Not available in BirkNext"]);
+        details.QuerySelectorAll(".ui-tag").Select(p => p.TextContent).Should().Contain(["Partial", "Not available in BirkNext"]);
         cut.Find("[data-testid=tc-tech-lang\\.java]").GetAttribute("data-overall").Should().Be("Unsupported");
-        cut.FindAll(".sd-pill-attention").Should().BeEmpty("unsupported is a tool limitation, never the failure tone");
+        cut.FindAll(".ui-tag.ui-color-danger").Should().BeEmpty("unsupported is a tool limitation, never the failure tone");
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("technology-coverage");
         cut.WaitForAssertion(() => cut.Find("[data-testid=tc-unsupported-files]").TextContent.Should().Be("3"));
         cut.Find("[data-testid=tc-review-source-analysis]").GetAttribute("data-status").Should().Be("Unsupported");

@@ -68,7 +68,7 @@ public sealed class TechnologyCoverageUxTests : BunitContext
     private void Tab(IRenderedComponent<TechnologyCoverage> cut, string tab)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"technology-coverage?tab={tab}");
-        cut.WaitForAssertion(() => cut.Find($"[data-testid=tc-tab][data-tab={tab}]").GetAttribute("aria-selected").Should().Be("true"));
+        cut.WaitForAssertion(() => cut.Find($"[data-testid=tc-tab-{tab}]").GetAttribute("aria-current").Should().Be("page"));
     }
 
     [Fact]
@@ -76,12 +76,12 @@ public sealed class TechnologyCoverageUxTests : BunitContext
     {
         var cut = RenderLoaded(OrderService());
 
-        cut.FindAll("[data-testid=tc-tab]").Select(t => t.TextContent).Should().Equal("Project coverage", "Detected technologies", "BirkNext capabilities");
-        cut.Find("[data-testid=tc-tab][aria-selected=true]").GetAttribute("data-tab").Should().Be("project", "project coverage is the entry point");
+        cut.FindAll("[data-testid=tc-tabs] a").Select(t => t.TextContent).Should().Equal("Project coverage", "Detected technologies", "BirkNext capabilities");
+        cut.Find("[data-testid=tc-tabs] a[aria-current=page]").GetAttribute("data-key").Should().Be("project", "project coverage is the entry point");
         var markup = cut.Markup;
         markup.IndexOf("data-testid=\"tc-attention\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"tc-reviews\"", StringComparison.Ordinal));
         cut.FindAll("[data-testid=tc-detected], [data-testid=tc-registry]").Should().BeEmpty("detected technologies and the general reference have their own tabs");
-        cut.Find("#tc-project-h").TextContent.Should().Be("Project coverage");
+        cut.Find("#tc-project-title").TextContent.Should().Be("Project coverage");
 
         Tab(cut, "detected");
         cut.Find("[data-testid=tc-detected]");
@@ -90,7 +90,7 @@ public sealed class TechnologyCoverageUxTests : BunitContext
         Tab(cut, "capabilities");
         cut.Find("[data-testid=tc-registry]").HasAttribute("open").Should().BeTrue("on its own tab the reference is the content");
         cut.FindAll(".tc-category").Should().OnlyContain(c => !c.HasAttribute("open"), "categories start collapsed");
-        cut.Find("#tc-reference-h").TextContent.Should().Be("BirkNext capability reference");
+        cut.Find("#tc-reference-title").TextContent.Should().Be("BirkNext capability reference");
         cut.FindAll("[data-testid=tc-detected]").Should().BeEmpty("the general reference never lists project detections");
     }
 
@@ -117,7 +117,7 @@ public sealed class TechnologyCoverageUxTests : BunitContext
     {
         var cut = RenderLoaded(OrderService());
 
-        cut.FindAll(".sd-pill-attention").Should().BeEmpty();
+        cut.FindAll(".ui-tag.ui-color-danger").Should().BeEmpty();
         cut.Find("[data-testid=tc-attention-unanalyzed]").ClassName.Should().Contain("tc-neutral");
         cut.Find("[data-testid=tc-attention-unanalyzed]").TextContent.Should().Contain("4 source files were not analyzed (BirkNext limitation)");
         var split = cut.Find("[data-testid=tc-review-source-analysis] [data-testid=tc-source-split]").TextContent;
@@ -126,9 +126,9 @@ public sealed class TechnologyCoverageUxTests : BunitContext
         Tab(cut, "detected");
         var python = cut.Find("[data-testid=tc-tech-lang\\.python]");
         python.QuerySelector("[data-testid=tc-overall]")!.TextContent.Should().Be("Detection only");
-        python.QuerySelector("[data-testid=tc-overall]")!.ClassName.Should().Contain("sd-pill-muted");
+        python.QuerySelector("[data-testid=tc-overall]")!.ClassName.Should().Contain("ui-color-neutral");
         cut.Find("[data-testid=tc-tech-lang\\.csharp] [data-testid=tc-overall]").TextContent.Should().Be("Supported");
-        cut.FindAll(".sd-pill-attention").Should().BeEmpty();
+        cut.FindAll(".ui-tag.ui-color-danger").Should().BeEmpty();
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class TechnologyCoverageUxTests : BunitContext
         api.QuerySelector("[data-testid=tc-review-coverage]")!.TextContent.Should().Be("Not assessed");
         var frontend = cut.Find("[data-testid=tc-review-frontend-quality-review]");
         frontend.QuerySelector("[data-testid=tc-review-applicability]")!.TextContent.Should().Be("Not applicable");
-        frontend.QuerySelector("[data-testid=tc-review-readiness] .sd-pill")!.ClassName.Should().Contain("sd-pill-muted");
+        frontend.QuerySelector("[data-testid=tc-review-readiness] .ui-tag")!.ClassName.Should().Contain("ui-color-neutral");
 
         TechnologyCoverageGuidance.Dimensions(ApplicabilityStatus.PartiallyApplicable).Should().Be(new ReviewDimensions("Applicable", "Ready to run", "Partial capability"));
         TechnologyCoverageGuidance.Dimensions(ApplicabilityStatus.Applicable).Should().Be(new ReviewDimensions("Applicable", "Ready to run", "Full capability"), "ready to run is not a completed review; full capability is not test coverage");
@@ -319,7 +319,7 @@ public sealed class TechnologyCoverageUxTests : BunitContext
         var evaluated = ReviewCatalog.All.Select(r => state.For(r.ReviewId)).ToList();
         var counts = TechnologyCoverageGuidance.ReadinessCounts(evaluated);
 
-        cut.Find("[data-testid=tc-readiness]").TextContent.Should().Contain($"Need setup{counts.NeedSetup}").And.Contain($"Not applicable{counts.NotApplicable}");
+        System.Text.RegularExpressions.Regex.Replace(cut.Find("[data-testid=tc-readiness]").TextContent, @"\s*\n\s*", "").Should().Contain($"Need setup{counts.NeedSetup}").And.Contain($"Not applicable{counts.NotApplicable}");
         var markup = cut.Markup;
         markup.IndexOf("tc-attention-setup", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("tc-attention-limitations", StringComparison.Ordinal));
         cut.Find("[data-testid=tc-attention]").TextContent.Should().NotContain("not applicable", "not applicable is never an attention item");

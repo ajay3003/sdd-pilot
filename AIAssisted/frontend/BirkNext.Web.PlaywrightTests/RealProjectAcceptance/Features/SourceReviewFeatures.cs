@@ -68,9 +68,9 @@ public sealed class TechnologyCoverageFeature : AcceptanceFeature
         var snapshotLabel = await session.TextAsync("[data-testid=tc-snapshot]");
         var count = await session.TextAsync("[data-testid=tc-technologies]");
         // The technology rows are on the "Detected" tab (2026-11); the project tab carries the counts and reviews.
-        if (await session.ExistsAsync("[data-testid=tc-tab][data-tab=detected]"))
+        if (await session.ExistsAsync("[data-testid=tc-tab-detected]"))
         {
-            await session.Page.Locator("[data-testid=tc-tab][data-tab=detected]").ClickAsync();
+            await session.Page.Locator("[data-testid=tc-tab-detected]").ClickAsync();
             await session.WaitAnyAsync(30_000, "tr[data-testid^=tc-tech-]", "[data-testid=tc-detected-count]");
         }
         var rows = await session.Page.Locator("tr[data-testid^=tc-tech-]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-testid').substring(8) + '=' + (e.getAttribute('data-overall') || '—'))");
