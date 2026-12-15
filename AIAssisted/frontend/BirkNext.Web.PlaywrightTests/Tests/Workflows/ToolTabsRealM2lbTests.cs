@@ -92,7 +92,9 @@ public sealed class ToolTabsRealM2lbTests(ITestOutputHelper output) : IAsyncLife
         // IQR's local analysis profile is not a saved Target Environment; keep the isolated QA environment
         // already selected by the test stack while choosing Project Evidence.
         await TargetEnvironmentSettingsPage.OpenTabAsync(page, "Project");
+        var details = page.GetByTestId("tep-details-toggle");
         var role = page.Locator("[data-testid=tep-role][data-role='application-source']");
+        if (!await role.IsVisibleAsync()) await details.ClickAsync();
         var action = role.GetByTestId("tep-role-action");
         if (await action.GetAttributeAsync("aria-expanded") != "true") await action.ClickAsync();
         var candidate = page.Locator($"[data-testid=tep-picker-candidate][data-snapshot='{snapshotId:D}']");

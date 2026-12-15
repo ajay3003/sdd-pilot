@@ -108,3 +108,43 @@ M2LB.zip's root `renovate.json` has exactly 51 `packageRules`, and the archive c
 ### Failure 8 follow-up: contract source analysis selection
 
 The source-contract registry resolves canonical baseline snapshots and then globally truncates the resolved list to 20 snapshots before applying a project filter. This can exclude the M2LB baseline after the full suite has imported many distinct sources. The M2LB archive contains valid OpenAPI 3.0/3.1 YAML contracts in both `autodoc` and `specs`; investigate moving the project filter ahead of the global cap or selecting M2LB in the UI before listing source contracts.
+
+## Final resolution and verification (2026-12-15)
+
+The original 11 failing test cases were addressed. The full class reruns already completed earlier were supplemented with exact `FullyQualifiedName` filters for remaining failures to avoid repeating broad journeys.
+
+| Original failure | Resolution | Focused verification |
+|---|---|---|
+| Automated API route wait | Replaced fragile load milestone synchronization with client-side route completion handling. | AutomatedTestplanToolWorkflowTests: 2/2 passed. |
+| Pipeline security badge / missing seeded metadata | Backfilled safe technical metadata from BirkNext-authored permanent definitions without overwriting tester-authored edits. | PipelineReviewSecurityWorkflowTests: 2/2; SeededTestplansInToolsRealM2lbTests: 4/4 passed. |
+| Technical tester pagination | Journey now loads additional plans before checking the real M2LB plan. | TechnicalTestingRealM2lbJourneyTests: 1/1 passed. |
+| Tester journey 10 project binding conflict | Test setup chooses canonical M2LB source before binding; refusal behavior remains asserted. | Exact journey rerun passed. |
+| Archived copies / Pipeline Review metadata | Resolved by seeded metadata repair above. | Exact archived-copy journey passed. |
+| Changed scenario discovery filter race | Journey waits for the All filter state before selecting the expected scenario. | Exact changed-scenario journey passed. |
+| Source contract absent after many imports | Product applies project selection before the global snapshot cap, preserving the M2LB baseline for contract discovery. | ToolTabs source-contract method passed. |
+| IQR evidence role unresolved / hidden | Journey chooses canonical M2LB evidence and opens the collapsed Project Evidence disclosure before accessing its role picker. | Exact IQR method passed (1/1, 3m23s). |
+| Pipeline Review tool tabs | Seeded technical metadata repair fixed the missing plan; follow-on tab navigation completed. | ToolTabs Pipeline Review method passed. |
+| Dependency Review incomplete baseline | Current-project fast path restores the actual M2LB archive as analysis baseline. | ToolTabs Dependency Review method passed. |
+| Dev review stayed UnderReview | Journey completes the accepted proposal transition before asserting Accepted. | Exact review journey passed. |
+
+The seven previously failing tester journeys were rerun together with an exact-name filter: 7/7 passed in 13 minutes. The IQR method passed separately. Other affected-class results from prior targeted reruns: Automated API 2/2, Pipeline Review security 2/2, seeded tools 4/4, technical tester 1/1, and ToolTabs 3/4 before the later IQR method passed. All 11 original failures now have passing rerun evidence. The full 65-file suite was not repeated.
+
+Build verification on the final worktree succeeded with 0 errors:
+
+- BirkNext.Web (`--no-incremental`): 83 warnings.
+- BirkNext.Web.Tests: 164 warnings.
+- BirkNext.Api.Tests: 736 warnings.
+- BirkNext.Web.PlaywrightTests: 2 warnings.
+
+Warnings are existing compiler/analyzer warnings. Optional FQR/performance journeys were not enabled in the original full run and remain outside this verification.
+
+### Suggested Playwright cadence
+
+- On each change, run a compile and the smallest directly affected method(s), using `-Filter 'FullyQualifiedName~Namespace.Class.Method'`.
+- For UI/workflow changes, add the directly affected journey methods. Group a few related methods into one filtered run to amortize isolated stack startup; avoid selecting a whole class unless most of it is relevant.
+- Before merge or in scheduled CI, run affected classes, then the full suite at a milestone. Put optional `-FrontendQuality` / performance runs in a separate scheduled lane when runtime is substantial.
+- Retain TRX output and inspect skipped/NotExecuted counts as well as failures. Use the isolated database runner and let it drop the database on completion.
+
+### Commits and remotes
+
+Branch: `fix/pw-run-2026-12-14`. Commits through `b4d23264` were already pushed to both ADO and origin. The final accordion locator adjustment and this report addendum are being committed and pushed now.
