@@ -120,7 +120,9 @@ public sealed class DeliveryOperationsTests : BunitContext
         var page = Open($"?project={DeliveryReportingPageTests.ProjectId}&tab=snapshots", "[data-testid=dlr-import-open]");
         page.Find("[data-testid=dlr-import-pending]").TextContent.Should().Contain("abc1234");
         page.Find("[data-testid=dlr-import-pending]").Click();
-        page.Find("[data-testid=dlr-preview-ado]").TextContent.Should().Be("Azure DevOps · M2LB / M2LB / main");
+        // Since the GitHub job (f3fc1b70) the provider is a kit ProviderBadge, not an «Azure DevOps ·» text prefix.
+        page.Find("[data-testid=dlr-preview-ado] .ui-provider-badge").GetAttribute("data-provider").Should().Be("Azure DevOps");
+        page.Find("[data-testid=dlr-preview-ado]").TextContent.Trim().Should().EndWith("M2LB / M2LB / main");
         page.Find("[data-testid=dlr-preview-ado-note]").TextContent.Should().Be("gap note");
         page.Find("[data-testid=dlr-import-cancel]").Click();
         session.Pending(DeliveryReportingPageTests.ProjectId).Should().BeNull("cancelling the dialog discards the prepared import");
