@@ -1,24 +1,49 @@
 @typeparam TValue
 @* 2026-12-11 (Target Environments on the kit): a number input for any numeric type (int, long, double, decimal, nullable too). The value
    is read when the field changes, like @bind on a number input (@bind-Value; @bind-Value:after works); text that is not a number is ignored.
-   With Label it is its own labelled field; without, the bare input (min, max, step, id, data-testid land on it). Domain-free. *@
+   With Label it is its own labelled field; without, the bare input (min, max, step, id, data-testid land on it). Domain-free.
+   2026-12-15 (Gateway Review: «p95 threshold (ms), Latency samples: no tooltips»): Unit is a suffix after the input («ms», «calls»; screen
+   readers get it in the field's name); Placeholder says what an empty field means («Optional») or shows the default; Help is the tooltip. *@
 @if (Label is { Length: > 0 })
 {
     <label class="@UiClass.Join("ui-text-field", Class)" title="@Help">
-        <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}</span>
-        <input class="ui-text-input ui-number-input" type="number" value="@Text" disabled="@Disabled" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+        <span class="ui-text-label">@Label@if (Hint is { Length: > 0 }) {<span class="ui-text-hint"> @Hint</span>}@if (Unit is { Length: > 0 }) {<span class="ui-visually-hidden"> (@Unit)</span>}</span>
+        @if (Unit is { Length: > 0 } unit)
+        {
+            <span class="ui-number-field">
+                <input class="ui-text-input ui-number-input" type="number" value="@Text" disabled="@Disabled" placeholder="@Placeholder" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+                <span class="ui-number-unit" aria-hidden="true">@unit</span>
+            </span>
+        }
+        else
+        {
+            <input class="ui-text-input ui-number-input" type="number" value="@Text" disabled="@Disabled" placeholder="@Placeholder" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+        }
     </label>
+}
+else if (Unit is { Length: > 0 } unit)
+{
+    <span class="@UiClass.Join("ui-number-field", Class)" title="@Help">
+        <input class="ui-text-input ui-number-input" type="number" value="@Text" disabled="@Disabled" aria-label="@(AriaLabel is { Length: > 0 } a ? $"{a} ({unit})" : null)"
+               placeholder="@Placeholder" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+        <span class="ui-number-unit" aria-hidden="true">@unit</span>
+    </span>
 }
 else
 {
     <input class="@UiClass.Join("ui-text-input ui-number-input", Class)" type="number" value="@Text" disabled="@Disabled" title="@Help" aria-label="@AriaLabel"
-           @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
+           placeholder="@Placeholder" @onchange="OnChangeAsync" data-testid="@TestId" @attributes="AdditionalAttributes" />
 }
 
 @code {
     [Parameter] public string? Label { get; set; }
     [Parameter] public string? Hint { get; set; }
+    /// <summary>The field's tooltip: what the number means.</summary>
     [Parameter] public string? Help { get; set; }
+    /// <summary>The unit after the input («ms», «calls», «seconds»).</summary>
+    [Parameter] public string? Unit { get; set; }
+    /// <summary>Placeholder in an empty field («Optional», the default).</summary>
+    [Parameter] public string? Placeholder { get; set; }
     [Parameter] public TValue Value { get; set; } = default!;
     [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
     [Parameter] public EventCallback<ChangeEventArgs> OnChange { get; set; }

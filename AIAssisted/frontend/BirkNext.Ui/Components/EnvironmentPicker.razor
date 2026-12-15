@@ -39,7 +39,9 @@
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
     /// <summary>Non-production kinds the picker may show; everything else (production, prod, RC, custom, unknown) is hidden.</summary>
-    public static readonly IReadOnlySet<string> AllowedKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "local", "development", "dev", "test", "qa", "tt02" };
+    /// <remarks>2026-12-15 (Gateway Review «Environment filter»): «base» is a source's base configuration (settings every environment starts from);
+    /// it is not an environment, and never production.</remarks>
+    public static readonly IReadOnlySet<string> AllowedKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "local", "development", "dev", "test", "qa", "tt02", "base" };
 
     /// <summary>True when <paramref name="kind"/> may be offered (a known non-production kind).</summary>
     public static bool Allowed(string? kind) => kind is { Length: > 0 } k && AllowedKinds.Contains(k.Trim());
@@ -50,6 +52,7 @@
         "qa" => "QA",
         "tt02" => "TT02",
         "dev" => "Dev",
+        "base" => "Base configuration",
         var k when k.Length > 0 => char.ToUpperInvariant(k[0]) + k[1..],
         _ => kind,
     };

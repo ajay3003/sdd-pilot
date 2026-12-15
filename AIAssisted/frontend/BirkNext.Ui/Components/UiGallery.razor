@@ -392,7 +392,9 @@
         <div data-ui-component="TextInput" style="margin-top: 1rem;"><TextInput Label="Client id" Hint="(from IT)" Help="The app registration's client id." Placeholder="for example 00000000-0000-0000-0000-000000000000" Value="@_text" ValueChanged="v => _text = v" /></div>
         <div data-ui-component="Select" style="margin-top: 1rem;"><Select Label="API area" Help="Which area the credential is for." EmptyText="Choose an area …" Items="_selectItems" Value="@_select" ValueChanged="v => _select = v" /></div>
         <div data-ui-component="TextArea" style="margin-top: 1rem;"><TextArea Label="Notes" Hint="(optional)" Rows="2" @bind-Value="_notes" /></div>
-        <div data-ui-component="NumberInput" style="margin-top: 1rem;"><NumberInput Label="Timeout" Hint="(seconds)" @bind-Value="_number" min="1" max="600" /></div>
+        <div data-ui-component="NumberInput" style="margin-top: 1rem;"><NumberInput Label="Timeout" Hint="(seconds)" @bind-Value="_number" min="1" max="600" />
+            @* 2026-12-15 (Gateway Review): a unit suffix, a tooltip (Help) and a placeholder for an optional value. *@
+            <NumberInput TValue="int?" Label="p95 threshold" Unit="ms" Placeholder="Optional" Help="The slowest 5 % of calls must be faster than this." min="1" TestId="ui-gallery-number-unit" /></div>
         <div data-ui-component="ValueSelect" style="margin-top: 1rem;"><ValueSelect Label="Size" @bind-Value="_valueSize"><option value="Sm">Small</option><option value="Md">Medium</option><option value="Lg">Large</option></ValueSelect></div>
         <div data-ui-component="Checkbox" style="margin-top: 1rem;"><Checkbox Label="Include background calls" Description="Calls the page makes on its own." @bind-Checked="_check" /></div>
         <div data-ui-component="Radio" style="margin-top: 1rem;" role="radiogroup" aria-label="Sign-in"><Radio Name="gallery-radio" Value="attended" Label="Attended" Checked="@(_radio == "attended")" OnChange="@(() => _radio = "attended")" /> <Radio Name="gallery-radio" Value="unattended" Label="Unattended" Checked="@(_radio == "unattended")" OnChange="@(() => _radio = "unattended")" /></div>
@@ -415,6 +417,8 @@
         <div class="ui-gallery-row">
             <EnvironmentPicker Options="_galleryEnvironments" Value="@_galleryEnvironment" ValueChanged="v => _galleryEnvironment = v" TestId="ui-gallery-env" />
             <EnvironmentPicker Options="_galleryEnvironments" TestId="ui-gallery-env-none" />
+            @* 2026-12-15 (Gateway Review): an «Environment filter» on a tool page (English), with the base configuration of a source. *@
+            <EnvironmentPicker Options="_galleryFilterEnvironments" Value="QA" Norwegian="false" Label="Environment filter" Tooltip="Whose configuration the page shows" TestId="ui-gallery-env-filter" />
         </div>
     </Card>
 
@@ -680,6 +684,8 @@
         new("prod", "Production", "Production", "Never shown"),
         new("dev", "Development", "Development", Disabled: true, DisabledReason: "Mangler frontend-adresse i Target Environments"),
     ];
+    private static readonly IReadOnlyList<EnvironmentPicker.Option> _galleryFilterEnvironments =
+        [new("Default", "Base configuration", "base", "The settings every environment starts from"), new("Development", "Development", "development"), new("QA", "Qa", "qa")];
     private bool? _answer;
     private string _name = "Iterasjon 14";
     private string? _tab = "overview";
