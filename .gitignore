@@ -223,6 +223,9 @@ AIAssisted/backend/BirkNext.Api/App_Data/
 AIAssisted/testdata/*
 # 2026-12-12: journey test data (small synthetic files the Playwright journeys read) is committed; the source ZIPs stay local.
 !AIAssisted/testdata/journeys/
+# Curated real OpenSpec source fixture, kept under its native openspec/ layout.
+!AIAssisted/testdata/openspec/
+!AIAssisted/testdata/openspec/**
 # 2026-12-13: journey-data/ (journey builders, one folder per journey) is tracked; the ZIPs they build hold real M2LB source.
 /journey-data/**/*.zip
 

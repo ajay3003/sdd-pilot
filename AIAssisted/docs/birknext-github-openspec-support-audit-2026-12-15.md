@@ -21,13 +21,14 @@ OpenSpec is much further along than a parser prototype. The server has a dedicat
 
 ## Real upstream OpenSpec data run
 
-To replace the earlier synthetic-only assessment, the official [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) repository's own `openspec/` tree was fetched at commit `3a369962f6b0345c59a553a38c7d1fe4ffe85aa` (2026-12-15) and placed at `AIAssisted/testdata/openspec/openspec/`. Source and refresh details are in [the fixture README](../testdata/openspec/README.md). It is the upstream project's real specification/change/archive data, not a generated fixture. The directory contains 715 upstream files (about 3.2 MB); the local provenance README adds one file.
+To replace the earlier synthetic-only assessment, the official [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) repository's own `openspec/` tree was fetched at commit `3a369962f6b0345c59a553a38c7d1fe4ffe85aa` (2026-12-15). The full upstream tree was used for the real-data model-builder run described below. The checked-in sample has since been curated to retain all 48 current specs, all six active changes, five representative archived changes, and the built-in `spec-driven` configuration: 121 upstream files plus the local provenance README. It preserves OpenSpec's native `openspec/` root and is not synthetic. Source and refresh details are in [the fixture README](../testdata/openspec/README.md).
 
 The BirkNext `OpenSpecModelBuilder` was run against the fetched tree via a one-method xUnit harness in an isolated worktree. It passed in under one second. The harness was temporary and was not added to the product/test source. The actual parsed result:
 
 | Inventory | Result |
 |---|---:|
-| Source files in local testdata directory | 716 |
+| Source files in the full upstream tree used for the audit | 715 |
+| Files in the current curated fixture, including README | 122 |
 | Input Markdown/config documents classified | 666 |
 | Current spec capabilities / requirements / scenarios | 48 / 353 / 1,168 |
 | Requirements without scenarios | 0 |
