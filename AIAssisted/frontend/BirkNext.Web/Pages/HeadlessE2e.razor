@@ -712,48 +712,60 @@
     private RenderFragment SetupView() => __builder =>
     {
         var s = _settings ?? new HeadlessE2eSettingsView();
-        <section class="hle-section" aria-labelledby="he-setup-h" data-testid="he-setup">
+        <section class="hle-section hle-setup" aria-labelledby="he-setup-h" data-testid="he-setup">
             <h2 id="he-setup-h">Oppsett</h2>
-            <p class="hle-muted">Hvor testene skrives, og hvem de kjører som. Ingen passord eller token legges inn her: git logger inn med Git Credential Manager, og testkontoens passord ligger bare i variabelgruppen i Azure DevOps.</p>
+            <p class="hle-muted">Hvor testene skrives, og hvem de kjører som. Ingen passord eller token legges inn her: git logger inn med Git Credential Manager, og testkontoens passord ligger bare i variabelgruppen i Azure DevOps. Status for alt samlet står under <a href="/@H.Route">Oversikt</a>.</p>
 
-            <Card Title="Sjekk oppsettet" Icon="IconName.CheckmarkCircle" data-testid="he-setup-check-card">
-                <p class="hle-muted">Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes.</p>
-                <ActionBar Label="Sjekk oppsettet" DisabledReason="@(_busy ? "Venter på BirkNext …" : null)">
-                    <Button Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy" Title="Sjekker oppsettet på denne maskinen. Lagre endringer først" data-testid="he-setup-check">Sjekk oppsettet</Button>
-                </ActionBar>
-                @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" data-testid="he-setup-check-error">@checkError</Alert> }
-                @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
+            <Card Title="Sjekk oppsettet" Icon="IconName.CheckmarkCircle" Compact="true" data-testid="he-setup-check-card"
+                  Description="Sjekker det BirkNext kan se fra denne maskinen uten å spørre deg om noe: git, påloggingen til Azure DevOps (bare når den er bekreftet), adressen til repoet, Test Data og navnene på variablene. Ingenting sendes.">
+                <ChildContent>
+                    <div><Button Icon="IconName.CheckmarkCircle" OnClick="SetupCheckAsync" Busy="@_busy" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Sjekker oppsettet på denne maskinen. Lagre endringer først")" data-testid="he-setup-check">Sjekk oppsettet</Button></div>
+                    @if (_setupCheckError is { } checkError) { <Alert Severity="AlertSeverity.Warning" data-testid="he-setup-check-error">@checkError</Alert> }
+                    @if (_setupCheck is { } check) { @CheckItems(check.Items, "Sjekk oppsettet", "he-setup-check-items") }
+                </ChildContent>
             </Card>
 
-            <Card Title="Repo" Icon="IconName.Branching">
-                <TextInput Label="Repo-adresse" Help="Azure DevOps-repoet testene skrives til" @bind-Value="_repoUrl" TestId="he-repo-url" />
-                <TextInput Label="Målgren" Help="Grenen pull requesten går mot. BirkNext sender aldri direkte hit" @bind-Value="_branch" TestId="he-target-branch" />
-                <DescriptionList Dense="true" Entries="@([new("Git på denne maskinen", s.GitVersion is { } v ? $"Git {v}{(s.CredentialManagerFound ? " med Git Credential Manager" : " – Git Credential Manager ikke funnet")}" : "Ikke funnet"), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" data-testid="he-git" />
+            <Card Title="Repo" Icon="IconName.Branching" data-testid="he-setup-repo">
+                <FormStack>
+                    <TextInput Label="Repo-adresse" Help="Azure DevOps-repoet testene skrives til" Placeholder="https://dev.azure.com/…/_git/M2lbE2eTests" @bind-Value="_repoUrl" TestId="he-repo-url" />
+                    @FieldStatus("repository", "Skrivetilgang")
+                    <TextInput Label="Målgren" Help="Grenen pull requesten går mot. BirkNext sender aldri direkte hit" Placeholder="main" @bind-Value="_branch" TestId="he-target-branch" />
+                </FormStack>
+                <DescriptionList WideTerms="true" Entries="@([new("Git på denne maskinen", s.GitVersion is { } v ? $"Git {v}{(s.CredentialManagerFound ? " med Git Credential Manager" : " – Git Credential Manager ikke funnet")}" : "Ikke funnet"), new("Arbeidsmappe", s.WorkingFolder, true, "BirkNext sin egen klone av repoet på denne maskinen")])" data-testid="he-git" />
             </Card>
 
-            <Card Title="Pipeline" Icon="IconName.Rocket">
-                <TextInput Label="Variabelgruppe" Help="Variabelgruppen i Pipelines › Library som har den hemmelige E2E_TEST_PASSWORD" @bind-Value="_group" TestId="he-variable-group" />
+            <Card Title="Pipeline" Icon="IconName.Rocket" data-testid="he-setup-pipeline">
+                <FormStack>
+                    <TextInput Label="Variabelgruppe" Help="Variabelgruppen i Pipelines › Library som har den hemmelige E2E_TEST_PASSWORD" Placeholder="M2lbE2eTests" @bind-Value="_group" TestId="he-variable-group" />
+                    @FieldStatus("secret", "Passordet i gruppen")
+                </FormStack>
                 <p class="hle-muted">Legg inn <code>@HeadlessE2eNames.PasswordVariable</code> som hemmelig verdi i gruppen, og gi pipelinen tilgang til gruppen. Passordet havner aldri i koden, i testdata/qa.json eller i låsefilen.</p>
+            </Card>
+
+            <Card Title="Testkonto og miljø" Icon="IconName.Person" data-testid="he-setup-account">
+                <FormStack>
+                    <TextInput Label="Testkonto" Help="Kontoen testene logger inn som (en adresse, aldri et passord)" Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"tom = {u} (fra uinnlogget pålogging)" : "for eksempel testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
+                    @if (_targets.Count == 0)
+                    {
+                        <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="he-no-targets">Ingen QA-, test- eller dev-miljøer i Target Environments i denne nettleseren. <a href="/@NavigationCatalog.TargetEnvironmentsRoute">Åpne Target Environments</a>.</Alert>
+                    }
+                    <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
+                            Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
+                    @FieldStatus("environment", "Status for miljøet")
+                </FormStack>
+                <div class="hle-switches">
+                    <Switch Label="Testflyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Alltid på: en testflyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne testflyten oppretter data»." data-testid="he-read-only" title="Låst: kan ikke slås av" />
+                    <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
+                    @FieldStatus("role", "Rollen")
+                </div>
             </Card>
 
             @IdentitiesSetup(s)
 
-            <Card Title="Testkonto og miljø" Icon="IconName.Person">
-                <TextInput Label="Testkonto" Help="Kontoen testene logger inn som (en adresse, aldri et passord)" Placeholder="@(s.TestAccountFromUnattendedLogin is { } u ? $"tom = {u} (fra uinnlogget pålogging)" : "for eksempel testbruker01@…")" @bind-Value="_account" TestId="he-test-account" />
-                @if (_targets.Count == 0)
-                {
-                    <Alert Severity="AlertSeverity.Info" Live="false" Compact="true" data-testid="he-no-targets">Ingen QA-, test- eller dev-miljøer i Target Environments i denne nettleseren. <a href="/@NavigationCatalog.TargetEnvironmentsRoute">Åpne Target Environments</a>.</Alert>
-                }
-                <Select Label="QA-miljø" Help="Fra Target Environments. Produksjon kan aldri velges" Items="@([new Select.Item("", "Velg miljø"), .. _targets.Select(t => new Select.Item(t.Id, $"{t.Name} ({t.Type})"))])"
-                        Value="@_targetId" ValueChanged="@(v => _targetId = v)" TestId="he-target" />
-                <Switch Label="Testflyter fra lagrede kall leser bare" Checked="true" Disabled="true" Description="Låst: en testflyt fra lagrede kall kan aldri endre data. Integrasjonsflyter leveres av BirkNext og godkjennes hver for seg med «Denne testflyten oppretter data»." data-testid="he-read-only" />
-                <Switch Label="Testkontoen ser testbarnet B022-0059 i QA" @bind-Checked="_roleConfirmed" Description="Bekreftet av deg. BirkNext sjekker det ikke selv; den første grønne kjøringen bekrefter det." data-testid="he-role-confirmed" />
-            </Card>
-
             @IntegrationSetup(s)
 
             <ActionBar Label="Lagre oppsett" DisabledReason="@(_busy ? "Lagrer …" : null)">
-                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="Lagrer oppsettet på denne maskinen" data-testid="he-save">Lagre</Button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" OnClick="SaveAsync" Busy="@_busy" Disabled="@_busy" Title="@(_busy ? "Lagrer …" : "Lagrer oppsettet på denne maskinen")" data-testid="he-save">Lagre</Button>
             </ActionBar>
             @if (_settingsErrors.Count > 0)
             {
@@ -766,50 +778,59 @@
         </section>
     };
 
-    /// <summary>Integration flows: the synthetic child and reporter (by alias), the variables the nightly run reads and their prerequisites.</summary>
+    /// <summary>Integration flows (folded): the variables the nightly run reads (names only, folded, copyable), the synthetic child and reporter
+    /// (by alias) and the approved apps, each field with its own status. The whole list of prerequisites lives on Oversikt.</summary>
     private RenderFragment IntegrationSetup(HeadlessE2eSettingsView s) => __builder =>
     {
-        var rows = (_overview?.Prerequisites ?? []).Where(p => p.Key.StartsWith("integration-", StringComparison.Ordinal)).ToList();
-        <Card Title="Integrasjonsflyter (Altinn TT02)" Icon="IconName.ArrowRightLeft" data-testid="he-integration-setup">
+        var variables = HeadlessE2eIntegrationNames.Variables;
+        <Details Summary="Integrasjonsflyter (Altinn TT02)" Icon="IconName.ArrowRightLeft" Open="@_integrationOpen" OpenChanged="v => _integrationOpen = v" Class="hle-fold"
+                 SummaryTitle="Barnet, innsenderen og variablene for de nattlige integrasjonsflytene. Bare nødvendig for «Skolenærvær rapport»" data-testid="he-integration-setup">
             <p class="hle-muted">Integrasjonsflyter sender inn i Altinn TT02 som en syntetisk innsender og endrer data i TT02/QA. De kjøres bare om natten, med et eget syntetisk barn som ingen annen test bruker. Identifikatorene og ID-porten TEST-klienten ligger bare i variabelgruppen; her velges alias.</p>
-            <Select Label="Syntetisk barn" Help="Fra Test Data › Altinn. Et vanlig QA-barn som B022-0059 kan aldri brukes"
-                    Items="@([new Select.Item("", "Velg barn"), .. s.IntegrationChildOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
-                    Value="@_integrationChild" ValueChanged="@(v => { if (v != _integrationChild) _integrationChildMarked = false; _integrationChild = v; })" TestId="he-integration-child" />
-            <Checkbox Label="Barnet er merket for integrasjonsflyter" Checked="@_integrationChildMarked" CheckedChanged="on => _integrationChildMarked = on"
-                      Disabled="@(_integrationChild.Length == 0)" title="@(_integrationChild.Length == 0 ? "Velg barnet først" : "Ditt ord for at barnet er syntetisk og bare brukes av nattlige kjøringer")"
-                      Description="Bekreft at barnet er et syntetisk Test-Norge-barn som bare de nattlige kjøringene bruker. Et nytt barn må merkes på nytt." TestId="he-integration-child-marked" />
-            <TextInput Label="barnRegistreringId for barnet i M2LB QA" Help="Rapportlesingen (reportMonth) trenger den. En GUID for det syntetiske barnet; aldri et vanlig QA-barn"
-                       Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="_integrationRegistrering" TestId="he-integration-registrering" />
-            <p class="hle-muted" data-testid="he-integration-dataset">Datasett: @s.IntegrationDataset</p>
-            <Select Label="Syntetisk innsender (ID-porten TEST)" Help="TestID-personen med PRIV i Altinn TT02, fra Test Data › Altinn"
-                    Items="@([.. s.IntegrationReporterOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
-                    Value="@_integrationReporter" ValueChanged="@(v => _integrationReporter = v)" TestId="he-integration-reporter" />
-            <DescriptionList Dense="true" data-testid="he-integration-apps"
+            @FieldStatus("integration-client", "ID-porten TEST-klienten")
+            <Details Summary="@($"Variabler i {s.VariableGroup} for den nattlige kjøringen ({variables.Count})")" Quiet="true" Open="@_variablesOpen" OpenChanged="v => _variablesOpen = v"
+                     SummaryTitle="Navnene på variablene du legger inn i variabelgruppen i Azure DevOps. Verdiene legges aldri inn i BirkNext" data-testid="he-integration-variables-fold">
+                <CopyText Label="Variabelnavn" Text="@string.Join("\n", variables.Select(v => v.Name))" CopyLabel="Kopier navnene" CopyTooltip="Kopierer navnene, ett per linje, til variabelgruppen; ingen verdier"
+                          CopiedText="Kopiert." NotCopiedText="Nettleseren tillot ikke kopiering. Merk teksten og kopier den selv." TestId="he-integration-variable-names" />
+                <Table Caption="Variabler for integrasjonsflyter" Compact="true" Stacked="true" Class="hle-narrow-table" data-testid="he-integration-variables">
+                    <thead><tr><th scope="col">Variabel</th><th scope="col">Hemmelig</th></tr></thead>
+                    <tbody>
+                        @foreach (var (name, secret) in variables)
+                        {
+                            <tr><th scope="row"><code>@name</code></th><td data-label="Hemmelig">@(secret ? "Ja – merk den som hemmelig" : "Nei")</td></tr>
+                        }
+                    </tbody>
+                </Table>
+                <p class="hle-muted">Bruk den samme ID-porten TEST-klienten som Integration Quality Review › Altinn-testkonfigurasjon. Verdiene legges bare i variabelgruppen, aldri i BirkNext, i koden eller i testdata/qa.json.</p>
+            </Details>
+            <FormStack>
+                <Select Label="Syntetisk barn" Help="Fra Test Data › Altinn. Et vanlig QA-barn som B022-0059 kan aldri brukes"
+                        Items="@([new Select.Item("", "Velg barn"), .. s.IntegrationChildOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
+                        Value="@_integrationChild" ValueChanged="@(v => { if (v != _integrationChild) _integrationChildMarked = false; _integrationChild = v; })" TestId="he-integration-child" />
+                <Checkbox Label="Barnet er merket for integrasjonsflyter" Checked="@_integrationChildMarked" CheckedChanged="on => _integrationChildMarked = on"
+                          Disabled="@(_integrationChild.Length == 0)" title="@(_integrationChild.Length == 0 ? "Velg barnet først" : "Ditt ord for at barnet er syntetisk og bare brukes av nattlige kjøringer")"
+                          Description="Bekreft at barnet er et syntetisk Test-Norge-barn som bare de nattlige kjøringene bruker. Et nytt barn må merkes på nytt." TestId="he-integration-child-marked" />
+                @FieldStatus("integration-child", "Barnet")
+                <TextInput Label="barnRegistreringId for barnet i M2LB QA" Help="Rapportlesingen (reportMonth) trenger den. En GUID for det syntetiske barnet; aldri et vanlig QA-barn"
+                           Placeholder="00000000-0000-0000-0000-000000000000" @bind-Value="_integrationRegistrering" TestId="he-integration-registrering" />
+                @FieldStatus("integration-viewreport", "Lesetilgang til rapporten")
+                <p class="hle-muted" data-testid="he-integration-dataset">Datasett: @s.IntegrationDataset</p>
+                <Select Label="Syntetisk innsender (ID-porten TEST)" Help="TestID-personen med PRIV i Altinn TT02, fra Test Data › Altinn"
+                        Items="@([.. s.IntegrationReporterOptions.Select(o => new Select.Item(o.Alias, $"{o.Label} ({o.Alias})"))])"
+                        Value="@_integrationReporter" ValueChanged="@(v => _integrationReporter = v)" TestId="he-integration-reporter" />
+                @FieldStatus("integration-reporter", "Innsenderen")
+            </FormStack>
+            <DescriptionList WideTerms="true" data-testid="he-integration-apps"
                              Entries="@([new("Godkjente Altinn-apper", s.ApprovedAltinnApps.Count > 0 ? string.Join(", ", s.ApprovedAltinnApps) : "Ingen (backend AltinnTesting:ApprovedApps)", true, "Bare TT02; produksjon er alltid stengt")])" />
-            <p class="hle-label">Variabler i @s.VariableGroup for den nattlige kjøringen</p>
-            <Table Caption="Variabler for integrasjonsflyter" Compact="true" Stacked="true" data-testid="he-integration-variables">
-                <thead><tr><th scope="col">Variabel</th><th scope="col">Hemmelig</th></tr></thead>
-                <tbody>
-                    @foreach (var (name, secret) in HeadlessE2eIntegrationNames.Variables)
-                    {
-                        <tr><th scope="row"><code>@name</code></th><td>@(secret ? "Ja – merk den som hemmelig" : "Nei")</td></tr>
-                    }
-                </tbody>
-            </Table>
-            <p class="hle-muted">Bruk den samme ID-porten TEST-klienten som Integration Quality Review › Altinn-testkonfigurasjon. Verdiene legges bare i variabelgruppen, aldri i BirkNext, i koden eller i testdata/qa.json.</p>
-            @if (rows.Count > 0)
-            {
-                <p class="hle-label">Forutsetninger</p>
-                @Prerequisites(rows)
-            }
-        </Card>
+            @FieldStatus("integration-app", "Appen")
+        </Details>
     };
 
-    /// <summary>The named identities: the test account first (read here), then each other identity with its own password variable and state.</summary>
+    /// <summary>The named identities: the test account first (read here), then each other identity with its own password variable and state;
+    /// the other identities are edited in a fold.</summary>
     private RenderFragment IdentitiesSetup(HeadlessE2eSettingsView s) => __builder =>
     {
-        <Card Title="Identiteter" Icon="IconName.Person" data-testid="he-identities">
-            <p class="hle-muted">Et steg kan logge inn som en annen identitet enn testkontoen, for eksempel en uten tilgang til graderte barn (Kode 6/7). Hver identitet har sitt eget passord som hemmelig variabel i variabelgruppen. En identitet står som «mangler» til den er satt opp, og som bekreftet først når en kjøring har logget inn som den.</p>
+        <Card Title="Identiteter" Icon="IconName.Person" data-testid="he-identities"
+              Description="Et steg kan logge inn som en annen identitet enn testkontoen, for eksempel en uten tilgang til graderte barn (Kode 6/7). Hver identitet har sitt eget passord som hemmelig variabel i variabelgruppen.">
             <Table Caption="Identiteter" Compact="true" Stacked="true" data-testid="he-identity-table">
                 <thead><tr><th scope="col">Navn</th><th scope="col">Konto</th><th scope="col">Passord (variabel)</th><th scope="col">Tilstand</th></tr></thead>
                 <tbody>
@@ -817,30 +838,36 @@
                     {
                         <tr data-testid="he-identity" data-name="@identity.Name" data-state="@identity.State">
                             <th scope="row">@identity.Name @if (identity.Primary) { <Tag Text="Testkontoen" Title="Hovedidentiteten; endres under Testkonto og miljø" /> }</th>
-                            <td>@(identity.Account.Length > 0 ? identity.Account : "–")</td>
-                            <td><code>@identity.PasswordVariable</code></td>
-                            <td><Tag Text="@identity.StateText" Color="@H.Color(identity.State)" Title="@identity.Detail" data-testid="he-identity-state" /></td>
+                            <td data-label="Konto">@(identity.Account.Length > 0 ? identity.Account : "–")</td>
+                            <td data-label="Passord (variabel)"><code>@identity.PasswordVariable</code></td>
+                            <td data-label="Tilstand"><Tag Text="@identity.StateText" Color="@H.Color(identity.State)" Title="@identity.Detail" data-testid="he-identity-state" /></td>
                         </tr>
                     }
                 </tbody>
             </Table>
-            <p class="hle-label">Andre identiteter</p>
-            @for (var i = 0; i < _identities.Count; i++)
-            {
-                var row = _identities[i];
-                <div class="hle-row" data-testid="he-identity-row">
-                    <TextInput Label="Navn" Help="Små bokstaver, tall og bindestrek, f.eks. testbruker-begrenset" @bind-Value="row.Name" TestId="@($"he-identity-name-{i}")" />
-                    <TextInput Label="Konto" Help="Adressen identiteten logger inn med; aldri et passord" @bind-Value="row.Account" TestId="@($"he-identity-account-{i}")" />
-                    <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => _identities.Remove(row)" Disabled="@_busy" Title="Fjerner identiteten når du lagrer. Steg som bruker den, blir blokkert til den er satt opp igjen" data-testid="he-identity-remove">Fjern</Button>
-                </div>
-            }
-            <Button Icon="IconName.Plus" OnClick="() => _identities.Add(new IdentityRow())" Disabled="@_busy" Title="Legger til en tom rad. Lagre for å ta den i bruk" data-testid="he-identity-add">Legg til identitet</Button>
+            <p class="hle-muted">En identitet står som «mangler» til den er satt opp, og som bekreftet først når en kjøring har logget inn som den.</p>
+            <Details Summary="@($"Andre identiteter ({_identities.Count})")" Quiet="true" Open="@_identitiesOpen" OpenChanged="v => _identitiesOpen = v"
+                     SummaryTitle="Legg til, endre eller fjern identiteter ved siden av testkontoen. Lagre for å ta dem i bruk" data-testid="he-identities-fold">
+                @for (var i = 0; i < _identities.Count; i++)
+                {
+                    var row = _identities[i];
+                    var index = i;
+                    <div class="hle-identity-row" data-testid="he-identity-row">
+                        <FormStack Row="true" Class="hle-grow">
+                            <TextInput Label="Navn" Help="Små bokstaver, tall og bindestrek, f.eks. testbruker-begrenset" @bind-Value="row.Name" TestId="@($"he-identity-name-{index}")" />
+                            <TextInput Label="Konto" Help="Adressen identiteten logger inn med; aldri et passord" @bind-Value="row.Account" TestId="@($"he-identity-account-{index}")" />
+                        </FormStack>
+                        <Button Icon="IconName.Trash" Size="UiSize.Sm" OnClick="() => _identities.Remove(row)" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Fjerner identiteten når du lagrer. Steg som bruker den, blir blokkert til den er satt opp igjen")" data-testid="he-identity-remove">Fjern</Button>
+                    </div>
+                }
+                <div><Button Icon="IconName.Plus" Size="UiSize.Sm" OnClick="() => _identities.Add(new IdentityRow())" Disabled="@_busy" Title="@(_busy ? "Venter på BirkNext …" : "Legger til en tom rad. Lagre for å ta den i bruk")" data-testid="he-identity-add">Legg til identitet</Button></div>
+            </Details>
         </Card>
     };
 
     private RenderFragment CheckItems(IReadOnlyList<HeadlessE2eCheckItem> items, string label, string testId) => __builder =>
     {
-        <CheckList Label="@label" data-testid="@testId">
+        <CheckList Compact="true" Label="@label" data-testid="@testId">
             @foreach (var item in items)
             {
                 <CheckRow Label="@item.Title" Detail="@item.Text" Status="@H.CheckOf(item.State)" StatusText="@H.CheckText(item.State)" StatusTooltip="@H.CheckTooltip(item.State)"
