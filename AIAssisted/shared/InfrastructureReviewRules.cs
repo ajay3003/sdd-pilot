@@ -104,7 +104,9 @@ public static class InfrastructureReviewRules
 
     /// <summary>The review. <paramref name="infrastructure"/> and <paramref name="configuration"/> are the snapshot's evidence (production is removed here
     /// again, idempotent); <paramref name="targets"/> are the page's Target Environments.</summary>
-    public static InfraReviewResult Build(InfrastructureEvidence? infrastructure, ConfigurationEvidence? configuration, IReadOnlyList<InfraTargetInput>? targets)
+    /// <param name="alerts">2026-12-15 (I-ALERT): the alert definitions of the analysed app repositories; null = not compared.</param>
+    public static InfraReviewResult Build(InfrastructureEvidence? infrastructure, ConfigurationEvidence? configuration, IReadOnlyList<InfraTargetInput>? targets,
+        IReadOnlyList<AlertDefinitionSource>? alerts = null)
     {
         if (infrastructure is null || infrastructure.Resources.Count == 0 && infrastructure.Variables.Count == 0)
             return new() { State = InfraReviewStates.NoTerraform, StateReason = "No Terraform in this source. Import the project with its infrastructure (Prosjektkilder › Infrastruktur)." };
@@ -155,9 +157,12 @@ public static class InfrastructureReviewRules
         findings.AddRange(TransportFindings(reviewed, EnvsOf, r => NameIn(r, null)));
         findings.AddRange(IdentityFindings(i, reviewed, EnvsOf, r => NameIn(r, null)));
         findings.AddRange(DriftFindings(i, reviewed, envs));
+        var driftNote = envs.Count < 2 ? "Only one test environment declared: nothing to compare" : null;
         findings.AddRange(SecretFindings(i, configuration));
         findings.AddRange(EnvironmentFindings(envs, targetsByEnv, validTargets));
         findings.AddRange(FirewallFindings(PublicRouteFirewall.Analyze(infrastructure)));
+        var alerting = AlertDeployment.Analyze(alerts, i);
+        findings.AddRange(alerting.Findings);
 
         var views = envs.Select(e => new InfraEnvironmentView(Key(e.Label), e.Text, e.Label.Kind.ToString(), Order(e.Label), e.Basis, [.. e.Files.Where(f => !InfrastructureProduction.Marked(f))],
             reviewed.Count(r => EnvsOf(r).Contains(e.Text, StringComparer.OrdinalIgnoreCase)), addressesByEnv[e.Text].Count(a => !a.Computed),
@@ -174,6 +179,10 @@ public static class InfrastructureReviewRules
             Findings = [.. findings.OrderBy(f => f.Check).ThenBy(f => Rank(f.Outcome)).ThenBy(f => f.Subject, StringComparer.OrdinalIgnoreCase)],
             ProductionHidden = i.ProductionHidden, HiddenEnvironments = hiddenEnvironments, HiddenTargets = hiddenTargets, Limitations = limitations,
             Resilience = ResilienceFacts(reviewed, EnvsOf, r => NameIn(r, null), i.AnalyzerVersion),
+            Formats = [.. i.Formats.Select(f => f.ToString()).Distinct()],
+            Resources = [.. reviewed.Select(r => ResourceView(r, EnvsOf(r), NameIn(r, null)))],
+            Links = [.. Links(i, reviewed).Distinct()],
+            DriftNote = driftNote, AlertsNotChecked = alerting.NotChecked, AlertDefinitions = alerting.Definitions,
         };
     }
 
@@ -196,6 +205,50 @@ public static class InfrastructureReviewRules
                 Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated, Title = "Firewall of public routes not read",
                 Explanation = limit, WhatToDo = "Import the source that holds the gateway and its firewall policies.",
             };
+    }
+
+    // ── «What was reviewed» (2026-12-15) ─────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The diagram group of a resource: what a tester calls it.</summary>
+    public static string Group(InfrastructureResource r) => IsApp(r) ? "App" : AlertDeployment.IsAlert(r) ? "Monitoring" : r.Category switch
+    {
+        InfrastructureCategory.SecretStore => "Key Vault",
+        InfrastructureCategory.Storage => "Storage",
+        InfrastructureCategory.Identity or InfrastructureCategory.AccessControl => "Identity",
+        InfrastructureCategory.Networking or InfrastructureCategory.Dns or InfrastructureCategory.ApiGateway => "Network",
+        InfrastructureCategory.Database or InfrastructureCategory.Cache => "Database",
+        InfrastructureCategory.Messaging => "Messaging",
+        InfrastructureCategory.Observability => "Monitoring",
+        InfrastructureCategory.Compute => "App",
+        _ => "Other",
+    };
+
+    /// <summary>One reviewed resource as the diagram draws it, with the badges the checks read (HTTPS only, TLS, public access, health probe).</summary>
+    private static InfraResourceView ResourceView(InfrastructureResource r, List<string> environments, string name)
+    {
+        var badges = new List<string>();
+        var https = r.Settings.FirstOrDefault(s => HttpsKeys.Contains(s.Key, StringComparer.Ordinal));
+        var insecure = r.Settings.FirstOrDefault(s => s.Key == "ingress.allow_insecure_connections");
+        if (https is not null && Literal(https)) badges.Add(https.Value == "true" ? "HTTPS only" : "HTTP allowed");
+        else if (insecure is not null && Literal(insecure)) badges.Add(insecure.Value == "false" ? "HTTPS only" : "HTTP allowed");
+        if (r.Settings.FirstOrDefault(s => TlsKeys.Contains(s.Key, StringComparer.Ordinal)) is { } tls && Literal(tls) && TlsVersion(tls.Value) is { } v) badges.Add($"TLS {Tls(v)}");
+        if (r.Settings.FirstOrDefault(s => s.Key is "public_network_access_enabled" or "public_network_access") is { } pub && Literal(pub))
+            badges.Add(pub.Value == "false" || pub.Value.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Private" : "Public");
+        if (r.Settings.FirstOrDefault(s => HealthKey(s.Key)) is { } probe) badges.Add($"Health probe {(probe.Resolved ? probe.Value : "(computed)")}");
+        return new InfraResourceView(r.Id, name, r.ResourceType, Group(r), environments)
+        {
+            Badges = badges, Addresses = r.Settings.Count(s => s.Area == "Address"), NamesByEnvironment = NamesByEnvironment(r),
+        };
+    }
+
+    /// <summary>«reads secrets from»: an app whose identity has a role on a Key Vault (both reviewed).</summary>
+    private static IEnumerable<InfraLink> Links(InfrastructureEvidence i, List<InfrastructureResource> reviewed)
+    {
+        var ids = reviewed.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var vaults = reviewed.Where(r => r.Category == InfrastructureCategory.SecretStore).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var a in i.AccessAssignments)
+            if (a.PrincipalReference is { } from && a.ScopeReference is { } to && ids.Contains(from) && vaults.Contains(to) && from != to)
+                yield return new InfraLink(from, to, "reads secrets from");
     }
 
     private static int Rank(InfraOutcome o) => o switch { InfraOutcome.Attention => 0, InfraOutcome.Limit => 1, InfraOutcome.Ok => 2, _ => 3 };
@@ -259,9 +312,9 @@ public static class InfrastructureReviewRules
                     };
                     if (pool.Count == 0)
                         yield return addresses[env.Text].Any(a => a.Computed)
-                            ? F(InfraOutcome.Limit, "Computed only", $"{env.Text}: the address is computed by Terraform", $"Terraform builds {env.Text}'s addresses from expressions BirkNext does not evaluate, so the {label} of {t.Name} cannot be compared.",
+                            ? F(InfraOutcome.Limit, "Computed only", "Address computed by the code", $"Terraform builds {env.Text}'s addresses from expressions BirkNext does not evaluate, so the {label} of {t.Name} cannot be compared.",
                                 "Open the deployed resource in the Azure portal (or ask the developers) and compare the address by hand.")
-                            : F(InfraOutcome.Limit, InfrastructureReviewNames.NotStated, $"{env.Text}: Terraform declares no address", $"Terraform declares no host name or URL for {env.Text}, so the {label} of {t.Name} cannot be compared.",
+                            : F(InfraOutcome.Limit, InfrastructureReviewNames.NotStated, "No address declared", $"Terraform declares no host name or URL for {env.Text}, so the {label} of {t.Name} cannot be compared.",
                                 "Check the address with the developers; it may be set in the portal or in a module BirkNext could not read.");
                     else if (configuredHost is null)
                         yield return F(InfraOutcome.Limit, "Missing", $"{t.Name} has no {label}", $"Terraform declares {string.Join(", ", declared.Take(3))} for {env.Text}, but {t.Name} has no {label}, so tests do not know where to go.",
@@ -382,7 +435,7 @@ public static class InfrastructureReviewRules
                     .Where(t => !paths.Any(p => p.StartsWith('/') && (t.HealthEndpoint!.EndsWith(p, StringComparison.OrdinalIgnoreCase) || PathOf(t.HealthEndpoint) == p))).ToList();
                 yield return new InfraFinding
                 {
-                    Id = id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = other.Count > 0 ? InfraOutcome.Attention : InfraOutcome.Ok,
+                    Id = id, ResourceId = r.Id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = other.Count > 0 ? InfraOutcome.Attention : InfraOutcome.Ok,
                     State = other.Count > 0 ? "Differs" : "Declared", Title = $"{name(r)}: health probe {string.Join(", ", paths)}",
                     Explanation = other.Count > 0
                         ? $"Terraform probes {string.Join(", ", paths)}, but {string.Join(", ", other.Select(t => $"{t.Name} uses {t.HealthEndpoint}"))}."
@@ -396,14 +449,14 @@ public static class InfrastructureReviewRules
             else if (analyzerVersion < HealthAnalyzerVersion)
                 yield return new InfraFinding
                 {
-                    Id = id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = InfraOutcome.Limit, State = "Not read",
+                    Id = id, ResourceId = r.Id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = InfraOutcome.Limit, State = "Not read",
                     Title = $"{name(r)}: health probe not read", Explanation = "This Terraform was analysed before BirkNext read health probes.",
                     WhatToDo = "Import the Terraform ZIP again in Prosjektkilder.", Evidence = [Ev(r, r.ResourceType)],
                 };
             else
                 yield return new InfraFinding
                 {
-                    Id = id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
+                    Id = id, ResourceId = r.Id, Check = InfraCheck.Health, Environments = environments, Subject = name(r), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
                     Title = $"{name(r)}: no health probe in Terraform",
                     Explanation = $"Terraform does not declare a health check path for {name(r)}. Azure then cannot take an unhealthy instance out of rotation, and testers have no agreed path to check.",
                     WhatToDo = "Ask the developers which health endpoint the app has; test it by hand in QA («Helseendepunktene svarer»).", Evidence = [Ev(r, r.ResourceType)],
@@ -433,7 +486,7 @@ public static class InfrastructureReviewRules
             var n = name(r);
             InfraFinding F(string key, InfraOutcome o, string state, string title, string why, string todo, InfrastructureSetting? s) => new()
             {
-                Id = $"transport:{key}:{r.Id}", Check = InfraCheck.Transport, Environments = envsOf(r), Subject = n, Outcome = o, State = state, Title = title, Explanation = why, WhatToDo = todo,
+                Id = $"transport:{key}:{r.Id}", ResourceId = r.Id, Check = InfraCheck.Transport, Environments = envsOf(r), Subject = n, Outcome = o, State = state, Title = title, Explanation = why, WhatToDo = todo,
                 Declared = s is null ? [] : [s.Value], Evidence = [Ev(r, s is null ? r.ResourceType : $"{s.Key} = {s.Value}")],
             };
 
@@ -489,14 +542,14 @@ public static class InfrastructureReviewRules
             yield return identity is null
                 ? new InfraFinding
                 {
-                    Id = $"identity:{r.Id}", Check = InfraCheck.Identity, Environments = envsOf(r), Subject = name(r), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
+                    Id = $"identity:{r.Id}", ResourceId = r.Id, Check = InfraCheck.Identity, Environments = envsOf(r), Subject = name(r), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
                     Title = $"{name(r)}: no managed identity in Terraform",
                     Explanation = $"Terraform gives {name(r)} no managed identity, so it signs in to other services some other way (a key or a connection string), or not at all.",
                     WhatToDo = "Ask the developers how the app reaches Key Vault, the database and messaging in QA.", Evidence = [Ev(r, r.ResourceType)],
                 }
                 : new InfraFinding
                 {
-                    Id = $"identity:{r.Id}", Check = InfraCheck.Identity, Environments = envsOf(r), Subject = name(r), Outcome = InfraOutcome.Ok, State = "Managed identity",
+                    Id = $"identity:{r.Id}", ResourceId = r.Id, Check = InfraCheck.Identity, Environments = envsOf(r), Subject = name(r), Outcome = InfraOutcome.Ok, State = "Managed identity",
                     Title = $"{name(r)}: {(identity.Key == "identity.type" ? identity.Value : "managed")} identity",
                     Explanation = roles.Count == 0 ? $"{name(r)} signs in to other services as itself. No role assignment for it is declared in Terraform."
                         : $"{name(r)} signs in to other services as itself and may act as {string.Join(", ", roles.Select(a => a.Role ?? "an unresolved role").Distinct())}. Declared is not effective permission.",
@@ -512,14 +565,14 @@ public static class InfrastructureReviewRules
             yield return access.Count == 0
                 ? new InfraFinding
                 {
-                    Id = $"keyvault:{kv.Id}", Check = InfraCheck.Identity, Environments = envsOf(kv), Subject = name(kv), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
+                    Id = $"keyvault:{kv.Id}", ResourceId = kv.Id, Check = InfraCheck.Identity, Environments = envsOf(kv), Subject = name(kv), Outcome = InfraOutcome.Limit, State = InfrastructureReviewNames.NotStated,
                     Title = $"{name(kv)}: no access declared", Explanation = $"Terraform declares no role assignment or access policy on {name(kv)}, so it does not show who may read its secrets. Secret values are never shown.",
                     WhatToDo = "Ask the developers how the apps read this Key Vault in QA (access may be granted outside this Terraform).",
                     Evidence = [Ev(kv, rbac is null ? kv.ResourceType : $"{rbac.Key} = {rbac.Value}")],
                 }
                 : new InfraFinding
                 {
-                    Id = $"keyvault:{kv.Id}", Check = InfraCheck.Identity, Environments = envsOf(kv), Subject = name(kv), Outcome = InfraOutcome.Ok, State = "Access declared",
+                    Id = $"keyvault:{kv.Id}", ResourceId = kv.Id, Check = InfraCheck.Identity, Environments = envsOf(kv), Subject = name(kv), Outcome = InfraOutcome.Ok, State = "Access declared",
                     Title = $"{name(kv)}: {string.Join(", ", access.Select(Who).Distinct())} may read secrets",
                     Explanation = $"Terraform grants {string.Join("; ", access.Select(a => $"{Who(a)} ({a.Role ?? "unresolved role"})").Distinct())}. Declared is not effective permission; secret values are never shown.",
                     WhatToDo = "Nothing to do. If an app gets «access denied» from Key Vault in QA, compare with this list.",
@@ -529,28 +582,27 @@ public static class InfrastructureReviewRules
         }
     }
 
-    // ── 5. Drift between QA and TT02 ─────────────────────────────────────────────────────────────────────────────────────
+    // ── 5. Drift between QA and the other test environments ───────────────────────────────────────────────────────────
 
     /// <summary>A value with the environment's own name written as «{env}», so «app-shop-qa» and «app-shop-tt02» read the same.</summary>
     public static string Neutral(string value, SourceEnvironmentLabel env) =>
         env.Raw.Length == 0 ? value : Regex.Replace(value, $@"(?<![A-Za-z0-9]){Regex.Escape(env.Raw)}(?![A-Za-z0-9])", "{env}", RegexOptions.IgnoreCase);
 
+    /// <summary>2026-12-15 (TT02 wording fix): QA (else the first test environment) compared with EVERY other test environment the code declares
+    /// (development included). With only one test environment nothing is compared and no finding is made (the page says so in one muted line).
+    /// Environments are named only when the code declares them.</summary>
     private static IEnumerable<InfraFinding> DriftFindings(InfrastructureEvidence i, List<InfrastructureResource> reviewed, List<Env> envs)
     {
-        var qa = envs.FirstOrDefault(e => e.Label.Kind == SourceEnvironmentKind.QA);
-        var test = envs.Where(e => e.Label.Kind == SourceEnvironmentKind.Test).OrderBy(e => Order(e.Label)).FirstOrDefault();
-        if (qa is null || test is null)
-        {
-            yield return new InfraFinding
-            {
-                Id = "drift:none", Check = InfraCheck.Drift, Environments = [.. new[] { qa?.Text, test?.Text }.OfType<string>()], Subject = "QA and TT02", Outcome = InfraOutcome.Limit, State = "Not comparable",
-                Title = qa is null ? "No QA environment in Terraform" : "No TT02 or test environment in Terraform",
-                Explanation = "Drift is only compared between QA and a test environment (TT02) that Terraform both declares. Production is never compared.",
-                WhatToDo = "Nothing to compare. If the environments exist, import the Terraform that declares them.",
-            };
-            yield break;
-        }
+        if (envs.Count < 2) yield break;
+        var qa = envs.FirstOrDefault(e => e.Label.Kind == SourceEnvironmentKind.QA) ?? envs[0];
+        foreach (var other in envs.Where(e => e != qa))
+            foreach (var f in DriftPair(i, reviewed, qa, other, envs.Count > 2)) yield return f;
+    }
+
+    private static IEnumerable<InfraFinding> DriftPair(InfrastructureEvidence i, List<InfrastructureResource> reviewed, Env qa, Env test, bool many)
+    {
         var pair = new[] { qa.Text, test.Text };
+        var suffix = many ? $":{Key(test.Label)}" : "";
         var differences = 0;
         foreach (var v in i.Variables)
         {
@@ -559,7 +611,7 @@ public static class InfrastructureReviewRules
             if (a is null && b is null) continue;
             InfraFinding F(InfraOutcome o, string state, string title, string why, string todo, IReadOnlyList<string> declared) => new()
             {
-                Id = $"drift:variable:{v.Name}", Check = InfraCheck.Drift, Environments = pair, Subject = v.Name, Outcome = o, State = state, Title = title, Explanation = why, WhatToDo = todo, Declared = declared,
+                Id = $"drift:variable:{v.Name}{suffix}", Check = InfraCheck.Drift, Environments = pair, Subject = v.Name, Outcome = o, State = state, Title = title, Explanation = why, WhatToDo = todo, Declared = declared,
                 Evidence = [.. new[] { a, b }.OfType<InfrastructureVariableValue>().Select(x => new InfraEvidence(x.File, x.Line, $"{v.Name} ({Label(x.Environment)}): {(x.SafeValue is null ? x.State : x.SafeValue)}"))],
             };
             if (a is null || b is null)
@@ -567,7 +619,7 @@ public static class InfrastructureReviewRules
                 differences++;
                 var only = a is null ? test.Text : qa.Text;
                 yield return F(InfraOutcome.Attention, $"Only in {only}", $"{v.Name} is set only in {only}", $"{only}'s variable file sets {v.Name}; the other uses the default. The two environments may behave differently.",
-                    "Ask the developers whether the difference is intended before you compare test results between QA and TT02.", []);
+                    $"Ask the developers whether the difference is intended before you compare test results between {qa.Text} and {test.Text}.", []);
             }
             else if (a.SafeValue is null || b.SafeValue is null)
             {
@@ -592,16 +644,16 @@ public static class InfrastructureReviewRules
             var only = inQa ? qa.Text : test.Text;
             yield return new InfraFinding
             {
-                Id = $"drift:resource:{r.Id}", Check = InfraCheck.Drift, Environments = pair, Subject = r.DeclaredName ?? r.LogicalName, Outcome = InfraOutcome.Attention, State = $"Only in {only}",
-                Title = $"{r.CategoryDetail} {r.DeclaredName ?? r.LogicalName} is declared only for {only}", Explanation = $"Terraform declares it for {only} but not for {(inQa ? test.Text : qa.Text)}.",
+                Id = $"drift:resource:{r.Id}{suffix}", ResourceId = r.Id, Check = InfraCheck.Drift, Environments = pair, Subject = r.DeclaredName ?? r.LogicalName, Outcome = InfraOutcome.Attention, State = $"Only in {only}",
+                Title = $"{r.CategoryDetail} {r.DeclaredName ?? r.LogicalName} is declared only for {only}", Explanation = $"The code declares it for {only} but not for {(inQa ? test.Text : qa.Text)}.",
                 WhatToDo = "Ask the developers whether the other environment should have it too.", Evidence = [Ev(r, r.ResourceType)],
             };
         }
         if (differences == 0)
             yield return new InfraFinding
             {
-                Id = "drift:same", Check = InfraCheck.Drift, Environments = pair, Subject = $"{qa.Text} and {test.Text}", Outcome = InfraOutcome.Ok, State = "Same",
-                Title = $"{qa.Text} and {test.Text} are declared the same way", Explanation = $"Apart from their own names, Terraform sets {qa.Text} and {test.Text} up alike.",
+                Id = $"drift:same{suffix}", Check = InfraCheck.Drift, Environments = pair, Subject = $"{qa.Text} and {test.Text}", Outcome = InfraOutcome.Ok, State = "Same",
+                Title = $"{qa.Text} and {test.Text} are declared the same way", Explanation = $"Apart from their own names, the code sets {qa.Text} and {test.Text} up alike.",
                 WhatToDo = "Nothing to do.", Evidence = [.. qa.Files.Concat(test.Files).Where(f => !InfrastructureProduction.Marked(f)).Take(4).Select(f => new InfraEvidence(f, 0, "variable file"))],
             };
     }
@@ -664,7 +716,7 @@ public static class InfrastructureReviewRules
                 Id = $"environment:target:{t.Id}", Check = InfraCheck.Environments, Environments = [t.Name], Subject = t.Name, Outcome = InfraOutcome.Limit, State = "Not in Terraform",
                 Title = $"{t.Name} has no environment in Terraform", Configured = t.FrontendUrl ?? t.ApiUrl,
                 Explanation = $"The Target Environment {t.Name} ({t.EnvironmentType}) has no matching environment in the imported Terraform, so nothing can be compared for it.",
-                WhatToDo = "Import the Terraform that declares it, or check that the Target Environment's type and name say which environment it is (for example «Shop TT02»).",
+                WhatToDo = "Import the Terraform that declares it, or check that the Target Environment's type and name say which environment it is (for example «Shop QA»).",
             };
     }
 
