@@ -1,0 +1,75 @@
+{
+  "key": "m2lb-skolenaervaer-meldingsflyt-manuell",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "kind": "Manual",
+  "sourceMarkers": ["SkoleService", "MeldingsutvekslerReceiver"],
+  "planName": "Skolenærvær – manuell meldingsflyt",
+  "deliveryLabel": "Skolenærvær · kvittering, gjenoppretting og feilmelding",
+  "description": [
+    "Redigerbare manuelle tester for meldingsflyter som krever samarbeid med Meldingsutveksler (MU).",
+    "Kjør i et godkjent QA-miljø sammen med MU. Lokale stand-ins kan ikke bevise leveranse på tvers av tjenestene."
+  ],
+  "groups": [
+    { "id": "suite:snaervaer-mu-receipt", "name": "Kvittering", "cases": ["SN-MU-01"], "testLevel": "EndToEnd", "scenarioType": "Functional" },
+    { "id": "suite:snaervaer-mu-redrive", "name": "Gjenoppretting", "cases": ["SN-MU-02"], "testLevel": "EndToEnd", "scenarioType": "Functional" },
+    { "id": "suite:snaervaer-mu-error", "name": "Feilmelding", "cases": ["SN-MU-03"], "testLevel": "EndToEnd", "scenarioType": "Functional" }
+  ],
+  "cases": [
+    {
+      "id": "SN-MU-01",
+      "title": "Kvittering feiler uten dobbel levering",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Kontroller varsel, fullført melding og fravær av dobbeltutsending når kvittering feiler.",
+      "preconditions": ["Krever QA/MU: avtalt testvindu med MU og en godkjent, syntetisk rapport."],
+      "steps": [
+        { "action": "Send en rapport og fremkall en feil i kvitteringsleveransen.", "expected": "Et varsel blir sendt, og meldingen fullføres." },
+        { "action": "Kontroller mottaker og leveransehistorikk for samme rapport.", "expected": "Rapporten er ikke sendt flere ganger." }
+      ],
+      "testData": "Syntetisk rapport i avtalt QA-testvindu.",
+      "evidence": "Varsel, meldingsstatus og leveransehistorikk knyttet til samme testkjøring.",
+      "roles": "Testansvarlig og MU-operatør.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "testType": "Integration"
+    },
+    {
+      "id": "SN-MU-02",
+      "title": "Gjenkjøring etter at MU har slettet innhold",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Kontroller at manglende innhold ved gjenkjøring gir én synlig feil per post.",
+      "preconditions": ["Krever QA/MU: MU har slettet testinnholdet etter avtale; bruk bare syntetiske data."],
+      "steps": [
+        { "action": "Kjør gjenoppretting for den avtalte testposten etter at innholdet er slettet.", "expected": "Gjenopprettingen feiler synlig fordi innholdet mangler." },
+        { "action": "Gjenta kontrollen av samme post og gjennomgå historikken.", "expected": "Feilen vises én gang per post; det opprettes ingen skjult eller duplisert levering." }
+      ],
+      "testData": "Én syntetisk testpost som MU har slettet etter avtale.",
+      "evidence": "Gjenopprettingsresultat og historikk med postens testidentifikator.",
+      "roles": "Testansvarlig og MU-operatør.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "testType": "Integration"
+    },
+    {
+      "id": "SN-MU-03",
+      "title": "Feilmelding leveres til riktig mottaker",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Kontroller at feilmeldinger følger avtalt leveransevei og kan spores.",
+      "preconditions": ["Krever QA/MU: MU bekrefter avtalt mottaker og testvindu."],
+      "steps": [
+        { "action": "Fremkall en avtalt, ufarlig feil med syntetiske data.", "expected": "Feilmeldingen leveres gjennom den avtalte veien til riktig mottaker." },
+        { "action": "Sammenlign feilreferanse, mottaker og leveransehistorikk.", "expected": "Mottaker og status kan spores til den opprinnelige testposten." }
+      ],
+      "testData": "Syntetisk testpost og avtalt ufarlig feilscenario.",
+      "evidence": "Feilmelding og leveransehistorikk med samme testreferanse.",
+      "roles": "Testansvarlig og MU-operatør.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "testType": "Integration"
+    }
+  ]
+}

@@ -334,7 +334,6 @@
   },
   "g5-icon-only-without-name": {},
   "g6-repeated-readiness": {
-    "Pages/IntegrationQualityReview.razor": 2,
     "Pages/PerformanceTestReview.razor": 2
   },
   "g6-success-summary": {},
@@ -372,7 +371,6 @@
     "Pages/AzureEnvironmentAnalysis.razor": 1,
     "Pages/CorrelationReview.razor": 1,
     "Pages/FrontendQualityReview.razor": 1,
-    "Pages/IntegrationQualityReview.razor": 1,
     "Pages/IntegrationSuitesPage.razor": 1,
     "Pages/IntegrationTopologyPage.razor": 1,
     "Pages/ParquetViewer.razor": 1,

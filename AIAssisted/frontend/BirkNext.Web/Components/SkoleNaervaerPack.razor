@@ -53,6 +53,12 @@
                                 IntegrationCoverage, _testDataStatus, Journeys.Select(j => View(j.JourneyId)).OfType<IntegrationJourneyView>().ToList(), ExecutionConfiguration, TabHref, _profile?.Id)"
                             TestId="snt-steps" Label="Skolenærvær testing steps" />
 
+            <section class="snt-summary-card" aria-labelledby="snt-manual-mu-heading" data-testid="snt-manual-mu-cases">
+                <h3 class="snt-subheading" id="snt-manual-mu-heading">Manuelle meldingsflyttester</h3>
+                <span class="snt-muted">Redigerbare testtilfeller for kvitteringsfeil, gjenoppretting etter slettet innhold og Feilmelding-leveranse. Alle krever QA/MU; stand-ins kan ikke bekrefte leveransen.</span>
+                <a class="snt-link" href="@ManualTestingPresentation.PlansRoute" data-testid="snt-manual-mu-plan">Åpne testplaner</a>
+            </section>
+
             @if (_guidance is { } guidance && guidance.Sources.Count > 0)
             {
                 <section class="snt-summary-card" aria-labelledby="snt-source-requirements-heading" data-testid="snt-source-requirements">

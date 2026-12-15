@@ -1,5 +1,4 @@
 @page "/integration-quality-review"
-@attribute [BirkNext.Web.Services.WorkspaceDocumentsNotRead]
 @using BirkNext.Integrations
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
@@ -16,40 +15,56 @@
 
 <PageTitle>Integration Quality Review</PageTitle>
 
-@* Integration Quality Review runs from the ENABLED integrations configured in Target Environment → Integration Catalog (persisted by
-   the backend). Endpoint Discovery keeps observed REST/GraphQL traffic; Browser Discovery keeps browser evidence. The review is
-   read-only: no event is published or consumed, no checkpoint moved, no consumer group created. Configured expectation,
-   runtime evidence, contract evidence and the review result are shown as four different things. *@
-<div class="iqr-page">
-    @{ var toolReadiness = ToolReadinessNow(); }
-    <PageHeader Title="Integration Quality Review"
-                Description="@HeaderContext">
-        <Status><ReadinessPill Report="@toolReadiness" Anchor="_readinessAnchor" OnClick="ShowSetupForReadinessAsync" TestId="iqr-readiness-pill" /></Status>
-        <ChildContent>
+@{
+    var toolReadiness = ToolReadinessNow();
+    var reviewFindings = _result is { } found ? IntegrationQualityReviewFindings.Findings(found, OpenDependencyFindings) : null;
+    var reviewCoverage = _result is { } assessed ? IntegrationQualityReviewFindings.Coverage(assessed, OpenDependencyFindings) : null;
+    var reviewDiagram = _result is { } diagramResult ? IntegrationQualityReviewFindings.DiagramFor(diagramResult, OpenDependencyFindings) : default;
+}
+<ReviewPage Title="Integration Quality Review" Purpose="Review configured integrations using source, contract and runtime evidence."
+            Evidence="@IntegrationQualityReviewFindings.Evidence(_result, _readiness)" EvidenceLimits="@IntegrationQualityReviewFindings.EvidenceLimits(_result, _readiness)" Report="@toolReadiness" ActionReport="@toolReadiness"
+            OnCheckAgain="LoadReadinessAsync" GuideHref="/user-guide#integration-quality-review" TestIdPrefix="iqr"
+            Findings="@reviewFindings" Coverage="@reviewCoverage" DiagramNodes="@reviewDiagram.Nodes" DiagramEdges="@reviewDiagram.Edges" DiagramTitle="Integration relationships"
+            ExtraTabs="@(_result is null ? ReviewViews : null)" SelectedExtra="@CurrentView" SelectedExtraChanged="SelectReviewView" ExtrasLabel="Integration review views"
+            HistoryCount="@_history.Count"
+            Loading="@(_profile is null && _error is null)" LoadingText="Loading the active test environment" Error="@_error"
+            Class="iqr-page" data-testid="iqr-page" data-state="@(_result is null ? "setup" : "reviewed")">
+    <Scope>
+        <ProjectContextStrip />
+        @if (_profile is not null) { <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.IntegrationRuntime" Profile="_profile" /> }
+        @if (_readiness is { Subjects.Count: > 1 } many)
+        {
+            <Select Label="Integration (filter)" Tooltip="Choose one enabled integration or explicitly review the whole environment."
+                    Value="@(EnvironmentWide ? AllIntegrations : _subjectId)" ValueChanged="SelectSubjectFromKitAsync" TestId="iqr-subject-selector"
+                    Items="@([.. many.Subjects.Select(item => new Select.Item(item.IntegrationId, $"{item.DisplayName} · {IntegrationReviewPrerunPresentation.CapabilityLabel(item.Capability)}")), new Select.Item(AllIntegrations, "All enabled integrations (environment-wide review)")])" />
+        }
+        @if (_profile is { } profile && _readiness is { } readiness && _result is null)
+        {
+            @ReviewCoverage(readiness, profile)
+        }
+    </Scope>
+    <Action Context="action">
+        @if (_profile is not null && _readiness is not null && CurrentView == IntegrationReviewPrerunPresentation.ReviewView)
+        {
+            <Button Variant="ButtonVariant.Primary" data-testid="iqr-run" Disabled="@(_running || _sourceBusy || !action.CanRun)"
+                    DisabledReason="@(action.DisabledReason ?? (_running ? "The review is running." : _sourceBusy ? "Source evidence is being read." : null))"
+                    Busy="@_running" OnClick="RunAsync">Run review</Button>
+        }
         @if (_result is not null)
         {
-            <Button data-testid="iqr-back" OnClick="BackToSetup">Back to setup</Button>
+            <Button Variant="ButtonVariant.Secondary" data-testid="iqr-back" OnClick="BackToSetup">Back to setup</Button>
             <Button Icon="IconName.Download" data-testid="iqr-export" OnClick="ExportHtml">Export HTML</Button>
         }
-        </ChildContent>
-    </PageHeader>
-    <ProjectContextStrip />
-    @if (_profile is not null) { <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.IntegrationRuntime" Profile="_profile" /> }
+    </Action>
+    <Extras>
+    <div class="iqr-page-content">
 
-    @if (_error is { } error)
-    {
-        <div class="iqr-banner iqr-banner-error" role="alert" data-testid="iqr-error">@error</div>
-    }
     @if (_linkedRunProblem is { } linked)
     {
         <div class="iqr-banner iqr-banner-error" role="alert" data-testid="iqr-linked-run-problem">@linked</div>
     }
 
-    @if (_profile is null && _error is null)
-    {
-        <InlineLoading Text="Loading the active Target Environment…" Class="iqr-muted" TestId="iqr-loading" />
-    }
-    else if (_profile is { } profile && _result is null)
+    @if (_profile is { } profile && _result is null)
     {
         @* ── Pre-run ── Three views (?view=): Review (default: the run landing — run decision, steps, the integration under review and its
            separate states, what needs attention, Run review — then what can be reviewed now, capability-aware domains, and previous runs),
@@ -59,19 +74,8 @@
            active-test readiness are separate; older ?view= links (overview, setup, coverage, …) are mapped to these views. Known values are read
            from their owners (integration, binding, Test Pack reference) and never re-entered here. *@
         var subject = _readiness is { } loaded && !EnvironmentWide ? IntegrationReviewPrerunPresentation.Subject(loaded, _subjectId) : null;
-        @if (_readiness is { Subjects.Count: > 1 } many)
-        {
-            @* The selection IS the review scope: the plan, the source evidence and the active-test providers are recomputed for it (?integration=). *@
-            <label class="iqr-subject-select" data-testid="iqr-subject-select">Reviewing
-                <select class="form-control" value="@(EnvironmentWide ? AllIntegrations : _subjectId)" @onchange="SelectSubjectAsync" data-testid="iqr-subject-selector">
-                    @foreach (var item in many.Subjects) { <option value="@item.IntegrationId">@item.DisplayName · @IntegrationReviewPrerunPresentation.CapabilityLabel(item.Capability)@(item.Origin == IntegrationRecordOrigin.Discovered ? " · discovered" : "")</option> }
-                    <option value="@AllIntegrations">All enabled integrations (environment-wide review)</option>
-                </select>
-            </label>
-        }
+        @* The integration filter above controls the review scope and recomputes its evidence and providers. *@
         @* 2026-12-11: Review | Setup & evidence | Skolenærvær (the former Skolenærvær Testing page, only when the project has the pack). *@
-        <Tabs Label="Integration Quality Review views" Selected="@CurrentView" TestIdPrefix="iqr-view-" Class="iqr-views" data-testid="iqr-views"
-              Items="@([.. IntegrationReviewPrerunPresentation.ViewsFor(PackApplies, CurrentView).Select(v => new Tabs.TabItem(v.Key, v.Label, Href: ViewHref(v.Key), Tip: IntegrationReviewPrerunPresentation.ViewTip(v.Key)))])" />
         @if (_readiness is null && _error is null)
         {
             <InlineLoading Text="Loading configured integrations…" Class="iqr-muted" TestId="iqr-integrations-loading" />
@@ -97,10 +101,27 @@
                         <div><dt>Journeys executable</dt><dd>Test Pack journeys across this environment whose execution prerequisites are met. Active verification only; never part of the static review.</dd></div>
                     </dl>
                 </ReviewDisclosure>
+                @if (OpenDependencyFindings is { Count: > 0 } openDependencies)
+                {
+                    <section class="iqr-card" aria-label="Open external dependencies" data-testid="iqr-open-dependencies">
+                        <h3>Open external dependencies</h3>
+                        <ul class="iqr-reasons">
+                            @foreach (var finding in openDependencies)
+                            {
+                                <li data-testid="iqr-open-dependency" data-finding="@finding.Id">
+                                    <strong>@finding.Title</strong> <Tag Color="UiColor.Info">Limit</Tag>
+                                    <span class="iqr-muted">@finding.Fix</span>
+                                    <Details Quiet="true" Summary="Where this comes from" data-testid="iqr-open-dependency-evidence">
+                                        @foreach (var evidence in finding.Evidence) { <span>@evidence.Text <SourceRef File="@evidence.File" Line="@evidence.Line" /></span> }
+                                    </Details>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
                 @if (IntegrationReviewPrerunPresentation.NoEnabledIntegrations(readiness))
                 {
                     var empty = IntegrationReviewPrerunPresentation.EmptyState(readiness, profile.Id);
-                    @ReadinessSummaryCard(toolReadiness)
                     <div class="iqr-card iqr-empty-state" data-testid="iqr-zero-integrations" data-condition="@empty.Key">
                         <p><strong>@empty.Title</strong> @empty.Detail</p>
                         <a class="btn-primary" href="@empty.ActionHref" data-testid="iqr-zero-integrations-action">@empty.ActionLabel</a>
@@ -179,29 +200,10 @@
                     @* 2026-12-13 layout rule: what the review covers (scope and «What can be reviewed») comes before Run review; only the run's
                        progress, the report and Previous runs come after it. *@
                     <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
-                    @ReviewCoverage(readiness, profile)
                     @* 2026-12-13: the kit readiness card with the latest saved run, directly above Run review (same on every Verktøy page). *@
-                    @ReadinessSummaryCard(toolReadiness)
-                    @RunBar(readiness, profile, "iqr-run")
                 }
             }
             </div>
-            @if (_readiness is { } coverage)
-            {
-                @if (IntegrationReviewPrerunPresentation.NoEnabledIntegrations(coverage)) { @ReviewCoverage(coverage, profile) }
-                @if (_history.Count > 0)
-                {
-                    <ReviewDisclosure Text="Previous runs" CollapseText="Hide previous runs" Hint="@($"{_history.Count} run{(_history.Count == 1 ? "" : "s")}")" TestId="iqr-history" Class="iqr-detail-disclosure">
-                        <p class="iqr-muted">Historical results. They do not change the current readiness above.</p>
-                        <ul class="iqr-history" data-testid="iqr-history-list">
-                            @foreach (var run in _history)
-                            {
-                                <li><Button Variant="ButtonVariant.Link" Class="iqr-link" OnClick="() => OpenRunAsync(run.RunId)">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</Button> — @IntegrationReviewLabels.Outcome(run.Outcome) · @run.Topics topic(s) · @run.Findings finding(s)</li>
-                            }
-                        </ul>
-                    </ReviewDisclosure>
-                }
-            }
         </section>
 
         @* ── Setup & Evidence ── *@
@@ -604,18 +606,13 @@
             <p class="iqr-muted" data-testid="iqr-result-sources">Evidence sources: @headline.Sources. Evidence snapshot @result.StartedAt.ToString("yyyy-MM-dd HH:mm") UTC — later edits in Integrations do not change this result; run the review again to refresh it.</p>
         </section>
 
-        <div class="iqr-tabs" role="tablist" aria-label="Integration review result">
-            @foreach (var tab in IntegrationReviewResultPresentation.Tabs)
-            {
-                <button type="button" role="tab" id="iqr-tab-btn-@Slug(tab)" class="iqr-tab @(_tab == tab ? "iqr-tab-active" : "")" aria-selected="@(_tab == tab ? "true" : "false")"
-                        aria-controls="iqr-tabpanel" tabindex="@(_tab == tab ? "0" : "-1")" data-testid="iqr-tab-@Slug(tab)" @onclick="() => _tab = tab" @onkeydown="e => OnTabKey(e, tab)">@TabLabel(result, tab)</button>
-            }
-        </div>
-        <div id="iqr-tabpanel" role="tabpanel" aria-labelledby="iqr-tab-btn-@Slug(_tab)" class="iqr-tabpanel" data-testid="iqr-tabpanel" data-tab="@_tab">
+        <Tabs Label="Integration review result" Selected="@Slug(_tab)" SelectedChanged="SelectResultTabKey" TestIdPrefix="iqr-tab-" Class="iqr-tabs" data-testid="iqr-tabs"
+              Items="@ResultTabs(result)" />
+        <div id="iqr-tabpanel" role="tabpanel" aria-labelledby="iqr-tab-@Slug(_tab)" class="iqr-tabpanel" data-testid="iqr-tabpanel" data-tab="@_tab">
             @if (_tab == "Overview")
             {
                 @if (result.Findings.Count == 0) { <p class="iqr-findings-line" data-testid="iqr-overview-findings">No review findings were produced. Gaps and limitations below are not findings.</p> }
-                else { <p class="iqr-findings-line" data-testid="iqr-overview-findings"><strong>@result.Findings.Count finding@(result.Findings.Count == 1 ? "" : "s")</strong> · <button type="button" class="iqr-link-button" @onclick='() => _tab = "Findings"'>View findings</button></p> }
+                else { <p class="iqr-findings-line" data-testid="iqr-overview-findings"><strong>@result.Findings.Count finding@(result.Findings.Count == 1 ? "" : "s")</strong> · <Button Variant="ButtonVariant.Link" Class="iqr-link-button" OnClick='() => _tab = "Findings"'>View findings</Button></p> }
                 <ul class="iqr-domain-grid" data-testid="iqr-overview-domains">
                     @foreach (var domain in result.Domains)
                     {
@@ -876,11 +873,11 @@
             }
             else if (_tab == "Findings")
             {
-                @if (result.Findings.Count == 0)
+                @if (result.Findings.Count == 0 && OpenDependencyFindings.Count == 0)
                 {
                     <p class="iqr-empty" data-testid="iqr-no-findings">No findings on the assessed checks. Checks that could not be assessed are listed in their domain tabs, never as passes.</p>
                 }
-                else
+                @if (result.Findings.Count > 0)
                 {
                     <div class="iqr-tablewrap" tabindex="0" role="region" aria-label="Findings">
                         <table class="iqr-table" data-testid="iqr-findings-table">
@@ -950,6 +947,20 @@
         <MessageFlowReviewPanel EnvironmentId="@messageFlowProfile.Id" />
     }
 </div>
+</Extras>
+<History>
+    @if (_history.Count > 0)
+    {
+        <p class="iqr-muted">Historical results. They do not change the current readiness above.</p>
+        <ul class="iqr-history" data-testid="iqr-history-list">
+            @foreach (var run in _history)
+            {
+                <li><Button Variant="ButtonVariant.Link" Class="iqr-link" OnClick="() => OpenRunAsync(run.RunId)">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</Button> — @IntegrationReviewLabels.Outcome(run.Outcome) · @run.Topics topic(s) · @run.Findings finding(s)</li>
+            }
+        </ul>
+    }
+</History>
+</ReviewPage>
 
 @code {
     private bool _canonicalOpen;
@@ -1147,6 +1158,14 @@
     /// <summary>The pre-run view (?view=): Review (default), Setup &amp; evidence or Skolenærvær; older view names are mapped to them.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private string CurrentView => IntegrationReviewPrerunPresentation.ResolveView(View);
+    private IReadOnlyList<Tabs.TabItem> ReviewViews => IntegrationReviewPrerunPresentation.ViewsFor(PackApplies, CurrentView)
+        .Select(view => new Tabs.TabItem(view.Key, view.Label, Tip: IntegrationReviewPrerunPresentation.ViewTip(view.Key))).ToArray();
+    private Task SelectReviewView(string view)
+    {
+        _tab = "Overview";
+        Navigation.NavigateTo(ViewHref(view == IntegrationReviewPrerunPresentation.ReviewView ? IntegrationReviewPrerunPresentation.DefaultView : view));
+        return Task.CompletedTask;
+    }
     private string ViewHref(string key) => Navigation.GetUriWithQueryParameter("view", key == IntegrationReviewPrerunPresentation.DefaultView ? null : key);
     /// <summary>Review → "What can be reviewed" (the review areas below the run landing), on the same view.</summary>
     private string ReviewAreasHref => ViewHref(IntegrationReviewPrerunPresentation.ReviewView).Split('#')[0] + "#iqr-domains-heading";
@@ -1172,6 +1191,7 @@
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("integration", _subjectId), replace: true);
         await LoadReadinessAsync();
     }
+    private Task SelectSubjectFromKitAsync(string value) => SelectSubjectAsync(new ChangeEventArgs { Value = value });
     /// <summary>The backend's active-execution gate for this environment (trusted and execution allowed); null until read.</summary>
     private bool? _executionAllowed;
     private string? _executionDetail;
@@ -1189,21 +1209,6 @@
     {
         <p class="iqr-review-scope" data-testid="iqr-review-scope" data-scope="@(coverage.ScopeIntegrationId ?? AllIntegrations)">@IntegrationReviewPrerunPresentation.ReviewScope(coverage)</p>
         @DomainTable(coverage, profile)
-    };
-
-    /// <summary>The run bar: "Run review" is read-only and offered only when the review can run.</summary>
-    private RenderFragment RunBar(IntegrationReviewReadiness readiness, FrontendAnalysisProfile profile, string testId) => __builder =>
-    {
-        <div class="iqr-run-bar">
-            @if (readiness.CanRun)
-            {
-                <Button Variant="ButtonVariant.Primary" data-testid="@testId" Disabled="@(_running || _sourceBusy)" aria-describedby="@($"{testId}-note")" OnClick="RunAsync">
-                    @(_running ? "Running review…" : IntegrationReviewPrerunPresentation.RunLabel(readiness))
-                </Button>
-                <span class="iqr-muted" id="@($"{testId}-note")">Read-only review. No messages are published, consumed or changed.</span>
-            }
-            @if (!IntegrationReviewPrerunPresentation.NoEnabledIntegrations(readiness)) { <a class="iqr-link" href="@IntegrationsHref(profile)" data-testid="@($"{testId}-integrations")">Open Target Environment → Integration Catalog</a> }
-        </div>
     };
 
     /// <summary>The integration under review: who it is and its separate states (configured, mapping, source, contract/reference, runtime)
@@ -1359,23 +1364,35 @@
     private int _generation;
 
     // ── Tool readiness (2026-12-13): the title pill and the card above Run share one report (the backend's read-only readiness) ───────
-    private readonly ReadinessAnchor _readinessAnchor = new();
     private DateTimeOffset? _readinessCheckedAt;
 
-    private ReadinessReport ToolReadinessNow() => ToolReadinessPresentation.IntegrationQualityReview(_readiness, loading: _readiness is null && _error is null, _error,
-        _profile is null ? ToolReadinessPresentation.TargetEnvironmentsHref : IntegrationsHref(_profile), _readinessCheckedAt);
-
-    private RenderFragment ReadinessSummaryCard(ReadinessReport report) => __builder =>
+    private IReadOnlyList<BirkNext.Reviews.ReviewFinding> OpenDependencyFindings
     {
-        <ReadinessCard Report="@report" Anchor="_readinessAnchor" TestId="iqr-readiness-card" OnCheckAgain="LoadReadinessAsync"
-                       Latest="@ToolReadinessPresentation.IntegrationQualityReviewLatest(_history)" />
-    };
+        get
+        {
+            var documents = new List<IntegrationOpenDependencyAnalyzer.Document>();
+            Add(Workspace.Specification, "Specification");
+            Add(Workspace.Plan, "Plan");
+            Add(Workspace.Tasks, "Checklist");
+            return IntegrationOpenDependencyAnalyzer.Analyze(documents, ScopeId);
 
-    /// <summary>The pill shows the Review view first (from a result, Setup &amp; Evidence or a pack tab); then the card is revealed.</summary>
-    private async Task ShowSetupForReadinessAsync()
+            void Add(WorkspaceArtifact? artifact, string role)
+            {
+                if (artifact is { Text.Length: > 0 } value)
+                    documents.Add(new(role, value.SourcePath ?? value.FileName ?? $"{role}.md", value.Text));
+            }
+        }
+    }
+
+    private ReadinessReport ToolReadinessNow()
     {
-        if (_result is not null) await BackToSetup();
-        if (CurrentView != IntegrationReviewPrerunPresentation.ReviewView) Navigation.NavigateTo(ViewHref(IntegrationReviewPrerunPresentation.DefaultView));
+        var report = ToolReadinessPresentation.IntegrationQualityReview(_readiness, loading: _readiness is null && _error is null, _error,
+            _profile is null ? ToolReadinessPresentation.TargetEnvironmentsHref : IntegrationsHref(_profile), _readinessCheckedAt);
+        var limits = OpenDependencyFindings;
+        if (limits.Count == 0 || report.State == ToolReadinessState.Checking) return report;
+        var facts = report.Evaluation.Facts.Concat(limits.Select(f => new BirkNext.Readiness.ReadinessFact(
+            BirkNext.Readiness.ReadinessFactKind.Limit, "External dependencies", f.Title, f.Fix)));
+        return ReadinessReport.Evaluate(facts, checkedAt: report.CheckedAt);
     }
 
     private async Task LoadReadinessAsync()
@@ -1527,18 +1544,13 @@
         await JS.InvokeVoidAsync("downloadHtmlFile", $"integration-quality-review-{DateTime.UtcNow:yyyy-MM-dd}.html", html);
     }
 
-    private void OnTabKey(KeyboardEventArgs e, string tab)
+    private IReadOnlyList<Tabs.TabItem> ResultTabs(IntegrationReviewResult result) => [.. IntegrationReviewResultPresentation.Tabs
+        .Select(tab => new Tabs.TabItem(Slug(tab), TabLabel(result, tab)))];
+
+    private Task SelectResultTabKey(string key)
     {
-        var tabs = IntegrationReviewResultPresentation.Tabs;
-        var i = Array.IndexOf(tabs, tab);
-        _tab = e.Key switch
-        {
-            "ArrowRight" => tabs[(i + 1) % tabs.Length],
-            "ArrowLeft" => tabs[(i - 1 + tabs.Length) % tabs.Length],
-            "Home" => tabs[0],
-            "End" => tabs[^1],
-            _ => _tab,
-        };
+        _tab = IntegrationReviewResultPresentation.Tabs.FirstOrDefault(tab => Slug(tab) == key) ?? "Overview";
+        return Task.CompletedTask;
     }
 
     private static string TabLabel(IntegrationReviewResult result, string tab) => tab == "Findings" ? $"Findings ({result.Findings.Count})" : tab;

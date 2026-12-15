@@ -17,7 +17,7 @@ public sealed partial class SourceDrivenPlanningTests
 {
     private static readonly string[] SeededKeys = ["m2lb-common-renovate", "m2lb-renovate-skolenaervaer", "m2lb-iterasjon-14",
         // 2026-12-06: the seeded Kode 6/7 and Skolenærvær API testplans (Technical / Manual).
-        "m2lb-kode67-api-ende-til-ende", "m2lb-kode67-manuell", "m2lb-skolenaervaer-api-ende-til-ende",
+        "m2lb-kode67-api-ende-til-ende", "m2lb-kode67-manuell", "m2lb-skolenaervaer-api-ende-til-ende", "m2lb-skolenaervaer-meldingsflyt-manuell",
         // 2026-12-09: US 52854 GraphQL exposure (only what the developer tests do not cover).
         "m2lb-graphql-eksponering",
         // 2026-12-09: US 52881 code mappings, run automatically in API Quality Review.
@@ -53,6 +53,22 @@ public sealed partial class SourceDrivenPlanningTests
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-common-renovate").Cases.Select(c => c.Id).Should().Equal(
             "REN-01", "REN-02", "REN-03", "REN-04", "REN-05", "REN-06", "REN-07", "REN-08", "REN-09", "REN-10", "REN-11");
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-renovate-skolenaervaer").Cases.Select(c => c.Id).Should().Equal("R52-01", "R52-02", "R52-03", "R52-07", "R52-04", "R52-05", "R52-06");
+    }
+
+    [Fact]
+    public void Skolenaervaer_cross_service_cases_are_seeded_editable_manual_and_require_QA_MU()
+    {
+        var plan = PermanentTestPlans.All.Single(d => d.Key == "m2lb-skolenaervaer-meldingsflyt-manuell");
+        plan.Protected.Should().BeFalse();
+        plan.Kind.Should().Be(ScenarioTestKind.Manual);
+        plan.Cases.Select(c => c.Id).Should().Equal("SN-MU-01", "SN-MU-02", "SN-MU-03");
+        plan.Cases.SelectMany(c => c.Preconditions).Should().OnlyContain(p => p.Contains("QA/MU", StringComparison.Ordinal));
+        plan.Cases.Should().OnlyContain(c => c.TestKind == ScenarioTestKind.Manual && c.ExecutionMethod == TestExecutionMethod.Manual);
+        plan.Cases.Select(c => string.Join(' ', c.Title, c.Purpose, string.Join(' ', c.Steps.Select(s => s.Action + " " + s.Expected))))
+            .Should().Contain(c => c.Contains("kvittering", StringComparison.OrdinalIgnoreCase) && c.Contains("ikke sendt flere ganger", StringComparison.OrdinalIgnoreCase))
+            .And.Contain(c => c.Contains("slettet", StringComparison.OrdinalIgnoreCase) && c.Contains("feiler synlig", StringComparison.OrdinalIgnoreCase))
+            .And.Contain(c => c.Contains("Feilmelding", StringComparison.OrdinalIgnoreCase) && c.Contains("riktig mottaker", StringComparison.OrdinalIgnoreCase));
+        PlanFile("m2lb-skolenaervaer-meldingsflyt-manuell").GetProperty("protected").GetBoolean().Should().BeFalse();
     }
 
     /// <summary>2026-12-06 (user: «Are all of these really testplaner for Manual Testing?»): the Renovate plans check dependency updates, pipelines and

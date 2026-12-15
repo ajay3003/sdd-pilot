@@ -31,7 +31,7 @@ The guards in `AIAssisted/frontend/BirkNext.Web.Tests/UiTemplate/ReviewPageTests
 | Resilience Review | `Pages/ResilienceReview.razor` | migrated | Tool-pages job |
 | Pipeline Review | `Pages/PipelineReview.razor` | migrated | Tool-pages job |
 | API Quality Review (AQR) | `Pages/ApiQualityReview.razor` | migrated | Tool-pages job |
-| Integration Quality Review (IQR) | `Pages/IntegrationQualityReview.razor` | next | Tool-pages job |
+| Integration Quality Review (IQR) | `Pages/IntegrationQualityReview.razor` | migrated | IQR tool-pages job (I-OPENDEP; editable Skolenærvær manual cases) |
 | Frontend Quality Review (FQR) | `Pages/FrontendQualityReview.razor` | next | Tool-pages job |
 | Performance Test Review (PTR) | `Pages/PerformanceTestReview.razor` | next | Tool-pages job |
 | Code Risk Review | `Pages/AiGeneratedCodeReview.razor` | next | ReviewPage migration — remaining pages |

@@ -100,6 +100,35 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         cut.FindAll("[data-testid=iqr-subject-states] > div").ToDictionary(d => d.GetAttribute("data-key")!, d => d.QuerySelector("[data-testid=iqr-subject-state]")!.TextContent.Trim());
 
     [Fact]
+    public void Default_review_uses_the_shared_template_and_a_short_purpose()
+    {
+        Arrange();
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-lead]").TextContent.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length.Should().BeLessThanOrEqualTo(15));
+        cut.FindAll("[data-ui-review-page]").Should().ContainSingle();
+        cut.FindAll("[data-ui-readiness-pill]").Should().ContainSingle();
+        cut.FindAll("[data-ui-readiness]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Open_external_dependency_is_a_limit_on_the_review_and_feature_readiness()
+    {
+        Arrange();
+        var workspace = new Mock<IWorkspaceSessionService>();
+        workspace.SetupGet(s => s.Specification).Returns(new WorkspaceArtifact(
+            "## Open questions\n- OQ-14: MU must confirm routing (DEP-03).", DateTime.UtcNow,
+            SourcePath: "specs/001-meldingsutveksler-receiver/spec.md"));
+        Services.AddSingleton(workspace.Object);
+
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=iqr-open-dependency]").Should().ContainSingle());
+        cut.Find("[data-testid=iqr-open-dependency]").TextContent.Should().Contain("External routing awaits confirmation").And.Contain("OQ-14");
+        cut.Find("[data-testid=iqr-open-dependency-evidence] [data-ui-source-ref]").GetAttribute("aria-label")
+            .Should().Contain("specs/001-meldingsutveksler-receiver/spec.md");
+        cut.Find("[data-testid=iqr-readiness-pill]").TextContent.Should().Contain("Ready with limits");
+    }
+
+    [Fact]
     public void Overview_LeadsWithTheIntegration_AndKeepsEveryStateSeparate()
     {
         Arrange();

@@ -17,12 +17,12 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 
 | | Pages and tabs |
 |---|---|
-| On the template (`yes`) | 25 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging and Infrastructure Review on ReviewPage) |
-| Needs it, engine today (tool pages) | 6 tool pages: API, Integration, Frontend, Performance, Pipeline, Resilience Review (tool-pages job) |
+| On the template (`yes`) | 26 (Headless E2E Oversikt, «Generer og gjennomgå»; 19 rows of the remaining-pages job, part A; Dependency, Gateway, Messaging, Infrastructure and Integration Review on ReviewPage) |
+| Needs it, engine today (tool pages) | 5 remaining tool pages: API, Frontend, Performance, Pipeline and Resilience Review (tool-pages job) |
 | Needs it, own list or none today | 14 pages and tabs (in 13 files) → «ReadinessPage migration — remaining pages», part B (the review rows and the AQR/IQR tabs; brief below) |
 | Other template (ReviewPage without an action, ExplorerPage, DashboardPage) | 27 (7 explorer pages on ExplorerPage, `explorer-inventory.md`; 6 dashboards on DashboardPage, `dashboard-inventory.md`) |
 | Not needed | 8 |
-| In all | 80 rows; 17 files on the G6c baseline (6 tool pages + 11 of part B; was 38 before part A) |
+| In all | 80 rows; 16 files on the G6c baseline (5 tool pages + 11 of part B; was 38 before part A) |
 
 ## Workspaces (Manual Testing, Technical Testing, Headless E2E)
 
@@ -58,8 +58,8 @@ prerequisites, counters, «Neste steg» or ready/not-ready alerts; **none** = th
 | API Quality Review › Review real calls | `Pages/ApiQualityReview.razor` | Run review | engine | yes (ReviewPage) | Tool-pages job |
 | API Quality Review › Contract Testing tab | `Pages/ApiQualityReview.razor` | Run contract tests | own list (sign-ins, base path) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
 | API Quality Review › Kjør som (Kode 6/7) | `Pages/ApiQualityReview.razor` | Kjør som | own list (held cases, sign-in) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
-| Integration Quality Review | `Pages/IntegrationQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |
-| Integration Quality Review › Skolenærvær pack | `Pages/IntegrationQualityReview.razor` | Kjør hurtigtest, rapportmottak | own list (PrerequisiteDetails) | needed | ReadinessPage migration — remaining pages (on the tool-pages job's template) |
+| Integration Quality Review | `Pages/IntegrationQualityReview.razor` | Run review | engine + I-OPENDEP external dependency limits | yes (ReviewPage) | IQR tool-pages job |
+| Integration Quality Review › Skolenærvær pack | `Pages/IntegrationQualityReview.razor` | Kjør hurtigtest, rapportmottak | own list (PrerequisiteDetails) | needed | ReadinessPage migration — remaining pages, part B (IQR tab; prerequisites become engine facts) |
 | Frontend Quality Review | `Pages/FrontendQualityReview.razor` | Run review | engine | needed (ReviewPage) | Tool-pages job |
 | Performance Test Review | `Pages/PerformanceTestReview.razor` | Check readiness, Run load test | engine | needed (ReviewPage) | Tool-pages job |
 | Code Risk Review | `Pages/AiGeneratedCodeReview.razor` | Run review | own list (aic-readiness) | needed (ReviewPage) | ReadinessPage migration — remaining pages |
