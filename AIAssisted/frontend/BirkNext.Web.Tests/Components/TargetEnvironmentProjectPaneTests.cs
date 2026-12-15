@@ -525,14 +525,14 @@ public sealed class TargetEnvironmentProjectPaneTests : BunitContext
         var missing = Render<BirkNext.Web.Components.Explorers.ArtifactExplorerHost>(p => p.Add(x => x.Role, WorkspaceArtifactType.Plan));
         // Every project source (main package and bound documentation) holds no Plan: the one true project-level empty state.
         missing.WaitForAssertion(() => missing.Find("[data-testid=artifact-explorer-empty]").GetAttribute("data-state").Should().Be("NotInProject"));
-        missing.Find(".axh-title").TextContent.Should().Be("No plans found for this project");
+        missing.Find(".ui-empty-title").TextContent.Should().Be("No plans found for this project");
         missing.Find("[data-testid=artifact-explorer-not-found]").TextContent.Should().Contain("No recognized Plan artifacts are currently associated with or available for");
 
         // Single source without specifications (Case B/C): a neutral, source-specific state that points back to the project's specifications.
         Services.GetRequiredService<IArtifactExplorerContext>().SelectSource(_repository.SddLifecycle.ProjectImports[0].ImportId);
         var single = Render<BirkNext.Web.Components.Explorers.ArtifactExplorerHost>(p => p.Add(x => x.Role, WorkspaceArtifactType.Specification));
         single.WaitForAssertion(() => single.Find("[data-testid=artifact-explorer-empty]").GetAttribute("data-state").Should().Be("NotInSource"));
-        single.Find(".axh-title").TextContent.Should().StartWith("No specifications in ");
+        single.Find(".ui-empty-title").TextContent.Should().StartWith("No specifications in ");
         single.Find("[data-testid=artifact-explorer-project-available]").TextContent.Should().Contain("1 Specification artifact");
         single.FindAll("[data-testid=artifact-explorer-import-toggle]").Should().BeEmpty("the project already has specifications; the source is just scoped");
         single.Markup.Should().NotContain("aggregated project evidence");

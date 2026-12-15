@@ -16,19 +16,11 @@
     <SpecificationImport @ref="_import" InputId="@($"{_id}-file")"
                          OnDocumentImported="OnFileLoaded" OnFileRemoved="OnFileRemoved" />
 
-    <div class="aip-field">
-        <label for="@($"{_id}-name")">Document name</label>
-        <input id="@($"{_id}-name")" class="aip-input" type="text" maxlength="200" autocomplete="off"
-               placeholder="@($"For example {ArtifactExplorerRoles.ExampleCustomFileName(Role)}")"
-               data-testid="artifact-import-name" @bind="_name" />
-    </div>
+    <TextInput Label="Document name" Class="aip-field" TestId="artifact-import-name" Placeholder="@($"For example {ArtifactExplorerRoles.ExampleCustomFileName(Role)}")"
+               @bind-Value="_name" />
 
-    <div class="aip-field">
-        <label for="@($"{_id}-text")">@Label content</label>
-        <textarea id="@($"{_id}-text")" class="aip-textarea" rows="10" data-testid="artifact-import-text"
-                  placeholder="@($"Paste {Label.ToLowerInvariant()} content here…")"
-                  @bind="_text" @bind:event="oninput"></textarea>
-    </div>
+    <TextArea Label="@($"{Label} content")" Class="aip-field" Rows="10" TestId="artifact-import-text" Placeholder="@($"Paste {Label.ToLowerInvariant()} content here…")"
+              @bind-Value="_text" />
 
     @if (_error is not null)
     {
@@ -36,12 +28,11 @@
     }
 
     <div class="aip-actions">
-        <button type="submit" class="btn-primary" disabled="@string.IsNullOrWhiteSpace(_text)" data-testid="artifact-import-submit">
-            Add to workspace
-        </button>
+        <Button Type="submit" Variant="ButtonVariant.Primary" Disabled="@string.IsNullOrWhiteSpace(_text)" DisabledReason="Paste the document's content first."
+                data-testid="artifact-import-submit">Add to workspace</Button>
         @if (OnCancel.HasDelegate)
         {
-            <button type="button" class="btn-secondary" @onclick="OnCancel">Cancel</button>
+            <Button Variant="ButtonVariant.Secondary" OnClick="() => OnCancel.InvokeAsync()">Cancel</Button>
         }
     </div>
 </form>

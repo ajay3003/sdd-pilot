@@ -393,7 +393,7 @@ public class TaskExplorerPageTests : BunitContext
 
         // "Missing Implementation" used to be "no FR and no SC reference" — a traceability predicate. Implementation evidence
         // is not assessed here (no Source Analysis, no evidence), so there is no such filter and no task is called missing.
-        cut.FindAll(".te-filter-chip").Should().NotContain(b => b.TextContent.Contains("Missing Implementation"));
+        cut.FindAll(".te-filter").Should().NotContain(b => b.TextContent.Contains("Missing Implementation"));
         cut.Find("[data-testid=te-implementation-not-assessed]").TextContent.Should().Be("Not assessed");
         cut.Find("[data-testid=te-summary-implementation]").TextContent.Should().Contain("Not assessed").And.NotContain("missing");
     }
@@ -736,8 +736,8 @@ public class TaskExplorerPageTests : BunitContext
         depView.Should().NotBeNull("Dependencies view should be visible");
 
         // Should show task IDs (as badges or in relationships)
-        var taskIdBadges = cut.FindAll(".te-dep-task-id-badge").Select(e => e.TextContent.Trim()).ToList();
-        var relatedBadges = cut.FindAll(".te-dep-related-badge").Select(e => e.TextContent.Trim()).ToList();
+        var taskIdBadges = cut.FindAll(".te-dep-task-id").Select(e => e.TextContent.Trim()).ToList();
+        var relatedBadges = cut.FindAll(".te-dep-related").Select(e => e.TextContent.Trim()).ToList();
         var allTaskIds = taskIdBadges.Union(relatedBadges).ToList();
         allTaskIds.Should().NotBeEmpty("Task IDs should be rendered");
         allTaskIds.Should().Contain("T001", "T001 should appear in dependencies");
@@ -804,8 +804,8 @@ public class TaskExplorerPageTests : BunitContext
         storyCards.Should().NotBeEmpty("Story cards should be rendered");
 
         // Should show task IDs from both user stories (as badges or in relationships)
-        var taskIdBadges = cut.FindAll(".te-dep-task-id-badge").Select(e => e.TextContent.Trim()).ToList();
-        var relatedBadges = cut.FindAll(".te-dep-related-badge").Select(e => e.TextContent.Trim()).ToList();
+        var taskIdBadges = cut.FindAll(".te-dep-task-id").Select(e => e.TextContent.Trim()).ToList();
+        var relatedBadges = cut.FindAll(".te-dep-related").Select(e => e.TextContent.Trim()).ToList();
         var allTaskIds = taskIdBadges.Union(relatedBadges).ToList();
         allTaskIds.Should().Contain("T018", "T018 should appear");
         allTaskIds.Should().Contain("T019", "T019 should appear");
@@ -1144,7 +1144,7 @@ public class TaskExplorerPageTests : BunitContext
         mapTabBtn!.Click();
 
         // Map view should NOT have expand/collapse buttons
-        var expandButtons = cut.FindAll(".te-expand-btn");
+        var expandButtons = cut.FindAll("[data-testid='te-expand-toggle']");
         expandButtons.Should().BeEmpty("Map view should not render expand/collapse buttons");
     }
 
@@ -1565,7 +1565,7 @@ public class TaskExplorerPageTests : BunitContext
         var depChain = cut.Find(".te-dep-story-card");
 
         // Get all task ID elements in order
-        var taskIds = cut.FindAll(".te-dep-task-id-badge").Where(e => depChain.Contains(e)).Select(e => e.TextContent.Trim()).ToList();
+        var taskIds = cut.FindAll(".te-dep-task-id").Where(e => depChain.Contains(e)).Select(e => e.TextContent.Trim()).ToList();
 
         // The bug would have rendered as: [T032, T033, T033a, T034, T035] where T033a appears after T033 but before T034
         // With grouping based on arrows, the rendering would show T033a with T034 (wrong)
@@ -1596,7 +1596,7 @@ public class TaskExplorerPageTests : BunitContext
         pos034.Should().BeLessThan(pos035);
 
         // Verify the structure by counting arrows
-        var relationshipBadges = cut.FindAll(".te-dep-related-badge").Where(a => depChain.Contains(a)).Count();
+        var relationshipBadges = cut.FindAll(".te-dep-related").Where(a => depChain.Contains(a)).Count();
         relationshipBadges.Should().BeGreaterThan(0, "Current Dependencies UI should render relationship badges in the US4 group");
     }
 
@@ -1643,7 +1643,7 @@ public class TaskExplorerPageTests : BunitContext
         var parallelTabBtn = cut.FindAll(".te-view-btn").FirstOrDefault(b => b.TextContent.Contains("Parallel"));
         parallelTabBtn!.Click();
 
-        var tags = cut.FindAll(".te-ptask-tag");
+        var tags = cut.FindAll(".te-ptask-story");
         tags.Should().HaveCountGreaterThanOrEqualTo(1, "Should have at least 1 user story tag");
 
         // Verify US1 is present
@@ -1670,7 +1670,7 @@ public class TaskExplorerPageTests : BunitContext
 
         // Verify checkmark is present
         var statusTexts = statuses.Select(s => s.TextContent.Trim()).ToList();
-        statusTexts.Should().Contain("✓", "Status should show checkmark for completed tasks");
+        statusTexts.Should().Contain("Marked done in Task artifact", "Status should show the check icon, named for screen readers");
     }
 
     [Fact]
@@ -1686,7 +1686,7 @@ public class TaskExplorerPageTests : BunitContext
         var parallelTabBtn = cut.FindAll(".te-view-btn").FirstOrDefault(b => b.TextContent.Contains("Parallel"));
         parallelTabBtn!.Click();
 
-        var tags = cut.FindAll(".te-ptask-tag");
+        var tags = cut.FindAll(".te-ptask-story");
         tags.Should().BeEmpty("Untagged task should not render any tag element");
     }
 
@@ -1724,7 +1724,7 @@ public class TaskExplorerPageTests : BunitContext
         taskTexts.Should().HaveCountGreaterThanOrEqualTo(7, "Should have at least 7 tasks");
 
         // Verify tags are rendered
-        var tags = cut.FindAll(".te-ptask-tag");
+        var tags = cut.FindAll(".te-ptask-story");
         var tagTexts = tags.Select(t => t.TextContent.Trim()).ToList();
         tagTexts.Should().Contain(t => t.Contains("US4"), "Should render US4 tag");
     }
@@ -2365,8 +2365,8 @@ public class TaskExplorerPageTests : BunitContext
         ClickTab(cut, "By phase");
 
         cut.Find(".te-map").TextContent.Should().NotContain("[P]");
-        cut.FindAll(".te-map-task-chips span").Should().NotContain(chip => chip.TextContent.Trim() == "P");
-        cut.Find(".te-map-parallel-badge").TextContent.Trim().Should().Be("Parallelizable");
+        cut.FindAll(".te-map-task-labels span").Should().NotContain(chip => chip.TextContent.Trim() == "P");
+        cut.Find(".te-map-parallel").TextContent.Trim().Should().Be("Parallelizable");
     }
 
     [Fact]
@@ -2663,7 +2663,7 @@ public class TaskExplorerPageTests : BunitContext
         var parallelTabBtn = cut.FindAll(".te-view-btn").FirstOrDefault(b => b.TextContent.Contains("Parallel"));
         parallelTabBtn!.Click();
 
-        var storyElements = cut.FindAll(".te-ptask-tag");
+        var storyElements = cut.FindAll(".te-ptask-story");
         storyElements.Should().HaveCount(1, "Only one task should have a story tag");
         storyElements[0].TextContent.Should().Contain("US1", "Story tag should be separate");
     }
@@ -2685,7 +2685,7 @@ public class TaskExplorerPageTests : BunitContext
 
         var statusElements = cut.FindAll(".te-ptask-status");
         statusElements.Should().HaveCount(1, "Only completed task should have status indicator");
-        statusElements[0].TextContent.Should().Contain("✓", "Status should show checkmark for completed");
+        statusElements[0].TextContent.Should().Contain("Marked done in Task artifact", "Status should show the named check icon for completed");
     }
 
     [Fact]
@@ -2727,7 +2727,7 @@ public class TaskExplorerPageTests : BunitContext
         var parallelTabBtn = cut.FindAll(".te-view-btn").FirstOrDefault(b => b.TextContent.Contains("Parallel"));
         parallelTabBtn!.Click();
 
-        var storyElements = cut.FindAll(".te-ptask-tag");
+        var storyElements = cut.FindAll(".te-ptask-story");
         storyElements.Should().BeEmpty("Task without story tag should not render story element");
     }
 
@@ -2789,15 +2789,15 @@ public class TaskExplorerPageTests : BunitContext
 
     private static void ClickTaskRow(IRenderedComponent<TaskExplorerPanel> cut, string taskId)
     {
-        var row = cut.FindAll(".te-row").FirstOrDefault(r => r.TextContent.Contains(taskId));
+        // The kit TreeItem: the row's label is the button that selects it (the treeitem holds its children too).
+        var row = cut.FindAll($".te-row[data-task-id='{taskId}'] > .ui-tree-row > .ui-tree-label").FirstOrDefault();
         row.Should().NotBeNull($"task row {taskId} should be rendered in Tree view");
         row!.Click();
     }
 
     private static AngleSharp.Dom.IElement FindTreeTaskRow(IRenderedComponent<TaskExplorerPanel> cut, string taskId)
     {
-        var row = cut.FindAll(".te-row")
-            .SingleOrDefault(r => r.TextContent.Contains(taskId) && r.QuerySelector(".te-task-id")?.TextContent.Trim() == taskId);
+        var row = cut.FindAll($".te-row[data-task-id='{taskId}']").SingleOrDefault();
 
         row.Should().NotBeNull($"task row {taskId} should be rendered in Tree view");
         return row!;
@@ -2805,7 +2805,7 @@ public class TaskExplorerPageTests : BunitContext
 
     private static void ClickFilter(IRenderedComponent<TaskExplorerPanel> cut, string label)
     {
-        var filter = cut.FindAll(".te-filter-chip").FirstOrDefault(b => b.TextContent.Contains(label));
+        var filter = cut.FindAll(".te-filter").FirstOrDefault(b => b.TextContent.Contains(label));
         filter.Should().NotBeNull($"{label} filter button should exist");
         filter!.Click();
     }

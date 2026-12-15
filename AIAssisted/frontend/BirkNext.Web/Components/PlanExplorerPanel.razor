@@ -9,7 +9,7 @@
     {
         <!-- ── Empty / input state ───────────────────────────────────────── -->
         <div class="pe-empty-state">
-            <div class="pe-empty-icon" aria-hidden="true">📐</div>
+            <div class="pe-empty-icon" aria-hidden="true"><Icon Name="IconName.Layers" Size="UiSize.Lg" /></div>
             <h3 class="pe-empty-title">Plan Explorer</h3>
             <p class="pe-empty-desc">Turn a Plan artifact into a navigable view of architecture decisions, risks and constraints, implementation phases, constitution gates, and testing strategy. Paste or import a plan document below; any file name works.</p>
 
@@ -24,25 +24,19 @@
                     OnFileImported="OnFileImported"
                     OnFileRemoved="OnFileRemoved"
                     IsDisabled="false" />
-                <textarea
-                    class="pe-textarea"
-                    aria-label="Plan content"
-                    placeholder="Or paste plan content here..."
-                    rows="12"
-                    @bind="_localText"></textarea>
+                <TextArea Class="pe-textarea" AriaLabel="Plan content" Placeholder="Or paste plan content here..." Rows="12" @bind-Value="_localText" />
                 @if (!string.IsNullOrWhiteSpace(_localText))
                 {
                     var lineCount = _localText.Split('\n').Length;
                     <div class="pe-input-footer">
                         <span class="pe-input-stat">@lineCount lines · @_localText.Length chars</span>
-                        <button class="pe-clear-btn" @onclick="ClearInput">Clear</button>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="pe-clear-btn" OnClick="ClearInput">Clear</Button>
                     </div>
                 }
             </div>
 
-            <button class="pe-build-btn" disabled="@(!CanBuild)" @onclick="BuildPlanAsync">
-                Build Plan Explorer
-            </button>
+            <Button Variant="ButtonVariant.Primary" Class="pe-build-btn" Disabled="@(!CanBuild)" DisabledReason="Paste or import a plan document first."
+                    OnClick="BuildPlanAsync">Build Plan Explorer</Button>
         </div>
     }
     else
@@ -63,9 +57,9 @@
                 <div class="pe-view-toggle" role="tablist" aria-label="Plan sections">
                     @foreach (var (key, label) in Tabs)
                     {
-                        <button type="button" role="tab" id="pe-tab-@key" class='pe-view-btn @(_tab == key ? "is-active" : "")'
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" role="tab" id="@($"pe-tab-{key}")" Class="@(_tab == key ? "pe-view-btn is-active" : "pe-view-btn")"
                                 aria-selected="@(_tab == key ? "true" : "false")" aria-controls="pe-tabpanel"
-                                data-testid="pe-tab" data-tab="@key" @onclick='() => SetTab(key)'>@label</button>
+                                data-testid="pe-tab" data-tab="@key" OnClick="@(() => SetTab(key))">@label</Button>
                     }
                 </div>
             </div>
@@ -75,16 +69,11 @@
         @if (_tab is "architecture" or "risks" or "complexity" or "constitution" or "phases" or "testing")
         {
             <div class="pe-search-bar">
-                <input
-                    type="search"
-                    class="pe-search"
-                    placeholder="@SearchPlaceholder"
-                    value="@_search"
-                    @oninput="HandleSearch"
-                    aria-label="Search plan" />
+                <SearchInput Class="pe-search" Label="Search plan" Placeholder="@SearchPlaceholder" Value="@_search" ValueChanged="HandleSearch"
+                             aria-label="Search plan" data-testid="pe-search" />
                 @if (!string.IsNullOrWhiteSpace(_search))
                 {
-                    <button type="button" class="pe-search-clear" @onclick="ClearSearch" title="Clear" aria-label="Clear search">×</button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" Class="pe-search-clear" OnClick="ClearSearch" Title="Clear" AriaLabel="Clear search" />
                     <span class="pe-search-count">@SearchResultCount result@(SearchResultCount != 1 ? "s" : "")</span>
                 }
             </div>
@@ -94,26 +83,26 @@
         @if (_tab == "risks")
         {
             <div class="pe-filter-strip" role="group" aria-label="Filter by severity">
-                <button class='pe-filter-chip @(_riskFilter is null ? "is-active" : "")' @onclick='() => SetRiskFilter(null)'>All @(_plan.Risks.Count > 0 ? $"({_plan.Risks.Count})" : "")</button>
+                <Chip Selected="@(_riskFilter is null)" OnClick="@(() => SetRiskFilter(null))">All @(_plan.Risks.Count > 0 ? $"({_plan.Risks.Count})" : "")</Chip>
                 @if (_plan.Health.CriticalRisks > 0)
                 {
-                    <button class='pe-filter-chip pe-fc-critical @(_riskFilter == RiskSeverity.Critical ? "is-active" : "")' @onclick='() => SetRiskFilter(RiskSeverity.Critical)'>Critical (@_plan.Health.CriticalRisks)</button>
+                    <Chip Selected="@(_riskFilter == RiskSeverity.Critical)" OnClick="@(() => SetRiskFilter(RiskSeverity.Critical))">Critical (@_plan.Health.CriticalRisks)</Chip>
                 }
                 @if (_plan.Health.HighRisks > 0)
                 {
-                    <button class='pe-filter-chip pe-fc-high @(_riskFilter == RiskSeverity.High ? "is-active" : "")' @onclick='() => SetRiskFilter(RiskSeverity.High)'>High (@_plan.Health.HighRisks)</button>
+                    <Chip Selected="@(_riskFilter == RiskSeverity.High)" OnClick="@(() => SetRiskFilter(RiskSeverity.High))">High (@_plan.Health.HighRisks)</Chip>
                 }
                 @if (_plan.Health.MediumRisks > 0)
                 {
-                    <button class='pe-filter-chip pe-fc-medium @(_riskFilter == RiskSeverity.Medium ? "is-active" : "")' @onclick='() => SetRiskFilter(RiskSeverity.Medium)'>Medium (@_plan.Health.MediumRisks)</button>
+                    <Chip Selected="@(_riskFilter == RiskSeverity.Medium)" OnClick="@(() => SetRiskFilter(RiskSeverity.Medium))">Medium (@_plan.Health.MediumRisks)</Chip>
                 }
                 @if (_plan.Health.LowRisks > 0)
                 {
-                    <button class='pe-filter-chip pe-fc-low @(_riskFilter == RiskSeverity.Low ? "is-active" : "")' @onclick='() => SetRiskFilter(RiskSeverity.Low)'>Low (@_plan.Health.LowRisks)</button>
+                    <Chip Selected="@(_riskFilter == RiskSeverity.Low)" OnClick="@(() => SetRiskFilter(RiskSeverity.Low))">Low (@_plan.Health.LowRisks)</Chip>
                 }
                 @if (_plan.Health.UnratedRisks > 0)
                 {
-                    <button class='pe-filter-chip @(_riskFilter == RiskSeverity.Unrated ? "is-active" : "")' @onclick='() => SetRiskFilter(RiskSeverity.Unrated)'>Severity not stated (@_plan.Health.UnratedRisks)</button>
+                    <Chip Selected="@(_riskFilter == RiskSeverity.Unrated)" OnClick="@(() => SetRiskFilter(RiskSeverity.Unrated))">Severity not stated (@_plan.Health.UnratedRisks)</Chip>
                 }
             </div>
         }
@@ -122,11 +111,11 @@
         @if (_tab == "complexity")
         {
             <div class="pe-filter-strip" role="group" aria-label="Filter by complexity">
-                <button class='pe-filter-chip @(_complexityFilter is null ? "is-active" : "")' @onclick='() => SetComplexityFilter(null)'>All</button>
-                <button class='pe-filter-chip pe-fc-cx @(_complexityFilter == ComplexityLevel.VeryHigh ? "is-active" : "")' @onclick='() => SetComplexityFilter(ComplexityLevel.VeryHigh)'>Very High</button>
-                <button class='pe-filter-chip pe-fc-cx @(_complexityFilter == ComplexityLevel.High ? "is-active" : "")' @onclick='() => SetComplexityFilter(ComplexityLevel.High)'>High</button>
-                <button class='pe-filter-chip pe-fc-cx @(_complexityFilter == ComplexityLevel.Medium ? "is-active" : "")' @onclick='() => SetComplexityFilter(ComplexityLevel.Medium)'>Medium</button>
-                <button class='pe-filter-chip pe-fc-cx @(_complexityFilter == ComplexityLevel.Low ? "is-active" : "")' @onclick='() => SetComplexityFilter(ComplexityLevel.Low)'>Low</button>
+                <Chip Selected="@(_complexityFilter is null)" OnClick="@(() => SetComplexityFilter(null))">All</Chip>
+                <Chip Selected="@(_complexityFilter == ComplexityLevel.VeryHigh)" OnClick="@(() => SetComplexityFilter(ComplexityLevel.VeryHigh))">Very High</Chip>
+                <Chip Selected="@(_complexityFilter == ComplexityLevel.High)" OnClick="@(() => SetComplexityFilter(ComplexityLevel.High))">High</Chip>
+                <Chip Selected="@(_complexityFilter == ComplexityLevel.Medium)" OnClick="@(() => SetComplexityFilter(ComplexityLevel.Medium))">Medium</Chip>
+                <Chip Selected="@(_complexityFilter == ComplexityLevel.Low)" OnClick="@(() => SetComplexityFilter(ComplexityLevel.Low))">Low</Chip>
             </div>
         }
 
@@ -141,22 +130,22 @@
                         var justifiedDeviations = _plan.Gates.Count(g => g.Status == PlanGateStatus.Warning && g.IsJustifiedDeviation);
                         var genuineWarnings = _plan.Health.WarningGates - justifiedDeviations;
                     }
-                    <button class='pe-filter-chip pe-plan-filter @(_gateFilter is null ? "is-active" : "")' @onclick='() => SetGateFilter(null)'>All plan gates (@_plan.Gates.Count)</button>
+                    <Chip Selected="@(_gateFilter is null)" OnClick="@(() => SetGateFilter(null))">All plan gates (@_plan.Gates.Count)</Chip>
                     @if (_plan.Health.PassedGates > 0)
                     {
-                        <button class='pe-filter-chip pe-plan-filter @(_gateFilter == PlanGateStatus.Pass ? "is-active" : "")' @onclick='() => SetGateFilter(PlanGateStatus.Pass)'>Plan says met (@_plan.Health.PassedGates)</button>
+                        <Chip Selected="@(_gateFilter == PlanGateStatus.Pass)" OnClick="@(() => SetGateFilter(PlanGateStatus.Pass))">Plan says met (@_plan.Health.PassedGates)</Chip>
                     }
                     @if (genuineWarnings > 0)
                     {
-                        <button class='pe-filter-chip pe-plan-filter @(_gateFilter == PlanGateStatus.Warning ? "is-active" : "")' @onclick='() => SetGateFilter(PlanGateStatus.Warning)'>Plan says warning (@genuineWarnings)</button>
+                        <Chip Selected="@(_gateFilter == PlanGateStatus.Warning)" OnClick="@(() => SetGateFilter(PlanGateStatus.Warning))">Plan says warning (@genuineWarnings)</Chip>
                     }
                     @if (justifiedDeviations > 0)
                     {
-                        <button class='pe-filter-chip pe-plan-filter @(_gateFilter == PlanGateStatus.Warning ? "is-active" : "")' @onclick='() => SetGateFilter(PlanGateStatus.Warning)'>Justified deviations in plan (@justifiedDeviations)</button>
+                        <Chip Selected="@(_gateFilter == PlanGateStatus.Warning)" OnClick="@(() => SetGateFilter(PlanGateStatus.Warning))">Justified deviations in plan (@justifiedDeviations)</Chip>
                     }
                     @if (_plan.Health.FailedGates > 0)
                     {
-                        <button class='pe-filter-chip pe-plan-filter @(_gateFilter == PlanGateStatus.Fail ? "is-active" : "")' @onclick='() => SetGateFilter(PlanGateStatus.Fail)'>Plan says not met (@_plan.Health.FailedGates)</button>
+                        <Chip Selected="@(_gateFilter == PlanGateStatus.Fail)" OnClick="@(() => SetGateFilter(PlanGateStatus.Fail))">Plan says not met (@_plan.Health.FailedGates)</Chip>
                     }
                 </div>
             }
@@ -164,11 +153,11 @@
             @if (_plan.ConstitutionCheckItems.Count > 0)
             {
                 <div class="pe-filter-strip" role="group" aria-label="Filter plan-declared Constitution statuses">
-                    <button class='pe-filter-chip pe-plan-filter @(_checkFilter is null ? "is-active" : "")' @onclick='() => SetCheckFilter(null)'>All plan items</button>
-                    <button class='pe-filter-chip pe-plan-filter @(_checkFilter == ConstitutionCheckStatus.NonCompliant ? "is-active" : "")' @onclick='() => SetCheckFilter(ConstitutionCheckStatus.NonCompliant)'>Plan says not met</button>
-                    <button class='pe-filter-chip pe-plan-filter @(_checkFilter == ConstitutionCheckStatus.NeedsReview ? "is-active" : "")' @onclick='() => SetCheckFilter(ConstitutionCheckStatus.NeedsReview)'>Plan says needs review</button>
-                    <button class='pe-filter-chip pe-plan-filter @(_checkFilter == ConstitutionCheckStatus.Compliant ? "is-active" : "")' @onclick='() => SetCheckFilter(ConstitutionCheckStatus.Compliant)'>Plan says met</button>
-                    <button class='pe-filter-chip pe-plan-filter @(_checkFilter == ConstitutionCheckStatus.NotApplicable ? "is-active" : "")' @onclick='() => SetCheckFilter(ConstitutionCheckStatus.NotApplicable)'>Plan says not applicable</button>
+                    <Chip Selected="@(_checkFilter is null)" OnClick="@(() => SetCheckFilter(null))">All plan items</Chip>
+                    <Chip Selected="@(_checkFilter == ConstitutionCheckStatus.NonCompliant)" OnClick="@(() => SetCheckFilter(ConstitutionCheckStatus.NonCompliant))">Plan says not met</Chip>
+                    <Chip Selected="@(_checkFilter == ConstitutionCheckStatus.NeedsReview)" OnClick="@(() => SetCheckFilter(ConstitutionCheckStatus.NeedsReview))">Plan says needs review</Chip>
+                    <Chip Selected="@(_checkFilter == ConstitutionCheckStatus.Compliant)" OnClick="@(() => SetCheckFilter(ConstitutionCheckStatus.Compliant))">Plan says met</Chip>
+                    <Chip Selected="@(_checkFilter == ConstitutionCheckStatus.NotApplicable)" OnClick="@(() => SetCheckFilter(ConstitutionCheckStatus.NotApplicable))">Plan says not applicable</Chip>
                 </div>
             }
         }
@@ -202,7 +191,7 @@
                             </ul>
                             @if (impact.Count > ImpactPreview)
                             {
-                                <button type="button" class="pe-ov-more" aria-expanded="@(_showAllImpact ? "true" : "false")" @onclick="() => _showAllImpact = !_showAllImpact">@(_showAllImpact ? "Show fewer" : $"Show all {impact.Count}")</button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="pe-ov-more" aria-expanded="@(_showAllImpact ? "true" : "false")" OnClick="@(() => _showAllImpact = !_showAllImpact)">@(_showAllImpact ? "Show fewer" : $"Show all {impact.Count}")</Button>
                             }
                         }
                     </section>
@@ -226,8 +215,7 @@
                     }
 
                     <!-- Plan metadata and provenance (as written in the plan): technical details -->
-                    <details class="pe-meta-details">
-                    <summary>Technical details</summary>
+                    <Details Quiet Class="pe-meta-details" Summary="Technical details">
                     <div class="pe-meta-card" data-testid="pe-metadata">
                         <div class="pe-meta-grid">
                             @if (!string.IsNullOrEmpty(_plan.FeatureName))
@@ -307,7 +295,7 @@
                             }
                         </div>
                     </div>
-                    </details>
+                    </Details>
 
                     <!-- Plan analysis: findings derived from the plan. Facts, not a score or a verdict. -->
                     <section class="pe-ov-group" aria-labelledby="pe-ov-analysis" data-testid="pe-analysis">
@@ -392,7 +380,7 @@
                                             @if (!string.IsNullOrEmpty(dep.Version))
                                             { <span class="pe-dep-version">@dep.Version</span> }
                                             @if (dep.ScopeStated)
-                                            { <span class="pe-dep-badge" data-testid="pe-dependency-scope">@(dep.IsExternal ? "External to project" : "Internal to project")</span> }
+                                            { <Tag Class="pe-dep-scope" Variant="TagVariant.Outline" data-testid="pe-dependency-scope" Text="@(dep.IsExternal ? "External to project" : "Internal to project")" /> }
                                             @if (!string.IsNullOrEmpty(dep.Description))
                                             { <span class="pe-dep-purpose">@dep.Description</span> }
                                         </li>
@@ -400,10 +388,10 @@
                                 </ul>
                                 @if (_plan.Dependencies.Count > DependencyPreview)
                                 {
-                                    <button type="button" class="pe-ov-more" data-testid="pe-dependency-more" aria-expanded="@(_showAllDependencies ? "true" : "false")"
-                                            @onclick="() => _showAllDependencies = !_showAllDependencies">
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="pe-ov-more" data-testid="pe-dependency-more" aria-expanded="@(_showAllDependencies ? "true" : "false")"
+                                            OnClick="@(() => _showAllDependencies = !_showAllDependencies)">
                                         @(_showAllDependencies ? $"Show first {Math.Min(DependencyPreview, _plan.Dependencies.Count)} dependency entries" : $"Show all {_plan.Dependencies.Count} declared dependency entries")
-                                    </button>
+                                    </Button>
                                 }
                             }
                         </section>
@@ -464,7 +452,7 @@
                             @if (!string.IsNullOrWhiteSpace(_search))
                             { <span>No architecture decisions match "<strong>@_search</strong>"</span> }
                             else
-                            { <span data-testid="pe-architecture-none">@(SupportingInspected > 0 ? $"No architecture decisions were identified in the primary Plan. {SupportingInspected} relevant supporting document{(SupportingInspected == 1 ? "" : "s")} were also inspected and state none." : "No architecture decisions were identified in the primary Plan.")</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: an <code>## Architecture</code> section with <code>### Decision Title</code> or <code>### ADR-01: Title</code> headings.</span></details> }
+                            { <span data-testid="pe-architecture-none">@(SupportingInspected > 0 ? $"No architecture decisions were identified in the primary Plan. {SupportingInspected} relevant supporting document{(SupportingInspected == 1 ? "" : "s")} were also inspected and state none." : "No architecture decisions were identified in the primary Plan.")</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: an <code>## Architecture</code> section with <code>### Decision Title</code> or <code>### ADR-01: Title</code> headings.</span></Details> }
                         </div>
                     }
                     else if (VisibleDecisions.Any())
@@ -482,16 +470,16 @@
                             {
                                 var isExpanded = _expanded.Contains(adr.NodeId);
                                 <div class="pe-adr-card @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@adr.Provenance?.ProjectionId" data-birknext-projection-kind="@adr.Provenance?.ProjectionKind">
-                                    <button class="pe-adr-header" @onclick="() => Toggle(adr.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                        <div class="pe-adr-header-left">
+                                    <Button Variant="ButtonVariant.Plain" Class="pe-adr-header pe-expand-header" OnClick="@(() => Toggle(adr.NodeId))" aria-expanded="@(isExpanded ? "true" : "false")">
+                                        <span class="pe-adr-header-left">
                                             @if (!string.IsNullOrEmpty(adr.Id))
                                             { <span class="pe-adr-id" title="Architecture Decision Record @adr.Id">@adr.Id</span> }
                                             <span class="pe-adr-title">@adr.Title</span>
                                             @if (DecisionSource(adr) is { } adrSource)
                                             { <span class="pe-adr-source" data-testid="pe-adr-source" title="Stated in @adrSource">@adrSource[(adrSource.LastIndexOf('/') + 1)..]</span> }
-                                        </div>
-                                        <span class="pe-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                    </button>
+                                        </span>
+                                        <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                    </Button>
                                     @if (isExpanded)
                                     {
                                         <div class="pe-adr-body">
@@ -545,7 +533,7 @@
                     @if (techSections.Count == 0)
                     {
                         <div class="pe-empty-tab">
-                            <span>No technical context was identified in this Plan.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: a <code>## Technical Context</code> section.</span></details>
+                            <span>No technical context was identified in this Plan.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: a <code>## Technical Context</code> section.</span></Details>
                         </div>
                     }
                     else
@@ -574,7 +562,7 @@
                     @if (structureSections.Count == 0)
                     {
                         <div class="pe-empty-tab">
-                            <span>No project structure was identified in this Plan.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: a <code>## Project Structure</code> section.</span></details>
+                            <span>No project structure was identified in this Plan.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: a <code>## Project Structure</code> section.</span></Details>
                         </div>
                     }
                     else
@@ -598,10 +586,10 @@
                                             var subsecNodeId = $"structure-subsec-{GenerateNodeId(subsec.Heading)}";
                                             var subsecExpanded = (index == 0) ? !_expanded.Contains(subsecNodeId) : _expanded.Contains(subsecNodeId);
                                             <div class="pe-subsection @(subsecExpanded ? "is-expanded" : "")">
-                                                <button class="pe-subsection-header" @onclick="() => Toggle(subsecNodeId)" aria-expanded="@subsecExpanded.ToString().ToLower()">
+                                                <Button Variant="ButtonVariant.Plain" Class="pe-subsection-header pe-expand-header" OnClick="@(() => Toggle(subsecNodeId))" aria-expanded="@(subsecExpanded ? "true" : "false")">
                                                     <span class="pe-subsection-title">@subsec.Heading</span>
-                                                    <span class="pe-expand-icon" aria-hidden="true">@(subsecExpanded ? "▾" : "▸")</span>
-                                                </button>
+                                                    <Icon Name="@(subsecExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                                </Button>
                                                 @if (subsecExpanded)
                                                 {
                                                     <div class="pe-subsection-body">
@@ -635,7 +623,7 @@
                             @if (!string.IsNullOrWhiteSpace(_search) || _riskFilter is not null)
                             { <span>No risks or constraints match the current filter.</span> }
                             else
-                            { <span>No risks are explicitly listed in this Plan, and no constraints were identified.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: a <code>## Risks</code> section with <code>### High Risk: Title</code> items, or constraint definitions.</span></details> }
+                            { <span>No risks are explicitly listed in this Plan, and no constraints were identified.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: a <code>## Risks</code> section with <code>### High Risk: Title</code> items, or constraint definitions.</span></Details> }
                         </div>
                     }
                     else
@@ -651,15 +639,15 @@
                                 {
                                     var isExpanded = _expanded.Contains(risk.NodeId);
                                     <div class="pe-risk-card pe-risk-@risk.Severity.ToString().ToLowerInvariant() @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@risk.Provenance?.ProjectionId" data-birknext-projection-kind="@risk.Provenance?.ProjectionKind">
-                                        <button class="pe-risk-header" @onclick="() => Toggle(risk.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                            <div class="pe-risk-header-left">
-                                                <span class="pe-severity-badge pe-badge-@risk.Severity.ToString().ToLowerInvariant()">@SeverityLabel(risk.Severity)</span>
+                                        <Button Variant="ButtonVariant.Plain" Class="pe-risk-header pe-expand-header" OnClick="@(() => Toggle(risk.NodeId))" aria-expanded="@(isExpanded ? "true" : "false")">
+                                            <span class="pe-risk-header-left">
+                                                <Tag Class="pe-severity" Color="@SeverityColor(risk.Severity)" Text="@SeverityLabel(risk.Severity)" />
                                                 <span class="pe-risk-title">@risk.Title</span>
                                                 @if (!string.IsNullOrEmpty(risk.Area))
                                                 { <span class="pe-risk-area">@risk.Area</span> }
-                                            </div>
-                                            <span class="pe-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                        </button>
+                                            </span>
+                                            <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                        </Button>
                                         @if (isExpanded)
                                         {
                                             <div class="pe-risk-body">
@@ -696,7 +684,7 @@
                                         @foreach (var constraint in cgroup)
                                         {
                                             <div class="pe-constraint-card pe-ctype-@ConstraintTypeCss(constraint.ConstraintType)" data-birknext-projection-id="@constraint.Provenance?.ProjectionId" data-birknext-projection-kind="@constraint.Provenance?.ProjectionKind">
-                                                <span class="pe-constraint-type-badge pe-cbadge-@ConstraintTypeCss(constraint.ConstraintType)">@ConstraintTypeLabel(constraint.ConstraintType)</span>
+                                                <Tag Class="pe-constraint-type" Color="@ConstraintTypeColor(constraint.ConstraintType)" Text="@ConstraintTypeLabel(constraint.ConstraintType)" />
                                                 <div class="pe-constraint-body">
                                                     <div class="pe-constraint-title">@constraint.Title</div>
                                                     @if (!string.IsNullOrEmpty(constraint.Description) &&
@@ -731,7 +719,7 @@
                         @if (_plan.ComplexityDerived)
                         {
                             <div class="pe-auto-generated-notice" data-testid="pe-complexity-derived">
-                                <span class="pe-auto-generated-icon" aria-hidden="true">✦</span>
+                                <Icon Name="IconName.Sparkles" Class="pe-auto-generated-icon" />
                                 <strong>BirkNext-derived complexity signals — not authored Plan statements.</strong> Derived from constraints, declared dependencies, risks and section keywords; the Plan lists no complexity items itself. High means potentially harder to implement or test — not failing.
                             </div>
                         }
@@ -745,14 +733,14 @@
                                 {
                                     var isExpanded = _expanded.Contains(item.NodeId);
                                     <div class="pe-complexity-card pe-complexity-@item.Level.ToString().ToLowerInvariant() @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@item.Provenance?.ProjectionId" data-birknext-projection-kind="@item.Provenance?.ProjectionKind">
-                                        <button class="pe-complexity-header" @onclick="() => Toggle(item.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                            <div class="pe-complexity-header-left">
-                                                <span class="pe-complexity-badge pe-cbadge-@item.Level.ToString().ToLowerInvariant()">@(_plan.ComplexityDerived ? "Derived · " : "")@ComplexityLevelLabel(item.Level)</span>
+                                        <Button Variant="ButtonVariant.Plain" Class="pe-complexity-header pe-expand-header" OnClick="@(() => Toggle(item.NodeId))" aria-expanded="@(isExpanded ? "true" : "false")">
+                                            <span class="pe-complexity-header-left">
+                                                <Tag Class="pe-complexity-level" Color="@(item.Level is ComplexityLevel.VeryHigh or ComplexityLevel.High ? UiColor.Warning : UiColor.Neutral)" Text="@($"{(_plan.ComplexityDerived ? "Derived · " : "")}{ComplexityLevelLabel(item.Level)}")" />
                                                 <span class="pe-complexity-area">@item.Area</span>
                                                 <span class="pe-complexity-dimension" data-testid="pe-complexity-dimension">@PlanTesterPresentation.ComplexityDimension(item)</span>
-                                            </div>
-                                            <span class="pe-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                        </button>
+                                            </span>
+                                            <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                        </Button>
                                         @if (isExpanded)
                                         {
                                             <div class="pe-complexity-body">
@@ -790,7 +778,7 @@
                             @if (!string.IsNullOrWhiteSpace(_search))
                             { <span>No phases match "<strong>@_search</strong>"</span> }
                             else
-                            { <span>No planned phases were identified in this Plan.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: an <code>## Implementation</code> section with <code>### Phase 1: Title</code> headings.</span></details> }
+                            { <span>No planned phases were identified in this Plan.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: an <code>## Implementation</code> section with <code>### Phase 1: Title</code> headings.</span></Details> }
                         </div>
                     }
                     else
@@ -813,19 +801,19 @@
                                         <span class="pe-phase-number">@phaseLabel</span>
                                     </div>
                                     <div class="pe-phase-card">
-                                        <button class="pe-phase-header" @onclick="() => Toggle(phase.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                            <div class="pe-phase-header-left">
+                                        <Button Variant="ButtonVariant.Plain" Class="pe-phase-header pe-expand-header" OnClick="@(() => Toggle(phase.NodeId))" aria-expanded="@(isExpanded ? "true" : "false")">
+                                            <span class="pe-phase-header-left">
                                                 <span class="pe-phase-label">@phaseLabel</span>
                                                 <span class="pe-phase-title-text">@phase.Title</span>
                                                 <span class="pe-phase-planned" data-testid="pe-phase-planned">Planned phase</span>
                                                 @foreach (var us in PlanTesterPresentation.UserStoryRefs(phase)) { <span class="pe-phase-us" data-testid="pe-phase-us">@us</span> }
-                                            </div>
-                                            <div style="display:flex;align-items:center;gap:.5rem;">
+                                            </span>
+                                            <span class="pe-header-end">
                                                 @if (phase.Tasks.Count > 0)
                                                 { <span class="pe-phase-task-count">@phase.Tasks.Count task@(phase.Tasks.Count != 1 ? "s" : "")</span> }
-                                                <span class="pe-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                            </div>
-                                        </button>
+                                                <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                            </span>
+                                        </Button>
                                         @if (isExpanded)
                                         {
                                             <div class="pe-phase-body">
@@ -898,9 +886,9 @@
                     @* The testing conclusion covers every inspected Plan document, never the primary plan alone when supporting documents exist. *@
                     <dl class="pe-testing-scope" data-testid="pe-testing-scope">
                         <div><dt>Documents inspected</dt><dd data-testid="pe-testing-documents">@testSet.Documents.Count
-                            <details class="pe-howto"><summary>Show</summary><ul class="pe-section-list">
+                            <Details Quiet Class="pe-howto" Summary="Show"><ul class="pe-section-list">
                                 @foreach (var doc in testSet.Documents) { <li><code>@doc.Path</code> — @doc.ClassLabel</li> }
-                            </ul></details></dd></div>
+                            </ul></Details></dd></div>
                         <div><dt>Testing statements</dt><dd data-testid="pe-testing-statement-count">@testSet.TestingStatements.Count</dd></div>
                         <div><dt>Testing tools named</dt><dd>@(testSet.TestingTools.Count == 0 ? "None" : string.Join(", ", testSet.TestingTools.Select(t => t.Tool)))</dd></div>
                         <div><dt>Success-criterion references</dt><dd>@(testSet.AcceptanceReferences.Count == 0 ? "None" : string.Join(", ", testSet.AcceptanceReferences.Select(r => r.Id)))</dd></div>
@@ -924,7 +912,7 @@
                     @if (testing is null)
                     {
                         <div class="pe-empty-tab">
-                            <span>The primary Plan does not describe a testing approach.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: a <code>## Testing</code> section.</span></details>
+                            <span>The primary Plan does not describe a testing approach.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: a <code>## Testing</code> section.</span></Details>
                         </div>
                     }
                     else
@@ -961,8 +949,7 @@
                                 }
                             </div>
                         }
-                        <details class="pe-testing-tech" data-testid="pe-testing-technical">
-                        <summary>Technical testing details</summary>
+                        <Details Quiet Class="pe-testing-tech" Summary="Technical testing details" data-testid="pe-testing-technical">
                         <!-- Frameworks -->
                         @if (testing.Frameworks.Count > 0)
                         {
@@ -970,7 +957,7 @@
                                 <div class="pe-testing-section-title" style="width:100%;margin-bottom:0;">Frameworks &amp; Libraries</div>
                                 @foreach (var fw in testing.Frameworks)
                                 {
-                                    <span class="pe-framework-chip">@fw</span>
+                                    <Tag Color="UiColor.Info" Text="@fw" />
                                 }
                             </div>
                         }
@@ -997,7 +984,7 @@
                                 <div class="pe-testing-folders">
                                     @foreach (var folder in testing.TestFolders)
                                     {
-                                        <span class="pe-testing-folder">📁 @folder</span>
+                                        <span class="pe-testing-folder"><Icon Name="IconName.Folder" /> @folder</span>
                                     }
                                 </div>
                             </div>
@@ -1011,13 +998,13 @@
                                 <div class="pe-testing-folders">
                                     @foreach (var cls in testing.TestClasses)
                                     {
-                                        <span class="pe-testing-folder">🔬 @cls</span>
+                                        <span class="pe-testing-folder"><Icon Name="IconName.TestFlask" /> @cls</span>
                                     }
                                 </div>
                             </div>
                         }
 
-                        </details>
+                        </Details>
                     }
                 </div>
             }
@@ -1038,8 +1025,7 @@
                     }
                     @if (visibleGates.Any())
                     {
-                        <div class="pe-gate-table-wrap">
-                            <table class="pe-gate-table" aria-label="Constitution gates">
+                        <Table Class="pe-gate-table-wrap pe-gate-table" Caption="Constitution gates">
                                 <thead>
                                     <tr>
                                         <th>Gate</th>
@@ -1073,8 +1059,7 @@
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                        </Table>
                     }
 
                     <!-- Heading-based check items -->
@@ -1084,7 +1069,7 @@
                             @if (!string.IsNullOrWhiteSpace(_search) || _checkFilter is not null || _gateFilter is not null)
                             { <span>No constitution check items match the current filter.</span> }
                             else
-                            { <span>The Plan makes no Constitution statements.</span> <details class="pe-howto"><summary>Technical details</summary><span>Expected authoring format: a <code>## Constitution Check</code> section with rule IDs (PP-01, PS-07) or a gate table.</span></details> }
+                            { <span>The Plan makes no Constitution statements.</span> <Details Quiet Class="pe-howto" Summary="Technical details"><span>Expected authoring format: a <code>## Constitution Check</code> section with rule IDs (PP-01, PS-07) or a gate table.</span></Details> }
                         </div>
                     }
                     else if (VisibleChecks.Any())
@@ -1103,18 +1088,18 @@
                                 {
                                     var isExpanded = _expanded.Contains(item.NodeId);
                                     <div class="pe-check-card pe-check-@CheckStatusCss(item.Status) @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@item.Provenance?.ProjectionId" data-birknext-projection-kind="@item.Provenance?.ProjectionKind">
-                                        <button class="pe-check-header" @onclick="() => Toggle(item.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                            <div class="pe-check-header-left">
+                                        <Button Variant="ButtonVariant.Plain" Class="pe-check-header pe-expand-header" OnClick="@(() => Toggle(item.NodeId))" aria-expanded="@(isExpanded ? "true" : "false")">
+                                            <span class="pe-check-header-left">
                                                 @if (!string.IsNullOrEmpty(item.RuleId))
-                                                { <span class="pe-rule-id-badge">@item.RuleId</span> }
+                                                { <Tag Class="pe-rule-id" Color="UiColor.Info" Text="@item.RuleId" /> }
                                                 <span class="pe-check-title">@item.Title</span>
-                                            </div>
-                                            <div class="pe-check-header-right">
-                                                <span class="pe-check-status-badge pe-check-badge-@CheckStatusCss(item.Status)">Plan states: @PlanCheckStatusLabel(item.Status)</span>
+                                            </span>
+                                            <span class="pe-check-header-right">
+                                                <Tag Class="pe-check-status" Text="@($"Plan states: {PlanCheckStatusLabel(item.Status)}")" />
                                                 <span class="pe-check-verification">BirkNext verification: Not assessed</span>
-                                                <span class="pe-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                            </div>
-                                        </button>
+                                                <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="pe-expand-icon" />
+                                            </span>
+                                        </Button>
                                         @if (isExpanded && !string.IsNullOrEmpty(item.Notes))
                                         {
                                             <div class="pe-check-body">
@@ -1407,7 +1392,7 @@
 
     private void ClearInput() { _localText = string.Empty; _importRef?.Reset(); }
     private void SetTab(string tab) { _tab = tab; _search = string.Empty; }
-    private void HandleSearch(ChangeEventArgs e) => _search = e.Value?.ToString() ?? string.Empty;
+    private void HandleSearch(string value) => _search = value ?? string.Empty;
     private void ClearSearch() => _search = string.Empty;
     private void Toggle(string id) { if (!_expanded.Add(id)) _expanded.Remove(id); }
     private void SetRiskFilter(RiskSeverity? v) { _riskFilter = v; _search = string.Empty; }
@@ -1452,6 +1437,25 @@
         ConstitutionCheckStatus.NeedsReview => "Needs review",
         ConstitutionCheckStatus.NotApplicable => "Not applicable",
         _ => CheckStatusLabel(s),
+    };
+
+    private static UiColor SeverityColor(RiskSeverity severity) => severity switch
+    {
+        RiskSeverity.Critical => UiColor.Danger,
+        RiskSeverity.High     => UiColor.Warning,
+        RiskSeverity.Medium   => UiColor.Warning,
+        RiskSeverity.Low      => UiColor.Success,
+        _                     => UiColor.Neutral,
+    };
+
+    private static UiColor ConstraintTypeColor(ConstraintType type) => ConstraintTypeCss(type) switch
+    {
+        "constraint"       => UiColor.Accent,
+        "performancegoal"  => UiColor.Info,
+        "scalescope"       => UiColor.Info,
+        "complexityjustif" => UiColor.Warning,
+        "noviolation"      => UiColor.Success,
+        _                  => UiColor.Neutral,
     };
 
     private static string CheckStatusCss(ConstitutionCheckStatus s) => s switch

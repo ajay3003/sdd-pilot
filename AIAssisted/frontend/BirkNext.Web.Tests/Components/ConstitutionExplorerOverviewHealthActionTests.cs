@@ -58,7 +58,7 @@ public sealed class ConstitutionExplorerOverviewHealthActionTests : BunitContext
         action.Click();
 
         cut.Markup.Should().Contain("Rule Catalog");
-        cut.FindAll(".ce-type-chip.is-active")
+        cut.FindAll(".ce-type-filter-strip .ui-chip[aria-pressed=true]")
             .Should()
             .Contain(button => button.TextContent.Contains("Unconnected Only", StringComparison.Ordinal));
     }
@@ -109,11 +109,11 @@ public sealed class ConstitutionExplorerOverviewHealthActionTests : BunitContext
         cut.Markup.Should().NotContain("ce-nav-cards");
         cut.Markup.Should().NotContain("HEALTHY");
 
-        cut.FindAll(".ce-view-btn").Single(button => button.TextContent.Contains("Rule Traceability", StringComparison.Ordinal)).Click();
+        cut.FindAll(".ce-view-toggle [role=tab]").Single(button => button.TextContent.Contains("Rule Traceability", StringComparison.Ordinal)).Click();
         cut.FindAll(".ce-trace-card").Should().HaveCount(4);
-        cut.FindAll(".ce-view-btn").Single(button => button.TextContent.Trim() == "Rule Catalog (4 entries)").Click();
+        cut.FindAll(".ce-view-toggle [role=tab]").Single(button => button.TextContent.Trim() == "Rule Catalog (4 entries)").Click();
         cut.FindAll(".ce-catalog-row").Should().HaveCount(4);
-        cut.FindAll(".ce-view-btn").Single(button => button.TextContent.Trim() == "Map").Click();
+        cut.FindAll(".ce-view-toggle [role=tab]").Single(button => button.TextContent.Trim() == "Map").Click();
         cut.Find(".ce-map-tree").Should().NotBeNull();
     }
 
@@ -162,7 +162,7 @@ public sealed class ConstitutionExplorerOverviewHealthActionTests : BunitContext
             .And.Contain("Scope: Not declared · Unspecified");
 
         var entryCount = document.RuleCatalog.Count;
-        cut.FindAll(".ce-view-btn").Single(button => button.TextContent.Contains("Rule Traceability", StringComparison.Ordinal)).TextContent.Should().Contain($"{entryCount} entries");
-        cut.FindAll(".ce-view-btn").Single(button => button.TextContent.Contains("Rule Catalog", StringComparison.Ordinal)).TextContent.Should().Contain($"{entryCount} entries");
+        cut.FindAll(".ce-view-toggle [role=tab]").Single(button => button.TextContent.Contains("Rule Traceability", StringComparison.Ordinal)).TextContent.Should().Contain($"{entryCount} entries");
+        cut.FindAll(".ce-view-toggle [role=tab]").Single(button => button.TextContent.Contains("Rule Catalog", StringComparison.Ordinal)).TextContent.Should().Contain($"{entryCount} entries");
     }
 }

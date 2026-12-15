@@ -131,7 +131,7 @@ public sealed class ArtifactScopeUiTests : BunitContext
         const string text = "# Tasks\n\n## Phase 1\n\n- [x] T001 Write integration tests for search\n- [ ] T002 Build search\n";
         var cut = Render<TaskExplorerPanel>(p => p.Add(x => x.TasksText, text).Add(x => x.ParsedTasks, TaskExplorerService.Parse(text)));
 
-        cut.Find("[data-testid=te-show-testing-work]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=te-show-testing-work]").ClassList.Should().Contain("ui-btn-secondary");
         cut.Find("[data-testid=te-summary-status]").TextContent.Should().Contain("Marked complete in task file");
     }
 

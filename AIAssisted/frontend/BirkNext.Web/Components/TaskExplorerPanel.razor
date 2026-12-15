@@ -9,7 +9,7 @@
     {
         <!-- ── Empty / input state ───────────────────────────────────────── -->
         <div class="te-empty-state">
-            <div class="te-empty-icon" aria-hidden="true">🗂</div>
+            <div class="te-empty-icon" aria-hidden="true"><Icon Name="IconName.Folder" /></div>
             <h3 class="te-empty-title">Task Explorer</h3>
             <p class="te-empty-desc">Turn a Task artifact into a navigable hierarchy of phases, user stories, task groups, and tables. Paste, import, or drag a task document; any file name works.</p>
 
@@ -23,28 +23,26 @@
                     OnFileImported="OnFileImported"
                     OnFileRemoved="OnFileRemoved"
                     IsDisabled="false" />
-                <textarea
-                    class="te-textarea"
-                    aria-label="Task content"
-                    placeholder="Or paste task content here..."
-                    rows="12"
-                    @bind="_localTasksText"></textarea>
+                <TextArea Class="te-textarea"
+                          AriaLabel="Task content"
+                          Placeholder="Or paste task content here..."
+                          Rows="12"
+                          Immediate="false"
+                          @bind-Value="_localTasksText" />
                 @if (!string.IsNullOrWhiteSpace(_localTasksText))
                 {
                     var lineCount = CountLines(_localTasksText);
                     <div class="te-input-footer">
                         <span class="te-input-stat">@lineCount lines · @_localTasksText.Length chars</span>
-                        <button class="te-clear-btn" @onclick="ClearInput">Clear</button>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="te-clear-btn" OnClick="ClearInput">Clear</Button>
                     </div>
                 }
             </div>
 
-            <button
-                class="te-build-btn"
-                disabled="@(!CanBuild)"
-                @onclick="BuildTreeAsync">
+            <Button Variant="ButtonVariant.Primary" Class="te-build-btn" Disabled="@(!CanBuild)"
+                    DisabledReason="Paste or import a task document first." OnClick="BuildTreeAsync">
                 Build Task Explorer
-            </button>
+            </Button>
         </div>
     }
     else
@@ -58,28 +56,28 @@
             </div>
             <div class="te-header-right">
                 <div class="te-view-toggle" role="group" aria-label="View mode">
-                    <button type="button" class='te-view-btn te-view-btn-primary @(_isTestingView ? "is-active" : "")' aria-pressed="@(_isTestingView ? "true" : "false")" @onclick='ShowTestingView' data-testid="te-testing-tab-btn">
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@(ViewButtonClass(_isTestingView, "te-view-btn-primary"))" Pressed="@_isTestingView" OnClick="ShowTestingView" data-testid="te-testing-tab-btn">
                         Testing work
-                    </button>
-                    <button type="button" class='te-view-btn @(!_isMapView && !_isImpactView && !_isChangesView && !_isDependenciesView && !_isParallelView && !_isTestingView ? "is-active" : "")' aria-pressed="@((!_isMapView && !_isImpactView && !_isChangesView && !_isDependenciesView && !_isParallelView && !_isTestingView) ? "true" : "false")" @onclick='ShowTreeView'>
+                    </Button>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(IsTreeView)" Pressed="@IsTreeView" OnClick="ShowTreeView">
                         All tasks
-                    </button>
-                    <button type="button" class='te-view-btn @(_isMapView ? "is-active" : "")' aria-pressed="@((_isMapView) ? "true" : "false")" @onclick='ShowMapView'>
+                    </Button>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(_isMapView)" Pressed="@_isMapView" OnClick="ShowMapView">
                         By phase
-                    </button>
-                    <button type="button" class='te-view-btn @(_isImpactView ? "is-active" : "")' aria-pressed="@((_isImpactView) ? "true" : "false")" @onclick='ShowImpactView'>
+                    </Button>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(_isImpactView)" Pressed="@_isImpactView" OnClick="ShowImpactView">
                         Coverage
-                    </button>
+                    </Button>
                     <span class="te-view-sep" aria-hidden="true">Advanced:</span>
-                    <button type="button" class='te-view-btn @(_isDependenciesView ? "is-active" : "")' aria-pressed="@((_isDependenciesView) ? "true" : "false")" @onclick='ShowDependenciesView'>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(_isDependenciesView)" Pressed="@_isDependenciesView" OnClick="ShowDependenciesView">
                         Dependencies
-                    </button>
-                    <button type="button" class='te-view-btn @(_isParallelView ? "is-active" : "")' aria-pressed="@((_isParallelView) ? "true" : "false")" @onclick='ShowParallelView'>
+                    </Button>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(_isParallelView)" Pressed="@_isParallelView" OnClick="ShowParallelView">
                         Parallelizable
-                    </button>
-                    <button type="button" class='te-view-btn @(_isChangesView ? "is-active" : "")' aria-pressed="@(_isChangesView ? "true" : "false")" @onclick='ShowChangesView' data-testid="te-changes-tab-btn">
+                    </Button>
+                    <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="@ViewButtonClass(_isChangesView)" Pressed="@_isChangesView" OnClick="ShowChangesView" data-testid="te-changes-tab-btn">
                         Changes
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>
@@ -94,43 +92,43 @@
         {
             <div class="te-tab-controls">
                 <div class="te-search-wrap">
-                    <input type="search"
-                           class="te-search"
-                           placeholder="Search tasks, IDs or phases"
-                           value="@_searchQuery"
-                           @oninput="HandleSearchInput"
-                           aria-label="Search Task Explorer" />
+                    <SearchInput Class="te-search"
+                                 Label="Search Task Explorer"
+                                 Placeholder="Search tasks, IDs or phases"
+                                 Value="@_searchQuery"
+                                 ValueChanged="HandleSearchInput"
+                                 data-testid="te-search" />
                     @if (!string.IsNullOrWhiteSpace(_searchQuery))
                     {
                         var matchCount = _flatCache.Count(r => r.IsMatch);
                         <span class="te-search-count">@matchCount match@(matchCount != 1 ? "es" : "")</span>
                     }
                 </div>
-                <button class="te-ctrl-btn" @onclick="ExpandAll">Expand All</button>
-                <button class="te-ctrl-btn" @onclick="CollapseAll">Collapse All</button>
+                <Button Size="UiSize.Sm" Class="te-ctrl-btn" Icon="IconName.ChevronDown" OnClick="ExpandAll">Expand All</Button>
+                <Button Size="UiSize.Sm" Class="te-ctrl-btn" Icon="IconName.ChevronUp" OnClick="CollapseAll">Collapse All</Button>
 
                 <!-- Filter Groups for Tree -->
                 <div class="te-filter-groups">
                     <div class="te-filter-group" data-testid="te-filters-status">
                         <div class="te-filter-group-label">Task status</div>
                         <div class="te-filter-row">
-                            @Chip(null, "All", "All tasks")
-                            @Chip("Completed", "✓ Marked complete in task file", "Tasks marked done ([x]) in the Task artifact. Declared status only — not implementation or test evidence.")
-                            @Chip("Open", "○ Open", "Tasks not marked done in the Task artifact")
+                            @FilterChip(null, "All", "All tasks")
+                            @FilterChip("Completed", "Marked complete in task file", "Tasks marked done ([x]) in the Task artifact. Declared status only — not implementation or test evidence.", icon: IconName.CheckmarkCircle)
+                            @FilterChip("Open", "Open", "Tasks not marked done in the Task artifact", icon: IconName.Circle)
                         </div>
                     </div>
 
                     <div class="te-filter-group" data-testid="te-filters-traceability">
                         <div class="te-filter-group-label">Traceability</div>
                         <div class="te-filter-row">
-                            @Chip("OnlyUserStories", "User stories", "User-story groups and tasks tagged with a user story (US1, …)")
-                            @Chip("HasFrLinks", "Requirements (FR)", "Tasks that reference an FR ID or match a specification requirement")
-                            @Chip("HasScLinks", "Success criteria (SC)", "Tasks that reference an SC ID or match a success criterion")
-                            @Chip("HasTableLinks", "Table rows", "Tasks listed in a traceability table row of the Task artifact")
-                            @Chip("HasLinks", $"Linked to requirements/user stories ({_health.LinkedTasks})", "Tasks with at least one FR, SC, user-story, matched-requirement or table-row link. Topics and evidence are not links.")
+                            @FilterChip("OnlyUserStories", "User stories", "User-story groups and tasks tagged with a user story (US1, …)")
+                            @FilterChip("HasFrLinks", "Requirements (FR)", "Tasks that reference an FR ID or match a specification requirement")
+                            @FilterChip("HasScLinks", "Success criteria (SC)", "Tasks that reference an SC ID or match a success criterion")
+                            @FilterChip("HasTableLinks", "Table rows", "Tasks listed in a traceability table row of the Task artifact")
+                            @FilterChip("HasLinks", $"Linked to requirements/user stories ({_health.LinkedTasks})", "Tasks with at least one FR, SC, user-story, matched-requirement or table-row link. Topics and evidence are not links.")
                             @if (_health.UnlinkedTasks > 0)
                             {
-                                @Chip("NoLinks", $"No traceability link ({_health.UnlinkedTasks})", "Tasks with no FR, SC, user-story, matched-requirement or table-row link of any kind", "te-fc-review")
+                                @FilterChip("NoLinks", $"No traceability link ({_health.UnlinkedTasks})", "Tasks with no FR, SC, user-story, matched-requirement or table-row link of any kind", UiColor.Warning)
                             }
                         </div>
                     </div>
@@ -140,9 +138,9 @@
                         <div class="te-filter-row">
                             @if (Evidence.ImplementationAssessed)
                             {
-                                @Chip("ImplCurrent", "Current evidence", "A linked requirement has current implementation evidence (Implementation Evidence Review)")
-                                @Chip("ImplStale", "Stale evidence", "Only potentially stale or historical implementation evidence for the linked requirements")
-                                @Chip("ImplNone", "No evidence", "Linked requirements were assessed and have no implementation evidence", "te-fc-review")
+                                @FilterChip("ImplCurrent", "Current evidence", "A linked requirement has current implementation evidence (Implementation Evidence Review)")
+                                @FilterChip("ImplStale", "Stale evidence", "Only potentially stale or historical implementation evidence for the linked requirements")
+                                @FilterChip("ImplNone", "No evidence", "Linked requirements were assessed and have no implementation evidence", UiColor.Warning)
                             }
                             else
                             {
@@ -156,9 +154,9 @@
                         <div class="te-filter-row">
                             @if (Evidence.TestsAssessed)
                             {
-                                @Chip("TestsDesigned", "Designed tests", "A linked requirement has designed tests")
-                                @Chip("TestsExecuted", "Executed", "A linked requirement has current test executions")
-                                @Chip("TestsFailed", "Failing", "A current execution for a linked requirement failed", "te-fc-review")
+                                @FilterChip("TestsDesigned", "Designed tests", "A linked requirement has designed tests")
+                                @FilterChip("TestsExecuted", "Executed", "A linked requirement has current test executions")
+                                @FilterChip("TestsFailed", "Failing", "A current execution for a linked requirement failed", UiColor.Warning)
                             }
                             else
                             {
@@ -172,23 +170,23 @@
                         <div class="te-filter-row">
                             @if (_health.ParallelTasks > 0)
                             {
-                                @Chip("Parallel", $"Parallelizable ({_health.ParallelTasks})", "Tasks the Task artifact marks as parallelizable: they can run in parallel with other tasks. Planning, not progress.")
+                                @FilterChip("Parallel", $"Parallelizable ({_health.ParallelTasks})", "Tasks the Task artifact marks as parallelizable: they can run in parallel with other tasks. Planning, not progress.")
                             }
                             @if (_health.TestingTasks > 0)
                             {
-                                @Chip("TestingTasks", "Testing work", "Tasks whose text describes testing work (test, xUnit, integration test, …). Not test results.", "te-fc-testing")
+                                @FilterChip("TestingTasks", "Testing work", "Tasks whose text describes testing work (test, xUnit, integration test, …). Not test results.", UiColor.Accent)
                             }
                             @if (_health.SecurityTasks > 0)
                             {
-                                @Chip("SecurityTasks", "Security work", "Tasks whose text describes security work (authorization, access control, …). Not a security check.", "te-fc-security")
+                                @FilterChip("SecurityTasks", "Security work", "Tasks whose text describes security work (authorization, access control, …). Not a security check.", UiColor.Danger)
                             }
                             @if (HasEnrichmentData)
                             {
-                                @Chip("HighRisk", "High alignment risk", "Tasks the task-to-spec alignment review rated high risk", "te-fc-risk")
+                                @FilterChip("HighRisk", "High alignment risk", "Tasks the task-to-spec alignment review rated high risk", UiColor.Danger)
                             }
                             @if (_health.UnresolvedTableRefs > 0)
                             {
-                                @Chip("Unresolved", $"⚠ Unresolved table refs ({_health.UnresolvedTableRefs})", "Table rows that name a task ID the Task artifact does not contain", "te-fc-unresolved")
+                                @FilterChip("Unresolved", $"Unresolved table refs ({_health.UnresolvedTableRefs})", "Table rows that name a task ID the Task artifact does not contain", UiColor.Warning, IconName.ExclamationmarkTriangle)
                             }
                         </div>
                     </div>
@@ -197,7 +195,7 @@
                     {
                         <div class="te-filter-status" role="status" data-testid="te-filter-status">
                             Showing @FilteredTaskCount of @_health.TotalTasks tasks
-                            <button type="button" class="te-ctrl-btn" @onclick="() => SetFilter(null)">Clear filter</button>
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="te-ctrl-btn" Icon="IconName.XMark" OnClick="() => SetFilter(null)">Clear filter</Button>
                         </div>
                     }
 
@@ -256,17 +254,18 @@
                                             @foreach (var task in list)
                                             {
                                                 <li class="te-testing-item @(task.Id == _selectedNodeId ? "is-selected" : "")" data-testid="te-testing-item">
-                                                    <button type="button" class="te-testing-open" @onclick="() => SelectTestingTask(task)">
+                                                    <Button Variant="ButtonVariant.Plain" Class="te-testing-open" Pressed="@(task.Id == _selectedNodeId)" OnClick="() => SelectTestingTask(task)">
                                                         <span class="te-testing-id">@task.TaskId</span>
                                                         <span class="te-testing-title">@(task.ShortTitle ?? (task.Title.Length > TreeTitlePreviewChars ? TreePreview(task.Title) + "…" : task.Title))</span>
-                                                    </button>
-                                                    <span class="te-testing-chips">
+                                                    </Button>
+                                                    <span class="te-testing-labels">
                                                         @foreach (var c in TaskCategories.Of(task).Where(c => c is not (TaskCategory.Implementation or TaskCategory.Setup or TaskCategory.Other)))
                                                         {
-                                                            <span class="te-chip te-chip-cat" data-testid="te-category-chip">@TaskCategories.Label(c)</span>
+                                                            <Tag Class="te-label te-label-cat" Color="UiColor.Info" Text="@TaskCategories.Label(c)" data-testid="te-category-chip" />
                                                         }
-                                                        <span class="te-chip @(task.IsCompleted ? "te-chip-marked" : "")">@(task.IsCompleted ? "Marked complete in task file" : "Open in task file")</span>
-                                                        @if (TaskExplorerService.HasNoTraceabilityLinks(task, _tableLinkedTaskIds)) { <span class="te-chip">No traceability link</span> }
+                                                        <Tag Class="te-label" Color="@(task.IsCompleted ? UiColor.Success : UiColor.Neutral)" Icon="@(task.IsCompleted ? IconName.CheckmarkCircle : IconName.Circle)"
+                                                             Text="@(task.IsCompleted ? "Marked complete in task file" : "Open in task file")" />
+                                                        @if (TaskExplorerService.HasNoTraceabilityLinks(task, _tableLinkedTaskIds)) { <Tag Class="te-label" Color="UiColor.Warning" Text="No traceability link" /> }
                                                     </span>
                                                 </li>
                                             }
@@ -379,7 +378,7 @@
 
                                         <div class="te-dep-task-row">
                                             <div class="te-dep-task-header">
-                                                <span class="te-dep-task-id-badge">@taskId</span>
+                                                <Tag Class="te-dep-task-id" Color="UiColor.Info" Text="@taskId" />
                                                 @if (taskMap.TryGetValue(taskId, out var task) && !string.IsNullOrEmpty(task.ShortTitle))
                                                 {
                                                     <span class="te-dep-task-title">@task.ShortTitle</span>
@@ -390,10 +389,10 @@
                                             {
                                                 <div class="te-dep-relationship">
                                                     <span class="te-dep-label">Blocked by</span>
-                                                    <div class="te-dep-related-badges">
+                                                    <div class="te-dep-related-list">
                                                         @foreach (var relatedTask in blockedByList)
                                                         {
-                                                            <span class="te-dep-related-badge">@relatedTask</span>
+                                                            <Tag Class="te-dep-related" Text="@relatedTask" />
                                                         }
                                                     </div>
                                                 </div>
@@ -403,10 +402,10 @@
                                             {
                                                 <div class="te-dep-relationship">
                                                     <span class="te-dep-label">Blocks</span>
-                                                    <div class="te-dep-related-badges">
+                                                    <div class="te-dep-related-list">
                                                         @foreach (var relatedTask in blocksList)
                                                         {
-                                                            <span class="te-dep-related-badge">@relatedTask</span>
+                                                            <Tag Class="te-dep-related" Text="@relatedTask" />
                                                         }
                                                     </div>
                                                 </div>
@@ -475,12 +474,12 @@
 
                                                 @if (!string.IsNullOrEmpty(task.UserStoryTag))
                                                 {
-                                                    <span class="te-ptask-tag" title="@GetUserStoryTitle(task)">@UserStoryDisplay(task)</span>
+                                                    <Tag Class="te-ptask-story" Color="UiColor.Accent" Title="@GetUserStoryTitle(task)" Text="@UserStoryDisplay(task)" />
                                                 }
 
                                                 @if (task.IsCompleted)
                                                 {
-                                                    <span class="te-ptask-status">✓</span>
+                                                    <span class="te-ptask-status" title="Marked done in Task artifact"><Icon Name="IconName.CheckmarkCircle" Label="Marked done in Task artifact" /></span>
                                                 }
                                             </div>
                                         }
@@ -509,20 +508,20 @@
                             <div class="te-section-kicker">Requirements linked to implementation tasks</div>
                             <div class="te-implementation-percent">@frPct%</div>
                             <div class="te-implementation-card-label" data-testid="te-coverage-headline">@frPct% of requirements have linked implementation tasks (@frMetric.Linked / @frMetric.Total)</div>
-                            <span class="te-coverage-pill @CoverageStatusClass(frMetric.Status)">@LinkageLabel(frMetric.Status)</span>
+                            <Tag Class="te-coverage-status" Color="CoverageColor(frMetric.Status)" Text="@LinkageLabel(frMetric.Status)" />
                         </div>
                         @foreach (var metric in _coverage.Metrics.Where(m => m.Label != "Architecture Notes"))
                         {
                             <div class="te-implementation-card">
                                 <div class="te-implementation-value">@metric.Linked / @metric.Total</div>
                                 <div class="te-implementation-card-label">@MetricLabel(metric.Label)</div>
-                                <span class="te-coverage-pill @CoverageStatusClass(metric.Status)">@LinkageLabel(metric.Status)</span>
+                                <Tag Class="te-coverage-status" Color="CoverageColor(metric.Status)" Text="@LinkageLabel(metric.Status)" />
                             </div>
                         }
                     </div>
                     @if (_coverage.Metrics.FirstOrDefault(m => m.Label == "Architecture Notes") is { } arch)
                     {
-                        <details class="te-advanced-metrics"><summary>Advanced metrics</summary><p>Architecture notes linked: @arch.Linked / @arch.Total (@LinkageLabel(arch.Status))</p></details>
+                        <Details Class="te-advanced-metrics" Quiet="true" Summary="Advanced metrics"><p>Architecture notes linked: @arch.Linked / @arch.Total (@LinkageLabel(arch.Status))</p></Details>
                     }
 
                     <!-- Implementation Gaps Section -->
@@ -552,19 +551,19 @@
                         <div class="te-zero-gaps">
                             @if (_coverage.MissingSuccessCriteria.Count == 0)
                             {
-                                <div class="te-zero-gap-item">✓ Success Criteria — no gaps</div>
+                                <div class="te-zero-gap-item"><Icon Name="IconName.CheckmarkCircle" /> Success Criteria — no gaps</div>
                             }
                             @if (_coverage.MissingUserStories.Count == 0)
                             {
-                                <div class="te-zero-gap-item">✓ User Stories — no gaps</div>
+                                <div class="te-zero-gap-item"><Icon Name="IconName.CheckmarkCircle" /> User Stories — no gaps</div>
                             }
                             @if (_coverage.SecurityGapLabels.Count == 0)
                             {
-                                <div class="te-zero-gap-item">✓ Security — no gaps</div>
+                                <div class="te-zero-gap-item"><Icon Name="IconName.CheckmarkCircle" /> Security — no gaps</div>
                             }
                             @if (_coverage.TestingGapLabels.Count == 0)
                             {
-                                <div class="te-zero-gap-item">✓ Testing — no gaps</div>
+                                <div class="te-zero-gap-item"><Icon Name="IconName.CheckmarkCircle" /> Testing — no gaps</div>
                             }
                         </div>
                     }
@@ -720,9 +719,9 @@
             }
             else
             {
-            <div class="te-tree" role="tree">
-                @if (_flatCache.Count == 0)
-                {
+            @if (_flatCache.Count == 0)
+            {
+                <div class="te-tree te-tree-empty">
                     <div class="te-no-results">
                         @if (!string.IsNullOrWhiteSpace(_searchQuery) || _activeFilter is not null)
                         {
@@ -737,215 +736,14 @@
                             <span>No results.</span>
                         }
                     </div>
-                }
-                else
-                {
-                    @for (var i = 0; i < _flatCache.Count; i++)
-                    {
-                        var (node, depth, isMatch) = _flatCache[i];
-
-                        // Hide Format/documentation-only TaskGroup nodes (presentation-level filtering)
-                        if (IsFormatGuidanceNode(node))
-                        {
-                            continue;
-                        }
-
-                        var hasChildren = node.Children.Count > 0;
-                        var isExpanded = _expandedIds.Contains(node.Id);
-                        var isSelected = _selectedNodeId == node.Id;
-                        var isHeading = node.HeadingLevel > 0;
-                        var isPhase = node.NodeType == TaskNodeType.Phase;
-
-                        <div class="te-row @(isSelected ? "is-selected" : "") @TreeFilterMatchClass(isMatch) @(isHeading || node.NodeType == TaskNodeType.TableSection ? "is-heading" : "is-item")"
-                             id="@RowDomId(node.Id)" tabindex="-1"
-                             data-birknext-projection-id="@(node.Provenance?.ProjectionId)"
-                             data-birknext-projection-kind="@(node.Provenance?.ProjectionKind)"
-                             style="--te-depth: @depth"
-                             role="treeitem"
-                             aria-selected="@isSelected.ToString().ToLower()"
-                             @onclick="() => HandleNodeClick(node)">
-
-                            <span class="te-expand-cell">
-                                @if (hasChildren)
-                                {
-                                    <button class="te-expand-btn"
-                                            aria-label="@(isExpanded ? "Collapse" : "Expand")"
-                                            @onclick:stopPropagation="true"
-                                            @onclick="() => ToggleExpand(node.Id)">
-                                        @(isExpanded ? "▼" : "▶")
-                                    </button>
-                                }
-                                else
-                                {
-                                    <span class="te-expand-leaf">•</span>
-                                }
-                            </span>
-
-                            <span class="te-node-icon" aria-hidden="true">@GetIcon(node.NodeType)</span>
-
-                            @if (node.NodeType == TaskNodeType.Task)
-                            {
-                                <span class="te-task-check @(node.IsCompleted ? "is-done" : "")" role="img" data-testid="te-task-check"
-                                      aria-label="@(node.IsCompleted ? "Marked done in Task artifact" : "Open in Task artifact")"
-                                      title="@(node.IsCompleted ? "Marked done in Task artifact" : "Open in Task artifact")">@(node.IsCompleted ? "✓" : "○")</span>
-                            }
-
-                            @* The tree shows a task's text wrapped and selectable; very long tasks show a preview that says so, and the
-                               details panel always has the whole text. The short title is for the compact map views. *@
-                            <span class="te-node-title @(node.NodeType == TaskNodeType.Task && node.IsCompleted ? "is-done" : "")">
-                                @if (node.NodeType == TaskNodeType.Task && node.Title.Length > TreeTitlePreviewChars)
-                                {
-                                    @TreePreview(node.Title)<span class="te-node-more" data-testid="te-node-preview">… <span class="visually-hidden">(preview; </span>full text in details<span class="visually-hidden">)</span></span>
-                                }
-                                else
-                                {
-                                    @(node.NodeType == TaskNodeType.Task ? node.Title : node.ShortTitle ?? node.Title)
-                                }
-                                @if (node.TaskId is not null && node.NodeType == TaskNodeType.Task)
-                                {
-                                    <span class="te-task-id">@node.TaskId</span>
-                                }
-                            </span>
-
-                            @if (!isExpanded && hasChildren && node.TotalDescendants > 0)
-                            {
-                                <span class="te-child-count">(@node.TotalDescendants)</span>
-                            }
-
-                            <!-- Task chips -->
-                            @if (node.NodeType == TaskNodeType.Task)
-                            {
-                                <span class="te-chips">
-                                    @if (node.UserStoryTag is not null)
-                                    {
-                                        <span class="te-chip te-chip-us" title="@GetUserStoryTitle(node)">@UserStoryDisplay(node)</span>
-                                    }
-                                    @if (node.IsParallel)
-                                    {
-                                        <span class="te-chip te-chip-parallel" data-testid="te-parallel-chip" title="The Task artifact marks this task as parallelizable: it can run in parallel with other tasks. Planning, not progress.">Parallelizable</span>
-                                    }
-                                    @if (node.Status.HasValue)
-                                    {
-                                        <span class="te-chip te-chip-status te-chip-status-@StatusKey(node.Status.Value)">@StatusLabel(node.Status.Value)</span>
-                                    }
-                                    @if (node.Risk == AlignmentRisk.High)
-                                    {
-                                        <span class="te-chip te-chip-risk">High Risk</span>
-                                    }
-                                    @if (node.IsRegressionCandidate)
-                                    {
-                                        <span class="te-chip te-chip-reg">Regression</span>
-                                    }
-                                </span>
-                            }
-
-                            <!-- Heading task count -->
-                            @if (isHeading && node.TaskCount > 0)
-                            {
-                                <span class="te-meta-chips">
-                                    <span class="te-meta-chip" data-testid="te-group-done" title="@node.CompletedCount of @node.TaskCount tasks marked done in the Task artifact">@node.CompletedCount / @node.TaskCount done<span class="visually-hidden"> in the Task artifact</span></span>
-                                </span>
-                            }
-
-                            <!-- FR/SC/table ref chips on task rows -->
-                            @{
-                                var tableRelationships = node.NodeType == TaskNodeType.Task
-                                    ? GetTableRelationships(node.TaskId)
-                                    : new List<TableRelationship>();
-                            }
-
-                            @if (node.NodeType == TaskNodeType.Task && (node.ReferencedFrIds.Count > 0 || node.ReferencedScIds.Count > 0 || tableRelationships.Count > 0))
-                            {
-                                <span class="te-ref-chips">
-                                    @foreach (var fr in node.ReferencedFrIds.Take(2))
-                                    {
-                                        var frCapture = fr;
-                                        <button class="te-ref-chip te-ref-fr" @onclick:stopPropagation="true" @onclick='() => SetSearch(frCapture)' title="Functional Requirement @frCapture">@frCapture</button>
-                                    }
-                                    @foreach (var sc in node.ReferencedScIds.Take(2))
-                                    {
-                                        var scCapture = sc;
-                                        <button class="te-ref-chip te-ref-sc" @onclick:stopPropagation="true" @onclick='() => SetSearch(scCapture)' title="Success Criterion @scCapture">@scCapture</button>
-                                    }
-                                    @foreach (var rel in tableRelationships.Take(2))
-                                    {
-                                        <span class="te-ref-chip te-ref-table" title="Linked table row: @rel.RowTitle">TABLE · @rel.RowTitle</span>
-                                    }
-                                    @{ var refOverflow = node.ReferencedFrIds.Count + node.ReferencedScIds.Count + tableRelationships.Count - 6; }
-                                    @if (refOverflow > 0)
-                                    {
-                                        <span class="te-ref-chip te-ref-more">+@refOverflow</span>
-                                    }
-                                </span>
-                            }
-
-                            @if (node.NodeType == TaskNodeType.Task)
-                            {
-                                @RenderEvidenceChips(node)
-                            }
-
-                            @if (node.NodeType == TaskNodeType.TableSection && node.TableKind != TaskTableType.Generic)
-                            {
-                                <span class="te-table-kind-badge te-tkind-@TableKindName(node.TableKind)">@TableKindLabel(node.TableKind)</span>
-                            }
-
-                            @if (node.NodeType == TaskNodeType.TableTaskRef && node.IsUnresolved)
-                            {
-                                <span class="te-unresolved-badge">unresolved</span>
-                            }
-
-                            <!-- TableRow linked task preview -->
-                            @if (node.NodeType == TaskNodeType.TableRow && node.LinkedTaskIds.Count > 0)
-                            {
-                                <span class="te-table-link-count">@node.LinkedTaskIds.Count task ref@(node.LinkedTaskIds.Count != 1 ? "s" : "")</span>
-                            }
-                        </div>
-
-                        <!-- Phase metadata rendering -->
-                        @if (isPhase && isExpanded)
-                        {
-                            @if (!string.IsNullOrEmpty(node.PhasePurpose))
-                            {
-                                <div class="te-metadata-section" style="padding-left: @((depth + 1) * 16 + 6)px">
-                                    <div class="te-metadata-label">Purpose</div>
-                                    <MarkdownContent Content="@node.PhasePurpose" CssClass="te-metadata-content" />
-                                </div>
-                            }
-
-                            @if (!string.IsNullOrEmpty(node.PhaseGoal))
-                            {
-                                <div class="te-metadata-section" style="padding-left: @((depth + 1) * 16 + 6)px">
-                                    <div class="te-metadata-label">Goal</div>
-                                    <MarkdownContent Content="@node.PhaseGoal" CssClass="te-metadata-content" />
-                                </div>
-                            }
-
-                            @if (!string.IsNullOrEmpty(node.PhaseIndependentTest))
-                            {
-                                <div class="te-metadata-section" style="padding-left: @((depth + 1) * 16 + 6)px">
-                                    <div class="te-metadata-label">Independent Test</div>
-                                    <MarkdownContent Content="@node.PhaseIndependentTest" CssClass="te-metadata-content" />
-                                </div>
-                            }
-                        }
-
-                        <!-- Render Checkpoint when transitioning out of phase children -->
-                        @if (isPhase && isExpanded)
-                        {
-                            var isLastChild = i + 1 >= _flatCache.Count;
-                            var nextIsNotChild = !isLastChild && _flatCache[i + 1].Depth <= depth;
-
-                            if ((isLastChild || nextIsNotChild) && !string.IsNullOrEmpty(node.PhaseCheckpoint))
-                            {
-                                <div class="te-metadata-section" style="padding-left: @((depth + 1) * 16 + 6)px">
-                                    <div class="te-metadata-label">Checkpoint</div>
-                                    <MarkdownContent Content="@node.PhaseCheckpoint" CssClass="te-metadata-content" />
-                                </div>
-                            }
-                        }
-                    }
-                }
-            </div>
+                </div>
+            }
+            else
+            {
+                <Tree Label="Task structure" Class="te-tree">
+                    @TreeNodes(0, _flatCache.Count)
+                </Tree>
+            }
             }
 
             <!-- ── Details Panel ──────────────────────────────────────────── -->
@@ -959,7 +757,7 @@
                     <section class="te-details" data-testid="te-focus" tabindex="-1" aria-label="@($"{NodeTypeLabel(selected.NodeType)} details")" @ref="_detailsRef">
                         <div class="te-details-header">
                             <span class="te-details-type">@NodeTypeLabel(selected.NodeType)</span>
-                            <button type="button" class="te-details-close" data-testid="te-back-to-tasks" @onclick="BackToTasks">Back to tasks</button>
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="te-details-close" Icon="IconName.ArrowLeft" data-testid="te-back-to-tasks" OnClick="BackToTasks">Back to tasks</Button>
                         </div>
 
                         @if (selected.TaskId is not null)
@@ -976,8 +774,8 @@
                         <h3 class="te-details-title @(titleIsLong && !titleExpanded ? "is-clamped" : "")" id="te-details-title" data-testid="te-details-title">@detailTitle</h3>
                         @if (titleIsLong)
                         {
-                            <button type="button" class="te-details-more" data-testid="te-details-title-toggle" aria-controls="te-details-title"
-                                    aria-expanded="@(titleExpanded ? "true" : "false")" @onclick="() => _expandedTitleNodeId = titleExpanded ? null : selected.Id">@(titleExpanded ? "Show less" : "Show more")</button>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="te-details-more" data-testid="te-details-title-toggle" aria-controls="te-details-title"
+                                    aria-expanded="@(titleExpanded ? "true" : "false")" OnClick="() => _expandedTitleNodeId = titleExpanded ? null : selected.Id">@(titleExpanded ? "Show less" : "Show more")</Button>
                         }
 
                         @if (selected.NodeType == TaskNodeType.Task)
@@ -988,11 +786,11 @@
                                     <div class="te-details-label">Context</div>
                                     @if (!string.IsNullOrEmpty(selected.PhaseTitle))
                                     {
-                                        <div><span class="te-det-chip">🗂 @selected.PhaseTitle</span></div>
+                                        <div><Tag Class="te-det-label" Icon="IconName.Folder" Wrap="true" Text="@selected.PhaseTitle" /></div>
                                     }
                                     @if (!string.IsNullOrEmpty(selected.UserStoryTitle))
                                     {
-                                        <div><span class="te-det-chip te-chip-us" title="@GetUserStoryTitle(selected)">👤 @UserStoryContextDisplay(selected)</span></div>
+                                        <div><Tag Class="te-det-label te-label-us" Color="UiColor.Accent" Icon="IconName.Person" Wrap="true" Title="@GetUserStoryTitle(selected)" Text="@UserStoryContextDisplay(selected)" /></div>
                                     }
                                 </div>
                             }
@@ -1001,16 +799,15 @@
                             <div class="te-details-section" data-testid="te-detail-status">
                                 <div class="te-details-label">Status</div>
                                 <div class="te-details-status-row">
-                                    <span class="te-completion-badge @(selected.IsCompleted ? "is-done" : "is-open")">
-                                        @(selected.IsCompleted ? "✓ Marked done in Task artifact" : "○ Open in Task artifact")
-                                    </span>
+                                    <Tag Class="@(selected.IsCompleted ? "te-completion is-done" : "te-completion is-open")" Color="@(selected.IsCompleted ? UiColor.Success : UiColor.Neutral)"
+                                         Icon="@(selected.IsCompleted ? IconName.CheckmarkCircle : IconName.Circle)" Text="@(selected.IsCompleted ? "Marked done in Task artifact" : "Open in Task artifact")" />
                                 </div>
                             </div>
 
                             <div class="te-details-section" data-testid="te-detail-category">
                                 <div class="te-details-label">Category</div>
                                 <div class="te-details-status-row">
-                                    @foreach (var c in TaskCategories.Of(selected)) { <span class="te-chip te-chip-cat">@TaskCategories.Label(c)</span> }
+                                    @foreach (var c in TaskCategories.Of(selected)) { <Tag Class="te-label te-label-cat" Color="UiColor.Info" Text="@TaskCategories.Label(c)" /> }
                                 </div>
                             </div>
 
@@ -1026,7 +823,7 @@
                                     <div class="te-details-status-row">
                                         @foreach (var topic in topics)
                                         {
-                                            <span class="te-chip @topic.CssClass" title="@topic.Title">@topic.Label</span>
+                                            <Tag Class="@($"te-label {topic.CssClass}")" Color="topic.Color" Title="@topic.Title" Text="@topic.Label" />
                                         }
                                     </div>
                                     <p class="te-detail-note">From the Task artifact's wording and markers. Topics are not traceability links or evidence.</p>
@@ -1078,7 +875,7 @@
                                             </div>
                                         </dl>
                                     }
-                                    <button class="te-traceability-link" @onclick='() => OpenInTraceability(selected)'>Open in Traceability</button>
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="te-traceability-link" OnClick="() => OpenInTraceability(selected)">Open in Traceability</Button>
                                 </section>
 
                                 <section class="te-detail-group" data-testid="te-detail-test-assets" aria-labelledby="te-detail-tests-h">
@@ -1106,17 +903,16 @@
 
                             @if (!string.IsNullOrEmpty(selected.RawText))
                             {
-                                <details class="te-details-section te-details-raw-wrap" data-testid="te-detail-raw">
-                                    <summary class="te-details-label">Line in Task artifact</summary>
+                                <Details Class="te-details-section te-details-raw-wrap" Quiet="true" SummaryClass="te-details-label" Summary="Line in Task artifact" data-testid="te-detail-raw">
                                     <div class="te-details-raw">@selected.RawText</div>
-                                </details>
+                                </Details>
                             }
 
                             @if (selected.Status.HasValue)
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Spec Alignment</div>
-                                    <span class="te-status-badge te-status-@StatusKey(selected.Status.Value)">@StatusLabel(selected.Status.Value)</span>
+                                    <Tag Class="@($"te-status te-status-{StatusKey(selected.Status.Value)}")" Color="StatusColor(selected.Status.Value)" Text="@StatusLabel(selected.Status.Value)" />
                                 </div>
                             }
 
@@ -1124,10 +920,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Risk Level</div>
-                                    <span class="te-risk-badge te-risk-@selected.Risk.Value.ToString().ToLower()">@selected.Risk.Value</span>
+                                    <Tag Class="@($"te-risk te-risk-{selected.Risk.Value.ToString().ToLower()}")" Color="RiskColor(selected.Risk)" Text="@selected.Risk.Value.ToString()" />
                                     @if (selected.IsRegressionCandidate)
                                     {
-                                        <span class="te-chip te-chip-reg" style="margin-left:0.4rem">Regression Candidate</span>
+                                        <Tag Class="te-label te-label-reg" Color="UiColor.Warning" Text="Regression Candidate" />
                                     }
                                 </div>
                             }
@@ -1156,10 +952,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Affected Areas</div>
-                                    <div class="te-area-chips">
+                                    <div class="te-area-list">
                                         @foreach (var area in selected.AffectedAreas)
                                         {
-                                            <span class="te-area-chip">@area</span>
+                                            <Tag Class="te-area" Text="@area" />
                                         }
                                     </div>
                                 </div>
@@ -1169,16 +965,16 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Inline References</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var fr in selected.ReferencedFrIds)
                                         {
                                             var frCap = fr;
-                                            <button class="te-ref-chip te-ref-fr" @onclick='() => SetSearch(frCap)' title="Functional Requirement @frCap">@frCap</button>
+                                            <Chip Kind="ChipKind.Action" Class="te-ref te-ref-fr" Text="@frCap" Title="@($"Functional Requirement {frCap}")" OnClick="() => SetSearch(frCap)" />
                                         }
                                         @foreach (var sc in selected.ReferencedScIds)
                                         {
                                             var scCap = sc;
-                                            <button class="te-ref-chip te-ref-sc" @onclick='() => SetSearch(scCap)' title="Success Criterion @scCap">@scCap</button>
+                                            <Chip Kind="ChipKind.Action" Class="te-ref te-ref-sc" Text="@scCap" Title="@($"Success Criterion {scCap}")" OnClick="() => SetSearch(scCap)" />
                                         }
                                     </div>
                                 </div>
@@ -1219,7 +1015,7 @@
                         {
                             <div class="te-details-section">
                                 <div class="te-details-label">Table Type</div>
-                                <span class="te-table-kind-badge te-tkind-@TableKindName(selected.TableKind)">@TableKindLabel(selected.TableKind)</span>
+                                <Tag Class="@($"te-tkind te-tkind-{TableKindName(selected.TableKind)}")" Color="UiColor.Info" Text="@TableKindLabel(selected.TableKind)" />
                             </div>
                             @if (selected.TableHeaders.Count > 0)
                             {
@@ -1228,7 +1024,7 @@
                                     <div class="te-details-col-list">
                                         @foreach (var h in selected.TableHeaders)
                                         {
-                                            <span class="te-col-chip">@h</span>
+                                            <Tag Class="te-col" Text="@h" />
                                         }
                                     </div>
                                 </div>
@@ -1257,15 +1053,15 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Linked Tasks (@tsLinkedIds.Count)</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var tid in tsLinkedIds.Take(10))
                                         {
                                             var tidCap = tid;
-                                            <button class="te-ref-chip te-ref-task" @onclick='() => NavigateToTask(tidCap)' title="Go to @tid">@tid</button>
+                                            <Chip Kind="ChipKind.Action" Class="te-ref te-ref-task" Text="@tidCap" Title="@($"Go to {tidCap}")" OnClick="() => NavigateToTask(tidCap)" />
                                         }
                                         @if (tsLinkedIds.Count > 10)
                                         {
-                                            <span class="te-ref-chip te-ref-more">+@(tsLinkedIds.Count - 10)</span>
+                                            <Tag Class="te-ref te-ref-more" Text="@($"+{tsLinkedIds.Count - 10}")" />
                                         }
                                     </div>
                                 </div>
@@ -1274,10 +1070,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">SC References</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var sc in tsScRefs)
                                         {
-                                            <span class="te-ref-chip te-ref-sc" title="Success Criterion @sc">@sc</span>
+                                            <Tag Class="te-ref te-ref-sc" Title="@($"Success Criterion {sc}")" Text="@sc" />
                                         }
                                     </div>
                                 </div>
@@ -1286,10 +1082,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">FR References</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var fr in tsFrRefs)
                                         {
-                                            <span class="te-ref-chip te-ref-fr" title="Functional Requirement @fr">@fr</span>
+                                            <Tag Class="te-ref te-ref-fr" Title="@($"Functional Requirement {fr}")" Text="@fr" />
                                         }
                                     </div>
                                 </div>
@@ -1302,12 +1098,13 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">Linked Tasks</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var tid in selected.LinkedTaskIds)
                                         {
                                             var isUnres = IsTaskRefUnresolved(selected, tid);
                                             var tidCap = tid;
-                                            <button class="te-ref-chip @(isUnres ? "te-ref-unresolved" : "te-ref-task")" @onclick='() => NavigateToTask(tidCap)' title="Go to @tid">@tid@(isUnres ? " ?" : "")</button>
+                                            <Chip Kind="ChipKind.Action" Class="@(isUnres ? "te-ref te-ref-unresolved" : "te-ref te-ref-task")" Color="@(isUnres ? UiColor.Warning : UiColor.Accent)" Icon="@(isUnres ? (IconName?)IconName.QuestionmarkCircle : null)"
+                                                  Text="@tidCap" Title="@(isUnres ? $"Go to {tidCap} (not found in the Task artifact)" : $"Go to {tidCap}")" OnClick="() => NavigateToTask(tidCap)" />
                                         }
                                     </div>
                                 </div>
@@ -1316,10 +1113,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">FR References</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var fr in selected.ReferencedFrIds)
                                         {
-                                            <span class="te-ref-chip te-ref-fr" title="Functional Requirement @fr">@fr</span>
+                                            <Tag Class="te-ref te-ref-fr" Title="@($"Functional Requirement {fr}")" Text="@fr" />
                                         }
                                     </div>
                                 </div>
@@ -1328,10 +1125,10 @@
                             {
                                 <div class="te-details-section">
                                     <div class="te-details-label">SC References</div>
-                                    <div class="te-ref-chips">
+                                    <div class="te-ref-list">
                                         @foreach (var sc in selected.ReferencedScIds)
                                         {
-                                            <span class="te-ref-chip te-ref-sc" title="Success Criterion @sc">@sc</span>
+                                            <Tag Class="te-ref te-ref-sc" Title="@($"Success Criterion {sc}")" Text="@sc" />
                                         }
                                     </div>
                                 </div>
@@ -1361,11 +1158,11 @@
                                 <div class="te-details-counts">
                                     @if (selected.TaskCount > 0)
                                     {
-                                        <span class="te-det-chip">@selected.TaskCount tasks</span>
+                                        <Tag Class="te-det-label" Text="@($"{selected.TaskCount} tasks")" />
                                     }
                                     @if (selected.CompletedCount > 0)
                                     {
-                                        <span class="te-det-chip te-mc-done">@selected.CompletedCount marked done</span>
+                                        <Tag Class="te-det-label" Color="UiColor.Success" Text="@($"{selected.CompletedCount} marked done")" />
                                     }
                                 </div>
                             </div>
@@ -1416,36 +1213,243 @@
     {
         var isSelected = _selectedNodeId == task.Id;
         <li class="te-map-task-item" data-birknext-projection-id="@task.Provenance?.ProjectionId" data-birknext-projection-kind="@task.Provenance?.ProjectionKind">
-            <button type="button" class="te-map-task @(isSelected ? "is-selected" : "")" aria-current="@(isSelected ? "true" : null)"
+            <Button Variant="ButtonVariant.Plain" Class="@(isSelected ? "te-map-task is-selected" : "te-map-task")" aria-current="@(isSelected ? "true" : null)"
                     tabindex="@(task.Id == tabStopId ? "0" : "-1")" data-map-phase="@phaseIndex"
-                    title="@task.Title" data-task-id="@task.TaskId" @onclick="@(() => HandleNodeClick(task))">
+                    Title="@task.Title" data-task-id="@task.TaskId" OnClick="@(() => HandleNodeClick(task))">
                 <span class="te-map-task-id">@(task.TaskId ?? "")</span>
                 <span class="te-map-task-content">
                     <span class="te-map-task-title">@(task.ShortTitle ?? task.Title)</span>
                 </span>
-                <span class="te-map-task-chips">
+                <span class="te-map-task-labels">
                     @if (task.UserStoryTag is not null)
                     {
-                        <span class="te-chip te-chip-us" title="@GetUserStoryTitle(task)">@UserStoryDisplay(task)</span>
+                        <Tag Class="te-label te-label-us" Color="UiColor.Accent" Title="@GetUserStoryTitle(task)" Text="@UserStoryDisplay(task)" />
                     }
                     @if (task.IsCompleted)
                     {
-                        <span class="te-map-status-badge" title="Marked done in Task artifact">Marked done</span>
+                        <Tag Class="te-map-status" Color="UiColor.Success" Icon="IconName.CheckmarkCircle" Title="Marked done in Task artifact" Text="Marked done" />
                     }
                     @if (task.IsParallel)
                     {
-                        <span class="te-map-parallel-badge">Parallelizable</span>
+                        <Tag Class="te-map-parallel" Color="UiColor.Info" Text="Parallelizable" />
                     }
                 </span>
-            </button>
+            </Button>
         </li>
     };
 
-    private RenderFragment Chip(string? key, string label, string title, string extraClass = "") => __builder =>
+    /// <summary>
+    /// The kit tree's rows for the visible entries [start, end) of the flat list (which already holds search and filter results in order):
+    /// an entry's children are the following entries that are deeper than it. A Format/documentation-only group is not shown; its children
+    /// take its place. An expanded phase's notes (purpose, goal, independent test) open its group and its checkpoint closes it.
+    /// </summary>
+    private RenderFragment TreeNodes(int start, int end) => __builder =>
+    {
+        var i = start;
+        while (i < end)
+        {
+            var (node, depth, isMatch) = _flatCache[i];
+            var childStart = i + 1;
+            var childEnd = childStart;
+            while (childEnd < end && _flatCache[childEnd].Depth > depth) childEnd++;
+            i = childEnd;
+
+            // Hide Format/documentation-only TaskGroup nodes (presentation-level filtering); their visible children stay.
+            if (IsFormatGuidanceNode(node))
+            {
+                @TreeNodes(childStart, childEnd)
+                continue;
+            }
+
+            var hasChildren = node.Children.Count > 0;
+            // A search or filter shows the ancestors of a match opened, even when they are collapsed.
+            var isExpanded = hasChildren && (_expandedIds.Contains(node.Id) || childEnd > childStart);
+            var isSelected = _selectedNodeId == node.Id;
+            var isHeading = node.HeadingLevel > 0;
+            var isPhase = node.NodeType == TaskNodeType.Phase;
+            var rowClass = $"te-row {TreeFilterMatchClass(isMatch)} {(isHeading || node.NodeType == TaskNodeType.TableSection ? "is-heading" : "is-item")}";
+            var tableRelationships = node.NodeType == TaskNodeType.Task ? GetTableRelationships(node.TaskId) : new List<TableRelationship>();
+
+            <TreeItem @key="node.Id" Level="depth + 1" Expandable="hasChildren" Expanded="isExpanded" ExpandedChanged="(bool _) => ToggleExpand(node.Id)"
+                      Selected="isSelected" OnSelect="() => HandleNodeClick(node)" Icon="NodeIcon(node.NodeType)" Text="@(node.ShortTitle ?? node.Title)"
+                      Class="@rowClass" ToggleTestId="te-expand-toggle" LabelTestId="te-row-label"
+                      id="@RowDomId(node.Id)" tabindex="-1"
+                      data-task-id="@(node.NodeType == TaskNodeType.Task ? node.TaskId : null)"
+                      data-birknext-projection-id="@(node.Provenance?.ProjectionId)"
+                      data-birknext-projection-kind="@(node.Provenance?.ProjectionKind)">
+                <Content>
+                    @if (node.NodeType == TaskNodeType.Task)
+                    {
+                        <span class="te-task-check @(node.IsCompleted ? "is-done" : "")" role="img" data-testid="te-task-check"
+                              aria-label="@(node.IsCompleted ? "Marked done in Task artifact" : "Open in Task artifact")"
+                              title="@(node.IsCompleted ? "Marked done in Task artifact" : "Open in Task artifact")"><Icon Name="@(node.IsCompleted ? IconName.CheckmarkCircleFill : IconName.Circle)" /></span>
+                    }
+
+                    @* The tree shows a task's text wrapped and selectable; very long tasks show a preview that says so, and the
+                       details panel always has the whole text. The short title is for the compact map views. *@
+                    <span class="te-node-title @(node.NodeType == TaskNodeType.Task && node.IsCompleted ? "is-done" : "")">
+                        @if (node.NodeType == TaskNodeType.Task && node.Title.Length > TreeTitlePreviewChars)
+                        {
+                            @TreePreview(node.Title)<span class="te-node-more" data-testid="te-node-preview">… <span class="visually-hidden">(preview; </span>full text in details<span class="visually-hidden">)</span></span>
+                        }
+                        else
+                        {
+                            @(node.NodeType == TaskNodeType.Task ? node.Title : node.ShortTitle ?? node.Title)
+                        }
+                        @if (node.TaskId is not null && node.NodeType == TaskNodeType.Task)
+                        {
+                            <span class="te-task-id">@node.TaskId</span>
+                        }
+                    </span>
+
+                    @if (!isExpanded && hasChildren && node.TotalDescendants > 0)
+                    {
+                        <span class="te-child-count">(@node.TotalDescendants)</span>
+                    }
+                </Content>
+                <Badges>
+                    @if (node.NodeType == TaskNodeType.Task)
+                    {
+                        @if (node.UserStoryTag is not null)
+                        {
+                            <Tag Class="te-label te-label-us" Color="UiColor.Accent" Title="@GetUserStoryTitle(node)" Text="@UserStoryDisplay(node)" />
+                        }
+                        @if (node.IsParallel)
+                        {
+                            <Tag Class="te-label" Color="UiColor.Info" Text="Parallelizable" data-testid="te-parallel-chip"
+                                 Title="The Task artifact marks this task as parallelizable: it can run in parallel with other tasks. Planning, not progress." />
+                        }
+                        @if (node.Status.HasValue)
+                        {
+                            <Tag Class="te-label" Color="StatusColor(node.Status.Value)" Text="@StatusLabel(node.Status.Value)" />
+                        }
+                        @if (node.Risk == AlignmentRisk.High)
+                        {
+                            <Tag Class="te-label" Color="UiColor.Danger" Text="High Risk" />
+                        }
+                        @if (node.IsRegressionCandidate)
+                        {
+                            <Tag Class="te-label" Color="UiColor.Warning" Text="Regression" />
+                        }
+                    }
+
+                    @* Heading task count *@
+                    @if (isHeading && node.TaskCount > 0)
+                    {
+                        <Tag Class="te-group-done" Color="UiColor.Neutral" data-testid="te-group-done" Title="@($"{node.CompletedCount} of {node.TaskCount} tasks marked done in the Task artifact")">@node.CompletedCount / @node.TaskCount done<span class="visually-hidden"> in the Task artifact</span></Tag>
+                    }
+
+                    @* FR/SC/table references on task rows: FR and SC search the tree, a table row is a label. *@
+                    @if (node.NodeType == TaskNodeType.Task && (node.ReferencedFrIds.Count > 0 || node.ReferencedScIds.Count > 0 || tableRelationships.Count > 0))
+                    {
+                        <span class="te-ref-list">
+                            @foreach (var fr in node.ReferencedFrIds.Take(2))
+                            {
+                                var frCapture = fr;
+                                <Chip Kind="ChipKind.Action" Class="te-ref te-ref-fr" Text="@frCapture" Title="@($"Functional Requirement {frCapture}")" OnClick="() => SetSearch(frCapture)" />
+                            }
+                            @foreach (var sc in node.ReferencedScIds.Take(2))
+                            {
+                                var scCapture = sc;
+                                <Chip Kind="ChipKind.Action" Class="te-ref te-ref-sc" Text="@scCapture" Title="@($"Success Criterion {scCapture}")" OnClick="() => SetSearch(scCapture)" />
+                            }
+                            @foreach (var rel in tableRelationships.Take(2))
+                            {
+                                <Tag Class="te-ref te-ref-table" Title="@($"Linked table row: {rel.RowTitle}")" Text="@($"TABLE · {rel.RowTitle}")" />
+                            }
+                            @{ var refOverflow = node.ReferencedFrIds.Count + node.ReferencedScIds.Count + tableRelationships.Count - 6; }
+                            @if (refOverflow > 0)
+                            {
+                                <Tag Class="te-ref te-ref-more" Text="@($"+{refOverflow}")" />
+                            }
+                        </span>
+                    }
+
+                    @if (node.NodeType == TaskNodeType.Task)
+                    {
+                        @RenderEvidenceChips(node)
+                    }
+
+                    @if (node.NodeType == TaskNodeType.TableSection && node.TableKind != TaskTableType.Generic)
+                    {
+                        <Tag Class="@($"te-tkind te-tkind-{TableKindName(node.TableKind)}")" Color="UiColor.Info" Text="@TableKindLabel(node.TableKind)" />
+                    }
+
+                    @if (node.NodeType == TaskNodeType.TableTaskRef && node.IsUnresolved)
+                    {
+                        <Tag Class="te-unresolved" Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Text="unresolved" />
+                    }
+
+                    @* TableRow linked task preview *@
+                    @if (node.NodeType == TaskNodeType.TableRow && node.LinkedTaskIds.Count > 0)
+                    {
+                        <span class="te-table-link-count">@node.LinkedTaskIds.Count task ref@(node.LinkedTaskIds.Count != 1 ? "s" : "")</span>
+                    }
+                </Badges>
+                <ChildContent>
+                    @if (isPhase && isExpanded)
+                    {
+                        @PhaseNote("Purpose", node.PhasePurpose, depth + 1)
+                        @PhaseNote("Goal", node.PhaseGoal, depth + 1)
+                        @PhaseNote("Independent Test", node.PhaseIndependentTest, depth + 1)
+                    }
+                    @TreeNodes(childStart, childEnd)
+                    @if (isPhase && isExpanded)
+                    {
+                        @PhaseNote("Checkpoint", node.PhaseCheckpoint, depth + 1)
+                    }
+                </ChildContent>
+            </TreeItem>
+        }
+    };
+
+    /// <summary>One of a phase's notes (purpose, goal, independent test, checkpoint) inside its tree group; nothing when the phase has none.</summary>
+    private static RenderFragment PhaseNote(string label, string? content, int level) => __builder =>
+    {
+        if (string.IsNullOrEmpty(content)) return;
+        <div class="te-metadata-section" style="--te-note-level: @level">
+            <div class="te-metadata-label">@label</div>
+            <MarkdownContent Content="@content" CssClass="te-metadata-content" />
+        </div>
+    };
+
+    /// <summary>The kit icon for a tree row's node type (tasks have none: their check mark says done or open).</summary>
+    private static IconName? NodeIcon(TaskNodeType type) => type switch
+    {
+        TaskNodeType.Phase          => IconName.Folder,
+        TaskNodeType.UserStoryGroup => IconName.Person,
+        TaskNodeType.TaskGroup      => IconName.Tasklist,
+        TaskNodeType.DeepGroup      => IconName.FileText,
+        TaskNodeType.Task           => null,
+        TaskNodeType.TableSection   => IconName.Table,
+        TaskNodeType.TableRow       => IconName.ArrowRightLeft,
+        TaskNodeType.TableTaskRef   => IconName.ArrowUndo,
+        _                           => null,
+    };
+
+    private static UiColor StatusColor(AlignmentStatus s) => s switch
+    {
+        AlignmentStatus.Linked            => UiColor.Success,
+        AlignmentStatus.TechnicalOnly     => UiColor.Info,
+        AlignmentStatus.NeedsReview       => UiColor.Warning,
+        AlignmentStatus.PossibleDeviation => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private static UiColor RiskColor(AlignmentRisk? risk) => risk switch
+    {
+        AlignmentRisk.High => UiColor.Danger,
+        AlignmentRisk.Medium => UiColor.Warning,
+        AlignmentRisk.Low => UiColor.Success,
+        _ => UiColor.Neutral,
+    };
+
+    /// <summary>One tree filter: a kit toggle chip (aria-pressed); the colour marks review filters (warning) and risk filters (danger).</summary>
+    private RenderFragment FilterChip(string? key, string label, string title, UiColor color = UiColor.Accent, IconName? icon = null) => __builder =>
     {
         var active = _activeFilter == key;
-        <button type="button" class="te-filter-chip @extraClass @(active ? "is-active" : "")" aria-pressed="@(active ? "true" : "false")"
-                title="@title" data-filter="@(key ?? "All")" @onclick="() => SetFilter(key)">@label</button>
+        <Chip Kind="ChipKind.Toggle" Class="te-filter" Color="color" Icon="icon" Selected="active" Text="@label" Title="@title"
+              data-filter="@(key ?? "All")" OnClick="() => SetFilter(key)" />
     };
 
     /// <summary>
@@ -1467,7 +1471,7 @@
             @{ var (workTotalS, workTestingS, workVerificationS) = TestingWork.Count(tasks); }
             <div class="te-summary-item" data-testid="te-summary-testing-work">
                 <dt>Testing / verification work</dt>
-                <dd>@workTestingS testing · @workVerificationS verification <button type="button" class="btn-secondary btn-small te-summary-link" data-testid="te-show-testing-work" @onclick="ShowTestingView">Show testing work</button></dd>
+                <dd>@workTestingS testing · @workVerificationS verification <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Class="te-summary-link" data-testid="te-show-testing-work" OnClick="ShowTestingView">Show testing work</Button></dd>
             </div>
             <div class="te-summary-item te-summary-declared" data-testid="te-summary-status">
                 <dt>Marked complete in task file</dt>
@@ -1511,18 +1515,16 @@
     {
         var evidence = Evidence.For(node);
         if (evidence.Implementation is ImplementationEvidenceState.NoLinkedRequirement or ImplementationEvidenceState.NotAssessed && !evidence.Tests.Any) return;
-        <span class="te-ev-chips">
+        <span class="te-ev-list">
             @if (evidence.Implementation is not (ImplementationEvidenceState.NoLinkedRequirement or ImplementationEvidenceState.NotAssessed))
             {
-                <span class="te-ev-chip is-@evidence.Implementation.ToString().ToLowerInvariant()" data-testid="te-impl-chip" title="@ImplementationText(evidence)">
-                    <span aria-hidden="true">&lt;/&gt; </span><span class="visually-hidden">Implementation evidence: </span>@(evidence.Implementation switch { ImplementationEvidenceState.Current => "Current", ImplementationEvidenceState.Stale => "Stale", ImplementationEvidenceState.Historical => "Historical", _ => "None" })
-                </span>
+                <Tag Class="@($"te-ev is-{evidence.Implementation.ToString().ToLowerInvariant()}")" Icon="IconName.Code" Title="@ImplementationText(evidence)" data-testid="te-impl-chip"
+                     Color="@(evidence.Implementation switch { ImplementationEvidenceState.Current => UiColor.Success, ImplementationEvidenceState.None => UiColor.Neutral, _ => UiColor.Warning })"><span class="visually-hidden">Implementation evidence: </span>@(evidence.Implementation switch { ImplementationEvidenceState.Current => "Current", ImplementationEvidenceState.Stale => "Stale", ImplementationEvidenceState.Historical => "Historical", _ => "None" })</Tag>
             }
             @if (evidence.Tests.Any)
             {
-                <span class="te-ev-chip @(evidence.Tests.Failed > 0 ? "is-failed" : "")" data-testid="te-test-chip" title="@TestText(evidence)">
-                    <span aria-hidden="true">▷ </span><span class="visually-hidden">Test evidence: </span>@TestShort(evidence.Tests)
-                </span>
+                <Tag Class="@(evidence.Tests.Failed > 0 ? "te-ev is-failed" : "te-ev")" Icon="IconName.TestFlask" Title="@TestText(evidence)" data-testid="te-test-chip"
+                     Color="@(evidence.Tests.Failed > 0 ? UiColor.Danger : evidence.Tests.Passed > 0 ? UiColor.Success : UiColor.Neutral)"><span class="visually-hidden">Test evidence: </span>@TestShort(evidence.Tests)</Tag>
             }
         </span>
     };
@@ -1541,7 +1543,7 @@
     private const int DetailTitleClampChars = 220;
     private string? _expandedTitleNodeId;
 
-    private sealed record TaskTopic(string Label, string CssClass, string Title);
+    private sealed record TaskTopic(string Label, string CssClass, string Title, UiColor Color);
 
     /// <summary>
     /// Topics of one task, from the Task artifact's marker ([P]) and wording (testing, security, architecture keywords).
@@ -1550,10 +1552,10 @@
     private static List<TaskTopic> TaskTopics(TaskNode node)
     {
         var topics = new List<TaskTopic>();
-        if (node.IsParallel) topics.Add(new("Parallelizable", "te-chip-parallel", "The Task artifact marks this task as parallelizable: it can run in parallel with other tasks. Planning, not progress."));
-        if (node.IsTestingTask) topics.Add(new("Testing", "te-chip-testing", "The task text describes testing work. Not a linked test asset and not a test result."));
-        if (node.IsSecurityTask) topics.Add(new("Security", "te-chip-security", "The task text describes security work. Not a security check."));
-        if (IsArchitectureTask(node)) topics.Add(new("Architecture", "te-chip-architecture", "The task text describes architecture or infrastructure work. Not a linked architecture note."));
+        if (node.IsParallel) topics.Add(new("Parallelizable", "te-topic-parallel", "The Task artifact marks this task as parallelizable: it can run in parallel with other tasks. Planning, not progress.", UiColor.Info));
+        if (node.IsTestingTask) topics.Add(new("Testing", "te-topic-testing", "The task text describes testing work. Not a linked test asset and not a test result.", UiColor.Accent));
+        if (node.IsSecurityTask) topics.Add(new("Security", "te-topic-security", "The task text describes security work. Not a security check.", UiColor.Danger));
+        if (IsArchitectureTask(node)) topics.Add(new("Architecture", "te-topic-architecture", "The task text describes architecture or infrastructure work. Not a linked architecture note.", UiColor.Neutral));
         return topics;
     }
 
@@ -1606,6 +1608,10 @@
     /// <summary>The current Task artifact's exact version (path, revision, fingerprint) for comparison provenance.</summary>
     [Parameter] public TaskRevisionOption? CurrentRevision { get; set; }
 
+    /// <summary>A view switch button's classes: te-view-btn (+ is-active for the shown view); aria-pressed comes from the kit Pressed.</summary>
+    private static string ViewButtonClass(bool active, string? extra = null) =>
+        string.Join(" ", new[] { "te-view-btn", extra, active ? "is-active" : null }.Where(c => c is not null));
+
     private void ShowTestingView()
     {
         _isMapView = false;
@@ -1628,8 +1634,8 @@
 
     private RenderFragment TestingChip(string? key, string label) => __builder =>
     {
-        <button type="button" class="te-filter-chip @(_testingFilter == key ? "is-active" : "")" aria-pressed="@(_testingFilter == key ? "true" : "false")"
-                data-testid="te-testing-filter" data-key="@(key ?? "All")" @onclick="() => _testingFilter = key">@label</button>
+        <Chip Kind="ChipKind.Toggle" Class="te-filter" Selected="@(_testingFilter == key)" Text="@label"
+              data-testid="te-testing-filter" data-key="@(key ?? "All")" OnClick="() => _testingFilter = key" />
     };
 
     /// <summary>Linkage wording: "Linked", "Partially linked", "Not linked" — never "covered", which would imply verified implementation.</summary>
@@ -1804,9 +1810,9 @@
             _tree.Roots, _expandedIds, _searchQuery, _activeFilter, _tableLinkedTaskIds, Evidence);
     }
 
-    private void HandleSearchInput(ChangeEventArgs e)
+    private void HandleSearchInput(string value)
     {
-        _searchQuery = e.Value?.ToString() ?? string.Empty;
+        _searchQuery = value ?? string.Empty;
         RefreshFlatCache();
     }
 
@@ -2079,7 +2085,12 @@
         return new DeliveryRiskItem(label, count, severity);
     }
 
-    private static string CoverageStatusClass(string status) => status.ToLowerInvariant();
+    private static UiColor CoverageColor(string status) => status switch
+    {
+        "Covered" => UiColor.Success,
+        "Partial" => UiColor.Warning,
+        _ => UiColor.Neutral,
+    };
 
     private static IReadOnlyList<TaskNode> AllNodes(IEnumerable<TaskNode> roots)
     {
@@ -2183,7 +2194,7 @@
 
         text = System.Text.RegularExpressions.Regex.Replace(text, @"^\s*Phase\s+\d+\s*[:\-–—]\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(Priority:[^)]+\).*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*🎯\s*MVP\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\s*" + "\U0001F3AF" + @"\s*MVP\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
 
         var storyNumber = System.Text.RegularExpressions.Regex.Match(storyId, @"US[-\s]?0*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (storyNumber.Success)
@@ -2403,19 +2414,6 @@
     }
 
     // ── Labels and icons ──────────────────────────────────────────────────
-
-    private static string GetIcon(TaskNodeType type) => type switch
-    {
-        TaskNodeType.Phase         => "🗂",
-        TaskNodeType.UserStoryGroup => "👤",
-        TaskNodeType.TaskGroup     => "📋",
-        TaskNodeType.DeepGroup     => "📄",
-        TaskNodeType.Task          => "  ",
-        TaskNodeType.TableSection  => "📊",
-        TaskNodeType.TableRow      => "↔",
-        TaskNodeType.TableTaskRef  => "↩",
-        _ => "•",
-    };
 
     private static string NodeTypeLabel(TaskNodeType type) => type switch
     {

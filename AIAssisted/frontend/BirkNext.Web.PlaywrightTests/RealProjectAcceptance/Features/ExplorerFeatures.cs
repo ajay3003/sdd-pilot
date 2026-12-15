@@ -60,7 +60,7 @@ public sealed class ExplorerFeature(string featureId, string displayName, string
             // preferring the pack with the most traceable roles. Every explorer ranks the same way, so they share one pack, and Document Quality
             // Review and Requirements Traceability (which read the explorers' selection) see a complete pack.
             var packs = await session.Page.Locator("[data-testid=artifact-explorer-pack-choice]").EvaluateAllAsync<string[]>(
-                "els => els.map(e => [...e.querySelectorAll('.axh-badge')].map(b => b.textContent.trim()).join('|'))");
+                "els => els.map(e => [...e.querySelectorAll('.axh-roles .ui-tag')].map(b => b.textContent.trim()).join('|'))");
             var roleBadge = RoleBadge(role);
             var best = packs.Select((badges, index) => (index, score: (badges.Split('|').Contains(roleBadge) ? 100 : 0)
                     + badges.Split('|').Count(b => b is "Specification" or "Plan" or "Tasks" or "Data Model")))

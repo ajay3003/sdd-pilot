@@ -19,8 +19,7 @@
 
 .dme-layers { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: 0 0 .75rem; padding: .5rem .75rem; border: 1px solid var(--border-color, #d0d7de); border-radius: 6px; min-inline-size: 0; }
 .dme-layers legend { font-weight: 600; font-size: .85rem; padding: 0 .25rem; }
-.dme-layer-option { display: inline-flex; gap: .3rem; align-items: center; font-size: .88rem; }
+.dme-layers ::deep .dme-layer-option { display: inline-flex; gap: .3rem; align-items: center; }
 .dme-layer-note { flex-basis: 100%; margin: 0; font-size: .8rem; color: var(--text-muted, #555); overflow-wrap: anywhere; }
-.dme-layer-technical { flex-basis: 100%; font-size: .8rem; }
-.dme-layer-technical > summary { cursor: pointer; color: #1d4ed8; }
-.dme-layer-technical p { margin: .25rem 0 0; overflow-wrap: anywhere; color: #334155; }
+.dme-layers ::deep .dme-layer-technical { flex-basis: 100%; font-size: var(--ui-font-size-sm); }
+.dme-layer-technical p { margin: .25rem 0 0; overflow-wrap: anywhere; color: var(--ui-color-neutral-text-subtle); }

@@ -494,7 +494,7 @@ public sealed class SpecificationExplorerSampleProjectTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            cut.Find("[data-testid='artifact-explorer-empty'] h2").TextContent.Should().Be("No project is currently loaded");
+            cut.Find("[data-testid='artifact-explorer-empty'] .ui-empty-title").TextContent.Should().Be("No project is currently loaded");
             cut.Find("[data-testid='artifact-explorer-import-project']").GetAttribute("href").Should().Be("project-import");
             cut.Find("[data-testid='artifact-explorer-import-toggle']").TextContent.Trim().Should().Be("Import specification only");
             cut.Find("[data-testid='artifact-explorer-empty'] a[href='demo-projects']").TextContent.Should().Be("Open a Demo Project");

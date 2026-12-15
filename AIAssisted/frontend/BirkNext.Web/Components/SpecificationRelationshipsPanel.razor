@@ -43,38 +43,38 @@
         <div class="srp-groups">
             @foreach (var story in stories)
             {
-                <details class="srp-group" data-testid="srp-group" data-entity="@story.Key">
-                    <summary><span class="srp-kind">User story</span> <span class="srp-group-title">@story.Text</span> <span class="srp-group-count">@ChildCount(story.Key)</span></summary>
-                    <ul class="srp-list">@foreach (var child in Projection.PrimaryChildrenOf(story.Key)) { @Item(child, 0) }</ul>
-                </details>
+                <Details Class="srp-group" data-testid="srp-group" data-entity="@story.Key">
+                    <SummaryContent><span class="srp-kind">User story</span> <span class="srp-group-title">@story.Text</span> <span class="srp-group-count">@ChildCount(story.Key)</span></SummaryContent>
+                    <ChildContent><ul class="srp-list">@foreach (var child in Projection.PrimaryChildrenOf(story.Key)) { @Item(child, 0) }</ul></ChildContent>
+                </Details>
             }
             @if (topRequirements.Count > 0)
             {
-                <details class="srp-group" data-testid="srp-group" data-entity="requirements">
-                    <summary><span class="srp-kind">Requirements</span> <span class="srp-group-title">Not inside a user story</span> <span class="srp-group-count">@Plural(topRequirements.Count, "requirement")</span></summary>
-                    <ul class="srp-list">@foreach (var requirement in topRequirements) { @Item(requirement, 0) }</ul>
-                </details>
+                <Details Class="srp-group" data-testid="srp-group" data-entity="requirements">
+                    <SummaryContent><span class="srp-kind">Requirements</span> <span class="srp-group-title">Not inside a user story</span> <span class="srp-group-count">@Plural(topRequirements.Count, "requirement")</span></SummaryContent>
+                    <ChildContent><ul class="srp-list">@foreach (var requirement in topRequirements) { @Item(requirement, 0) }</ul></ChildContent>
+                </Details>
             }
             @if (multiLinked.Count > 0)
             {
-                <details class="srp-group" data-testid="srp-group" data-entity="multi-linked-tests">
-                    <summary><span class="srp-kind">Tests</span> <span class="srp-group-title">With multiple requirement links</span> <span class="srp-group-count">@Plural(multiLinked.Count, "test")</span></summary>
-                    <ul class="srp-list">@foreach (var test in multiLinked) { @Item(test, 0) }</ul>
-                </details>
+                <Details Class="srp-group" data-testid="srp-group" data-entity="multi-linked-tests">
+                    <SummaryContent><span class="srp-kind">Tests</span> <span class="srp-group-title">With multiple requirement links</span> <span class="srp-group-count">@Plural(multiLinked.Count, "test")</span></SummaryContent>
+                    <ChildContent><ul class="srp-list">@foreach (var test in multiLinked) { @Item(test, 0) }</ul></ChildContent>
+                </Details>
             }
             @if (orphanTests.Count > 0)
             {
-                <details class="srp-group" data-testid="srp-group" data-entity="unplaced-tests">
-                    <summary><span class="srp-kind">Tests</span> <span class="srp-group-title">Without a requirement or user story</span> <span class="srp-group-count">@Plural(orphanTests.Count, "test")</span></summary>
-                    <ul class="srp-list">@foreach (var test in orphanTests) { @Item(test, 0) }</ul>
-                </details>
+                <Details Class="srp-group" data-testid="srp-group" data-entity="unplaced-tests">
+                    <SummaryContent><span class="srp-kind">Tests</span> <span class="srp-group-title">Without a requirement or user story</span> <span class="srp-group-count">@Plural(orphanTests.Count, "test")</span></SummaryContent>
+                    <ChildContent><ul class="srp-list">@foreach (var test in orphanTests) { @Item(test, 0) }</ul></ChildContent>
+                </Details>
             }
             @if (specLevel.Count > 0)
             {
-                <details class="srp-group" data-testid="srp-group" data-entity="specification-clarifications">
-                    <summary><span class="srp-kind">Clarifications</span> <span class="srp-group-title">Specification level</span> <span class="srp-group-count">@Plural(specLevel.Count, "clarification")</span></summary>
-                    <ul class="srp-list">@foreach (var clarification in specLevel) { @Item(clarification, 0) }</ul>
-                </details>
+                <Details Class="srp-group" data-testid="srp-group" data-entity="specification-clarifications">
+                    <SummaryContent><span class="srp-kind">Clarifications</span> <span class="srp-group-title">Specification level</span> <span class="srp-group-count">@Plural(specLevel.Count, "clarification")</span></SummaryContent>
+                    <ChildContent><ul class="srp-list">@foreach (var clarification in specLevel) { @Item(clarification, 0) }</ul></ChildContent>
+                </Details>
             }
         </div>
     </section>

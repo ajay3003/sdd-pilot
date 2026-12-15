@@ -46,14 +46,19 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
 
     private static string Item(IRenderedComponent<TaskExplorerPanel> cut, string id) => cut.Find($"[data-testid=te-summary-{id}]").TextContent;
 
+    /// <summary>A task's tree row (the kit treeitem, which also holds its badges).</summary>
     private static AngleSharp.Dom.IElement Row(IRenderedComponent<TaskExplorerPanel> cut, string taskId) =>
-        cut.FindAll(".te-row").First(r => r.QuerySelector(".te-task-id")?.TextContent == taskId);
+        cut.Find($".te-row[data-task-id='{taskId}']");
+
+    /// <summary>Opens a task: the kit TreeItem's label button selects the row.</summary>
+    private static void OpenRow(IRenderedComponent<TaskExplorerPanel> cut, string taskId) =>
+        cut.Find($".te-row[data-task-id='{taskId}'] > .ui-tree-row > .ui-tree-label").Click();
 
     private static void Click(IRenderedComponent<TaskExplorerPanel> cut, string filterKey) =>
-        cut.Find($".te-filter-chip[data-filter={filterKey}]").Click();
+        cut.Find($".te-filter[data-filter={filterKey}]").Click();
 
     private static IReadOnlyList<string> VisibleMatches(IRenderedComponent<TaskExplorerPanel> cut) =>
-        cut.FindAll(".te-row.is-match .te-task-id").Select(e => e.TextContent).ToList();
+        cut.FindAll(".te-row.is-match[data-task-id]").Select(e => e.GetAttribute("data-task-id")!).ToList();
 
     // ── Evidence fixtures (the shared lifecycle projection) ──────────────────────────────────────────────────────────────
 
@@ -246,7 +251,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         var cut = Render();
 
         Item(cut, "planning").Should().Contain("2 parallelizable tasks").And.NotContain("[P]");
-        cut.Find(".te-filter-chip[data-filter=Parallel]").TextContent.Should().Be("Parallelizable (2)");
+        cut.Find(".te-filter[data-filter=Parallel]").TextContent.Should().Be("Parallelizable (2)");
         cut.FindAll(".te-view-btn").Single(b => b.TextContent.Trim() == "Parallelizable").Click();
         cut.Find("[data-testid=te-parallel-summary]").TextContent.Should().StartWith("2 parallelizable tasks").And.NotContain("[P]");
         cut.FindAll(".te-parallel-task").Should().HaveCount(2);
@@ -260,9 +265,9 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         var chip = Row(cut, "T001").QuerySelector("[data-testid=te-parallel-chip]")!;
         chip.TextContent.Should().Be("Parallelizable");
         chip.GetAttribute("title").Should().Contain("can run in parallel with other tasks").And.Contain("Planning, not progress");
-        cut.FindAll(".te-chip").Should().NotContain(c => c.TextContent.Trim() == "P");
+        cut.FindAll(".te-label").Should().NotContain(c => c.TextContent.Trim() == "P");
         // [P] is source syntax: it stays in the task text but never appears as a badge, summary or chip label.
-        cut.FindAll(".te-chip, .te-meta-chip, .te-filter-chip, [data-testid^=te-summary-]").Should().NotContain(e => e.TextContent.Contains("[P]"));
+        cut.FindAll(".te-label, .te-group-done, .te-filter, [data-testid^=te-summary-]").Should().NotContain(e => e.TextContent.Contains("[P]"));
     }
 
     // ── Traceability ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -311,10 +316,10 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         cut.FindAll("[data-testid^=te-filters-] .te-filter-group-label").Select(l => l.TextContent)
             .Should().Equal("Task status", "Traceability", "Implementation evidence", "Test evidence", "Task topics & planning");
         Click(cut, "Completed");
-        cut.Find(".te-filter-chip[data-filter=Completed]").GetAttribute("aria-pressed").Should().Be("true");
-        cut.Find(".te-filter-chip[data-filter=All]").GetAttribute("aria-pressed").Should().Be("false");
-        cut.Find(".te-filter-chip[data-filter=TestingTasks]").TextContent.Should().Be("Testing work");
-        cut.Find(".te-filter-chip[data-filter=TestingTasks]").GetAttribute("title").Should().Contain("Not test results");
+        cut.Find(".te-filter[data-filter=Completed]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find(".te-filter[data-filter=All]").GetAttribute("aria-pressed").Should().Be("false");
+        cut.Find(".te-filter[data-filter=TestingTasks]").TextContent.Should().Be("Testing work");
+        cut.Find(".te-filter[data-filter=TestingTasks]").GetAttribute("title").Should().Contain("Not test results");
     }
 
     // ── Implementation evidence (shared lifecycle graph) ─────────────────────────────────────────────────────────────
@@ -415,7 +420,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         Row(cut, "T001").QuerySelector("[data-testid=te-node-preview]")!.TextContent.Should().Contain("full text in details");
         Row(cut, "T002").QuerySelector("[data-testid=te-node-preview]").Should().BeNull();
 
-        Row(cut, "T001").Click();
+        OpenRow(cut, "T001");
         var title = cut.Find("[data-testid=te-details-title]");
         title.TextContent.Should().Contain("so operators can follow up", "the whole task text is in the title, never truncated");
         title.ClassList.Should().Contain("is-clamped");
@@ -427,7 +432,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         cut.Find("[data-testid=te-details-title]").ClassList.Should().NotContain("is-clamped");
         cut.Find("[data-testid=te-details-title-toggle]").TextContent.Should().Be("Show less");
 
-        Row(cut, "T002").Click();
+        OpenRow(cut, "T002");
         cut.Find("[data-testid=te-details-title]").TextContent.Should().Be("Short task");
         cut.FindAll("[data-testid=te-details-title-toggle]").Should().BeEmpty("short text needs no toggle");
     }
@@ -437,7 +442,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
     {
         var cut = Render(evidence: Index(AnalysedSource(Code("FR-001")), GraphRow("FR-001", [Code("FR-001")])));
 
-        Row(cut, "T001").Click();
+        OpenRow(cut, "T001");
 
         cut.Find("[data-testid=te-detail-status]").TextContent.Should().Contain("Marked done in Task artifact");
         cut.Markup.Should().NotContain("Implementation Status");
@@ -451,13 +456,13 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
     {
         var cut = Render("## Phase 1: Work\n\n- [x] T001 [P] Add integration test for authorization of the search endpoint (FR-001)\n");
 
-        Row(cut, "T001").Click();
+        OpenRow(cut, "T001");
 
         var status = cut.Find("[data-testid=te-detail-status]");
-        status.QuerySelectorAll(".te-chip").Should().BeEmpty("Testing, Security and Parallelizable are topics, not status");
+        status.QuerySelectorAll(".te-label").Should().BeEmpty("Testing, Security and Parallelizable are topics, not status");
         status.TextContent.Should().Contain("Marked done in Task artifact");
         var topics = cut.Find("[data-testid=te-detail-topics]");
-        topics.QuerySelectorAll(".te-chip").Select(c => c.TextContent).Should().StartWith(["Parallelizable", "Testing", "Security"]);
+        topics.QuerySelectorAll(".te-label").Select(c => c.TextContent).Should().StartWith(["Parallelizable", "Testing", "Security"]);
         topics.TextContent.Should().Contain("not traceability links or evidence").And.NotContain("[P]");
     }
 
@@ -466,7 +471,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
     {
         var cut = Render();
 
-        Row(cut, "T006").Click(); // a testing task: "Add integration test for search (FR-001)"
+        OpenRow(cut, "T006"); // a testing task: "Add integration test for search (FR-001)"
 
         cut.FindAll("[data-testid=te-task-details] .te-detail-group-title").Select(h => h.TextContent)
             .Should().Equal("Traceability", "Test assets", "Implementation");
@@ -488,7 +493,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         var cut = Render("## Phase 1: Work\n\n- [ ] T001 Add unit test for the mapper\n- [ ] T002 Map the payload (FR-001)\n");
 
         Item(cut, "traceability").Should().Contain("1 task linked to requirements/user stories · 1 without traceability links");
-        Row(cut, "T001").Click();
+        OpenRow(cut, "T001");
         cut.Find("[data-testid=te-detail-no-links]").TextContent.Should().StartWith("No traceability links");
         cut.Find("[data-testid=te-detail-topics]").TextContent.Should().Contain("Testing");
     }
@@ -512,7 +517,7 @@ public sealed class TaskExplorerSemanticsTests : BunitContext
         void Expect(string key, int count)
         {
             if (count == 0) return;
-            cut.Find($".te-filter-chip[data-filter={key}]").TextContent.Should().Contain($"({count})", key);
+            cut.Find($".te-filter[data-filter={key}]").TextContent.Should().Contain($"({count})", key);
             Click(cut, key);
             cut.Find("[data-testid=te-filter-status]").TextContent.Should().Contain($"Showing {count} of {health.TotalTasks} tasks", key);
             VisibleMatches(cut).Should().HaveCount(count, key);

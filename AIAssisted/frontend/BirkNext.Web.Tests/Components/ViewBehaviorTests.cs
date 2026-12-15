@@ -1452,7 +1452,7 @@ public class ViewBehaviorTests : BunitContext
             p.Add(c => c.IsEmbeddedInReview, true);
         });
 
-        var metaChips = cut.FindAll(".se-meta-chip");
+        var metaChips = cut.FindAll(".se-meta-count");
         metaChips.Should().NotBeEmpty("there should be badge chips on the heading that contains requirements");
 
         var chipTexts = metaChips.Select(c => c.TextContent).ToList();
@@ -1713,7 +1713,7 @@ public class ViewBehaviorTests : BunitContext
     {
         var cut = RenderTaskExplorerWithImplementationGaps();
 
-        cut.FindAll(".te-row").First(r => r.TextContent.Contains("T001")).Click();
+        cut.Find(".te-row[data-task-id='T001'] > .ui-tree-row > .ui-tree-label").Click();
 
         var details = cut.Find("[data-testid='te-task-details']").TextContent;
         details.Should().Contain("Traceability").And.Contain("Test assets").And.Contain("Implementation");
@@ -1734,7 +1734,7 @@ public class ViewBehaviorTests : BunitContext
     {
         var cut = RenderTaskExplorerWithImplementationGaps();
 
-        cut.FindAll(".te-row").First(r => r.TextContent.Contains("T001")).Click();
+        cut.Find(".te-row[data-task-id='T001'] > .ui-tree-row > .ui-tree-label").Click();
 
         var button = cut.Find(".te-traceability-link");
         button.TextContent.Should().Contain("Open in Traceability");

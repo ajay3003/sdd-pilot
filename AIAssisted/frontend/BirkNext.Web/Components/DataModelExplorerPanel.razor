@@ -6,7 +6,7 @@
 @if (_document is null)
 {
     <div class="dme-empty-state">
-        <div class="dme-empty-icon" aria-hidden="true">🗄️</div>
+        <div class="dme-empty-icon" aria-hidden="true"><Icon Name="IconName.Database" /></div>
         <h3 class="dme-empty-title">Data Model Explorer</h3>
         <p class="dme-empty-desc">Parse and explore database entities, tables, relationships, constraints, indexes, and traceability from a Data Model artifact; any file name works.</p>
 
@@ -21,24 +21,24 @@
                 OnFileImported="OnFileImported"
                 OnFileRemoved="OnFileRemoved"
                 IsDisabled="false" />
-            <textarea class="dme-textarea"
-                      aria-label="Data Model content"
-                      placeholder="Or paste data model content here…"
-                      rows="12"
-                      @bind="_localText"
-                      @bind:event="oninput"></textarea>
+            <TextArea Class="dme-textarea"
+                      AriaLabel="Data Model content"
+                      Placeholder="Or paste data model content here…"
+                      Rows="12"
+                      Value="@_localText"
+                      ValueChanged="@(v => _localText = v)" />
             @if (!string.IsNullOrWhiteSpace(_localText))
             {
                 <div class="dme-input-footer">
                     <span class="dme-input-stat">@(_localText.Split('\n').Length) lines · @_localText.Length chars</span>
-                    <button class="dme-clear-btn" @onclick="ClearInput">Clear</button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="dme-clear-btn" Title="Clear the pasted text" OnClick="ClearInput">Clear</Button>
                 </div>
             }
         </div>
 
-        <button class="dme-build-btn" disabled="@(!CanBuild)" @onclick="BuildAsync">
+        <Button Variant="ButtonVariant.Primary" Class="dme-build-btn" Disabled="@(!CanBuild)" DisabledReason="Paste or import a data model document first." OnClick="BuildAsync">
             Build Data Model Explorer
-        </button>
+        </Button>
     </div>
 }
 else
@@ -49,48 +49,12 @@ else
             <span class="dme-header-title">@_document.Title</span>
             @if (_document.ErrorCount > 0)
             {
-                <span class="dme-header-badge dme-badge-warn">@_document.ErrorCount issue@(_document.ErrorCount != 1 ? "s" : "")</span>
+                <Tag Text="@($"{_document.ErrorCount} issue{(_document.ErrorCount != 1 ? "s" : "")}")" Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" />
             }
         </div>
         <div class="dme-header-right">
-            @* Tester-first order: what the model says and how to test it, then traceability and findings; technical views last. *@
-            <div class="dme-tab-bar" role="tablist" aria-label="Data model views">
-                <button class="dme-tab @(_activeTab == "overview" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "overview" ? "true" : "false")" data-testid="dme-tab-overview"
-                        @onclick='() => SetTab("overview")'>Overview</button>
-                <button class="dme-tab @(_activeTab == "model" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "model" ? "true" : "false")" data-testid="dme-tab-model"
-                        @onclick='() => SetTab("model")'>Data rules</button>
-                <button class="dme-tab @(_activeTab == "relationships" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "relationships" ? "true" : "false")" data-testid="dme-tab-relationships"
-                        @onclick='() => SetTab("relationships")'>
-                    Relationships @if (_document.RelationshipCount > 0) { <span class="dme-tab-count">@_document.RelationshipCount</span> }
-                </button>
-                <button class="dme-tab @(_activeTab == "reference" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "reference" ? "true" : "false")" data-testid="dme-tab-reference"
-                        @onclick='() => SetTab("reference")'>
-                    Reference data @if (ReferenceStructures.Count > 0) { <span class="dme-tab-count">@ReferenceStructures.Count</span> }
-                </button>
-                <button class="dme-tab @(_activeTab == "traceability" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "traceability" ? "true" : "false")" data-testid="dme-tab-traceability"
-                        @onclick='() => SetTab("traceability")'>Traceability</button>
-                <button class="dme-tab @(_activeTab == "findings" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "findings" ? "true" : "false")" data-testid="dme-tab-findings"
-                        @onclick='() => SetTab("findings")'>
-                    Findings @if (_document.FindingCount > 0) { <span class="dme-tab-count @(_document.ErrorCount > 0 ? "dme-tab-count-warn" : "")">@_document.FindingCount</span> }
-                </button>
-                <span class="dme-tab-sep" aria-hidden="true">Technical</span>
-                <button class="dme-tab dme-tab-technical @(_activeTab == "indexes" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "indexes" ? "true" : "false")" data-testid="dme-tab-indexes"
-                        @onclick='() => SetTab("indexes")'>
-                    Constraints &amp; indexes @if (_document.IndexCount > 0) { <span class="dme-tab-count">@_document.IndexCount</span> }
-                </button>
-                <button class="dme-tab dme-tab-technical @(_activeTab == "design" ? "is-active" : "")"
-                        role="tab" aria-selected="@(_activeTab == "design" ? "true" : "false")" data-testid="dme-tab-design"
-                        @onclick='() => SetTab("design")'>
-                    Structure cards @if (_document.EntityCount > 0) { <span class="dme-tab-count">@_document.EntityCount</span> }
-                </button>
-            </div>
+            @* Tester-first order: what the model says and how to test it, then traceability and findings; technical views last (own group). *@
+            <Tabs Items="@ViewTabs(_document)" Groups="@ViewGroups" Selected="@_activeTab" SelectedChanged="SetTab" Label="Data model views" Class="dme-tab-bar" TestIdPrefix="dme-tab-" />
         </div>
     </div>
 
@@ -98,14 +62,14 @@ else
     @if ((_activeTab == "relationships" && _document.Relationships.Count > 0) || (_activeTab == "indexes" && (_document.Indexes.Count > 0 || _document.Constraints.Count > 0)))
     {
         <div class="dme-search-bar">
-            <input type="search" class="dme-search"
-                   placeholder="@SearchPlaceholder"
-                   value="@_searchQuery"
-                   @oninput="HandleSearch"
-                   aria-label="@SearchAriaLabel" />
+            <SearchInput Class="dme-search-field"
+                         Label="@SearchAriaLabel"
+                         Placeholder="@SearchPlaceholder"
+                         Value="@_searchQuery"
+                         ValueChanged="@(v => _searchQuery = v)" />
             @if (!string.IsNullOrWhiteSpace(_searchQuery))
             {
-                <button class="dme-search-clear" @onclick="ClearSearch" title="Clear">×</button>
+                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" Class="dme-search-clear" OnClick="ClearSearch" Title="Clear search" AriaLabel="Clear search" />
                 <span class="dme-search-count">@SearchResultCount result@(SearchResultCount != 1 ? "s" : "")</span>
             }
         </div>
@@ -125,8 +89,7 @@ else
         {
             <div class="dme-overview">
                 @TesterOverview(_document)
-                <details class="dme-technical-summary" data-testid="dme-technical-summary">
-                <summary>Technical summary</summary>
+                <Details Class="dme-technical-summary" Summary="Technical summary" data-testid="dme-technical-summary">
                 <div class="dme-stat-row">
                     <div class="dme-stat">
                         <span class="dme-stat-value">@_document.EntityCount</span>
@@ -161,11 +124,11 @@ else
                     <section class="dme-structure-breakdown" data-testid="dme-structure-breakdown" aria-label="Data structure kinds">
                         @foreach (var kindGroup in _document.Entities.GroupBy(e => e.Kind).OrderBy(g => g.Key))
                         {
-                            <span class="dme-structure-chip">@kindGroup.Count() @StructureKindPlural(kindGroup.Key)</span>
+                            <Tag Text="@($"{kindGroup.Count()} {StructureKindPlural(kindGroup.Key)}")" />
                         }
                     </section>
                 }
-                </details>
+                </Details>
 
                 <p class="dme-source-disclaimer" data-testid="dme-source-disclaimer">Documented model only. Deployed database schemas and runtime state are not verified here; no live database or row data was read.</p>
 
@@ -208,9 +171,9 @@ else
                         }
                         @if (_document.Findings.Count > 5)
                         {
-                            <button class="dme-show-all-btn" @onclick='() => SetTab("findings")'>
-                                View all @_document.FindingCount findings →
-                            </button>
+                            <Button Variant="ButtonVariant.Link" Class="dme-show-all-btn" IconAfter="IconName.ArrowRight" OnClick='() => SetTab("findings")'>
+                                View all @_document.FindingCount findings
+                            </Button>
                         }
                     </div>
                 }
@@ -219,10 +182,10 @@ else
                 {
                     <div class="dme-overview-enums">
                         <div class="dme-section-label">Enums (@_document.Enums.Count)</div>
-                        <div class="dme-enum-chips">
+                        <div class="dme-enum-list">
                             @foreach (var e in _document.Enums)
                             {
-                                <div class="dme-enum-chip" title="@string.Join(", ", e.Values)" data-birknext-projection-id="@e.Provenance?.ProjectionId" data-birknext-projection-kind="@e.Provenance?.ProjectionKind">
+                                <div class="dme-enum-item" title="@string.Join(", ", e.Values)" data-birknext-projection-id="@e.Provenance?.ProjectionId" data-birknext-projection-kind="@e.Provenance?.ProjectionKind">
                                     <strong>@e.Name</strong>
                                     <span class="dme-enum-count">@e.Values.Count values</span>
                                 </div>
@@ -244,12 +207,12 @@ else
             {
                 <div class="dme-design-canvas">
                     <div class="dme-design-legend">
-                        <span class="dme-db-badge dme-db-pk">PK</span> <span>Primary Key</span>
-                        <span class="dme-db-badge dme-db-fk">FK</span> <span>Foreign Key</span>
-                        <span class="dme-db-badge dme-db-uq">UQ</span> <span>Unique</span>
-                        <span class="dme-db-badge dme-db-idx">IDX</span> <span>Indexed</span>
-                        <span class="dme-db-badge dme-db-req">REQ</span> <span>Required</span>
-                        <span class="dme-db-badge dme-db-sens">SENS</span> <span>Sensitive</span>
+                        @DbFlag("PK") <span>Primary Key</span>
+                        @DbFlag("FK") <span>Foreign Key</span>
+                        @DbFlag("UQ") <span>Unique</span>
+                        @DbFlag("IDX") <span>Indexed</span>
+                        @DbFlag("REQ") <span>Required</span>
+                        @DbFlag("SENS") <span>Sensitive</span>
                     </div>
 
                     <div class="dme-design-grid">
@@ -280,13 +243,13 @@ else
                                             var isSens  = AnalysisService.IsSensitiveColumn(col);
                                             <div class="dme-dc-col @(col.IsPrimaryKey ? "is-pk" : col.IsForeignKey ? "is-fk" : "")" data-birknext-projection-id="@col.Provenance?.ProjectionId" data-birknext-projection-kind="@col.Provenance?.ProjectionKind">
                                                 <span class="dme-dc-col-name" title="@col.Name">@col.Name</span>
-                                                <div class="dme-dc-badges">
-                                                    @if (col.IsPrimaryKey)                           { <span class="dme-db-badge dme-db-pk">PK</span> }
-                                                    @if (col.IsForeignKey)                           { <span class="dme-db-badge dme-db-fk">FK</span> }
-                                                    @if (col.IsUnique && !col.IsPrimaryKey)          { <span class="dme-db-badge dme-db-uq">UQ</span> }
-                                                    @if (indexed && !col.IsPrimaryKey)               { <span class="dme-db-badge dme-db-idx">IDX</span> }
-                                                    @if (col.Nullable == false && !col.IsPrimaryKey) { <span class="dme-db-badge dme-db-req">REQ</span> }
-                                                    @if (isSens)                                     { <span class="dme-db-badge dme-db-sens">SENS</span> }
+                                                <div class="dme-dc-flags">
+                                                    @if (col.IsPrimaryKey)                           { @DbFlag("PK") }
+                                                    @if (col.IsForeignKey)                           { @DbFlag("FK") }
+                                                    @if (col.IsUnique && !col.IsPrimaryKey)          { @DbFlag("UQ") }
+                                                    @if (indexed && !col.IsPrimaryKey)               { @DbFlag("IDX") }
+                                                    @if (col.Nullable == false && !col.IsPrimaryKey) { @DbFlag("REQ") }
+                                                    @if (isSens)                                     { @DbFlag("SENS") }
                                                 </div>
                                                 @if (!string.IsNullOrEmpty(col.Type))
                                                 {
@@ -315,7 +278,7 @@ else
                                         @if (eFindings.Count > 0)
                                         {
                                             <span class="dme-dc-fc dme-dc-fc-issues @(hasError ? "is-error" : "is-warn")">
-                                                ⚠ @eFindings.Count issue@(eFindings.Count != 1 ? "s" : "")
+                                                <Icon Name="IconName.ExclamationmarkTriangle" /> @eFindings.Count issue@(eFindings.Count != 1 ? "s" : "")
                                             </span>
                                         }
                                     </div>
@@ -394,8 +357,7 @@ else
                         </li>
                     }
                 </ul>
-                <details class="dme-technical-details" data-testid="dme-relationships-technical">
-                <summary>Technical relationship details</summary>
+                <Details Class="dme-technical-details" Summary="Technical relationship details" data-testid="dme-relationships-technical">
                 <div class="dme-rel-list" role="list">
                     @foreach (var rel in visible)
                     {
@@ -422,7 +384,7 @@ else
                         </div>
                     }
                 </div>
-                </details>
+                </Details>
             }
         }
 
@@ -537,10 +499,10 @@ else
                     <div class="dme-trace-entity-row">
                         <span class="dme-entity-kind-sm">@StructureKindLabel(entity.Kind)</span>
                         <span class="dme-entity-name" title="@entity.Name">@entity.Name</span>
-                        <div class="dme-trace-chips">
+                        <div class="dme-trace-ids">
                             @foreach (var id in entity.TraceabilityIds)
                             {
-                                <span class="dme-trace-chip">@id</span>
+                                <Tag Text="@id" Color="UiColor.Info" Class="dme-trace-id" />
                             }
                         </div>
                     </div>
@@ -581,14 +543,16 @@ else
             }
             @if (_document.NotStatedInGeneratedDocumentation.Count > 0)
             {
-                <details class="dme-evidence-gaps" data-testid="dme-generated-not-stated">
-                    <summary><strong>@_document.NotStatedInGeneratedDocumentation.Count details not stated in generated documentation</strong> — unknown evidence, not model findings</summary>
+                <Details Class="dme-evidence-gaps" data-testid="dme-generated-not-stated">
+                    <SummaryContent><strong>@_document.NotStatedInGeneratedDocumentation.Count details not stated in generated documentation</strong> — unknown evidence, not model findings</SummaryContent>
+                    <ChildContent>
                     @foreach (var omission in _document.NotStatedInGeneratedDocumentation.GroupBy(o => o.EntityName ?? ""))
                     {
                         <div class="dme-evidence-gap-row"><strong>@(omission.Key.Length == 0 ? "Model" : omission.Key)</strong>
                             <span>@string.Join(" ", omission.Select(o => o.Description))</span></div>
                     }
-                </details>
+                    </ChildContent>
+                </Details>
             }
             @if (_document.Findings.Count == 0)
             {
@@ -866,20 +830,20 @@ else
 
     private RenderFragment RuleBadges(FieldRule rule) => __builder =>
     {
-        if (rule.Identifier == IdentifierEvidence.Declared) { <span class="dme-badge dme-badge-id" data-testid="dme-rule-identifier">Identifier</span> }
+        if (rule.Identifier == IdentifierEvidence.Declared) { <Tag Text="Identifier" Color="UiColor.Info" data-testid="dme-rule-identifier" /> }
         else if (rule.Identifier == IdentifierEvidence.Inferred)
         {
-            <span class="dme-badge dme-badge-inferred" data-testid="dme-rule-identifier">Likely identifier</span>
+            <Tag Text="Likely identifier" Variant="TagVariant.Outline" Color="UiColor.Info" data-testid="dme-rule-identifier" />
             <small class="dme-muted">Inferred from field name</small>
         }
         if (rule.Security is not null)
         {
-            <span class="dme-badge dme-badge-security" data-testid="dme-rule-security" title="@rule.SecurityText">Security relevant</span>
+            <Tag Text="Security relevant" Color="UiColor.Warning" Title="@rule.SecurityText" data-testid="dme-rule-security" />
             <small class="dme-muted">@rule.SecurityText Not a vulnerability finding.</small>
         }
         if (rule.Sensitive)
         {
-            <span class="dme-badge dme-badge-sensitive" data-testid="dme-rule-sensitive">Sensitive data</span>
+            <Tag Text="Sensitive data" Color="UiColor.Danger" data-testid="dme-rule-sensitive" />
             <small class="dme-muted">Field name matches a sensitive-data pattern.</small>
         }
     };
@@ -917,12 +881,12 @@ else
                     var e = entity;
                     var rules = DataModelTesterView.Rules(e, document);
                     <li>
-                        <button type="button" class="dme-overview-structure" data-testid="dme-overview-structure" data-entity="@e.Name" @onclick="() => OpenStructure(e.Name)">
+                        <Button Variant="ButtonVariant.Plain" Class="dme-overview-structure" Title="Open the data rules of this structure" data-testid="dme-overview-structure" data-entity="@e.Name" OnClick="() => OpenStructure(e.Name)">
                             <strong class="dme-wrap">@DataModelIdentity.LogicalName(e.Name)</strong>
                             @OriginBadge(e)
-                            @if (IsReference(e)) { <span class="dme-badge dme-badge-reference">Reference data</span> }
+                            @if (IsReference(e)) { <Tag Text="Reference data" Color="UiColor.Accent" /> }
                             <span class="dme-muted">@rules.Count field(s) · @rules.Count(r => r.Requirement == FieldRequirement.Required) required · @rules.Count(r => r.Requirement == FieldRequirement.Optional) optional@(rules.Any(r => r.Security is not null) ? " · security relevant" : "")</span>
-                        </button>
+                        </Button>
                     </li>
                 }
             </ul>
@@ -953,7 +917,7 @@ else
                                 @if (r.CodeFields.Count > 0) { <div><dt>Code fields</dt><dd>@string.Join(", ", r.CodeFields) <small class="dme-muted">· inferred from field name</small></dd></div> }
                                 <div><dt>Used by</dt><dd>@string.Join(", ", r.UsedBy)</dd></div>
                             </dl>
-                            <button type="button" class="btn-secondary btn-small" @onclick="() => OpenStructure(r.Entity.Name)">Open data rules<span class="visually-hidden"> for @r.Name</span></button>
+                            <Button Size="UiSize.Sm" OnClick="() => OpenStructure(r.Entity.Name)">Open data rules<span class="ui-visually-hidden"> for @r.Name</span></Button>
                         </li>
                     }
                 </ul>
@@ -1031,17 +995,16 @@ else
         var visible = ModelEntities(document).ToList();
         var selected = document.Entities.FirstOrDefault(e => e.Name == _selectedEntity) ?? visible.FirstOrDefault();
         <div class="dme-model-tools" role="group" aria-label="Find in the model">
-            <label class="dme-model-field">Search <input type="search" data-testid="dme-model-search" value="@_modelQuery" @oninput="e => _modelQuery = e.Value?.ToString() ?? string.Empty" placeholder="Structure, field or type" /></label>
-            <label class="dme-model-field">Show
-                <select data-testid="dme-model-filter" value="@_modelFilter" @onchange="e => _modelFilter = e.Value?.ToString() ?? string.Empty">
-                    <option value="all">All structures</option>
-                    @if (ReferenceStructures.Count > 0) { <option value="reference">Reference data</option> }
-                    @if (document.Entities.Any(e => e.IsTable || e.Kind == DataStructureKind.Table)) { <option value="tables">Tables</option> }
-                    @if (document.Entities.Any(e => e.Kind == DataStructureKind.Record)) { <option value="records">Records / DTOs</option> }
-                    @if (document.Entities.Any(e => e.Kind is DataStructureKind.Event or DataStructureKind.Message)) { <option value="events">Events / messages</option> }
-                    @if (document.Relationships.Count > 0) { <option value="relationships">With relationships</option> }
-                </select>
-            </label>
+            <TextInput Class="dme-model-field" Type="search" Label="Search" TestId="dme-model-search" Placeholder="Structure, field or type"
+                       Value="@_modelQuery" ValueChanged="@(v => _modelQuery = v ?? string.Empty)" />
+            <Select Class="dme-model-field" Label="Show" TestId="dme-model-filter" Value="@_modelFilter" ValueChanged="@(v => _modelFilter = v ?? string.Empty)">
+                <option value="all">All structures</option>
+                @if (ReferenceStructures.Count > 0) { <option value="reference">Reference data</option> }
+                @if (document.Entities.Any(e => e.IsTable || e.Kind == DataStructureKind.Table)) { <option value="tables">Tables</option> }
+                @if (document.Entities.Any(e => e.Kind == DataStructureKind.Record)) { <option value="records">Records / DTOs</option> }
+                @if (document.Entities.Any(e => e.Kind is DataStructureKind.Event or DataStructureKind.Message)) { <option value="events">Events / messages</option> }
+                @if (document.Relationships.Count > 0) { <option value="relationships">With relationships</option> }
+            </Select>
         </div>
         <div class="dme-model" data-testid="dme-model">
             <nav class="dme-model-list" aria-label="Data structures">
@@ -1053,12 +1016,12 @@ else
                         var isSelected = selected is not null && e.Name == selected.Name;
                         var rules = DataModelTesterView.Rules(e, document);
                         <li>
-                            <button type="button" class="dme-model-item @(isSelected ? "is-selected" : "")" aria-current="@(isSelected ? "true" : null)" data-testid="dme-model-item" data-entity="@e.Name" @onclick="() => _selectedEntity = e.Name">
+                            <Button Variant="ButtonVariant.Plain" Class="@($"dme-model-item {(isSelected ? "is-selected" : "")}".Trim())" aria-current="@(isSelected ? "true" : null)" data-testid="dme-model-item" data-entity="@e.Name" OnClick="() => _selectedEntity = e.Name">
                                 <strong class="dme-wrap">@DataModelIdentity.LogicalName(e.Name)</strong>
                                 @OriginBadge(e)
-                                @if (IsReference(e)) { <span class="dme-badge dme-badge-reference">Reference data</span> }
+                                @if (IsReference(e)) { <Tag Text="Reference data" Color="UiColor.Accent" /> }
                                 <span class="dme-muted">@rules.Count field(s) · @rules.Count(r => r.Requirement == FieldRequirement.Required) required · @rules.Count(r => r.Requirement == FieldRequirement.Optional) optional · @RelationshipsOf(document, e.Name).Count() relationship(s)</span>
-                            </button>
+                            </Button>
                         </li>
                     }
                 </ul>
@@ -1075,8 +1038,7 @@ else
                     @if (structure is { Origin: LogicalStructureOrigin.Both, Shared: { } sharedDefinition })
                     {
                         <p class="dme-origin-effective" data-testid="dme-origin-effective"><strong>Feature definition used in combined view.</strong> Shared definition also available.</p>
-                        <details class="dme-origin-shared" data-testid="dme-origin-shared">
-                            <summary>Shared definition also available — @sharedDefinition.Columns.Count field(s) · @structure.Differences.Count difference(s) to review</summary>
+                        <Details Class="dme-origin-shared" Summary="@($"Shared definition also available — {sharedDefinition.Columns.Count} field(s) · {structure.Differences.Count} difference(s) to review")" data-testid="dme-origin-shared">
                             <p class="dme-muted">From @(BaseArtifactPath ?? "the shared model")@(DataModelLayers.IsGenerated(BaseArtifactPath) ? $" · {DataModelLayers.GeneratedOrigin}" : "")@(structure.Match == DataModelNameMatch.NormalizedImplementationName ? $" · {DataModelIdentity.NormalizedLabel} ({sharedDefinition.Name})" : "")</p>
                             @if (structure.Differences.Count > 0)
                             {
@@ -1087,17 +1049,17 @@ else
                             <ul class="dme-plain dme-rules">
                                 @foreach (var rule in DataModelTesterView.Rules(sharedDefinition, document)) { <li><strong>@rule.Column.Name</strong> <span>@rule.Summary</span></li> }
                             </ul>
-                        </details>
+                        </Details>
                     }
                     @if (!string.IsNullOrWhiteSpace(selected.Description))
                     {
-                        <details class="dme-model-notes" data-testid="dme-model-notes"><summary>Notes from the document</summary><p class="dme-wrap">@selected.Description</p></details>
+                        <Details Class="dme-model-notes" Summary="Notes from the document" data-testid="dme-model-notes"><p class="dme-wrap">@selected.Description</p></Details>
                     }
                     <div class="dme-fields-head">
                         <h4>Fields</h4>
                         <div class="dme-field-view" role="group" aria-label="Field view">
-                            <button type="button" class="dme-field-view-btn @(!_technicalFields ? "is-active" : "")" aria-pressed="@(!_technicalFields ? "true" : "false")" data-testid="dme-field-view-tester" @onclick="() => _technicalFields = false">Tester view</button>
-                            <button type="button" class="dme-field-view-btn @(_technicalFields ? "is-active" : "")" aria-pressed="@(_technicalFields ? "true" : "false")" data-testid="dme-field-view-technical" @onclick="() => _technicalFields = true">Technical view</button>
+                            <Button Size="UiSize.Sm" Pressed="@(!_technicalFields)" Title="Each field as a plain-language rule" data-testid="dme-field-view-tester" OnClick="() => _technicalFields = false">Tester view</Button>
+                            <Button Size="UiSize.Sm" Pressed="@_technicalFields" Title="Each field with type, key, constraints and source lines" data-testid="dme-field-view-technical" OnClick="() => _technicalFields = true">Technical view</Button>
                         </div>
                     </div>
                     @if (selected.Columns.Count == 0) { <p class="dme-muted" data-testid="dme-model-no-fields">No fields are declared for this structure in the document.</p> }
@@ -1109,7 +1071,7 @@ else
                                 <li class="dme-rule" data-testid="dme-rule" data-field="@rule.Column.Name">
                                     <strong class="dme-wrap dme-rule-name">@rule.Column.Name</strong>
                                     <span class="dme-rule-summary" data-testid="dme-rule-summary">@rule.Summary</span>
-                                    <span class="dme-rule-badges">@RuleBadges(rule)</span>
+                                    <span class="dme-rule-flags">@RuleBadges(rule)</span>
                                 </li>
                             }
                         </ul>
@@ -1118,7 +1080,7 @@ else
                     {
                         <p class="dme-muted" data-testid="dme-model-lines">@Lines(selected.Provenance) of @(SourceOf(selected) ?? "the document")</p>
                         <div class="dme-model-scroll" tabindex="0" role="region" aria-label="@($"Fields of {selected.Name}")">
-                            <table class="dme-model-table" data-testid="dme-model-fields-table">
+                            <Table Class="dme-model-table" Caption="@($"Fields of {selected.Name}")" Compact="true" data-testid="dme-model-fields-table">
                                 <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Nullable</th><th scope="col">Cardinality</th><th scope="col">Key</th><th scope="col">Constraints</th><th scope="col">Source</th></tr></thead>
                                 <tbody>
                                     @foreach (var column in selected.Columns)
@@ -1135,7 +1097,7 @@ else
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
+                            </Table>
                         </div>
                     }
                     <section class="dme-test-conditions" aria-labelledby="dme-test-conditions-title" data-testid="dme-test-conditions">
@@ -1164,12 +1126,11 @@ else
                                 <li class="dme-wrap"><strong>@friendly.Text</strong>@(friendly.Via is { } via ? $" · via {via}" : "") · @friendly.Cardinality</li>
                             }
                         </ul>
-                        <details class="dme-technical-details">
-                            <summary>Technical relationship details</summary>
+                        <Details Class="dme-technical-details" Summary="Technical relationship details">
                             <ul class="dme-plain" data-testid="dme-model-relationships">
                                 @foreach (var r in relations) { <li class="dme-wrap">@r.Source → @r.Target · @(r.RelationshipType ?? "relationship") · @Lines(r.Provenance)</li> }
                             </ul>
-                        </details>
+                        </Details>
                     }
                     @foreach (var discrepancy in document.Findings.Where(f => f.Category == "Model discrepancy" && f.EntityName == selected.Name))
                     {
@@ -1192,14 +1153,45 @@ else
         }
     };
 
+    private static readonly IReadOnlyList<BirkNext.Ui.Tabs.TabGroup> ViewGroups =
+        [new("Technical", IconName.Code, "Parser-level views of the documented model.")];
+
+    /// <summary>The view tabs, tester views first; the technical views sit in their own «Technical» group.</summary>
+    private IReadOnlyList<BirkNext.Ui.Tabs.TabItem> ViewTabs(DataModelDocument document) =>
+    [
+        new("overview", "Overview"),
+        new("model", "Data rules"),
+        new("relationships", "Relationships", Count: document.RelationshipCount > 0 ? document.RelationshipCount : null),
+        new("reference", "Reference data", Count: ReferenceStructures.Count > 0 ? ReferenceStructures.Count : null),
+        new("traceability", "Traceability"),
+        document.ErrorCount > 0
+            ? new BirkNext.Ui.Tabs.TabItem("findings", "Findings", Note: document.FindingCount.ToString(), NoteColor: UiColor.Warning, NoteLabel: $"{document.FindingCount} findings, {document.ErrorCount} with issues")
+            : new BirkNext.Ui.Tabs.TabItem("findings", "Findings", Count: document.FindingCount > 0 ? document.FindingCount : null),
+        new("indexes", "Constraints & indexes", Count: document.IndexCount > 0 ? document.IndexCount : null, Group: "Technical"),
+        new("design", "Structure cards", Count: document.EntityCount > 0 ? document.EntityCount : null, Group: "Technical"),
+    ];
+
+    /// <summary>A column flag on the structure cards and in their legend (PK, FK, UQ, IDX, REQ, SENS).</summary>
+    private RenderFragment DbFlag(string flag) => __builder =>
+    {
+        var (color, title) = flag switch
+        {
+            "PK" => (UiColor.Warning, "Primary key"),
+            "FK" => (UiColor.Info, "Foreign key"),
+            "UQ" => (UiColor.Accent, "Unique"),
+            "IDX" => (UiColor.Neutral, "Indexed"),
+            "REQ" => (UiColor.Neutral, "Required"),
+            "SENS" => (UiColor.Danger, "Sensitive"),
+            _ => (UiColor.Neutral, flag),
+        };
+        <Tag Text="@flag" Color="@color" Title="@title" Class="dme-db-flag" />
+    };
+
     private void SetTab(string tab)
     {
         _activeTab   = tab;
         _searchQuery = string.Empty;
     }
-
-    private void HandleSearch(ChangeEventArgs e) =>
-        _searchQuery = e.Value?.ToString() ?? string.Empty;
 
     private void ClearSearch() => _searchQuery = string.Empty;
 

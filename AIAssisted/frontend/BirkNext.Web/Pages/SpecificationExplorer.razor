@@ -18,10 +18,7 @@
 
 <div class="se-page">
 
-    <PageHeader Title="Specification Explorer"
-                Description="@ArtifactExplorerRoles.Purpose(WorkspaceArtifactType.Specification)" />
-
-    <ArtifactExplorerHost Role="WorkspaceArtifactType.Specification" OnStateChanged="OnArtifactChanged">
+    <ArtifactExplorerHost Title="Specification Explorer" GuideHref="/user-guide#specification-review" Role="WorkspaceArtifactType.Specification" OnStateChanged="OnArtifactChanged">
         @if (_parseError is not null)
         {
             <ExplorerAnalysisError Role="WorkspaceArtifactType.Specification" Message="@_parseError" />
@@ -34,7 +31,7 @@
                     <section class="se-feature-header" aria-label="Specification summary" data-testid="se-feature-header">
                         @if (_header.Status is { } status)
                         {
-                            <p class="se-feature-status" data-testid="se-spec-status"><span class="se-status-pill">Specification status: @status</span>
+                            <p class="se-feature-status" data-testid="se-spec-status"><Tag Text="@($"Specification status: {status}")" Color="UiColor.Info" />
                                 <span class="se-muted">Ready for review</span></p>
                         }
                         @if (_header.Summary is { } featureSummary)
@@ -43,7 +40,7 @@
                                 <strong>Feature summary</strong>
                                 @if (featureSummary.Length > 320)
                                 {
-                                    <details><summary>@(featureSummary[..300])…</summary><p>@featureSummary</p></details>
+                                    <Details Summary="@(featureSummary[..300] + "…")" Quiet="true"><p>@featureSummary</p></Details>
                                 }
                                 else
                                 {
@@ -53,13 +50,12 @@
                         }
                         @if (_header.FeatureBranch is not null || _header.Created is not null)
                         {
-                            <details class="se-feature-tech" data-testid="se-feature-technical">
-                                <summary>Technical details</summary>
+                            <Details Summary="Technical details" Quiet="true" Class="se-feature-tech" data-testid="se-feature-technical">
                                 <dl>
                                     @if (_header.FeatureBranch is { } branch) { <div><dt>Feature branch</dt><dd>@branch</dd></div> }
                                     @if (_header.Created is { } created) { <div><dt>Created</dt><dd>@created</dd></div> }
                                 </dl>
-                            </details>
+                            </Details>
                         }
                     </section>
                 }
@@ -110,13 +106,10 @@
                         <p class="se-analysis-notice" role="status" data-testid="spec-review-not-current">Review results are from another specification or revision.</p>
                     }
 
-                    <button type="button"
-                            class="btn-primary"
-                            data-testid="spec-explorer-analyze"
-                            disabled="@_isAnalyzing"
-                            @onclick="AnalyzeSelectedSpecificationAsync">
+                    <Button Variant="ButtonVariant.Primary" data-testid="spec-explorer-analyze" Busy="@_isAnalyzing" Disabled="@_isAnalyzing" DisabledReason="The review is running."
+                            OnClick="AnalyzeSelectedSpecificationAsync">
                         @(_isAnalyzing ? "Analyzing..." : HasCurrentAnalysis ? "Re-run review" : _analysisError is not null ? "Retry analysis" : "Analyze this specification")
-                    </button>
+                    </Button>
 
                     @if (!string.IsNullOrWhiteSpace(_analysisError))
                     {

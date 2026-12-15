@@ -1,18 +1,5 @@
 /* Constitution Explorer Panel Styles */
 
-.ce-health-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 12px;
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    font-size: 14px;
-    text-align: left;
-    gap: 12px;
-}
-
 .ce-scope-value {
     display: flex;
     align-items: baseline;
@@ -34,7 +21,7 @@
     border: 1px solid var(--clr-border, #cbd5e1);
     border-radius: 999px;
     color: var(--clr-text-muted, #596579);
-    font-size: 0.75rem;
+    font-size: var(--ui-font-size-sm);
     font-weight: 500;
     white-space: nowrap;
 }
@@ -47,88 +34,73 @@
     background: var(--clr-surface-muted, #f1f5f9);
 }
 
-.ce-health-link:hover,
-.ce-health-link:focus {
-    background-color: rgba(0, 0, 0, 0.05);
-    outline: 2px solid #0066cc;
-    outline-offset: -1px;
-    border-radius: 4px;
-}
-
-.ce-health-link:active {
-    background-color: rgba(0, 0, 0, 0.1);
-}
-
-.ce-health-link.ce-info-action {
-    color: #333;
-}
-
-.ce-link-action {
-    display: inline;
-    font-weight: 600;
-    color: #0066cc;
-    text-decoration: underline;
-    white-space: nowrap;
-}
-
-.ce-health-link:hover .ce-link-action,
-.ce-health-link:focus .ce-link-action {
-    color: #0052a3;
-}
-
-/* Unconnected rules indicator row */
-.ce-indicator-row {
+/* Kit buttons carry these classes (Class=…), so the rules reach them with ::deep under the panel root. A Plain button has no
+   chrome of its own; the card headers get their row layout back here. */
+.ce-panel ::deep .ui-btn.ce-principle-header,
+.ce-panel ::deep .ui-btn.ce-standard-header,
+.ce-panel ::deep .ui-btn.ce-constraint-header,
+.ce-panel ::deep .ui-btn.ce-trace-header {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    gap: 0.75rem;
+    text-align: left;
+}
+
+.ce-panel ::deep .ui-btn.ce-principle-header:hover,
+.ce-panel ::deep .ui-btn.ce-standard-header:hover,
+.ce-panel ::deep .ui-btn.ce-constraint-header:hover,
+.ce-panel ::deep .ui-btn.ce-trace-header:hover {
+    background: var(--clr-surface);
+}
+
+.ce-panel ::deep .ce-expand-icon {
+    flex-shrink: 0;
+    color: var(--clr-text-subtle);
+}
+
+.ce-panel ::deep .ce-search-field {
+    flex: 1;
+}
+
+.ce-ref-list {
+    display: flex;
     flex-wrap: wrap;
+    gap: 0.35rem;
 }
 
-/* Separate action button for unconnected rules */
-.ce-indicator-action-button {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
+.ce-panel ::deep .ce-ref {
+    font-family: monospace;
+}
+
+.ce-panel ::deep .ui-btn.ce-map-toggle {
+    display: flex;
     align-items: center;
-    padding: 0;
-    margin: 0 0 0 0.75rem;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-    font-size: inherit;
-    font-family: inherit;
-    line-height: inherit;
-    color: var(--clr-primary, #2563eb);
-    text-decoration: none;
-    border-radius: 2px;
-    transition: color 0.15s ease, text-decoration-color 0.15s ease;
+    justify-content: center;
+    width: 1.2rem;
+    height: 1.2rem;
+    flex-shrink: 0;
+    color: var(--clr-text-subtle);
 }
 
-.ce-indicator-action-button:hover .ce-indicator-action {
-    color: #1d4ed8;
-    text-decoration: underline;
+.ce-panel ::deep .ui-btn.ce-map-toggle:hover {
+    color: var(--clr-text-body);
 }
 
-.ce-indicator-action-button:focus {
-    outline: none;
+.ce-panel ::deep .ui-btn.ce-catalog-sort {
+    white-space: nowrap;
+    letter-spacing: inherit;
+    text-transform: inherit;
 }
 
-.ce-indicator-action-button:focus-visible {
-    outline: 2px solid var(--clr-primary, #2563eb);
-    outline-offset: 2px;
-}
-
-.ce-indicator-action-button:active {
-    opacity: 0.8;
+/* Link to the unconnected entries, after the indicator message */
+.ce-panel ::deep .ui-btn.ce-indicator-action-button {
+    margin-inline-start: 0.75rem;
 }
 
 .ce-indicator-action {
     font-weight: 600;
-    color: inherit;
     white-space: nowrap;
-    text-decoration: none;
-}
-
-.ce-indicator-action-button:focus-visible .ce-indicator-action {
-    text-decoration: underline;
 }

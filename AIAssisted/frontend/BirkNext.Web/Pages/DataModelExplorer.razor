@@ -16,10 +16,7 @@
 
 <div class="dme-page">
 
-    <PageHeader Title="Data Model Explorer"
-                Description="@ArtifactExplorerRoles.Purpose(WorkspaceArtifactType.DataModel)" />
-
-    <ArtifactExplorerHost @ref="_host" Role="WorkspaceArtifactType.DataModel" OnStateChanged="OnArtifactChanged" AvailabilityText="@AvailabilityText">
+    <ArtifactExplorerHost Title="Data Model Explorer" GuideHref="/user-guide#explorers" @ref="_host" Role="WorkspaceArtifactType.DataModel" OnStateChanged="OnArtifactChanged" AvailabilityText="@AvailabilityText">
         @if (_analysisError is not null)
         {
             <ExplorerAnalysisError Role="WorkspaceArtifactType.DataModel" Message="@_analysisError" />
@@ -27,7 +24,7 @@
         else
         {
             <div class="dme-export-row">
-                <button type="button" class="btn-secondary" data-testid="dme-export" @onclick="ExportHtml">Export HTML<span class="visually-hidden"> — @LayerExportLabel</span></button>
+                <Button Variant="ButtonVariant.Secondary" Icon="IconName.Download" Title="@($"Export HTML — {LayerExportLabel}")" data-testid="dme-export" OnClick="ExportHtml">Export HTML<span class="visually-hidden"> — @LayerExportLabel</span></Button>
             </div>
             <div class="dme-page-body">
                 @if (_baseParsed is not null && _parsed is not null)
@@ -37,16 +34,13 @@
                         <legend>Data model view</legend>
                         @foreach (var (key, label, hint) in LayerOptions)
                         {
-                            <label class="dme-layer-option" title="@hint">
-                                <input type="radio" name="dme-layer" value="@key" checked="@(_layer == key)" data-testid="dme-layer-@key" @onchange="() => _layer = key" />
-                                @label
-                            </label>
+                            <Radio Name="dme-layer" Value="@key" Checked="@(_layer == key)" Label="@label" Help="@hint" Class="dme-layer-option" TestId="@($"dme-layer-{key}")"
+                                   OnChange="() => _layer = key" />
                         }
                         <p class="dme-layer-note" data-testid="dme-layer-note">@LayerNote</p>
-                        <details class="dme-layer-technical" data-testid="dme-layer-technical">
-                            <summary>Technical terms</summary>
+                        <Details Summary="Technical terms" Quiet="true" Class="dme-layer-technical" data-testid="dme-layer-technical">
                             <p>Feature model = the pack model (@_artifactPath). Shared model = the module's shared base (@_basePath@(BirkNext.Web.Services.DataModelLayers.IsGenerated(_basePath) ? ", generated documentation" : "")). Combined view = the derived aggregate: shared structures plus the feature's; a feature structure with the same logical identity overrides the shared one, which stays inspectable. Nothing is persisted as a new artifact.</p>
-                        </details>
+                        </Details>
                     </fieldset>
                 }
                 <DataModelExplorerPanel

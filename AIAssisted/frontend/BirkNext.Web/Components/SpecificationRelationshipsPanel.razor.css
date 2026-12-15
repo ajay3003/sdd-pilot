@@ -56,14 +56,14 @@
     gap: 0.5rem;
 }
 
-.srp-group {
+.srp ::deep .srp-group {
     min-width: 0;
     border: 1px solid var(--clr-border, #e2e8f0);
     border-radius: 0.5rem;
     background: var(--clr-surface-white, #fff);
 }
 
-.srp-group > summary {
+.srp ::deep .srp-group > .ui-details-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -74,7 +74,7 @@
     list-style-position: inside;
 }
 
-.srp-group > summary:focus-visible {
+.srp ::deep .srp-group > .ui-details-summary:focus-visible {
     outline: 2px solid var(--clr-primary-focus, #3b82f6);
     outline-offset: -2px;
 }

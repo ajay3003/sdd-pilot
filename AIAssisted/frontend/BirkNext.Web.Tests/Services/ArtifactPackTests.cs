@@ -312,7 +312,7 @@ public sealed class ArtifactPackTests : BunitContext
         {
             var empty = cut.Find("[data-testid=artifact-explorer-empty]");
             empty.GetAttribute("data-state").Should().Be("NotInPack");
-            empty.QuerySelector("h2")!.TextContent.Should().Be("No plan is available for this feature");
+            empty.QuerySelector(".ui-empty-title")!.TextContent.Should().Be("No plan is available for this feature");
         });
         cut.Find("[data-testid=artifact-explorer-pack-bar]");
         _repository.SddLifecycle.ExplorerSelections.Should().BeEmpty("viewing a pack stores focus, never a selection or authority");

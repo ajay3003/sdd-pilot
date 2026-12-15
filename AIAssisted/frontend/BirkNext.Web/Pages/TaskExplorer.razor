@@ -14,10 +14,7 @@
 
 <div class="tx-page">
 
-    <PageHeader Title="Task Explorer"
-                Description="@ArtifactExplorerRoles.Purpose(WorkspaceArtifactType.Tasks)" />
-
-    <ArtifactExplorerHost @ref="_host" Role="WorkspaceArtifactType.Tasks" OnStateChanged="OnArtifactChanged">
+    <ArtifactExplorerHost Title="Task Explorer" GuideHref="/user-guide#task-explorer" @ref="_host" Role="WorkspaceArtifactType.Tasks" OnStateChanged="OnArtifactChanged">
         @if (_analysisError is not null)
         {
             <ExplorerAnalysisError Role="WorkspaceArtifactType.Tasks" Message="@_analysisError" />

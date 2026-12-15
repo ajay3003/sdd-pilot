@@ -75,7 +75,7 @@ public sealed class PlanExplorerConstitutionTabTests : BunitContext
         var cut = RenderConstitution(plan);
         cut.Markup.Should().Contain("<th>Evidence</th>");
 
-        cut.Find("input.pe-search").Input("NoteOnly");
+        cut.Find("input[data-testid=pe-search]").Input("NoteOnly");
 
         cut.Markup.Should().NotContain("<th>Evidence</th>");
         cut.FindAll("td.pe-gate-evidence").Should().BeEmpty();

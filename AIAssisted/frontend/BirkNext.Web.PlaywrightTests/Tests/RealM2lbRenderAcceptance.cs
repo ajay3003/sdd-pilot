@@ -279,7 +279,7 @@ public sealed class RealM2lbRenderAcceptance
             var expandAll = page.Locator(toggleSelector).Filter(new() { HasText = "Expand All" }).First;
             if (await collapseAll.CountAsync() > 0 && await collapseAll.IsVisibleAsync() && await expandAll.CountAsync() > 0)
             {
-                var nodeToggle = pick.RoleLabel == "Specification" ? ".se-expand-btn[aria-label='Collapse']" : ".te-expand-btn[aria-label='Collapse']";
+                var nodeToggle = pick.RoleLabel == "Specification" ? ".se-main [data-testid='se-node-toggle'][title='Collapse']" : ".te-tree [data-testid='te-expand-toggle'][title='Collapse']";
                 var expandedBefore = await page.Locator(nodeToggle).CountAsync();
                 expandedBefore.Should().BeGreaterThan(0, $"{pick.RoleLabel} should have expanded content for keyboard verification");
                 await collapseAll.FocusAsync();

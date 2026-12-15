@@ -119,5 +119,5 @@ public sealed class DataModelExplorerSemanticsTests : BunitContext
         Render<DataModelExplorerPanel>(parameters => parameters.Add(p => p.ParsedDataModel, document).Add(p => p.InitialView, "overview"));
 
     private static void ClickTab(IRenderedComponent<DataModelExplorerPanel> cut, string label) =>
-        cut.FindAll(".dme-tab").Single(button => button.TextContent.Contains(label, StringComparison.Ordinal)).Click();
+        cut.FindAll(".dme-tab-bar [role=tab]").Single(button => button.TextContent.Contains(label, StringComparison.Ordinal)).Click();
 }

@@ -8,7 +8,7 @@
     {
         <!-- ── Empty / input state ───────────────────────────────────────── -->
         <div class="ce-empty-state">
-            <div class="ce-empty-icon" aria-hidden="true">⚖️</div>
+            <div class="ce-empty-icon" aria-hidden="true"><Icon Name="IconName.Gavel" /></div>
             <h3 class="ce-empty-title">Constitution Explorer</h3>
             <p class="ce-empty-desc">Turn a Constitution artifact into a navigable view of principles, standards, constraints, governance, and rule traceability. Paste or import a constitution document below; any file name works.</p>
 
@@ -23,28 +23,29 @@
                     OnFileImported="OnFileImported"
                     OnFileRemoved="OnFileRemoved"
                     IsDisabled="false" />
-                <textarea
-                    class="ce-textarea"
-                    aria-label="Constitution content"
-                    placeholder="Or paste constitution content here..."
-                    rows="12"
-                    @bind="_localText"></textarea>
+                <TextArea Class="ce-textarea"
+                          AriaLabel="Constitution content"
+                          Placeholder="Or paste constitution content here..."
+                          Rows="12"
+                          Value="@_localText"
+                          ValueChanged="@(v => _localText = v)" />
                 @if (!string.IsNullOrWhiteSpace(_localText))
                 {
                     var lineCount = _localText.Split('\n').Length;
                     <div class="ce-input-footer">
                         <span class="ce-input-stat">@lineCount lines · @_localText.Length chars</span>
-                        <button class="ce-clear-btn" @onclick="ClearInput">Clear</button>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="ce-clear-btn" Title="Clear the pasted text" OnClick="ClearInput">Clear</Button>
                     </div>
                 }
             </div>
 
-            <button
-                class="ce-build-btn"
-                disabled="@(!CanBuild)"
-                @onclick="BuildDocumentAsync">
+            <Button Variant="ButtonVariant.Primary"
+                    Class="ce-build-btn"
+                    Disabled="@(!CanBuild)"
+                    DisabledReason="Paste or import a constitution document first."
+                    OnClick="BuildDocumentAsync">
                 Build Constitution Explorer
-            </button>
+            </Button>
         </div>
     }
     else
@@ -62,17 +63,7 @@
                 <span class="ce-header-type ce-type-@_document.Type.ToString().ToLowerInvariant()">@ScopeBadge</span>
             </div>
             <div class="ce-header-right">
-                <div class="ce-view-toggle" role="group" aria-label="View mode">
-                    <button class='ce-view-btn @(_activeTab == "overview"     ? "is-active" : "")' @onclick='() => SetTab("overview")'>Overview</button>
-                    <button class='ce-view-btn @(_activeTab == "principles"   ? "is-active" : "")' @onclick='() => SetTab("principles")'>Principles @PrincipleBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "standards"    ? "is-active" : "")' @onclick='() => SetTab("standards")'>Standards @StandardBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "constraints"  ? "is-active" : "")' @onclick='() => SetTab("constraints")'>Constraints @ConstraintBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "governance"   ? "is-active" : "")' @onclick='() => SetTab("governance")'>Governance @GovernanceBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "changelog"    ? "is-active" : "")' @onclick='() => SetTab("changelog")'>Changelog @ChangelogBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "traceability" ? "is-active" : "")' @onclick='() => SetTab("traceability")'>Rule Traceability @TraceabilityBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "catalog"      ? "is-active" : "")' @onclick='() => SetTab("catalog")'>Rule Catalog @CatalogBadge</button>
-                    <button class='ce-view-btn @(_activeTab == "map"          ? "is-active" : "")' @onclick='() => SetTab("map")'>Map</button>
-                </div>
+                <Tabs Items="@ViewTabs" Selected="@_activeTab" SelectedChanged="SetTab" Label="View mode" Class="ce-view-toggle" TestIdPrefix="ce-tab-" />
             </div>
         </div>
 
@@ -80,16 +71,14 @@
         @if (_activeTab is "principles" or "standards" or "constraints" or "traceability" or "catalog")
         {
             <div class="ce-search-bar">
-                <input
-                    type="search"
-                    class="ce-search"
-                    placeholder="@SearchPlaceholder"
-                    value="@_searchQuery"
-                    @oninput="HandleSearchInput"
-                    aria-label="Search constitution" />
+                <SearchInput Class="ce-search-field"
+                             Label="Search constitution"
+                             Placeholder="@SearchPlaceholder"
+                             Value="@_searchQuery"
+                             ValueChanged="@(v => _searchQuery = v)" />
                 @if (!string.IsNullOrWhiteSpace(_searchQuery))
                 {
-                    <button type="button" class="ce-search-clear" @onclick="ClearSearch" title="Clear search" aria-label="Clear search">×</button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" Class="ce-search-clear" OnClick="ClearSearch" Title="Clear search" AriaLabel="Clear search" />
                     <span class="ce-search-count">@SearchResultCount result@(SearchResultCount != 1 ? "s" : "")</span>
                 }
             </div>
@@ -99,10 +88,10 @@
         @if (_activeTab == "catalog")
         {
             <div class="ce-type-filter-strip" role="group" aria-label="Filter rules in catalog">
-                <button class='ce-type-chip @(_showOrphanOnly ? "is-active" : "")' @onclick='() => SetOrphanFilter(!_showOrphanOnly)'>Unconnected Only</button>
+                <Chip Text="Unconnected Only" Selected="@_showOrphanOnly" Title="Show only entries with no cross-rule references" OnClick="() => SetOrphanFilter(!_showOrphanOnly)" />
                 @if (_showOrphanOnly)
                 {
-                    <button class='ce-type-chip ce-clear-btn' @onclick='ClearFilters' title="Clear all filters">Clear</button>
+                    <Chip Kind="ChipKind.Action" Text="Clear" Icon="IconName.XMark" Title="Clear all filters" OnClick="ClearFilters" />
                 }
             </div>
         }
@@ -111,16 +100,16 @@
         @if (_activeTab == "traceability")
         {
             <div class="ce-type-filter-strip" role="group" aria-label="Filter by rule type">
-                <button class='ce-type-chip @(_traceTypeFilter is null && !_showOrphanOnly ? "is-active" : "")' @onclick='() => SetTraceType(null)'>All</button>
-                <button class='ce-type-chip ce-tc-principle @(_traceTypeFilter == ConstitutionRuleType.Principle ? "is-active" : "")' @onclick='() => SetTraceType(ConstitutionRuleType.Principle)'>Principles</button>
-                <button class='ce-type-chip ce-tc-standard @(_traceTypeFilter == ConstitutionRuleType.Standard ? "is-active" : "")' @onclick='() => SetTraceType(ConstitutionRuleType.Standard)'>Standards</button>
-                <button class='ce-type-chip ce-tc-guideline @(_traceTypeFilter == ConstitutionRuleType.Guideline ? "is-active" : "")' @onclick='() => SetTraceType(ConstitutionRuleType.Guideline)'>Guidelines</button>
-                <button class='ce-type-chip ce-tc-constraint @(_traceTypeFilter == ConstitutionRuleType.Constraint ? "is-active" : "")' @onclick='() => SetTraceType(ConstitutionRuleType.Constraint)'>Constraints</button>
-                <button class='ce-type-chip ce-tc-governance @(_traceTypeFilter == ConstitutionRuleType.Governance ? "is-active" : "")' @onclick='() => SetTraceType(ConstitutionRuleType.Governance)'>Governance</button>
-                <button class='ce-type-chip @(_showOrphanOnly ? "is-active" : "")' @onclick='() => SetOrphanFilter(!_showOrphanOnly)'>Unconnected Only</button>
+                <Chip Text="All" Selected="@(_traceTypeFilter is null && !_showOrphanOnly)" OnClick="() => SetTraceType(null)" />
+                <Chip Text="Principles" Selected="@(_traceTypeFilter == ConstitutionRuleType.Principle)" OnClick="() => SetTraceType(ConstitutionRuleType.Principle)" />
+                <Chip Text="Standards" Selected="@(_traceTypeFilter == ConstitutionRuleType.Standard)" OnClick="() => SetTraceType(ConstitutionRuleType.Standard)" />
+                <Chip Text="Guidelines" Selected="@(_traceTypeFilter == ConstitutionRuleType.Guideline)" OnClick="() => SetTraceType(ConstitutionRuleType.Guideline)" />
+                <Chip Text="Constraints" Selected="@(_traceTypeFilter == ConstitutionRuleType.Constraint)" OnClick="() => SetTraceType(ConstitutionRuleType.Constraint)" />
+                <Chip Text="Governance" Selected="@(_traceTypeFilter == ConstitutionRuleType.Governance)" OnClick="() => SetTraceType(ConstitutionRuleType.Governance)" />
+                <Chip Text="Unconnected Only" Selected="@_showOrphanOnly" Title="Show only entries with no cross-rule references" OnClick="() => SetOrphanFilter(!_showOrphanOnly)" />
                 @if (_showOrphanOnly || _traceTypeFilter is not null)
                 {
-                    <button class='ce-type-chip ce-clear-btn' @onclick='ClearFilters' title="Clear all filters">Clear</button>
+                    <Chip Kind="ChipKind.Action" Text="Clear" Icon="IconName.XMark" Title="Clear all filters" OnClick="ClearFilters" />
                 }
             </div>
         }
@@ -228,19 +217,19 @@
                         <h2 class="ce-overview-heading" id="ce-relationships-heading">Rule relationships</h2>
                         <p>@_document.Health.TotalReferences cross-rule references across @_document.Health.RelationshipPopulationCount catalog entr@( _document.Health.RelationshipPopulationCount == 1 ? "y" : "ies")</p>
                         <div class="ce-indicator ce-indicator-info">
-                            <span class="ce-indicator-icon" aria-hidden="true">ⓘ</span>
+                            <span class="ce-indicator-icon" aria-hidden="true"><Icon Name="IconName.Information" /></span>
                             <span class="ce-indicator-message">@_document.Health.OrphanRules of @_document.Health.RelationshipPopulationCount catalog entr@( _document.Health.RelationshipPopulationCount == 1 ? "y" : "ies") have no incoming or outgoing cross-rule references.</span>
                             @if (_document.Health.OrphanRules > 0)
                             {
-                                <button type="button" class="ce-indicator-action-button" @onclick="ViewOrphanRules" aria-label="View catalog entries with no cross-rule references">
+                                <Button Variant="ButtonVariant.Link" Class="ce-indicator-action-button" OnClick="ViewOrphanRules" AriaLabel="View catalog entries with no cross-rule references" Title="Open the Rule Catalog filtered to unconnected entries">
                                     <span class="ce-indicator-action">View unconnected entries</span>
-                                </button>
+                                </Button>
                             }
                         </div>
                         @if (_document.Health.BrokenReferences > 0)
                         {
                             <div class="ce-indicator ce-indicator-warning" role="status">
-                                <span class="ce-indicator-icon" aria-hidden="true">⚠</span>
+                                <span class="ce-indicator-icon" aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
                                 <span class="ce-indicator-message">Review finding: @_document.Health.BrokenReferences cross-rule reference@(_document.Health.BrokenReferences == 1 ? "" : "s") point to rule IDs not present in the catalog.</span>
                             </div>
                         }
@@ -275,16 +264,16 @@
                         {
                             var isExpanded = _expandedIds.Contains(principle.NodeId);
                             <div class="ce-principle-card @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@principle.Provenance?.ProjectionId" data-birknext-projection-kind="@principle.Provenance?.ProjectionKind">
-                                <button class="ce-principle-header" @onclick="() => ToggleExpanded(principle.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                    <div class="ce-principle-header-left">
+                                <Button Variant="ButtonVariant.Plain" Class="ce-principle-header" OnClick="() => ToggleExpanded(principle.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
+                                    <span class="ce-principle-header-left">
                                         @if (!string.IsNullOrEmpty(principle.Id))
                                         {
                                             <span class="ce-rule-id ce-rule-id-principle">@principle.Id</span>
                                         }
                                         <span class="ce-principle-title">@principle.Title</span>
-                                    </div>
-                                    <span class="ce-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                </button>
+                                    </span>
+                                    <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="ce-expand-icon" />
+                                </Button>
                                 @if (isExpanded)
                                 {
                                     <div class="ce-principle-body">
@@ -319,8 +308,8 @@
                                         {
                                             <div class="ce-principle-section">
                                                 <div class="ce-principle-section-label">Referenced Standards</div>
-                                                <div class="ce-ref-chips">
-                                                    @foreach (var r in principle.ReferencedStandards) { <span class="ce-ref-chip">@r</span> }
+                                                <div class="ce-ref-list">
+                                                    @foreach (var r in principle.ReferencedStandards) { <Tag Text="@r" Class="ce-ref" /> }
                                                 </div>
                                             </div>
                                         }
@@ -361,14 +350,14 @@
                                 {
                                     var isExpanded = _expandedIds.Contains(standard.NodeId);
                                     <div class="ce-standard-card @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@standard.Provenance?.ProjectionId" data-birknext-projection-kind="@standard.Provenance?.ProjectionKind">
-                                        <button class="ce-standard-header" @onclick="() => ToggleExpanded(standard.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                            <div class="ce-standard-header-left">
+                                        <Button Variant="ButtonVariant.Plain" Class="ce-standard-header" OnClick="() => ToggleExpanded(standard.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
+                                            <span class="ce-standard-header-left">
                                                 @if (!string.IsNullOrEmpty(standard.Id))
                                                 { <span class="ce-rule-id ce-rule-id-standard">@standard.Id</span> }
                                                 <span class="ce-standard-title">@standard.Title</span>
-                                            </div>
-                                            <span class="ce-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                        </button>
+                                            </span>
+                                            <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="ce-expand-icon" />
+                                        </Button>
                                         @if (isExpanded)
                                         {
                                             <div class="ce-standard-body">
@@ -439,7 +428,7 @@
                         {
                             <div class="ce-governance-card ce-gov-type-@item.Type.ToString().ToLowerInvariant()" data-birknext-projection-id="@item.Provenance?.ProjectionId" data-birknext-projection-kind="@item.Provenance?.ProjectionKind">
                                 <div class="ce-governance-header">
-                                    <span class="ce-governance-type-badge">@GovernanceTypeLabel(item.Type)</span>
+                                    <Tag Text="@GovernanceTypeLabel(item.Type)" Class="ce-governance-type" />
                                     <h3 class="ce-governance-title">@item.Title</h3>
                                 </div>
                                 @if (item.Points.Count > 0)
@@ -463,7 +452,7 @@
                         <!-- Generated governance summary when no explicit Governance section -->
                         <div class="ce-governance-card ce-gov-type-other">
                             <div class="ce-governance-header">
-                                <span class="ce-governance-type-badge">Auto-Summary</span>
+                                <Tag Text="Auto-Summary" Class="ce-governance-type" />
                                 <h3 class="ce-governance-title">Constitution Structure</h3>
                             </div>
                             <p class="ce-governance-desc">No Governance items were parsed. The following is an auto-generated summary of this Constitution's structure.</p>
@@ -474,7 +463,7 @@
                                 <li>@_document.Health.TotalReferences cross-rule reference@(_document.Health.TotalReferences != 1 ? "s" : "") extracted</li>
                                 @if (_document.Health.BrokenReferences > 0)
                                 {
-                                    <li>⚠ @_document.Health.BrokenReferences broken reference@(_document.Health.BrokenReferences != 1 ? "s" : "") — target rule IDs not found in catalog</li>
+                                    <li><Icon Name="IconName.ExclamationmarkTriangle" /> @_document.Health.BrokenReferences broken reference@(_document.Health.BrokenReferences != 1 ? "s" : "") — target rule IDs not found in catalog</li>
                                 }
                             </ul>
                         </div>
@@ -490,7 +479,7 @@
                     {
                         <div class="ce-governance-card ce-gov-type-other" style="max-width:600px;">
                             <div class="ce-governance-header">
-                                <span class="ce-governance-type-badge">No Data</span>
+                                <Tag Text="No Data" Class="ce-governance-type" />
                                 <h3 class="ce-governance-title">No changelog entries</h3>
                             </div>
                             <p class="ce-governance-desc">This Constitution does not contain a changelog section.</p>
@@ -511,7 +500,7 @@
                                             @if (!string.IsNullOrEmpty(entry.Author))
                                             { <span class="ce-timeline-author">by @entry.Author</span> }
                                             @if (IsLatestVersion(entry, idx))
-                                            { <span class="ce-timeline-latest-badge">Latest</span> }
+                                            { <Tag Text="Latest" Color="UiColor.Info" /> }
                                         </div>
                                         @if (entry.Changes.Count > 0)
                                         {
@@ -549,8 +538,8 @@
                         {
                             var isExpanded = _expandedIds.Contains(rule.NodeId);
                             <div class="ce-trace-card @(isExpanded ? "is-expanded" : "") ce-trace-type-@rule.RuleType.ToString().ToLowerInvariant()">
-                                <button class="ce-trace-header" @onclick="() => ToggleExpanded(rule.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
-                                    <div class="ce-trace-header-left">
+                                <Button Variant="ButtonVariant.Plain" Class="ce-trace-header" OnClick="() => ToggleExpanded(rule.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
+                                    <span class="ce-trace-header-left">
                                         @if (!string.IsNullOrEmpty(rule.RuleId))
                                         {
                                             <span class="ce-rule-id @RuleTypeBadgeClass(rule.RuleType)">@rule.RuleId</span>
@@ -558,8 +547,8 @@
                                         <span class="ce-trace-title">@rule.Title</span>
                                         <span class="ce-trace-type-label">@rule.RuleType</span>
                                         <span class="ce-entry-origin @(rule.IsReferenceOnly ? "ce-entry-origin--reference" : "ce-entry-origin--authored")">@(rule.IsReferenceOnly ? "Reference-only entry" : "Authored here")</span>
-                                    </div>
-                                    <div class="ce-trace-header-right">
+                                    </span>
+                                    <span class="ce-trace-header-right">
                                         @if (rule.References.Count > 0)
                                         {
                                             <span class="ce-trace-ref-count" title="References">↗ @rule.References.Count</span>
@@ -568,9 +557,9 @@
                                         {
                                             <span class="ce-trace-refby-count" title="Referenced By">↙ @rule.ReferencedBy.Count</span>
                                         }
-                                        <span class="ce-expand-icon" aria-hidden="true">@(isExpanded ? "▾" : "▸")</span>
-                                    </div>
-                                </button>
+                                        <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="ce-expand-icon" />
+                                    </span>
+                                </Button>
 
                                 @if (isExpanded)
                                 {
@@ -586,10 +575,10 @@
                                                 </div>
                                                 @if (rule.References.Count > 0)
                                                 {
-                                                    <div class="ce-ref-chips">
+                                                    <div class="ce-ref-list">
                                                         @foreach (var r in rule.References)
                                                         {
-                                                            <span class="ce-ref-chip ce-ref-chip-out">@r</span>
+                                                            <Tag Text="@r" Color="UiColor.Info" Class="ce-ref ce-ref-out" />
                                                         }
                                                     </div>
                                                 }
@@ -604,10 +593,10 @@
                                                 </div>
                                                 @if (rule.ReferencedBy.Count > 0)
                                                 {
-                                                    <div class="ce-ref-chips">
+                                                    <div class="ce-ref-list">
                                                         @foreach (var rb in rule.ReferencedBy)
                                                         {
-                                                            <span class="ce-ref-chip ce-ref-chip-in">@rb</span>
+                                                            <Tag Text="@rb" Color="UiColor.Accent" Class="ce-ref ce-ref-in" />
                                                         }
                                                     </div>
                                                 }
@@ -638,25 +627,14 @@
                     }
                     else
                     {
-                        <div class="ce-catalog-table-wrap">
-                            <table class="ce-catalog-table">
+                        <Table Class="ce-catalog-table-wrap" Caption="Rule catalog">
                                 <thead>
                                     <tr>
-                                        <th class="ce-catalog-th ce-catalog-th-sortable @(_catalogSort == "RuleId" ? "is-sorted" : "")" @onclick='() => SetCatalogSort("RuleId")'>
-                                            Rule ID @SortIcon("RuleId")
-                                        </th>
-                                        <th class="ce-catalog-th ce-catalog-th-sortable @(_catalogSort == "RuleType" ? "is-sorted" : "")" @onclick='() => SetCatalogSort("RuleType")'>
-                                            Type @SortIcon("RuleType")
-                                        </th>
-                                        <th class="ce-catalog-th ce-catalog-th-sortable @(_catalogSort == "Title" ? "is-sorted" : "")" @onclick='() => SetCatalogSort("Title")'>
-                                            Title @SortIcon("Title")
-                                        </th>
-                                        <th class="ce-catalog-th ce-catalog-th-sortable ce-catalog-th-num @(_catalogSort == "References" ? "is-sorted" : "")" @onclick='() => SetCatalogSort("References")'>
-                                            Refs @SortIcon("References")
-                                        </th>
-                                        <th class="ce-catalog-th ce-catalog-th-sortable ce-catalog-th-num @(_catalogSort == "ReferencedBy" ? "is-sorted" : "")" @onclick='() => SetCatalogSort("ReferencedBy")'>
-                                            Ref'd By @SortIcon("ReferencedBy")
-                                        </th>
+                                        @SortableHeader("RuleId", "Rule ID", false)
+                                        @SortableHeader("RuleType", "Type", false)
+                                        @SortableHeader("Title", "Title", false)
+                                        @SortableHeader("References", "Refs", true)
+                                        @SortableHeader("ReferencedBy", "Ref'd By", true)
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -703,8 +681,7 @@
                                         </tr>
                                     }
                                 </tbody>
-                            </table>
-                        </div>
+                        </Table>
                         <div class="ce-catalog-footer">
                             <span class="ce-catalog-count">@catalogRows.Count catalog entr@(catalogRows.Count == 1 ? "y" : "ies") · click a row to view in Rule Traceability</span>
                         </div>
@@ -725,8 +702,8 @@
                         <div class="ce-map-controls">
                             @if (!IsMapFlat)
                             {
-                                <button class="ce-ctrl-btn" @onclick="MapExpandAll">Expand All</button>
-                                <button class="ce-ctrl-btn" @onclick="MapCollapseAll">Collapse All</button>
+                                <Button Size="UiSize.Sm" Class="ce-ctrl-btn" Icon="IconName.ChevronDown" OnClick="MapExpandAll">Expand All</Button>
+                                <Button Size="UiSize.Sm" Class="ce-ctrl-btn" Icon="IconName.ChevronUp" OnClick="MapCollapseAll">Collapse All</Button>
                             }
                             <span class="ce-map-hint">
                                 @if (IsMapFlat)
@@ -915,6 +892,21 @@
         : _document?.Type is ConstitutionType.Generic or null ? "Unspecified" : "Inferred from title";
     private string ScopeBadge => $"Scope: {ScopeLabel} · {ScopeProvenance}";
 
+    private static BirkNext.Ui.Tabs.TabItem ViewTab(string key, string label, string badge = "") => new(key, $"{label} {badge}".Trim());
+
+    private IReadOnlyList<BirkNext.Ui.Tabs.TabItem> ViewTabs =>
+    [
+        ViewTab("overview", "Overview"),
+        ViewTab("principles", "Principles", PrincipleBadge),
+        ViewTab("standards", "Standards", StandardBadge),
+        ViewTab("constraints", "Constraints", ConstraintBadge),
+        ViewTab("governance", "Governance", GovernanceBadge),
+        ViewTab("changelog", "Changelog", ChangelogBadge),
+        ViewTab("traceability", "Rule Traceability", TraceabilityBadge),
+        ViewTab("catalog", "Rule Catalog", CatalogBadge),
+        ViewTab("map", "Map"),
+    ];
+
     protected override void OnParametersSet()
     {
         bool documentChanged = false;
@@ -970,11 +962,6 @@
         _searchQuery = string.Empty;
     }
 
-    private void HandleSearchInput(ChangeEventArgs e)
-    {
-        _searchQuery = e.Value?.ToString() ?? string.Empty;
-    }
-
     private void ClearSearch() => _searchQuery = string.Empty;
 
     private void ToggleExpanded(string nodeId)
@@ -1026,6 +1013,16 @@
         if (_catalogSort != column) return "↕";
         return _catalogSortAsc ? "↑" : "↓";
     }
+
+    private string? AriaSort(string column) => _catalogSort != column ? null : _catalogSortAsc ? "ascending" : "descending";
+
+    /// <summary>A catalog column header whose kit button sorts by that column (a second click reverses the order).</summary>
+    private RenderFragment SortableHeader(string column, string label, bool numeric) => __builder =>
+    {
+        <th scope="col" class="ce-catalog-th ce-catalog-th-sortable @(numeric ? "ce-catalog-th-num" : "") @(_catalogSort == column ? "is-sorted" : "")" aria-sort="@AriaSort(column)">
+            <Button Variant="ButtonVariant.Plain" Class="ce-catalog-sort" Title="@($"Sort by {label}")" OnClick="() => SetCatalogSort(column)">@label @SortIcon(column)</Button>
+        </th>
+    };
 
     private void NavigateToTraceability(ConstitutionRule rule)
     {
@@ -1158,159 +1155,88 @@
     private RenderFragment RenderConstraintCard(ConstitutionConstraint constraint) => __builder =>
     {
         var isExpanded = _expandedIds.Contains(constraint.NodeId);
-        __builder.OpenElement(0, "div");
-        __builder.AddAttribute(1, "class", $"ce-constraint-card {(isExpanded ? "is-expanded" : "")}");
-        __builder.AddAttribute(2, "data-birknext-projection-id", constraint.Provenance?.ProjectionId);
-        __builder.AddAttribute(3, "data-birknext-projection-kind", constraint.Provenance?.ProjectionKind);
-
-        __builder.OpenElement(2, "button");
-        __builder.AddAttribute(3, "class", "ce-constraint-header");
-        __builder.AddAttribute(4, "onclick", EventCallback.Factory.Create(this, () => ToggleExpanded(constraint.NodeId)));
-        __builder.AddAttribute(5, "aria-expanded", isExpanded.ToString().ToLower());
-
-        __builder.OpenElement(6, "div");
-        __builder.AddAttribute(7, "class", "ce-constraint-header-left");
-        if (!string.IsNullOrEmpty(constraint.Id))
-        {
-            __builder.OpenElement(8, "span");
-            __builder.AddAttribute(9, "class", "ce-rule-id ce-rule-id-constraint");
-            __builder.AddContent(10, constraint.Id);
-            __builder.CloseElement();
-        }
-        __builder.OpenElement(11, "span");
-        __builder.AddAttribute(12, "class", "ce-constraint-title");
-        __builder.AddContent(13, constraint.Title);
-        __builder.CloseElement();
-        __builder.CloseElement();
-
-        __builder.OpenElement(14, "span");
-        __builder.AddAttribute(15, "class", "ce-expand-icon");
-        __builder.AddAttribute(16, "aria-hidden", "true");
-        __builder.AddContent(17, isExpanded ? "▾" : "▸");
-        __builder.CloseElement();
-        __builder.CloseElement(); // button
-
-        if (isExpanded)
-        {
-            __builder.OpenElement(18, "div");
-            __builder.AddAttribute(19, "class", "ce-constraint-body");
-
-            if (constraint.Rules.Count > 0)
+        <div class="ce-constraint-card @(isExpanded ? "is-expanded" : "")" data-birknext-projection-id="@constraint.Provenance?.ProjectionId" data-birknext-projection-kind="@constraint.Provenance?.ProjectionKind">
+            <Button Variant="ButtonVariant.Plain" Class="ce-constraint-header" OnClick="() => ToggleExpanded(constraint.NodeId)" aria-expanded="@isExpanded.ToString().ToLower()">
+                <span class="ce-constraint-header-left">
+                    @if (!string.IsNullOrEmpty(constraint.Id))
+                    {
+                        <span class="ce-rule-id ce-rule-id-constraint">@constraint.Id</span>
+                    }
+                    <span class="ce-constraint-title">@constraint.Title</span>
+                </span>
+                <Icon Name="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)" Class="ce-expand-icon" />
+            </Button>
+            @if (isExpanded)
             {
-                if (!string.IsNullOrEmpty(constraint.Description))
-                {
-                    __builder.OpenElement(20, "div");
-                    __builder.AddAttribute(21, "class", "ce-constraint-desc");
-                    __builder.OpenElement(22, "p");
-                    __builder.AddContent(23, constraint.Description);
-                    __builder.CloseElement();
-                    __builder.CloseElement();
-                }
-                __builder.OpenElement(24, "ul");
-                __builder.AddAttribute(25, "class", "ce-rule-list");
-                foreach (var rule in constraint.Rules)
-                {
-                    __builder.OpenElement(26, "li");
-                    __builder.AddContent(27, rule);
-                    __builder.CloseElement();
-                }
-                __builder.CloseElement();
+                <div class="ce-constraint-body">
+                    @if (constraint.Rules.Count > 0)
+                    {
+                        @if (!string.IsNullOrEmpty(constraint.Description))
+                        {
+                            <div class="ce-constraint-desc"><p>@constraint.Description</p></div>
+                        }
+                        <ul class="ce-rule-list">
+                            @foreach (var rule in constraint.Rules)
+                            {
+                                <li>@rule</li>
+                            }
+                        </ul>
+                    }
+                    else if (!string.IsNullOrEmpty(constraint.RawText) || !string.IsNullOrEmpty(constraint.Description))
+                    {
+                        <div class="ce-constraint-desc">@RenderConstraintDescription(constraint)</div>
+                    }
+                </div>
             }
-            else
-            {
-                if (!string.IsNullOrEmpty(constraint.RawText) || !string.IsNullOrEmpty(constraint.Description))
-                {
-                    __builder.OpenElement(28, "div");
-                    __builder.AddAttribute(29, "class", "ce-constraint-desc");
-                    __builder.AddContent(30, RenderConstraintDescription(constraint));
-                    __builder.CloseElement();
-                }
-            }
-
-            __builder.CloseElement();
-        }
-        __builder.CloseElement(); // card
+        </div>
     };
 
     private RenderFragment RenderMapNode(ConstitutionMapNode node, string? parentNodeId = null) => __builder =>
     {
         var isExpanded = _mapExpandedIds.Contains(node.NodeId);
         var hasChildren = node.Children.Count > 0;
-
-        System.Diagnostics.Debug.WriteLine($"[RenderMapNode] Rendering: NodeId={node.NodeId}, RuleId={node.Rule.RuleId}, Depth={node.Depth}, Parent={parentNodeId}, Children={node.Children.Count}");
-
-        __builder.OpenElement(0, "div");
-        __builder.AddAttribute(1, "class", $"ce-map-node ce-map-depth-{node.Depth} ce-map-type-{node.Rule.RuleType.ToString().ToLowerInvariant()}");
-        __builder.AddAttribute(2, "data-birknext-projection-id", node.Rule.Provenance?.ProjectionId);
-        __builder.AddAttribute(3, "data-birknext-projection-kind", node.Rule.Provenance?.ProjectionKind);
-        __builder.AddAttribute(4, "data-node-id", node.NodeId);
-        __builder.AddAttribute(5, "data-rule-id", node.Rule.RuleId);
-        __builder.AddAttribute(6, "data-depth", node.Depth);
-        if (!string.IsNullOrEmpty(parentNodeId))
-            __builder.AddAttribute(7, "data-parent-node-id", parentNodeId);
-
-        __builder.OpenElement(6, "div");
-        __builder.AddAttribute(7, "class", "ce-map-node-row");
-
-        if (hasChildren)
-        {
-            __builder.OpenElement(8, "button");
-            __builder.AddAttribute(9, "class", "ce-map-toggle");
-            __builder.AddAttribute(10, "onclick", EventCallback.Factory.Create(this, () => ToggleMapNode(node.NodeId)));
-            __builder.AddAttribute(11, "aria-expanded", isExpanded.ToString().ToLower());
-            __builder.AddContent(12, isExpanded ? "▾" : "▸");
-            __builder.CloseElement();
-        }
-        else
-        {
-            __builder.OpenElement(13, "span");
-            __builder.AddAttribute(14, "class", "ce-map-leaf");
-            __builder.AddContent(15, "·");
-            __builder.CloseElement();
-        }
-
-        if (!string.IsNullOrEmpty(node.Rule.RuleId))
-        {
-            __builder.OpenElement(16, "span");
-            __builder.AddAttribute(17, "class", $"ce-rule-id {RuleTypeBadgeClass(node.Rule.RuleType)}");
-            __builder.AddContent(18, node.Rule.RuleId);
-            __builder.CloseElement();
-        }
-
-        __builder.OpenElement(19, "span");
-        __builder.AddAttribute(20, "class", "ce-map-node-title");
-        __builder.AddContent(21, node.Rule.Title);
-        __builder.CloseElement();
-
-        __builder.OpenElement(22, "span");
-        __builder.AddAttribute(23, "class", $"ce-entry-origin {(node.Rule.IsReferenceOnly ? "ce-entry-origin--reference" : "ce-entry-origin--authored")}");
-        __builder.AddContent(24, node.Rule.IsReferenceOnly ? "Reference-only" : "Authored here");
-        __builder.CloseElement();
-
-        if (hasChildren)
-        {
-            __builder.OpenElement(25, "span");
-            __builder.AddAttribute(26, "class", "ce-map-child-count");
-            __builder.AddContent(27, $"{node.Children.Count} linked entr{(node.Children.Count != 1 ? "ies" : "y")}");
-            __builder.CloseElement();
-        }
-
-        __builder.CloseElement(); // node-row
-
-        if (hasChildren && isExpanded)
-        {
-            __builder.OpenElement(28, "div");
-            __builder.AddAttribute(29, "class", "ce-map-children");
-            var childIndex = 0;
-            foreach (var child in node.Children)
+        <div @key="node.NodeId"
+             class="ce-map-node ce-map-depth-@node.Depth ce-map-type-@node.Rule.RuleType.ToString().ToLowerInvariant()"
+             data-birknext-projection-id="@node.Rule.Provenance?.ProjectionId"
+             data-birknext-projection-kind="@node.Rule.Provenance?.ProjectionKind"
+             data-node-id="@node.NodeId"
+             data-rule-id="@node.Rule.RuleId"
+             data-depth="@node.Depth"
+             data-parent-node-id="@(string.IsNullOrEmpty(parentNodeId) ? null : parentNodeId)">
+            <div class="ce-map-node-row">
+                @if (hasChildren)
+                {
+                    <Button Variant="ButtonVariant.Plain" Class="ce-map-toggle"
+                            Icon="@(isExpanded ? IconName.ChevronDown : IconName.ChevronRight)"
+                            AriaLabel="@($"{(isExpanded ? "Collapse" : "Expand")} {node.Rule.RuleId}".Trim())"
+                            Title="@(isExpanded ? "Hide linked entries" : "Show linked entries")"
+                            OnClick="() => ToggleMapNode(node.NodeId)"
+                            aria-expanded="@isExpanded.ToString().ToLower()" />
+                }
+                else
+                {
+                    <span class="ce-map-leaf">·</span>
+                }
+                @if (!string.IsNullOrEmpty(node.Rule.RuleId))
+                {
+                    <span class="ce-rule-id @RuleTypeBadgeClass(node.Rule.RuleType)">@node.Rule.RuleId</span>
+                }
+                <span class="ce-map-node-title">@node.Rule.Title</span>
+                <span class="ce-entry-origin @(node.Rule.IsReferenceOnly ? "ce-entry-origin--reference" : "ce-entry-origin--authored")">@(node.Rule.IsReferenceOnly ? "Reference-only" : "Authored here")</span>
+                @if (hasChildren)
+                {
+                    <span class="ce-map-child-count">@node.Children.Count linked entr@(node.Children.Count != 1 ? "ies" : "y")</span>
+                }
+            </div>
+            @if (hasChildren && isExpanded)
             {
-                __builder.SetKey(child.NodeId);
-                __builder.AddContent(30 + childIndex, RenderMapNode(child, node.NodeId));
-                childIndex++;
+                <div class="ce-map-children">
+                    @foreach (var child in node.Children)
+                    {
+                        @RenderMapNode(child, node.NodeId)
+                    }
+                </div>
             }
-            __builder.CloseElement(); // children
-        }
-
-        __builder.CloseElement(); // node
+        </div>
     };
 }

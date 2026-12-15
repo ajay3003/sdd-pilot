@@ -5,37 +5,278 @@
 @implements IDisposable
 @inject IArtifactExplorerContext Explorer
 @inject IServiceProvider Services
-@* Shared frame of every document explorer: reads the role's artifacts from the current workspace and shows loading,
-   error, empty, choose-an-artifact or the loaded artifact (context bar + selector) around the explorer's own content.
-   Explorers get the selected artifact's content from here and never look up files by name. *@
+@* The Web adapter of the kit ExplorerPage for every document explorer (Constitution, Data Model, Plan, Specification, Task): reads the role's
+   artifacts from the current workspace and maps loading, error, empty, choose-an-artifact and the loaded artifact onto the template's one
+   import state. The template owns the layout (title + source badge, purpose, scope, import state, content, details); this adapter only knows
+   the workspace. Explorers get the selected artifact's content from here and never look up files by name.
+   2026-12-15 (explorer template): no project selector here (the header ContextBar owns the project); pasting a document is the secondary
+   «Import … only» action, never a second import box. *@
 
-<section class="axh" data-testid="artifact-explorer" data-role="@Role" data-status="@StatusKey"
-         data-birknext-document-id="@DocumentIdentity">
-    <ProjectContextStrip RequiresEnvironment="false" />
-    @if (_state is null)
-    {
+<ExplorerPage Title="@PageTitle" Purpose="@(Purpose ?? ArtifactExplorerRoles.Purpose(Role))" GuideHref="@GuideHref" Language="en" TestIdPrefix="artifact-explorer"
+              Class="axh" Loading="@(_state is null)" ImportState="@ImportStateOf" EmptyReason="@EmptyStateKey" EmptyIcon="@RoleIcon"
+              SourceProject="@BadgeProject" SourceName="@BadgeSource" ImportedAt="@BadgeImportedAt" SourceTip="@BadgeTip" ChangedSinceImport="@ChangedSinceImport"
+              data-testid="artifact-explorer" data-role="@Role" data-status="@StatusKey" data-birknext-document-id="@DocumentIdentity"
+              EmptyTitle="@EmptyTitleText" EmptyMessage="@EmptyMessageText" ShowImportAction="@(EmptyImport is not null)"
+              ImportHref="@(EmptyImport?.Href ?? "project-import")" ImportText="@EmptyImport?.Text" ImportTestId="@EmptyImport?.TestId" ImportTip="@EmptyImport?.Tip"
+              StateTitle="@FailedTitle" StateReason="@FailedReason" StateTestId="@FailedTestId"
+              FixText="@(_state?.Status == ExplorerArtifactStatus.Error ? "Try again" : null)" OnFix="ReloadAsync" ShowReimport="@(_state?.Status == ExplorerArtifactStatus.Loaded)">
+    <LoadingContent>
         @* 2026-12-07: the spinner and the steps the load is actually running (a large project's documents take a while). *@
         <OperationProgress Title="@($"Loading {Label} artifacts…")" Stages="@(_steps?.Stages ?? [])" ShowElapsed="true" Norwegian="false"
                            Class="axh-card axh-loading" TestId="artifact-explorer-loading" HeadingId="artifact-explorer-loading-heading" />
-    }
-    else
+    </LoadingContent>
+    <Scope>@ScopeContent</Scope>
+    <EmptyContent>@EmptyBody</EmptyContent>
+    <EmptyActions>@EmptyButtons</EmptyActions>
+    <StateActions>
+        @if (_state?.Status == ExplorerArtifactStatus.ProjectUnavailable)
+        {
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Href="project-import" data-testid="artifact-explorer-import-project">Open Prosjektkilder</Button>
+            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Href="demo-projects">Open Demo Projects</Button>
+        }
+    </StateActions>
+    <SourceLine>@LoadedSourceLine</SourceLine>
+    <Notices>@NoticeContent</Notices>
+    <ChildContent>
+        @if (_state?.Status == ExplorerArtifactStatus.SelectionRequired)
+        {
+            @Chooser
+        }
+        else if (_state?.Status == ExplorerArtifactStatus.Loaded && ChildContent is not null)
+        {
+            @ChildContent(_state)
+        }
+    </ChildContent>
+    <Details>@LoadedDetails</Details>
+</ExplorerPage>
+
+@code {
+    // ── The template's slots, built from the workspace state ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>The page's title (generic: «Specification Explorer»). Default: the role's label + «Explorer».</summary>
+    [Parameter] public string? Title { get; set; }
+    /// <summary>The purpose line (at most 15 words). Default: the role's purpose.</summary>
+    [Parameter] public string? Purpose { get; set; }
+    [Parameter] public string GuideHref { get; set; } = "/user-guide#explorers";
+
+    private string PageTitle => Title ?? $"{(Role == WorkspaceArtifactType.Tasks ? "Task" : Label)} Explorer";
+
+    private IconName RoleIcon => Role switch
     {
-        @if (ShowSourceBar)
+        WorkspaceArtifactType.Constitution => IconName.Gavel,
+        WorkspaceArtifactType.Specification => IconName.FileText,
+        WorkspaceArtifactType.Plan => IconName.Branching,
+        WorkspaceArtifactType.Tasks => IconName.Tasklist,
+        WorkspaceArtifactType.DataModel => IconName.Database,
+        _ => IconName.File,
+    };
+
+    private ExplorerImportState ImportStateOf => _state?.Status switch
+    {
+        ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable => ExplorerImportState.Failed,
+        ExplorerArtifactStatus.Empty => ExplorerImportState.NothingImported,
+        _ => ExplorerImportState.Imported,
+    };
+
+    private string? FailedTitle => _state?.Status switch
+    {
+        ExplorerArtifactStatus.Error => $"The {Label} artifact could not be loaded",
+        ExplorerArtifactStatus.ProjectUnavailable => "The selected project is not available",
+        _ => null,
+    };
+
+    private string? FailedReason => _state?.Status switch
+    {
+        ExplorerArtifactStatus.Error => _state.Error,
+        ExplorerArtifactStatus.ProjectUnavailable => $"Project {_state.ProjectName ?? _state.ProjectSlug} is no longer among the installed Demo Projects, so its documents cannot be read.",
+        _ => null,
+    };
+
+    private string? FailedTestId => _state?.Status == ExplorerArtifactStatus.ProjectUnavailable ? "artifact-explorer-project-unavailable" : "artifact-explorer-error";
+
+    // ── The source badge (title row) ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private ExplorerArtifact? Selected => _state is { Status: ExplorerArtifactStatus.Loaded } ? _state.Selected : null;
+    private string? BadgeProject => _state?.HasProject == true ? WorkspaceName : null;
+    private string? BadgeSource => Selected is { } s ? s.EvidenceSource ?? (SingleSourceView ? SingleSourceName : null) : SingleSourceView ? SingleSourceName : null;
+    private DateTimeOffset? BadgeImportedAt => Selected?.EvidenceImportedAt;
+    private string? BadgeTip => Selected is { } s ? SourceText(s) : null;
+    /// <summary>The document has several revisions across imports: the badge links Change Review, which shows and decides the change.</summary>
+    private bool ChangedSinceImport => Selected is { RevisionCount: > 1 };
+
+    // ── The empty states: one EmptyState, its reason in data-state ───────────────────────────────────────────────────────────────
+
+    private sealed record EmptyImportAction(string Href, string Text, string TestId, string? Tip = null);
+
+    private string? EmptyStateKey => _state?.Status != ExplorerArtifactStatus.Empty ? null
+        : ArtifactState == WorkspaceArtifactState.NoWorkspace ? "NoWorkspace"
+        : _state.SourceUnresolved ? "SourceUnresolved"
+        : Explorer.ViewMode == ExplorerViewMode.SingleSource && _state.PackSummary is null ? "NotInSource"
+        : !SingleSourceView && Corpus is { Artifacts: 0 } && _state.Evidence is { FromEnvironment: true } && _state.PackSummary is null ? "NotInProject"
+        : _state.PackSummary is not null ? "NotInPack"
+        : "RoleUnavailable";
+
+    private string? EmptyTitleText => EmptyStateKey switch
+    {
+        "NoWorkspace" => "No project is currently loaded",
+        "SourceUnresolved" => $"{Label} source unresolved",
+        "NotInSource" => $"No {PluralLower} in {SingleSourceName}",
+        "NotInProject" => $"No {PluralLower} found for this project",
+        "NotInPack" => $"No {Label.ToLowerInvariant()} is available for this feature",
+        "RoleUnavailable" when _state!.Evidence is not { FromEnvironment: true } && ProjectImportScope.IsImport(_state.ProjectSlug)
+            => $"No {Label} artifact was detected in the selected source: {(_state.ModuleLabel is { } m ? $"module {m} of {WorkspaceName}" : WorkspaceName)}",
+        "RoleUnavailable" => $"No {Label} artifact was detected in {(_state!.ModuleLabel is { } m2 ? $"module {m2} of {WorkspaceName}" : WorkspaceName)}",
+        _ => null,
+    };
+
+    private string? EmptyMessageText => EmptyStateKey switch
+    {
+        "NoWorkspace" => "Import a project to explore its documents.",
+        "SourceUnresolved" => $"The documentation of {_state!.Evidence!.ProjectName} (Target Environment {_state.Evidence.EnvironmentName}) is not bound yet.",
+        "NotInSource" => $"This source contains no recognized {Label} artifacts.{(SingleSourceRole is { } sourceRole ? $" It is {sourceRole}." : "")}",
+        "NotInProject" => "Every artifact role is optional.",
+        "NotInPack" => "Other features' documents are never used instead.",
+        "RoleUnavailable" => Origin == WorkspaceArtifactOrigin.ManualWorkspace
+            ? $"The documents imported into the workspace do not include a {Label} artifact. Every artifact role is optional."
+            : $"None of the project's documents was recognised as a {Label} artifact. Every artifact role is optional.",
+        _ => null,
+    };
+
+    /// <summary>The empty state's one primary action (the shared import flow, or the setup that resolves it); null: none.</summary>
+    private EmptyImportAction? EmptyImport => EmptyStateKey switch
+    {
+        "NoWorkspace" => new("project-import", "Open Prosjektkilder", "artifact-explorer-import-project", "Import a project ZIP (Project Sources)"),
+        "SourceUnresolved" => new(ProjectEvidenceResolver.ProjectTabHref(_state!.Evidence!.EnvironmentId, ProjectEvidenceRoles.Documentation), "Open Project setup",
+            "artifact-explorer-open-project-setup", "Choose the project's documentation source"),
+        "NotInProject" => new("project-import", "Import source", "artifact-explorer-import-project"),
+        _ => null,
+    };
+
+    private RenderFragment EmptyBody => __builder =>
+    {
+        switch (EmptyStateKey)
+        {
+            case "SourceUnresolved" when _state!.Evidence!.UnboundDocumentPackages.Count > 0:
+                <p class="axh-text" data-testid="artifact-explorer-unresolved">Imported packages with project documents: @string.Join(", ", _state.Evidence.UnboundDocumentPackages).</p>
+                break;
+            case "SourceUnresolved":
+                <span data-testid="artifact-explorer-unresolved"></span>
+                break;
+            case "NotInSource":
+                if (Corpus is { Artifacts: > 0 } projectCorpus)
+                {
+                    <p class="axh-text" data-testid="artifact-explorer-project-available">Project <strong>@projectCorpus.ProjectName</strong> has @Count(projectCorpus.Artifacts) available in other source@(projectCorpus.Contributing.Count == 1 ? "" : "s").</p>
+                }
+                <Details Summary="Why?" Quiet="true" Class="axh-why">
+                    <p class="axh-text">Documents are classified by their content in any folder; none in this source was recognised as a @Label artifact. Every artifact role is optional.</p>
+                </Details>
+                break;
+            case "NotInProject":
+                <p class="axh-text" data-testid="artifact-explorer-not-found">No recognized @Label artifacts are currently associated with or available for <strong>@_state!.Evidence!.ProjectName</strong>.</p>
+                if (Explorer.SourcesWith(Role) is { Count: > 0 } outside)
+                {
+                    <p class="axh-text" data-testid="artifact-explorer-alternative-sources">@Label artifacts exist in imported sources that are not part of this project: <strong>@string.Join(", ", outside.Select(e => e.Label))</strong>.</p>
+                }
+                break;
+            case "NotInPack" when _state!.PackSummary is { } emptyPack:
+                <p class="axh-text"><strong>@emptyPack.DisplayName</strong> <span class="axh-muted">(pack @emptyPack.Pack)</span> has no @Label artifact of its own@(_state.Artifacts.Count == 0 ? ", and no shared one applies" : ""). Choose another feature above.</p>
+                if (_state.Artifacts.Count > 0)
+                {
+                    @* Project- or module-wide documents of the role: never this feature's automatically; opening one is the tester's choice for this feature only. *@
+                    <Details Summary="@($"{_state.Artifacts.Count} shared {(_state.Artifacts.Count == 1 ? "document is" : "documents are")} classified as {Label} — open one for this feature")"
+                             Class="axh-why" data-testid="artifact-explorer-shared-candidates">
+                        <p class="axh-text">They belong to @(_state.Artifacts.All(a => a.Module.Length == 0) ? "the whole project" : "the module"), not to this feature. Opening one uses it for this feature only.</p>
+                        <ul class="axh-choices">
+                            @foreach (var artifact in _state.Artifacts)
+                            {
+                                <li>
+                                    <Button Variant="ButtonVariant.Plain" Class="axh-choice" data-testid="artifact-explorer-shared-choice" data-birknext-document-id="@artifact.DocumentIdentity"
+                                            OnClick="() => SelectAsync(artifact.Id)">
+                                        <span class="axh-choice-name">@artifact.DisplayName</span>
+                                        <span class="axh-choice-meta">@(artifact.SourcePath ?? artifact.FileName)</span>
+                                    </Button>
+                                </li>
+                            }
+                        </ul>
+                    </Details>
+                }
+                break;
+            case "RoleUnavailable" when Explorer.SourcesWith(Role) is { Count: > 0 } elsewhere:
+                @* Never an automatic switch: the tester decides to inspect the source that holds the artifact. *@
+                <p class="axh-text" data-testid="artifact-explorer-alternative-sources">@(Label) artifacts are available in another imported source: <strong>@string.Join(", ", elsewhere.Select(e => e.Label))</strong>.</p>
+                break;
+        }
+    };
+
+    private RenderFragment EmptyButtons => __builder =>
+    {
+        switch (EmptyStateKey)
+        {
+            case "NoWorkspace":
+                <Button Variant="ButtonVariant.Secondary" Href="demo-projects" data-testid="artifact-explorer-sample-projects">Open a Demo Project</Button>
+                <span class="axh-inline">@ImportOnlyToggle(ButtonVariant.Tertiary)</span>
+                break;
+            case "NotInSource":
+                if (Corpus is { Artifacts: > 0 })
+                {
+                    <Button Variant="ButtonVariant.Primary" data-testid="artifact-explorer-view-project-specs" OnClick="ShowProjectView">View project @PluralLower</Button>
+                }
+                <Button Variant="ButtonVariant.Secondary" Href="@SourceClassificationHref" data-testid="artifact-explorer-review-classification">Review source classification</Button>
+                break;
+            case "NotInProject":
+                <Button Variant="ButtonVariant.Secondary" Href="@ProjectEvidenceResolver.ProjectTabHref(_state!.Evidence!.EnvironmentId, ProjectEvidenceRoles.Documentation)"
+                        data-testid="artifact-explorer-open-project-setup">Review project evidence</Button>
+                <span class="axh-inline">@ImportOnlyToggle(ButtonVariant.Secondary)</span>
+                break;
+            case "RoleUnavailable":
+                if (Explorer.SourcesWith(Role) is { Count: > 0 } elsewhere)
+                {
+                    foreach (var option in elsewhere.Take(3))
+                    {
+                        <Button Variant="ButtonVariant.Primary" data-testid="artifact-explorer-open-source" data-source="@option.Value" OnClick="() => Explorer.SelectSource(option.Value)">Inspect source @option.Label</Button>
+                    }
+                }
+                if (Corpus is not { Artifacts: > 0 })
+                {
+                    <span class="axh-inline">@ImportOnlyToggle(ButtonVariant.Secondary)</span>
+                }
+                if (WorkspaceArtifactStates.ReviewArtifactsRoute(Origin) is { } review)
+                {
+                    <Button Variant="ButtonVariant.Secondary" Href="@review" data-testid="artifact-explorer-review-artifacts">Review source classification</Button>
+                }
+                break;
+        }
+    };
+
+    /// <summary>The secondary «Import … only» action: opens the paste/file panel for this one role (the project import stays the main way in).</summary>
+    private RenderFragment ImportOnlyToggle(ButtonVariant variant) => __builder =>
+    {
+        <Button Variant="@variant" Pressed="@_importOpen" Title="Add one document of this kind to the workspace (paste or file)"
+                data-testid="artifact-explorer-import-toggle" aria-expanded="@(_importOpen ? "true" : "false")" OnClick="ToggleImport">Import @Label.ToLowerInvariant() only</Button>
+    };
+
+    // ── Scope: the view (project or one source), the module and the feature ──────────────────────────────────────────────────────
+
+    private RenderFragment ScopeContent => __builder =>
+    {
+        if (_state is null) return;
+        var readable = _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable);
+        if (ShowSourceBar)
         {
             @* View: the project's corpus (default) or one imported source (provenance, inspection). The project is never offered as if it were a
                source, and choosing a mode never changes what is imported, bound or reviewed. Shared by every Explorer and saved with the workspace. *@
             <div class="axh-module-bar axh-source-bar" data-testid="artifact-explorer-source-bar">
                 <span class="axh-select-label" id="@($"{_id}-view")">View</span>
-                <div class="axh-segmented" role="group" aria-labelledby="@($"{_id}-view")" data-testid="artifact-explorer-view">
-                    <button type="button" class="axh-segment @(SingleSourceView ? "" : "is-active")" aria-pressed="@(SingleSourceView ? "false" : "true")"
-                            data-testid="artifact-explorer-view-project" @onclick="ShowProjectView">Project</button>
-                    <button type="button" class="axh-segment @(SingleSourceView ? "is-active" : "")" aria-pressed="@(SingleSourceView ? "true" : "false")"
-                            data-testid="artifact-explorer-view-single" @onclick="ShowSingleSourceView">Single source</button>
-                </div>
+                <span class="axh-segmented" role="group" aria-labelledby="@($"{_id}-view")" data-testid="artifact-explorer-view">
+                    <Button Size="UiSize.Sm" Variant="@(SingleSourceView ? ButtonVariant.Tertiary : ButtonVariant.Secondary)" Pressed="@(!SingleSourceView)"
+                            Title="The project's documents from every source" data-testid="artifact-explorer-view-project" OnClick="ShowProjectView">Project</Button>
+                    <Button Size="UiSize.Sm" Variant="@(SingleSourceView ? ButtonVariant.Secondary : ButtonVariant.Tertiary)" Pressed="@SingleSourceView"
+                            Title="One imported source, for provenance and inspection" data-testid="artifact-explorer-view-single" OnClick="ShowSingleSourceView">Single source</Button>
+                </span>
                 @if (SingleSourceView)
                 {
                     <label class="axh-select-label" for="@($"{_id}-source")">Source</label>
-                    <select id="@($"{_id}-source")" class="axh-select" data-testid="artifact-explorer-source-selector" value="@(Explorer.ExplorerSource ?? "")" @onchange="OnSourceChanged">
+                    <Select id="@($"{_id}-source")" Class="axh-select" TestId="artifact-explorer-source-selector" Value="@(Explorer.ExplorerSource ?? "")" OnChange="OnSourceChanged">
                         @if (Explorer.ExplorerSource is null) { <option value="">Choose a source…</option> }
                         @foreach (var group in Explorer.Sources.GroupBy(o => o.Group))
                         {
@@ -46,43 +287,39 @@
                                 }
                             </optgroup>
                         }
-                    </select>
+                    </Select>
                 }
-                <span class="axh-module-note" data-testid="artifact-explorer-source-note">@ViewNote</span>
+                <Tooltip Text="@ViewNote"><span class="axh-module-note" data-testid="artifact-explorer-source-note">@(SingleSourceView ? "Kept for every Explorer" : "All sources of the project")</span></Tooltip>
             </div>
-            @if (_sourceRemoved)
+            if (_sourceRemoved)
             {
-                <p class="axh-evidence-line" role="status" data-testid="artifact-explorer-source-unavailable">The previously selected source is no longer imported in this workspace. Showing the project view instead; no other source was chosen for you.</p>
+                <p class="axh-evidence-line" role="status" data-testid="artifact-explorer-source-unavailable">The selected source is no longer imported. Showing the project view; no other source was chosen.</p>
             }
         }
-        @if (_state.HasModules && !_state.ModuleRequired && _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable))
+        if (_state.HasModules && !_state.ModuleRequired && readable)
         {
             @* A monorepo: every role resolves within one module. The selector says which module this explorer (and every review) reads. *@
             <div class="axh-module-bar" data-testid="artifact-explorer-module-bar">
                 <label class="axh-select-label" for="@($"{_id}-module")">Module</label>
-                @* 2026-12-06: the shared module combobox (English here; an explorer always reads one module, so no «All modules»). *@
                 <BirkNext.Web.Components.ModuleCombobox Id="@($"{_id}-module")" CssClass="axh-select" TestId="artifact-explorer-module-selector" AllowAll="false"
                     Value="@_state.Module" Modules="@([.. _state.Modules!.Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(m.Module, ModuleOptionText(m)))])"
                     ValueChanged="@(v => OnModuleChanged(new ChangeEventArgs { Value = v }))" />
-                <span class="axh-module-note">Choose a module to review its features.</span>
             </div>
         }
-        @if (_state.HasPacks && !_state.PackRequired && _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable))
+        if (_state.HasPacks && !_state.PackRequired && readable)
         {
             @* Feature packs: every role resolves within the viewed pack (plus shared artifacts); siblings are never mixed. *@
             <div class="axh-module-bar axh-pack-bar" data-testid="artifact-explorer-pack-bar">
                 <label class="axh-select-label" for="@($"{_id}-pack")">Feature</label>
-                @* 2026-12-06: the shared specification combobox (English here; a feature is always chosen, so no «All specifications»). *@
                 <BirkNext.Web.Components.SpecificationCombobox Id="@($"{_id}-pack")" TestId="artifact-explorer-pack-selector" Appearance="inline" AriaLabel="Feature"
                     Value="@_state.Pack" Items="@([.. _state.Packs!.Select(pack => new BirkNext.Web.Components.SpecificationCombobox.Choice(pack.Pack, PackOptionText(pack)))])"
                     ValueChanged="@(v => OnPackChanged(new ChangeEventArgs { Value = v }))" />
-                <span class="axh-module-note" title="Documents from other feature packs are never mixed automatically.">Reviews use this feature and its shared project documents.
-                    <span class="visually-hidden">Documents from other feature packs are never mixed automatically.</span></span>
+                <Tooltip Text="Documents from other feature packs are never mixed automatically."><span class="axh-module-note">Reviews use this feature and its shared documents.</span></Tooltip>
             </div>
         }
-        @if (Corpus is { } corpus && _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable))
+        if (Corpus is { } corpus && readable)
         {
-            @if (SingleSourceView && corpus.Source(Explorer.ExplorerSource) is { } single)
+            if (SingleSourceView && corpus.Source(Explorer.ExplorerSource) is { } single)
             {
                 <p class="axh-evidence-line" data-testid="artifact-explorer-evidence" data-view="SingleSource">
                     Viewing single source: <strong>@single.Name</strong> · @Count(single.Artifacts)@(single.Association is null ? " · not part of project " + corpus.ProjectName : "")
@@ -91,27 +328,26 @@
             else if (!SingleSourceView)
             {
                 @* The project's corpus, counted once for every Explorer from the manifest: what the project has, not what one package holds. *@
-                <p class="axh-evidence-line" data-testid="artifact-explorer-evidence" data-view="Project" data-artifacts="@corpus.Artifacts">
-                    <strong>@corpus.ProjectName</strong> · @corpus.Modules module@(corpus.Modules == 1 ? "" : "s") · @Count(corpus.Artifacts) ·
-                    @corpus.Contributing.Count contributing source@(corpus.Contributing.Count == 1 ? "" : "s")@(corpus.Occurrences > corpus.Artifacts ? $" · {corpus.Occurrences} occurrences" : "")
+                <div class="axh-evidence-line" data-testid="artifact-explorer-evidence" data-view="Project" data-artifacts="@corpus.Artifacts">
+                    <span><strong>@corpus.ProjectName</strong> · @corpus.Modules module@(corpus.Modules == 1 ? "" : "s") · @Count(corpus.Artifacts) ·
+                    @corpus.Contributing.Count contributing source@(corpus.Contributing.Count == 1 ? "" : "s")@(corpus.Occurrences > corpus.Artifacts ? $" · {corpus.Occurrences} occurrences" : "")</span>
                     @if (corpus.Contributing.Count > 0)
                     {
-                        <details class="axh-provenance" data-testid="artifact-explorer-corpus-sources">
-                            <summary>Sources</summary>
+                        <Details Summary="Sources" Quiet="true" Class="axh-provenance" data-testid="artifact-explorer-corpus-sources">
                             <ul>@foreach (var c in corpus.Contributing) { <li>@c.Name — @Count(c.Artifacts) · @AssociationText(c.Association)</li> }</ul>
-                        </details>
+                        </Details>
                     }
-                </p>
-                @if (corpus.Conflicts > 0)
+                </div>
+                if (corpus.Conflicts > 0)
                 {
-                    <p class="axh-evidence-line axh-notice" role="status" data-testid="artifact-explorer-corpus-conflicts">
-                        Needs review: @corpus.Conflicts @Label artifact@(corpus.Conflicts == 1 ? "" : "s") differ between sources at the same module and path. Both are kept; none is chosen by source order.
-                    </p>
+                    <Callout Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="Needs review" role="status" data-testid="artifact-explorer-corpus-conflicts">
+                        @corpus.Conflicts @Label artifact@(corpus.Conflicts == 1 ? "" : "s") differ between sources at the same module and path. Both are kept; none is chosen by source order.
+                    </Callout>
                 }
-                @if (corpus.OutsideDocumentationEvidence && corpus.Artifacts > 0)
+                if (corpus.OutsideDocumentationEvidence && corpus.Artifacts > 0)
                 {
                     <p class="axh-evidence-line axh-notice" role="status" data-testid="artifact-explorer-association-notice">
-                        Some @PluralLower come from imported sources not currently marked as project documentation evidence.
+                        Some @PluralLower come from sources not marked as project documentation evidence.
                         @if (_state.Evidence?.EnvironmentId is { } envId)
                         {
                             <a href="@ProjectEvidenceResolver.ProjectTabHref(envId, ProjectEvidenceRoles.Documentation)" data-testid="artifact-explorer-review-associations">Review source associations</a>
@@ -120,391 +356,193 @@
                 }
             }
         }
-        switch (_state.Status)
+    };
+
+    // ── Choose a module, a feature or an artifact ────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Chooser => __builder =>
+    {
+        if (_state is null) return;
+        if (_state.ModuleRequired)
         {
-            case ExplorerArtifactStatus.Error:
-                <div class="axh-card axh-error" role="alert" data-testid="artifact-explorer-error">
-                    <h2 class="axh-title">The @Label artifact could not be loaded</h2>
-                    <p class="axh-text">@_state.Error</p>
-                    <div class="axh-actions">
-                        <button type="button" class="btn-secondary" @onclick="ReloadAsync">Try again</button>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.ProjectUnavailable:
-                <div class="axh-card" role="status" data-testid="artifact-explorer-project-unavailable">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">The selected project is not available</h2>
-                    <p class="axh-text">
-                        Project <strong>@(_state.ProjectName ?? _state.ProjectSlug)</strong> is no longer among the installed Demo Projects,
-                        so its documents cannot be read.
-                    </p>
-                    <div class="axh-actions">
-                        <a class="btn-primary" href="project-import" data-testid="artifact-explorer-import-project">Open Prosjektkilder</a>
-                        <a class="btn-secondary axh-link-button" href="demo-projects">Open Demo Projects</a>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty when ArtifactState == WorkspaceArtifactState.NoWorkspace:
-                @* No project and no document at all: the project ZIP is the way in; a single-role import is the advanced path. *@
-                <div class="axh-card axh-empty" role="status" data-testid="artifact-explorer-empty" data-state="NoWorkspace">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">No project is currently loaded</h2>
-                    <p class="axh-text">Import a project ZIP to discover project artifacts and source evidence automatically.</p>
-                    <div class="axh-actions">
-                        <a class="btn-primary" href="project-import" data-testid="artifact-explorer-import-project">Open Prosjektkilder</a>
-                        <a class="btn-secondary axh-link-button" href="demo-projects" data-testid="artifact-explorer-sample-projects">Open a Demo Project</a>
-                        <button type="button" class="axh-link axh-advanced" aria-expanded="@(_importOpen ? "true" : "false")"
-                                data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">
-                            Import @Label.ToLowerInvariant() only
-                        </button>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty when _state.SourceUnresolved:
-                @* Target Environment → Project names the project, but its documentation source is not selected: a binding decision, not "no artifact". *@
-                <div class="axh-card axh-empty" role="status" data-testid="artifact-explorer-empty" data-state="SourceUnresolved">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">@Label source unresolved</h2>
-                    <p class="axh-text" data-testid="artifact-explorer-unresolved">
-                        The Project documentation role of <strong>@_state.Evidence!.ProjectName</strong> (Target Environment @_state.Evidence.EnvironmentName) has not been bound.
-                        @if (_state.Evidence.UnboundDocumentPackages.Count > 0)
-                        {
-                            <span> Imported packages with project documents: @string.Join(", ", _state.Evidence.UnboundDocumentPackages).</span>
-                        }
-                    </p>
-                    <div class="axh-actions">
-                        <a class="btn-primary" href="@ProjectEvidenceResolver.ProjectTabHref(_state.Evidence.EnvironmentId, ProjectEvidenceRoles.Documentation)"
-                           data-testid="artifact-explorer-open-project-setup">Open Project setup</a>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty when Explorer.ViewMode == ExplorerViewMode.SingleSource && _state.PackSummary is null:
-                @* One imported source holds none of this role: normal for infrastructure or shared code, never an error, never "the project has none". *@
-                <div class="axh-card axh-empty axh-neutral" role="status" data-testid="artifact-explorer-empty" data-state="NotInSource">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">No @PluralLower in @SingleSourceName</h2>
-                    <p class="axh-text">This source contains no recognized @Label artifacts.@(SingleSourceRole is { } sourceRole ? $" It is {sourceRole}." : "")</p>
-                    @if (Corpus is { Artifacts: > 0 } projectCorpus)
+            @* Several modules and none focused: the user chooses a module; nothing is picked for the whole project. *@
+            <Card Title="Choose a module" Class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose-module">
+                <p class="axh-text" data-testid="artifact-explorer-module-candidates">
+                    @WorkspaceName has @_state.Modules!.Count modules with their own documents and @_state.Artifacts.Count @Label artifacts. Choose the module to review.
+                </p>
+                <ul class="axh-choices">
+                    @foreach (var module in _state.Modules!)
                     {
-                        <p class="axh-text" data-testid="artifact-explorer-project-available">Project <strong>@projectCorpus.ProjectName</strong> has @Count(projectCorpus.Artifacts) available in other source@(projectCorpus.Contributing.Count == 1 ? "" : "s").</p>
+                        <li>
+                            <Button Variant="ButtonVariant.Plain" Class="axh-choice" data-testid="artifact-explorer-module-choice" data-module="@module.Module" OnClick="() => SelectModuleAsync(module.Module)">
+                                <span class="axh-choice-name">@module.Label</span>
+                                <span class="axh-choice-meta">@ModuleStateText(module)</span>
+                            </Button>
+                        </li>
                     }
-                    <div class="axh-actions">
-                        @if (Corpus is { Artifacts: > 0 })
-                        {
-                            <button type="button" class="btn-primary" data-testid="artifact-explorer-view-project-specs" @onclick="ShowProjectView">View project @PluralLower</button>
-                        }
-                        <a class="btn-secondary axh-link-button" href="@SourceClassificationHref" data-testid="artifact-explorer-review-classification">Review source classification</a>
-                    </div>
-                    <details class="axh-why"><summary>Why?</summary>
-                        <p class="axh-text">Documents are classified by their content in any folder; none in this source was recognised as a @Label artifact. Every artifact role is optional.</p>
-                    </details>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty when !SingleSourceView && Corpus is { Artifacts: 0 } && _state.Evidence is { FromEnvironment: true } boundEvidence && _state.PackSummary is null:
-                @* The project's whole corpus (every associated source) holds none of this role: the one true project-level empty state. *@
-                <div class="axh-card axh-empty" role="status" data-testid="artifact-explorer-empty" data-state="NotInProject">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">No @PluralLower found for this project</h2>
-                    <p class="axh-text" data-testid="artifact-explorer-not-found">
-                        No recognized @Label artifacts are currently associated with or available for <strong>@boundEvidence.ProjectName</strong>. Every artifact role is optional.
-                    </p>
-                    @if (Explorer.SourcesWith(Role) is { Count: > 0 } outside)
+                </ul>
+            </Card>
+        }
+        else if (_state.PackRequired)
+        {
+            @* Several feature packs and none viewed: choosing a pack is navigation, not a warning and not an authority decision. *@
+            <Card Title="Choose a feature to explore" Class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose-pack">
+                <p class="axh-text" data-testid="artifact-explorer-pack-candidates">
+                    @(_state.ModuleLabel is { } packModule ? $"Module {packModule}" : WorkspaceName) has @_state.Packs!.Count @(_state.Packs!.Count == 1 ? "feature (feature pack)" : "features (feature packs)"). Each keeps its own documents.
+                </p>
+                <ul class="axh-choices axh-packs">
+                    @foreach (var pack in _state.Packs!)
                     {
-                        <p class="axh-text" data-testid="artifact-explorer-alternative-sources">@Label artifacts exist in imported sources that are not part of this project: <strong>@string.Join(", ", outside.Select(e => e.Label))</strong>.</p>
+                        <li>
+                            <Button Variant="ButtonVariant.Plain" Class="axh-choice" data-testid="artifact-explorer-pack-choice" data-pack="@pack.Pack" OnClick="() => SelectPackAsync(pack.Pack)">
+                                <span class="axh-choice-name">@pack.DisplayName</span>
+                                <span class="axh-choice-meta">@(pack.FeatureId is { } fid ? $"Feature {fid} · " : "")pack @pack.Pack · @pack.Artifacts @(pack.Artifacts == 1 ? "document" : "documents")</span>
+                                <span class="axh-roles">
+                                    @foreach (var role in pack.RolesPresent)
+                                    {
+                                        <Tag Text="@BadgeLabel(role)" />
+                                    }
+                                </span>
+                            </Button>
+                        </li>
                     }
-                    <div class="axh-actions">
-                        <a class="btn-secondary axh-link-button" href="@ProjectEvidenceResolver.ProjectTabHref(boundEvidence.EnvironmentId, ProjectEvidenceRoles.Documentation)"
-                           data-testid="artifact-explorer-open-project-setup">Review project evidence</a>
-                        <a class="btn-secondary axh-link-button" href="project-import" data-testid="artifact-explorer-import-project">Import source</a>
-                        <button type="button" class="btn-secondary" aria-expanded="@(_importOpen ? "true" : "false")"
-                                data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">
-                            Import @Label.ToLowerInvariant() only
-                        </button>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty when _state.PackSummary is { } emptyPack:
-                @* The viewed pack has no artifact of this role and nothing shared applies: neutral, and never borrowed from a sibling pack. *@
-                <div class="axh-card axh-empty" role="status" data-testid="artifact-explorer-empty" data-state="NotInPack">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    <h2 class="axh-title">No @Label.ToLowerInvariant() is available for this feature</h2>
-                    <p class="axh-text">
-                        <strong>@emptyPack.DisplayName</strong> <span class="axh-muted">(pack @emptyPack.Pack)</span> has no @Label artifact of its own@(_state.Artifacts.Count == 0 ? ", and no shared one applies" : "").
-                        Other features' documents are never used instead. Choose another feature above, or open the other explorers for this feature's documents.
-                    </p>
-                    @if (_state.Artifacts.Count > 0)
+                </ul>
+            </Card>
+        }
+        else
+        {
+            <Card Title="@($"Choose a {Label} artifact")" Class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose">
+                <p class="axh-text" data-testid="artifact-explorer-candidates">
+                    @if (_state.AmbiguousInPack && _state.PackSummary is { } ambiguousPack)
                     {
-                        @* Project- or module-wide documents of the role (notes, analyses): never this feature's automatically; opening one is the tester's choice for this feature only. *@
-                        <details class="axh-why" data-testid="artifact-explorer-shared-candidates">
-                            <summary>@_state.Artifacts.Count shared @(_state.Artifacts.Count == 1 ? "document is" : "documents are") classified as @Label — open one for this feature</summary>
-                            <p class="axh-text">They belong to @(_state.Artifacts.All(a => a.Module.Length == 0) ? "the whole project" : "the module"), not to this feature. Opening one uses it for this feature only.</p>
-                            <ul class="axh-choices">
-                                @foreach (var artifact in _state.Artifacts)
-                                {
-                                    <li>
-                                        <button type="button" class="axh-choice" data-testid="artifact-explorer-shared-choice" data-birknext-document-id="@artifact.DocumentIdentity"
-                                                @onclick="() => SelectAsync(artifact.Id)">
-                                            <span class="axh-choice-name">@artifact.DisplayName</span>
-                                            <span class="axh-choice-meta">@(artifact.SourcePath ?? artifact.FileName)</span>
-                                        </button>
-                                    </li>
-                                }
-                            </ul>
-                        </details>
-                    }
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Empty:
-                @* A workspace exists and this role has no artifact in it: neutral, never a failure. *@
-                <div class="axh-card axh-empty" role="status" data-testid="artifact-explorer-empty" data-state="RoleUnavailable">
-                    <div class="axh-icon" aria-hidden="true">@Icon</div>
-                    @if (_state.Evidence is not { FromEnvironment: true } && ProjectImportScope.IsImport(_state.ProjectSlug))
-                    {
-                        <h2 class="axh-title">No @Label artifact was detected in the selected source: @(_state.ModuleLabel is { } sourceModule ? $"module {sourceModule} of {WorkspaceName}" : WorkspaceName)</h2>
+                        @($"{_state.Artifacts.Count} {Label} artifacts were found in pack {ambiguousPack.DisplayName} ({ambiguousPack.Pack}). One pack normally has one {Label} artifact, so BirkNext does not pick one. Choose the {Label} artifact this pack uses.")
                     }
                     else
                     {
-                        <h2 class="axh-title">No @Label artifact was detected in @(_state.ModuleLabel is { } emptyModule ? $"module {emptyModule} of {WorkspaceName}" : WorkspaceName)</h2>
+                        @($"{_state.Artifacts.Count} candidate {Label} artifacts were discovered in {ScopeLabel}. No current {Label} artifact is selected and none is marked authoritative, so BirkNext does not pick one. Choose the {Label} artifact to explore.")
                     }
-                    @if (Explorer.SourcesWith(Role) is { Count: > 0 } elsewhere)
+                </p>
+                <ul class="axh-choices">
+                    @foreach (var artifact in _state.Artifacts)
                     {
-                        @* Never an automatic switch: the tester decides to inspect the source that holds the artifact. *@
-                        <div class="axh-alternatives" data-testid="artifact-explorer-alternative-sources">
-                            <p class="axh-text">@(Label) artifacts are available in another imported source: <strong>@string.Join(", ", elsewhere.Select(e => e.Label))</strong>.</p>
-                            <div class="axh-actions">
-                                @foreach (var option in elsewhere.Take(3))
-                                {
-                                    <button type="button" class="btn-primary" data-testid="artifact-explorer-open-source" data-source="@option.Value" @onclick="() => Explorer.SelectSource(option.Value)">Inspect source @option.Label</button>
-                                }
-                            </div>
-                        </div>
+                        <li>
+                            <Button Variant="ButtonVariant.Plain" Class="axh-choice" data-testid="artifact-explorer-choice" data-birknext-document-id="@artifact.DocumentIdentity"
+                                    OnClick="() => SelectAsync(artifact.Id)">
+                                <span class="axh-choice-name">@artifact.DisplayName</span>
+                                <span class="axh-choice-meta">@MetaLine(artifact)@(artifact.Feature is { } feature ? $" · feature {feature}" : "")</span>
+                                <span class="axh-roles">@Badges(artifact)</span>
+                            </Button>
+                        </li>
                     }
-                    <p class="axh-text">
-                        @(Origin == WorkspaceArtifactOrigin.ManualWorkspace
-                            ? $"The documents imported into the workspace do not include a {Label} artifact. Every artifact role is optional."
-                            : $"None of the project's documents was recognised as a {Label} artifact. Every artifact role is optional.")
-                    </p>
-                    <div class="axh-actions">
-                        @if (Corpus is not { Artifacts: > 0 })
-                        {
-                            <button type="button" class="btn-secondary" aria-expanded="@(_importOpen ? "true" : "false")"
-                                    data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">
-                                Import @Label.ToLowerInvariant() only
-                            </button>
-                        }
-                        @if (WorkspaceArtifactStates.ReviewArtifactsRoute(Origin) is { } review)
-                        {
-                            <a class="btn-secondary axh-link-button" href="@review" data-testid="artifact-explorer-review-artifacts">Review source classification</a>
-                        }
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.SelectionRequired when _state.ModuleRequired:
-                @* Several modules and none focused: the user chooses a module; nothing is picked for the whole project. *@
-                <div class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose-module">
-                    <h2 class="axh-title">Choose a module</h2>
-                    <p class="axh-text" data-testid="artifact-explorer-module-candidates">
-                        @WorkspaceName has @_state.Modules!.Count modules with their own project documents. @_state.Artifacts.Count @Label artifacts were
-                        found across them. Choose the module to review: a module with one @Label artifact uses it automatically, a module with
-                        several asks you to choose.
-                    </p>
-                    <ul class="axh-choices">
-                        @foreach (var module in _state.Modules!)
-                        {
-                            <li>
-                                <button type="button" class="axh-choice" data-testid="artifact-explorer-module-choice" data-module="@module.Module"
-                                        @onclick="() => SelectModuleAsync(module.Module)">
-                                    <span class="axh-choice-name">@module.Label</span>
-                                    <span class="axh-choice-meta">@ModuleStateText(module)</span>
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.SelectionRequired when _state.PackRequired:
-                @* Several feature packs and none viewed: choosing a pack is navigation, not a warning and not an authority decision. *@
-                <div class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose-pack">
-                    <h2 class="axh-title">Choose a feature to explore</h2>
-                    <p class="axh-text" data-testid="artifact-explorer-pack-candidates">
-                        @(_state.ModuleLabel is { } packModule ? $"Module {packModule}" : WorkspaceName) has @_state.Packs!.Count @(_state.Packs!.Count == 1 ? "feature (feature pack)" : "features (feature packs)").
-                        Each feature keeps its own documents; shared project documents apply to every feature.
-                    </p>
-                    <ul class="axh-choices axh-packs">
-                        @foreach (var pack in _state.Packs!)
-                        {
-                            <li>
-                                <button type="button" class="axh-choice" data-testid="artifact-explorer-pack-choice" data-pack="@pack.Pack"
-                                        @onclick="() => SelectPackAsync(pack.Pack)">
-                                    <span class="axh-choice-name">@pack.DisplayName</span>
-                                    <span class="axh-choice-meta">@(pack.FeatureId is { } fid ? $"Feature {fid} · " : "")pack @pack.Pack · @pack.Artifacts @(pack.Artifacts == 1 ? "document" : "documents")</span>
-                                    <span class="axh-badges">
-                                        @foreach (var role in pack.RolesPresent)
-                                        {
-                                            <span class="axh-badge">@BadgeLabel(role)</span>
-                                        }
-                                    </span>
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.SelectionRequired:
-                <div class="axh-card axh-choose" role="status" data-testid="artifact-explorer-choose">
-                    <h2 class="axh-title">Choose a @Label artifact</h2>
-                    <p class="axh-text" data-testid="artifact-explorer-candidates">
-                        @if (_state.AmbiguousInPack && _state.PackSummary is { } ambiguousPack)
-                        {
-                            @($"{_state.Artifacts.Count} {Label} artifacts were found in pack {ambiguousPack.DisplayName} ({ambiguousPack.Pack}). One pack normally has one {Label} artifact, so BirkNext does not pick one. Choose the {Label} artifact this pack uses.")
-                        }
-                        else
-                        {
-                            @($"{_state.Artifacts.Count} candidate {Label} artifacts were discovered in {ScopeLabel}. No current {Label} artifact is selected and none is marked authoritative, so BirkNext does not pick one. Choose the {Label} artifact to explore.")
-                        }
-                    </p>
-                    <ul class="axh-choices">
-                        @foreach (var artifact in _state.Artifacts)
-                        {
-                            <li>
-                                <button type="button" class="axh-choice" data-testid="artifact-explorer-choice"
-                                        data-birknext-document-id="@artifact.DocumentIdentity"
-                                        @onclick="() => SelectAsync(artifact.Id)">
-                                    <span class="axh-choice-name">@artifact.DisplayName</span>
-                                    <span class="axh-choice-meta">@MetaLine(artifact)@(artifact.Feature is { } feature ? $" · feature {feature}" : "")</span>
-                                    <span class="axh-badges">@Badges(artifact)</span>
-                                </button>
-                            </li>
-                        }
-                    </ul>
-                    <div class="axh-actions">
-                        <button type="button" class="btn-secondary" aria-expanded="@(_importOpen ? "true" : "false")"
-                                data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">
-                            Import @Label.ToLowerInvariant() only
-                        </button>
-                    </div>
-                </div>
-                break;
-
-            case ExplorerArtifactStatus.Loaded:
-                var selected = _state.Selected!;
-                var others = _state.Artifacts.Count - 1;
-                @* Tester view first: what this document is (feature title), where it belongs (module · feature), that it is the primary document.
-                   Provenance (file, path, source, revision, scope), the document switch and manual import are under Details. *@
-                <div class="axh-context" data-testid="artifact-explorer-context">
-                    <div class="axh-context-main">
-                        <div class="axh-context-heading">
-                            <span class="axh-role"><span aria-hidden="true">@Icon</span> @Label</span>
-                            <strong class="axh-name" data-testid="artifact-explorer-name">@selected.DisplayName</strong>
-                        </div>
-                        <p class="axh-context-line" data-testid="artifact-explorer-summary">@ContextLine(selected)</p>
-                        <span class="axh-badges">@ReasonBadge
-                            @if (AvailabilityText is { } availability)
-                            {
-                                <span class="axh-badge" data-testid="artifact-explorer-availability">@availability</span>
-                            }
-                            else if (others > 0)
-                            {
-                                <span class="axh-badge" data-testid="artifact-explorer-supporting">@OthersText(others)</span>
-                            }
-                        </span>
-                    </div>
-                    <details class="axh-details" data-testid="artifact-explorer-details">
-                        <summary>Details<span class="visually-hidden"> of the @Label document</span></summary>
-                        <dl class="axh-meta">
-                            @if (_state.HasProject)
-                            {
-                                <div><dt>Project</dt><dd data-testid="artifact-explorer-project">@WorkspaceName</dd></div>
-                            }
-                            @if (_state.ModuleLabel is { } moduleLabel)
-                            {
-                                <div><dt>Module</dt><dd data-testid="artifact-explorer-module">@moduleLabel</dd></div>
-                            }
-                            @if (_state.PackSummary is { } viewedPack)
-                            {
-                                <div><dt>Pack</dt><dd data-testid="artifact-explorer-pack">@viewedPack.DisplayName@(viewedPack.DisplayName != viewedPack.Pack ? $" ({viewedPack.Pack})" : "")</dd></div>
-                                <div><dt>Scope</dt><dd data-testid="artifact-explorer-scope">@ArtifactPacks.ScopeLabel(selected)</dd></div>
-                            }
-                            <div><dt>File</dt><dd data-testid="artifact-explorer-file">@selected.FileName</dd></div>
-                            @if (!string.IsNullOrWhiteSpace(selected.SourcePath) && selected.SourcePath != selected.FileName)
-                            {
-                                <div><dt>Path</dt><dd data-testid="artifact-explorer-path">@selected.SourcePath</dd></div>
-                            }
-                            <div><dt>Source</dt><dd data-testid="artifact-explorer-source">@SourceText(selected)</dd></div>
-                            @if (selected.EvidenceSource is { } evidenceSource)
-                            {
-                                <div><dt>Project source</dt><dd data-testid="artifact-explorer-evidence-source">@evidenceSource</dd></div>
-                                @if (selected.EvidenceImportedAt is { } importedAt)
-                                {
-                                    <div><dt>Imported</dt><dd>@importedAt.ToLocalTime().ToString("d MMM yyyy")</dd></div>
-                                }
-                            }
-                            @if (selected.Revision is { } revision)
-                            {
-                                <div><dt>Revision</dt><dd>@revision@(selected.RevisionCount > 1 ? $" of {selected.RevisionCount}" : "")</dd></div>
-                            }
-                            @if (_state.Resolution is { } resolution)
-                            {
-                                <div><dt>Resolution</dt><dd>@resolution</dd></div>
-                            }
-                        </dl>
-                        <span class="axh-badges">@Badges(selected)@TechnicalReasonBadge</span>
-                        <div class="axh-context-actions">
-                            @if (_state.Artifacts.Count > 1)
-                            {
-                                var selectorLabel = $"{_state.Artifacts.Count} {Label} artifacts{(_state.PackSummary is not null ? " for this feature" : _state.ModuleLabel is { } m ? $" in {m}" : "")}";
-                                <label class="axh-select-label" for="@($"{_id}-select")">@selectorLabel</label>
-                                @* 2026-12-06: the shared specification combobox, listing this role's documents (Kind Document; English). *@
-                                <BirkNext.Web.Components.SpecificationCombobox Id="@($"{_id}-select")" TestId="artifact-explorer-selector" Appearance="inline" AriaLabel="@selectorLabel"
-                                    Kind="BirkNext.Web.Components.SpecificationCombobox.Kinds.Document" Value="@selected.Id"
-                                    Items="@([.. _state.Artifacts.Select(artifact => new BirkNext.Web.Components.SpecificationCombobox.Choice(artifact.Id, OptionText(artifact), artifact.DocumentIdentity))])"
-                                    ValueChanged="@(v => OnSelectorChanged(new ChangeEventArgs { Value = v }))" />
-                            }
-                            <button type="button" class="btn-secondary btn-small" aria-expanded="@(_importOpen ? "true" : "false")"
-                                    data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">
-                                Add a @Label.ToLowerInvariant() manually
-                            </button>
-                        </div>
-                    </details>
-                </div>
-                break;
+                </ul>
+                <div class="axh-actions">@ImportOnlyToggle(ButtonVariant.Secondary)</div>
+            </Card>
         }
+    };
 
-        @if (_saveWarning is not null)
+    // ── The loaded artifact: the compact source line and the details ─────────────────────────────────────────────────────────────
+
+    private RenderFragment LoadedSourceLine => __builder =>
+    {
+        if (Selected is not { } selected) return;
+        var others = _state!.Artifacts.Count - 1;
+        @* Tester view first: what this document is (feature title), where it belongs (module · feature), that it is the primary document.
+           Provenance (file, path, source, revision, scope), the document switch and manual import are under Details. *@
+        <div class="axh-context axh-context-main" data-testid="artifact-explorer-context">
+            <Tag Text="@Label" Icon="@RoleIcon" Variant="TagVariant.Outline" />
+            <strong class="axh-name" data-testid="artifact-explorer-name">@selected.DisplayName</strong>
+            <span class="axh-context-line" data-testid="artifact-explorer-summary">@ContextLine(selected)</span>
+            @ReasonBadge
+            @if (AvailabilityText is { } availability)
+            {
+                <Tag Text="@availability" data-testid="artifact-explorer-availability" />
+            }
+            else if (others > 0)
+            {
+                <Tag Text="@OthersText(others)" data-testid="artifact-explorer-supporting" />
+            }
+        </div>
+    };
+
+    private RenderFragment LoadedDetails => __builder =>
+    {
+        if (Selected is not { } selected) return;
+        <Details Summary="Details" SummaryAriaLabel="@($"Details of the {Label} document")" Class="axh-details" data-testid="artifact-explorer-details">
+            <dl class="axh-meta">
+                @if (_state!.HasProject)
+                {
+                    <div><dt>Project</dt><dd data-testid="artifact-explorer-project">@WorkspaceName</dd></div>
+                }
+                @if (_state.ModuleLabel is { } moduleLabel)
+                {
+                    <div><dt>Module</dt><dd data-testid="artifact-explorer-module">@moduleLabel</dd></div>
+                }
+                @if (_state.PackSummary is { } viewedPack)
+                {
+                    <div><dt>Pack</dt><dd data-testid="artifact-explorer-pack">@viewedPack.DisplayName@(viewedPack.DisplayName != viewedPack.Pack ? $" ({viewedPack.Pack})" : "")</dd></div>
+                    <div><dt>Scope</dt><dd data-testid="artifact-explorer-scope">@ArtifactPacks.ScopeLabel(selected)</dd></div>
+                }
+                <div><dt>File</dt><dd data-testid="artifact-explorer-file">@selected.FileName</dd></div>
+                @if (!string.IsNullOrWhiteSpace(selected.SourcePath) && selected.SourcePath != selected.FileName)
+                {
+                    <div><dt>Path</dt><dd data-testid="artifact-explorer-path">@selected.SourcePath</dd></div>
+                }
+                <div><dt>Source</dt><dd data-testid="artifact-explorer-source">@SourceText(selected)</dd></div>
+                @if (selected.EvidenceSource is { } evidenceSource)
+                {
+                    <div><dt>Project source</dt><dd data-testid="artifact-explorer-evidence-source">@evidenceSource</dd></div>
+                    @if (selected.EvidenceImportedAt is { } importedAt)
+                    {
+                        <div><dt>Imported</dt><dd>@importedAt.ToLocalTime().ToString("d MMM yyyy")</dd></div>
+                    }
+                }
+                @if (selected.Revision is { } revision)
+                {
+                    <div><dt>Revision</dt><dd>@revision@(selected.RevisionCount > 1 ? $" of {selected.RevisionCount}" : "")</dd></div>
+                }
+                @if (_state.Resolution is { } resolution)
+                {
+                    <div><dt>Resolution</dt><dd>@resolution</dd></div>
+                }
+            </dl>
+            <span class="axh-roles">@Badges(selected)@TechnicalReasonBadge</span>
+            <div class="axh-context-actions">
+                @if (_state.Artifacts.Count > 1)
+                {
+                    var selectorLabel = $"{_state.Artifacts.Count} {Label} artifacts{(_state.PackSummary is not null ? " for this feature" : _state.ModuleLabel is { } m ? $" in {m}" : "")}";
+                    <label class="axh-select-label" for="@($"{_id}-select")">@selectorLabel</label>
+                    @* 2026-12-06: the shared specification combobox, listing this role's documents (Kind Document; English). *@
+                    <BirkNext.Web.Components.SpecificationCombobox Id="@($"{_id}-select")" TestId="artifact-explorer-selector" Appearance="inline" AriaLabel="@selectorLabel"
+                        Kind="BirkNext.Web.Components.SpecificationCombobox.Kinds.Document" Value="@selected.Id"
+                        Items="@([.. _state.Artifacts.Select(artifact => new BirkNext.Web.Components.SpecificationCombobox.Choice(artifact.Id, OptionText(artifact), artifact.DocumentIdentity))])"
+                        ValueChanged="@(v => OnSelectorChanged(new ChangeEventArgs { Value = v }))" />
+                }
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Pressed="@_importOpen" Title="Add one document of this kind to the workspace (paste or file)"
+                        aria-expanded="@(_importOpen ? "true" : "false")" data-testid="artifact-explorer-import-toggle" OnClick="ToggleImport">
+                    Add a @Label.ToLowerInvariant() manually
+                </Button>
+            </div>
+        </Details>
+    };
+
+    private RenderFragment NoticeContent => __builder =>
+    {
+        if (_saveWarning is not null)
         {
-            <p class="axh-notice" role="alert" data-testid="artifact-explorer-save-warning">@_saveWarning</p>
+            <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="artifact-explorer-save-warning">@_saveWarning</Alert>
         }
-
-        @if (_suggestedRole is { } suggested)
+        if (_suggestedRole is { } suggested)
         {
-            <p class="axh-notice" role="status" data-testid="artifact-explorer-role-warning">
-                The imported document looks like a @ArtifactExplorerRoles.Label(suggested) artifact. It was added as a @Label artifact
-                as you chose; import it in the @ArtifactExplorerRoles.Label(suggested) explorer if that was not intended.
-            </p>
+            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="artifact-explorer-role-warning">
+                The imported document looks like a @ArtifactExplorerRoles.Label(suggested) artifact. It was added as a @Label artifact as you chose.
+            </Alert>
         }
-
-        @if (_importOpen && _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable))
+        if (_importOpen && _state is not null && _state.Status is not (ExplorerArtifactStatus.Error or ExplorerArtifactStatus.ProjectUnavailable))
         {
             <ArtifactImportPanel Role="Role" WorkspaceLabel="@WorkspaceLabel" OnImported="OnImportedAsync" OnCancel="ToggleImport" />
         }
-
-        @if (_state.Status == ExplorerArtifactStatus.Loaded && ChildContent is not null)
-        {
-            @ChildContent(_state)
-        }
-    }
-</section>
+    };
+}
 
 @code {
     [Parameter, EditorRequired] public WorkspaceArtifactType Role { get; set; }
@@ -528,7 +566,6 @@
     private string Label => ArtifactExplorerRoles.Label(Role);
     /// <summary>The role as a tester names one document of it: "specification", "plan", "task list", "data model".</summary>
     private string Noun => Role == WorkspaceArtifactType.Tasks ? "task list" : Label.ToLowerInvariant();
-    private string Icon => ArtifactExplorerRoles.Icon(Role);
     private string StatusKey => _state is null ? "Loading" : _state.Status.ToString();
     // Same canonical content fingerprint used by every role parser. This is an opaque identity, not source text or path.
     private string? DocumentIdentity => _state is { Status: ExplorerArtifactStatus.Loaded, Content: { } content }
@@ -836,18 +873,18 @@
 
     private RenderFragment Badges(ExplorerArtifact artifact) => __builder =>
     {
-        <span class="axh-badge axh-badge-source">@(artifact.Source == ExplorerArtifactSource.SampleProject ? "Demo Project" : "Imported")</span>
+        <Tag Text="@(artifact.Source == ExplorerArtifactSource.SampleProject ? "Demo Project" : "Imported")" Class="axh-source-tag" />
         if (artifact.IsAuthoritative)
         {
-            <span class="axh-badge axh-badge-authority" data-testid="artifact-explorer-authoritative">Authoritative · @artifact.Authority</span>
+            <Tag Text="@($"Authoritative · {artifact.Authority}")" Color="UiColor.Success" data-testid="artifact-explorer-authoritative" />
         }
         else if (artifact.Authority is not ("Unknown" or ""))
         {
-            <span class="axh-badge">@artifact.Authority</span>
+            <Tag Text="@artifact.Authority" />
         }
         if (artifact.Currentness != ExplorerArtifactCurrentness.Current)
         {
-            <span class="axh-badge axh-badge-stale" data-testid="artifact-explorer-currentness">@artifact.Currentness</span>
+            <Tag Text="@artifact.Currentness.ToString()" Color="UiColor.Warning" data-testid="artifact-explorer-currentness" />
         }
     };
 
@@ -862,7 +899,7 @@
         };
         if (text is not null)
         {
-            <span class="axh-badge axh-badge-reason" data-testid="artifact-explorer-primary">@text</span>
+            <Tag Text="@text" Color="UiColor.Info" data-testid="artifact-explorer-primary" />
         }
     };
 
@@ -880,7 +917,7 @@
         };
         if (text is not null)
         {
-            <span class="axh-badge axh-badge-reason" data-testid="artifact-explorer-reason">@text</span>
+            <Tag Text="@text" Color="UiColor.Info" data-testid="artifact-explorer-reason" />
         }
     };
 

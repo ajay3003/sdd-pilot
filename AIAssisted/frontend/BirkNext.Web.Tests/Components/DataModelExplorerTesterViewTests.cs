@@ -294,7 +294,7 @@ public sealed class DataModelExplorerTesterViewTests : BunitContext
         var document = _parser.Parse(Feature);
         var cut = Render<DataModelExplorerPanel>(p => p.Add(x => x.ParsedDataModel, document));
         cut.Find("[data-testid=dme-tab-overview]").GetAttribute("aria-selected").Should().Be("true");
-        cut.FindAll(".dme-tab").Select(t => t.TextContent.Trim().Split(' ')[0]).Should().StartWith(["Overview", "Data", "Relationships", "Reference", "Traceability", "Findings"]);
+        cut.FindAll(".dme-tab-bar [role=tab]").Select(t => t.GetAttribute("data-key")).Should().StartWith(["overview", "model", "relationships", "reference", "traceability", "findings"]);
         cut.Find("[data-testid=dme-sum-structures]").TextContent.Should().Be("5");
         cut.Find("[data-testid=dme-sum-unknown]").TextContent.Should().Be("1");
         if (document.FindingCount == 0)

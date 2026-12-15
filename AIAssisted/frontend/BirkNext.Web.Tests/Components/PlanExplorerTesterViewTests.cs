@@ -110,7 +110,7 @@ public class PlanExplorerTesterViewTests : BunitContext
 
         var cut = Render<PlanExplorerPanel>(p => p.Add(x => x.ParsedPlan, plan).Add(x => x.InitialView, "complexity"));
         cut.Find("[data-testid=pe-complexity-derived]").TextContent.Should().Contain("BirkNext-derived complexity signals — not authored Plan statements");
-        cut.FindAll(".pe-complexity-badge").Should().OnlyContain(b => b.TextContent.StartsWith("Derived · "));
+        cut.FindAll(".pe-complexity-level").Should().OnlyContain(b => b.TextContent.StartsWith("Derived · "));
     }
 
     [Fact]

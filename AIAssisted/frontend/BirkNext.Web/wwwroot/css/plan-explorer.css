@@ -174,18 +174,8 @@
     border-bottom: 1px solid var(--clr-border-subtle);
 }
 
-.pe-search {
-    flex: 1;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.875rem;
-    border: 1px solid var(--clr-border-input);
-    border-radius: var(--radius-md);
-    background: var(--clr-surface-white);
-    color: var(--clr-text-body);
-    outline: none;
-    transition: border-color var(--transition), box-shadow var(--transition);
-}
-.pe-search:focus { border-color: var(--clr-primary-focus); box-shadow: 0 0 0 3px var(--clr-primary-ring); }
+/* The kit SearchInput (label wrapper) fills the bar; the kit styles the input itself. */
+.pe-search { flex: 1; min-width: 0; }
 
 .pe-search-clear { font-size: 1.1rem; color: var(--clr-text-subtle); cursor: pointer; }
 .pe-search-clear:hover { color: var(--clr-text-body); }
@@ -199,20 +189,6 @@
     border-bottom: 1px solid var(--clr-border-subtle);
 }
 
-.pe-filter-chip {
-    padding: 0.25rem 0.7rem;
-    font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--clr-text-subtle);
-    background: var(--clr-surface-white);
-    border: 1px solid var(--clr-border);
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-    transition: background var(--transition), color var(--transition), border-color var(--transition);
-    white-space: nowrap;
-}
-.pe-filter-chip:hover { border-color: var(--clr-border-hover); color: var(--clr-text-body); }
-.pe-filter-chip.is-active { background: var(--clr-primary); color: white; border-color: var(--clr-primary); }
 
 .pe-fc-critical.is-active { background: #dc2626; border-color: #dc2626; }
 .pe-fc-high.is-active     { background: #ea580c; border-color: #ea580c; }
@@ -359,7 +335,6 @@
 
 .pe-dep-name  { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
 .pe-dep-version { font-family: monospace; font-size: 0.75rem; color: var(--clr-text-subtle); }
-.pe-dep-badge { font-size: 0.68rem; font-weight: 600; padding: 0.1rem 0.35rem; background: var(--clr-surface); border: 1px solid var(--clr-border); border-radius: var(--radius-sm); color: var(--clr-text-subtle); }
 
 .pe-ms-title { font-weight: 500; flex: 1; }
 .pe-ms-date  { font-size: 0.75rem; color: var(--clr-text-subtle); white-space: nowrap; }
@@ -631,21 +606,6 @@
 
 .pe-risk-header-left { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; flex-wrap: wrap; }
 
-.pe-severity-badge {
-    display: inline-block;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.45rem;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.pe-badge-critical { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
-.pe-badge-high     { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
-.pe-badge-medium   { background: var(--clr-warning-bg); color: var(--clr-warning); border: 1px solid var(--clr-warning-border); }
-.pe-badge-low      { background: var(--clr-success-bg); color: var(--clr-success); border: 1px solid var(--clr-success-border); }
 
 .pe-risk-title { font-size: 0.875rem; font-weight: 600; color: var(--clr-text-heading); flex: 1; }
 .pe-risk-area  { font-size: 0.72rem; color: var(--clr-text-subtle); white-space: nowrap; background: var(--clr-surface); padding: 0.1rem 0.35rem; border-radius: var(--radius-sm); border: 1px solid var(--clr-border); }
@@ -719,20 +679,6 @@
 .pe-complexity-header:hover { background: var(--clr-surface); }
 .pe-complexity-header-left { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; }
 
-.pe-complexity-badge {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.45rem;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.pe-cbadge-veryhigh { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
-.pe-cbadge-high     { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
-.pe-cbadge-medium   { background: #f8fafc; color: #334155; border: 1px solid #e2e8f0; }
-.pe-cbadge-low      { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
 
 .pe-complexity-area { font-size: 0.9rem; font-weight: 600; color: var(--clr-text-heading); flex: 1; }
 
@@ -794,36 +740,9 @@
 .pe-check-header-left  { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; }
 .pe-check-header-right { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 
-.pe-rule-id-badge {
-    display: inline-block;
-    font-size: 0.7rem;
-    font-weight: 700;
-    font-family: monospace;
-    letter-spacing: 0.05em;
-    padding: 0.15rem 0.45rem;
-    background: var(--clr-badge-req-bg);
-    color: var(--clr-badge-req-text);
-    border: 1px solid #bfdbfe;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
 
 .pe-check-title { font-size: 0.875rem; font-weight: 600; color: var(--clr-text-heading); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.pe-check-status-badge {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.45rem;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-}
-.pe-check-badge-noncompliant,
-.pe-check-badge-review,
-.pe-check-badge-compliant,
-.pe-check-badge-na           { background: var(--clr-surface); color: var(--clr-text-subtle); border: 1px solid var(--clr-border); }
 
 .pe-check-body {
     padding: 0.75rem 1rem 1rem;
@@ -960,23 +879,7 @@
 .pe-ctype-complexityjustif { border-left-color: #d97706; }
 .pe-ctype-noviolation      { border-left-color: var(--clr-success); }
 
-.pe-constraint-type-badge {
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding: 0.15rem 0.45rem;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-    flex-shrink: 0;
-    margin-top: 0.05rem;
-}
 
-.pe-cbadge-constraint       { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
-.pe-cbadge-performancegoal  { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
-.pe-cbadge-scalescope       { background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; }
-.pe-cbadge-complexityjustif { background: var(--clr-warning-bg); color: var(--clr-warning); border: 1px solid var(--clr-warning-border); }
-.pe-cbadge-noviolation      { background: var(--clr-success-bg); color: var(--clr-success); border: 1px solid var(--clr-success-border); }
 
 .pe-constraint-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .pe-constraint-title { font-size: 0.875rem; font-weight: 600; color: var(--clr-text-heading); }
@@ -1185,19 +1088,6 @@
     border-radius: var(--radius-lg);
 }
 
-.pe-framework-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #1d4ed8; /* 4.5:1 on the light blue chip; --clr-primary gave 4.2:1 */
-    background: var(--clr-badge-req-bg);
-    border: 1px solid #bfdbfe;
-    border-radius: var(--radius-pill);
-    white-space: nowrap;
-}
 
 .pe-testing-section {
     background: var(--clr-surface-white);
@@ -1321,7 +1211,6 @@
 .pe-severity-header-unrated { color: #475569; border-bottom-color: #e2e8f0; }
 .pe-dot-unrated { background: #94a3b8; }
 .pe-risk-unrated { border-left-color: #94a3b8; }
-.pe-badge-unrated { background: #f8fafc; color: #334155; border: 1px solid #e2e8f0; }
 
 /* Complexity filter: one neutral active style; the level is in the text. */
 .pe-fc-cx.is-active { background: #334155; border-color: #334155; }
@@ -1359,3 +1248,8 @@
 /* V12 (2026-11-27, APP-8): the clear control is a real button (keyboard-reachable), styled as before. */
 button.pe-search-clear { background: none; border: 0; padding: 0 .25rem; line-height: 1; cursor: pointer; }
 button.pe-search-clear:focus-visible { outline: 2px solid var(--clr-primary, #2563eb); outline-offset: 1px; border-radius: 2px; }
+
+/* Expand headers are kit Plain buttons: the label fills the header, the title group on the left and the chevron on the right. */
+.pe-expand-header { width: 100%; text-align: left; }
+.pe-expand-header > .ui-btn-label { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex: 1; min-width: 0; }
+.pe-header-end { display: flex; align-items: center; gap: 0.5rem; }

@@ -82,7 +82,7 @@ public sealed class ExplorerSourceSelectionTests : BunitContext
     {
         var cut = Render<PlanExplorer>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=artifact-explorer-empty]"));
-        cut.Find(".axh-title").TextContent.Should().Contain("No Plan artifact was detected in the selected source: Tiltak 2 - Sikkert digitalt økosystem");
+        cut.Find(".ui-empty-title").TextContent.Should().Contain("No Plan artifact was detected in the selected source: Tiltak 2 - Sikkert digitalt økosystem");
         // View and source are separate controls: the source list appears only in Single source view and never offers the project as a source.
         cut.FindAll("[data-testid=artifact-explorer-source-selector]").Should().BeEmpty("Project view is the default");
         cut.Find("[data-testid=artifact-explorer-view-project]").GetAttribute("aria-pressed").Should().Be("true");

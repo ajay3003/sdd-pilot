@@ -13,11 +13,8 @@
 
 /* ── PRIMARY ACTION BUTTON ─────────────────────────── */
 
-/* Base primary button (used by all three explorers as .ce-build-btn, .pe-build-btn, .te-build-btn) */
-.btn-primary,
-.ce-build-btn,
-.pe-build-btn,
-.te-build-btn {
+/* Base primary button (the explorers now use the kit Button) */
+.btn-primary {
     padding: 0.6rem 1.5rem;
     font-size: 0.9rem;
     font-weight: 600;
@@ -29,34 +26,18 @@
     transition: background var(--transition);
 }
 
-.te-build-btn {
-    font-size: 0.875rem;
-    padding: 0.55rem 1.5rem;
-    margin-top: 0.25rem;
-    transition: background 0.15s, opacity 0.15s;
-}
-
-.btn-primary:hover:not(:disabled),
-.ce-build-btn:hover:not(:disabled),
-.pe-build-btn:hover:not(:disabled),
-.te-build-btn:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
     background: var(--clr-primary-hover);
 }
 
-.btn-primary:disabled,
-.ce-build-btn:disabled,
-.pe-build-btn:disabled,
-.te-build-btn:disabled {
+.btn-primary:disabled {
     opacity: 0.45;
     cursor: not-allowed;
 }
 
 /* ── CLEAR/SECONDARY BUTTON ─────────────────────────── */
 
-.btn-clear,
-.ce-clear-btn,
-.pe-clear-btn,
-.te-clear-btn {
+.btn-clear {
     font-size: 0.75rem;
     color: var(--clr-text-subtle);
     background: none;
@@ -66,10 +47,7 @@
     transition: color var(--transition);
 }
 
-.btn-clear:hover,
-.ce-clear-btn:hover,
-.pe-clear-btn:hover,
-.te-clear-btn:hover {
+.btn-clear:hover {
     color: var(--clr-danger);
 }
 
@@ -127,10 +105,7 @@
     max-width: 100%;
 }
 
-.view-toggle-btn,
-.ce-view-btn,
-.pe-view-btn,
-.te-view-btn {
+.view-toggle-btn {
     padding: 0.3rem 0.75rem;
     font-size: 0.8rem;
     font-weight: 500;
@@ -143,18 +118,12 @@
     white-space: nowrap;
 }
 
-.view-toggle-btn:hover,
-.ce-view-btn:hover,
-.pe-view-btn:hover,
-.te-view-btn:hover {
+.view-toggle-btn:hover {
     background: var(--clr-surface-white);
     color: var(--clr-text-body);
 }
 
-.view-toggle-btn.is-active,
-.ce-view-btn.is-active,
-.pe-view-btn.is-active,
-.te-view-btn.is-active {
+.view-toggle-btn.is-active {
     background: var(--clr-surface-white);
     color: var(--clr-primary);
     font-weight: 600;

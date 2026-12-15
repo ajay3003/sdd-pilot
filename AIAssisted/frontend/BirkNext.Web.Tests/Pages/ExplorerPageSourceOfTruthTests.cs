@@ -86,9 +86,9 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
             // No project and no document: the project ZIP is the primary way in; a single-role import is the advanced path.
             var empty = cut.Find("[data-testid='artifact-explorer-empty']");
             empty.GetAttribute("data-state").Should().Be("NoWorkspace");
-            empty.QuerySelector("h2")!.TextContent.Should().Be("No project is currently loaded");
-            empty.QuerySelector("a.btn-primary")!.GetAttribute("href").Should().Be("project-import");
-            empty.QuerySelector("a.btn-primary")!.TextContent.Should().Be("Open Prosjektkilder");
+            empty.QuerySelector(".ui-empty-title")!.TextContent.Should().Be("No project is currently loaded");
+            empty.QuerySelector("[data-testid='artifact-explorer-import-project']")!.GetAttribute("href").Should().Be("project-import");
+            empty.QuerySelector("[data-testid='artifact-explorer-import-project']")!.TextContent.Should().Be("Open Prosjektkilder");
             empty.QuerySelector("a[href='demo-projects']")!.TextContent.Should().Be("Open a Demo Project");
             empty.QuerySelector("[data-testid='artifact-explorer-import-toggle']")!.TextContent.Trim().Should().Be($"Import {label.ToLowerInvariant()} only");
             cut.Markup.Should().NotContain($"No {label} artifact is loaded");
@@ -107,7 +107,7 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            cut.Find("[data-testid='artifact-explorer-empty'] h2").TextContent.Should().Be("No Constitution artifact was detected in project a");
+            cut.Find("[data-testid='artifact-explorer-empty'] .ui-empty-title").TextContent.Should().Be("No Constitution artifact was detected in project a");
             cut.Markup.Should().NotContain("No Sample Project selected");
         });
     }
@@ -137,7 +137,7 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid='artifact-explorer-empty']"));
 
         cut.Find("[data-testid='artifact-explorer-import-toggle']").Click();
-        cut.Find("label[for$='-text']").TextContent.Should().Be("Plan content");
+        cut.FindAll("[data-testid='artifact-import-panel'] .ui-text-label").Select(l => l.TextContent.Trim()).Should().Contain("Plan content");
         cut.Find("[data-testid='artifact-import-name']").Change("implementation-roadmap.md");
         cut.Find("[data-testid='artifact-import-text']").Input("# Implementation Roadmap\n\n## Summary\nShip it.\n");
         cut.Find("[data-testid='artifact-import-panel']").Submit();
@@ -327,7 +327,7 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
         {
             var empty = cut.Find("[data-testid='artifact-explorer-empty']");
             empty.GetAttribute("data-state").Should().Be("RoleUnavailable");
-            empty.QuerySelector("h2")!.TextContent.Should().Be("No Constitution artifact was detected in the selected source: shop");
+            empty.QuerySelector(".ui-empty-title")!.TextContent.Should().Be("No Constitution artifact was detected in the selected source: shop");
             cut.Find("[data-testid='artifact-explorer-review-artifacts']").GetAttribute("href").Should().Be("project-import");
             empty.QuerySelectorAll("a[href='demo-projects']").Should().BeEmpty();
             cut.Find("[data-testid='artifact-explorer-import-toggle']").TextContent.Trim().Should().Be("Import constitution only");
@@ -396,7 +396,7 @@ public sealed class ExplorerPageSourceOfTruthTests : BunitContext
         {
             var empty = cut.Find("[data-testid='artifact-explorer-empty']");
             empty.GetAttribute("data-state").Should().Be("RoleUnavailable");
-            empty.QuerySelector("h2")!.TextContent.Should().Be("No Plan artifact was detected in the current workspace");
+            empty.QuerySelector(".ui-empty-title")!.TextContent.Should().Be("No Plan artifact was detected in the current workspace");
             cut.FindAll("[data-testid='artifact-explorer-review-artifacts']").Should().BeEmpty("a manual workspace has no project page to review");
         });
     }

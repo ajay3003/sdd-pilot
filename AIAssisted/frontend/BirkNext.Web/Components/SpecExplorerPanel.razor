@@ -2,29 +2,15 @@
 @using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using System.Text.RegularExpressions
+@inject IJSRuntime JS
 
 <div class="se-panel">
 
     @if (_tree is null)
     {
-        @if (IsEmbeddedInReview)
-        {
-            <!-- ── Embedded: no spec or candidates available ───────────────── -->
-            <div class="se-no-spec-notice">
-                <div class="se-empty-icon" aria-hidden="true">🌳</div>
-                <h3 class="se-empty-title">Spec Explorer</h3>
-                <p class="se-empty-desc">No active review session found.</p>
-            </div>
-        }
-        else
-        {
-            <!-- ── Empty state: no specification available ──────────────────── -->
-            <div class="se-no-spec-notice">
-                <div class="se-empty-icon" aria-hidden="true">🌳</div>
-                <h3 class="se-empty-title">Spec Explorer</h3>
-                <p class="se-empty-desc">No specification is available.</p>
-            </div>
-        }
+        @* Embedded: no active review session; standalone: no specification. *@
+        <EmptyState Class="se-no-spec-notice" Icon="IconName.Branching" Title="Spec Explorer"
+                    Message="@(IsEmbeddedInReview ? "No active review session found." : "No specification is available.")" />
     }
     else
     {
@@ -37,12 +23,10 @@
             </div>
             <div class="se-header-right">
                 <div class="se-view-toggle" role="group" aria-label="View mode">
-                    <button type="button" class='se-view-btn @(!_isMapView ? "is-active" : "")' aria-pressed="@(!_isMapView ? "true" : "false")" @onclick='() => _isMapView = false'>
-                        Tree View
-                    </button>
-                    <button type="button" class='se-view-btn @(_isMapView ? "is-active" : "")' aria-pressed="@(_isMapView ? "true" : "false")" @onclick='() => _isMapView = true'>
-                        Structure Map
-                    </button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="@(!_isMapView ? "se-view-btn is-active" : "se-view-btn")" Pressed="@(!_isMapView)"
+                            OnClick="@(() => _isMapView = false)">Tree View</Button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="@(_isMapView ? "se-view-btn is-active" : "se-view-btn")" Pressed="@_isMapView"
+                            OnClick="@(() => _isMapView = true)">Structure Map</Button>
                 </div>
             </div>
         </div>
@@ -59,34 +43,30 @@
         <!-- Controls bar -->
         <div class="se-controls">
             <div class="se-search-wrap">
-                <input type="search"
-                       class="se-search"
-                       placeholder="Search requirements, scenarios, IDs or text"
-                       value="@_searchQuery"
-                       @oninput="HandleSearchInput"
-                       aria-label="Search spec explorer" />
+                <SearchInput Class="se-search" Label="Search spec explorer" Placeholder="Search requirements, scenarios, IDs or text"
+                             Value="@_searchQuery" ValueChanged="HandleSearchInput" aria-label="Search spec explorer" />
                 @if (!string.IsNullOrWhiteSpace(_searchQuery))
                 {
                     var matchCount = _flatCache.Count(r => r.IsMatch);
                     <span class="se-search-count">@matchCount match@(matchCount != 1 ? "es" : "")</span>
                 }
             </div>
-            <button class="se-ctrl-btn" @onclick="ExpandAll">Expand All</button>
-            <button class="se-ctrl-btn" @onclick="CollapseAll">Collapse All</button>
+            <Button Size="UiSize.Sm" Class="se-ctrl-btn" OnClick="ExpandAll">Expand All</Button>
+            <Button Size="UiSize.Sm" Class="se-ctrl-btn" OnClick="CollapseAll">Collapse All</Button>
             @if (_hiddenCount > 0)
             {
-                <button class="se-ctrl-btn se-ctrl-show-hidden" @onclick="ShowAllHidden" title="Restore all hidden nodes">
+                <Button Size="UiSize.Sm" Class="se-ctrl-btn se-ctrl-show-hidden" OnClick="ShowAllHidden" Title="Restore all hidden nodes">
                     Show Hidden (@_hiddenCount)
-                </button>
+                </Button>
             }
         </div>
 
         <!-- Main layout: tree/map + details panel -->
         <div class="se-main @(_selectedNodeId is not null ? "has-details" : "")">
 
-            <div class="@(_isMapView ? "se-map" : "se-tree")" role="tree">
-                @if (_flatCache.Count == 0)
-                {
+            @if (_flatCache.Count == 0)
+            {
+                <div class="@(_isMapView ? "se-map" : "se-tree")">
                     <div class="se-no-results">
                         @if (!string.IsNullOrWhiteSpace(_searchQuery))
                         {
@@ -101,118 +81,96 @@
                             <span>No results.</span>
                         }
                     </div>
-                }
-                else
-                {
+                </div>
+            }
+            else
+            {
+                @* The kit tree, one flat row per visible node (Level gives the indent). The row keeps the roving tabindex, the click that opens the
+                   focus view and the arrow-key navigation; the kit chevron expands and collapses (its click is not also a row selection). *@
+                var tabStopId = _selectedNodeId is not null && _flatCache.Any(r => r.Node.Id == _selectedNodeId) ? _selectedNodeId : _flatCache[0].Node.Id;
+                <Tree Label="Specification structure" Class="@(_isMapView ? "se-map" : "se-tree")">
                     @foreach (var (node, depth, isMatch) in _flatCache)
                     {
                         var hasChildren = node.Children.Count > 0;
                         var isExpanded = _expandedIds.Contains(node.Id);
                         var isSelected = _selectedNodeId == node.Id;
                         var isHeading = node.HeadingLevel > 0;
-                        var reqDetail = !isHeading ? GetRequirementDetail(node) : null;
+                        var rowNode = node;
 
-                        <div class="se-row @(isSelected ? "is-selected" : "") @(isMatch ? "is-match" : "") @(isHeading ? "is-heading" : "is-item") @(_isMapView ? "se-row-map" : "")"
-                             data-birknext-projection-id="@(node.Provenance?.ProjectionId)"
-                             data-birknext-projection-kind="@(node.Provenance?.ProjectionKind)"
-                             style="padding-left: @(depth * (_isMapView ? 24 : 16) + 6)px"
-                             role="treeitem"
-                             aria-selected="@isSelected.ToString().ToLower()"
-                             aria-expanded="@((hasChildren && isExpanded).ToString().ToLower())"
-                             tabindex="@(isSelected ? 0 : -1)"
-                             @ref="_treeItemRefs[node.Id]"
-                             @onclick="() => HandleNodeClick(node)"
-                             @onkeypress="@(e => HandleTreeKeyDown(e, node))">
-
-                            <span class="se-expand-cell">
-                                @if (hasChildren)
-                                {
-                                    <button class="se-expand-btn"
-                                            aria-label="@(isExpanded ? "Collapse" : "Expand")"
-                                            @onclick:stopPropagation="true"
-                                            @onclick="() => ToggleExpand(node.Id)">
-                                        @(isExpanded ? "▼" : "▶")
-                                    </button>
-                                }
-                                else
-                                {
-                                    <span class="se-expand-leaf">•</span>
-                                }
-                            </span>
-
-                            <span class="se-node-icon" aria-hidden="true">@GetIcon(node.NodeType, node.HeadingLevel)</span>
-
-                            <span class="se-node-title" title="@node.Title">
-                                @node.Title
-                                @if (node.SpecItemId is not null)
-                                {
-                                    <span class="se-spec-id" title="@GetSpecIdTitle(node.SpecItemId)">@node.SpecItemId</span>
-                                }
-                            </span>
-
-                            @* Semantic section badge for headings *@
-                            @if (isHeading && node.Semantics != SectionSemantics.Generic && node.Semantics != SectionSemantics.UserStory)
-                            {
-                                <span class="se-semantic-badge se-sem-@node.Semantics.ToString().ToLower()">
-                                    @SemanticShortLabel(node.Semantics)
-                                </span>
-                            }
-
-                            @* Type badge for leaf items that have no spec-id *@
-                            @if (!isHeading && node.SpecItemId is null)
-                            {
-                                var badge = GetTypeBadge(node.NodeType);
-                                @if (badge is not null)
-                                {
-                                    <span class="se-type-badge se-tbadge-@node.NodeType.ToString().ToLower()">@badge</span>
-                                }
-                            }
-
-                            @if (node.NodeType == SpecNodeType.TableSection)
-                            {
-                                <span class="se-table-kind-badge se-tkind-@node.TableKind.ToString().ToLower()">
-                                    @TableKindLabel(node.TableKind)
-                                </span>
-                            }
-
-                            @if (node.NodeType == SpecNodeType.TableRow && node.LinkedSpecItemIds.Count > 0)
-                            {
-                                <span class="se-ref-chips">
-                                    @foreach (var rid in node.LinkedSpecItemIds.Take(3))
+                        <TreeItem @key="node.Id" Text="@node.Title" Icon="@GetIcon(node.NodeType, node.HeadingLevel)" Level="@(depth + 1)"
+                                  Expandable="@hasChildren" Expanded="@isExpanded" ExpandedChanged="@(expanded => SetExpanded(rowNode.Id, expanded))"
+                                  Selected="@isSelected" ToggleTestId="se-node-toggle"
+                                  Class="@RowClass(isSelected, isMatch, isHeading)"
+                                  id="@RowDomId(node.Id)"
+                                  tabindex="@(node.Id == tabStopId ? "0" : "-1")"
+                                  data-birknext-projection-id="@(node.Provenance?.ProjectionId)"
+                                  data-birknext-projection-kind="@(node.Provenance?.ProjectionKind)"
+                                  onclick="@(EventCallback.Factory.Create<MouseEventArgs>(this, () => HandleRowClick(rowNode)))"
+                                  onkeydown="@(EventCallback.Factory.Create<KeyboardEventArgs>(this, e => HandleTreeKeyDown(e, rowNode)))">
+                            <Content>
+                                <span class="se-node-title" title="@node.Title">
+                                    @node.Title
+                                    @if (node.SpecItemId is not null)
                                     {
-                                        <span class="se-ref-chip" title="@GetSpecIdTitle(rid)">@rid</span>
+                                        <span class="se-spec-id" title="@GetSpecIdTitle(node.SpecItemId)">@node.SpecItemId</span>
                                     }
                                 </span>
-                            }
+                            </Content>
+                            <Badges>
+                                @* Semantic section label for headings *@
+                                @if (isHeading && node.Semantics != SectionSemantics.Generic && node.Semantics != SectionSemantics.UserStory)
+                                {
+                                    <Tag Text="@SemanticShortLabel(node.Semantics)" Color="@SemanticColor(node.Semantics)" Class="se-semantic-label" />
+                                }
 
-                            @if (!isExpanded && hasChildren && node.TotalDescendants > 0)
-                            {
-                                @* All entries under the heading (sub-headings and prose included) — not a count of requirements, tests or clarifications. *@
-                                <span class="se-child-count" title="All entries under this heading, including sub-headings — the labelled counts next to it are the classified items">(@node.TotalDescendants @(node.TotalDescendants == 1 ? "item" : "items"))</span>
-                            }
+                                @* Type label for leaf items that have no spec-id *@
+                                @if (!isHeading && node.SpecItemId is null && GetTypeBadge(node.NodeType) is { } typeLabel)
+                                {
+                                    <Tag Text="@typeLabel" Color="@TypeColor(node.NodeType)" Class="se-type-label" />
+                                }
 
-                            @if (isHeading && (node.ReqCount > 0 || node.UserStoryCount > 0 || node.TestCount > 0 || node.ClarCount > 0 || node.ScCount > 0 || node.DecisionCount > 0))
-                            {
-                                <span class="se-meta-chips">
-                                    @if (node.UserStoryCount > 0) { <span class="se-meta-chip se-mc-us">User Stories (@node.UserStoryCount)</span> }
-                                    @if (node.ReqCount > 0) { <span class="se-meta-chip se-mc-req">Requirements (@node.ReqCount)</span> }
-                                    @if (node.TestCount > 0) { <span class="se-meta-chip se-mc-test">Tests (@node.TestCount)</span> }
-                                    @if (node.ScCount > 0) { <span class="se-meta-chip se-mc-sc">Success Criteria (@node.ScCount)</span> }
-                                    @if (node.ClarCount > 0) { <span class="se-meta-chip se-mc-clr">Clarifications (@node.ClarCount)</span> }
-                                    @if (node.DecisionCount > 0) { <span class="se-meta-chip se-mc-decision">Decisions (@node.DecisionCount)</span> }
+                                @if (node.NodeType == SpecNodeType.TableSection)
+                                {
+                                    <Tag Text="@TableKindLabel(node.TableKind)" Color="@TableKindColor(node.TableKind)" Class="se-table-kind" />
+                                }
+
+                                @if (node.NodeType == SpecNodeType.TableRow && node.LinkedSpecItemIds.Count > 0)
+                                {
+                                    <span class="se-ref-list">
+                                        @foreach (var rid in node.LinkedSpecItemIds.Take(3))
+                                        {
+                                            <Tag Text="@rid" Variant="TagVariant.Outline" Color="UiColor.Accent" Title="@GetSpecIdTitle(rid)" Class="se-ref" />
+                                        }
+                                    </span>
+                                }
+
+                                @if (!isExpanded && hasChildren && node.TotalDescendants > 0)
+                                {
+                                    @* All entries under the heading (sub-headings and prose included) — not a count of requirements, tests or clarifications. *@
+                                    <span class="se-child-count" title="All entries under this heading, including sub-headings — the labelled counts next to it are the classified items">(@node.TotalDescendants @(node.TotalDescendants == 1 ? "item" : "items"))</span>
+                                }
+
+                                @if (isHeading && (node.ReqCount > 0 || node.UserStoryCount > 0 || node.TestCount > 0 || node.ClarCount > 0 || node.ScCount > 0 || node.DecisionCount > 0))
+                                {
+                                    <span class="se-meta-list">
+                                        @if (node.UserStoryCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Accent" Text="@($"User Stories ({node.UserStoryCount})")" /> }
+                                        @if (node.ReqCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Info" Text="@($"Requirements ({node.ReqCount})")" /> }
+                                        @if (node.TestCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Success" Text="@($"Tests ({node.TestCount})")" /> }
+                                        @if (node.ScCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Brand1" Text="@($"Success Criteria ({node.ScCount})")" /> }
+                                        @if (node.ClarCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Warning" Text="@($"Clarifications ({node.ClarCount})")" /> }
+                                        @if (node.DecisionCount > 0) { <Tag Class="se-meta-count" Color="UiColor.Neutral" Text="@($"Decisions ({node.DecisionCount})")" /> }
+                                    </span>
+                                }
+
+                                <span class="se-hide-wrap" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="se-hide-btn" Title="Hide this node from view"
+                                            OnClick="@(() => HideNode(rowNode))">Hide</Button>
                                 </span>
-                            }
-
-                            <button class="se-hide-btn"
-                                    title="Hide this node from view"
-                                    @onclick:stopPropagation="true"
-                                    @onclick="() => HideNode(node)">
-                                Hide
-                            </button>
-                        </div>
+                            </Badges>
+                        </TreeItem>
                     }
-                }
-            </div>
+                </Tree>
+            }
 
             <!-- ── Details Panel ─────────────────────────────────────────── -->
             @if (_selectedNodeId is not null)
@@ -228,7 +186,7 @@
                     <section class="se-details" data-testid="se-focus" aria-labelledby="se-details-title">
                         <div class="se-details-header">
                             <span class="se-details-type">@NodeTypeLabel(selected.NodeType)</span>
-                            <button type="button" class="se-details-close" data-testid="se-back-to-structure" @onclick="BackToStructure">Back to structure</button>
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="se-details-close" data-testid="se-back-to-structure" OnClick="BackToStructure">Back to structure</Button>
                         </div>
 
                         <h3 id="se-details-title" class="se-details-title" tabindex="-1" @ref="_detailsTitleRef">@selected.Title</h3>
@@ -251,7 +209,7 @@
                                     <div class="se-us-owners se-summary-line" data-testid="se-user-story-ownership">
                                         @foreach (var us in selectedHealth.UserStories)
                                         {
-                                            <span class="se-us-chip">@us</span>
+                                            <Tag Text="@us" Color="UiColor.Accent" />
                                         }
                                     </div>
                                 }
@@ -278,7 +236,7 @@
                                                 <li>@test.Title</li>
                                             }
                                         </ul>
-                                        @if (selectedRequirement.LinkedTests.Count() > 5) { <button type="button" class="btn btn-link btn-sm p-0" @onclick='() => ToggleAll("tests")' data-testid="spec-tests-all">@(ShowsAll("tests") ? "Show fewer" : $"Show all {selectedRequirement.LinkedTests.Count()} linked tests")</button> }
+                                        @if (selectedRequirement.LinkedTests.Count() > 5) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick='() => ToggleAll("tests")' data-testid="spec-tests-all">@(ShowsAll("tests") ? "Show fewer" : $"Show all {selectedRequirement.LinkedTests.Count()} linked tests")</Button> }
                                     }
                                 </div>
                                 <div class="se-linked-block">
@@ -295,14 +253,13 @@
                                                 <li>@sc.Title</li>
                                             }
                                         </ul>
-                                        @if (selectedRequirement.LinkedSuccessCriteria.Count() > 5) { <button type="button" class="btn btn-link btn-sm p-0" @onclick='() => ToggleAll("criteria")' data-testid="spec-criteria-all">@(ShowsAll("criteria") ? "Show fewer" : $"Show all {selectedRequirement.LinkedSuccessCriteria.Count()} success criteria")</button> }
+                                        @if (selectedRequirement.LinkedSuccessCriteria.Count() > 5) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick='() => ToggleAll("criteria")' data-testid="spec-criteria-all">@(ShowsAll("criteria") ? "Show fewer" : $"Show all {selectedRequirement.LinkedSuccessCriteria.Count()} success criteria")</Button> }
                                     }
                                 </div>
-                                <details class="se-details-tech">
-                                    <summary>Technical details</summary>
+                                <Details Quiet Class="se-details-tech" Summary="Technical details">
                                     <div class="se-summary-line">Source heading: @selectedRequirement.SourceHeading</div>
                                     <div class="se-summary-line">Structure source: selected Specification artifact</div>
-                                </details>
+                                </Details>
                             </div>
                         }
 
@@ -319,7 +276,7 @@
                             @if (!string.IsNullOrEmpty(selected.AnswerText))
                             {
                                 <div class="se-details-section">
-                                    <div class="se-details-label">Answer <span class="se-answered" data-testid="se-clarification-answered">Answered</span></div>
+                                    <div class="se-details-label">Answer <Tag Text="Answered" Color="UiColor.Success" Class="se-answered" data-testid="se-clarification-answered" /></div>
                                     <div class="se-qa-block se-qa-answer">@selected.AnswerText</div>
                                 </div>
                             }
@@ -350,12 +307,12 @@
                             <div class="se-details-section">
                                 <div class="se-details-label">Contents</div>
                                 <div class="se-details-counts">
-                                    @if (selected.UserStoryCount > 0) { <span class="se-det-chip se-mc-us">@selected.UserStoryCount User @(selected.UserStoryCount == 1 ? "Story" : "Stories")</span> }
-                                    @if (selected.ReqCount > 0) { <span class="se-det-chip se-mc-req">@selected.ReqCount @(selected.ReqCount == 1 ? "Requirement" : "Requirements")</span> }
-                                    @if (selected.TestCount > 0) { <span class="se-det-chip se-mc-test">@selected.TestCount @(selected.TestCount == 1 ? "Test" : "Tests")</span> }
-                                    @if (selected.ClarCount > 0) { <span class="se-det-chip se-mc-clr">@selected.ClarCount @(selected.ClarCount == 1 ? "Clarification" : "Clarifications")</span> }
-                                    @if (selected.ScCount > 0) { <span class="se-det-chip se-mc-sc">@selected.ScCount @(selected.ScCount == 1 ? "Success Criterion" : "Success Criteria")</span> }
-                                    @if (selected.DecisionCount > 0) { <span class="se-det-chip se-mc-decision">@selected.DecisionCount @(selected.DecisionCount == 1 ? "Decision" : "Decisions")</span> }
+                                    @if (selected.UserStoryCount > 0) { <Tag Color="UiColor.Accent" Text="@($"{selected.UserStoryCount} User {(selected.UserStoryCount == 1 ? "Story" : "Stories")}")" /> }
+                                    @if (selected.ReqCount > 0) { <Tag Color="UiColor.Info" Text="@($"{selected.ReqCount} {(selected.ReqCount == 1 ? "Requirement" : "Requirements")}")" /> }
+                                    @if (selected.TestCount > 0) { <Tag Color="UiColor.Success" Text="@($"{selected.TestCount} {(selected.TestCount == 1 ? "Test" : "Tests")}")" /> }
+                                    @if (selected.ClarCount > 0) { <Tag Color="UiColor.Warning" Text="@($"{selected.ClarCount} {(selected.ClarCount == 1 ? "Clarification" : "Clarifications")}")" /> }
+                                    @if (selected.ScCount > 0) { <Tag Color="UiColor.Brand1" Text="@($"{selected.ScCount} {(selected.ScCount == 1 ? "Success Criterion" : "Success Criteria")}")" /> }
+                                    @if (selected.DecisionCount > 0) { <Tag Color="UiColor.Neutral" Text="@($"{selected.DecisionCount} {(selected.DecisionCount == 1 ? "Decision" : "Decisions")}")" /> }
                                 </div>
                             </div>
                         }
@@ -385,9 +342,7 @@
                         {
                             <div class="se-details-section">
                                 <div class="se-details-label">Table Type</div>
-                                <span class="se-table-kind-badge se-tkind-@selected.TableKind.ToString().ToLower()">
-                                    @TableKindLabel(selected.TableKind)
-                                </span>
+                                <Tag Text="@TableKindLabel(selected.TableKind)" Color="@TableKindColor(selected.TableKind)" Class="se-table-kind" />
                             </div>
                             @if (selected.ColumnHeaders.Count > 0)
                             {
@@ -408,14 +363,14 @@
                             {
                                 <div class="se-details-section">
                                     <div class="se-details-label">Spec References</div>
-                                    <div class="se-ref-chips" style="flex-wrap: wrap; gap: 0.3rem;">
+                                    <div class="se-ref-list se-ref-list-wrap">
                                         @foreach (var refId in allRefs.Take(12))
                                         {
-                                            <span class="se-ref-chip" title="@GetSpecIdTitle(refId)">@refId</span>
+                                            <Tag Text="@refId" Variant="TagVariant.Outline" Color="UiColor.Accent" Title="@GetSpecIdTitle(refId)" Class="se-ref" />
                                         }
                                         @if (allRefs.Count > 12)
                                         {
-                                            <span class="se-ref-chip" style="opacity:0.5">+@(allRefs.Count - 12) more</span>
+                                            <Tag Text="@($"+{allRefs.Count - 12} more")" Variant="TagVariant.Outline" Class="se-ref" />
                                         }
                                     </div>
                                 </div>
@@ -440,10 +395,10 @@
                             {
                                 <div class="se-details-section">
                                     <div class="se-details-label">Spec References</div>
-                                    <div class="se-ref-chips" style="flex-wrap: wrap; gap: 0.3rem;">
+                                    <div class="se-ref-list se-ref-list-wrap">
                                         @foreach (var refId in selected.LinkedSpecItemIds)
                                         {
-                                            <span class="se-ref-chip" title="@GetSpecIdTitle(refId)">@refId</span>
+                                            <Tag Text="@refId" Variant="TagVariant.Outline" Color="UiColor.Accent" Title="@GetSpecIdTitle(refId)" Class="se-ref" />
                                         }
                                     </div>
                                 </div>
@@ -486,7 +441,7 @@
                                     <ul class="se-details-linked">
                                         @foreach (var c in linked.Take(6))
                                         {
-                                            <li><span class="se-linked-tag se-linked-@c.Classification.ToString().ToLower()">Suggested @c.Classification.ToString().ToLowerInvariant()</span> @c.Title</li>
+                                            <li><Tag Text="@($"Suggested {c.Classification.ToString().ToLowerInvariant()}")" Color="@ClassificationColor(c.Classification)" /> @c.Title</li>
                                         }
                                         @if (linked.Count > 6)
                                         {
@@ -504,13 +459,12 @@
                             <a href="/traceability" class="se-action-link">Show linked success criteria</a>
                             <a href="/traceability" class="se-action-link">Show related user story</a>
                         </div>
-                        <details class="se-details-tech" data-testid="se-advanced-actions">
-                            <summary>More actions</summary>
+                        <Details Quiet Class="se-details-tech" Summary="More actions" data-testid="se-advanced-actions">
                             <div class="se-details-actions">
                                 <a href="/impact-analysis" class="se-action-link">Impact Analysis</a>
                                 <a href="/documentation-drift" class="se-action-link">Documentation Drift</a>
                             </div>
-                        </details>
+                        </Details>
                     </section>
                 }
             }
@@ -543,7 +497,6 @@
     private List<(SpecNode Node, int Depth, bool IsMatch)> _flatCache = [];
     private HashSet<string> _hiddenIds = [];
     private int _hiddenCount;
-    private Dictionary<string, ElementReference> _treeItemRefs = [];
 
     private sealed record SectionSummary(
         int Requirements,
@@ -644,10 +597,41 @@
         return result;
     }
 
-    private void HandleSearchInput(ChangeEventArgs e)
+    private void HandleSearchInput(string value)
     {
-        _searchQuery = e.Value?.ToString() ?? string.Empty;
+        _searchQuery = value ?? string.Empty;
         RefreshFlatCache();
+    }
+
+    // The kit chevron's click also bubbles to its row: the row ignores that one click, so expanding never opens the focus view.
+    private string? _toggledRowId;
+
+    private void SetExpanded(string id, bool expanded)
+    {
+        _toggledRowId = id;
+        if (expanded) _expandedIds.Add(id); else _expandedIds.Remove(id);
+        RefreshFlatCache();
+    }
+
+    private void HandleRowClick(SpecNode node)
+    {
+        if (_toggledRowId == node.Id) { _toggledRowId = null; return; }
+        _toggledRowId = null;
+        HandleNodeClick(node);
+    }
+
+    private static string RowDomId(string nodeId) => "se-node-" + nodeId;
+
+    private string RowClass(bool isSelected, bool isMatch, bool isHeading) => string.Join(" ", new[]
+    {
+        "se-row", isSelected ? "is-selected" : null, isMatch ? "is-match" : null, isHeading ? "is-heading" : "is-item", _isMapView ? "se-row-map" : null,
+    }.Where(c => c is not null));
+
+    /// <summary>Moves keyboard focus to a tree row (the kit row is not an element reference of this component, so it goes by its id).</summary>
+    private async Task FocusRowAsync(string nodeId)
+    {
+        try { await JS.InvokeVoidAsync("birknextFocusElement", RowDomId(nodeId)); }
+        catch (Exception) { /* moving focus is a convenience; a host without JS focus support keeps working */ }
     }
 
     private void HandleNodeClick(SpecNode node)
@@ -675,10 +659,10 @@
             _focusDetails = false;
             try { await _detailsTitleRef.FocusAsync(); } catch (Exception) { /* moving focus is a convenience; a host without JS focus support keeps working */ }
         }
-        else if (_focusRowId is { } rowId && _treeItemRefs.TryGetValue(rowId, out var row))
+        else if (_focusRowId is { } rowId)
         {
             _focusRowId = null;
-            try { await row.FocusAsync(); } catch (Exception) { /* moving focus is a convenience; a host without JS focus support keeps working */ }
+            await FocusRowAsync(rowId);
         }
     }
 
@@ -765,10 +749,7 @@
         {
             var newNode = _flatCache[newIndex].Node;
             _selectedNodeId = newNode.Id;
-            if (_treeItemRefs.TryGetValue(newNode.Id, out var elementRef))
-            {
-                await elementRef.FocusAsync();
-            }
+            await FocusRowAsync(newNode.Id);
         }
     }
 
@@ -893,30 +874,74 @@
         return null;
     }
 
-    private static string GetIcon(SpecNodeType type, int level) => type switch
+    private static IconName GetIcon(SpecNodeType type, int level) => type switch
     {
-        SpecNodeType.Module          => "📦",
-        SpecNodeType.Section         => "📂",
-        SpecNodeType.SubSection      => "📁",
-        SpecNodeType.DeepSection     => "📄",
-        SpecNodeType.Requirement     => "📋",
-        SpecNodeType.UserStory       => "📖",
-        SpecNodeType.SuccessCriterion => "🎯",
-        SpecNodeType.AcceptanceTest  => "🧪",
-        SpecNodeType.BddScenario     => "🧪",
-        SpecNodeType.Clarification   => "💬",
-        SpecNodeType.QaPair          => "💬",
-        SpecNodeType.DecisionNode    => "🗣",
-        SpecNodeType.Entity          => "🔷",
-        SpecNodeType.DomainItem      => "🔗",
-        SpecNodeType.TableSection    => "📊",
-        SpecNodeType.TableRow        => "↔",
-        SpecNodeType.Assumption      => "💡",
-        SpecNodeType.EdgeCase        => "⚠",
-        SpecNodeType.Metadata        => "ℹ",
-        SpecNodeType.ApiSurfaceItem  => "🔌",
-        SpecNodeType.StoryContext    => "📝",
-        _ => level == 1 ? "📦" : level == 2 ? "📂" : "📄",
+        SpecNodeType.Module           => IconName.Package,
+        SpecNodeType.Section          => IconName.Folder,
+        SpecNodeType.SubSection       => IconName.Folder,
+        SpecNodeType.DeepSection      => IconName.FileText,
+        SpecNodeType.Requirement      => IconName.Tasklist,
+        SpecNodeType.UserStory        => IconName.Person,
+        SpecNodeType.SuccessCriterion => IconName.CheckmarkCircle,
+        SpecNodeType.AcceptanceTest   => IconName.TestFlask,
+        SpecNodeType.BddScenario      => IconName.TestFlask,
+        SpecNodeType.Clarification    => IconName.Chat,
+        SpecNodeType.QaPair           => IconName.Chat,
+        SpecNodeType.DecisionNode     => IconName.Gavel,
+        SpecNodeType.Entity           => IconName.Database,
+        SpecNodeType.DomainItem       => IconName.Link,
+        SpecNodeType.TableSection     => IconName.Table,
+        SpecNodeType.TableRow         => IconName.ArrowRightLeft,
+        SpecNodeType.Assumption       => IconName.LightBulb,
+        SpecNodeType.EdgeCase         => IconName.ExclamationmarkTriangle,
+        SpecNodeType.Metadata         => IconName.Information,
+        SpecNodeType.ApiSurfaceItem   => IconName.PuzzlePiece,
+        SpecNodeType.StoryContext     => IconName.FileText,
+        _ => level == 1 ? IconName.Package : level == 2 ? IconName.Folder : IconName.FileText,
+    };
+
+    private static UiColor TypeColor(SpecNodeType type) => type switch
+    {
+        SpecNodeType.BddScenario      => UiColor.Success,
+        SpecNodeType.QaPair           => UiColor.Warning,
+        SpecNodeType.Clarification    => UiColor.Warning,
+        SpecNodeType.SuccessCriterion => UiColor.Brand1,
+        SpecNodeType.UserStory        => UiColor.Accent,
+        SpecNodeType.Entity           => UiColor.Info,
+        SpecNodeType.EdgeCase         => UiColor.Danger,
+        _ => UiColor.Neutral,
+    };
+
+    private static UiColor SemanticColor(SectionSemantics sem) => sem switch
+    {
+        SectionSemantics.Clarifications         => UiColor.Warning,
+        SectionSemantics.ApiSurface             => UiColor.Warning,
+        SectionSemantics.EdgeCases              => UiColor.Danger,
+        SectionSemantics.Security               => UiColor.Danger,
+        SectionSemantics.Observability          => UiColor.Info,
+        SectionSemantics.Performance            => UiColor.Info,
+        SectionSemantics.RequirementsSection    => UiColor.Info,
+        SectionSemantics.AcceptanceScenarios    => UiColor.Success,
+        SectionSemantics.SuccessCriteriaSection => UiColor.Brand1,
+        _ => UiColor.Neutral,
+    };
+
+    private static UiColor TableKindColor(TableType t) => t switch
+    {
+        TableType.RequirementMap => UiColor.Info,
+        TableType.UserStoryMap   => UiColor.Accent,
+        TableType.TestMapping    => UiColor.Success,
+        TableType.Traceability   => UiColor.Brand1,
+        TableType.ApiSpec        => UiColor.Warning,
+        TableType.DependencyMap  => UiColor.Danger,
+        _                        => UiColor.Neutral,
+    };
+
+    private static UiColor ClassificationColor(ScenarioKind kind) => kind.ToString() switch
+    {
+        "Requirement" => UiColor.Info,
+        "Test" => UiColor.Success,
+        _ => UiColor.Warning,
     };
 
     private static string? GetTypeBadge(SpecNodeType type) => type switch

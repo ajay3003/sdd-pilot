@@ -168,7 +168,7 @@ public static class ProjectionRenderBrowserVerifier
             }
             if (!expandAll) break;
         }
-        var expanders = page.Locator(".se-expand-btn[aria-label='Expand'], .te-expand-btn[aria-label='Expand']");
+        var expanders = page.Locator(".se-main [data-testid='se-node-toggle'][title='Expand'], .te-tree [data-testid='te-expand-toggle'][title='Expand']");
         for (var pass = 0; pass < 20; pass++)
         {
             var count = await expanders.CountAsync();
