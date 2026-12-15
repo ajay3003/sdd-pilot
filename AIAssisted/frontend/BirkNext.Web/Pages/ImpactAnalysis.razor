@@ -1,10 +1,341 @@
 @page "/impact-analysis"
-@using BirkNext.Web.Components
+@using BirkNext.SourceImpact
+@using BirkNext.Web.Models
+@using BirkNext.Web.Services
+@inject SourceChangeImpactApiService Api
+@inject IWorkspaceSessionService Workspace
+@inject IJSRuntime JS
+
+@* Impact Analysis (requirement and source changes together). 2026-12-15: renders through the kit ExplorerPage (it was the
+   UnifiedImpactAnalysisPanel, used only here). One import state: no imported project = NothingImported, the project's evidence could not be
+   read = Failed. The analysis inputs are chosen in the content, above «Run unified analysis» (no outside prerequisites: the run needs a
+   requirement or a snapshot pair chosen here); saved reports are the navigation, the open report is the content. Findings explain their
+   evidence; linked tests are not proof of execution. What each part means is in the user guide. *@
 <PageTitle>Impact Analysis</PageTitle>
-<UnifiedImpactAnalysisPanel RequestedBaseline="Baseline" RequestedCurrent="Current" />
+<div class="unified-impact">
+    <ExplorerPage Title="Impact Analysis" Purpose="What requirement and source changes may affect, and why."
+                  GuideHref="@UserGuideContent.Href("traceability")" TestIdPrefix="impact" Language="en"
+                  SourceProject="@(ProjectId is null ? null : ProjectDisplayName)" ImportedAt="@CurrentImport?.ImportedAt"
+                  SourceTip="@(CurrentImport is { } tip ? $"Import {tip.ImportId} · source snapshot {tip.SourceSnapshotId?.ToString() ?? "not recorded"}" : null)"
+                  Loading="@_loading" LoadingText="Loading project and source evidence …"
+                  ImportState="@ImportState" EmptyIcon="IconName.Branching" EmptyReason="NoProject"
+                  EmptyTitle="No project imported" EmptyMessage="Import a project to see what its changes may affect."
+                  StateTitle="Impact Analysis could not load project evidence" StateReason="@_loadError"
+                  NavigationLabel="Saved reports">
+        <Navigation>
+            <section class="unified-impact-history" aria-labelledby="impact-history-title" data-testid="impact-history">
+                <h2 id="impact-history-title" class="unified-impact-heading">Saved reports</h2>
+                @if (_history.Count == 0)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Inbox" Message="No saved impact reports for this project." data-testid="impact-history-empty" />
+                }
+                else
+                {
+                    @foreach (var item in _history)
+                    {
+                        <Button Variant="ButtonVariant.Tertiary" FullWidth="true" Pressed="@(_report?.RunId == item.RunId)" OnClick="() => OpenHistoryAsync(item.RunId)"
+                                Title="@($"Run {item.RunId}")" Class="unified-impact-history-item" data-testid="impact-history-item" data-run="@item.RunId">
+                            <span class="unified-impact-history-title">@item.CreatedAt.ToLocalTime().ToString("g") · @item.ProjectDisplayName</span>
+                            <span class="unified-impact-muted">@item.FindingCount findings · @item.EvaluatedDomains evaluated · @item.NotEvaluatedDomains not evaluated</span>
+                        </Button>
+                    }
+                }
+            </section>
+        </Navigation>
+        <ChildContent>
+            <section class="unified-impact-card" aria-label="Analysis inputs" data-testid="impact-inputs">
+                <h2 class="unified-impact-heading">Requirement changes</h2>
+                @if (_requirementsUnavailable)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="Requirements are not available for this project identity. Source analysis can still run." role="status" />
+                }
+                else if (_requirements.Count == 0)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="No requirement records were returned, so requirement impact is not evaluated." role="status" />
+                }
+                else
+                {
+                    <div class="unified-impact-requirements" role="group" aria-label="Select changed requirements" data-testid="impact-requirements">
+                        @foreach (var requirement in _requirements)
+                        {
+                            <Checkbox Label="@requirement.Title" Checked="@_selectedRequirements.Contains(requirement.Id)" CheckedChanged="(bool on) => SelectRequirement(requirement.Id, on)"
+                                      TestId="impact-requirement" />
+                        }
+                    </div>
+                }
+
+                <h2 class="unified-impact-heading">Source snapshot comparison <Tag Text="optional" Variant="TagVariant.Outline" Size="UiSize.Sm" /></h2>
+                @if (_linkNote is { } linkNote)
+                {
+                    <Callout Title="@(_linkApplied ? "Snapshots chosen by the link" : "The link's snapshots are not used")" Color="@(_linkApplied ? UiColor.Info : UiColor.Warning)"
+                             Icon="@(_linkApplied ? IconName.Link : IconName.ExclamationmarkTriangle)" role="status" data-testid="impact-link-note">@linkNote</Callout>
+                }
+                @if (!_sourceEnabled)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="Source Analysis is unavailable in this workspace. Requirement-only analysis remains available." role="status" />
+                }
+                else if (_snapshots.Count == 0)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="No source snapshots are available. Source impact is not evaluated." role="status" />
+                }
+                else if (CurrentImport?.SourceSnapshotId is { } requiredSnapshot && _snapshots.All(s => s.Id != requiredSnapshot))
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.ExclamationmarkTriangle" Message="The imported project's source snapshot is unavailable. Analyze the same imported source again to compare it." role="status" />
+                }
+                else if (AvailableTargets.Count == 0 || AvailableBaselines.Count == 0)
+                {
+                    <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="A baseline and a current snapshot from the same repository are needed. Source impact is not evaluated." role="status" />
+                }
+                else
+                {
+                    <div class="unified-impact-selectors">
+                        <Select Label="Baseline snapshot" Value="@_baselineId?.ToString()" ValueChanged="SetBaseline" Items="@SnapshotItems(AvailableBaselines)" TestId="impact-baseline"
+                                Help="The earlier snapshot of the same repository" />
+                        <Select Label="Current snapshot" Value="@_currentId?.ToString()" ValueChanged="SetCurrent" Items="@SnapshotItems(AvailableTargets)" TestId="impact-current"
+                                Disabled="@CurrentFixed" Help="@(CurrentFixed ? "Fixed to the imported project's recorded source snapshot" : "The imported project's snapshot, or one of its components'")" />
+                    </div>
+                }
+                <Select Label="Relationship depth" Value="@_depth.ToString()" ValueChanged="SetDepth" Items="@DepthItems" TestId="impact-depth" Class="unified-impact-depth"
+                        Help="How many relationship steps from the selected changes are followed" />
+                <div class="unified-impact-run">
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Busy="@_busy" Disabled="@(!HasSelectedRequirements && !HasSnapshotPair)"
+                            DisabledReason="Select a changed requirement or a snapshot pair first." OnClick="RunAsync" data-testid="impact-run">Run unified analysis</Button>
+                </div>
+                @if (_error is not null)
+                {
+                    <Callout Title="Impact analysis could not run" Color="UiColor.Danger" Icon="IconName.XMarkOctagon" role="alert" data-testid="impact-error">@_error</Callout>
+                }
+            </section>
+
+            @if (_report is { } report)
+            {
+                <section class="unified-impact-card" aria-live="polite" aria-labelledby="impact-result-title" data-testid="impact-report">
+                    <div class="unified-impact-result-heading">
+                        <h2 id="impact-result-title" class="unified-impact-heading">Saved impact report</h2>
+                        <Tag Text="@($"Run {report.CreatedAt.ToLocalTime():g}")" Variant="TagVariant.Outline" Title="@($"Run {report.RunId}")" />
+                        <span class="unified-impact-actions">
+                            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportHtmlAsync" data-testid="impact-export-html">Export HTML</Button>
+                            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="ExportMarkdownAsync" data-testid="impact-export-markdown">Export Markdown</Button>
+                        </span>
+                    </div>
+                    <DescriptionList Dense="true" Entries="@ReportFacts(report)" />
+                    <h3 class="unified-impact-heading">Evidence availability</h3>
+                    <ul class="unified-impact-domains">
+                        @foreach (var domain in report.DomainAssessments)
+                        {
+                            <li><span class="unified-impact-domain-title">@domain.Domain <Tag Text="@DomainLabel(domain.Status)" Color="@DomainColor(domain.Status)" Size="UiSize.Sm" /></span><span>@domain.Reason</span></li>
+                        }
+                    </ul>
+                    <h3 class="unified-impact-heading">What may be affected and why</h3>
+                    @if (report.Findings.Count == 0)
+                    {
+                        <EmptyState Inline="true" Compact="true" Icon="IconName.Information" Message="No findings were established from the selected evidence. This does not prove there is no impact." />
+                    }
+                    else
+                    {
+                        <ul class="unified-impact-findings">
+                            @foreach (var finding in report.Findings)
+                            {
+                                <li data-testid="impact-finding">
+                                    <div class="unified-impact-finding-title"><strong>@finding.DisplayName</strong> <Tag Text="@ClassificationLabel(finding.Classification)" Size="UiSize.Sm" />
+                                        <span class="unified-impact-muted">@finding.VerificationState · depth @finding.Depth</span></div>
+                                    <span class="unified-impact-text">@finding.Reason</span>
+                                    <span class="unified-impact-text"><strong>Suggested QA verification:</strong> @finding.SuggestedQaVerification</span>
+                                    @if (finding.Evidence.Count > 0)
+                                    {
+                                        <Details Summary="@($"Evidence ({finding.Evidence.Count})")" Quiet="true">
+                                            <ul class="unified-impact-evidence">
+                                                @foreach (var evidence in finding.Evidence)
+                                                {
+                                                    <li><strong>@evidence.Kind:</strong> @evidence.Description
+                                                        @if (evidence.SourcePath is not null) { <CodeChip Text="@evidence.SourcePath" CopyLabel="Copy" CopiedText="Copied" NotCopiedText="The browser did not allow copying." /> }
+                                                        <span class="unified-impact-muted">@(evidence.SourceSnapshotId is { } evidenceSnapshot ? $"Snapshot {evidenceSnapshot}" : "Snapshot not bound")</span></li>
+                                                }
+                                            </ul>
+                                        </Details>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (report.Limitations.Count > 0)
+                    {
+                        <h3 class="unified-impact-heading">What is not known</h3>
+                        <ul class="unified-impact-limitations">@foreach (var item in report.Limitations) { <li>@item</li> }</ul>
+                    }
+                </section>
+            }
+        </ChildContent>
+        <Details>
+            <div class="unified-impact-basis">
+            @* Phase 2 / D2: say which relationship model this report uses (the saved trace links), and that release test design reads another one. *@
+            <Details Summary="What this analysis is based on" Quiet="true" data-testid="impact-model-basis">
+                <span class="unified-impact-text">Basis: saved trace links. Requirement test design and <a href="correlation-review">Relationship Review</a> use the reviewed relationships instead; they can differ.</span>
+                <span class="unified-impact-text unified-impact-muted">Source and traceability relationships do not verify deployed behaviour, test execution, or a failure.</span>
+            </Details>
+            </div>
+        </Details>
+    </ExplorerPage>
+</div>
 
 @code {
     /// <summary>2026-12-08 (Dependency Review «See what the change affects»): a snapshot pair chosen by a link — previous vs new import.</summary>
     [SupplyParameterFromQuery(Name = "baseline")] public Guid? Baseline { get; set; }
     [SupplyParameterFromQuery(Name = "current")] public Guid? Current { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _sourceEnabled;
+    private bool _requirementsUnavailable;
+    /// <summary>The project's evidence could not be read (the one import state: Failed).</summary>
+    private string? _loadError;
+    /// <summary>A run or a saved report could not be opened (shown under the Run button).</summary>
+    private string? _error;
+    private int _depth = 1;
+    private Guid? _baselineId;
+    private string? _linkNote;
+    private bool _linkApplied;
+    private Guid? _currentId;
+    private List<ImpactSnapshotOption> _snapshots = [];
+    private IReadOnlyList<ImpactRequirementOption> _requirements = [];
+    private readonly HashSet<Guid> _selectedRequirements = [];
+    private IReadOnlyList<ImpactAnalysisRunHistoryItem> _history = [];
+    private ImpactAnalysisRunReport? _report;
+
+    private ExplorerImportState ImportState => _loadError is not null ? ExplorerImportState.Failed
+        : ProjectId is null ? ExplorerImportState.NothingImported : ExplorerImportState.Imported;
+
+    private static readonly IReadOnlyList<Select.Item> DepthItems =
+    [
+        new("0", "Selected changes only"), new("1", "Direct relationships"), new("2", "Up to two relationship steps"), new("3", "Up to three relationship steps"),
+    ];
+
+    private SddProjectImportRecord? CurrentImport => Workspace.SddLifecycle.CurrentProjectImportId is { } id
+        ? Workspace.SddLifecycle.ProjectImports.FirstOrDefault(x => x.ImportId == id) : null;
+    private string? ProjectId => CurrentImport is { } import ? $"import:{import.ImportId}" : Workspace.CurrentProject;
+    private string ProjectDisplayName => CurrentImport?.ProjectName ?? Workspace.ProjectName ?? Workspace.CurrentProject ?? "Imported project";
+    private bool HasSelectedRequirements => _selectedRequirements.Count > 0;
+    private bool HasSnapshotPair => _baselineId is { } b && _currentId is { } c && b != c;
+    private bool CurrentFixed => CurrentImport?.SourceSnapshotId is not null && AvailableTargets.Count < 2;
+    private IReadOnlyList<ImpactSnapshotOption> AvailableTargets => CurrentImport?.SourceSnapshotId is { } importedSnapshot
+        ? _snapshots.Where(s => s.Id == importedSnapshot || ComponentSnapshots.Contains(s.Id)).OrderBy(s => s.Id == importedSnapshot ? 0 : 1).ThenByDescending(s => s.AnalyzedAt).ToList()
+        : _snapshots.OrderByDescending(s => s.AnalyzedAt).ToList();
+    /// <summary>2026-12-08 (user: option 1): the project's component imports — another source line than the imported project's (M2LB.Common under
+    /// M2LB). Their snapshots may be compared too; the backend binds such a comparison to the component's own import.</summary>
+    private IReadOnlyList<SddProjectImportRecord> ComponentImports => CurrentImport is { } main
+        ? [.. Workspace.SddLifecycle.ProjectImports.Where(i => i.ImportId != main.ImportId && i.ImportId.Length > 0
+            && (i.Relation == ImportRelation.Supplementary || (i.SourceLineKey is { Length: > 0 } k && main.SourceLineKey is { Length: > 0 } mk && k != mk)))]
+        : [];
+    private HashSet<Guid> ComponentSnapshots => [.. ComponentImports.Select(i => i.SourceSnapshotId).OfType<Guid>()];
+    private IReadOnlyList<ImpactSnapshotOption> AvailableBaselines => _currentId is { } current
+        ? _snapshots.Where(s => s.Id != current && SameRepository(s, current)).OrderByDescending(s => s.AnalyzedAt).ToList()
+        : [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (ProjectId is null) return;
+            var reqTask = Api.RequirementsAsync(ProjectId);
+            var snapshotsTask = Api.SnapshotsAsync(string.Empty);
+            var historyTask = Api.UnifiedHistoryAsync(ProjectId, CurrentImport?.ImportId);
+            try { _requirements = await reqTask; } catch { _requirementsUnavailable = true; }
+            var snapshotResult = await snapshotsTask;
+            _sourceEnabled = snapshotResult.SourceAnalysisEnabled;
+            _snapshots = snapshotResult.Snapshots;
+            _history = await historyTask;
+            _currentId = CurrentImport?.SourceSnapshotId is { } pinned && _snapshots.Any(s => s.Id == pinned)
+                ? pinned : _snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
+            _baselineId = _currentId is { } target ? _snapshots.Where(s => s.Id != target && SameRepository(s, target)).OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault() : null;
+            ApplyRequestedPair();
+        }
+        catch (Exception ex) { _loadError = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    /// <summary>A snapshot pair from a link is applied only when it is a valid pair for this project; otherwise the reason is shown and the
+    /// page's own choice stays (never silently replaced).</summary>
+    private void ApplyRequestedPair()
+    {
+        if (Baseline is not { } b || Current is not { } c) return;
+        var baseline = _snapshots.FirstOrDefault(s => s.Id == b);
+        var current = _snapshots.FirstOrDefault(s => s.Id == c);
+        (_linkApplied, _linkNote) = (baseline, current) switch
+        {
+            (null, _) or (_, null) => (false, "The snapshots chosen by the link no longer exist. The page's own choice is shown instead."),
+            _ when b == c => (false, "The link chose the same snapshot twice. The page's own choice is shown instead."),
+            _ when !SameRepository(baseline!, c) => (false, $"The link compares two different repositories ({baseline!.Repository} and {current!.Repository}). The page's own choice is shown instead."),
+            _ when AvailableTargets.All(s => s.Id != c) => (false, $"The link compares {current!.Repository}, which is neither this project's imported snapshot nor the current import of one of its components. Choose the project that imported {current.Repository}, or compare the imported snapshot below."),
+            _ => (true, $"Chosen from Dependency Review: {baseline!.Repository} {baseline.AnalyzedAt.ToLocalTime():g} (previous) vs {current!.AnalyzedAt.ToLocalTime():g} (new). Press «Run unified analysis» to see what the change affects."),
+        };
+        if (_linkApplied) { _currentId = c; _baselineId = b; }
+    }
+
+    private bool SameRepository(ImpactSnapshotOption snapshot, Guid otherId) =>
+        string.Equals(snapshot.Repository, _snapshots.FirstOrDefault(s => s.Id == otherId)?.Repository, StringComparison.OrdinalIgnoreCase);
+    private void SetBaseline(string value) => _baselineId = Guid.TryParse(value, out var id) ? id : null;
+    private void SetCurrent(string value)
+    {
+        _currentId = Guid.TryParse(value, out var id) ? id : null;
+        _baselineId = _currentId is { } target
+            ? _snapshots.Where(s => s.Id != target && SameRepository(s, target)).OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault()
+            : null;
+    }
+    private void SetDepth(string value) => _depth = int.TryParse(value, out var depth) ? depth : 1;
+    private static IReadOnlyList<Select.Item> SnapshotItems(IEnumerable<ImpactSnapshotOption> snapshots) => [.. snapshots.Select(s => new Select.Item(s.Id.ToString(), SnapshotLabel(s)))];
+    private static string SnapshotLabel(ImpactSnapshotOption s) => $"{s.Repository} · {s.ArchiveName} · {s.Fingerprint} · {s.AnalyzedAt.ToLocalTime():g} · {s.Status}";
+    private static string DomainLabel(ImpactAnalysisEvidenceStatus status) => status switch { ImpactAnalysisEvidenceStatus.Evaluated => "Evaluated", ImpactAnalysisEvidenceStatus.PartiallyEvaluated => "Partially evaluated", _ => "Not evaluated" };
+    private static UiColor DomainColor(ImpactAnalysisEvidenceStatus status) => status switch { ImpactAnalysisEvidenceStatus.Evaluated => UiColor.Info, ImpactAnalysisEvidenceStatus.PartiallyEvaluated => UiColor.Warning, _ => UiColor.Neutral };
+    private static string ClassificationLabel(ImpactAnalysisClassification classification) => classification switch
+    {
+        ImpactAnalysisClassification.DirectRelation => "Directly related",
+        ImpactAnalysisClassification.IndirectRelation => "Indirectly related",
+        ImpactAnalysisClassification.PossibleRelation => "Possibly affected",
+        ImpactAnalysisClassification.SelectedChange => "Observed change",
+        ImpactAnalysisClassification.SelectedForReview => "Selected for review",
+        ImpactAnalysisClassification.NeedsReview => "Needs review",
+        _ => "Related"
+    };
+
+    private static IReadOnlyList<DescriptionList.Entry> ReportFacts(ImpactAnalysisRunReport report) =>
+    [
+        new("Project", report.ProjectDisplayName, Tooltip: $"Project identity {report.ProjectId}"),
+        new("Import", report.ProjectImportId ?? "not imported", Mono: report.ProjectImportId is not null),
+        new("Change source", report.ChangeSet.ChangeOrigin.ToString()),
+        .. report.ChangeSet.BaselineSnapshotId is { } baseline
+            ? [new DescriptionList.Entry("Baseline", $"{baseline} · {report.ChangeSet.BaselineFingerprint}", Mono: true),
+               new DescriptionList.Entry("Current", $"{report.ChangeSet.CurrentSnapshotId} · {report.ChangeSet.CurrentFingerprint}", Mono: true)]
+            : Array.Empty<DescriptionList.Entry>(),
+    ];
+
+    private void SelectRequirement(Guid id, bool selected)
+    {
+        if (selected) _selectedRequirements.Add(id);
+        else _selectedRequirements.Remove(id);
+    }
+
+    private async Task RunAsync()
+    {
+        if (ProjectId is null) return;
+        _busy = true; _error = null; _report = null;
+        try
+        {
+            var result = await Api.RunUnifiedAsync(new ImpactAnalysisRunRequest(ProjectId, ProjectDisplayName, CurrentImport?.ImportId,
+                _selectedRequirements.ToList(), HasSnapshotPair ? _baselineId : null, HasSnapshotPair ? _currentId : null, _depth,
+                ComponentImports.Count > 0 ? [.. ComponentImports.Select(i => i.ImportId)] : null));
+            if (result.Report is null) { _error = $"Impact analysis could not run: {result.Error}"; return; }
+            _report = result.Report;
+            _history = await Api.UnifiedHistoryAsync(ProjectId, CurrentImport?.ImportId);
+        }
+        catch (Exception ex) { _error = $"Impact analysis could not run: {ex.Message}"; }
+        finally { _busy = false; }
+    }
+
+    private async Task OpenHistoryAsync(Guid runId)
+    {
+        try { _report = await Api.UnifiedHistoryItemAsync(runId); _error = _report is null ? "The saved report is unavailable." : null; }
+        catch { _error = "The saved report could not be reopened."; }
+    }
+    private async Task ExportHtmlAsync() { if (_report is { } report) await JS.InvokeVoidAsync("downloadHtmlFile", $"impact-analysis-{report.RunId:N}.html", SourceChangeImpactExport.UnifiedHtml(report)); }
+    private async Task ExportMarkdownAsync() { if (_report is { } report) await JS.InvokeVoidAsync("downloadTextFile", $"impact-analysis-{report.RunId:N}.md", SourceChangeImpactExport.UnifiedMarkdown(report), "text/markdown;charset=utf-8"); }
 }

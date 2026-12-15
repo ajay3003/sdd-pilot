@@ -161,7 +161,7 @@ public sealed class SourceAnalysisHierarchyTests : BunitContext
         cut.Find("[data-testid=sa-cross-domain-disclosure-toggle]").GetAttribute("aria-expanded").Should().Be("false", "cross-source relationships are one disclosure away");
         cut.Find("[data-testid=sa-cross-domain]").TextContent.Should().Contain("Cross-source relationships");
         cut.Find("[data-testid=sa-generated-docs]");
-        cut.FindAll("[data-testid=sa-overview-actions] .btn-primary").Should().ContainSingle().Which.TextContent.Should().Be("Open architecture");
+        cut.FindAll("[data-testid=sa-overview-actions] [data-variant=Primary]").Should().ContainSingle().Which.TextContent.Should().Be("Open architecture");
     }
 
     // ── Second-level navigation and actions ─────────────────────────────────────────────────────────────────────────────

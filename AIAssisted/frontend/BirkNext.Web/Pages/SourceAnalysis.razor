@@ -19,68 +19,275 @@
 @inject IServiceProvider ServiceProvider
 
 @* Source Analysis: one selected stored source snapshot drives four areas (Overview, Architecture, Data, Quality Evidence), so no summary can mix
-   snapshots. Review decisions come first (status + reason, things needing attention); analyzer output, provenance and limitations are one
-   disclosure away. Opening it never re-analyzes. Source only: nothing live is contacted. *@
+   snapshots. 2026-12-15: renders through the kit ExplorerPage. The snapshot is a deliberate filter (Scope); the one import state maps the page's
+   own states: no snapshot chosen or stored = NothingImported (Import opens Project Sources; a source-only upload is the secondary action),
+   an upload being analyzed = Importing, the snapshot list or the selected snapshot's evidence could not be read = Failed (with Retry).
+   Opening it never re-analyzes. Source only: nothing live is contacted. *@
 <PageTitle>Source Analysis</PageTitle>
 <div class="sa-page">
-    <PageHeader Title="Source Analysis" Description="What the source shows: architecture, data design and quality evidence from a stored source snapshot." />
-    <ProjectContextStrip RequiresEnvironment="false" />
-    @if (ReturnTarget is { } back)
-    {
-        <p class="sa-return" data-testid="sa-return"><a href="@back.Route" data-testid="sa-return-link">Back to @back.Label</a> <span class="sa-muted">— snapshots analyzed here can be chosen there.</span></p>
-    }
-    @* Source snapshots need no Target Environment: a target is runtime context, so it is shown here, never required. *@
-    @if (!_loaded)
-    {
-        <p class="sa-safety" role="note" data-testid="sa-safety">@SourceAnalysisOverview.SafetyNote</p>
-        @LoadingPanel(null)
-    }
-    else
-    {
-        @* One compact evidence-mode context: everything below is source only. The explanation of statuses and runtime-dependent evidence is one
-           disclosure away. The source snapshot belongs to the workspace; the Target Environment is runtime context for other reviews. *@
-        <section class="sa-context" aria-label="Evidence context" data-testid="sa-target-context">
-            <dl class="sa-context-facts">
-                <div><dt>Evidence mode</dt><dd data-testid="sa-evidence-mode">Source only</dd></div>
-                <div><dt>Snapshot</dt><dd data-testid="sa-source-state">@SourceStateSummary</dd></div>
-                <div><dt>Runtime verification</dt><dd data-testid="sa-runtime-verification">Not performed here</dd></div>
-                <div><dt>Target Environment</dt><dd data-testid="sa-target-state">@(_profile is null ? "Not selected" : "Selected")</dd></div>
-            </dl>
+    <ExplorerPage Title="Source Analysis" Purpose="Architecture, data design and quality evidence from a stored source snapshot."
+                  GuideHref="@UserGuideContent.Href("source-analysis")" TestIdPrefix="sa" Language="en"
+                  SourceProject="@_currentImport?.ProjectName" SourceName="@SelectedSummary?.Archive.FileName" ImportedAt="@SelectedSummary?.AnalyzedAt"
+                  SourceTip="@(SelectedSummary is { } tip ? $"Fingerprint {tip.Archive.Sha256}" : null)"
+                  Loading="@(!_loaded)" ImportState="@ImportState"
+                  EmptyIcon="IconName.Code" EmptyTitle="@EmptyHeading" EmptyReason="@(EmptyInfo?.Kind ?? "None")"
+                  EmptyMessage="@(EmptyInfo is null ? "Import the project, or upload a source-only archive." : null)"
+                  ImportText="Import project" ImportTestId="sa-empty-import-project" ImportTip="Opens Project Sources: one ZIP for documents and source"
+                  ImportingText="@($"Analyzing {_pendingArchive ?? "the uploaded archive"} …")"
+                  StateTitle="@(ListFailed ? "Stored source snapshots could not be loaded" : "Could not load analysis")"
+                  StateReason="@(ListFailed ? _error?.Message : _detailError)" StateTestId="@(ListFailed ? "sa-error" : "sa-detail-error")">
+        <TitleContent>
+            @if (ReturnTarget is { } back)
+            {
+                <span data-testid="sa-return">
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Icon="IconName.ArrowLeft" Href="@back.Route" Title="Snapshots analyzed here can be chosen there"
+                            data-testid="sa-return-link">Back to @back.Label</Button>
+                </span>
+            }
+        </TitleContent>
+        <LoadingContent>
             <p class="sa-safety" role="note" data-testid="sa-safety">@SourceAnalysisOverview.SafetyNote</p>
-            <ReviewDisclosure Text="How to read statuses" CollapseText="Hide status guide" TestId="sa-status-legend" Class="disclosure-inline">
-                <div class="sa-muted sa-status-guide" data-testid="sa-status-guide">
-                    <p>Source Analysis describes evidence in the selected source snapshot. Detected, resolved, limited by source and needs review are kept apart; runtime is never verified here.</p>
-                    <p data-testid="sa-runtime-dependent">Runtime and deployment state are not assessed here. Runtime-dependent evidence is @(_profile is null ? "not available here — select a Target Environment for runtime reviews" : "available to runtime reviews, never to Source Analysis").</p>
-                </div>
-                <dl class="sa-legend" data-testid="sa-status-legend-list">
-                    @foreach (var state in SourceEvidenceStates.Legend)
-                    {
-                        <div data-state="@state"><dt><SemanticStatusBadge Status="SourceEvidenceStates.ToSemantic(state).Status" QualifiedLabel="@SourceEvidenceStates.ToSemantic(state).QualifiedLabel" /></dt><dd>@SourceEvidenceStates.Meaning(state)</dd></div>
-                    }
-                </dl>
-            </ReviewDisclosure>
-        </section>
-        // The list holds summaries; the selected snapshot's evidence is fetched by id (_detail) — never every snapshot to show one.
-        var selectedSummary = _busy ? null : _snapshots.FirstOrDefault(s => s.Id.ToString() == _selected);
-        var selected = selectedSummary is not null && _detail?.Id == selectedSummary.Id ? _detail : null;
-        <section class="sa-card sa-snapshot-bar" aria-labelledby="sa-snapshot-heading" data-testid="sa-snapshot-bar">
-            <div class="sa-snapshot-head">
-                <h2 id="sa-snapshot-heading">Current snapshot</h2>
-                @if (selectedSummary is not null)
+            @LoadingPanel(null)
+        </LoadingContent>
+        <Scope>
+            <div class="sa-scope">
+                <Field For="sa-snapshot-select" Label="Snapshot (filter)" Class="sa-field">
+                    <Select id="sa-snapshot-select" TestId="source-snapshot" Value="@_selected" ValueChanged="OnSnapshotSelected" Disabled="@(_busy || _snapshots.Count == 0)"
+                            EmptyText="@(_snapshots.Count == 0 ? "No stored snapshot yet" : "Select a source snapshot")" Items="@SnapshotItems"
+                            Help="Every stored source snapshot of this workspace" />
+                </Field>
+                @* The shared import (Project Sources) is «Import again» in the ⋯ menu; a source-only upload stays a secondary action. Without a
+                   snapshot it is offered once, in the empty state. *@
+                @if (!NoSnapshotSelected)
                 {
-                    <p class="sa-current-title" data-testid="sa-current" data-snapshot="@selectedSummary.Id">
-                        <strong data-testid="sa-current-archive">@selectedSummary.Archive.FileName</strong><BirkNext.Web.Components.SourceManagement.SourceVersionBadge SnapshotId="selectedSummary.Id" />
-                        <span class="sa-muted"><span data-testid="sa-current-files">@selectedSummary.Archive.FilesAnalyzed</span> files · Analyzed <span data-testid="sa-current-analyzed">@SourceAnalysisOverview.Utc(selectedSummary.AnalyzedAt)</span></span>
-                    </p>
+                    <FilePicker ButtonLabel="Upload source" Accept=".zip" MaxBytes="@MaxUploadBytes" OnPicked="Upload" Disabled="@_busy" DisabledReason="An archive is being analyzed."
+                                Tooltip="Upload a source-only ZIP (maximum 50 MB)" TooLargeText="The ZIP exceeds the 50 MB upload limit." TestId="sa-upload" />
                 }
             </div>
-            @if (selected is not null)
+        </Scope>
+        <EmptyContent>
+            @if (EmptyInfo is { } reason)
             {
-                var coverage = SourceAnalysisReview.Coverage(selected);
+                <p class="sa-empty-reason" role="status" data-testid="sa-empty-reason" data-reason="@reason.Kind">@reason.Text</p>
+            }
+            @if (_retryImportMessage is { } retryMessage) { <p class="sa-empty-reason" role="alert" data-testid="sa-retry-import-message">@retryMessage</p> }
+        </EmptyContent>
+        <EmptyActions>
+            <span class="sa-empty-actions" data-testid="sa-empty-actions">
+                @if (EmptyInfo is { CanRetry: true })
+                {
+                    <Button Variant="ButtonVariant.Secondary" Icon="IconName.ArrowsCirclepath" Busy="@_retryingImport" OnClick="RetryImportSnapshotAsync"
+                            Title="Creates the snapshot again from the imported archive" data-testid="sa-retry-import-snapshot">Retry creating source snapshot</Button>
+                }
+                <FilePicker ButtonLabel="Upload source only" Accept=".zip" MaxBytes="@MaxUploadBytes" OnPicked="Upload" Disabled="@_busy" DisabledReason="An archive is being analyzed."
+                            Tooltip="Upload a source-only ZIP (maximum 50 MB)" TooLargeText="The ZIP exceeds the 50 MB upload limit." TestId="sa-empty-upload" />
+                <Button Variant="ButtonVariant.Tertiary" OnClick="FocusSelectorAsync" Disabled="@(_snapshots.Count == 0)" DisabledReason="No stored snapshot yet."
+                        Title="Choose a stored snapshot in the snapshot filter" data-testid="sa-choose-existing">Choose existing snapshot</Button>
+            </span>
+        </EmptyActions>
+        <StateActions>
+            @if (ListFailed)
+            {
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" OnClick="RetryListAsync" data-testid="sa-list-retry">Retry</Button>
+            }
+            else
+            {
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.ArrowsCirclepath" OnClick="RetryDetailAsync" data-testid="sa-detail-retry">Retry</Button>
+            }
+        </StateActions>
+        <SourceLine>
+            @if (SelectedSummary is { } current)
+            {
+                <p class="sa-current-title" id="sa-current-heading" tabindex="-1" data-testid="sa-current" data-snapshot="@current.Id">
+                    <strong data-testid="sa-current-archive">@current.Archive.FileName</strong><BirkNext.Web.Components.SourceManagement.SourceVersionBadge SnapshotId="current.Id" />
+                    <span class="sa-muted"><span data-testid="sa-current-files">@current.Archive.FilesAnalyzed</span> files · Analyzed <span data-testid="sa-current-analyzed">@SourceAnalysisOverview.Utc(current.AnalyzedAt)</span></span>
+                </p>
+            }
+        </SourceLine>
+        <Notices>
+            @* One compact evidence-mode context: everything here is source only. The status guide is one disclosure away. *@
+            <section class="sa-context" aria-label="Evidence context" data-testid="sa-target-context">
+                <dl class="sa-context-facts">
+                    <div><dt>Evidence mode</dt><dd data-testid="sa-evidence-mode">Source only</dd></div>
+                    <div><dt>Snapshot</dt><dd data-testid="sa-source-state">@SourceStateSummary</dd></div>
+                    <div><dt>Runtime verification</dt><dd data-testid="sa-runtime-verification">Not performed here</dd></div>
+                    <div><dt>Target Environment</dt><dd data-testid="sa-target-state">@(_profile is null ? "Not selected" : "Selected")</dd></div>
+                </dl>
+                <p class="sa-safety" role="note" data-testid="sa-safety">@SourceAnalysisOverview.SafetyNote</p>
+                <ReviewDisclosure Text="How to read statuses" CollapseText="Hide status guide" TestId="sa-status-legend" Class="disclosure-inline">
+                    <div class="sa-muted sa-status-guide" data-testid="sa-status-guide">
+                        <span data-testid="sa-runtime-dependent">Runtime-dependent evidence is @(_profile is null ? "not available here — select a Target Environment for runtime reviews" : "available to runtime reviews, never to Source Analysis").</span>
+                    </div>
+                    <dl class="sa-legend" data-testid="sa-status-legend-list">
+                        @foreach (var state in SourceEvidenceStates.Legend)
+                        {
+                            <div data-state="@state"><dt><SemanticStatusBadge Status="SourceEvidenceStates.ToSemantic(state).Status" QualifiedLabel="@SourceEvidenceStates.ToSemantic(state).QualifiedLabel" /></dt><dd>@SourceEvidenceStates.Meaning(state)</dd></div>
+                        }
+                    </dl>
+                </ReviewDisclosure>
+            </section>
+            @if (_error is { } uploadFailure && !ListFailed)
+            {
+                <Callout Title="@UploadErrorTitle(uploadFailure)" Color="UiColor.Danger" Icon="IconName.XMarkOctagon" Class="sa-error-card" role="alert" data-testid="sa-error">
+                    <span class="sa-error-text">@uploadFailure.Message</span>
+                    @if (!string.IsNullOrWhiteSpace(uploadFailure.EntryPath)) { <span class="sa-error-text sa-error-path"><strong>Archive entry:</strong> <code>@uploadFailure.EntryPath</code></span> }
+                    <span class="sa-error-text"><strong>What to do:</strong> @uploadFailure.Guidance</span>
+                    <Details Summary="Technical details" Quiet="true" Class="sa-error-details">
+                        <DescriptionList Dense="true" Entries="@UploadFailureFacts(uploadFailure)" />
+                    </Details>
+                </Callout>
+            }
+        </Notices>
+        <ChildContent>
+            @if (SelectedSummary is { } summary && Selected is null)
+            {
+                @* The snapshot exists; its evidence is being fetched — never shown as "no analysis". *@
+                @LoadingPanel(summary)
+            }
+            else if (Selected is { } selected)
+            {
+                @* Exactly four top-level areas, as real links (?area= deep links); the current one carries aria-current="page". *@
+                <nav class="sa-areas" aria-label="Source Analysis areas" data-testid="sa-areas">
+                    <ul class="sa-area-list">
+                        @foreach (var area in SourceAnalysisAreas.Top)
+                        {
+                            <li><a id="@($"sa-area-{AreaSlug(area)}")" class="sa-area-tab" href="@AreaHref(area)" aria-current="@(_area == area ? "page" : null)"
+                                   data-testid="@($"area-{AreaSlug(area).ToLowerInvariant()}")" @onclick="() => OpenArea(area)" @onclick:preventDefault>@area</a></li>
+                        }
+                    </ul>
+                </nav>
+                @if (_area == SourceAnalysisAreas.Overview)
+                {
+                    <SourceAnalysisOverviewPanel Snapshot="selected" InfrastructureElsewhere="SourceAnalysisDashboard.InfrastructureElsewhere(selected, _associations)"
+                                                 OnOpen="@(t => OpenReview(t.Area, t.Domain, null))" />
+                    <div class="sa-actions" data-testid="sa-overview-actions" data-associations="@_associations.Count" data-infrastructure-packages="@_associations.Count(a => a.Package.Has(BirkNext.Web.Models.ProjectEvidenceCapability.Infrastructure))">
+                        <Button Variant="ButtonVariant.Primary" OnClick="@(() => OpenReview(SourceAnalysisAreas.Architecture, null, null))" data-testid="sa-review-architecture">Open architecture</Button>
+                        <Button Variant="ButtonVariant.Secondary" OnClick="@(() => OpenReview(SourceAnalysisAreas.Data, null, null))" data-testid="sa-review-data">Open data model</Button>
+                        <Button Variant="ButtonVariant.Secondary" OnClick="@(() => OpenReview(SourceAnalysisAreas.Quality, "Observability", null))" data-testid="sa-review-observability">Open quality evidence</Button>
+                    </div>
+                    @* The project's own glossary (evidence of this snapshot only; never BirkNext vocabulary). *@
+                    <BirkNext.Web.Components.ProjectGlossaryPanel Glossary="selected.Glossary" />
+                    @if (selected.EvidenceDomains is { } evidence)
+                    {
+                        var linkSummary = SourceEvidenceDomainsPresentation.LinkSummary(evidence.CrossDomain);
+                        <ReviewDisclosure Text="@($"View cross-source relationships ({evidence.CrossDomain.Links.Count})")" CollapseText="Hide cross-source relationships" TestId="sa-cross-domain-disclosure" Class="disclosure-small">
+                            <section class="sa-card" aria-labelledby="sa-links-heading" data-testid="sa-cross-domain">
+                                <h3 id="sa-links-heading">Cross-source relationships <SourceStatusBadge Dimension="SourceStatusDimension.Completeness" Label="@SourceDomainText.Label(evidence.CrossDomain.Status)" TestId="sa-cross-domain-status" /></h3>
+                                @if (evidence.CrossDomain.Status == SourceDomainStatus.Complete) { <p class="sa-muted" data-testid="sa-cross-domain-scope">Relationship matching complete for this snapshot; it does not establish completeness for the whole project.</p> }
+                                @if (linkSummary.Count == 0) { <p class="sa-muted" data-testid="sa-cross-domain-empty">@(evidence.CrossDomain.StatusReason ?? "No relationships between the source-evidence domains of this snapshot.")</p> }
+                                else
+                                {
+                                    <Table Caption="Cross-source relationships" Compact="true" data-testid="sa-cross-domain-table">
+                                        <thead><tr><th scope="col">Relationship</th><th scope="col">Linked</th><th scope="col">Unresolved</th></tr></thead>
+                                        <tbody>@foreach (var s in linkSummary) { <tr data-testid="sa-cross-domain-row" data-type="@s.Type"><th scope="row">@s.Label</th><td>@s.Linked</td><td>@s.Unresolved</td></tr> }</tbody>
+                                    </Table>
+                                    <p class="sa-muted">Unresolved means no matching declaration was found in the selected source — it may be managed elsewhere. It is not a failure.</p>
+                                    <ReviewDisclosure Text="@($"View relationships ({evidence.CrossDomain.Links.Count})")" CollapseText="Hide relationships" TestId="sa-cross-domain-links" Class="disclosure-inline">
+                                        <Table Caption="Relationship details" Compact="true">
+                                            <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Evidence</th><th scope="col">Basis</th></tr></thead>
+                                            <tbody>@foreach (var l in evidence.CrossDomain.Links.Take(300)) { <tr data-testid="sa-cross-domain-link" data-resolved="@(l.Resolved ? "true" : "false")"><th scope="row">@l.FromLabel<span class="sd-context">@SourceDomainText.Label(l.Type)</span></th><td>@l.ToLabel</td><td><SourceStatusBadge Dimension="SourceStatusDimension.Confidence" Label="@SourceDomainText.Label(l.State)" /></td><td>@l.Basis</td></tr> }</tbody>
+                                        </Table>
+                                    </ReviewDisclosure>
+                                    @if (evidence.CrossDomain.EnvironmentMappings.Count > 0)
+                                    {
+                                        <p class="sa-muted" data-testid="sa-environment-mappings">Environments across formats: @string.Join(" · ", evidence.CrossDomain.EnvironmentMappings.Select(m => $"{m.Kind} ({SourceDomainText.Label(m.State)})"))</p>
+                                    }
+                                }
+                            </section>
+                            <BirkNext.Web.Components.GeneratedDocumentation.GeneratedDocumentationSourceSummary Snapshot="selected" />
+                        </ReviewDisclosure>
+                    }
+                }
+                else if (_area == SourceAnalysisAreas.Quality)
+                {
+                    <SourceViewNav Label="Quality evidence domains" Views="SourceAnalysisAreas.QualityDomains" Current="@(_domain ?? "")" CurrentChanged="OpenDomain" Prefix="sa-quality" Slug="SourceAnalysisAreas.Slug" TestId="sa-quality-nav" />
+                    @if (_domain is null)
+                    {
+                        <section class="sa-card" aria-labelledby="sa-quality-heading" data-testid="sa-quality-landing">
+                            <h2 id="sa-quality-heading" tabindex="-1">Quality evidence</h2>
+                            <ul class="sa-summary-rows" data-testid="sa-quality-rows">
+                                @foreach (var row in SourceAnalysisReview.QualityRows(selected)) { @SummaryRow(row, true) }
+                            </ul>
+                        </section>
+                    }
+                    else if (_domain == "Observability")
+                    {
+                        @if (selected.Observability is { } observability)
+                        {
+                            @if (PreviousDetail(PreviousObservabilityCandidate(SelectedSummary!)) is { Ready: true } prior)
+                            {
+                                @PreviousNote(prior)
+                                <ObservabilityWorkspace @key="observability.Id" Snapshot="observability" Previous="@prior.Detail?.Observability" ChooseSnapshot="FocusSelectorAsync" Layers="@selected.EvidenceDomains?.CrossDomain.ObservabilityLayers" />
+                            }
+                            else { @LoadingAnalysis }
+                        }
+                        else { <p class="sa-card" data-testid="observability-missing">@HistoricalSnapshot("observability analysis")</p> }
+                    }
+                    else if (_domain == "Tests")
+                    {
+                        <BirkNext.Web.Components.SourceDomains.TestEvidenceWorkspace @key="selected.Id" Snapshot="selected" />
+                    }
+                    else if (_domain == "Dependencies")
+                    {
+                        @if (DependencySources() is { } dependencySources)
+                        {
+                            <BirkNext.Web.Components.SourceDomains.DependencyEvidenceWorkspace @key="selected.Id" Snapshot="selected" Sources="dependencySources" />
+                        }
+                        else if (_dependencySourcesError is { } dependencyError)
+                        {
+                            <Callout Title="Could not load the other snapshots' dependency evidence" Color="UiColor.Danger" Icon="IconName.XMarkOctagon" role="alert" data-testid="sa-dependency-sources-error">
+                                <ChildContent>@dependencyError</ChildContent>
+                                <Actions><Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" OnClick="RetryDependencySources" data-testid="sa-dependency-sources-retry">Retry</Button></Actions>
+                            </Callout>
+                        }
+                        else { @LoadingAnalysis }
+                    }
+                    else if (selected.EvidenceDomains is { } evidence)
+                    {
+                        @if (PreviousDetail(PreviousEvidenceCandidate(SelectedSummary!)) is { Ready: true } prior)
+                        {
+                            var previous = PreviousEvidence(prior);
+                            @PreviousNote(prior)
+                            @if (_domain == "Infrastructure") { <InfrastructureWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" InitialTab="@InfraTab" /> }
+                            else if (_domain == "Configuration") { <ConfigurationWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
+                            else if (_domain == "CI/CD") { <PipelineWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
+                            else { <ContractsWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" SourceName="@selected.Archive.FileName" /> }
+                        }
+                        else { @LoadingAnalysis }
+                    }
+                    else { <p class="sa-card" data-testid="evidence-missing">@SourceEvidenceDomainsPresentation.HistoricalNote</p> }
+                }
+                else if (_area == SourceAnalysisAreas.Architecture)
+                {
+                    @if (selected.Architecture is { } architecture)
+                    {
+                        <ArchitectureWorkspace @key="architecture.SnapshotId" Snapshot="architecture" PreviousSources="@PreviousArchitectureSources(selected)" LoadPrevious="LoadPreviousArchitectureAsync" OpenDatabase="OpenDatabase" ChooseSnapshot="FocusSelectorAsync" InitialTab="@_architectureTab" />
+                    }
+                    else { <p class="sa-card" data-testid="architecture-missing">@HistoricalSnapshot("architecture extraction")</p> }
+                }
+                else
+                {
+                    @if (selected.DatabaseArchitecture is { } database)
+                    {
+                        @if (PreviousDetail(PreviousDatabaseCandidate(SelectedSummary!)) is { Ready: true } prior)
+                        {
+                            @PreviousNote(prior)
+                            <DatabaseWorkspace @key="database.SnapshotId" Snapshot="database" Previous="@prior.Detail?.DatabaseArchitecture" FocusDatabaseId="@_focusDatabase" InitialTab="@_databaseTab" ChooseSnapshot="FocusSelectorAsync" />
+                        }
+                        else { @LoadingAnalysis }
+                    }
+                    else { <p class="sa-card" data-testid="database-missing">@HistoricalSnapshot("database extraction")</p> }
+                }
+            }
+        </ChildContent>
+        <Details>
+            @if (Selected is { } detailed)
+            {
+                var coverage = SourceAnalysisReview.Coverage(detailed);
                 <div class="sa-coverage" data-testid="sa-coverage">
-                    <p class="sa-coverage-head"><span class="sa-muted">Analysis coverage</span></p>
+                    <span class="sa-muted">Analysis coverage</span>
                     <ul class="sa-coverage-dimensions" aria-label="Analysis coverage by dimension" data-testid="sa-coverage-reasons">
-                        @foreach (var d in SourceAnalysisDashboard.Coverage(selected))
+                        @foreach (var d in SourceAnalysisDashboard.Coverage(detailed))
                         {
                             <li data-testid="sa-coverage-dimension" data-key="@d.Key" data-state="@d.State"><span class="sa-coverage-label">@d.Label</span> <SemanticStatusBadge Status="SourceEvidenceStates.ToSemantic(d.State).Status" QualifiedLabel="@SourceEvidenceStates.ToSemantic(d.State).QualifiedLabel" Explanation="@SourceEvidenceStates.Meaning(d.State)" /> <span class="sa-muted">@d.Text</span></li>
                         }
@@ -92,283 +299,26 @@
                         </ReviewDisclosure>
                     }
                 </div>
-            }
-            <div class="sa-controls">
-                <label class="sa-field">Change snapshot
-                    <select id="sa-snapshot-select" class="form-control" @bind="_selected" @bind:after="SnapshotChanged" data-testid="source-snapshot" disabled="@(_busy || _snapshots.Count == 0)">
-                        <option value="">@(_snapshots.Count == 0 ? "No stored snapshot yet" : "Select a source snapshot")</option>
-                        @foreach (var snapshot in _snapshots) { <option value="@snapshot.Id">@SourceAnalysisOverview.OptionLabel(snapshot)</option> }
-                    </select>
-                </label>
-                @* Project Sources is the recommended path; a source-only upload stays available. Without a snapshot these actions are offered once,
-                   in the empty state below. *@
-                @if (!NoSnapshotSelected)
-                {
-                    <div class="sa-upload-group">
-                        <a class="btn-secondary sa-secondary-action" href="project-import" data-testid="sa-import-project">Import project</a>
-                        <label class="btn-secondary sa-secondary-action sa-file-label">
-                            <InputFile class="sa-file-input" accept=".zip" OnChange="Upload" disabled="@_busy" aria-label="Upload source only (.zip, maximum 50 MB)" data-testid="sa-upload" />
-                            <span aria-hidden="true">Upload source</span>
-                        </label>
-                        <span class="sa-muted sa-helper">ZIP · maximum 50 MB</span>
-                    </div>
-                }
-            </div>
-            @if (selected is not null)
-            {
                 <ReviewDisclosure Text="View snapshot details" CollapseText="Hide snapshot details" TestId="sa-snapshot-details" Class="disclosure-small">
                     <dl class="sa-facts sa-facts-compact" data-testid="sa-snapshot-facts">
-                        <div><dt>Fingerprint</dt><dd><code class="sa-mono" data-testid="sa-current-fingerprint" title="@selected.Archive.Sha256">@selected.Archive.Sha256</code></dd></div>
-                        <div><dt>Commit</dt><dd>@selected.Commit@(selected.Branch is { } branch ? $" · {branch}" : "")</dd></div>
-                        <div><dt>Created by</dt><dd data-testid="sa-current-origin">@(selected.ProjectImport is { } import ? $"Prosjektkilder · {SourceAnalysisOverview.Utc(import.ImportedAt)}" : "Source-only upload")</dd></div>
-                        <div><dt>Analyzed</dt><dd>@selected.AnalyzedAt.ToString("u")</dd></div>
-                        <div><dt>Analyzer version</dt><dd>@selected.AnalyzerVersion@(selected.Architecture is { } av ? $" · architecture v{av.AnalyzerVersion}" : "")@(selected.DatabaseArchitecture is { } dv ? $" · database v{dv.AnalyzerVersion}" : "")</dd></div>
-                        <div><dt>Snapshot id</dt><dd><code class="sa-mono">@selected.Id</code></dd></div>
+                        <div><dt>Fingerprint</dt><dd><code class="sa-mono" data-testid="sa-current-fingerprint" title="@detailed.Archive.Sha256">@detailed.Archive.Sha256</code></dd></div>
+                        <div><dt>Commit</dt><dd>@detailed.Commit@(detailed.Branch is { } branch ? $" · {branch}" : "")</dd></div>
+                        <div><dt>Created by</dt><dd data-testid="sa-current-origin">@(detailed.ProjectImport is { } import ? $"Prosjektkilder · {SourceAnalysisOverview.Utc(import.ImportedAt)}" : "Source-only upload")</dd></div>
+                        <div><dt>Analyzed</dt><dd>@detailed.AnalyzedAt.ToString("u")</dd></div>
+                        <div><dt>Analyzer version</dt><dd>@detailed.AnalyzerVersion@(detailed.Architecture is { } av ? $" · architecture v{av.AnalyzerVersion}" : "")@(detailed.DatabaseArchitecture is { } dv ? $" · database v{dv.AnalyzerVersion}" : "")</dd></div>
+                        <div><dt>Snapshot id</dt><dd><code class="sa-mono">@detailed.Id</code></dd></div>
                     </dl>
-                    @if (selected.ProjectImport is { } provenance)
+                    @if (detailed.ProjectImport is { } provenance)
                     {
                         <p class="sa-muted" data-testid="sa-import-provenance" data-import="@provenance.ImportId">
-                            Created by the Prosjektkilder import <code class="sa-mono">@provenance.ImportId</code> — the same archive the project documents were imported from.
+                            Created by the Prosjektkilder import <code class="sa-mono">@provenance.ImportId</code>, the archive the project documents came from.
                             <a href="project-import" data-testid="sa-import-link">View the imported project</a>
                         </p>
                     }
                 </ReviewDisclosure>
             }
-            @if (_busy) { <p class="sa-status" role="status" data-testid="sa-analyzing">Analyzing source… The architecture and database are extracted from the archive.</p> }
-            @if (_error is { } uploadFailure)
-            {
-                <section class="sa-error-card" role="alert" aria-labelledby="sa-error-heading" data-testid="sa-error">
-                    <h3 id="sa-error-heading">@UploadErrorTitle(uploadFailure)</h3>
-                    <p>@uploadFailure.Message</p>
-                    @if (!string.IsNullOrWhiteSpace(uploadFailure.EntryPath)) { <p class="sa-error-path"><strong>Archive entry:</strong> <code>@uploadFailure.EntryPath</code></p> }
-                    <p><strong>What to do:</strong> @uploadFailure.Guidance</p>
-                    <details class="sa-error-details">
-                        <summary>Technical details</summary>
-                        <dl>
-                            <div><dt>Error code</dt><dd><code>@uploadFailure.Code</code></dd></div>
-                            <div><dt>Stage</dt><dd>@uploadFailure.StageLabel</dd></div>
-                            @if (uploadFailure.Actual is { } actual) { <div><dt>Observed</dt><dd>@FormatUploadValue(uploadFailure.Code, actual)</dd></div> }
-                            @if (uploadFailure.Limit is { } limit) { <div><dt>Limit</dt><dd>@FormatUploadValue(uploadFailure.Code, limit)</dd></div> }
-                        </dl>
-                    </details>
-                </section>
-            }
-        </section>
-
-        @if (_busy)
-        {
-            <section class="sa-card sa-progress" aria-labelledby="sa-progress-heading" data-testid="sa-analyzing-areas">
-                <h2 id="sa-progress-heading">Analysis in progress</h2>
-                <dl class="sa-facts">
-                    <div><dt>Source snapshot</dt><dd data-testid="sa-progress-archive">@(_pendingArchive ?? "Uploaded archive")</dd></div>
-                    <div><dt>Architecture</dt><dd><span class="sa-pill sa-pill-muted">Analyzing</span></dd></div>
-                    <div><dt>Data</dt><dd><span class="sa-pill sa-pill-muted">Analyzing</span></dd></div>
-                    <div><dt>Quality evidence</dt><dd><span class="sa-pill sa-pill-muted">Analyzing</span> <span class="sa-muted">Observability · Infrastructure · Configuration · CI/CD · Contracts</span></dd></div>
-                </dl>
-                <p class="sa-muted">The uploaded archive is being analyzed. @SourceAnalysisOverview.SafetyNote</p>
-            </section>
-        }
-        else if (selectedSummary is not null && selected is null)
-        {
-            @* The snapshot exists; its evidence is being fetched, or could not be — never shown as "no analysis". *@
-            @if (_detailError is { } detailError)
-            {
-                <section class="sa-card sa-error-card" role="alert" data-testid="sa-detail-error">
-                    <h2>Could not load analysis</h2>
-                    <p>@detailError</p>
-                    <button type="button" class="btn-primary" data-testid="sa-detail-retry" @onclick="RetryDetailAsync">Retry</button>
-                </section>
-            }
-            else { @LoadingPanel(selectedSummary) }
-        }
-        else if (selected is null)
-        {
-            <section class="sa-card sa-empty" aria-labelledby="sa-empty-heading" data-testid="sa-empty">
-                <span class="sa-empty-icon" aria-hidden="true"></span>
-                <div class="sa-empty-body">
-                    <h2 id="sa-empty-heading">@EmptyHeading</h2>
-                    @if (EmptyReason is { } reason)
-                    {
-                        <p class="sa-empty-reason" role="status" data-testid="sa-empty-reason" data-reason="@reason.Kind">@reason.Text</p>
-                        @if (reason.CanRetry || reason.ImportLink)
-                        {
-                            <p class="sa-empty-reason-actions">
-                                @if (reason.CanRetry) { <button type="button" class="btn-primary" data-testid="sa-retry-import-snapshot" disabled="@_retryingImport" @onclick="RetryImportSnapshotAsync">@(_retryingImport ? "Retrying…" : "Retry creating source snapshot")</button> }
-                                @if (reason.ImportLink) { <a href="project-import" data-testid="sa-empty-reason-import">Open Prosjektkilder</a> }
-                            </p>
-                        }
-                        @if (_retryImportMessage is { } retryMessage) { <p class="sa-empty-reason" role="alert" data-testid="sa-retry-import-message">@retryMessage</p> }
-                    }
-                    <p>Import the project (one ZIP for documents and source), upload a source-only archive, or choose an existing snapshot to explore:</p>
-                    <ul class="sa-preview" data-testid="sa-preview">
-                        <li><strong>Architecture</strong> — components, dependencies, messaging channels, datastores and external systems found in source.</li>
-                        <li><strong>Data</strong> — database candidates, tables/entities, relationships and indexes from EF models, migrations and SQL.</li>
-                        <li><strong>Quality evidence</strong> — observability, infrastructure as code, configuration, CI/CD pipelines and contracts.</li>
-                        <li><strong>Snapshot changes</strong> — compare an analysis with another stored snapshot of the source.</li>
-                    </ul>
-                    <dl class="sa-actions sa-action-list" data-testid="sa-empty-actions">
-                        <div>
-                            <dt>Recommended</dt>
-                            <dd><a class="sa-file-button sa-file-primary" href="project-import" data-testid="sa-empty-import-project">Open Prosjektkilder</a> <span class="sa-muted">one ZIP for project documents and source</span></dd>
-                        </div>
-                        <div>
-                            <dt>Advanced</dt>
-                            <dd>
-                                <label class="sa-file-button">
-                                    <InputFile class="sa-file-input" accept=".zip" OnChange="Upload" disabled="@_busy" aria-label="Upload source only (ZIP, maximum 50 MB)" data-testid="sa-empty-upload" />
-                                    <span aria-hidden="true">Upload source only</span>
-                                </label>
-                                <span class="sa-muted">ZIP · maximum 50 MB</span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>Existing</dt>
-                            <dd>
-                                <button type="button" class="btn-secondary" data-testid="sa-choose-existing" disabled="@(_snapshots.Count == 0)" aria-describedby="@(_snapshots.Count == 0 ? "sa-no-snapshots" : null)" @onclick="FocusSelectorAsync">Choose existing snapshot</button>
-                                @if (_snapshots.Count == 0) { <span class="sa-muted" id="sa-no-snapshots">No stored snapshot yet.</span> }
-                            </dd>
-                        </div>
-                    </dl>
-                </div>
-            </section>
-        }
-        else
-        {
-            @* Exactly four top-level areas, as real links (?area= deep links); the current one carries aria-current="page". *@
-            <nav class="sa-areas" aria-label="Source Analysis areas" data-testid="sa-areas">
-                <ul class="sa-area-list">
-                    @foreach (var area in SourceAnalysisAreas.Top)
-                    {
-                        <li><a id="@($"sa-area-{AreaSlug(area)}")" class="sa-area-tab" href="@AreaHref(area)" aria-current="@(_area == area ? "page" : null)"
-                               data-testid="@($"area-{AreaSlug(area).ToLowerInvariant()}")" @onclick="() => OpenArea(area)" @onclick:preventDefault>@area</a></li>
-                    }
-                </ul>
-            </nav>
-            @if (_area == SourceAnalysisAreas.Overview)
-            {
-                <SourceAnalysisOverviewPanel Snapshot="selected" InfrastructureElsewhere="SourceAnalysisDashboard.InfrastructureElsewhere(selected, _associations)"
-                                             OnOpen="@(t => OpenReview(t.Area, t.Domain, null))" />
-                <div class="sa-actions" data-testid="sa-overview-actions" data-associations="@_associations.Count" data-infrastructure-packages="@_associations.Count(a => a.Package.Has(BirkNext.Web.Models.ProjectEvidenceCapability.Infrastructure))">
-                    <button type="button" class="btn-primary" data-testid="sa-review-architecture" @onclick="() => OpenReview(SourceAnalysisAreas.Architecture, null, null)">Open architecture</button>
-                    <button type="button" class="btn-secondary" data-testid="sa-review-data" @onclick="() => OpenReview(SourceAnalysisAreas.Data, null, null)">Open data model</button>
-                    <button type="button" class="btn-secondary" data-testid="sa-review-observability" @onclick='() => OpenReview(SourceAnalysisAreas.Quality, "Observability", null)'>Open quality evidence</button>
-                </div>
-                @* The project's own glossary (evidence of this snapshot only; never BirkNext vocabulary). *@
-                <BirkNext.Web.Components.ProjectGlossaryPanel Glossary="selected.Glossary" />
-                @if (selected.EvidenceDomains is { } evidence)
-                {
-                    var summary = SourceEvidenceDomainsPresentation.LinkSummary(evidence.CrossDomain);
-                    <ReviewDisclosure Text="@($"View cross-source relationships ({evidence.CrossDomain.Links.Count})")" CollapseText="Hide cross-source relationships" TestId="sa-cross-domain-disclosure" Class="disclosure-small">
-                        <section class="sa-card" aria-labelledby="sa-links-heading" data-testid="sa-cross-domain">
-                            <h3 id="sa-links-heading">Cross-source relationships <SourceStatusBadge Dimension="SourceStatusDimension.Completeness" Label="@SourceDomainText.Label(evidence.CrossDomain.Status)" TestId="sa-cross-domain-status" /></h3>
-                            @if (evidence.CrossDomain.Status == SourceDomainStatus.Complete) { <p class="sa-muted" data-testid="sa-cross-domain-scope">Relationship matching complete for this snapshot — every supported matching pass ran over this source. It does not establish completeness for the whole project.</p> }
-                            @if (summary.Count == 0) { <p class="sa-muted" data-testid="sa-cross-domain-empty">@(evidence.CrossDomain.StatusReason ?? "No relationships between the source-evidence domains of this snapshot.")</p> }
-                            else
-                            {
-                                <div class="sd-scroll" tabindex="0" role="region" aria-label="Cross-source relationships">
-                                    <table class="sd-links-table" data-testid="sa-cross-domain-table">
-                                        <thead><tr><th scope="col">Relationship</th><th scope="col">Linked</th><th scope="col">Unresolved</th></tr></thead>
-                                        <tbody>@foreach (var s in summary) { <tr data-testid="sa-cross-domain-row" data-type="@s.Type"><th scope="row">@s.Label</th><td>@s.Linked</td><td>@s.Unresolved</td></tr> }</tbody>
-                                    </table>
-                                </div>
-                                <p class="sa-muted">Unresolved means no matching declaration was found in the selected source — it may be managed elsewhere. It is not a failure.</p>
-                                <ReviewDisclosure Text="@($"View relationships ({evidence.CrossDomain.Links.Count})")" CollapseText="Hide relationships" TestId="sa-cross-domain-links" Class="disclosure-inline">
-                                    <div class="sd-scroll" tabindex="0" role="region" aria-label="Relationship details">
-                                        <table>
-                                            <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Evidence</th><th scope="col">Basis</th></tr></thead>
-                                            <tbody>@foreach (var l in evidence.CrossDomain.Links.Take(300)) { <tr data-testid="sa-cross-domain-link" data-resolved="@(l.Resolved ? "true" : "false")"><th scope="row">@l.FromLabel<span class="sd-context">@SourceDomainText.Label(l.Type)</span></th><td>@l.ToLabel</td><td><SourceStatusBadge Dimension="SourceStatusDimension.Confidence" Label="@SourceDomainText.Label(l.State)" /></td><td>@l.Basis</td></tr> }</tbody>
-                                        </table>
-                                    </div>
-                                </ReviewDisclosure>
-                                @if (evidence.CrossDomain.EnvironmentMappings.Count > 0)
-                                {
-                                    <p class="sa-muted" data-testid="sa-environment-mappings">Environments across formats: @string.Join(" · ", evidence.CrossDomain.EnvironmentMappings.Select(m => $"{m.Kind} ({SourceDomainText.Label(m.State)})"))</p>
-                                }
-                            }
-                        </section>
-                        <BirkNext.Web.Components.GeneratedDocumentation.GeneratedDocumentationSourceSummary Snapshot="selected" />
-                    </ReviewDisclosure>
-                }
-            }
-            else if (_area == SourceAnalysisAreas.Quality)
-            {
-                <SourceViewNav Label="Quality evidence domains" Views="SourceAnalysisAreas.QualityDomains" Current="@(_domain ?? "")" CurrentChanged="OpenDomain" Prefix="sa-quality" Slug="SourceAnalysisAreas.Slug" TestId="sa-quality-nav" />
-                @if (_domain is null)
-                {
-                    <section class="sa-card" aria-labelledby="sa-quality-heading" data-testid="sa-quality-landing">
-                        <h2 id="sa-quality-heading" tabindex="-1">Quality evidence</h2>
-                        <ul class="sa-summary-rows" data-testid="sa-quality-rows">
-                            @foreach (var row in SourceAnalysisReview.QualityRows(selected)) { @SummaryRow(row, true) }
-                        </ul>
-                    </section>
-                }
-                else if (_domain == "Observability")
-                {
-                    @if (selected.Observability is { } observability)
-                    {
-                        @if (PreviousDetail(PreviousObservabilityCandidate(selectedSummary!)) is { Ready: true } prior)
-                        {
-                            @PreviousNote(prior)
-                            <ObservabilityWorkspace @key="observability.Id" Snapshot="observability" Previous="@prior.Detail?.Observability" ChooseSnapshot="FocusSelectorAsync" Layers="@selected.EvidenceDomains?.CrossDomain.ObservabilityLayers" />
-                        }
-                        else { @LoadingAnalysis }
-                    }
-                    else { <p class="sa-card" data-testid="observability-missing">This historical source snapshot predates observability analysis. Upload the same source archive to create a new immutable analysis.</p> }
-                }
-                else if (_domain == "Tests")
-                {
-                    <BirkNext.Web.Components.SourceDomains.TestEvidenceWorkspace @key="selected.Id" Snapshot="selected" />
-                }
-                else if (_domain == "Dependencies")
-                {
-                    @if (DependencySources() is { } dependencySources)
-                    {
-                        <BirkNext.Web.Components.SourceDomains.DependencyEvidenceWorkspace @key="selected.Id" Snapshot="selected" Sources="dependencySources" />
-                    }
-                    else if (_dependencySourcesError is { } dependencyError)
-                    {
-                        <p class="sa-card" role="alert" data-testid="sa-dependency-sources-error">Could not load the other snapshots' dependency evidence: @dependencyError <button type="button" class="btn-secondary" data-testid="sa-dependency-sources-retry" @onclick="RetryDependencySources">Retry</button></p>
-                    }
-                    else { @LoadingAnalysis }
-                }
-                else if (selected.EvidenceDomains is { } evidence)
-                {
-                    @if (PreviousDetail(PreviousEvidenceCandidate(selectedSummary!)) is { Ready: true } prior)
-                    {
-                        var previous = PreviousEvidence(prior);
-                        @PreviousNote(prior)
-                        @if (_domain == "Infrastructure") { <InfrastructureWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" InitialTab="@InfraTab" /> }
-                        else if (_domain == "Configuration") { <ConfigurationWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
-                        else if (_domain == "CI/CD") { <PipelineWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" /> }
-                        else { <ContractsWorkspace @key="evidence.Id" Evidence="evidence" Previous="previous" SourceName="@selected.Archive.FileName" /> }
-                    }
-                    else { @LoadingAnalysis }
-                }
-                else { <p class="sa-card" data-testid="evidence-missing">@SourceEvidenceDomainsPresentation.HistoricalNote</p> }
-            }
-            else if (_area == SourceAnalysisAreas.Architecture)
-            {
-                @if (selected.Architecture is { } architecture)
-                {
-                    <ArchitectureWorkspace @key="architecture.SnapshotId" Snapshot="architecture" PreviousSources="@PreviousArchitectureSources(selected)" LoadPrevious="LoadPreviousArchitectureAsync" OpenDatabase="OpenDatabase" ChooseSnapshot="FocusSelectorAsync" InitialTab="@_architectureTab" />
-                }
-                else { <p class="sa-card" data-testid="architecture-missing">This historical source snapshot predates architecture extraction. Upload the same source archive to create a new immutable analysis.</p> }
-            }
-            else
-            {
-                @if (selected.DatabaseArchitecture is { } database)
-                {
-                    @if (PreviousDetail(PreviousDatabaseCandidate(selectedSummary!)) is { Ready: true } prior)
-                    {
-                        @PreviousNote(prior)
-                        <DatabaseWorkspace @key="database.SnapshotId" Snapshot="database" Previous="@prior.Detail?.DatabaseArchitecture" FocusDatabaseId="@_focusDatabase" InitialTab="@_databaseTab" ChooseSnapshot="FocusSelectorAsync" />
-                    }
-                    else { @LoadingAnalysis }
-                }
-                else { <p class="sa-card" data-testid="database-missing">This historical source snapshot predates database extraction. Upload the same source archive to create a new immutable analysis.</p> }
-            }
-        }
-    }
+        </Details>
+    </ExplorerPage>
 </div>
 @code {
     /// <summary>The review that sent the user here (an allow-listed internal route identifier — never an arbitrary URL).</summary>
@@ -447,6 +397,41 @@
             @if (row.Detail is { } detail) { <span class="sa-muted sa-summary-detail">@detail</span> }
             <a class="sa-summary-open" href="@ReviewHref(row.Area, row.Domain)" data-testid="@($"sa-open-{row.Key}")" @onclick="() => OpenReview(row.Area, row.Domain, null)" @onclick:preventDefault>@(open ? "Open" : "Review")<span class="visually-hidden">@(" " + row.Title)</span></a>
         </li>;
+    // ── The kit ExplorerPage's one import state, from the page's own states ──
+    private const long MaxUploadBytes = 50L * 1024 * 1024;
+    /// <summary>The stored snapshot list could not be read (the page cannot offer a choice).</summary>
+    private bool ListFailed => _error?.Code == "SOURCE_SNAPSHOT_LIST_FAILED" && _snapshots.Count == 0;
+    private ExplorerImportState ImportState =>
+        _busy ? ExplorerImportState.Importing
+        : ListFailed ? ExplorerImportState.Failed
+        : NoSnapshotSelected ? ExplorerImportState.NothingImported
+        : _detailError is not null ? ExplorerImportState.Failed
+        : ExplorerImportState.Imported;
+    // The list holds summaries; the selected snapshot's evidence is fetched by id (_detail) — never every snapshot to show one.
+    private IqrSourceSnapshotSummary? SelectedSummary => _busy ? null : _snapshots.FirstOrDefault(s => s.Id.ToString() == _selected);
+    private IqrSourceSnapshot? Selected => SelectedSummary is { } summary && _detail?.Id == summary.Id ? _detail : null;
+    private IReadOnlyList<Select.Item> SnapshotItems => [.. _snapshots.Select(s => new Select.Item(s.Id.ToString(), SourceAnalysisOverview.OptionLabel(s)))];
+    private static string HistoricalSnapshot(string what) => $"This historical source snapshot predates {what}. Upload the same source archive to create a new analysis.";
+    private IReadOnlyList<DescriptionList.Entry> UploadFailureFacts(SourceUploadFailure failure) =>
+    [
+        new("Error code", failure.Code, Mono: true),
+        new("Stage", failure.StageLabel),
+        .. failure.Actual is { } actual ? [new DescriptionList.Entry("Observed", FormatUploadValue(failure.Code, actual))] : Array.Empty<DescriptionList.Entry>(),
+        .. failure.Limit is { } limit ? [new DescriptionList.Entry("Limit", FormatUploadValue(failure.Code, limit))] : Array.Empty<DescriptionList.Entry>(),
+    ];
+    private async Task OnSnapshotSelected(string value)
+    {
+        _selected = value;
+        await SnapshotChanged();
+    }
+    private async Task RetryListAsync()
+    {
+        _error = null;
+        SnapshotState.Invalidate();
+        await Load();
+        await LoadSelectedDetailAsync();
+    }
+
     // A new or reselected snapshot changes the source input: applicability (sidebar, Recommended Workflow) re-reads it now.
     private async Task SnapshotChanged()
     {
@@ -595,11 +580,11 @@
     private static bool SameRepository(IqrSourceSnapshotSummary a, IqrSourceSnapshotSummary b) =>
         a.RepositoryKey is { } ra && b.RepositoryKey is { } rb ? ra == rb : a.Archive.FileName == b.Archive.FileName;
     /// <summary>No snapshot is shown (none stored, or none chosen) and no upload is running: the empty state offers the actions once.</summary>
-    private sealed record EmptyState(string Kind, string Text, bool ImportLink, bool CanRetry = false);
+    private sealed record EmptyStateInfo(string Kind, string Text, bool ImportLink, bool CanRetry = false);
     private bool _retryingImport;
     private string? _retryImportMessage;
 
-    private string SourceStateSummary => !NoSnapshotSelected ? "Current" : EmptyReason?.Kind switch
+    private string SourceStateSummary => !NoSnapshotSelected ? "Current" : EmptyInfo?.Kind switch
     {
         "LinkedSnapshotMissing" => "Linked snapshot missing",
         "ImportWithoutSnapshot" when _currentImport?.SourceState == nameof(BirkNext.ProjectImport.ProjectImportSourceState.Failed) => "Not created — save failed",
@@ -631,7 +616,7 @@
     }
 
     /// <summary>Why nothing is selected, kept apart: a missing linked snapshot, an imported project without source or without a snapshot, or no snapshot at all.</summary>
-    private EmptyState? EmptyReason
+    private EmptyStateInfo? EmptyInfo
     {
         get
         {
@@ -646,7 +631,7 @@
         }
     }
 
-    private string EmptyHeading => EmptyReason?.Kind switch
+    private string EmptyHeading => EmptyInfo?.Kind switch
     {
         "LinkedSnapshotMissing" => "Linked source snapshot not found",
         "ImportWithoutSnapshot" => "Source detected, but no snapshot was created",
@@ -710,10 +695,11 @@
         }
         catch (Exception) { _error = new("SOURCE_SNAPSHOT_LIST_FAILED", "upload", "Stored source snapshots could not be loaded. Existing selections are unchanged."); }
     }
-    private async Task Upload(InputFileChangeEventArgs args)
+    /// <summary>A source-only ZIP chosen in the kit FilePicker (it refuses a file over the limit before reading it).</summary>
+    private async Task Upload(FilePicker.PickedFile file)
     {
-        _busy = true; _error = null; _pendingArchive = args.File.Name;
-        try { await using var stream = args.File.OpenReadStream(50 * 1024 * 1024); var (snapshot, error) = await Api.AnalyzeSourceSnapshotDetailedAsync(_profile?.Id ?? "", args.File.Name, stream); _error = error; if (snapshot is not null) { SnapshotState.Invalidate(); _dependencySources = null; await Load(); _selected = snapshot.Id.ToString(); _detail = snapshot; await SnapshotChanged(); _area = SourceAnalysisAreas.Overview; _domain = null; Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["area"] = null, ["view"] = null })); _focusId = "sa-current-heading"; } }
+        _busy = true; _error = null; _pendingArchive = file.Name;
+        try { await using var stream = new MemoryStream(file.Content, writable: false); var (snapshot, error) = await Api.AnalyzeSourceSnapshotDetailedAsync(_profile?.Id ?? "", file.Name, stream); _error = error; if (snapshot is not null) { SnapshotState.Invalidate(); _dependencySources = null; await Load(); _selected = snapshot.Id.ToString(); _detail = snapshot; await SnapshotChanged(); _area = SourceAnalysisAreas.Overview; _domain = null; Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["area"] = null, ["view"] = null })); _focusId = "sa-current-heading"; } }
         catch (IOException) { _error = new("ARCHIVE_TOO_LARGE", "upload", "The selected ZIP exceeds the 50 MB upload limit.", Limit: 50L * 1024 * 1024); }
         catch (HttpRequestException ex) when (BackendRequestClassifier.FromException("Source upload", ex).IsTransportFailure) { _error = new("SOURCE_ANALYSIS_UNAVAILABLE", "upload", "Source Analysis could not be reached. Existing snapshots are unchanged; retry when the service is available."); }
         catch (HttpRequestException ex) { _error = new("SOURCE_UPLOAD_FAILED", "upload", $"{BackendRequestClassifier.FromException("Source upload", ex).UserMessage} Existing snapshots are unchanged."); }
@@ -723,7 +709,7 @@
     }
     private static string UploadErrorTitle(SourceUploadFailure failure) => failure.Stage switch
     {
-        "prerequisite" => "Target Environment required",
+        var stage when stage.StartsWith("prereq", StringComparison.Ordinal) => "Target Environment required",
         "validation" => "Source archive rejected",
         "analysis" => "Source analysis did not complete",
         "persistence" => "Source snapshot could not be saved",

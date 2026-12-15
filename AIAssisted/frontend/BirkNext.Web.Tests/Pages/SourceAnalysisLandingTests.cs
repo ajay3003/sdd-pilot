@@ -117,18 +117,17 @@ public sealed class SourceAnalysisLandingTests : BunitContext
 
         cut.Find("[data-testid=sa-safety]").TextContent.Should().Be(SourceAnalysisOverview.SafetyNote);
         SourceAnalysisOverview.SafetyNote.Should().Be("Source Analysis never connects to live Azure, databases, messaging or HTTP services.");
-        cut.Find("#sa-empty-heading").TextContent.Should().Be("No source snapshot selected");
-        cut.FindAll("[data-testid=sa-preview] li strong").Select(s => s.TextContent).Should().Equal("Architecture", "Data", "Quality evidence", "Snapshot changes");
-        cut.Find("[data-testid=sa-empty-upload]").GetAttribute("aria-label").Should().Be("Upload source only (ZIP, maximum 50 MB)");
+        cut.Find("[data-testid=sa-empty] .ui-empty-title").TextContent.Should().Be("No source snapshot selected");
+        cut.Find("[data-testid=sa-empty-upload]").TextContent.Should().Contain("Upload source only");
         cut.Find("[data-testid=sa-empty-import-project]").GetAttribute("href").Should().Be("project-import");
-        cut.Find("[data-testid=sa-empty-upload]").GetAttribute("accept").Should().Be(".zip");
+        cut.Find("[data-testid=sa-empty-upload-input]").GetAttribute("accept").Should().Be(".zip");
         // The actions are offered once, in the empty state: the snapshot bar does not repeat them.
         cut.FindAll("[data-testid=sa-upload], [data-testid=sa-import-project]").Should().BeEmpty();
         cut.FindAll("a[href='project-import']").Should().ContainSingle();
-        cut.Find("[data-testid=sa-empty-actions]").TextContent.Should().Contain("Recommended").And.Contain("Advanced").And.Contain("Existing");
+        cut.Find("[data-testid=sa-empty-actions]").TextContent.Should().Contain("Upload source only").And.Contain("Choose existing snapshot");
         cut.Find("[data-testid=sa-source-state]").TextContent.Should().Be("None");
         cut.Find("[data-testid=sa-choose-existing]").HasAttribute("disabled").Should().BeTrue("there is no stored snapshot to choose");
-        cut.Find("#sa-no-snapshots").TextContent.Should().Contain("No stored snapshot yet");
+        cut.Find("[data-testid=sa-choose-existing]").GetAttribute("title").Should().Contain("No stored snapshot yet");
         cut.FindAll("[data-testid=sa-summary-row]").Should().BeEmpty("no fake counts without a snapshot");
         cut.FindAll("[data-testid=sa-areas]").Should().BeEmpty();
     }
@@ -202,7 +201,7 @@ public sealed class SourceAnalysisLandingTests : BunitContext
         Detail(cut, "data").Should().StartWith("Database candidates 1 · Schemas").And.Contain("Tables / entities 4");
         cut.FindAll("[data-testid=sa-attention-item][data-key=data]").Should().BeEmpty("only decisions are review items");
         cut.Find("[data-testid=sa-limitation-group][data-area=data]").TextContent.Should().Contain("Declarations not fully resolved: 5");
-        cut.FindAll("[data-testid=sa-overview-actions] .btn-primary").Should().ContainSingle().Which.TextContent.Should().Be("Open architecture");
+        cut.FindAll("[data-testid=sa-overview-actions] [data-variant=Primary]").Should().ContainSingle().Which.TextContent.Should().Be("Open architecture");
         cut.Find("[data-testid=sa-analyzer-limitations-toggle]").GetAttribute("aria-expanded").Should().Be("false", "analyzer limitations are not findings and stay collapsed");
         (cut.Find("[data-testid=sa-open-architecture]").TextContent, cut.Find("[data-testid=sa-open-data]").TextContent).Should().Be(("Open architecture (Architecture)", "Open data (Data model)"));
     }

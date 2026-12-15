@@ -8,26 +8,34 @@
 
 @* Source Analysis owns detected source evidence: this is where an environment's application messaging evidence (Wolverine usage, handlers,
    routes, retry, outbox, telemetry declarations) is read. Read-only — the evidence scope and the IQR links are configured in Target
-   Environment → Integrations, and runtime evidence belongs to Integration Quality Review. *@
+   Environment → Integrations, and runtime evidence belongs to Integration Quality Review. 2026-12-15: renders through the kit ExplorerPage
+   (a request that fails = Failed; the environment is the ContextBar's, shown as the scope). The longer explanation is in the user guide. *@
 <PageTitle>Application messaging · Source Analysis</PageTitle>
-<div class="sam" data-testid="sam-page">
-    <nav class="sam-crumbs" aria-label="Breadcrumb"><a href="/source-analysis" data-testid="sam-back">Source Analysis</a> <span aria-hidden="true">›</span> Application messaging</nav>
-    <h2>Application messaging</h2>
-    <p class="sam-muted" data-testid="sam-intro">What the analyzed source declares about messaging. Source evidence is not runtime evidence: it shows what is configured, not that a handler ran.
-        The scope this evidence is built from, and the link to IQR integrations, are set in Target Environment → Integration Catalog.</p>
-    @if (_error is { } error)
-    {
-        <p class="sam-error" role="alert" data-testid="sam-error">@error</p>
-    }
-    else if (_catalog is null)
-    {
-        <InlineLoading Text="Loading application messaging evidence…" Class="sam-muted" TestId="sam-loading" />
-    }
-    else
-    {
-        <p class="sam-muted" data-testid="sam-environment">Environment: @(string.IsNullOrWhiteSpace(_profile?.Name) ? _profile?.Id : _profile!.Name)</p>
-        <ApplicationMessagingPanel EnvironmentId="@_profile!.Id" Catalog="_catalog" Evidence="_messaging" View="ApplicationMessagingView.Evidence" />
-    }
+<div class="sam">
+    <ExplorerPage Title="Application messaging" Purpose="What the analyzed source declares about messaging. Source evidence, not runtime evidence."
+                  GuideHref="@UserGuideContent.Href("source-analysis")" TestIdPrefix="sam" Language="en"
+                  SourceName="@EnvironmentName" SourceTip="The Target Environment whose source evidence is read" ShowReimport="false"
+                  Loading="@(_catalog is null && _error is null)" LoadingText="Loading application messaging evidence …"
+                  ImportState="@(_error is null ? ExplorerImportState.Imported : ExplorerImportState.Failed)"
+                  StateTitle="Application messaging evidence could not be read" StateReason="@_error" StateTestId="sam-error"
+                  FixText="Open Source Analysis" FixHref="/source-analysis">
+        <TitleContent>
+            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Icon="IconName.ArrowLeft" Href="/source-analysis" Title="Back to Source Analysis" data-testid="sam-back">Source Analysis</Button>
+        </TitleContent>
+        <Scope>
+            @if (_profile is not null)
+            {
+                <Tag Text="@($"Environment: {EnvironmentName}")" Icon="IconName.Branching" Variant="TagVariant.Outline"
+                     Title="The scope and the IQR links are set in Target Environment → Integration Catalog" data-testid="sam-environment" />
+            }
+        </Scope>
+        <ChildContent>
+            @if (_catalog is not null && _profile is not null)
+            {
+                <ApplicationMessagingPanel EnvironmentId="@_profile.Id" Catalog="_catalog" Evidence="_messaging" View="ApplicationMessagingView.Evidence" />
+            }
+        </ChildContent>
+    </ExplorerPage>
 </div>
 
 @code {
@@ -35,6 +43,7 @@
     private IntegrationCatalog? _catalog;
     private ApplicationMessagingEvidenceSet? _messaging;
     private string? _error;
+    private string? EnvironmentName => string.IsNullOrWhiteSpace(_profile?.Name) ? _profile?.Id : _profile!.Name;
 
     protected override async Task OnInitializedAsync()
     {

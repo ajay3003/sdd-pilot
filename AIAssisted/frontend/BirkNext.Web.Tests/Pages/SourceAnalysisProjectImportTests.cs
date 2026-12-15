@@ -75,9 +75,9 @@ public sealed class SourceAnalysisProjectImportTests : BunitContext
         var cut = Render<SourceAnalysis>();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sa-empty]"));
-        cut.Find("[data-testid=sa-empty-import-project]").ClassList.Should().Contain("sa-file-primary");
+        cut.Find("[data-testid=sa-empty-import-project]").GetAttribute("data-variant").Should().Be("Primary");
         cut.Find("[data-testid=sa-empty-import-project]").GetAttribute("href").Should().Be("project-import");
-        cut.Find("[data-testid=sa-empty-upload]").GetAttribute("aria-label").Should().Contain("Upload source only");
+        cut.Find("[data-testid=sa-empty-upload]").TextContent.Should().Contain("Upload source only");
         cut.FindAll("[data-testid=sa-upload]").Should().BeEmpty("the source-only upload is offered once, in the empty state");
     }
 }

@@ -98,17 +98,15 @@
         </ul>
     </ReviewDisclosure>
     <ReviewDisclosure Text="Metric definitions" CollapseText="Hide metric definitions" TestId="sa-metric-definitions" Class="disclosure-small">
-        <div class="sd-scroll" tabindex="0" role="region" aria-label="Metric definitions">
-            <table class="sao-definitions">
-                <thead><tr><th scope="col">Area</th><th scope="col">Metric</th><th scope="col">Counts</th><th scope="col">Definition</th></tr></thead>
-                <tbody>
-                    @foreach (var a in areas)
-                    {
-                        @foreach (var m in a.Metrics) { <tr data-testid="sa-metric-definition"><td>@a.Title</td><th scope="row">@m.Label</th><td>@(m.Occurrences ? "Occurrences" : "Unique items")</td><td>@m.Definition</td></tr> }
-                    }
-                </tbody>
-            </table>
-        </div>
+        <Table Caption="Metric definitions" Compact="true" Stacked="true" Class="sao-definitions">
+            <thead><tr><th scope="col">Area</th><th scope="col">Metric</th><th scope="col">Counts</th><th scope="col">Definition</th></tr></thead>
+            <tbody>
+                @foreach (var a in areas)
+                {
+                    @foreach (var m in a.Metrics) { <tr data-testid="sa-metric-definition"><td data-label="Area">@a.Title</td><th scope="row" data-label="Metric">@m.Label</th><td data-label="Counts">@(m.Occurrences ? "Occurrences" : "Unique items")</td><td data-label="Definition">@m.Definition</td></tr> }
+                }
+            </tbody>
+        </Table>
     </ReviewDisclosure>
 </section>
 

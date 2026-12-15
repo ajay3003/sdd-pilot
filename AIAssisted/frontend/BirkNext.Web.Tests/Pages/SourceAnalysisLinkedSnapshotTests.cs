@@ -99,7 +99,7 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
         var cut = Open($"source-analysis?snapshot={missing:D}");
 
         cut.Find("[data-testid=sa-source-state]").TextContent.Should().Be("Linked snapshot missing");
-        cut.Find("#sa-empty-heading").TextContent.Should().Be("Linked source snapshot not found");
+        cut.Find("[data-testid=sa-empty] .ui-empty-title").TextContent.Should().Be("Linked source snapshot not found");
         cut.Find("[data-testid=sa-empty-reason]").GetAttribute("data-reason").Should().Be("LinkedSnapshotMissing");
         cut.Find("[data-testid=sa-empty-reason]").TextContent.Should().Contain(missing.ToString()[..8]);
     }
@@ -125,9 +125,9 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
 
         var cut = Open();
 
-        cut.Find("#sa-empty-heading").TextContent.Should().Be("This project has no source");
+        cut.Find("[data-testid=sa-empty] .ui-empty-title").TextContent.Should().Be("This project has no source");
         cut.Find("[data-testid=sa-empty-reason]").TextContent.Should().Contain("skole");
-        cut.FindAll("[data-testid=sa-empty-reason-import]").Should().BeEmpty();
+        cut.FindAll("[data-testid=sa-retry-import-snapshot]").Should().BeEmpty();
     }
 
     [Fact]
@@ -137,9 +137,9 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
 
         var cut = Open();
 
-        cut.Find("#sa-empty-heading").TextContent.Should().Be("Source detected, but no snapshot was created");
+        cut.Find("[data-testid=sa-empty] .ui-empty-title").TextContent.Should().Be("Source detected, but no snapshot was created");
         cut.Find("[data-testid=sa-empty-reason]").TextContent.Should().Contain("could not be saved");
-        cut.Find("[data-testid=sa-empty-reason-import]").GetAttribute("href").Should().Be("project-import");
+        cut.Find("[data-testid=sa-empty-import-project]").GetAttribute("href").Should().Be("project-import");
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
     {
         var cut = Open();
 
-        cut.Find("#sa-empty-heading").TextContent.Should().Be("No source snapshot selected");
+        cut.Find("[data-testid=sa-empty] .ui-empty-title").TextContent.Should().Be("No source snapshot selected");
         cut.FindAll("[data-testid=sa-empty-reason]").Should().BeEmpty();
         cut.Find("[data-testid=sa-empty-upload]").Should().NotBeNull("source-only upload stays available without any import");
     }
