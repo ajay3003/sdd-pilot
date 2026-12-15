@@ -331,7 +331,6 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
     [InlineData("General", false)]
     [InlineData("Configuration Health", false)]
     [InlineData("Feature Visibility", true)]
-    [InlineData("Azure DevOps (Change Traceability)", false)]
     [InlineData("Target Environments", false)]
     [InlineData("Frontend Testing Capabilities", true)]
     [InlineData("AI", false)]

@@ -1,4 +1,5 @@
 using BirkNext.HeadlessE2E;
+using BirkNext.SourceControl;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Components.AzureDevOps;
 using BirkNext.Web.Pages.Admin;
@@ -100,5 +101,71 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests
         cut.FindAll("input").Should().OnlyContain(i => i.ClassList.Any(c => c.StartsWith("ui-")));
         cut.FindAll("details").Should().OnlyContain(d => d.ClassList.Contains("ui-details"));
         cut.Markup.Should().NotContain("gsx-panel").And.NotContain("btn-secondary").And.NotContain("form-control");
+    }
+
+    // ── 2026-12-15: one connection — the Platform section is gone; «Work items and code» on the Connection tab ─────────────────────
+
+    [Fact]
+    public void The_old_Platform_address_opens_the_Connection_tab_and_no_Change_Traceability_section_is_left()
+    {
+        AddAzureDevOpsServices();
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("admin/system-settings?section=platform");
+        var cut = Render<SystemSettings>();
+
+        cut.WaitForAssertion(() => navigation.ToBaseRelativePath(navigation.Uri).Should().Be("admin/system-settings?section=azure-devops&tab=connection"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-panel]").GetAttribute("data-tab").Should().Be("connection"));
+        cut.FindAll(".ss-nav-item").Should().NotContain(i => i.TextContent.Contains("Change Traceability"));
+        cut.Markup.Should().NotContain("Azure DevOps Integration").And.NotContain("ADO_PAT");
+    }
+
+    private Mock<ISourceControlSettingsApiService> AddSourceControl(SourceControlStatus status)
+    {
+        var api = new Mock<ISourceControlSettingsApiService>();
+        api.Setup(x => x.StatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync((status, (string?)null));
+        api.Setup(x => x.SaveDefaultsAsync(It.IsAny<SourceControlDefaults>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SourceControlDefaults d, CancellationToken _) => (status with { Configured = true, Project = d.Project, ProjectOrigin = "Work items and code", Repository = d.Repository, Defaults = d, Reason = null }, (string?)null));
+        Services.AddSingleton(api.Object);
+        return api;
+    }
+
+    [Fact]
+    public void Work_items_and_code_says_not_configured_and_where_to_add_the_organization_never_a_pass()
+    {
+        AddAzureDevOpsServices();
+        AddSourceControl(new SourceControlStatus { Configured = false, Reason = "Not configured: add the organization in System Settings › Azure DevOps." });
+
+        var cut = Render<AzureDevOpsSettingsSection>(p => p.Add(x => x.InitialTab, "connection"));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-work-state]").TextContent.Trim().Should().Be("Not configured"));
+        cut.Find("[data-testid=ado-work-reason]").TextContent.Should().Contain("Not configured: add the organization in System Settings › Azure DevOps.");
+        cut.Find("[data-testid=ado-work-org]").TextContent.Should().Be("None yet");
+        cut.FindAll("button").Should().OnlyContain(b => b.ClassList.Any(c => c.StartsWith("ui-")));
+        cut.FindAll("input").Should().OnlyContain(i => i.ClassList.Any(c => c.StartsWith("ui-")));
+        cut.FindAll("details").Should().OnlyContain(d => d.ClassList.Contains("ui-details"));
+    }
+
+    [Fact]
+    public void Work_items_and_code_saves_the_project_and_repository_locally()
+    {
+        AddAzureDevOpsServices();
+        var id = Guid.NewGuid();
+        var api = AddSourceControl(new SourceControlStatus
+        {
+            Configured = false, ConnectionId = id, ConnectionName = "verifyorg", Organization = "verifyorg",
+            Reason = "Not configured: choose the Azure DevOps project in System Settings › Azure DevOps › Connection (Work items and code), or save a Test Plans default destination.",
+            Connections = [new(id, SourceControlProvider.AzureDevOps, "verifyorg", "verifyorg", true)],
+        });
+
+        var cut = Render<AzureDevOpsSettingsSection>(p => p.Add(x => x.InitialTab, "connection"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-work-org]").TextContent.Should().Be("verifyorg"));
+        cut.Find("input[data-testid=ado-work-project]").Change("M2LB");
+        cut.Find("input[data-testid=ado-work-repository]").Change("M2LB.Api");
+        cut.Find("[data-testid=ado-work-save]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ado-work-notice]").TextContent.Should().Contain("Nothing was changed in Azure DevOps"));
+        api.Verify(x => x.SaveDefaultsAsync(It.Is<SourceControlDefaults>(d => d.Project == "M2LB" && d.Repository == "M2LB.Api"), It.IsAny<CancellationToken>()), Times.Once);
+        cut.Find("[data-testid=ado-work-state]").TextContent.Trim().Should().Be("Configured");
+        cut.Find("[data-testid=ado-work-project-value]").TextContent.Should().Be("M2LB (from Work items and code)");
     }
 }

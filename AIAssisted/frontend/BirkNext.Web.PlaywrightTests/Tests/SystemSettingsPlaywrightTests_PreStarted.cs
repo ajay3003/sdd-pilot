@@ -83,7 +83,7 @@ public sealed class SystemSettingsPlaywrightTests_PreStarted : IAsyncLifetime
         nonLayer2Inputs.Should().Be(0, "only the Deployment setting layer is editable here");
         await page.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
 
-        foreach (var section in new[] { "general", "platform", "ai", "maintenance", "system-diagnostics" })
+        foreach (var section in new[] { "general", "azure-devops", "ai", "maintenance", "system-diagnostics" })
         {
             await GoAsync(page, section);
             (await page.GetByRole(AriaRole.Button, new() { Name = "Edit Settings", Exact = true }).CountAsync()).Should().Be(0);

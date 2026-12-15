@@ -10,7 +10,6 @@ public class SystemSettingsResponse
     public LoggingInfo Logging { get; set; } = new();
     public MaintenanceInfo Maintenance { get; set; } = new();
     public FeatureVisibilityInfo FeatureVisibility { get; set; } = new();
-    public AzureDevOpsInfo AzureDevOps { get; set; } = new();
     public MicrosoftSignInInfo MicrosoftSignIn { get; set; } = new();
 }
 
@@ -26,18 +25,6 @@ public class MicrosoftSignInInfo
     public string TenantId { get; set; } = "";
     public bool AllowDeviceCode { get; set; } = true;
     public bool RestartRequired { get; set; }
-}
-
-public class AzureDevOpsInfo
-{
-    public bool Enabled { get; set; }
-    public string OrganizationUrl { get; set; } = "";
-    public string Project { get; set; } = "";
-    public string RepositoryId { get; set; } = "";
-    public string DefaultBranch { get; set; } = "main";
-    public bool PatConfigured { get; set; }
-    public string PatSource { get; set; } = "Missing"; // "EnvironmentVariable" | "Configuration" | "Missing"
-    public bool ActivelyUsed { get; set; }             // true = ADO provider selected at startup
 }
 
 public class AzureDevOpsConnectionTestResult

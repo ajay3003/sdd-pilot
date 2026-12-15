@@ -230,7 +230,7 @@
     "Components/XmlFixturePanel.razor": 11,
     "Layout/ActivityCenter.razor": 1,
     "Pages/AIChangeAuditor.razor": 4,
-    "Pages/Admin/SystemSettings.razor": 15,
+    "Pages/Admin/SystemSettings.razor": 7,
     "Pages/AllModules.razor": 6,
     "Pages/ApiQualityReview.razor": 10,
     "Pages/ArtifactTraceability.razor": 14,

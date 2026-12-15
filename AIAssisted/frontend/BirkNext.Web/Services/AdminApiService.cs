@@ -267,7 +267,6 @@ public class SystemSettingsDto
     [JsonPropertyName("logging")]          public LoggingDto          Logging          { get; set; } = new();
     [JsonPropertyName("maintenance")]      public MaintenanceDto      Maintenance      { get; set; } = new();
     [JsonPropertyName("featureVisibility")] public FeatureVisibilityDto FeatureVisibility { get; set; } = new();
-    [JsonPropertyName("azureDevOps")]      public AzureDevOpsInfoDto  AzureDevOps      { get; set; } = new();
     [JsonPropertyName("microsoftSignIn")]  public MicrosoftSignInInfoDto MicrosoftSignIn { get; set; } = new();
 }
 
@@ -279,18 +278,6 @@ public class MicrosoftSignInInfoDto
     [JsonPropertyName("tenantId")]        public string TenantId        { get; set; } = "";
     [JsonPropertyName("allowDeviceCode")] public bool   AllowDeviceCode { get; set; } = true;
     [JsonPropertyName("restartRequired")] public bool   RestartRequired { get; set; }
-}
-
-public class AzureDevOpsInfoDto
-{
-    [JsonPropertyName("enabled")]         public bool   Enabled         { get; set; }
-    [JsonPropertyName("organizationUrl")] public string OrganizationUrl { get; set; } = "";
-    [JsonPropertyName("project")]         public string Project         { get; set; } = "";
-    [JsonPropertyName("repositoryId")]    public string RepositoryId    { get; set; } = "";
-    [JsonPropertyName("defaultBranch")]   public string DefaultBranch   { get; set; } = "main";
-    [JsonPropertyName("patConfigured")]   public bool   PatConfigured   { get; set; }
-    [JsonPropertyName("patSource")]       public string PatSource       { get; set; } = "Missing";
-    [JsonPropertyName("activelyUsed")]    public bool   ActivelyUsed    { get; set; }
 }
 
 public class AzureDevOpsConnectionTestResultDto

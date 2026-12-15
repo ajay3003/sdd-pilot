@@ -402,118 +402,8 @@ else if (_settings is not null)
                 </BirkNext.Web.Components.Admin.FrontendTestingCapabilitiesPanel>
             }
 
-            @if (_activeSection == "platform")
-            {
-                <div class="settings-card settings-card-full-width">
-                    <div class="settings-card-title">Azure DevOps Integration</div>
-                    <p class="settings-card-note">
-                        Read-only configuration for Change Traceability. PAT must be set via <code>ADO_PAT</code> environment variable or <code>appsettings.Local.json</code> — it is never displayed here.
-                    </p>
-
-                    <div class="dev-diag-subgrid">
-                        <div class="dev-diag-section">
-                            <div class="dev-diag-section-title">Configuration</div>
-                            <table class="settings-table">
-                                <tr>
-                                    <td>Enabled</td>
-                                    <td>
-                                        <span class="settings-badge @(_settings.AzureDevOps.Enabled ? "settings-badge-local" : "")">
-                                            @(_settings.AzureDevOps.Enabled ? "Yes" : "No")
-                                        </span>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>Connection Status</td>
-                                    <td>
-                                        <span class="settings-badge @(_settings.AzureDevOps.ActivelyUsed ? "settings-badge-local" : "settings-badge-shared")">
-                                            @(_settings.AzureDevOps.ActivelyUsed ? "Azure DevOps" : "Not configured")
-                                        </span>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>PAT Status</td>
-                                    <td>
-                                        <span class="settings-badge @(_settings.AzureDevOps.PatConfigured ? "settings-badge-local" : "settings-badge-shared")">
-                                            @(_settings.AzureDevOps.PatConfigured ? "Configured" : "Missing")
-                                        </span>
-                                        @if (_settings.AzureDevOps.PatConfigured)
-                                        {
-                                            <span style="margin-left:0.5rem;font-size:0.78rem;color:var(--clr-text-muted)">via @_settings.AzureDevOps.PatSource</span>
-                                        }
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td>Organization URL</td>
-                                    <td><span class="mono-chip">@(string.IsNullOrWhiteSpace(_settings.AzureDevOps.OrganizationUrl) ? "—" : _settings.AzureDevOps.OrganizationUrl)</span></td>
-                                </tr>
-                                <tr>
-                                    <td>Project</td>
-                                    <td><span class="mono-chip">@(string.IsNullOrWhiteSpace(_settings.AzureDevOps.Project) ? "—" : _settings.AzureDevOps.Project)</span></td>
-                                </tr>
-                                <tr>
-                                    <td>Repository</td>
-                                    <td><span class="mono-chip">@(string.IsNullOrWhiteSpace(_settings.AzureDevOps.RepositoryId) ? "—" : _settings.AzureDevOps.RepositoryId)</span></td>
-                                </tr>
-                                <tr>
-                                    <td>Default Branch</td>
-                                    <td><span class="mono-chip">@_settings.AzureDevOps.DefaultBranch</span></td>
-                                </tr>
-                            </table>
-                        </div>
-
-                        <div class="dev-diag-section">
-                            <div class="dev-diag-section-title">Test Connection</div>
-                            <p style="font-size:0.83rem;color:var(--clr-text-muted);margin:0 0 0.875rem">
-                                Verifies PAT authentication, organization URL, project, and repository.
-                            </p>
-
-                            @if (!_settings.AzureDevOps.PatConfigured)
-                            {
-                                <p class="settings-card-note" style="margin-bottom:0.75rem">
-                                    PAT is not configured. Set <code>ADO_PAT</code> or add <code>AzureDevOps:Pat</code> to <code>appsettings.Local.json</code> and restart the backend.
-                                </p>
-                            }
-
-                            <SecondaryButton OnClick="TestAdoConnectionAsync"
-                                             Disabled="@(!_settings.AzureDevOps.Enabled || _adoTestRunning)">
-                                @(_adoTestRunning ? "Testing…" : "Test Connection")
-                            </SecondaryButton>
-
-                            @if (_adoTestResult is not null)
-                            {
-                                <div style="margin-top:1rem">
-                                    <div class="notification @(_adoTestResult.OverallSuccess ? "notification-success" : "notification-error")" role="status">
-                                        @if (_adoTestResult.OverallSuccess)
-                                        { <span>Connection successful.</span> }
-                                        else
-                                        { <span>Connection failed: @_adoTestResult.ErrorMessage</span> }
-                                    </div>
-                                    @if (_adoTestResult.Checks.Count > 0)
-                                    {
-                                        <table class="settings-table" style="margin-top:0.625rem">
-                                            @foreach (var check in _adoTestResult.Checks)
-                                            {
-                                                <tr>
-                                                    <td>@check.Name</td>
-                                                    <td>
-                                                        <span class="settings-badge @(check.Success ? "settings-badge-local" : "settings-badge-shared")">
-                                                            @(check.Success ? "OK" : "Failed")
-                                                        </span>
-                                                        @if (!string.IsNullOrWhiteSpace(check.Detail))
-                                                        {
-                                                            <span style="margin-left:0.5rem;font-size:0.78rem;color:var(--clr-text-muted)">@check.Detail</span>
-                                                        }
-                                                    </td>
-                                                </tr>
-                                            }
-                                        </table>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    </div>
-                </div>
-            }
+            @* 2026-12-15: the Platform section («Azure DevOps (Change Traceability)», a read-only view of appsettings + ADO_PAT) is gone. Every Azure
+               DevOps feature uses System Settings › Azure DevOps › Connection; ?section=platform opens that tab (OnLocationChanging). *@
 
             @* ══ Target Environments ══════════════════════════════════════════════════ *@
             @if (_activeSection == "target-environments")
@@ -1092,8 +982,6 @@ else if (_settings is not null)
     private bool _envDiagShowStackTrace;
 
     // Azure DevOps connection test
-    private bool _adoTestRunning;
-    private AzureDevOpsConnectionTestResultDto? _adoTestResult;
 
     // ── Section navigation ────────────────────────────────────────────────────
 
@@ -1222,7 +1110,7 @@ else if (_settings is not null)
         ? $"No check failed or warned; {r.UnavailableCount} could not be read, so they are not known to pass."
         : $"{r.PassCount} passed, {r.WarningCount} warnings, {r.FailCount} failures, {r.UnavailableCount} unavailable.";
 
-    /// <summary>Configuration checks the backend report does not hold (Git Sources, navigation, Azure DevOps token, migrations), each named.</summary>
+    /// <summary>Configuration checks the backend report does not hold (Git Sources, navigation, migrations), each named.</summary>
     private List<(string Name, string Detail)> OtherConfigurationIssues
     {
         get
@@ -1230,7 +1118,6 @@ else if (_settings is not null)
             var list = new List<(string, string)>();
             if (_gitFailures > 0) list.Add(("Git Sources", $"{_gitFailures} check{(_gitFailures == 1 ? "" : "s")} failed — see Git Sources."));
             if (NavigationIssueCount > 0) list.Add(("Navigation", $"{NavigationIssueCount} navigation consistency issue{(NavigationIssueCount == 1 ? "" : "s")} — see Feature Visibility."));
-            if (_settings?.AzureDevOps.Enabled == true && _settings?.AzureDevOps.PatConfigured == false) list.Add(("Azure DevOps", "Enabled, but no personal access token is configured."));
             if (_settings?.Database.MigrationStatus is { } m && m != "Up to date") list.Add(("Database migrations", m));
             return list;
         }
@@ -1747,6 +1634,12 @@ else if (_settings is not null)
                             Navigation.NavigateTo(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.TestPlansTab).TrimStart('/') + uri.Fragment, replace: true);
                             return;
                         }
+                        // 2026-12-15: the Platform section («Azure DevOps (Change Traceability)») is gone; old links open Azure DevOps › Connection.
+                        if (_activeSection == BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.RetiredPlatformSectionId)
+                        {
+                            Navigation.NavigateTo(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.Href(BirkNext.Web.Components.AzureDevOps.AzureDevOpsSettingsSection.ConnectionTab).TrimStart('/') + uri.Fragment, replace: true);
+                            return;
+                        }
                         // 2026-12-10: «Authentication Type» merged into Target Environments → Authentication; old links and bookmarks open it there.
                         if (_activeSection == RetiredAuthenticationSection)
                         {
@@ -2075,16 +1968,6 @@ else if (_settings is not null)
     {
         await RefreshAfterSaveAsync();
         StateHasChanged();
-    }
-
-    private async Task TestAdoConnectionAsync()
-    {
-        _adoTestRunning = true;
-        _adoTestResult  = null;
-        StateHasChanged();
-
-        _adoTestResult  = await AdoApi.TestConnectionAsync();
-        _adoTestRunning = false;
     }
 
     private async Task ResetWorkspaceDiagnosticsAsync()
